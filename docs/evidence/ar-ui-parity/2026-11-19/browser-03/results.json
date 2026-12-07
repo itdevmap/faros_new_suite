@@ -1,0 +1,2412 @@
+{
+  "scope": "Synthetic Testing only; normal login and native source-bound AR actions; no SAP provider requests",
+  "checks": [
+    {
+      "name": "canonical_reference_structure",
+      "passed": true
+    },
+    {
+      "name": "source_context_and_three_statuses_visible",
+      "passed": true
+    },
+    {
+      "name": "correct_source_unknown_count",
+      "passed": true
+    },
+    {
+      "name": "group_recommendation_and_explainable_weights",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_1672",
+      "passed": true
+    },
+    {
+      "name": "full_page_sidebar_does_not_cover_content",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_1440",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_1366",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_1100",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_768",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_390",
+      "passed": true
+    },
+    {
+      "name": "native_journey_Daftar Invoice",
+      "passed": true
+    },
+    {
+      "name": "native_journey_Incoming Payments",
+      "passed": true
+    },
+    {
+      "name": "native_journey_Matching Workspace",
+      "passed": true
+    },
+    {
+      "name": "native_journey_Outstanding AR",
+      "passed": true
+    },
+    {
+      "name": "native_journey_AR Aging",
+      "passed": true
+    },
+    {
+      "name": "native_journey_Exception & Review",
+      "passed": true
+    },
+    {
+      "name": "native_journey_Approval",
+      "passed": true
+    },
+    {
+      "name": "native_journey_Laporan AR",
+      "passed": true
+    },
+    {
+      "name": "status_filter_server_results",
+      "passed": true
+    },
+    {
+      "name": "server_side_pagination",
+      "passed": true
+    },
+    {
+      "name": "private_search_uses_opaque_token",
+      "passed": true
+    },
+    {
+      "name": "native_source_attribution_draft_created",
+      "passed": true
+    },
+    {
+      "name": "maker_submit_native",
+      "passed": true
+    },
+    {
+      "name": "independent_reviewer_native",
+      "passed": true
+    },
+    {
+      "name": "independent_approver_final_snapshot_native",
+      "passed": true
+    },
+    {
+      "name": "attribution_does_not_add_second_sap_payment",
+      "passed": true
+    },
+    {
+      "name": "no_runtime_js_errors",
+      "passed": true
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "ar-1672.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 6
+    },
+    {
+      "file": "ar-1672-full.png",
+      "full_page": true,
+      "capture": "Tall viewport after layout settles; avoids Chromium beyond-viewport fixed-layer artifact",
+      "height": 1011,
+      "main_left": 250,
+      "sidebar_right": 250
+    },
+    {
+      "file": "ar-1440.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 6
+    },
+    {
+      "file": "ar-1366.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 6
+    },
+    {
+      "file": "ar-1100.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 3
+    },
+    {
+      "file": "ar-768.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 2
+    },
+    {
+      "file": "ar-390.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 1
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "POST",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium-dashboard.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-page.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/context/source"
+    },
+    {
+      "method": "GET",
+      "path": "/context"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/documents/ar/search"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/documents/ar/proposals"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/documents/ar/cases/6c04b1f2-3461-4018-bb86-46bda0a20d0a/submit"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/logout"
+    },
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "POST",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium-dashboard.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-page.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/context/source"
+    },
+    {
+      "method": "GET",
+      "path": "/context"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/documents/ar/cases/6c04b1f2-3461-4018-bb86-46bda0a20d0a/review"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/logout"
+    },
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "POST",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium-dashboard.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-page.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/context/source"
+    },
+    {
+      "method": "GET",
+      "path": "/context"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/documents/ar/cases/6c04b1f2-3461-4018-bb86-46bda0a20d0a/approve"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    }
+  ],
+  "financial_proof": {
+    "status": "approved",
+    "claims": 2,
+    "open": "0.0000",
+    "source_applied": "500000.0000",
+    "proposal": "200000.0000"
+  },
+  "js_errors": [],
+  "qa_retired": true,
+  "failure": null,
+  "processes_stopped": true
+}

@@ -1,0 +1,111 @@
+{
+  "status": "PARTIAL_FUNCTIONAL_READINESS",
+  "tests": {
+    "unique_cases": 75,
+    "latest_assertions": 557,
+    "failed": 0,
+    "runs": [
+      {
+        "file": "dependency-tests.xml",
+        "cases": 33,
+        "assertions": 234
+      },
+      {
+        "file": "final-core-tests.xml",
+        "cases": 44,
+        "assertions": 333
+      },
+      {
+        "file": "final-delta-tests.xml",
+        "cases": 4,
+        "assertions": 25
+      },
+      {
+        "file": "final-reader-tests.xml",
+        "cases": 4,
+        "assertions": 24
+      },
+      {
+        "file": "currency-selector-tests.xml",
+        "cases": 6,
+        "assertions": 68
+      }
+    ],
+    "initial_failure": "First44 run43pass/1failure: test attempted UPDATE on immutable snapshot table; changed test to append independently hashed forged row, retaining immutability. Final core44pass."
+  },
+  "actual": {
+    "bank": "259 approved CSV rows;627GL lines through cutoff,285October; read-only draft preparation passes",
+    "ar": "4control accounts analyzed;794docs throughOctober31,1settled_evidenced,793unknown",
+    "ap": "5of6control accounts analyzed;125docs,13settled_evidenced,112unknown;remainingcontrolblockedSETTLEMENT_OVERAPPLIED;3drawn-downpayment invoice cases identified",
+    "snapshot_id": "fa3c6228-42d5-45a1-968b-478916f8c382",
+    "cutoff": "2026-10-31",
+    "memory_limit": "128M"
+  },
+  "configuration": {
+    "key": "FAROS_SAP_LOCAL_CURRENCIES_JSON",
+    "source_id": 1,
+    "local_currency": "IDR",
+    "authority": "Explicit user reply18November2026",
+    "audit_event": "a8a0b518-faec-4474-abc1-3c8151cc2c4d",
+    "credentials_recorded": false
+  },
+  "schema_changes": 0,
+  "financial_mutations": 0,
+  "sap_requests": 0,
+  "screenshots": "Four actual native source sap:1 captures; AP default blocked overapplication, supported APcontrol200.112.101.01rendered without error. Each screenshot visually inspected. Source/company restored; original audit browser retained.",
+  "browser": [
+    {
+      "path": "/workspace/bank",
+      "canonical": "bank",
+      "source": "sap:1",
+      "rows": 31,
+      "memoryError": false,
+      "fatal": false,
+      "hasForm": true,
+      "module": "bank",
+      "seconds": 26.9
+    },
+    {
+      "path": "/workspace/ar",
+      "canonical": "ar",
+      "source": "sap:1",
+      "rows": 17,
+      "memoryError": false,
+      "fatal": false,
+      "hasForm": true,
+      "currency": "IDR",
+      "control": "1.1.2.11.12.02",
+      "module": "ar",
+      "seconds": 22.95
+    },
+    {
+      "path": "/workspace/ap",
+      "canonical": "ap",
+      "source": "sap:1",
+      "rows": 3,
+      "memoryError": false,
+      "fatal": false,
+      "hasForm": true,
+      "error": "Aplikasi sumber berulang atau melebihi kapasitas invoice/jurnal. Review diblokir; periksa sumber resmi dan sync ulang.",
+      "currency": "IDR",
+      "control": "2.1.2.11.12.02",
+      "module": "ap",
+      "seconds": 22.04
+    }
+  ],
+  "browser_supported": [
+    {
+      "path": "/workspace/ap",
+      "canonical": "ap",
+      "source": "sap:1",
+      "rows": 17,
+      "memoryError": false,
+      "fatal": false,
+      "hasForm": true,
+      "currency": "IDR",
+      "control": "200.112.101.01",
+      "module": "ap",
+      "seconds": 24.36
+    }
+  ]
+}

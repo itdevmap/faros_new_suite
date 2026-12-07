@@ -1,0 +1,91 @@
+{
+    "captured_at_utc": "2026-11-19T07:35:57+00:00",
+    "scope": "Existing local runtime, global directive; existing company and stage permissions remain mandatory",
+    "policy": {
+        "event_id": "65ae8a40-fc4f-4b53-8641-d8d5ef1986ae",
+        "authenticated": true,
+        "definition": {
+            "schema": "bank-automation-v1",
+            "scope": "all_companies_and_sources",
+            "executor_id": 4,
+            "enabled": true,
+            "maximum_per_transaction": null,
+            "exact_unique_only": true,
+            "version": 1
+        }
+    },
+    "sources": [
+        {
+            "source_id": 1,
+            "company_id": 1,
+            "environment": "Testing",
+            "automation_available": true
+        }
+    ],
+    "runs": [
+        {
+            "id": "65896ad5-6ca7-476e-92a2-6a082e96d028",
+            "source_id": 1,
+            "snapshot_id": "fa3c6228-42d5-45a1-968b-478916f8c382",
+            "cutoff": "2026-11-18",
+            "status": "queued",
+            "processed": 0,
+            "total": null,
+            "automation": {
+                "status": "queued",
+                "reason_code": null
+            }
+        },
+        {
+            "id": "3bc7fd83-77a2-4aa4-8c21-1a91e2812a5b",
+            "source_id": 1,
+            "snapshot_id": "54e43e72-d141-4101-85cf-1aa8bd83c84b",
+            "cutoff": "2026-10-31",
+            "status": "completed",
+            "processed": 259,
+            "total": 259,
+            "automation": {
+                "status": "completed",
+                "reason_code": null
+            }
+        },
+        {
+            "id": "ae8cec69-973f-44f0-a3ab-82fe1d15b084",
+            "source_id": 1,
+            "snapshot_id": "54e43e72-d141-4101-85cf-1aa8bd83c84b",
+            "cutoff": "2026-10-31",
+            "status": "completed",
+            "processed": 259,
+            "total": 259,
+            "automation": {
+                "status": "not_requested"
+            }
+        }
+    ],
+    "states": {
+        "NEEDS_REVIEW": 252,
+        "UNMATCHED": 7
+    },
+    "reasons": {
+        "HARD_CONSTRAINT_REVIEW": 252,
+        "NO_RELIABLE_CANDIDATE": 7
+    },
+    "financial_counts": {
+        "cases": 0,
+        "allocations": 0,
+        "approved_snapshots": 0
+    },
+    "jobs": [
+        {
+            "queue": "bank_matching",
+            "total": 1
+        }
+    ],
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    }
+}

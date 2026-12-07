@@ -1,0 +1,7 @@
+@extends('layouts.dashboard-v3')
+@section('title','Hasil Batch Rekonsiliasi')
+@section('content')
+<div class="v2-reconciliation" data-v2-reconciliation><section class="v3-page-header"><div><h1>Batch {{ ucfirst($record->action) }} · {{ strtoupper($record->module) }}</h1><p>{{ $record->environment }} · #{{ substr($record->id,0,8) }} · {{ $record->status }} · {{ $record->processed }} / {{ $record->total }}</p></div></section>
+@if(session('status'))<p role="status" class="control-feedback">{{ session('status') }}</p>@endif
+<x-ui.card title="Hasil per Kasus" icon="shield"><div class="control-scroll"><table><thead><tr><th>Kasus / Versi diminta</th><th>Hasil</th><th>Alasan</th><th>Snapshot FAROS</th></tr></thead><tbody>@foreach($items as $i)<tr><td>#{{ substr($i->reconciliation_case_id,0,8) }} · v{{ $i->expected_version }}</td><td>{{ $i->status }}</td><td>{{ $i->reason_code ? \App\Support\OperationMessage::forCode($i->reason_code) : '—' }}</td><td>{{ $i->snapshot_id ? '#'.substr($i->snapshot_id,0,8) : '—' }}</td></tr>@endforeach</tbody></table></div>{{ $items->links() }}<p class="control-caption">Batch menjalankan pemeriksaan kasus satu per satu: versi, bukti, izin terkini, pemisahan tugas, cut-off, dan kapasitas. Completed berarti pemrosesan selesai; periksa hasil tiap kasus.</p><a class="control-button" href="{{ request()->fullUrl() }}">Muat Progres</a><a class="control-button" data-premium-nav href="{{ route('workspace.show',['module'=>$record->module,'mode'=>'operational']) }}">Kembali ke Modul</a></x-ui.card></div>
+@endsection

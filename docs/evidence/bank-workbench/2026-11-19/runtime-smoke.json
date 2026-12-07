@@ -1,0 +1,44 @@
+﻿{
+    "processes":  [
+                      {
+                          "process_id":  17112,
+                          "running":  true,
+                          "expected_command":  true,
+                          "kind":  "web"
+                      },
+                      {
+                          "process_id":  21352,
+                          "running":  true,
+                          "expected_command":  true,
+                          "kind":  "sap"
+                      },
+                      {
+                          "process_id":  9760,
+                          "running":  true,
+                          "expected_command":  true,
+                          "kind":  "intake"
+                      },
+                      {
+                          "process_id":  9424,
+                          "running":  true,
+                          "expected_command":  true,
+                          "kind":  "reconciliation"
+                      }
+                  ],
+    "http":  [
+                 {
+                     "path":  "/login",
+                     "status":  200
+                 },
+                 {
+                     "path":  "/css/bank-workbench.css",
+                     "status":  200
+                 },
+                 {
+                     "path":  "/js/bank-workbench.js",
+                     "status":  200
+                 }
+             ],
+    "captured_at_utc":  "2026-11-19T07:49:58.2007896Z",
+    "inspection_note":  "SAP worker identity verified as queue:work with --queue=sap; original inspection pattern expected a custom command name."
+}

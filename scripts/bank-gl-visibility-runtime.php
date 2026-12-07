@@ -1,0 +1,11 @@
+<?php
+if(PHP_SAPI!=='cli')exit(1);$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$c=config('database.connections.mysql');if(!$app->environment('local')||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local')exit(1);
+Illuminate\Support\Facades\Http::preventStrayRequests();$dir=$root.'/docs/evidence/bank-gl-visibility/2026-11-23';
+$fingerprints=function(){$o=[];foreach(['bank_transactions','bank_allocations','reconciliation_cases','reconciliation_snapshots','ar_analysis_runs','ap_analysis_runs','sap_snapshots','sap_data_sources','cash_plan_lines','management_reports','user_company_access','user_roles','role_permissions'] as $t){$r=Illuminate\Support\Facades\DB::table($t)->orderByRaw('1,2')->get();$o[$t]=['count'=>$r->count(),'sha256'=>hash('sha256',json_encode($r))];}return $o;};
+$out=['at'=>gmdate('c'),'before'=>$fingerprints(),'dates'=>[]];$actor=App\Models\User::findOrFail(4);
+foreach(['2026-10-31','2026-11-18'] as $date){$s=microtime(true);$out['dates'][$date]=app(App\Services\Reconciliation\DashboardBankDifference::class)->read($actor,['company_ids'=>[1],'source_id'=>1,'environment'=>'Testing','currency'=>'IDR','cutoff'=>$date]);$out['dates'][$date]['elapsed_ms']=round((microtime(true)-$s)*1000);}
+$out['after']=$fingerprints();$out['unchanged']=$out['before']===$out['after'];$oct=$out['dates']['2026-10-31'];$nov=$out['dates']['2026-11-18'];
+$events=App\Models\AuditEvent::where('action','reports.bank_difference_viewed')->orderByDesc('sequence')->limit(2)->get();$out['read_audit_valid']=$events->count()===2&&$events->every(fn($e)=>app(App\Services\AuditTrailService::class)->authenticate($e->id));
+Illuminate\Support\Facades\Http::assertNothingSent();$out['external_http']=0;$out['status']=$out['unchanged']&&$out['read_audit_valid']&&$oct['value']==='0.0000'&&$oct['total']===null&&$oct['paired']===1&&$oct['accounts']===2&&$nov['value']===null?'PASS':'FAIL';
+file_put_contents($dir.'/actual.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode(['status'=>$out['status'],'dates'=>$out['dates'],'unchanged'=>$out['unchanged'],'read_audit_valid'=>$out['read_audit_valid']]);

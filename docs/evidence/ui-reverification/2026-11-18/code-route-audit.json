@@ -1,0 +1,431 @@
+{
+  "canonical_roots": {
+    "dashboard": "workspace.pages.dashboard",
+    "statements": "workspace.pages.statements",
+    "bank": "workspace.pages.bank",
+    "ar": "workspace.pages.documents",
+    "ap": "workspace.pages.documents",
+    "working-capital": "workspace.pages.working-capital",
+    "sap": "workspace.pages.sap",
+    "administration": "workspace.pages.administration",
+    "reports": "workspace.pages.report-center",
+    "management-report": "workspace.pages.management-report",
+    "bank-master": "workspace.pages.bank-master"
+  },
+  "view_dependency_graph": {
+    "workspace.pages.dashboard": {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "sha256": "4de9044360e2d7956df31cd99966d436397a60563ded38993a56d1b3cd112414",
+      "references": [
+        "components.ui.card",
+        "components.ui.icon",
+        "components.ui.kpi-card",
+        "components.ui.progress-ring",
+        "components.ui.status-badge",
+        "layouts.dashboard-v3"
+      ]
+    },
+    "layouts.dashboard-v3": {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "sha256": "73dd6b24b5824a1108acf42f89508568419cc03530574bad2b1bf3242434b2d3",
+      "references": [
+        "components.ui.icon",
+        "workspace.global-source-picker",
+        "workspace.pages.toolbar"
+      ]
+    },
+    "workspace.global-source-picker": {
+      "file": "faros-app/resources/views/workspace/global-source-picker.blade.php",
+      "sha256": "a934bac8a0cee4ea7613af154173bb40cd657d0a50e53fe089dd2b5e5dfdfcfa",
+      "references": [
+        "components.ui.icon"
+      ]
+    },
+    "components.ui.icon": {
+      "file": "faros-app/resources/views/components/ui/icon.blade.php",
+      "sha256": "466535b98a902eaba5b06e2b2b1a3c9579e1bb451db5cbf5edf5387d61a34cc3",
+      "references": [
+        "components.premium-icon"
+      ]
+    },
+    "components.premium-icon": {
+      "file": "faros-app/resources/views/components/premium-icon.blade.php",
+      "sha256": "3b02f3bddf902f25f6a275fc73e3907311238c182d8fc23e13165ace33cb30b2",
+      "references": []
+    },
+    "workspace.pages.toolbar": {
+      "file": "faros-app/resources/views/workspace/pages/toolbar.blade.php",
+      "sha256": "dab0c3c4d0b02d14d008dd91ece177fa0950f1e7e531cb32b56492c85aac0b58",
+      "references": []
+    },
+    "components.ui.kpi-card": {
+      "file": "faros-app/resources/views/components/ui/kpi-card.blade.php",
+      "sha256": "bf461529c244849933e34f1bf19c22947841c3ff7e08aaab72cfcd253e58a4c0",
+      "references": [
+        "components.ui.icon",
+        "components.ui.status-badge"
+      ]
+    },
+    "components.ui.status-badge": {
+      "file": "faros-app/resources/views/components/ui/status-badge.blade.php",
+      "sha256": "e70e19207e2d7b15b6b3e5139d0f937c1bc5a8882587c0d227012403caa556a1",
+      "references": []
+    },
+    "components.ui.card": {
+      "file": "faros-app/resources/views/components/ui/card.blade.php",
+      "sha256": "ee95fa26209e3debcd1bc8088d431a7ab763e1579df238322c097d0f6d4ff219",
+      "references": [
+        "components.ui.icon"
+      ]
+    },
+    "components.ui.progress-ring": {
+      "file": "faros-app/resources/views/components/ui/progress-ring.blade.php",
+      "sha256": "aba9a15ba66d6be4ffe73b2d18d23e1ef8e111bde91236ab0e6ddb7b846159ab",
+      "references": []
+    },
+    "workspace.pages.statements": {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "sha256": "03930225aec5821f1fd32def998c9f9d660691e1be6b4f63ade13429f8a8b6ff",
+      "references": [
+        "components.statements-icon",
+        "components.ui.card",
+        "components.ui.icon",
+        "components.ui.operational-kpis",
+        "components.ui.workspace-tab-icon",
+        "layouts.dashboard-v3",
+        "workspace.operations.import-scan-history",
+        "workspace.operations.statement-review",
+        "workspace.pages.bank-master",
+        "workspace.pages.statement-inbox"
+      ]
+    },
+    "workspace.pages.bank-master": {
+      "file": "faros-app/resources/views/workspace/pages/bank-master.blade.php",
+      "sha256": "1d2d295f19025ac00935ea06d5f7427fcc58da68802f042ae80df93bdbcb2be1",
+      "references": [
+        "components.ui.card",
+        "workspace.operations.bank-account-form"
+      ]
+    },
+    "workspace.operations.bank-account-form": {
+      "file": "faros-app/resources/views/workspace/operations/bank-account-form.blade.php",
+      "sha256": "cff80769e03bcd74bc389b263e1474cf96246ec566de4fb36fba8375e55a0cd7",
+      "references": []
+    },
+    "workspace.pages.statement-inbox": {
+      "file": "faros-app/resources/views/workspace/pages/statement-inbox.blade.php",
+      "sha256": "ff9e7c59a23109950fe7337a956248fa75c18419f4435ba874c0e88741d9d39c",
+      "references": [
+        "components.ui.card"
+      ]
+    },
+    "workspace.operations.statement-review": {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "sha256": "274a02569be20d38a8d1a08e4b67d34eba34bde8d733d9a302a7ae914ad27bfe",
+      "references": [
+        "components.ui.card",
+        "workspace.operations.parse-progress"
+      ]
+    },
+    "workspace.operations.parse-progress": {
+      "file": "faros-app/resources/views/workspace/operations/parse-progress.blade.php",
+      "sha256": "8ba4dc387d30d47f03a2a236718dce41534e6598f9f951375b366be83e65d7da",
+      "references": []
+    },
+    "workspace.operations.import-scan-history": {
+      "file": "faros-app/resources/views/workspace/operations/import-scan-history.blade.php",
+      "sha256": "fd84b76c8d2df766d95f7a1a62dae75ecc510870bbb1d70270507e9f005a0ce6",
+      "references": [
+        "components.ui.card",
+        "workspace.operations.parse-progress"
+      ]
+    },
+    "components.ui.operational-kpis": {
+      "file": "faros-app/resources/views/components/ui/operational-kpis.blade.php",
+      "sha256": "4040aecf7f0ceb1cd56d60c9d931f91088f4a9f35b1d3a1aa4cf5760c4f1540a",
+      "references": [
+        "components.ui.kpi-card"
+      ]
+    },
+    "components.ui.workspace-tab-icon": {
+      "file": "faros-app/resources/views/components/ui/workspace-tab-icon.blade.php",
+      "sha256": "0d557b5f686a943f04cc7053bb85141821556226ad93b4fd2e71ae781fd9d98b",
+      "references": [
+        "components.ui.icon"
+      ]
+    },
+    "components.statements-icon": {
+      "file": "faros-app/resources/views/components/statements-icon.blade.php",
+      "sha256": "be63819891f767044bda1d5c77f39058003ff81265fe0b9761a9b188333b411f",
+      "references": [
+        "components.ui.icon"
+      ]
+    },
+    "workspace.pages.bank": {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "sha256": "6b0f40de312a0904247c615e8083cfb318fb96481dd974b64718dd60c37d707c",
+      "references": [
+        "components.ui.card",
+        "components.ui.icon",
+        "components.ui.operational-kpis",
+        "components.ui.workspace-tab-icon",
+        "layouts.dashboard-v3"
+      ]
+    },
+    "workspace.pages.documents": {
+      "file": "faros-app/resources/views/workspace/pages/documents.blade.php",
+      "sha256": "45384266f326518c9c5ace0530a274aaed12e1a0bec536f3426d9233e8628ccb",
+      "references": [
+        "components.ui.card",
+        "components.ui.icon",
+        "components.ui.operational-kpis",
+        "components.ui.progress-ring",
+        "components.ui.workspace-tab-icon",
+        "layouts.dashboard-v3",
+        "workspace.operations.holding"
+      ]
+    },
+    "workspace.operations.holding": {
+      "file": "faros-app/resources/views/workspace/operations/holding.blade.php",
+      "sha256": "4b5be4505f8a447204ad682329d68287c9dcaf421ee1ea0b8d700b84e24d9982",
+      "references": [
+        "components.ui.card"
+      ]
+    },
+    "workspace.pages.working-capital": {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "sha256": "f36571702cf58e1961da337c3d80fda08634d9793fe665dec297ab9205efacff",
+      "references": [
+        "components.ui.budget-chart",
+        "components.ui.card",
+        "components.ui.icon",
+        "components.ui.operational-kpis",
+        "components.ui.workspace-tab-icon",
+        "layouts.dashboard-v3"
+      ]
+    },
+    "components.ui.budget-chart": {
+      "file": "faros-app/resources/views/components/ui/budget-chart.blade.php",
+      "sha256": "63a873b9730f7fe80247e8e6f85e7d1a76cbaff9750222ddca47feda870c9c73",
+      "references": []
+    },
+    "workspace.pages.sap": {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "sha256": "4aa18bba4623bea8f81860247e9fc85a2c40e35b32e59b9798faf2a1efe9f207",
+      "references": [
+        "components.ui.card",
+        "components.ui.icon",
+        "layouts.dashboard-v3",
+        "workspace.premium.sap-credential-fields"
+      ]
+    },
+    "workspace.premium.sap-credential-fields": {
+      "file": "faros-app/resources/views/workspace/premium/sap-credential-fields.blade.php",
+      "sha256": "288cb07bf6c44997ae43b73fab012fa95582bba2b3969a1e7f2331cc19ee491c",
+      "references": []
+    },
+    "workspace.pages.administration": {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "sha256": "363f0ccd1376ffa73593f2228331e46f821357a48d24c56790178f13de44a3e7",
+      "references": [
+        "components.ui.card",
+        "components.ui.icon",
+        "components.ui.kpi-card",
+        "layouts.dashboard-v3",
+        "workspace.premium.access-readiness",
+        "workspace.premium.approval-policy",
+        "workspace.premium.control-audit-table",
+        "workspace.premium.control-workflow",
+        "workspace.premium.permission-matrix",
+        "workspace.premium.role-metadata"
+      ]
+    },
+    "workspace.premium.control-workflow": {
+      "file": "faros-app/resources/views/workspace/premium/control-workflow.blade.php",
+      "sha256": "1d672bfc9fc0c228ebc8b6f7005153d5187f471b40c94a41a6382da4af43bd91",
+      "references": []
+    },
+    "workspace.premium.control-audit-table": {
+      "file": "faros-app/resources/views/workspace/premium/control-audit-table.blade.php",
+      "sha256": "5ca163b3f9a76c850b2f54a259005655ee802174c63d6ac6a1edace36468ea19",
+      "references": []
+    },
+    "workspace.premium.role-metadata": {
+      "file": "faros-app/resources/views/workspace/premium/role-metadata.blade.php",
+      "sha256": "fc1216edeb357c7d09cc10063b61eb679ab16f4fb2bcca12f86427cbec340248",
+      "references": [
+        "components.ui.card"
+      ]
+    },
+    "workspace.premium.permission-matrix": {
+      "file": "faros-app/resources/views/workspace/premium/permission-matrix.blade.php",
+      "sha256": "3d314069a4abdcf690eda4958803d894f5d9fec491879a75e383f7169603bbe1",
+      "references": [
+        "components.ui.card"
+      ]
+    },
+    "workspace.premium.access-readiness": {
+      "file": "faros-app/resources/views/workspace/premium/access-readiness.blade.php",
+      "sha256": "6f711b27f28e391be3902ccebbb988d2aeb5d47169efb3c030f6d768c81da228",
+      "references": [
+        "components.ui.card"
+      ]
+    },
+    "workspace.premium.approval-policy": {
+      "file": "faros-app/resources/views/workspace/premium/approval-policy.blade.php",
+      "sha256": "b2943b7c56ea9f65f41d2e5f5bec5970c84c197df90be8cafe77aa22288e14be",
+      "references": [
+        "components.ui.card"
+      ]
+    },
+    "workspace.pages.report-center": {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "sha256": "2cac2ba3c85719cdb51b2208823926a42d5ff6b6b38a102ed2a742871c0c0cf1",
+      "references": [
+        "components.ui.card",
+        "components.ui.icon",
+        "components.ui.kpi-card",
+        "layouts.dashboard-v3",
+        "workspace.operations.report-closing",
+        "workspace.operations.report-funding"
+      ]
+    },
+    "workspace.operations.report-funding": {
+      "file": "faros-app/resources/views/workspace/operations/report-funding.blade.php",
+      "sha256": "e1833f9bfb10d82178dd4374431cbbb2187a7566d3eadd93161cc34256a6424c",
+      "references": [
+        "components.ui.card"
+      ]
+    },
+    "workspace.operations.report-closing": {
+      "file": "faros-app/resources/views/workspace/operations/report-closing.blade.php",
+      "sha256": "8709bb4f8af4526cd383762398534d862a483cc39c083ce9945ca56de2f91a09",
+      "references": [
+        "components.ui.card"
+      ]
+    },
+    "workspace.pages.management-report": {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "sha256": "555264b0b810e07caa2fef35904ecd3f175dcbae9c29428206b8744915ad764e",
+      "references": [
+        "components.ui.icon",
+        "components.ui.operational-kpis",
+        "components.ui.workspace-tab-icon",
+        "layouts.dashboard-v3"
+      ]
+    },
+    "errors.premium": {
+      "file": "faros-app/resources/views/errors/premium.blade.php",
+      "sha256": "db854e406de00ace04ec4b09ed322ab4b1e4bbd10f3f5d1a7060042f14628a04",
+      "references": [
+        "components.ui.card",
+        "components.ui.icon",
+        "layouts.dashboard-v3"
+      ]
+    },
+    "workspace.global-source": {
+      "file": "faros-app/resources/views/workspace/global-source.blade.php",
+      "sha256": "f375e4c134e022fdf4aa1ac1762e496da951a21a14ce82c7e109dd57124d3e9a",
+      "references": [
+        "components.ui.icon",
+        "layouts.dashboard-v3"
+      ]
+    }
+  },
+  "controller_view_returns": [
+    {
+      "file": "faros-app/app/Http/Controllers/AdministrationController.php",
+      "line": 135,
+      "expression": "return view('workspace.pages.administration', compact('preview', 'definition', 'module', 'tab', 'abilities', 'stats', 'roles', 'matrixRoles', 'selectedRole', 'users', 'companies', 'choices', 'grants', 'audit', 'recentAudit', 'permissions', 'filters', 'roleChoices', 'inspectedUser', 'policyWorkflows', 'policyRoles', 'policyEditing', 'policyDrafts'));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/BankReconciliationController.php",
+      "line": 103,
+      "expression": "return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities')));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/DocumentReconciliationController.php",
+      "line": 141,
+      "expression": "return view(app(FinancialPage::class)->view($module), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'environment', 'sources', 'source', 'snapshots', 'snapshot', 'cutoff', 'currency', 'control', 'bp', 'bps', 'currencies', 'controls', 'analysis', 'rows', 'payments', 'credits', 'cases', 'holdingBanks', 'holdingCase', 'holdingCases', 'approvedApReviews', 'case', 'error', 'abilities')));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/GlobalSourceController.php",
+      "line": 28,
+      "expression": "return view('workspace.global-source', compact('context', 'source', 'snapshotCount', 'preview', 'operational'));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/IntakeController.php",
+      "line": 98,
+      "expression": "return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage')));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/ManagementReportController.php",
+      "line": 70,
+      "expression": "return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/ManagementReportController.php",
+      "line": 75,
+      "expression": "return view(\\App\\Support\\ManagementPage::VIEW, compact('managementPage', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/ReportCenterController.php",
+      "line": 45,
+      "expression": "return view(\\App\\Support\\ReportPage::VIEW, app(\\App\\Support\\ReportPage::class)->fixture($tabs, $kind, $input));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/ReportCenterController.php",
+      "line": 69,
+      "expression": "return view(\\App\\Support\\ReportPage::VIEW, app(\\App\\Support\\ReportPage::class)->operational(compact('tabs', 'kind', 'analysis', 'input', 'error', 'companies', 'sources', 'accounts', 'rows', 'history', 'canExport', 'canCapture', 'report', 'preview', 'managementWorkspace', 'operational', 'reportCenterWorkspace')));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/SapController.php",
+      "line": 38,
+      "expression": "return view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync'));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/WorkingCapitalController.php",
+      "line": 128,
+      "expression": "return view(app(FinancialPage::class)->view('working-capital'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'operational', 'preview', 'companies', 'accounts', 'account', 'selection', 'environment', 'currency', 'cutoff', 'asOf', 'weeks', 'input', 'analysis', 'error', 'report', 'case', 'copy', 'cases', 'reports', 'abilities', 'candidates', 'transactions', 'approvedFunding', 'transfers', 'displayRows')));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/WorkspaceController.php",
+      "line": 28,
+      "expression": "return view(\\App\\Support\\ManagementPage::VIEW, app(\\App\\Support\\ManagementPage::class)->fixture($tab));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/WorkspaceController.php",
+      "line": 36,
+      "expression": "return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboardWorkspace', 'preview', 'error', 'analysis'));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/WorkspaceController.php",
+      "line": 77,
+      "expression": "return view(StatementPage::VIEW, app(StatementPage::class)->fixture($definition, $tab, $presentation->data(), $statements->data()));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/WorkspaceController.php",
+      "line": 83,
+      "expression": "return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/WorkspaceController.php",
+      "line": 89,
+      "expression": "return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));"
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/WorkspaceController.php",
+      "line": 95,
+      "expression": "return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));"
+    }
+  ],
+  "failures": [],
+  "legacy_policy": "Retained full roots may remain on disk for rollback; reachable legacy full roots fail. Reused operations partials without their own layout are not alternate pages. Print/CSV exports are artifacts, not interactive application UI.",
+  "interactive_error_page": "errors.premium",
+  "source_context_page": "workspace.global-source",
+  "print_export_exception": {
+    "file": "faros-app/app/Http/Controllers/ReportCenterController.php",
+    "view": "workspace.operations.report-print",
+    "purpose": "Private printable/export artifact, source-independent; not a navigable alternate module UI. CSV export has no application page."
+  }
+}

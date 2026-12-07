@@ -1,0 +1,227 @@
+{
+  "status": "PASS",
+  "method": "Latest per-case merge of completed focused runs; interrupted second run not counted. Initial facade setup errors and corrected fixture/context assertions remain in raw evidence.",
+  "unique_tests": 32,
+  "assertions": 313,
+  "runs": [
+    {
+      "file": "tests-initial.xml",
+      "cases": 20,
+      "failures_or_errors": 20
+    },
+    {
+      "file": "tests-third.xml",
+      "cases": 9,
+      "failures_or_errors": 1
+    },
+    {
+      "file": "tests-fourth.xml",
+      "cases": 10,
+      "failures_or_errors": 1
+    },
+    {
+      "file": "tests-focused.xml",
+      "cases": 15,
+      "failures_or_errors": 2
+    },
+    {
+      "file": "tests-corrected.xml",
+      "cases": 2,
+      "failures_or_errors": 0
+    }
+  ],
+  "cases": [
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_all_authorized_companies_and_company_without_accounts_remain_in_scope",
+      "status": "PASS",
+      "assertions": 6,
+      "run": "tests-third.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_company_filter_excludes_other_company_accounts_and_balances",
+      "status": "PASS",
+      "assertions": 7,
+      "run": "tests-third.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_every_bank_account_is_included_once_and_totals_use_closing_not_sum_of_balances",
+      "status": "PASS",
+      "assertions": 7,
+      "run": "tests-third.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_missing_statement_is_null_visible_and_not_a_zero_bank_balance",
+      "status": "PASS",
+      "assertions": 7,
+      "run": "tests-third.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_changing_cutoff_uses_covered_prefix_and_does_not_carry_old_balance_as_verified",
+      "status": "PASS",
+      "assertions": 6,
+      "run": "tests-third.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_different_currencies_and_environments_never_mix",
+      "status": "PASS",
+      "assertions": 7,
+      "run": "tests-third.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_donut_kpi_table_and_ranking_share_the_same_exact_aggregate",
+      "status": "PASS",
+      "assertions": 11,
+      "run": "tests-third.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_overlapping_equivalent_approved_statements_do_not_duplicate_balance",
+      "status": "PASS",
+      "assertions": 6,
+      "run": "tests-third.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_internal_transfer_rows_do_not_create_additional_group_cash",
+      "status": "PASS",
+      "assertions": 3,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_unauthorized_company_and_account_filters_are_not_found",
+      "status": "PASS",
+      "assertions": 7,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_reserve_and_free_cash_are_unknown_without_approved_budget",
+      "status": "PASS",
+      "assertions": 5,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_explicit_approved_reserve_and_zero_reserve_have_distinct_valid_meaning",
+      "status": "PASS",
+      "assertions": 8,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_invalid_master_is_retained_for_review_but_excluded_from_active_mapped_count",
+      "status": "PASS",
+      "assertions": 6,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_account_filter_narrows_company_and_foreign_account_cannot_be_combined",
+      "status": "PASS",
+      "assertions": 6,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_detail_has_masked_account_and_traceable_statement_source_not_raw_number",
+      "status": "PASS",
+      "assertions": 9,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_read_does_not_send_sap_requests_or_mutate_finance_and_view_is_audited",
+      "status": "PASS",
+      "assertions": 6,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_single_source_session_ringkasan_defaults_all_without_changing_session_or_other_tabs",
+      "status": "PASS",
+      "assertions": 9,
+      "run": "tests-fourth.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_mutation_context_guard_and_eight_other_tabs_are_preserved",
+      "status": "PASS",
+      "assertions": 28,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_guest_ungranted_inactive_and_future_cutoff_are_rejected",
+      "status": "PASS",
+      "assertions": 10,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_no_cache_masks_master_or_permission_changes_and_missing_previous_period_has_no_insight",
+      "status": "PASS",
+      "assertions": 7,
+      "run": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_thirteen_configured_authorized_companies_keep_missing_entities_without_fabricating_accounts",
+      "status": "PASS",
+      "assertions": 7,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.CashConsolidationTest::test_verified_zero_and_negative_bank_balances_are_preserved_without_misleading_donut",
+      "status": "PASS",
+      "assertions": 8,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalHttpPhase09Test::test_nine_operational_tabs_real_scope_and_empty_states_preserve_preview",
+      "status": "PASS",
+      "assertions": 55,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalHttpPhase09Test::test_real_budget_three_actor_http_flow_and_server_owned_amounts",
+      "status": "PASS",
+      "assertions": 16,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalHttpPhase09Test::test_private_report_snapshot_export_and_csv_formula_guard",
+      "status": "PASS",
+      "assertions": 13,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalPhase09Test::test_verified_cutoff_requires_exact_statement_and_historical_gl",
+      "status": "PASS",
+      "assertions": 10,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalIntegrityPhase09Test::test_duplicate_bank_gl_mapping_cannot_double_group_cash",
+      "status": "PASS",
+      "assertions": 5,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalIntegrityPhase09Test::test_raw_reviewer_state_tampering_and_source_version_changes_are_rejected",
+      "status": "PASS",
+      "assertions": 4,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_unauthorized_cross_company_source_and_production_choices_do_not_change_context",
+      "status": "PASS",
+      "assertions": 10,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_cross_source_query_and_stale_or_missing_post_revision_are_blocked",
+      "status": "PASS",
+      "assertions": 10,
+      "run": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_all_source_scope_is_available_for_deliberate_consolidation",
+      "status": "PASS",
+      "assertions": 8,
+      "run": "tests-focused.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalFundingPhase09Test::test_draft_without_evidence_allowed_but_no_approved_funding_from_missing_reserve",
+      "status": "PASS",
+      "assertions": 6,
+      "run": "tests-focused.xml"
+    }
+  ]
+}

@@ -1,0 +1,445 @@
+--- a/faros-app/app/Services/Reconciliation/ArWorkspace.php
++++ b/faros-app/app/Services/Reconciliation/ArWorkspace.php
+@@ -39,9 +39,14 @@
+             if($workflowCases->count()>1000){throw new DomainException('AR_WORKFLOW_SCOPE_LIMIT');}
+             foreach($workflowCases as $c){app(ReconciliationWorkflow::class)->integrity($c);$p=$c->payload;$members=($p['kind']??null)==='ar_allocation'?array_column($p['proposal']['lines'],'invoice_key'):array_column($p['rows']??[],'invoice_key');foreach($members as $key){$caseMap[$c->sap_data_source_id.':Invoices:'.$key]=['status'=>$c->status,'case_id'=>$c->id];}}
+             $workflowByDocument=[];$workflowIds=[];
+-            foreach((clone $base)->select(['id','ar_analysis_run_id','family','source_key'])->lazyById(250) as $r){$wf=$caseMap[$sourceByRun[$r->ar_analysis_run_id].':'.$r->family.':'.$r->source_key]??['status'=>'NO_REVIEW','case_id'=>null];$workflowByDocument[$r->id]=$wf;if(($f['workflow_status']??null)===$wf['status']){$workflowIds[]=$r->id;}}
+-            if(!empty($f['workflow_status'])){$filtered->whereIn('id',$workflowIds);}
+-            $allInvoices=(clone $filtered)->where('family','Invoices')->select([...ArAnalysis::INDEX,'index_hash'])->lazyById(250);$allPayments=(clone $filtered)->where('family','IncomingPayments')->select([...ArAnalysis::INDEX,'index_hash'])->lazyById(250);$invoiceCount=0;$paymentCount=0;$automaticAmount='0.0000';
++            $workflowFor=fn($r)=>$caseMap[$sourceByRun[$r->ar_analysis_run_id].':'.$r->family.':'.$r->source_key]??['status'=>'NO_REVIEW','case_id'=>null];
++            if(!empty($f['workflow_status'])){
++                foreach((clone $base)->select(['id','ar_analysis_run_id','family','source_key'])->toBase()->lazyById(1000) as $r){if($f['workflow_status']===$workflowFor($r)['status']){$workflowIds[]=$r->id;}}
++                $filtered->whereIn('id',$workflowIds);
++            }
++            // Every index was authenticated above in this transaction. Summary scans need
++            // only scalar columns; avoid hydrating models and their unused JSON indexes.
++            $allInvoices=(clone $filtered)->where('family','Invoices')->select(['id','ar_analysis_run_id','card_hash','matching_status','open_amount','applied_amount','due_date','aging_bucket'])->toBase()->lazyById(1000);$allPayments=(clone $filtered)->where('family','IncomingPayments')->select(['id','unapplied_amount','applied_amount'])->toBase()->lazyById(1000);$invoiceCount=0;$paymentCount=0;$automaticAmount='0.0000';
+             $counts=array_fill_keys(['MATCHED','PARTIAL_MATCH','NEEDS_REVIEW','UNMATCHED','DISCREPANCY'],0);$unknownOpen=0;$knownOpen='0.0000';$overdue='0.0000';$overdueCount=0;$dueSoonCount=0;$dueSoon='0.0000';$dueSoonEnd=(new \DateTimeImmutable($cutoff))->modify('+7 days')->format('Y-m-d');$aging=array_fill_keys(['not_due','0_30','31_60','61_90','90_plus','unknown'],'0.0000');$agingCounts=array_fill_keys(array_keys($aging),0);$customers=[];$reviewExposure='0.0000';$unmatchedExposure='0.0000';
+             foreach($allInvoices as $row){$invoiceCount++;$counts[$row->matching_status]++;if($row->matching_status==='MATCHED'){$automaticAmount=D::add($automaticAmount,$row->applied_amount);}if($row->open_amount===null){$unknownOpen++;continue;}$knownOpen=D::add($knownOpen,$row->open_amount);if(D::cmp($row->open_amount,'0')<=0){continue;}$aging[$row->aging_bucket]=D::add($aging[$row->aging_bucket],$row->open_amount);$agingCounts[$row->aging_bucket]++;if($row->due_date&&$row->due_date<$cutoff){$overdue=D::add($overdue,$row->open_amount);$overdueCount++;}elseif($row->due_date&&$row->due_date<=$dueSoonEnd){$dueSoonCount++;$dueSoon=D::add($dueSoon,$row->open_amount);}if($row->matching_status==='NEEDS_REVIEW'){$reviewExposure=D::add($reviewExposure,$row->open_amount);}if(in_array($row->matching_status,['UNMATCHED','DISCREPANCY'],true)){$unmatchedExposure=D::add($unmatchedExposure,$row->open_amount);}$key=$row->ar_analysis_run_id.':'.$row->card_hash;$customers[$key]??=['card_hash'=>$row->card_hash,'run_id'=>$row->ar_analysis_run_id,'amount'=>'0.0000','result_id'=>$row->id];$customers[$key]['amount']=D::add($customers[$key]['amount'],$row->open_amount);}
+             $customerOptions=[];$customerNames=[];foreach($runs as $r){foreach($r->payload['customers']??[] as $hash=>$entry){$customerNames[$r->id.':'.$hash]=$entry['name'];if(count($customerOptions)<100){$customerOptions[]=['hash'=>$hash,'name'=>$entry['name'].' - '.$r->company_db];}}}
+@@ -51,7 +56,7 @@
+             $list=(clone $filtered)->where('family',$tab==='Incoming Payments'?'IncomingPayments':'Invoices');if(!empty($f['document_key'])){$list->where('source_key',$f['document_key']);}
+             if(!empty($f['matching_status'])){$list->where('matching_status',$f['matching_status']);}if($tab==='Outstanding AR'){$list->where(fn($q)=>$q->where('open_amount','>','0')->orWhereNull('open_amount'));}if(!empty($f['payment_state'])){match($f['payment_state']){'UNAPPLIED'=>$list->where('unapplied_amount','>','0')->where('applied_amount','0'),'PARTIALLY_APPLIED'=>$list->where('unapplied_amount','>','0')->where('applied_amount','>','0'),'APPLIED'=>$list->where('unapplied_amount','0'),default=>$list->whereNull('unapplied_amount')};}
+             $sort=['invoice'=>'document_order','date'=>'posting_date','due'=>'due_date','amount'=>'document_total','open'=>'open_amount','score'=>'score'][$f['sort']??'date']??'posting_date';$rows=$list->orderBy($sort,$f['direction']??'desc')->orderBy('ar_analysis_run_id')->orderBy('source_key')->paginate((int)($f['per_page']??($tab==='Dashboard AR'?8:15)))->withQueryString();
+-            $selected=!empty($f['selected'])?(clone $base)->findOrFail($f['selected']):$rows->first();$selectedData=$selected?app(ArAnalysis::class)->document($selected):null;$rowData=[];foreach($rows as $row){$rowData[$row->id]=app(ArAnalysis::class)->document($row);}
++            $selected=!empty($f['selected'])?(clone $base)->findOrFail($f['selected']):$rows->first();$selectedData=$selected?app(ArAnalysis::class)->document($selected):null;$rowData=[];foreach($rows as $row){$rowData[$row->id]=app(ArAnalysis::class)->document($row);$workflowByDocument[$row->id]=$workflowFor($row);}if($selected){$workflowByDocument[$selected->id]=$workflowFor($selected);}
+             usort($customers,fn($a,$b)=>D::cmp($b['amount'],$a['amount']));$topCustomers=[];foreach(array_slice($customers,0,5) as $c){$topCustomers[]=$c+['name'=>$customerNames[$c['run_id'].':'.$c['card_hash']]??'Customer'];}
+             $tasks=ArExceptionTask::whereIn('sap_data_source_id',$sources->pluck('id'))->whereIn('company_id',$ids)->where('environment',$environment)->when($tab!=='Exception & Review',fn($q)=>$q->where('state','!=','RESOLVED'))->orderByDesc('updated_at')->paginate(10,['*'],'tasks_page')->withQueryString();foreach($tasks as $task){app(ArExceptions::class)->verify($task);}
+             $cases=ReconciliationCase::where('module','ar')->whereIn('company_id',$ids)->whereIn('sap_data_source_id',$sources->pluck('id'))->where('environment',$environment)->orderByDesc('created_at')->paginate(10,['*'],'cases_page')->withQueryString();foreach($cases as $case){app(ReconciliationWorkflow::class)->integrity($case);}
+--- a/faros-app/tests/Feature/ArWorkspaceV2Test.php
++++ b/faros-app/tests/Feature/ArWorkspaceV2Test.php
+@@ -43,5 +43,17 @@
+     public function test_due_soon_is_separate_from_overdue_and_pagination_size_is_available():void{$o=$this->arObjects();$o['IncomingPayments']=[];unset($o['JournalEntries'][1]);$o['JournalEntries']=array_values($o['JournalEntries']);$o['Invoices'][0]['DocDueDate']='2026-11-09';$this->sap=$this->snapshot($o);$this->runAnalysis();$d=app(ArWorkspace::class)->data($this->maker,['source_id'=>$this->source->id,'cutoff'=>'2026-11-02','currency'=>'IDR'],'Dashboard AR');$this->assertSame(1,$d['summary']['due_soon_count']);$this->assertSame('200000.0000',$d['summary']['known_due_soon']);$this->assertSame(0,$d['summary']['overdue_count']);$this->actingAs($this->maker)->get('/workspace/ar?'.http_build_query(['mode'=>'operational','source_id'=>$this->source->id,'cutoff'=>'2026-11-02','per_page'=>25]))->assertOk()->assertSee('Due Soon (7 hari)')->assertSee('name="per_page"',false);}
+     public function test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt():void{$o=$this->arObjects();$o['ChartOfAccounts'][]=['Code'=>'OTHER_AR','Currency'=>'IDR'];$p=$o['IncomingPayments'][0];$p['PaymentInvoices']=[];$p['PaymentAccounts']=[];$p['CashSum']='100000';$q=$p;$q['DocEntry']=21;$o['IncomingPayments']=[$p,$q];$o['JournalEntries'][1]['JournalEntryLines'][0]['Debit']='100000';$o['JournalEntries'][1]['JournalEntryLines'][1]['Credit']='100000';$o['JournalEntries'][1]['JournalEntryLines'][1]['AccountCode']='OTHER_AR';$o['JournalEntries'][1]['UseAutoStorno']='tNO';$o['JournalEntries'][1]['StornoDate']=null;$j=$o['JournalEntries'][1];$j['JdtNum']=90;$j['Original']=21;$o['JournalEntries'][]=$j;$this->sap=$this->snapshot($o);$r=$this->runAnalysis();$row=ArDocumentResult::where('ar_analysis_run_id',$r->id)->where('family','Invoices')->sole();$d=app(ArAnalysis::class)->document($row);$this->assertSame('NEEDS_REVIEW',$d['matching_status']);$this->assertContains('AR_CANDIDATES_AMBIGUOUS',$d['reasons']);$this->assertSame('200000.0000',$d['open_amount']);$input=$this->proposalInput($r);$input['mode']='UNAPPLIED_PROPOSAL';$input['lines']=[['invoice_key'=>'10','payment_key'=>'20','amount'=>'100000'],['invoice_key'=>'10','payment_key'=>'21','amount'=>'100000']];$c=app(ArProposals::class)->create($this->maker,$input);$this->assertSame('200000.0000',$c->payload['rows'][0]['open_amount']);$this->assertCount(2,$c->payload['proposal']['lines']);$this->expectExceptionMessage('CASH_PLAN_AR_RECEIPT_ALREADY_RECEIVED');app(\App\Services\Reconciliation\ArReceiptPlanning::class)->assertFutureReceipt($this->source->id,'10','IDR');}
+     public function test_wrong_invoice_and_duplicate_edges_do_not_reserve_any_capacity():void{$r=$this->runAnalysis();$bad=$this->proposalInput($r);$bad['lines'][0]['invoice_key']='99999';$duplicate=$this->proposalInput($r);$duplicate['lines'][]=$duplicate['lines'][0];foreach([$bad,$duplicate] as $input){try{app(ArProposals::class)->create($this->maker,$input);$this->fail('Invalid edge was accepted');}catch(\DomainException $e){$this->assertSame('AR_PROPOSAL_RELATIONSHIP',$e->getMessage());}}$this->assertSame(0,ArAllocationClaim::where('ar_analysis_run_id',$r->id)->count());$this->assertSame(0,\App\Models\ReconciliationCase::where('company_id',$this->company->id)->count());}
++    public function test_workflow_filter_and_detail_outside_page_keep_authenticated_case_status():void{
++        $r=$this->runAnalysis();$case=app(ArProposals::class)->create($this->maker,$this->proposalInput($r));
++        $invoice=ArDocumentResult::where('ar_analysis_run_id',$r->id)->where('family','Invoices')->sole();
++        $scope=['source_id'=>$this->source->id,'cutoff'=>'2026-11-02','currency'=>'IDR'];$workspace=app(ArWorkspace::class);
++        $filtered=$workspace->data($this->maker,$scope+['workflow_status'=>$case->status],'Dashboard AR');
++        $this->assertSame(1,$filtered['rows']->total());$this->assertSame(['status'=>$case->status,'case_id'=>$case->id],$filtered['workflowByDocument'][$invoice->id]);
++        $detail=$workspace->data($this->maker,$scope+['matching_status'=>'UNMATCHED','selected'=>$invoice->id],'Dashboard AR');
++        $this->assertSame(0,$detail['rows']->total());$this->assertSame($case->id,$detail['workflowByDocument'][$invoice->id]['case_id']);
++        $payments=$workspace->data($this->maker,$scope+['workflow_status'=>'NO_REVIEW'],'Incoming Payments');
++        $this->assertSame(1,$payments['rows']->total());$this->assertSame('NO_REVIEW',$payments['workflowByDocument'][$payments['selected']->id]['status']);
++        $this->assertSame(0,$workspace->data($this->maker,$scope+['workflow_status'=>'NO_REVIEW'],'Dashboard AR')['rows']->total());
++    }
+     public function test_documents_with_unclassified_currency_do_not_create_false_zero_totals():void{$o=$this->arObjects();unset($o['Invoices'][0]['DocCurrency'],$o['IncomingPayments'][0]['DocCurrency']);$this->sap=$this->snapshot($o);$r=$this->runAnalysis();$this->assertSame(['invoices'=>1,'payments'=>1],$r->payload['coverage']['unclassified_currency']);$d=app(ArWorkspace::class)->data($this->maker,['source_id'=>$this->source->id,'cutoff'=>'2026-11-02','currency'=>'IDR'],'Dashboard AR');$this->assertNull($d['summary']['open']);$this->assertNull($d['summary']['unapplied']);$this->assertFalse($d['summary']['coverage_complete']);$this->assertNotEmpty($d['issues']);}
+ }
+--- /dev/null
++++ b/faros-app/database/migrations/2026_11_20_090000_add_ar_document_run_scan_index.php
+@@ -0,0 +1,21 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration {
++    public function up(): void
++    {
++        Schema::table('ar_document_results', function (Blueprint $table) {
++            $table->index(['ar_analysis_run_id', 'id'], 'ar_doc_run_scan');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('ar_document_results', function (Blueprint $table) {
++            $table->dropIndex('ar_doc_run_scan');
++        });
++    }
++};
+--- /dev/null
++++ b/scripts/pending-ar-explain.php
+@@ -0,0 +1,6 @@
++<?php
++/** Query-plan evidence for owned Testing fixture; no records or bindings printed. */
++if(PHP_SAPI!=='cli')exit(1);putenv('APP_ENV=testing');$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();App\Services\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());
++$p=realpath($argv[1]??'');if(!$p||dirname($p)!==realpath($root.'/faros-app/storage/app/private/runtime')||!str_starts_with(basename($p),'qa-ar-load-'))exit(1);$f=json_decode(file_get_contents($p),true,flags:JSON_THROW_ON_ERROR);$out=[];
++foreach(['first'=>null,'next'=>App\Models\ArDocumentResult::where('ar_analysis_run_id',$f['run_ids'][1])->orderBy('id')->value('id')] as $stage=>$id){$q=App\Models\ArDocumentResult::where('ar_analysis_run_id',$f['run_ids'][1])->select([...App\Services\Reconciliation\ArAnalysis::INDEX,'index_hash'])->when($id,fn($q)=>$q->where('id','>',$id))->orderBy('id')->limit(250);$plan=Illuminate\Support\Facades\DB::select('EXPLAIN FORMAT=JSON '.$q->toSql(),$q->getBindings());$out[$stage]=json_decode(array_values((array)$plan[0])[0],true);}
++$out['indexes']=Illuminate\Support\Facades\DB::select('SHOW INDEX FROM ar_document_results');file_put_contents($root.'/docs/evidence/pending-continuation/2026-11-20/ar-query-plan.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));foreach(['first','next'] as $k){$b=$out[$k]['query_block'];echo json_encode(['stage'=>$k,'cost'=>$b['cost_info']??null,'plan'=>$b['ordering_operation']??$b['table']??null],JSON_THROW_ON_ERROR).PHP_EOL;}
+--- /dev/null
++++ b/scripts/pending-ar-index.php
+@@ -0,0 +1,16 @@
++<?php
++/** Exact local/Testing additive-index migration, Testing rollback proof, no business-row writes. */
++$mode=$argv[1]??'';if(PHP_SAPI!=='cli'||!in_array($mode,['local','testing'],true))exit(1);putenv('APP_ENV='.$mode);$_ENV['APP_ENV']=$_SERVER['APP_ENV']=$mode;
++$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();$out=['mode'=>$mode,'at'=>gmdate('c')];
++try{
++ $c=config('database.connections.mysql');if($app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_'.$mode||!empty($c['url']))throw new DomainException('EXACT_LOCAL_SCHEMA_REQUIRED');if($mode==='testing')App\Services\TestDatabaseGuard::assertSafe(app()->environment(),$c,false);
++ $name='2026_11_20_090000_add_ar_document_run_scan_index';$file=$root.'/faros-app/database/migrations/'.$name.'.php';$ran=Illuminate\Support\Facades\DB::table('migrations')->pluck('migration')->all();$pending=[];foreach(glob($root.'/faros-app/database/migrations/*.php') as $p){if(!in_array(basename($p,'.php'),$ran,true))$pending[]=basename($p,'.php');}if($pending!==[$name]||count($ran)!==29)throw new DomainException('ONLY_OWNED_INDEX_MAY_BE_PENDING');
++ $index=fn()=>array_map(fn($r)=>['column'=>$r->Column_name,'position'=>(int)$r->Seq_in_index,'non_unique'=>(int)$r->Non_unique],Illuminate\Support\Facades\DB::select("SHOW INDEX FROM ar_document_results WHERE Key_name='ar_doc_run_scan'"));
++ $rows=fn()=>Illuminate\Support\Facades\DB::table('ar_document_results')->count();$out['rows_before']=$rows();$out['indexes_before']=$index();if($out['indexes_before'])throw new DomainException('INDEX_ALREADY_EXISTS');
++ // Reuse the repository's guarded installer credential pattern; runtime grants stay unchanged.
++ if($c['username']!=='faros_p01_'.$mode)throw new DomainException('EXACT_RUNTIME_IDENTITY_REQUIRED');config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');$out['installer']='Existing guarded setup identity, process-local override only';
++ $out['steps']=[];$steps=$mode==='testing'?['up','down','up']:['up'];foreach($steps as $step){if($step==='up'){$exit=Illuminate\Support\Facades\Artisan::call('migrate',['--path'=>'database/migrations/'.$name.'.php','--force'=>true]);$output=Illuminate\Support\Facades\Artisan::output();if($exit!==0)throw new DomainException('MIGRATION_FAILED');}else{(require $file)->down();Illuminate\Support\Facades\DB::table('migrations')->where('migration',$name)->delete();$output='Owned Testing index removed; retained all document rows.';}
++ $indexes=$index();$expected=$step==='up'?[['column'=>'ar_analysis_run_id','position'=>1,'non_unique'=>1],['column'=>'id','position'=>2,'non_unique'=>1]]:[];if($indexes!==$expected||$rows()!==$out['rows_before'])throw new DomainException('INDEX_OR_ROW_COUNT_CHANGED');$out['steps'][]=['operation'=>$step,'indexes'=>$indexes,'rows'=>$rows(),'output'=>trim($output)];}
++ $out['migrations_after']=Illuminate\Support\Facades\DB::table('migrations')->count();$out['tables_after']=count(Illuminate\Support\Facades\DB::select('SHOW TABLES'));$out['status']='PASS';
++}catch(Throwable $e){$out['status']='BLOCKED';$out['failure']=['class'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine(),'reason'=>$e instanceof DomainException?$e->getMessage():'INDEX_MIGRATION_REFUSED','driver_code'=>$e instanceof Illuminate\Database\QueryException?($e->errorInfo[1]??null):null,'sql_state'=>$e instanceof Illuminate\Database\QueryException?($e->errorInfo[0]??null):null];}
++file_put_contents($root.'/docs/evidence/pending-continuation/2026-11-20/index-'.$mode.'.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_THROW_ON_ERROR).PHP_EOL;exit($out['status']==='PASS'?0:1);
+--- /dev/null
++++ b/scripts/pending-ar-load-fixture.php
+@@ -0,0 +1,51 @@
++<?php
++/** Owned synthetic AR capacity fixture, exact isolated Testing only. */
++if(PHP_SAPI!=='cli'||!app()->environment('testing'))throw new RuntimeException('TESTING_ONLY');
++App\Services\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());
++return new class {
++ use Tests\Support\ReconciliationFixture,Tests\Support\ArFixture;
++ protected function mock(string $class){$m=Mockery::mock($class);app()->instance($class,$m);return $m;}
++ protected function assertSame($a,$b,$detail=''):void{if($a!==$b)throw new RuntimeException('AR_LOAD_FIXTURE_CONTRACT');}
++ public function seed(string $password,string $checkpoint,string $progress):array{
++  config(['v2.ar_workspace'=>true,'v2.automatic_approval'=>false]);$this->financeFixture(true);
++  $rootCompany=$this->company;$rootSource=$this->source;$rootAccount=$this->account;$users=[$this->maker];for($i=1;$i<10;$i++)$users[]=$this->actor('finance_staff');
++  foreach(array_merge([$this->admin,$this->reviewer,$this->approver],$users) as $u)$u->update(['name'=>'Synthetic AR load user','password'=>$password]);
++  $f=['company_ids'=>[],'source_ids'=>[],'account_ids'=>[$rootAccount->id],'run_ids'=>[],'currencies'=>[],'admin_id'=>$this->admin->id,'actor_ids'=>array_map(fn($u)=>$u->id,array_merge([$this->admin,$this->reviewer,$this->approver],$users)),'users'=>array_map(fn($u)=>['id'=>$u->id,'email'=>$u->email],$users),'invoices'=>0,'payments'=>0];
++  $started=microtime(true);
++  for($company=0;$company<13;$company++){
++   if($company===0){$this->company=$rootCompany;$this->source=$rootSource;}else{
++    $code='QAF_ARLOAD_'.strtoupper(bin2hex(random_bytes(4)));
++    $this->company=app(App\Services\SecurityAdministration::class)->company($this->admin,['company_code'=>$code,'company_name'=>'Synthetic AR capacity company']);
++    $this->source=app(App\Services\Sap\SapRegistry::class)->create($this->admin,['company_id'=>$this->company->id,'environment'=>'Testing','company_db'=>'SYNTHETIC_'.$code,'base_url'=>'https://erp.example.invalid:50000/b1s/v2','credential_reference'=>$code]);
++    app(App\Services\Sap\SapRegistry::class)->credentials($this->admin,$this->source->id,'synthetic-reader','synthetic-test-only');$this->source->refresh();
++   }
++   $f['company_ids'][]=$this->company->id;$f['source_ids'][]=$this->source->id;$f['currencies'][$this->source->id]='IDR';config(['sap.local_currencies.'.$this->source->id=>'IDR']);
++   file_put_contents($checkpoint,json_encode($f,JSON_THROW_ON_ERROR),LOCK_EX);
++   foreach(array_merge([$this->reviewer,$this->approver],$users) as $u)app(App\Services\SecurityAdministration::class)->grantCompany($this->admin,$u->id,$this->company->id,true,$u->id===$this->approver->id);
++   $count=1153+($company<11?1:0);$objects=['ChartOfAccounts'=>[['Code'=>'BANK_GL','Currency'=>'IDR'],['Code'=>'AR_GL','Currency'=>'IDR']],'Invoices'=>[],'IncomingPayments'=>[],'CreditNotes'=>[],'JournalEntries'=>[]];
++   for($n=0;$n<$count;$n++){
++    $id=100+$n;$date='2026-10-'.str_pad((string)(1+$n%31),2,'0',STR_PAD_LEFT);$bp='SYNTHETIC_BP_'.$n;$amount=(string)(100000+$n);$paid=$n%2===0;
++    $objects['Invoices'][]=['DocEntry'=>$id,'DocNum'=>100000+$n,'DocDate'=>$date,'UpdateDate'=>'2026-10-31','DocDueDate'=>'2026-11-07','DocCurrency'=>'IDR','CardCode'=>$bp,'CardName'=>'Synthetic capacity customer '.$n,'ControlAccount'=>'AR_GL','TransNum'=>$id,'DocTotal'=>$amount,'WTApplied'=>'0','Cancelled'=>'tNO','DocumentStatus'=>$paid?'bost_Close':'bost_Open','NumAtCard'=>'ARLOAD_'.$n,'DocumentLines'=>[],'DownPaymentsToDraw'=>[]];
++    $objects['JournalEntries'][]=['JdtNum'=>$id,'ReferenceDate'=>$date,'OriginalJournal'=>'ttARInvoice','Original'=>$id,'UseAutoStorno'=>'tNO','StornoDate'=>null,'JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'AR_GL','ShortName'=>$bp,'Debit'=>$amount,'Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'REVENUE','Debit'=>'0','Credit'=>$amount]]];
++    if($paid){$payment=20000+$n;$journal=40000+$n;$objects['IncomingPayments'][]=['DocEntry'=>$payment,'DocNum'=>200000+$n,'DocDate'=>$date,'DocCurrency'=>'IDR','CardCode'=>$bp,'CardName'=>'Synthetic capacity customer '.$n,'Cancelled'=>'tNO','CashSum'=>$amount,'TransferSum'=>'0','CheckSum'=>'0','CreditSum'=>'0','PaymentChecks'=>[],'PaymentCreditCards'=>[],'PaymentAccounts'=>[],'Reference1'=>'ARLOAD_'.$n,'PaymentInvoices'=>[['DocEntry'=>$id,'InvoiceType'=>'it_Invoice','SumApplied'=>$amount,'LineNum'=>0,'InstallmentId'=>0,'LinkDate'=>$date,'DiscountPercent'=>'0','TotalDiscount'=>'0']]];
++     $objects['JournalEntries'][]=['JdtNum'=>$journal,'ReferenceDate'=>$date,'OriginalJournal'=>'ttReceipt','Original'=>$payment,'UseAutoStorno'=>'tNO','StornoDate'=>null,'JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>$amount,'Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'AR_GL','ShortName'=>$bp,'Debit'=>'0','Credit'=>$amount]]];
++    }
++   }
++   $this->objects=$objects;$this->sap=$this->snapshot($objects,'2026-10-01','2026-11-02');$run=app(App\Services\Reconciliation\ArAnalysis::class)->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-10-31','currency'=>'IDR','request_key'=>(string)Illuminate\Support\Str::uuid()],false);app(App\Services\Reconciliation\ArAnalysis::class)->execute($run->id);
++   if($run->fresh()->status!=='completed')throw new RuntimeException('AR_LOAD_ANALYSIS_FAILED');
++   $f['run_ids'][]=$run->id;$f['invoices']+=$count;$f['payments']+=count($objects['IncomingPayments']);
++   file_put_contents($checkpoint,json_encode($f,JSON_THROW_ON_ERROR),LOCK_EX);file_put_contents($progress,json_encode(['companies'=>count($f['company_ids']),'invoices'=>$f['invoices'],'payments'=>$f['payments'],'seconds'=>round(microtime(true)-$started,2)],JSON_THROW_ON_ERROR));
++   unset($objects,$run);gc_collect_cycles();
++  }
++  if($f['invoices']!==15000)throw new RuntimeException('AR_LOAD_SIZE_MISMATCH');$f['seed_seconds']=round(microtime(true)-$started,3);
++  app(App\Services\AuditTrailService::class)->append('qa','qa.ar_capacity_seeded','company',$f['company_ids'][0],$f['admin_id'],$f['company_ids'][0],after:['reason_code'=>'SYNTHETIC_TESTING_ONLY','counts'=>['companies'=>13,'invoices'=>15000,'users'=>10,'payments'=>$f['payments']]]);
++  file_put_contents($checkpoint,json_encode($f,JSON_THROW_ON_ERROR),LOCK_EX);return $f;
++ }
++ public function repairRoot(array $f):array{
++  config(['sap.endpoints'=>['erp.example.invalid:50000'=>['192.0.2.10']]]);
++  foreach($f['company_ids'] as $id){if(!str_starts_with(App\Models\Company::findOrFail($id)->company_code,'QAF_'))throw new RuntimeException('OWNED_QA_ONLY');}
++  $this->admin=App\Models\User::findOrFail($f['admin_id']);$this->maker=App\Models\User::findOrFail($f['users'][0]['id']);$this->reviewer=App\Models\User::findOrFail($f['actor_ids'][1]);$this->approver=App\Models\User::findOrFail($f['actor_ids'][2]);$this->source=App\Models\SapDataSource::findOrFail($f['source_ids'][0]);$this->company=App\Models\Company::findOrFail($f['company_ids'][0]);
++  foreach($f['currencies'] as $id=>$currency)config(['sap.local_currencies.'.$id=>$currency]);
++  $old=App\Models\ArAnalysisRun::findOrFail($f['run_ids'][0]);$e=app(App\Services\Reconciliation\SnapshotEvidence::class)->read($old->sap_snapshot_id,app(App\Services\Reconciliation\ArReconciliation::class)->requiredObjects(),'2026-10-31',false);$this->objects=$e['objects'];unset($e);$this->sap=$this->snapshot($this->objects,'2026-10-01','2026-11-02');$run=app(App\Services\Reconciliation\ArAnalysis::class)->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-10-31','currency'=>'IDR','request_key'=>(string)Illuminate\Support\Str::uuid()],false);app(App\Services\Reconciliation\ArAnalysis::class)->execute($run->id);$f['run_ids'][0]=$run->id;return $f;
++ }
++};
+--- /dev/null
++++ b/scripts/pending-ar-load.py
+@@ -0,0 +1,77 @@
++"""15k synthetic AR invoices /13 sources, ten independent authenticated HTTP sessions.
++No live SAP requests or actual financial writes. Own Testing identities retired; history retained.
++"""
++import sys,concurrent.futures,http.cookiejar,json,os,re,secrets,shutil,socket,subprocess,threading,time,urllib.parse,urllib.request
++from pathlib import Path
++ROOT=Path(__file__).resolve().parent.parent;APP=ROOT/'faros-app';OUT=ROOT/'docs/evidence/pending-continuation/2026-11-20/ar-load';OUT=OUT/('retry-'+sys.argv[sys.argv.index('--attempt')+1]) if '--attempt' in sys.argv else OUT;OUT.mkdir(parents=True,exist_ok=True)
++PRIVATE=APP/'storage/app/private/runtime';PHP=shutil.which('php');FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0);TAG=secrets.token_hex(6);CHECKPOINT=PRIVATE/('qa-ar-load-'+TAG+'.json');PASSWORD=secrets.token_hex(22)+'Qa1!'
++BOOT="<?php putenv('APP_ENV=testing');require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());"
++def php(code,timeout=1800):
++    p=subprocess.run([PHP,'-d','memory_limit=256M'],input=BOOT+"try{"+code+"}catch(Throwable $e){fwrite(STDERR,get_class($e).' at '.basename($e->getFile()).':'.$e->getLine());exit(1);}",cwd=APP,text=True,capture_output=True,timeout=timeout,creationflags=FLAGS)
++    if p.returncode:raise RuntimeError(p.stderr[-180:])
++    return json.loads(p.stdout)
++def jsstr(v):return json.dumps(v,separators=(',',':'))
++result={'scope':'Synthetic Testing AR only;15k invoices across13 sources;10 simultaneous users each on a separate selected company;all-company view tested separately','requested':{'invoices':15000,'companies':13,'sessions':10},'checks':[],'samples':[],'started_at_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime()),'financial_actions':0};fixture=None;servers=[];logs=[];openers=[];failure=None
++def check(name,value):
++    result['checks'].append({'name':name,'passed':bool(value)})
++    if not value:raise RuntimeError('Check failed: '+name)
++def query(tab,page=1):return '/workspace/ar?'+urllib.parse.urlencode({'mode':'operational','tab':tab,'cutoff':'2026-10-31','currency':'IDR','page':page})
++def get(i,path):
++    started=time.perf_counter();response=openers[i].open('http://127.0.0.1:'+str(8890+i)+path,timeout=120);body=response.read();return response.status,body,round(time.perf_counter()-started,3)
++def context(i,choice):
++    status,body,_=get(i,query('Dashboard AR'));token=re.search(rb'<meta name="csrf-token" content="([^"]+)"',body)[1].decode();openers[i].open('http://127.0.0.1:'+str(8890+i)+'/context/source',urllib.parse.urlencode({'_token':token,'source_choice':choice,'context_company_id':''}).encode(),timeout=120).read()
++try:
++    for port in range(8890,8900):
++        with socket.socket() as s:
++            if s.connect_ex(('127.0.0.1',port))==0:raise RuntimeError('Owned QA port occupied; existing runtime retained')
++    print('Seeding isolated AR workload:15k invoices /13 companies...',flush=True)
++    if '--reuse' in sys.argv:
++        saved=Path(sys.argv[sys.argv.index('--reuse')+1]).resolve()
++        if saved.parent!=PRIVATE.resolve() or not saved.name.startswith('qa-ar-load-'):raise RuntimeError('Exact owned AR load checkpoint required')
++        fixture=json.loads(saved.read_text());fixture['reviewer']={'id':fixture['actor_ids'][1]};fixture['approver']={'id':fixture['actor_ids'][2]}
++        php('$f=json_decode('+jsstr(json.dumps(fixture))+",true);$q=require '../scripts/qa-v2-workload.php';echo json_encode($q->reactivate($f,"+jsstr(PASSWORD)+"));")
++        if '--repair-root' in sys.argv:fixture=php('$f=json_decode('+jsstr(json.dumps(fixture))+",true);$q=require '../scripts/pending-ar-load-fixture.php';echo json_encode($q->repairRoot($f));")
++        CHECKPOINT.write_text(json.dumps(fixture),encoding='utf8')
++        result['fixture_provenance']='Reactivated own retired synthetic dataset; root snapshot republished with period covering baseline fixture, no application change'
++    else:
++        fixture=php("$qa=require '../scripts/pending-ar-load-fixture.php';echo json_encode($qa->seed("+jsstr(PASSWORD)+','+jsstr(str(CHECKPOINT).replace('\\','/'))+','+jsstr(str(OUT/'seed-progress.json').replace('\\','/'))+'));')
++    result['seed_seconds']=fixture['seed_seconds'];result['payments']=fixture['payments'];check('exact_15000_invoices_and_13_analysis_runs',fixture['invoices']==15000 and len(fixture['run_ids'])==13)
++    env=os.environ.copy();env.update(APP_ENV='testing',FAROS_AR_WORKSPACE='true',FAROS_BANK_AUTOMATIC_APPROVAL='false',FAROS_SAP_LOCAL_CURRENCIES_JSON=json.dumps(fixture['currencies']))
++    for port in range(8890,8900):
++        log=(PRIVATE/f'ar-load-{TAG}-{port}.log').open('w',encoding='utf8');logs.append(log);servers.append(subprocess.Popen([PHP,'-d','memory_limit=128M','-d','opcache.enable_cli=1','-S',f'127.0.0.1:{port}','-t','.',str(APP/'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')],cwd=APP/'public',env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=FLAGS))
++    for i,user in enumerate(fixture['users']):
++        base=f'http://127.0.0.1:{8890+i}'
++        opener=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()));openers.append(opener)
++        for _ in range(60):
++            try:html=opener.open(base+'/login',timeout=3).read();break
++            except Exception:time.sleep(.2)
++        token=re.search(rb'name="_token" value="([^"]+)"',html)[1].decode();html=opener.open(base+'/login',urllib.parse.urlencode({'_token':token,'email':user['email'],'password':PASSWORD}).encode(),timeout=120).read();token=re.search(rb'<meta name="csrf-token" content="([^"]+)"',html)[1].decode()
++        opener.open(base+'/context/source',urllib.parse.urlencode({'_token':token,'source_choice':'sap:'+str(fixture['source_ids'][i])}).encode(),timeout=120).read()
++        status,body,elapsed=get(i,query('Dashboard AR'));check('authenticated_source_'+str(i+1),status==200 and b'data-ar-workspace' in body and ('data-source-id="'+str(fixture['source_ids'][i])+'"').encode() in body);result.setdefault('warmup',[]).append({'user':i+1,'seconds':elapsed})
++    barrier=threading.Barrier(10)
++    def work(i):
++        samples=[];barrier.wait(timeout=30)
++        for repeat in range(2):
++            for tab,page in [('Dashboard AR',1),('Daftar Invoice',2),('AR Aging',1)]:
++                status,body,elapsed=get(i,query(tab,page));samples.append({'user':i+1,'tab':tab,'round':repeat+1,'status':status,'seconds':elapsed,'bytes':len(body),'source_preserved':('data-source-id="'+str(fixture['source_ids'][i])+'"').encode() in body,'compiled_ar':b'data-ar-workspace' in body and b'@include(' not in body})
++        return samples
++    print('Measuring 10 simultaneous authenticated HTTP sessions...',flush=True);started=time.perf_counter()
++    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as pool:
++        for samples in pool.map(work,range(10)):result['samples'].extend(samples)
++    result['concurrent_wall_seconds']=round(time.perf_counter()-started,3);vals=sorted(s['seconds'] for s in result['samples']);result['latency_seconds']={'p50':vals[int((len(vals)-1)*.5)],'p95':vals[int((len(vals)-1)*.95)],'max':max(vals)};check('60_http_responses_source_isolated',len(result['samples'])==60 and all(s['status']==200 and s['compiled_ar'] and s['source_preserved'] for s in result['samples']))
++    # All13 aggregated sources, single management session after load, not ten global sessions.
++    context(0,'faros:Testing');status,body,elapsed=get(0,query('Dashboard AR'));result['aggregate_probe']={'status':status,'compiled_ar':b'data-ar-workspace' in body,'all_scope':b'data-source-id=""' in body,'contains_15000':b'15000' in body};check('all_company_15000_invoice_view',status==200 and b'data-ar-workspace' in body and re.search(rb'Daftar Invoice AR.*?15[\.,]?000',body,re.S) is not None);result['aggregate_seconds']=elapsed
++    vals=sorted(s['seconds'] for s in result['samples']);result['latency_seconds']={'p50':vals[int((len(vals)-1)*.5)],'p95':vals[int((len(vals)-1)*.95)],'max':max(vals)};result['p95_under_2_seconds']=result['latency_seconds']['p95']<2;result['runtime']={'processes':10,'independent_authenticated_users':10,'memory_limit':'128M per HTTP process','php_builtin_servers':'Ten processes to avoid a single development-server serialization artifact; not a Production deployment benchmark'}
++except Exception as e:failure=type(e).__name__+': '+str(e)
++finally:
++    for server in servers:
++        server.terminate()
++        try:server.wait(timeout=15)
++        except subprocess.TimeoutExpired:server.kill();server.wait(timeout=5)
++    for log in logs:log.close()
++    if fixture is None and CHECKPOINT.exists():fixture=json.loads(CHECKPOINT.read_text())
++    if fixture:
++        try:result['qa_retired']=php('$f=json_decode('+jsstr(json.dumps(fixture))+",true);$q=require '../scripts/qa-v2-workload.php';echo json_encode($q->retire($f));",timeout=120)
++        except Exception as e:result['qa_retired']=False;result['retirement_failure']=type(e).__name__+': '+str(e)
++    result['failure']=failure;result['processes_stopped']=all(p.poll() is not None for p in servers);(OUT/'results.json').write_text(json.dumps(result,indent=2)+'\n',encoding='utf8');print(json.dumps({'failure':failure,'checks_passed':sum(c['passed'] for c in result['checks']),'latency':result.get('latency_seconds'),'aggregate_seconds':result.get('aggregate_seconds'),'qa_retired':result.get('qa_retired'),'processes_stopped':result['processes_stopped']}),flush=True)
++    if failure or not result.get('qa_retired'):raise SystemExit(1)
+--- /dev/null
++++ b/scripts/pending-ar-profile.php
+@@ -0,0 +1,15 @@
++<?php
++/** Isolated profiling of the owned retired AR load dataset; never actual credentials/data. */
++if(PHP_SAPI!=='cli')exit(1);putenv('APP_ENV=testing');$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();App\Services\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());
++$out=[];$f=null;$q=null;
++try{
++ $path=realpath($argv[1]??'');if(!$path||dirname($path)!==realpath($root.'/faros-app/storage/app/private/runtime')||!str_starts_with(basename($path),'qa-ar-load-'))throw new DomainException('OWNED_CHECKPOINT_REQUIRED');
++ $f=json_decode(file_get_contents($path),true,flags:JSON_THROW_ON_ERROR);$f['reviewer']=['id'=>$f['actor_ids'][1]];$f['approver']=['id'=>$f['actor_ids'][2]];$q=require $root.'/scripts/qa-v2-workload.php';$q->reactivate($f,Illuminate\Support\Str::random(40));
++ foreach($f['currencies'] as $id=>$currency)config(['sap.local_currencies.'.$id=>$currency]);$actor=App\Models\User::findOrFail($f['users'][0]['id']);
++ $sqlMs=0;$queries=0;$groups=[];Illuminate\Support\Facades\DB::listen(function($event)use(&$sqlMs,&$queries,&$groups){$queries++;$sqlMs+=$event->time;preg_match('/(?:from|into|update)\s+`?([a-z_]+)`?/i',$event->sql,$m);$key=$m[1]??'other';$groups[$key]??=['queries'=>0,'milliseconds'=>0];$groups[$key]['queries']++;$groups[$key]['milliseconds']+=$event->time;});
++ $start=microtime(true);$d=app(App\Services\Reconciliation\ArWorkspace::class)->data($actor,['cutoff'=>'2026-10-31','currency'=>'IDR'],'Dashboard AR');$out['workspace']=['seconds'=>round(microtime(true)-$start,3),'sql_ms'=>round($sqlMs,3),'queries'=>$queries,'peak_bytes'=>memory_get_peak_usage(true),'invoices'=>$d['summary']['documents'],'runs'=>count($d['runs'])];$out['query_groups']=$groups;
++ $out['verify']=[];foreach($d['runs'] as $run){$start=microtime(true);app(App\Services\Reconciliation\ArAnalysis::class)->verify($actor,$run);$out['verify'][]=round(microtime(true)-$start,3);}
++ $out['status']='COMPLETED';
++}catch(Throwable $e){$out['status']='BLOCKED';$out['failure']=['class'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()];}
++finally{if($f&&$q)$out['qa_retired']=$q->retire($f);}
++file_put_contents($root.'/docs/evidence/pending-continuation/2026-11-20/ar-profile.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_THROW_ON_ERROR).PHP_EOL;exit($out['status']==='COMPLETED'?0:1);
+--- /dev/null
++++ b/scripts/pending-audit.php
+@@ -0,0 +1,15 @@
++<?php
++/** Consistent SELECT-only completion evidence; never prints document/customer/credential data. */
++$stage=$argv[2]??'after';if(!in_array($stage,['before','after'],true))exit(1);$mode=$argv[1]??'';if(PHP_SAPI!=='cli'||!in_array($mode,['local','testing'],true)){exit(1);}putenv('APP_ENV='.$mode);$_ENV['APP_ENV']=$_SERVER['APP_ENV']=$mode;
++$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();$pdo=null;$out=['mode'=>$mode,'at'=>gmdate('c'),'method'=>'One consistent READ ONLY transaction; all event HMAC/sequence/prev/head verified'];
++try{
++ $c=config('database.connections.mysql');if($app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_'.$mode||!empty($c['url'])){throw new DomainException('EXACT_LOCAL_SCHEMA_REQUIRED');}
++ $pdo=Illuminate\Support\Facades\DB::connection()->getPdo();$pdo->exec('SET TRANSACTION READ ONLY');$pdo->beginTransaction();$out['migrations']=Illuminate\Support\Facades\DB::table('migrations')->count();$out['tables']=count(Illuminate\Support\Facades\DB::select('SHOW TABLES'));$out['ar_feature_enabled']=(bool)config('v2.ar_workspace');$out['counts']=[];
++ foreach(['ar_analysis_runs','ar_document_results','ar_allocation_claims','ar_exception_tasks','reconciliation_cases','reconciliation_snapshots','bank_allocations','ar_settlements','cash_workflows','cash_plan_lines'] as $table){$out['counts'][$table]=Illuminate\Support\Facades\DB::table($table)->count();}
++ $out['active_sources']=Illuminate\Support\Facades\DB::table('sap_data_sources')->where('is_active',true)->get(['id','company_id','environment','version'])->all();$out['active_companies']=Illuminate\Support\Facades\DB::table('companies')->where('is_active',true)->count();
++ $qa=Illuminate\Support\Facades\DB::table('companies')->where('company_code','like','QAF\_%')->pluck('id');$out['active_qa_companies']=Illuminate\Support\Facades\DB::table('companies')->whereIn('id',$qa)->where('is_active',true)->count();$out['active_qa_grants']=Illuminate\Support\Facades\DB::table('user_company_access')->whereIn('company_id',$qa)->where(fn($q)=>$q->where('can_view',true)->orWhere('can_approve',true))->count();
++ $out['ar_schema']=Illuminate\Support\Facades\DB::select("SELECT TABLE_NAME,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('ar_analysis_runs','ar_document_results','ar_allocation_claims','ar_exception_tasks') ORDER BY TABLE_NAME,ORDINAL_POSITION");
++ $head=Illuminate\Support\Facades\DB::table('audit_streams')->where('id',1)->first();$sequence=0;$prev=str_repeat('0',64);$valid=true;foreach(Illuminate\Support\Facades\DB::table('audit_events')->orderBy('sequence')->lazyById(1000,'sequence') as $event){if((int)$event->sequence!==++$sequence||$event->prev_hash!==$prev||!app(App\Services\AuditTrailService::class)->authenticateRecord($event)){$valid=false;break;}$prev=$event->event_hash;}$out['audit']=['valid'=>$valid&&$head&&(int)$head->sequence===$sequence&&hash_equals($head->head_hash,$prev),'events'=>$sequence];
++ $pdo->rollBack();$out['status']='COMPLETED';
++}catch(Throwable $e){if($pdo&&$pdo->inTransaction()){$pdo->rollBack();}$out['status']='BLOCKED';$out['failure']=['class'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine()];}
++file_put_contents($root.'/docs/evidence/pending-continuation/2026-11-20/audit-'.$mode.'-'.$stage.'.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode(['status'=>$out['status'],'migrations'=>$out['migrations']??null,'tables'=>$out['tables']??null,'audit'=>$out['audit']??null,'active_qa_companies'=>$out['active_qa_companies']??null,'failure'=>$out['failure']??null])."\n";exit($out['status']==='COMPLETED'&&$out['audit']['valid']?0:1);
+--- /dev/null
++++ b/scripts/pending-browser.py
+@@ -0,0 +1,54 @@
++"""Owned actual-account browser. Credentials read once from non-echoing stdin, never persisted."""
++import ast,base64,json,os,subprocess,tempfile,time,urllib.request,sys,getpass
++from pathlib import Path
++ROOT=Path(__file__).resolve().parent.parent
++OUT=ROOT/'docs/evidence/pending-continuation/2026-11-20/actual-ui';OUT.mkdir(parents=True,exist_ok=True)
++REQUESTS=[];ERRORS=[]
++tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++nodes=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP']
++exec(compile(ast.Module(body=nodes,type_ignores=[]),'<owned-transport>','exec'),globals())
++profile=Path(tempfile.mkdtemp(prefix='faros-ar-parity-'))
++browser=subprocess.Popen([str(Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
++for _ in range(100):
++ try:port=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++ except (OSError,IndexError):time.sleep(.1)
++pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'));cdp=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'))
++for method in ['Page.enable','Runtime.enable','Network.enable']:cdp.call(method)
++def wait(expr):
++ for _ in range(1200):
++  try:
++   if cdp.js(expr):return
++  except RuntimeError:pass
++  time.sleep(.1)
++ raise RuntimeError('Browser readiness timeout')
++def nav(path):
++ cdp.call('Page.navigate',{'url':'http://127.0.0.1:8871'+path});wait('document.readyState==="complete" && document.querySelector("#premium-shell")?.dataset.ready==="true"')
++def capture(name,width=1672,height=941):
++ cdp.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':1,'mobile':width<600});cdp.js('scrollTo(0,0);true');time.sleep(.5)
++ geometry=cdp.js('''(()=>{const r=s=>{const e=document.querySelector(s);if(!e)return null;const b=e.getBoundingClientRect();return {x:b.x,y:b.y,width:b.width,height:b.height}};return {viewport:[innerWidth,innerHeight],pageHeight:document.documentElement.scrollHeight,overflow:document.documentElement.scrollWidth>innerWidth,sidebar:r('.v3-sidebar'),topbar:r('.v3-topbar'),hero:r('.ar-heading'),kpis:r('.ar-kpis'),summary:r('.ar-summary-row'),work:r('.ar-work-grid'),bottom:r('.ar-bottom-grid'),panels:[...document.querySelectorAll('.ar-work-grid>.ar-card')].map(e=>({height:e.clientHeight,scrollHeight:e.scrollHeight})),ready:document.querySelector('#premium-shell')?.dataset.ready}})()''')
++ # Display-only redaction, no data or amount mutation.
++ cdp.js('''document.querySelectorAll('[data-ar-private]').forEach(e=>e.textContent='Customer terlindungi');document.querySelectorAll('.ar-invoice-list tbody tr').forEach(tr=>{const e=tr.querySelector('td:nth-child(2)>small:first-of-type');if(e)e.textContent='Customer terlindungi'});document.querySelectorAll('.ar-detail-facts dt').forEach(dt=>{if(dt.textContent==='Customer')dt.nextElementSibling.textContent='Customer terlindungi'});document.querySelectorAll('.ar-top-customer>span:nth-of-type(2)').forEach(e=>e.textContent='Customer terlindungi');document.querySelectorAll('select[name=card_hash] option').forEach((e,i)=>{if(i)e.textContent='Customer '+i});true''')
++ (OUT/(name+'.png')).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']))
++ (OUT/(name+'.json')).write_text(json.dumps(geometry,indent=2),encoding='utf8');return geometry
++try:
++ print('AWAITING_CREDENTIALS_STDIN',flush=True);credentials=json.loads(getpass.getpass(""))
++ cdp.call('Page.navigate',{'url':'http://127.0.0.1:8871/login'});wait('!!document.querySelector("#email")')
++ cdp.js("document.querySelector('#email').value="+json.dumps(credentials['email'])+";document.querySelector('#password').value="+json.dumps(credentials['password'])+";document.querySelector('form').requestSubmit(document.querySelector('form button[type=submit]'));true");credentials.clear();wait('location.pathname==="/dashboard" && document.querySelector("#premium-shell")?.dataset.ready==="true"')
++ cdp.js("fetch('/context/source',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({_token:document.querySelector('meta[name=csrf-token]').content,source_choice:'sap:1'})}).then(()=>window.arContextReady=true);true");wait('window.arContextReady===true')
++ nav('/workspace/ar?mode=operational&tab=Dashboard%20AR&cutoff=2026-11-18&currency=IDR');print(json.dumps({'baseline':capture('actual-dashboard')}),flush=True)
++ while True:
++  try:
++   c=json.loads(getpass.getpass(""))
++   if c.get('action')=='stop':break
++   if c.get('path'):nav(c['path'])
++   elif c.get('action')=='reload':cdp.call('Page.reload',{'ignoreCache':True});wait('document.readyState==="complete" && document.querySelector("#premium-shell")?.dataset.ready==="true"')
++   if c.get('action')=='js':print(json.dumps({'result':cdp.js(c['expression'])}),flush=True)
++   else:print(json.dumps({'capture':capture(c.get('name','actual-after'),c.get('width',1672),c.get('height',941))}),flush=True)
++  except Exception as e:print(json.dumps({'error':type(e).__name__}),flush=True)
++finally:
++ try:
++  cdp.js('document.querySelector(\'form[action$="/logout"]\')?.requestSubmit();true');time.sleep(.3);cdp.call('Browser.close')
++ except Exception:pass
++ try:browser.wait(timeout=10)
++ except subprocess.TimeoutExpired:browser.terminate()
++
+--- /dev/null
++++ b/scripts/pending-closeout.php
+@@ -0,0 +1,11 @@
++<?php
++/** Record the authorized code/runtime continuation without modifying financial/source state. */
++if(PHP_SAPI!=='cli')exit(1);$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();$out=['at'=>gmdate('c')];
++try{
++ $c=config('database.connections.mysql');if(!$app->environment('local')||$app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||!empty($c['url']))throw new DomainException('EXACT_LOCAL_REQUIRED');
++ $actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'admin.roles');app(App\Services\AccessControl::class)->authorize($actor,'ar.view',1);
++ $load=json_decode(file_get_contents($root.'/docs/evidence/pending-continuation/2026-11-20/ar-load/retry-05/results.json'),true,flags:JSON_THROW_ON_ERROR);if($load['failure']||!$load['qa_retired']||!$load['processes_stopped']||count($load['samples'])!==60)throw new DomainException('LOAD_EVIDENCE_INCOMPLETE');
++ $hash=hash_file('sha256',$root.'/faros-app/app/Services/Reconciliation/ArWorkspace.php');$audit=app(App\Services\AuditTrailService::class);$event=$audit->append('system','runtime.pending_continuation_delivered','runtime',actorId:$actor->id,after:['reason_code'=>'AUTHORIZED_PENDING_CONTINUATION','status'=>'EXTERNAL_EVIDENCE_PENDING','counts'=>['backend_tests'=>31,'backend_assertions'=>218,'http_responses'=>60],'checksum'=>$hash]);
++ $out['event_id']=$event;$out['authenticated']=$audit->authenticate($event);$out['status']=$out['authenticated']?'PASS':'BLOCKED';
++}catch(Throwable $e){$out['status']='BLOCKED';$out['failure']=['class'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine(),'reason'=>$e instanceof DomainException?$e->getMessage():'CLOSEOUT_REFUSED'];}
++file_put_contents($root.'/docs/evidence/pending-continuation/2026-11-20/delivery-audit.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_THROW_ON_ERROR).PHP_EOL;exit($out['status']==='PASS'?0:1);
+--- /dev/null
++++ b/scripts/pending-inspect.php
+@@ -0,0 +1,30 @@
++<?php
++/** Sanitized current local metadata. No secrets/provider payloads/customer labels are printed. */
++if(PHP_SAPI!=='cli')exit(1);
++$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$out=['at'=>now('Asia/Jakarta')->format(DATE_ATOM)];
++try{
++ $c=config('database.connections.mysql');if(!$app->environment('local')||$app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||!empty($c['url']))throw new DomainException('EXACT_LOCAL_TARGET_REQUIRED');
++ $db=Illuminate\Support\Facades\DB::connection();
++ if(in_array('--audit-recovery',$argv,true)){
++  $actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'admin.roles');
++  $owner=json_decode(ltrim(file_get_contents($root.'/faros-app/storage/app/private/runtime/pending-continuation-owner.json'),"\xEF\xBB\xBF"),true,flags:JSON_THROW_ON_ERROR);
++  app(App\Services\AuditTrailService::class)->append('system','runtime.workers_recovered','runtime',actorId:$actor->id,after:['reason_code'=>'AUTHORIZED_PENDING_CONTINUATION','environment'=>'Testing','counts'=>array_map(fn($w)=>(int)$w['pid'],$owner['workers'])]);
++ }
++ $pdo=$db->getPdo();$pdo->exec('SET TRANSACTION READ ONLY');$pdo->beginTransaction();
++ try{
++  $out['migrations']=$db->table('migrations')->count();$out['tables']=count($db->select('SHOW TABLES'));
++  foreach(['jobs','failed_jobs'] as $t)$out[$t]=$db->table($t)->select('queue')->selectRaw('COUNT(*) AS count')->groupBy('queue')->get()->all();
++  foreach(['ar_analysis_runs','sap_sync_runs','mail_fetch_runs'] as $t)$out[$t]=$db->table($t)->select('status')->selectRaw('COUNT(*) AS count')->groupBy('status')->get()->all();
++  $out['failed_job_metadata']=[];foreach($db->table('failed_jobs')->get(['uuid','queue','payload','exception','failed_at']) as $f){$p=json_decode($f->payload,true);preg_match_all('/\b(?:SAP|RECON|AR)_[A-Z0-9_]+\b/',$f->exception,$m);$out['failed_job_metadata'][]=['uuid'=>$f->uuid,'queue'=>$f->queue,'job_type'=>$p['data']['commandName']??null,'failed_at'=>$f->failed_at,'reason_codes'=>array_values(array_unique($m[0])),'memory_failure'=>str_contains($f->exception,'Allowed memory size'),'timeout_failure'=>str_contains($f->exception,'timed out')];}
++  $out['active_companies']=$db->table('companies')->where('is_active',true)->count();$out['active_sources']=$db->table('sap_data_sources')->where('is_active',true)->get(['id','company_id','environment','version'])->all();
++  $out['mailboxes']=$db->table('mailbox_connections')->count();
++  $out['sync_history']=$db->table('sap_sync_runs')->where('sap_data_source_id',1)->orderBy('created_at')->get(['id','status','period_start','period_end','error_code','fetched_count','created_at'])->all();
++  $run=App\Models\ArAnalysisRun::where('sap_data_source_id',1)->select('ar_analysis_runs.*')->selectSub(App\Models\AuditEvent::select('sequence')->whereColumn('entity_id','ar_analysis_runs.id')->where('action','ar.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
++  if($run){$out['current_ar']=['id'=>$run->id,'status'=>$run->status,'cutoff'=>$run->cutoff,'coverage'=>$run->payload['coverage']??null];$out['reason_counts']=[];foreach(App\Models\ArDocumentResult::where('ar_analysis_run_id',$run->id)->lazyById(250) as $r){foreach($r->payload['reasons']??[] as $reason){if(preg_match('/^[A-Z0-9_]+$/D',$reason))$out['reason_counts'][$reason]=($out['reason_counts'][$reason]??0)+1;}}}
++ }finally{$pdo->rollBack();}
++ $out['status']='COMPLETED';
++}catch(Throwable $e){$out['status']='BLOCKED';$out['failure']=['class'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine(),'reason_code'=>$e instanceof DomainException&&preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'INSPECTION_REFUSED'];}
++$name=in_array('--audit-recovery',$argv,true)?'runtime-recovered':(in_array('--final',$argv,true)?'runtime-final':'runtime-inspection');file_put_contents($root.'/docs/evidence/pending-continuation/2026-11-20/'.$name.'.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode(['status'=>$out['status'],'jobs'=>$out['jobs']??null,'failed_jobs'=>$out['failed_jobs']??null,'failure'=>$out['failure']??null]).PHP_EOL;
++
++exit($out['status']==='COMPLETED'?0:1);
+--- /dev/null
++++ b/scripts/pending-recover-workers.ps1
+@@ -0,0 +1,34 @@
++$ErrorActionPreference='Stop'
++$taskRoot=[IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
++$taskApp=Join-Path $taskRoot 'faros-app'
++$taskPhp=(Get-Command php).Source
++$taskPrivate=Join-Path $taskApp 'storage/app/private/runtime'
++$taskEvidence=Join-Path $taskRoot 'docs/evidence/pending-continuation/2026-11-20'
++& $taskPhp (Join-Path $PSScriptRoot 'pending-inspect.php')
++if($LASTEXITCODE -ne 0){throw 'Exact local runtime guard refused.'}
++$taskBefore=Get-Content (Join-Path $taskEvidence 'runtime-inspection.json') -Raw | ConvertFrom-Json
++if($taskBefore.status -ne 'COMPLETED' -or $taskBefore.jobs.Count -ne 0){throw 'Inspect nonempty queue before recovery.'}
++$taskProcesses=@(Get-CimInstance Win32_Process -Filter "Name='php.exe'")
++if($taskProcesses | Where-Object { $_.CommandLine -match 'faros:intake:work|faros:reconciliation:work|--queue[= ]sap' }){throw 'An existing worker must be preserved/reviewed; duplicate launch refused.'}
++$taskSpecs=@(
++ @{name='intake';args=@('artisan','faros:intake:work');owner='v2-intake-worker-owner.json'},
++ @{name='reconciliation';args=@('-d','memory_limit=512M','artisan','faros:reconciliation:work');owner='v2-worker-owner.json'},
++ @{name='sap';args=@('-d','memory_limit=512M','artisan','queue:work','database','--queue=sap','--timeout=600','--memory=384','--tries=1','--sleep=2');owner='v2-sap-worker-owner.json'}
++)
++$taskWorkers=@()
++foreach($taskSpec in $taskSpecs){
++ $taskOwnerPath=Join-Path $taskPrivate $taskSpec.owner
++ $taskPrior=if(Test-Path -LiteralPath $taskOwnerPath){Get-Content -LiteralPath $taskOwnerPath -Raw|ConvertFrom-Json}else{$null}
++ $taskWorker=Start-Process -FilePath $taskPhp -WorkingDirectory $taskApp -ArgumentList $taskSpec.args -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $taskPrivate ('pending-'+$taskSpec.name+'.stdout.log')) -RedirectStandardError (Join-Path $taskPrivate ('pending-'+$taskSpec.name+'.stderr.log'))
++ Start-Sleep -Seconds 2
++ $taskWorker.Refresh();if($taskWorker.HasExited){throw ('Owned worker exited: '+$taskSpec.name)}
++ $taskIdentity=Get-CimInstance Win32_Process -Filter "ProcessId=$($taskWorker.Id)"
++ if(!$taskIdentity -or [IO.Path]::GetFullPath($taskIdentity.ExecutablePath) -ne [IO.Path]::GetFullPath($taskPhp)){throw 'Owned process identity refused.'}
++ $taskNew=@{pid=$taskWorker.Id;previous_pid=$taskPrior.pid;owner='pending-continuation-20261120';environment='local';scope=$taskSpec.name;started_at_utc=[DateTime]::UtcNow.ToString('o');memory_limit=$(if($taskSpec.name -eq 'intake'){'existing-default'}else{'512M'})}
++ $taskNew|ConvertTo-Json|Set-Content -LiteralPath $taskOwnerPath -Encoding UTF8
++ $taskWorkers+=@{name=$taskSpec.name;pid=$taskWorker.Id;previous_pid=$taskPrior.pid}
++}
++@{workers=$taskWorkers;at=[DateTime]::UtcNow.ToString('o');environment='local'}|ConvertTo-Json -Depth 4|Set-Content -LiteralPath (Join-Path $taskPrivate 'pending-continuation-owner.json') -Encoding UTF8
++& $taskPhp (Join-Path $PSScriptRoot 'pending-inspect.php') --audit-recovery
++if($LASTEXITCODE -ne 0){throw 'Recovery audit refused.'}
++$taskWorkers|ConvertTo-Json -Compress
+--- /dev/null
++++ b/scripts/pending-sap-probe.php
+@@ -0,0 +1,13 @@
++<?php
++/** Authorized metadata/connectivity investigation, SAP business read-only, sanitized output. */
++if(PHP_SAPI!=='cli')exit(1);$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$out=['at'=>now('Asia/Jakarta')->format(DATE_ATOM),'source_id'=>1,'business_writes'=>0,'http_operations'=>['POST Login','GET $metadata','POST Logout']];
++try{
++ $c=config('database.connections.mysql');if(!$app->environment('local')||$app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local')throw new DomainException('EXACT_LOCAL_TARGET_REQUIRED');
++ $actor=App\Models\User::findOrFail(4);$source=App\Models\SapDataSource::findOrFail(1);if(!$source->is_active||$source->environment!=='Testing')throw new DomainException('EXACT_TESTING_SOURCE_REQUIRED');
++ $contract=app(App\Services\Sap\SapMetadata::class)->inspect($actor,1);$out['metadata_verified']=true;$out['source_version']=$contract->source_version;
++ $out['reconciliation_fields']=[];foreach($contract->definitions as $entity=>$definition){foreach($definition['properties']??[] as $field=>$type){if(preg_match('/Reconcil|ReconNum/i',$field))$out['reconciliation_fields'][$entity][]=$field;}foreach($definition['collections']??[] as $collection=>$properties){foreach($properties as $field=>$type){if(preg_match('/Reconcil|ReconNum/i',$field))$out['reconciliation_fields'][$entity.'.'.$collection][]=$field;}}}
++ $out['status']='METADATA_REACHABLE';
++}catch(Throwable $e){$out['status']='BLOCKED';$out['reason_code']=$e instanceof DomainException&&preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'SAP_CONNECTIVITY_OR_RESPONSE_REFUSED';$out['error_class']=get_class($e);}
++if(isset($actor,$source)){app(App\Services\AuditTrailService::class)->append('sap','sap.continuation_probe','sap_data_source',$source->id,$actor->id,$source->company_id,after:['source_id'=>$source->id,'environment'=>'Testing','status'=>$out['status'],'reason_code'=>$out['reason_code']??'READ_ONLY_METADATA_VERIFIED']);}
++file_put_contents($root.'/docs/evidence/pending-continuation/2026-11-20/sap-connectivity.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_THROW_ON_ERROR).PHP_EOL;exit($out['status']==='METADATA_REACHABLE'?0:1);
+--- /dev/null
++++ b/scripts/pending-source-gaps.php
+@@ -0,0 +1,14 @@
++<?php
++/** Authenticated cached source field presence only; no customer/payment/reference values output. */
++if(PHP_SAPI!=='cli')exit(1);$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();$out=['at'=>now('Asia/Jakarta')->format(DATE_ATOM)];
++try{
++ $c=config('database.connections.mysql');if(!$app->environment('local')||$app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local')throw new DomainException('EXACT_LOCAL_REQUIRED');
++ $actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'ar.view',1);
++ $r=App\Models\ArAnalysisRun::select('ar_analysis_runs.*')->selectSub(App\Models\AuditEvent::select('sequence')->whereColumn('entity_id','ar_analysis_runs.id')->where('action','ar.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->where('sap_data_source_id',1)->orderByDesc('request_sequence')->firstOrFail();app(App\Services\Reconciliation\ArAnalysis::class)->verify($actor,$r);
++ $e=app(App\Services\Reconciliation\SnapshotEvidence::class)->readFinancial($r->sap_snapshot_id,app(App\Services\Reconciliation\ArReconciliation::class)->requiredObjects(),$r->cutoff);
++ $out['snapshot_id']=$r->sap_snapshot_id;$out['period']=[$e['snapshot']->period_start,$r->cutoff];$out['first_sap_journal_date']=$e['coverage']['first_journal_date']??null;$out['earliest_stored_snapshot']=App\Models\SapSnapshot::where('sap_data_source_id',1)->min('period_start');
++ $out['fields']=[];foreach(['Invoices'=>['Cancelled','CancelStatus','UpdateDate','ControlAccount','TransNum'],'IncomingPayments'=>['Cancelled','CashSum','TransferSum','CheckSum','CreditSum','PaymentChecks','PaymentCreditCards','PaymentAccounts'],'JournalEntries'=>['OriginalJournal','Original','UseAutoStorno','StornoDate']] as $family=>$fields){$out['fields'][$family]=['documents'=>count($e['objects'][$family]),'presence'=>[]];foreach($fields as $field){$out['fields'][$family]['presence'][$field]=['present'=>0,'null'=>0,'empty_array'=>0];foreach($e['objects'][$family] as $row){if(array_key_exists($field,$row)){$out['fields'][$family]['presence'][$field]['present']++;if($row[$field]===null)$out['fields'][$family]['presence'][$field]['null']++;if($row[$field]===[])$out['fields'][$family]['presence'][$field]['empty_array']++;}}}}
++ $out['payment_lines']=['total'=>0,'link_date_present'=>0,'link_date_valid'=>0,'invoice_type_present'=>0,'applied_amount_present'=>0];foreach($e['objects']['IncomingPayments'] as $p){foreach($p['PaymentInvoices']??[] as $line){$out['payment_lines']['total']++;if(array_key_exists('LinkDate',$line))$out['payment_lines']['link_date_present']++;if(is_string($line['LinkDate']??null)&&preg_match('/^\d{4}-\d{2}-\d{2}/D',$line['LinkDate']))$out['payment_lines']['link_date_valid']++;if(array_key_exists('InvoiceType',$line))$out['payment_lines']['invoice_type_present']++;if(array_key_exists('SumApplied',$line))$out['payment_lines']['applied_amount_present']++;}}
++ $out['blocking_contracts']=['complete_historical_gl_baseline','exhaustive_internal_reconciliation_proof','payment_application_asof_link_dates','verified_drawn_downpayment_contract'];$out['status']='VERIFIED_SOURCE_GAPS';
++}catch(Throwable $e){$out['status']='BLOCKED';$out['failure']=['class'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine(),'reason_code'=>$e instanceof DomainException&&preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'SOURCE_INSPECTION_REFUSED'];}
++file_put_contents($root.'/docs/evidence/pending-continuation/2026-11-20/source-gaps.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_THROW_ON_ERROR).PHP_EOL;exit($out['status']==='VERIFIED_SOURCE_GAPS'?0:1);

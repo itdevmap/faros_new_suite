@@ -1,0 +1,54 @@
+{
+    "captured_at_utc": "2026-11-19T10:40:01+00:00",
+    "scope": "Existing local SMA Testing; SELECT-only policy\/source\/finance\/queue\/worker inspection",
+    "policy": {
+        "event_id": "65ae8a40-fc4f-4b53-8641-d8d5ef1986ae",
+        "authenticated": true,
+        "definition": {
+            "schema": "bank-automation-v1",
+            "scope": "all_companies_and_sources",
+            "executor_id": 4,
+            "enabled": true,
+            "maximum_per_transaction": null,
+            "exact_unique_only": true,
+            "version": 1
+        }
+    },
+    "reference_exception": {
+        "event_id": "f6ce0283-f9b6-4189-a9ed-3cc068bc7a9d",
+        "definition": {
+            "schema": "bank-reference-exception-v1",
+            "scope": "all_companies_and_sources",
+            "enabled": true,
+            "configured_by": 4,
+            "version": 1,
+            "reason": "TEMPORARY_REFERENCE_SOCIALIZATION",
+            "expires_at": null
+        }
+    },
+    "states": {
+        "AMBIGUOUS": 30,
+        "MATCHED": 221,
+        "NEEDS_REVIEW": 8
+    },
+    "financial_counts": {
+        "cases": 3,
+        "allocations": 221,
+        "approved_snapshots": 3
+    },
+    "jobs": [],
+    "reconciliation_worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "intake_worker": {
+        "running": true,
+        "queues": [
+            "intake",
+            "parsing"
+        ]
+    }
+}

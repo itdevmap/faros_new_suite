@@ -1,0 +1,59 @@
+{
+  "scope": "Dashboard structural parity and management details; isolated synthetic Testing identities; no ERP or finance sync",
+  "checks": [
+    {
+      "name": "no_horizontal_overflow_07-operational-upload-1672x941",
+      "status": "PASS"
+    },
+    {
+      "name": "content_clear_of_sidebar_07-operational-upload-1672x941",
+      "status": "PASS"
+    },
+    {
+      "name": "no_synthetic_payload",
+      "status": "PASS"
+    },
+    {
+      "name": "upload_pending_disabled",
+      "status": "FAIL"
+    },
+    {
+      "name": "double_submission_prevented",
+      "status": "PASS"
+    },
+    {
+      "name": "no_horizontal_overflow_08-upload-pending",
+      "status": "PASS"
+    },
+    {
+      "name": "content_clear_of_sidebar_08-upload-pending",
+      "status": "PASS"
+    },
+    {
+      "name": "no_javascript_errors",
+      "status": "PASS"
+    },
+    {
+      "name": "browser_requests_local_only",
+      "status": "PASS"
+    },
+    {
+      "name": "no_sap_test_sync_or_financial_approval",
+      "status": "PASS"
+    }
+  ],
+  "summary": {
+    "PASS": 9,
+    "FAIL": 1
+  },
+  "screenshots": [
+    "07-operational-upload-1672x941.png",
+    "08-upload-pending.png"
+  ],
+  "failure": {
+    "stage": "operational upload",
+    "error": "RuntimeError: Readiness timeout at operational upload"
+  },
+  "qa_retired_and_audit_valid": true,
+  "processes_stopped": true
+}

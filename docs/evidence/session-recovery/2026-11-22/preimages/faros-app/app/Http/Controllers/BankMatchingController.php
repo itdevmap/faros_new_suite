@@ -1,0 +1,265 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\BankAccount;
+use App\Models\BankMatchCandidate;
+use App\Models\BankMatchCurrent;
+use App\Models\BankMatchResult;
+use App\Models\BankMatchingRun;
+use App\Models\BankTransaction;
+use App\Models\ReconciliationCase;
+use App\Models\SapSnapshot;
+use App\Models\User;
+use App\Services\AccessControl;
+use App\Services\AuditTrailService;
+use App\Services\Reconciliation\BankCommandCenter;
+use App\Services\Reconciliation\BankMatchingState;
+use App\Services\Reconciliation\MatchingEvidence;
+use App\Services\Reconciliation\ReconciliationTasks;
+use App\Services\Reconciliation\ReconciliationWorkflow;
+use App\Services\Reconciliation\SmartBankMatching;
+use App\Services\Reconciliation\StatementCoverage;
+use App\Support\OperationMessage;
+use DomainException;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class BankMatchingController extends Controller
+{
+    private function ids(Request $r, string $permission = 'bank.match.view'): array
+    {
+        $ids = app(AccessControl::class)->companyIds($r->user(), $permission);
+        if (! $ids) { app(AccessControl::class)->authorize($r->user(), $permission); }
+        return $ids;
+    }
+
+    public function center(Request $r, array $definition, string $tab = 'Command Center', bool $dashboard = false)
+    {
+        abort_unless(config('v2.command_center'), 404);
+        $centerInput=$r->query();
+        if($dashboard&&$r->filled('cutoff')&&!$r->filled('period_end'))$centerInput['period_end']=$r->validate(['cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])['cutoff'];
+        try {$data = app(BankCommandCenter::class)->data($r->user(), $centerInput);}
+        catch(DomainException $e){return $this->blocked($e,$definition,$dashboard);}
+        $data += ['definition' => $definition, 'tab' => $tab, 'module' => 'bank', 'operational' => true, 'v2Workspace' => true, 'dashboardWorkspace' => $dashboard, 'preview' => ['company' => 'Sesuai hak akses', 'as_of' => $data['end']]];
+        if ($dashboard) {
+            $data['dashboardPage'] = ['input' => ['cutoff' => $data['end']]];
+            $portfolioInput=['company_ids'=>!empty($data['f']['company_id'])?[(int)$data['f']['company_id']]:$data['companyIds'],'environment'=>$data['environment'],'currency'=>$r->query('currency','IDR'),'cutoff'=>$r->query('cutoff',$data['end']),'source_id'=>$r->query('source_id')];
+            $data['dashboardPortfolios']=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($r->user(),$portfolioInput);$data['portfolioInput']=$portfolioInput;
+        }
+        return view('workspace.pages.bank-command-center', $data);
+    }
+
+    public function workspace(Request $r, array $definition)
+    {
+        try{return $this->buildWorkspace($r,$definition);}catch(DomainException $e){return $this->blocked($e,$definition);}
+    }
+
+    private function buildWorkspace(Request $r,array $definition)
+    {
+        abort_unless(config('v2.matching'), 404);
+        $ids = $this->ids($r);
+        $f = $r->validate(['account_id' => ['nullable', 'integer'], 'environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'PARTIAL_MATCH', 'UNMATCHED', 'DISCREPANCY', 'AMBIGUOUS', 'NEEDS_REVIEW', 'ON_HOLD'])], 'q' => ['nullable', 'string', 'max:64']]);
+        $environment = $f['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
+        $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('bank_code')->orderBy('id')->get(['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'currency_code']);
+        $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
+        if (isset($f['account_id']) && ! $account) { abort(404); }
+        $snapshots = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)->where('company_id', $account->company_id)->where('environment', $environment)->orderByDesc('period_end')->orderByDesc('captured_at')->limit(200)->get(['id', 'company_id', 'sap_data_source_id', 'period_start', 'period_end', 'captured_at']) : collect();
+        $explicitSnapshot=isset($f['snapshot_id'])?$snapshots->firstWhere('id',$f['snapshot_id']):null;
+        if(isset($f['snapshot_id'])&&!$explicitSnapshot){abort(404);}
+        $latestStatement=$account?\App\Models\ApprovedStatementSnapshot::where('bank_account_id',$account->id)->orderByDesc('period_end')->first(['period_start','period_end']):null;
+        $cutoff=$f['cutoff']??$explicitSnapshot?->period_end??$latestStatement?->period_end??$snapshots->first()?->period_end??now('Asia/Jakarta')->toDateString();
+        $start=$f['period_start']??($latestStatement?->period_end===$cutoff?$latestStatement->period_start:($explicitSnapshot?->period_start??substr($cutoff,0,7).'-01'));
+        $snapshot=$explicitSnapshot??$snapshots->filter(fn($s)=>$s->period_start<=$start&&$s->period_end>=$cutoff)->sortByDesc('captured_at')->first()??$snapshots->first();
+        if ($start > $cutoff) { throw new DomainException('BANK_COMMAND_CENTER_WINDOW'); }
+        $query = BankTransaction::whereIn('company_id', $ids)->where('environment', $environment)->where('bank_account_id', $account?->id ?? 0)->whereBetween('transaction_date', [$start, $cutoff]);
+        if (! empty($f['matching_status'])) { $query->whereIn('id', BankMatchCurrent::select('bank_transaction_id')->where($f['matching_status']==='ON_HOLD'?'workflow_status':'matching_status', $f['matching_status'])); }
+        if (! empty($f['q'])) {
+            $hash = hash_hmac('sha256', mb_strtoupper(trim($f['q'])), config('intake.account_hash_key'));
+            $query->where(fn ($q) => $q->where('reference_hash', $hash)->orWhere('id', 'like', str_replace(['%', '_'], ['\\%', '\\_'], $f['q']).'%'));
+        }
+        $transactions = $query->orderBy('transaction_date')->orderBy('id')->paginate(25)->withQueryString();
+        $selected = isset($f['bank_transaction_id']) ? (clone $query)->findOrFail($f['bank_transaction_id']) : $transactions->first();
+        $states = BankMatchCurrent::whereIn('bank_transaction_id', $transactions->pluck('id'))->get()->keyBy('bank_transaction_id');
+        app(BankMatchingState::class)->verifyMany($states);
+        $selectedState = $selected ? ($states->get($selected->id) ?? BankMatchCurrent::find($selected->id)) : null;
+        if ($selectedState && ! $states->has($selectedState->bank_transaction_id)) { app(BankMatchingState::class)->verify($selectedState); }
+        $result = $selectedState?->bank_match_result_id ? BankMatchResult::findOrFail($selectedState->bank_match_result_id) : null;
+        $resultPayload = $result ? app(SmartBankMatching::class)->resultIntegrity($result) : null;
+        $access=app(AccessControl::class);
+        $canDismiss=$result && $selectedState?->workflow_status!=='ON_HOLD' && !$selectedState?->reconciliation_case_id && ($access->allows($r->user(),'bank.match.review',$result->company_id) || ($access->allows($r->user(),'bank.match.create',$result->company_id) && BankMatchingRun::whereKey($result->bank_matching_run_id)->where('actor_id',$r->user()->id)->exists()));
+        $selectedTask=$selected?\App\Models\ReconciliationTask::where('bank_transaction_id',$selected->id)->where('state','!=','CLOSED')->orderByDesc('created_at')->first():null;
+        if($selectedTask){app(ReconciliationTasks::class)->verify($selectedTask);}
+        $candidates = BankMatchCandidate::where('bank_match_result_id', $result?->id ?? '')->orderBy('rank')->paginate(15, ['*'], 'candidate_page')->withQueryString();
+        foreach ($candidates as $candidate) {
+            if (($resultPayload['candidate_hashes'][$candidate->id] ?? null) !== $candidate->content_hash || ! hash_equals($candidate->content_hash, app(MatchingEvidence::class)->hash($candidate->payload))) { throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY'); }
+        }
+        $runs = BankMatchingRun::where('bank_account_id', $account?->id ?? 0)->orderByDesc('created_at')->limit(10)->get();
+        $case = null;
+        if (isset($f['case_id'])) {
+            $case = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('bank_account_id', $account?->id)->findOrFail($f['case_id']);
+            app(ReconciliationWorkflow::class)->integrity($case);
+        }
+        $manualReviewProof=$case?\App\Models\AuditEvent::where('action','matching.manual_review_linked')->where('entity_id',$case->id)->first():null;
+        if($manualReviewProof&&($manualReviewProof->company_id!==$case->company_id||($manualReviewProof->after_data['checksum']??null)!==$case->content_hash||!app(AuditTrailService::class)->authenticate($manualReviewProof->id))){throw new DomainException('BANK_MATCH_EVIDENCE_INTEGRITY');}
+        $canManualReview=$result&&$selectedState&&!$selectedState->reconciliation_case_id&&!in_array($selectedState->workflow_status,['ON_HOLD','RETURNED','REJECTED','FINALIZED'],true)&&($resultPayload['snapshot_id']??null)===$snapshot?->id&&($resultPayload['cutoff']??null)===$cutoff&&$access->allows($r->user(),'bank.match.create',$result->company_id);
+        $cases = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('bank_account_id', $account?->id ?? 0)->orderByDesc('created_at')->paginate(10, ['*'], 'cases_page')->withQueryString();
+        $operational = $v2Workspace = true;
+        $module = 'bank';
+        $tab = 'Matching';
+        $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
+        app(AuditTrailService::class)->append('bank', 'matching.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $transactions->count()], 'environment' => $environment]);
+        return view('workspace.pages.bank-matching-v2', compact('definition', 'f', 'environment', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'transactions', 'selected', 'states', 'selectedState', 'result', 'resultPayload', 'selectedTask', 'candidates', 'runs', 'case', 'cases', 'operational', 'v2Workspace', 'module', 'tab', 'preview', 'canDismiss','canManualReview','manualReviewProof'));
+    }
+
+    public function store(Request $r)
+    {
+        $this->ids($r, 'bank.match.create');
+        try {
+            $run = app(SmartBankMatching::class)->request($r->user(), $r->only('bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key'));
+            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $run->bank_account_id, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff])->with('status', 'Pencarian kandidat mengantre. Hasil dan progres mengikuti worker; approval tetap terpisah.');
+        } catch (DomainException $e) { return $this->refused($e); }
+    }
+
+    public function status(Request $r, string $run)
+    {
+        abort_unless(config('v2.matching'), 404);
+        $ids = $this->ids($r);
+        $record = BankMatchingRun::whereIn('company_id', $ids)->findOrFail($run);
+        app(SmartBankMatching::class)->runIntegrity($record);
+        if ($record->status === 'completed') {
+            $event=app(MatchingEvidence::class)->event('matching.completed', $record->id, $record->content_hash);
+            if(($event->after_data['counts']['processed']??null)!==$record->processed||($event->after_data['counts']['total']??null)!==$record->total){throw new DomainException('BANK_MATCH_RUN_INTEGRITY');}
+        }
+        return response()->json(['id' => $record->id, 'status' => $record->status, 'processed' => $record->processed, 'total' => $record->total, 'error_code' => $record->error_code, 'error_message' => OperationMessage::forCode($record->error_code), 'automation' => app(\App\Services\Reconciliation\BankMatchingAutomation::class)->state($record->id), 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'no-store, private');
+    }
+
+    public function automatic(Request $r)
+    {
+        abort_unless(config('v2.matching_workbench'), 404);
+        $this->ids($r, 'bank.match.create');
+        $d = $r->validate(['bank_account_id' => ['required', 'integer', 'min:1'], 'sap_snapshot_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'retry' => ['nullable', 'boolean']]);
+        try {
+            $run = app(\App\Services\Reconciliation\BankMatchingAutomation::class)->request($r->user(), (int) $d['bank_account_id'], $d['sap_snapshot_id'], $d['cutoff'], $r->boolean('retry'));
+            return response()->json(['id' => $run->id, 'status_url' => route('bank.matching.status', $run->id), 'status' => $run->status, 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'no-store, private');
+        } catch (DomainException $e) {
+            if ($e->getMessage() === 'BANK_MATCH_ALREADY_PENDING') {
+                $pending = app(SmartBankMatching::class)->pending((int)$d['bank_account_id']);
+                if ($pending && in_array($pending->company_id,$this->ids($r),true)) {
+                    app(SmartBankMatching::class)->runIntegrity($pending);
+                    return response()->json(['id' => $pending->id, 'status_url' => route('bank.matching.status', $pending->id), 'status' => $pending->status, 'wait_only' => true, 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'no-store, private');
+                }
+            }
+            app(AuditTrailService::class)->append('bank', 'matching.automation_request_blocked', 'workspace', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^[A-Z_]+$/D', $e->getMessage()) ? $e->getMessage() : 'BANK_AUTOMATION_APPROVAL_BLOCKED']);
+            return response()->json(['message' => OperationMessage::forCode($e->getMessage())], 409);
+        }
+    }
+
+    public function referenceException(Request $r)
+    {
+        $d=$r->validate(['enabled'=>['required','boolean']]);
+        app(\App\Services\Reconciliation\BankReferenceException::class)->configure($r->user(),(bool)$d['enabled']);
+        foreach(\App\Models\SapDataSource::where('is_active',true)->pluck('id') as $id){\App\Jobs\ProcessBankAutomationPublication::dispatch($id)->onQueue(config('v2.batch_queue','reconciliation_batches'))->afterCommit();}
+        return back()->with('status',$d['enabled']?'Pengecualian referensi sementara aktif untuk seluruh sumber/perusahaan yang berwenang.':'Validasi referensi diaktifkan kembali. Hasil lama dipertahankan; pencarian baru memakai aturan referensi ketat.');
+    }
+
+    public function accept(Request $r)
+    {
+        $this->ids($r, 'bank.match.create');
+        $d = $r->validate(['result_ids' => ['required', 'array', 'min:1', 'max:100'], 'result_ids.*' => ['required', 'uuid', 'distinct'], 'request_key' => ['required', 'uuid']]);
+        try {
+            $case = app(SmartBankMatching::class)->accept($r->user(), $d['result_ids'], $d['request_key']);
+            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $case->bank_account_id, 'case_id' => $case->id, 'cutoff' => $case->cutoff])->with('status', 'Saran menjadi draft FAROS. Lanjutkan submit, review, dan approval sesuai hak akses.');
+        } catch (DomainException $e) { return $this->refused($e); }
+    }
+
+    public function manualCandidate(Request $r, string $result)
+    {
+        $this->ids($r,'bank.match.create');
+        $d=$r->validate(['candidate_id'=>['required','uuid'],'state_version'=>['required','integer','min:1'],'request_key'=>['required','uuid'],'evidence_reviewed'=>['required','accepted']]);
+        try{
+            $case=app(\App\Services\Reconciliation\ManualBankCandidateReview::class)->create($r->user(),$result,$d['candidate_id'],(int)$d['state_version'],$d['request_key'],$r->boolean('evidence_reviewed'));
+            return redirect()->route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Matching','account_id'=>$case->bank_account_id,'case_id'=>$case->id,'snapshot_id'=>$case->sap_snapshot_id,'cutoff'=>$case->cutoff])->with('status','Draft manual tersimpan. Referensi belum cocok; lanjutkan pemeriksaan bukti melalui submit, review dan approval FAROS.');
+        }catch(DomainException $e){return $this->refused($e);}
+    }
+
+    public function task(Request $r, string $task, string $action)
+    {
+        abort_unless(config('v2.command_center'), 404);
+        $d = $r->validate(['version' => ['required', 'integer', 'min:1'], 'assignee_id' => ['nullable', 'integer', 'min:1']]);
+        try {
+            app(ReconciliationTasks::class)->change($r->user(), $task, (int) $d['version'], $action, isset($d['assignee_id']) ? (int) $d['assignee_id'] : null);
+            return back()->with('status', 'Tugas diperbarui dan tercatat dalam audit.');
+        } catch (DomainException $e) { return $this->refused($e); }
+    }
+
+    public function dismiss(Request $r,string $result)
+    {
+        $d=$r->validate(['version'=>['required','integer','min:1']]);
+        try{app(SmartBankMatching::class)->dismiss($r->user(),$result,(int)$d['version']);return back()->with('status','Saran ditolak dan kapasitas provisional dilepas. Riwayat bukti tetap tersimpan.');}catch(DomainException $e){return $this->refused($e);}
+    }
+
+    public function expectation(Request $r, int $account)
+    {
+        abort_unless(config('v2.command_center'), 404);
+        try {
+            app(StatementCoverage::class)->configure($r->user(), $account, $r->only('frequency', 'effective_from', 'deadline_hour', 'grace_days', 'weekdays', 'excluded_dates'));
+            return back()->with('status', 'Versi kewajiban statement tersimpan. Harian dan bulanan tetap dapat diimpor.');
+        } catch (DomainException $e) { return $this->refused($e); }
+    }
+
+    public function batch(Request $r)
+    {
+        try {
+            $input = $r->all();
+            if (is_array($input['items'] ?? null)) { $input['items'] = array_values(array_filter($input['items'], fn ($i) => is_array($i) && isset($i['id']))); }
+            $batch = app(\App\Services\Reconciliation\ReconciliationBatches::class)->request($r->user(), $input);
+            return redirect()->route('bank.batches.show', $batch->id)->with('status', 'Batch mengantre. Hasil setiap kasus dicatat terpisah; kasus yang gagal tidak disetujui.');
+        } catch (DomainException $e) { return $this->refused($e); }
+    }
+
+    public function batchShow(Request $r, string $batch)
+    {
+        abort_unless(config('v2.batch_actions'), 404);
+        $record = \App\Models\ReconciliationBatch::findOrFail($batch);
+        app(AccessControl::class)->authorize($r->user(), $record->module === 'bank' ? 'bank.match.view' : $record->module.'.view', $record->company_id);
+        $service = app(\App\Services\Reconciliation\ReconciliationBatches::class); $manifest = $service->verify($record);
+        $items = \App\Models\ReconciliationBatchItem::where('reconciliation_batch_id', $record->id)->orderBy('id')->paginate(25);
+        foreach ($items as $item) { $service->verifyItem($item, $manifest); }
+        $definition=config('faros.modules.'.$record->module);$module=$record->module;$operational=$v2Workspace=true;$preview=['company'=>'Sesuai hak akses','as_of'=>now()->toDateString()];
+        return view('workspace.pages.v2.batch', compact('record','items','definition','module','operational','v2Workspace','preview'));
+    }
+
+    public function rules(Request $r, int $source)
+    {
+        $source=\App\Models\SapDataSource::findOrFail($source);
+        if(!app(AccessControl::class)->allows($r->user(),'admin.roles')){app(AccessControl::class)->authorize($r->user(),'bank.match.view',$source->company_id);}
+        $rules=\App\Models\BankMatchingRuleVersion::where('sap_data_source_id',$source->id)->orderByDesc('version')->paginate(20);
+        foreach($rules as $rule){app(\App\Services\Reconciliation\BankMatchingRules::class)->verify($rule);}
+        $operational=$v2Workspace=true;$module='bank';$definition=config('faros.modules.bank');$preview=['company'=>'Sesuai hak akses','as_of'=>now()->toDateString()];
+        return view('workspace.pages.v2.rules',compact('source','rules','operational','v2Workspace','module','definition','preview'));
+    }
+
+    public function ruleDraft(Request $r, int $source)
+    {
+        try{app(\App\Services\Reconciliation\BankMatchingRules::class)->draft($r->user(),$source,$r->all());return back()->with('status','Draft bobot tersimpan. Publisher independen diperlukan.');}catch(DomainException $e){return $this->refused($e);}
+    }
+    public function rulePublish(Request $r, string $rule)
+    {
+        try{app(\App\Services\Reconciliation\BankMatchingRules::class)->publish($r->user(),$rule);return back()->with('status','Aturan dipublikasikan untuk run baru.');}catch(DomainException $e){return $this->refused($e);}
+    }
+
+    private function refused(DomainException $e)
+    {
+        $code = preg_match('/^(BANK|RECON|STATEMENT)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'BANK_MATCH_REFUSED';
+        app(AuditTrailService::class)->append('bank', 'matching.action_refused', 'workspace', actorId: auth()->id(), after: ['reason_code' => $code]);
+        return back()->with('control_error', OperationMessage::forCode($code));
+    }
+
+    private function blocked(DomainException $e,array $definition,bool $dashboard=false)
+    {
+        $error=OperationMessage::forCode(preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'BANK_MATCH_REFUSED');
+        $operational=$v2Workspace=true;$dashboardWorkspace=$dashboard;$module='bank';$preview=['company'=>'Sesuai hak akses','as_of'=>now()->toDateString()];
+        return response()->view('workspace.pages.v2.blocked',compact('error','definition','operational','v2Workspace','dashboardWorkspace','module','preview'),409);
+    }
+}

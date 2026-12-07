@@ -1,0 +1,290 @@
+{
+  "fixture_type": "synthetic_demo_only",
+  "currency": "IDR",
+  "company": "PMO",
+  "company_db_label": "Z_PMI2 (SIMULATION ONLY)",
+  "cutoff": "2026-11-15",
+  "cutoff_quality": "verified_fixture_only",
+  "week_rule": "Monday-Sunday Asia/Jakarta",
+  "amount_unit": "IDR integers",
+  "note": "Only synthetic week W46 is a closed historical example as-of Nov 16. Weeks W47+ have actual=null because in progress or future. Never claim operational data.",
+  "weeks": [
+    {
+      "week_id": "2026-W46",
+      "start": "2026-11-09",
+      "end": "2026-11-15",
+      "beginning_balance": 8850000000,
+      "budget_ar": 1200000000,
+      "actual_ar": 1000000000,
+      "budget_ap": 1600000000,
+      "actual_ap": 1400000000,
+      "planned_ar": 1000000000,
+      "planned_ap": 1400000000,
+      "funding": 0,
+      "status": "Approved",
+      "actual_completeness": "synthetic_closed",
+      "projected_ending_balance": 8450000000,
+      "ar_variance": -200000000,
+      "ap_variance": 200000000,
+      "budget_net_cash_flow": -400000000,
+      "actual_net_cash_flow": -400000000
+    },
+    {
+      "week_id": "2026-W47",
+      "start": "2026-11-16",
+      "end": "2026-11-22",
+      "beginning_balance": 8450000000,
+      "budget_ar": 1200000000,
+      "actual_ar": null,
+      "budget_ap": 1600000000,
+      "actual_ap": null,
+      "planned_ar": 1200000000,
+      "planned_ap": 1600000000,
+      "funding": 0,
+      "status": "Draft",
+      "actual_completeness": "future_not_available",
+      "projected_ending_balance": 8050000000,
+      "ar_variance": null,
+      "ap_variance": null,
+      "budget_net_cash_flow": -400000000,
+      "actual_net_cash_flow": null
+    },
+    {
+      "week_id": "2026-W48",
+      "start": "2026-11-23",
+      "end": "2026-11-29",
+      "beginning_balance": 8050000000,
+      "budget_ar": 1300000000,
+      "actual_ar": null,
+      "budget_ap": 1650000000,
+      "actual_ap": null,
+      "planned_ar": 1300000000,
+      "planned_ap": 1650000000,
+      "funding": 0,
+      "status": "Draft",
+      "actual_completeness": "future_not_available",
+      "projected_ending_balance": 7700000000,
+      "ar_variance": null,
+      "ap_variance": null,
+      "budget_net_cash_flow": -350000000,
+      "actual_net_cash_flow": null
+    },
+    {
+      "week_id": "2026-W49",
+      "start": "2026-11-30",
+      "end": "2026-12-06",
+      "beginning_balance": 7700000000,
+      "budget_ar": 1250000000,
+      "actual_ar": null,
+      "budget_ap": 1700000000,
+      "actual_ap": null,
+      "planned_ar": 1250000000,
+      "planned_ap": 1700000000,
+      "funding": 0,
+      "status": "Review",
+      "actual_completeness": "future_not_available",
+      "projected_ending_balance": 7250000000,
+      "ar_variance": null,
+      "ap_variance": null,
+      "budget_net_cash_flow": -450000000,
+      "actual_net_cash_flow": null
+    },
+    {
+      "week_id": "2026-W50",
+      "start": "2026-12-07",
+      "end": "2026-12-13",
+      "beginning_balance": 7250000000,
+      "budget_ar": 1100000000,
+      "actual_ar": null,
+      "budget_ap": 1400000000,
+      "actual_ap": null,
+      "planned_ar": 1100000000,
+      "planned_ap": 1400000000,
+      "funding": 0,
+      "status": "Draft",
+      "actual_completeness": "future_not_available",
+      "projected_ending_balance": 6950000000,
+      "ar_variance": null,
+      "ap_variance": null,
+      "budget_net_cash_flow": -300000000,
+      "actual_net_cash_flow": null
+    }
+  ],
+  "ar_plan": [
+    {
+      "doc": "AR-2611-001",
+      "company": "PMO",
+      "customer": "PT ABC",
+      "week_id": "2026-W47",
+      "expected_amount": 750000000,
+      "expected_date": "2026-11-18",
+      "probability": 0.9,
+      "status": "Selected"
+    },
+    {
+      "doc": "AR-2611-002",
+      "company": "PMO",
+      "customer": "PT DEF",
+      "week_id": "2026-W47",
+      "expected_amount": 450000000,
+      "expected_date": "2026-11-20",
+      "probability": 0.8,
+      "status": "Selected"
+    }
+  ],
+  "ap_plan": [
+    {
+      "doc": "AP-2611-101",
+      "company": "PMO",
+      "supplier": "PT Supplier XYZ",
+      "week_id": "2026-W47",
+      "expected_amount": 1000000000,
+      "expected_date": "2026-11-19",
+      "priority": "High",
+      "status": "Selected"
+    },
+    {
+      "doc": "AP-2611-102",
+      "company": "PMO",
+      "supplier": "PT Logistik",
+      "week_id": "2026-W47",
+      "expected_amount": 600000000,
+      "expected_date": "2026-11-21",
+      "priority": "Normal",
+      "status": "Selected"
+    }
+  ],
+  "funding_proposals": [
+    {
+      "company": "PMO",
+      "from_company": "HOLDING",
+      "amount": 500000000,
+      "week_id": "2026-W48",
+      "status": "Draft",
+      "note": "Planning proposal only, not part of projected cash until approved/included"
+    }
+  ],
+  "budget_lines": [
+    {
+      "week_id": "2026-W46",
+      "company": "PMO",
+      "category": "budget_ar",
+      "budget_amount": 1200000000,
+      "actual_amount": 1000000000,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W46",
+      "company": "PMO",
+      "category": "budget_ap",
+      "budget_amount": 1600000000,
+      "actual_amount": 1400000000,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W47",
+      "company": "PMO",
+      "category": "budget_ar",
+      "budget_amount": 1200000000,
+      "actual_amount": null,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W47",
+      "company": "PMO",
+      "category": "budget_ap",
+      "budget_amount": 1600000000,
+      "actual_amount": null,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W48",
+      "company": "PMO",
+      "category": "budget_ar",
+      "budget_amount": 1300000000,
+      "actual_amount": null,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W48",
+      "company": "PMO",
+      "category": "budget_ap",
+      "budget_amount": 1650000000,
+      "actual_amount": null,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W49",
+      "company": "PMO",
+      "category": "budget_ar",
+      "budget_amount": 1250000000,
+      "actual_amount": null,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W49",
+      "company": "PMO",
+      "category": "budget_ap",
+      "budget_amount": 1700000000,
+      "actual_amount": null,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W50",
+      "company": "PMO",
+      "category": "budget_ar",
+      "budget_amount": 1100000000,
+      "actual_amount": null,
+      "currency": "IDR"
+    },
+    {
+      "week_id": "2026-W50",
+      "company": "PMO",
+      "category": "budget_ap",
+      "budget_amount": 1400000000,
+      "actual_amount": null,
+      "currency": "IDR"
+    }
+  ],
+  "cutoff_accounts": [
+    {
+      "company": "PMO",
+      "bank": "BCA",
+      "status": "VERIFIED",
+      "balance": 5450000000,
+      "evidence": "SIM-STATEMENT-BCA-20261115"
+    },
+    {
+      "company": "PMO",
+      "bank": "Mandiri",
+      "status": "VERIFIED",
+      "balance": 3000000000,
+      "evidence": "SIM-STATEMENT-MDR-20261115"
+    },
+    {
+      "company": "COMPANY_B",
+      "bank": "BNI",
+      "status": "PROVISIONAL",
+      "balance": null,
+      "last_known_balance": 1200000000,
+      "evidence": "SIM-STATEMENT-PRIOR"
+    },
+    {
+      "company": "COMPANY_C",
+      "bank": "BRI",
+      "status": "MISSING",
+      "balance": null,
+      "last_known_balance": null,
+      "evidence": null
+    }
+  ],
+  "source_rules": {
+    "budget_ar": "Approved user weekly budget (independent of SAP forecast)",
+    "budget_ap": "Approved user weekly budget (independent of SAP forecast)",
+    "planned_ar": "Selected AR invoice expected receipts from SAP snapshot, editable plan copy",
+    "planned_ap": "Selected AP invoice expected payments from SAP snapshot, editable plan copy",
+    "actual_ar": "Actual incoming bank receipts after statement validation and bank matching as-of week",
+    "actual_ap": "Actual outgoing bank payments after statement validation and bank matching as-of week",
+    "forecast": "verified or explicitly provisional beginning balance + planned AR - planned AP + approved funding"
+  }
+}

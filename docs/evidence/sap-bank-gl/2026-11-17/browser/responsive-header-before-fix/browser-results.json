@@ -1,0 +1,115 @@
+{
+  "scope": "Bank GL frontend, isolated synthetic Testing; SAP HTTP explicitly faked in temporary QA router",
+  "checks": [
+    {
+      "name": "loading_state",
+      "status": "PASS"
+    },
+    {
+      "name": "source_scoped_automatically",
+      "status": "PASS"
+    },
+    {
+      "name": "code_and_name_from_sap",
+      "status": "PASS"
+    },
+    {
+      "name": "gl_is_select_only",
+      "status": "PASS"
+    },
+    {
+      "name": "no_horizontal_overflow_01-sap-bank-gl-loaded",
+      "status": "PASS"
+    },
+    {
+      "name": "currency_change_clears_selection",
+      "status": "PASS"
+    },
+    {
+      "name": "currency_filter",
+      "status": "PASS"
+    },
+    {
+      "name": "empty_state_disables_save",
+      "status": "PASS"
+    },
+    {
+      "name": "no_horizontal_overflow_02-no-matching-currency",
+      "status": "PASS"
+    },
+    {
+      "name": "network_failure_disables_save",
+      "status": "PASS"
+    },
+    {
+      "name": "retry_recovers",
+      "status": "PASS"
+    },
+    {
+      "name": "search_filters_choices",
+      "status": "PASS"
+    },
+    {
+      "name": "search_restores_choice",
+      "status": "PASS"
+    },
+    {
+      "name": "no_horizontal_overflow_03-bank-gl-1024",
+      "status": "FAIL"
+    },
+    {
+      "name": "no_horizontal_overflow_03-bank-gl-390",
+      "status": "PASS"
+    },
+    {
+      "name": "saved_internal_code_ok",
+      "status": "PASS"
+    },
+    {
+      "name": "saved_source_ok",
+      "status": "PASS"
+    },
+    {
+      "name": "saved_encrypted",
+      "status": "PASS"
+    },
+    {
+      "name": "saved_audit_valid",
+      "status": "PASS"
+    },
+    {
+      "name": "account_number_not_returned",
+      "status": "PASS"
+    },
+    {
+      "name": "no_horizontal_overflow_04-verified-bank-account-saved",
+      "status": "PASS"
+    },
+    {
+      "name": "no_javascript_errors",
+      "status": "PASS"
+    },
+    {
+      "name": "browser_requests_local_only",
+      "status": "PASS"
+    },
+    {
+      "name": "no_business_sync_or_approval",
+      "status": "PASS"
+    }
+  ],
+  "summary": {
+    "PASS": 23,
+    "FAIL": 1
+  },
+  "screenshots": [
+    "01-sap-bank-gl-loaded.png",
+    "02-no-matching-currency.png",
+    "03-bank-gl-1024.png",
+    "03-bank-gl-390.png",
+    "04-verified-bank-account-saved.png"
+  ],
+  "failure": null,
+  "processes_stopped": true,
+  "qa_retired_and_audit_valid": true
+}

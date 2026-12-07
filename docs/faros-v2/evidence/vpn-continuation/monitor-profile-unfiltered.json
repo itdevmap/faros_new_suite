@@ -1,0 +1,434 @@
+{
+    "captured_at_utc": "2026-11-19T01:51:52+00:00",
+    "scope": "Synthetic Testing monitor service profiling; no provider calls",
+    "samples": [
+        {
+            "seconds": 10.165,
+            "query_count": 106,
+            "query_ms": 4846.62,
+            "metrics": {
+                "active_accounts": 60,
+                "total_transactions": 15000,
+                "auto_matched": 15000,
+                "manual_matched": 0,
+                "partial_matched": 0,
+                "unmatched": 0,
+                "needs_review": 15000,
+                "pending_approval": 0,
+                "finalized": 0,
+                "expected_statements": 60,
+                "received_statements": 60,
+                "missing_statements": 0,
+                "invalid_statements": 0,
+                "pending_statements": 0,
+                "unconfigured_accounts": 0,
+                "not_processed": 0
+            },
+            "queries": {
+                "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`": {
+                    "count": 2,
+                    "ms": 1.74
+                },
+                "select exists(select * from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? and `permissions`.`is_global` = ?) as `exists`": {
+                    "count": 1,
+                    "ms": 1.28
+                },
+                "select `company_id` from `user_company_access` inner join `companies` on `companies`.`id` = `user_company_access`.`company_id` where `user_id` = ? and `companies`.`is_active` = ? and `can_view` = ?": {
+                    "count": 1,
+                    "ms": 0.51
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `environment`, `version`, `bank_code`, `last_four`, `currency_code`, `gl_account` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ?": {
+                    "count": 1,
+                    "ms": 1.77
+                },
+                "select `period_start`, `period_end` from `approved_statement_snapshots` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `period_end` desc limit 1": {
+                    "count": 1,
+                    "ms": 4.1
+                },
+                "select * from `audit_events` where `action` = ? and `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `sequence` desc limit 1": {
+                    "count": 9,
+                    "ms": 14.71
+                },
+                "select * from `audit_events` where `id` = ? limit 1": {
+                    "count": 2,
+                    "ms": 1.11
+                },
+                "select count(*) as `aggregate` from `bank_match_current` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `bank_transaction_id` in (select `bank_transactions`.`id` from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ?)": {
+                    "count": 1,
+                    "ms": 246.51
+                },
+                "select `transaction_date`, `id` from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ? and `id` in (select `bank_transaction_id` from `bank_match_current` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `bank_transaction_id` in (select `bank_transactions`.`id` from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ?))": {
+                    "count": 1,
+                    "ms": 647.96
+                },
+                "select * from `bank_match_current` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `bank_transaction_id` in (select `bank_transactions`.`id` from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ?) order by `bank_transaction_id` asc": {
+                    "count": 1,
+                    "ms": 552.62
+                },
+                "select * from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `sequence` desc": {
+                    "count": 60,
+                    "ms": 1804.16
+                },
+                "select bank_account_id,transaction_date,COUNT(*) AS n from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ? group by `bank_account_id`, `transaction_date`": {
+                    "count": 1,
+                    "ms": 44.54
+                },
+                "select * from `statement_expectation_rules` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `effective_from` <= ? order by `effective_from` asc, `version` asc": {
+                    "count": 1,
+                    "ms": 5.82
+                },
+                "select * from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 5.3
+                },
+                "select `id`, `bank_account_id`, `company_id`, `environment`, `period_start`, `period_end`, `evidence_status`, `status` from `bank_statements` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `status` != ? and `period_start` <= ? and `period_end` >= ?": {
+                    "count": 1,
+                    "ms": 5.38
+                },
+                "select count(*) as `aggregate` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ?": {
+                    "count": 1,
+                    "ms": 2.01
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `environment`, `bank_code`, `last_four`, `currency_code`, `gl_account` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ? order by `company_id` asc, `bank_code` asc, `id` asc limit 20 offset 0": {
+                    "count": 1,
+                    "ms": 1.95
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `period_start`, `period_end`, `captured_at` from `sap_snapshots` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `period_start` <= ? and `period_end` >= ? order by `period_end` desc, `captured_at` desc": {
+                    "count": 1,
+                    "ms": 3.59
+                },
+                "select count(*) as `aggregate` from `reconciliation_tasks` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `bank_transaction_id` in (select `bank_transactions`.`id` from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ?) and `state` != ?": {
+                    "count": 1,
+                    "ms": 560.51
+                },
+                "select * from reconciliation_tasks FORCE INDEX (v2_task_monitor_order) where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `bank_transaction_id` in (select `bank_transactions`.`id` from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ?) and `state` != ? order by `priority` asc, `opened_at` asc, `id` asc limit 20 offset 0": {
+                    "count": 1,
+                    "ms": 27.35
+                },
+                "select * from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `sequence` desc": {
+                    "count": 1,
+                    "ms": 8.06
+                },
+                "select distinct `permissions`.`code` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? order by `permissions`.`code` asc": {
+                    "count": 1,
+                    "ms": 1.19
+                },
+                "select `users`.`id`, `users`.`name` from `users` where `users`.`is_active` = ? and `users`.`id` in (select `user_id` from `user_company_access` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `can_view` = ?) and `users`.`id` in (select `user_roles`.`user_id` from `user_roles` inner join `roles` on `roles`.`id` = `user_roles`.`role_id` inner join `role_permissions` on `role_permissions`.`role_id` = `roles`.`id` inner join `permissions` on `permissions`.`id` = `role_permissions`.`permission_id` where `roles`.`is_active` = ? and `permissions`.`code` in (?, ?, ?)) order by `users`.`name` asc limit 200": {
+                    "count": 1,
+                    "ms": 4.14
+                },
+                "select `user_roles`.`user_id`, `permissions`.`code` from `user_roles` inner join `roles` on `roles`.`id` = `user_roles`.`role_id` inner join `role_permissions` on `role_permissions`.`role_id` = `roles`.`id` inner join `permissions` on `permissions`.`id` = `role_permissions`.`permission_id` where `roles`.`is_active` = ? and `user_roles`.`user_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `permissions`.`code` in (?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 1.44
+                },
+                "select `user_id`, `company_id`, `can_approve` from `user_company_access` where `user_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `can_view` = ?": {
+                    "count": 1,
+                    "ms": 1.91
+                },
+                "select * from `bank_matching_runs` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? order by `created_at` desc limit 10": {
+                    "count": 1,
+                    "ms": 3.41
+                },
+                "select `id`, `company_code` from `companies` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `company_code` asc": {
+                    "count": 1,
+                    "ms": 1.83
+                },
+                "select `audit_events`.* from `audit_events` inner join `bank_matching_runs` as `activity_parent` on `activity_parent`.`id` = `audit_events`.`entity_id` where `audit_events`.`action` = ? and `audit_events`.`company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `activity_parent`.`bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `activity_parent`.`environment` in (?) order by `audit_events`.`sequence` desc limit 10": {
+                    "count": 2,
+                    "ms": 9.5
+                },
+                "select `audit_events`.* from `audit_events` inner join `reconciliation_tasks` as `activity_parent` on `activity_parent`.`id` = `audit_events`.`entity_id` where `audit_events`.`action` = ? and `audit_events`.`company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `activity_parent`.`bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `activity_parent`.`environment` in (?) order by `audit_events`.`sequence` desc limit 10": {
+                    "count": 1,
+                    "ms": 848.11
+                },
+                "select `audit_events`.* from `audit_events` inner join `reconciliation_cases` as `activity_parent` on `activity_parent`.`id` = `audit_events`.`entity_id` where `audit_events`.`action` = ? and `audit_events`.`company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `activity_parent`.`bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `activity_parent`.`environment` in (?) order by `audit_events`.`sequence` desc limit 10": {
+                    "count": 1,
+                    "ms": 8.71
+                },
+                "select `audit_events`.* from `audit_events` inner join `bank_statements` as `activity_parent` on `activity_parent`.`id` = `audit_events`.`entity_id` where `audit_events`.`action` = ? and `audit_events`.`company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `activity_parent`.`bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `activity_parent`.`environment` in (?) order by `audit_events`.`sequence` desc limit 10": {
+                    "count": 1,
+                    "ms": 5.33
+                },
+                "select * from `audit_events` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 2.93
+                },
+                "select * from `audit_streams` where `id` = ? limit 1 for update": {
+                    "count": 1,
+                    "ms": 2.84
+                },
+                "select * from `audit_events` order by `sequence` desc limit 1 for update": {
+                    "count": 1,
+                    "ms": 1.46
+                },
+                "insert into `audit_events` (`id`, `sequence`, `request_id`, `actor_id`, `company_id`, `module`, `action`, `entity_type`, `entity_id`, `before_data`, `after_data`, `occurred_at`, `prev_hash`, `event_hash`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 5.69
+                },
+                "update `audit_streams` set `sequence` = ?, `head_hash` = ? where `id` = ?": {
+                    "count": 1,
+                    "ms": 7.15
+                }
+            }
+        },
+        {
+            "seconds": 0.496,
+            "query_count": 36,
+            "query_ms": 90.23,
+            "metrics": {
+                "active_accounts": 60,
+                "total_transactions": 15000,
+                "auto_matched": 15000,
+                "manual_matched": 0,
+                "partial_matched": 0,
+                "unmatched": 0,
+                "needs_review": 15000,
+                "pending_approval": 0,
+                "finalized": 0,
+                "expected_statements": 60,
+                "received_statements": 60,
+                "missing_statements": 0,
+                "invalid_statements": 0,
+                "pending_statements": 0,
+                "unconfigured_accounts": 0,
+                "not_processed": 0
+            },
+            "queries": {
+                "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`": {
+                    "count": 2,
+                    "ms": 2.98
+                },
+                "select exists(select * from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? and `permissions`.`is_global` = ?) as `exists`": {
+                    "count": 1,
+                    "ms": 1.94
+                },
+                "select `company_id` from `user_company_access` inner join `companies` on `companies`.`id` = `user_company_access`.`company_id` where `user_id` = ? and `companies`.`is_active` = ? and `can_view` = ?": {
+                    "count": 1,
+                    "ms": 1.07
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `environment`, `version`, `bank_code`, `last_four`, `currency_code`, `gl_account` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ?": {
+                    "count": 1,
+                    "ms": 2.62
+                },
+                "select `period_start`, `period_end` from `approved_statement_snapshots` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `period_end` desc limit 1": {
+                    "count": 1,
+                    "ms": 3.98
+                },
+                "select * from `audit_events` where `action` = ? and `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `sequence` desc limit 1": {
+                    "count": 9,
+                    "ms": 15.57
+                },
+                "select * from `audit_events` where `id` = ? limit 1": {
+                    "count": 2,
+                    "ms": 1.61
+                },
+                "select * from `statement_expectation_rules` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `effective_from` <= ? order by `effective_from` asc, `version` asc": {
+                    "count": 1,
+                    "ms": 4.36
+                },
+                "select * from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 4.8
+                },
+                "select `id`, `bank_account_id`, `company_id`, `environment`, `period_start`, `period_end`, `evidence_status`, `status` from `bank_statements` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `status` != ? and `period_start` <= ? and `period_end` >= ?": {
+                    "count": 1,
+                    "ms": 3.32
+                },
+                "select count(*) as `aggregate` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ?": {
+                    "count": 1,
+                    "ms": 1.38
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `environment`, `bank_code`, `last_four`, `currency_code`, `gl_account` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ? order by `company_id` asc, `bank_code` asc, `id` asc limit 20 offset 0": {
+                    "count": 1,
+                    "ms": 1.03
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `period_start`, `period_end`, `captured_at` from `sap_snapshots` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `period_start` <= ? and `period_end` >= ? order by `period_end` desc, `captured_at` desc": {
+                    "count": 1,
+                    "ms": 2.49
+                },
+                "select * from reconciliation_tasks FORCE INDEX (v2_task_monitor_order) where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `bank_transaction_id` in (select `bank_transactions`.`id` from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ?) and `state` != ? order by `priority` asc, `opened_at` asc, `id` asc limit 20 offset 0": {
+                    "count": 1,
+                    "ms": 18.98
+                },
+                "select * from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `sequence` desc": {
+                    "count": 1,
+                    "ms": 2.09
+                },
+                "select distinct `permissions`.`code` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? order by `permissions`.`code` asc": {
+                    "count": 1,
+                    "ms": 2.53
+                },
+                "select `users`.`id`, `users`.`name` from `users` where `users`.`is_active` = ? and `users`.`id` in (select `user_id` from `user_company_access` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `can_view` = ?) and `users`.`id` in (select `user_roles`.`user_id` from `user_roles` inner join `roles` on `roles`.`id` = `user_roles`.`role_id` inner join `role_permissions` on `role_permissions`.`role_id` = `roles`.`id` inner join `permissions` on `permissions`.`id` = `role_permissions`.`permission_id` where `roles`.`is_active` = ? and `permissions`.`code` in (?, ?, ?)) order by `users`.`name` asc limit 200": {
+                    "count": 1,
+                    "ms": 3.97
+                },
+                "select `user_roles`.`user_id`, `permissions`.`code` from `user_roles` inner join `roles` on `roles`.`id` = `user_roles`.`role_id` inner join `role_permissions` on `role_permissions`.`role_id` = `roles`.`id` inner join `permissions` on `permissions`.`id` = `role_permissions`.`permission_id` where `roles`.`is_active` = ? and `user_roles`.`user_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `permissions`.`code` in (?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 2.05
+                },
+                "select `user_id`, `company_id`, `can_approve` from `user_company_access` where `user_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `can_view` = ?": {
+                    "count": 1,
+                    "ms": 2.69
+                },
+                "select * from `bank_matching_runs` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? order by `created_at` desc limit 10": {
+                    "count": 1,
+                    "ms": 1.96
+                },
+                "select `id`, `company_code` from `companies` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `company_code` asc": {
+                    "count": 1,
+                    "ms": 0.5
+                },
+                "select * from `audit_events` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 2.07
+                },
+                "select * from `audit_streams` where `id` = ? limit 1 for update": {
+                    "count": 1,
+                    "ms": 1.37
+                },
+                "select * from `audit_events` order by `sequence` desc limit 1 for update": {
+                    "count": 1,
+                    "ms": 0.85
+                },
+                "insert into `audit_events` (`id`, `sequence`, `request_id`, `actor_id`, `company_id`, `module`, `action`, `entity_type`, `entity_id`, `before_data`, `after_data`, `occurred_at`, `prev_hash`, `event_hash`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 2.66
+                },
+                "update `audit_streams` set `sequence` = ?, `head_hash` = ? where `id` = ?": {
+                    "count": 1,
+                    "ms": 1.36
+                }
+            }
+        },
+        {
+            "seconds": 0.605,
+            "query_count": 36,
+            "query_ms": 121.5,
+            "metrics": {
+                "active_accounts": 60,
+                "total_transactions": 15000,
+                "auto_matched": 15000,
+                "manual_matched": 0,
+                "partial_matched": 0,
+                "unmatched": 0,
+                "needs_review": 15000,
+                "pending_approval": 0,
+                "finalized": 0,
+                "expected_statements": 60,
+                "received_statements": 60,
+                "missing_statements": 0,
+                "invalid_statements": 0,
+                "pending_statements": 0,
+                "unconfigured_accounts": 0,
+                "not_processed": 0
+            },
+            "queries": {
+                "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`": {
+                    "count": 2,
+                    "ms": 3.35
+                },
+                "select exists(select * from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? and `permissions`.`is_global` = ?) as `exists`": {
+                    "count": 1,
+                    "ms": 1.06
+                },
+                "select `company_id` from `user_company_access` inner join `companies` on `companies`.`id` = `user_company_access`.`company_id` where `user_id` = ? and `companies`.`is_active` = ? and `can_view` = ?": {
+                    "count": 1,
+                    "ms": 1.23
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `environment`, `version`, `bank_code`, `last_four`, `currency_code`, `gl_account` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ?": {
+                    "count": 1,
+                    "ms": 2.11
+                },
+                "select `period_start`, `period_end` from `approved_statement_snapshots` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `period_end` desc limit 1": {
+                    "count": 1,
+                    "ms": 2.76
+                },
+                "select * from `audit_events` where `action` = ? and `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `sequence` desc limit 1": {
+                    "count": 9,
+                    "ms": 27.04
+                },
+                "select * from `audit_events` where `id` = ? limit 1": {
+                    "count": 2,
+                    "ms": 1.82
+                },
+                "select * from `statement_expectation_rules` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `effective_from` <= ? order by `effective_from` asc, `version` asc": {
+                    "count": 1,
+                    "ms": 3.48
+                },
+                "select * from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 4.62
+                },
+                "select `id`, `bank_account_id`, `company_id`, `environment`, `period_start`, `period_end`, `evidence_status`, `status` from `bank_statements` where `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `status` != ? and `period_start` <= ? and `period_end` >= ?": {
+                    "count": 1,
+                    "ms": 3.85
+                },
+                "select count(*) as `aggregate` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ?": {
+                    "count": 1,
+                    "ms": 1.8
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `environment`, `bank_code`, `last_four`, `currency_code`, `gl_account` from `bank_accounts` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `is_active` = ? order by `company_id` asc, `bank_code` asc, `id` asc limit 20 offset 0": {
+                    "count": 1,
+                    "ms": 4.91
+                },
+                "select `id`, `company_id`, `sap_data_source_id`, `period_start`, `period_end`, `captured_at` from `sap_snapshots` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `period_start` <= ? and `period_end` >= ? order by `period_end` desc, `captured_at` desc": {
+                    "count": 1,
+                    "ms": 2.25
+                },
+                "select * from reconciliation_tasks FORCE INDEX (v2_task_monitor_order) where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `bank_transaction_id` in (select `bank_transactions`.`id` from `bank_transactions` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? and `transaction_date` between ? and ?) and `state` != ? order by `priority` asc, `opened_at` asc, `id` asc limit 20 offset 0": {
+                    "count": 1,
+                    "ms": 19.57
+                },
+                "select * from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `sequence` desc": {
+                    "count": 1,
+                    "ms": 2.46
+                },
+                "select distinct `permissions`.`code` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? order by `permissions`.`code` asc": {
+                    "count": 1,
+                    "ms": 1.68
+                },
+                "select `users`.`id`, `users`.`name` from `users` where `users`.`is_active` = ? and `users`.`id` in (select `user_id` from `user_company_access` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `can_view` = ?) and `users`.`id` in (select `user_roles`.`user_id` from `user_roles` inner join `roles` on `roles`.`id` = `user_roles`.`role_id` inner join `role_permissions` on `role_permissions`.`role_id` = `roles`.`id` inner join `permissions` on `permissions`.`id` = `role_permissions`.`permission_id` where `roles`.`is_active` = ? and `permissions`.`code` in (?, ?, ?)) order by `users`.`name` asc limit 200": {
+                    "count": 1,
+                    "ms": 3.03
+                },
+                "select `user_roles`.`user_id`, `permissions`.`code` from `user_roles` inner join `roles` on `roles`.`id` = `user_roles`.`role_id` inner join `role_permissions` on `role_permissions`.`role_id` = `roles`.`id` inner join `permissions` on `permissions`.`id` = `role_permissions`.`permission_id` where `roles`.`is_active` = ? and `user_roles`.`user_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `permissions`.`code` in (?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 2.01
+                },
+                "select `user_id`, `company_id`, `can_approve` from `user_company_access` where `user_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `can_view` = ?": {
+                    "count": 1,
+                    "ms": 8.97
+                },
+                "select * from `bank_matching_runs` where `company_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `bank_account_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `environment` = ? order by `created_at` desc limit 10": {
+                    "count": 1,
+                    "ms": 11.47
+                },
+                "select `id`, `company_code` from `companies` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) order by `company_code` asc": {
+                    "count": 1,
+                    "ms": 1.11
+                },
+                "select * from `audit_events` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 4.56
+                },
+                "select * from `audit_streams` where `id` = ? limit 1 for update": {
+                    "count": 1,
+                    "ms": 1.05
+                },
+                "select * from `audit_events` order by `sequence` desc limit 1 for update": {
+                    "count": 1,
+                    "ms": 0.62
+                },
+                "insert into `audit_events` (`id`, `sequence`, `request_id`, `actor_id`, `company_id`, `module`, `action`, `entity_type`, `entity_id`, `before_data`, `after_data`, `occurred_at`, `prev_hash`, `event_hash`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)": {
+                    "count": 1,
+                    "ms": 2.93
+                },
+                "update `audit_streams` set `sequence` = ?, `head_hash` = ? where `id` = ?": {
+                    "count": 1,
+                    "ms": 1.76
+                }
+            }
+        }
+    ],
+    "qa_retired": true
+}

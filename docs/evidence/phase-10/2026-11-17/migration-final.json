@@ -1,0 +1,20 @@
+[
+  {
+    "command": "php scripts/migrate-faros-authorized.php --phase=10 --testing --rollback-test-only",
+    "exit": 1,
+    "expected_exit": 1,
+    "output": "Migration failed: RuntimeException. Details withheld to avoid credential/connection disclosure.\n"
+  },
+  {
+    "command": "php scripts/migrate-faros-authorized.php --phase=10",
+    "exit": 0,
+    "expected_exit": 0,
+    "output": "Authorized Phase10 migration applied to guarded local schema.\n"
+  },
+  {
+    "command": "php scripts/extend-phase10-catalog.php local",
+    "exit": 0,
+    "expected_exit": 0,
+    "output": "Phase10 permission metadata extended; existing/custom grants retained; no user role or finance approval grant assigned.\n"
+  }
+]

@@ -1,0 +1,39 @@
+{
+  "initial_issue": "Initial copied down missed holding_payment_links, so first rollback message was not complete proof. Next up1050 retained empty partial DDL. Fixed explicit drop+post-down schema verification; no prior data removed.",
+  "recovery": [
+    {
+      "args": [
+        "--phase=08",
+        "--testing",
+        "--rollback-test-only"
+      ],
+      "exit": 0,
+      "output": "Empty guarded testing phase migration rolled back; prior phase tables untouched.\n"
+    },
+    {
+      "args": [
+        "--phase=08",
+        "--testing"
+      ],
+      "exit": 0,
+      "output": "Authorized Phase08 migration applied to guarded testing schema.\n"
+    },
+    {
+      "args": [
+        "--phase=08",
+        "--testing",
+        "--rollback-test-only"
+      ],
+      "exit": 0,
+      "output": "Empty guarded testing phase migration rolled back; prior phase tables untouched.\n"
+    },
+    {
+      "args": [
+        "--phase=08",
+        "--testing"
+      ],
+      "exit": 0,
+      "output": "Authorized Phase08 migration applied to guarded testing schema.\n"
+    }
+  ]
+}

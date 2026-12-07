@@ -1,0 +1,1035 @@
+{
+  "method": "Latest per-case merge of focused invocations; not one fictitious full run",
+  "provenance": [
+    {
+      "file": "tests-first.xml",
+      "tests": 65,
+      "failed": 27,
+      "skipped": 0
+    },
+    {
+      "file": "tests-corrections.xml",
+      "tests": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "tests-ap-final.xml",
+      "tests": 73,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "tests-related.xml",
+      "tests": 88,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "tests-source-context.xml",
+      "tests": 6,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "explicit_corrected_test_id": {
+    "old": "Tests.Feature.ApWorkspaceV2Test::test_all_nine_journeys_and_old_ap_aliases_render_without_changing_ap_route",
+    "replacement": "Tests.Feature.ApWorkspaceV2Test::test_all_ap_journeys_old_aliases_and_holding_render_without_changing_ar_route",
+    "reason": "Initial AP fixture generator copied the AR route-isolation assertion to the AP route itself; corrected to test AR preservation plus all AP aliases/Holding. Initial failure retained."
+  },
+  "unique_cases": 165,
+  "latest_assertions": 1265,
+  "unresolved": [],
+  "cases": [
+    {
+      "id": "Tests.Feature.ApPortfolioWorkspaceTest::test_snapshot_native_balance_due_and_aging_are_available_without_inventing_historical_open",
+      "status": "PASS",
+      "assertions": 12,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPortfolioWorkspaceTest::test_server_side_native_aging_due_and_amount_filters_sort_and_paginate_without_cross_source",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPortfolioWorkspaceTest::test_native_invalid_and_missing_due_data_have_separate_balance_and_aging_coverage",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPortfolioWorkspaceTest::test_controller_defaults_to_snapshot_and_explicit_cutoff_preserves_historical_view",
+      "status": "PASS",
+      "assertions": 12,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_native_standard_payment_without_poland_link_date_matches_automatically",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_explicit_later_link_date_and_future_payment_do_not_cross_cutoff",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_standard_link_cannot_precede_invoice_or_use_invalid_date",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_multiple_installments_of_one_invoice_do_not_make_payment_residual_unknown",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_explicit_account_receipt_is_excluded_from_supplier_unapplied_payment_kpi",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_supplier_refund_is_excluded_but_supplier_payment_to_ap_invoice_is_a_conflict",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_account_receipt_with_invoice_links_is_a_conflict_not_silently_matched",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_one_payment_across_two_ap_controls_is_not_compared_to_only_one_control_capacity",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_cross_control_allocations_still_cannot_exceed_actual_payment_cash",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_credit_memo_is_discovered_and_applied_without_user_matching",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_manual_je_requires_native_internal_reconciliation_not_similap_amount",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_drawn_dp_link_is_discovered_without_guessing_gross_net_or_creating_cash_twice",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_auto_queue_is_idempotent_on_page_and_after_sync_and_preserves_finance",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_existing_source_analysis_read_does_not_take_mutation_locks",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_view_only_actor_does_not_gain_automatic_mutation_permission",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_failed_run_is_not_silently_retried_forever",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_refresh_adds_old_open_and_payment_referenced_invoice_with_journal_without_claiming_gl_history",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_refresh_requires_ap_and_sync_permission_and_preserves_idempotency",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_mode_change_with_same_key_is_rejected",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_malformed_dependency_or_unexpected_source_identity_is_never_accepted",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_changed_duplicate_aborts_without_publishing_partial_snapshot",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_tampered_request_cannot_turn_into_a_different_source_query",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_cross_company_and_view_only_cannot_start_source_refresh",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_other_company_is_denied_even_with_both_action_roles",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_old_reference_missing_from_sap_stays_explicitly_missing",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_dependency_input_cannot_inject_odata_or_expand_scope",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_authorized_http_refresh_queues_once_and_redirects_to_same_source_cutoff",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_rollback_refuses_to_delete_populated_source_coverage_history",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_bank_matching_policy_uses_complete_activity_floor_not_old_ap_dependencies",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApSourceCoverageTest::test_bank_movement_comparison_rejects_statement_before_actual_collection_floor",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApUiParityTest::test_new_page_sizes_are_server_validated_and_configuration_admin_stays_forbidden",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApUiParityTest::test_dashboard_pagination_does_not_change_source_totals_or_other_journey_page_size",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_signed_index_and_payload_are_verified_and_page_filters_do_not_change_status_totals",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_read_model_tampering_is_blocked_by_sql_and_unknown_history_is_not_zero",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_source_attribution_uses_existing_approval_and_snapshot_without_changing_sap_balances",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_second_proposal_cannot_reuse_consumed_attribution_capacity",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_hold_is_preserved_when_claimed_and_blocks_proposal",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_wrong_invoice_unknown_capacity_and_duplicate_edge_are_rejected",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_source_unknown_balance_and_payment_components_are_not_replaced_by_zero",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_revoked_view_admin_without_financial_scope_and_changed_source_cannot_use_results",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_return_releases_only_case_claims_and_rejected_case_cannot_resume",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_unsigned_released_claim_cannot_hide_capacity_consumption",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_many_to_many_source_edges_are_exact_and_approval_never_adds_them_to_sap_settlement",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_unknown_exception_cannot_be_resolved_and_stale_notes_do_not_overwrite_history",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_all_ap_journeys_old_aliases_and_holding_render_without_changing_ar_route",
+      "status": "PASS",
+      "assertions": 40,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_search_tokens_are_private_and_payment_date_filter_is_source_scoped",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_unsigned_queued_namespace_cannot_publish_source_results",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_unsigned_cutoff_cannot_reuse_signed_queue_request",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_working_capital_receipt_reader_authenticates_even_released_claims",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_latest_published_snapshot_wins_when_capture_timestamps_tie",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_sap_correction_cannot_be_resolved_by_reanalysis_of_the_same_snapshot",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_private_evidence_download_rechecks_rights_and_content_hash",
+      "status": "PASS",
+      "assertions": 14,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_infected_evidence_is_not_retained_or_attached",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_latest_analysis_request_wins_when_created_timestamps_tie",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_bank_document_ap_link_is_permission_gated_without_creating_financial_cases",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_due_soon_is_separate_from_overdue_and_pagination_size_is_available",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_wrong_invoice_and_duplicate_edges_do_not_reserve_any_capacity",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_workflow_filter_and_detail_outside_page_keep_authenticated_case_status",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ApWorkspaceV2Test::test_documents_with_unclassified_currency_do_not_create_false_zero_totals",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ApReportComparisonTest::test_exact_source_invoice_comparison_is_scoped_not_company_ledger_or_business_uat",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ApReportComparisonTest::test_same_total_cannot_hide_wrong_invoice_or_missing_source",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ApReportComparisonTest::test_unknown_is_not_coerced_to_zero",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ApReportComparisonTest::test_historical_report_cannot_be_compared_with_current_paid_to_date",
+      "status": "PASS",
+      "assertions": 1,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ApReportComparisonTest::test_cross_source_currency_company_or_environment_is_rejected",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ApReportComparisonTest::test_duplicate_identity_and_wrong_objecttype_are_rejected",
+      "status": "PASS",
+      "assertions": 1,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ApReportComparisonTest::test_non_invoice_object_cannot_be_compared_as_an_ap_invoice",
+      "status": "PASS",
+      "assertions": 1,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ApReportComparisonTest::test_company_ledger_report_cannot_be_called_an_invoice_only_match",
+      "status": "PASS",
+      "assertions": 1,
+      "evidence": "tests-ap-final.xml"
+    },
+    {
+      "id": "Tests.Unit.ArPortfolioTest::test_current_balance_uses_native_paid_once_and_never_becomes_historical_evidence",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArPortfolioTest::test_aging_boundaries_due_today_and_due_soon_are_distinct",
+      "status": "PASS",
+      "assertions": 19,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArPortfolioTest::test_missing_historical_update_date_does_not_hide_current_due_date",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArPortfolioTest::test_unknown_invalid_and_canceled_balances_are_not_reported_as_unpaid",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArPortfolioTest::test_foreign_currency_requires_foreign_paid_and_total_fields",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArPortfolioTest::test_installments_use_their_own_open_balances_and_due_dates",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArPortfolioTest::test_unexposed_or_conflicting_installment_payments_do_not_invent_aging",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArPortfolioTest::test_missing_due_date_keeps_balance_but_no_false_zero_overdue_total",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArRecommendationsTest::test_score_is_exact_sum_and_missing_reference_is_not_waived_by_bank_policy",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArRecommendationsTest::test_one_invoice_multiple_payments_is_ranked_as_exact_source_group_not_sum_of_scores",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArRecommendationsTest::test_customer_currency_inactive_and_unknown_capacity_never_become_eligible",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArRecommendationsTest::test_truncated_search_is_honest_and_keeps_actual_source_link_visible",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArRecommendationsTest::test_credit_memo_evidence_is_not_incoming_cash_or_new_payment_supply",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArRecommendationsTest::test_aging_uses_due_date_and_exact_cutoff_boundaries",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArRecommendationsTest::test_unapplied_group_is_only_a_review_proposal_with_each_payment_amount_preserved",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.ArRecommendationsTest::test_overpayment_proposal_does_not_allocate_more_than_invoice_open_balance",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.SapActivityWindowTest::test_dependency_header_is_not_complete_journal_history",
+      "status": "PASS",
+      "assertions": 1,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.SapActivityWindowTest::test_standard_period_snapshot_keeps_its_existing_window",
+      "status": "PASS",
+      "assertions": 1,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.SapActivityWindowTest::test_incomplete_changed_or_invalid_activity_window_is_rejected",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.SapActivityWindowTest::test_old_dependency_bank_lines_do_not_enter_candidate_capacity_or_movement",
+      "status": "PASS",
+      "assertions": 1,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Unit.SapActivityWindowTest::test_cutoff_older_than_collected_bank_activity_is_rejected",
+      "status": "PASS",
+      "assertions": 1,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApHoldingWorkspaceTest::test_holding_uses_signed_cached_analysis_and_retains_original_protected_forms",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "tests-source-context.xml"
+    },
+    {
+      "id": "Tests.Feature.ApHoldingWorkspaceTest::test_foreign_or_missing_holding_case_is_not_exposed",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-source-context.xml"
+    },
+    {
+      "id": "Tests.Feature.ApHttpPhase08Test::test_operational_ar_tabs_have_source_evidence_no_fixture_and_bp_url_hash",
+      "status": "PASS",
+      "assertions": 45,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApHttpPhase08Test::test_native_ar_actions_review_and_approval_are_independent_and_immutable",
+      "status": "PASS",
+      "assertions": 16,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApHttpPhase08Test::test_guest_admin_no_scope_foreign_environment_inactive_production_do_not_receive_ar_data",
+      "status": "PASS",
+      "assertions": 13,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApHttpPhase08Test::test_partial_review_shows_unknown_and_client_verified_cannot_manufacture_zero",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_drawn_downpayment_net_total_is_quarantined_without_hiding_normal_overapplication",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_vendor_application_settles_with_reverse_control_direction_and_zero_gl",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_exact_open_partial_and_unlinked_debit_capacity_are_distinct",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_absent_sap_application_never_becomes_paid_from_current_invoice_status",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_credit_and_automatic_ir_do_not_double_count_outgoing_payment",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_future_link_current_paid_status_cancellation_and_wrong_bp_fail_closed",
+      "status": "PASS",
+      "assertions": 16,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_duplicate_and_overapplied_ap_sources_are_rejected",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_foreign_currency_ap_uses_fc_not_local_money",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApPhase08Test::test_approved_partial_review_remains_unknown_and_result_is_immutable",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApV3Test::test_five_existing_tabs_have_scoped_ap_without_mounting_other_page_logic",
+      "status": "PASS",
+      "assertions": 72,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApV3Test::test_source_amounts_and_statuses_are_preserved_with_explicit_conflict_and_unknowns",
+      "status": "PASS",
+      "assertions": 44,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApV3Test::test_guest_inactive_and_production_do_not_receive_ap_fixture",
+      "status": "PASS",
+      "assertions": 27,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApV3Test::test_absent_presentation_uses_existing_empty_fallback",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApV3Test::test_company_and_snapshot_are_derived_without_assuming_live_companydb",
+      "status": "PASS",
+      "assertions": 24,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApV3Test::test_missing_credit_memo_gl_evidence_and_approval_are_not_fabricated",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApV3Test::test_read_only_tabs_have_no_services_financial_persistence_or_mutation_endpoint",
+      "status": "PASS",
+      "assertions": 35,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArPortfolioWorkspaceTest::test_snapshot_native_balance_due_and_aging_are_available_without_inventing_historical_open",
+      "status": "PASS",
+      "assertions": 12,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArPortfolioWorkspaceTest::test_server_side_native_aging_due_and_amount_filters_sort_and_paginate_without_cross_source",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArPortfolioWorkspaceTest::test_native_invalid_and_missing_due_data_have_separate_balance_and_aging_coverage",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArPortfolioWorkspaceTest::test_controller_defaults_to_snapshot_and_explicit_cutoff_preserves_historical_view",
+      "status": "PASS",
+      "assertions": 12,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_signed_index_and_payload_are_verified_and_page_filters_do_not_change_status_totals",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_read_model_tampering_is_blocked_by_sql_and_unknown_history_is_not_zero",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_source_attribution_uses_existing_approval_and_snapshot_without_changing_sap_balances",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_second_proposal_cannot_reuse_consumed_attribution_capacity",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_hold_is_preserved_when_claimed_and_blocks_proposal",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_wrong_invoice_unknown_capacity_and_duplicate_edge_are_rejected",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_source_unknown_balance_and_payment_components_are_not_replaced_by_zero",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_revoked_view_admin_without_financial_scope_and_changed_source_cannot_use_results",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_return_releases_only_case_claims_and_rejected_case_cannot_resume",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_unsigned_released_claim_cannot_hide_capacity_consumption",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_many_to_many_source_edges_are_exact_and_approval_never_adds_them_to_sap_settlement",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_unknown_exception_cannot_be_resolved_and_stale_notes_do_not_overwrite_history",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_all_nine_journeys_and_old_ar_aliases_render_without_changing_ap_route",
+      "status": "PASS",
+      "assertions": 32,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_search_tokens_are_private_and_payment_date_filter_is_source_scoped",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_unsigned_queued_namespace_cannot_publish_source_results",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_unsigned_cutoff_cannot_reuse_signed_queue_request",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_working_capital_receipt_reader_authenticates_even_released_claims",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_latest_published_snapshot_wins_when_capture_timestamps_tie",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_sap_correction_cannot_be_resolved_by_reanalysis_of_the_same_snapshot",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_private_evidence_download_rechecks_rights_and_content_hash",
+      "status": "PASS",
+      "assertions": 14,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_infected_evidence_is_not_retained_or_attached",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_latest_analysis_request_wins_when_created_timestamps_tie",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_bank_document_ar_link_is_permission_gated_without_creating_financial_cases",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_due_soon_is_separate_from_overdue_and_pagination_size_is_available",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_wrong_invoice_and_duplicate_edges_do_not_reserve_any_capacity",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_workflow_filter_and_detail_outside_page_keep_authenticated_case_status",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ArWorkspaceV2Test::test_documents_with_unclassified_currency_do_not_create_false_zero_totals",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.BankMultipleAllocationTest::test_two_invoice_checkboxes_aggregate_one_cash_leg_and_keep_signed_evidence_through_approval",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.BankMultipleAllocationTest::test_parent_payment_and_invoice_children_cannot_count_the_same_cash_twice",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.BankMultipleAllocationTest::test_duplicate_unknown_and_over_capacity_document_inputs_fail_without_creating_cases",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.BankMultipleAllocationTest::test_catalog_is_scoped_searchable_paginated_and_does_not_publish_finance",
+      "status": "PASS",
+      "assertions": 18,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.BankMultipleAllocationTest::test_wrong_bank_transaction_and_revoked_document_permission_are_rejected",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.BankMultipleAllocationTest::test_partial_invoice_attribution_cannot_be_used_twice_after_approval",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalIntegrityPhase09Test::test_reclassification_keeps_both_immutable_versions_but_counts_one_latest",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalIntegrityPhase09Test::test_genuine_empty_closed_week_is_zero_and_resync_preserves_unchanged_bank_proof",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalIntegrityPhase09Test::test_duplicate_bank_gl_mapping_cannot_double_group_cash",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalIntegrityPhase09Test::test_raw_reviewer_state_tampering_and_source_version_changes_are_rejected",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalIntegrityPhase09Test::test_unproven_invoice_and_exact_money_precision_cannot_be_approved",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalIntegrityPhase09Test::test_large_plan_input_is_bounded_before_nested_validation_or_database_work",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "id": "Tests.Feature.ApGlobalScopeTest::test_same_native_keys_in_two_company_databases_remain_isolated_for_reads_and_actions",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "tests-source-context.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_query_scope_excludes_other_source_in_same_company_and_old_mode_query_cannot_bypass",
+      "status": "PASS",
+      "assertions": 14,
+      "evidence": "tests-source-context.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_stale_source_invalidates_session_and_blocks_until_explicit_reselection",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "tests-source-context.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_cross_source_query_and_stale_or_missing_post_revision_are_blocked",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "tests-source-context.xml"
+    }
+  ]
+}

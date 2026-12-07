@@ -1,0 +1,49 @@
+/* Operational data/actions use the same V3 visual language as simulation. */
+.v3-operations .ops-heading,.v3-operations .control-heading{height:88px;gap:18px}
+.v3-operations .ops-heading h1,.v3-operations .control-heading h1{font-size:30px;letter-spacing:-.7px;line-height:1.2}
+.v3-operations .ops-heading p,.v3-operations .control-heading p{font-size:14px}
+.v3-operations .ops-heading .v3-page-symbol svg{width:36px;height:36px}
+.v3-operations .ops-heading .v3-skyline{width:40%;opacity:.35}
+.v3-operations .control-data-label{font-size:9px;line-height:1.4}
+.v3-operations .visual-kpis{margin:0 0 12px;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.v3-operations .visual-kpis .v3-kpi{height:98px;min-width:0}
+.v3-operations .visual-kpis .v3-kpi h2{font-size:12px;padding-right:0;white-space:normal}
+.v3-operations .visual-kpis .v3-kpi strong{font-size:22px;overflow-wrap:anywhere;line-height:1.2}
+.v3-operations .visual-kpis .v3-kpi p{font-size:10px;white-space:normal;line-height:1.4}
+.v3-operations .visual-kpis .v3-badge{top:auto;bottom:8px;right:9px;font-size:9px}
+.v3-operations .control-tabs{margin:0 0 12px;padding:0 2px;gap:3px;min-height:40px;border-color:#72b996}
+.v3-operations .control-tabs a{gap:10px;min-width:0;flex:1;padding:7px 15px;border-radius:12px 12px 0 0;font-size:13px;background:linear-gradient(#fafffc,#eff9f4);border-color:#d1eadd;font-weight:550}
+.v3-operations .control-tabs a svg{flex-shrink:0}
+.v3-operations .control-tabs a[aria-current=page]{background:linear-gradient(#219f4d,#04752e);color:white;border-color:#66bd80;box-shadow:inset 0 1px 6px #dcffdd44}
+.v3-operations .control-tabs a:hover{background:#e0f7e8}
+.v3-operations .control-tabs a[aria-current=page]:hover{background:#0c7c37}
+.v3-operations .v3-card{border-radius:16px;box-shadow:var(--v3-shadow);border-color:var(--v3-border)}
+.v3-operations .v3-card-heading h2{font-size:18px;white-space:normal}
+.v3-operations .control-button{font-size:12px;min-height:32px;padding:6px 11px}
+.v3-operations .control-button.control-primary{background:linear-gradient(#1aa34c,#087536)}
+.v3-operations .control-filter{padding:12px;border:1px solid var(--v3-border);border-radius:12px;background:#ffffffa0;gap:10px}
+.v3-operations .control-filter label,.v3-operations .control-form label{font-size:12px}
+.v3-operations table th{padding:8px;font-size:11px}
+.v3-operations table td{padding:8px;font-size:12px}
+.v3-operations .ops-grid{gap:12px;margin:12px 0}
+.v3-operations .ops-drop{display:grid;justify-items:center;gap:10px;text-align:center;background:#effbf4;border-color:#91cfa7;border-radius:12px;padding:30px 16px}
+.v3-operations .ops-drop input{max-width:100%}
+.v3-operations .ops-note{line-height:1.6}
+@media(max-width:1200px){.v3-operations .visual-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.v3-operations .control-tabs a{flex:0 0 auto}}
+@media(max-width:760px){
+ .v3-operations .ops-heading,.v3-operations .control-heading{height:106px;gap:12px}
+ .v3-operations .ops-heading h1,.v3-operations .control-heading h1{font-size:24px}
+ .v3-operations .ops-heading p,.v3-operations .control-heading p{font-size:12px;max-width:270px}
+ .v3-operations .ops-heading .v3-page-symbol svg{width:29px;height:29px}
+ .v3-operations .visual-kpis{gap:10px}
+ .v3-operations .visual-kpis .v3-kpi{height:auto;min-height:124px}
+ .v3-operations .visual-kpis .v3-kpi strong{font-size:18px}
+ .v3-operations .visual-kpis .v3-kpi h2{font-size:11px;padding-left:36px}
+ .v3-operations .visual-kpis .v3-kpi p{font-size:9px}
+ .v3-operations .control-tabs a{font-size:12px;min-height:40px;padding:7px 12px}
+ .v3-operations .ops-grid{grid-template-columns:minmax(0,1fr)}
+ .v3-operations .control-filter>label{min-width:0;max-width:100%}
+}
+
+/* A global source already fixes namespace-only filter forms. */
+.v3-operations .control-filter:has(>label[hidden] select[name="environment"]):not(:has(>label:not([hidden]))){display:none}

@@ -1,0 +1,16 @@
+<details class="wb-score-breakdown" data-score-breakdown>
+<summary>Rincian skor {{ $p['confidence']['score'] }}/100</summary>
+@if(!empty($p['confidence']['components']))
+<table aria-label="Komponen skor rekomendasi SAP"><thead><tr><th>Komponen</th><th>Bobot</th><th>Poin</th></tr></thead><tbody>
+@foreach(['amount'=>'Nominal tersisa sama persis','reference'=>'Referensi bank cocok dengan SAP','relationship'=>'Hubungan payment–jurnal terverifikasi','date'=>'Jarak tanggal dan cut-off','business_partner'=>'Mitra bisnis dari bukti bank'] as $scoreKey=>$scoreLabel)
+<tr data-score-component="{{ $scoreKey }}"><td>{{ $scoreKey==='reference'&&($p['reference_verification']['waived']??false)?'Referensi (pengecualian sementara)':$scoreLabel }}</td><td>{{ $workbench['scoreWeights'][$scoreKey] }}</td><td>{{ $p['confidence']['components'][$scoreKey] }}</td></tr>
+@endforeach
+</tbody><tfoot><tr><th>Total poin tersimpan</th><th>{{ array_sum($workbench['scoreWeights']) }}</th><th>{{ $p['confidence']['score'] }}</th></tr></tfoot></table>
+@if($p['reference_verification']['waived']??false)<p data-reference-waived><strong>Referensi dipenuhi melalui pengecualian sementara pada pencarian ini.</strong> Kecocokan referensi asli belum terbukti; poin diberikan penuh sesuai kebijakan sosialisasi, bukan karena referensi bank telah cocok dengan SAP.</p>@endif
+<p>Selisih tanggal: {{ $p['date_distance'] }} hari. Poin tanggal = pembulatan ke bawah dari bobot tanggal × (8 − selisih hari) ÷ 8, jika jarak maksimal 7 hari dan kedua tanggal tidak melewati cut-off.</p>
+<p>Bobot mengikuti aturan yang dikunci saat pencarian ini dijalankan. Poin mitra bisnis tetap 0 karena bukti bank belum menyediakan identitas mitra yang terverifikasi.</p>
+@else
+<p>Usulan kelompok membutuhkan review manual; tidak memakai skor kandidat tunggal.</p>
+@endif
+<p>Skor adalah penjumlahan poin aturan untuk mengurutkan rekomendasi, bukan peluang kebenaran. Tidak ada nilai ambang skor untuk approval: semua syarat wajib harus terpenuhi dan pasangan harus unik.</p>
+</details>

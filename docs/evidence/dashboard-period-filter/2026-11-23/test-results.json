@@ -1,0 +1,108 @@
+{
+  "unique_tests": 14,
+  "assertions": 180,
+  "unresolved": [],
+  "runs": [
+    {
+      "file": "tests-new.xml",
+      "cases": 6,
+      "failed": 6
+    },
+    {
+      "file": "tests-corrected.xml",
+      "cases": 10,
+      "failed": 0
+    },
+    {
+      "file": "tests-final.xml",
+      "cases": 10,
+      "failed": 0
+    }
+  ],
+  "cases": [
+    {
+      "id": "Tests.Feature.DashboardPeriodEvidenceTest::test_batch_matches_original_strict_evidence_and_reduces_repeated_database_reads",
+      "assertions": 9,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardPeriodEvidenceTest::test_historical_cutoff_does_not_count_later_approved_allocations",
+      "assertions": 9,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardPeriodEvidenceTest::test_one_corrupt_canonical_row_does_not_hide_other_valid_matches",
+      "assertions": 7,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardPeriodEvidenceTest::test_namespace_and_future_transactions_remain_rejected",
+      "assertions": 22,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardPeriodEvidenceTest::test_call_local_proofs_cannot_survive_source_version_change",
+      "assertions": 9,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardPeriodEvidenceTest::test_empty_period_has_no_transaction_proofs_and_native_filter_preserves_dates",
+      "assertions": 13,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_native_period_submit_returns_the_operational_overview_for_every_available_provider",
+      "assertions": 38,
+      "status": "PASS",
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_invalid_period_displays_validation_feedback_after_the_native_redirect",
+      "assertions": 10,
+      "status": "PASS",
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_period_form_cannot_change_global_environment_or_company_and_fixture_stays_readonly",
+      "assertions": 8,
+      "status": "PASS",
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_different_authorized_companies_and_companydb_use_the_same_overview_without_cross_scope_rows",
+      "assertions": 22,
+      "status": "PASS",
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.ManagementReportsPhase10Test::test_real_bank_and_document_evidence_reports_exact_scoped_totals_without_equating_approval_to_complete",
+      "assertions": 13,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ManagementReportsPhase10Test::test_new_source_version_or_resync_blocks_old_review_readiness_and_never_reuses_stale_totals",
+      "assertions": 6,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ManagementReportsPhase10Test::test_foreign_company_and_underlying_module_permission_are_enforced_by_service",
+      "assertions": 4,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.WorkingCapitalPhase09Test::test_verified_cutoff_requires_exact_statement_and_historical_gl",
+      "assertions": 10,
+      "status": "PASS",
+      "source": "tests-final.xml"
+    }
+  ]
+}

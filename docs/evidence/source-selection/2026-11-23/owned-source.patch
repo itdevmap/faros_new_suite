@@ -1,0 +1,217 @@
+--- before/00_START_HERE/README.md
++++ after/00_START_HERE/README.md
+@@ -1,3 +1,7 @@
++<!-- SOURCE_SELECTION_CORRECTED_20261123 -->
++23 November: Working Capital now honors the applied global source and company on reads as well as writes. Historical automatic all-source WC GET notes below are superseded. For consolidation explicitly select FAROS Testing/all permitted companies. Read docs/reviews/SOURCE_SELECTION_FIX_20261123.md; Phase09 unchanged.
++<!-- /SOURCE_SELECTION_CORRECTED_20261123 -->
++
+ <!-- WC_CONSOLIDATION_DELIVERED_20261122 -->
+ 22 November 2026: user-authorized Working Capital Ringkasan consolidation delivered locally. Read docs/reviews/WC_CONSOLIDATION_DELIVERY_20261122.md, architecture/scope/visual report and docs/guides/WORKING_CAPITAL_KONSOLIDASI.md. New read-only aggregate reuses signed validated statement and approved budget evidence; all permitted active companies by default, dependent bank/cutoff/native currency filters, nullable exact bank/reserve/free-cash subtotals, completeness/incomplete queue, account-source drill-down, same-aggregate donut/top3 and conditional prior-week/AP insights. Eight existing WC tab bodies/finance engine retained. Operational GET WC/Ringkasan alone gets effective all-source context inside stored environment; stored session and all POST/other-menu guards remain. Returning from other WC tabs resets old auto-injected single-company selection. No dummy amounts or assumed reserve zero.
+ 
+--- before/docs/CODEX_READ_FIRST.md
++++ after/docs/CODEX_READ_FIRST.md
+@@ -1,3 +1,7 @@
++<!-- SOURCE_SELECTION_CORRECTED_20261123 -->
++23 November: Working Capital now honors the applied global source and company on reads as well as writes. Historical automatic all-source WC GET notes below are superseded. For consolidation explicitly select FAROS Testing/all permitted companies. Read docs/reviews/SOURCE_SELECTION_FIX_20261123.md; Phase09 unchanged.
++<!-- /SOURCE_SELECTION_CORRECTED_20261123 -->
++
+ <!-- WC_CONSOLIDATION_DELIVERED_20261122 -->
+ 22 November 2026: user-authorized Working Capital Ringkasan consolidation delivered locally. Read docs/reviews/WC_CONSOLIDATION_DELIVERY_20261122.md, architecture/scope/visual report and docs/guides/WORKING_CAPITAL_KONSOLIDASI.md. New read-only aggregate reuses signed validated statement and approved budget evidence; all permitted active companies by default, dependent bank/cutoff/native currency filters, nullable exact bank/reserve/free-cash subtotals, completeness/incomplete queue, account-source drill-down, same-aggregate donut/top3 and conditional prior-week/AP insights. Eight existing WC tab bodies/finance engine retained. Operational GET WC/Ringkasan alone gets effective all-source context inside stored environment; stored session and all POST/other-menu guards remain. Returning from other WC tabs resets old auto-injected single-company selection. No dummy amounts or assumed reserve zero.
+ 
+--- before/docs/CURRENT_PHASE.md
++++ after/docs/CURRENT_PHASE.md
+@@ -1,3 +1,8 @@
++<!-- SOURCE_SELECTION_CORRECTED_20261123 -->
++23 November 2026: corrected Working Capital global source/company reset under Phase09. The effective GET context now equals the applied stored context. SAP SMA Testing/company SMA remains selected across tabs and refresh; deliberate FAROS Testing + all permitted companies is required for consolidation. This supersedes the automatic WC all-source GET behavior in older delivery notes. Only ApplyGlobalSource runtime changed; no migration, financial engine, role/permission, SAP or Production change. See docs/reviews/SOURCE_SELECTION_FIX_20261123.md and docs/evidence/source-selection/2026-11-23 for focused tests, preimages, source diff and browser evidence. Do not regenerate older signed delivery manifests; canonical business UAT checklist unchanged.
++Focused result:15 backend cases/280 assertions and26/26 normal-login browser checks PASS; two earlier incomplete timeout attempts retained, all owned QA retired and processes stopped. Screenshot uses synthetic Testing, not actual SMA or business UAT. Source selection screenshot and operational steps linked in the review. Runtime file ownership:ApplyGlobalSource.php only; scoped hashes/preimages/diff preserve earlier WC delivery. User:open clean WC URL, select SMA + SAP SMA Testing and Terapkan Global; no re-sync/logout required.
++<!-- /SOURCE_SELECTION_CORRECTED_20261123 -->
++
+ <!-- WC_WEEKLY_WORKSPACE_DELIVERED_20261123 -->
+ Business phase tetap **Phase09**, user-authorized Working Capital weekly workspace. Tahap internal0–6 master prompt diimplementasikan dan diverifikasi lokal; tidak membuka Phase10/Production. Baca docs/reviews/WC_WEEKLY_WORKSPACE_DELIVERY_20261123.md, docs/working-capital/implementation-map.md, data-contract.md, visual-verification.md dan docs/guides/WORKING_CAPITAL_WEEKLY_WORKSPACE.md sebelum melanjutkan. Tidak mengulang Phase1 fondasi atau UI01–06.
+ 
+@@ -497,3 +502,11 @@
+ 
+ Ownership8runtimefiles,2testfiles plus task scripts/docs; preimages/manifest/owned patch/provenance/screenshots docs/evidence/wc-ar-checklist/2026-11-22/. Preserve concurrent Bank/GL/source/WC consolidation work. Rollback owned hunks only,retain proposal-kind guards while records exist and preserve all populated histories. Own synthetic QA identities/source/company retired,own browser/server stopped; original web/workers retained. Reload current browser to load module. Limits:full remaining invoice amount,one bank,next week,max100,nonempty complete revisions;no per-invoice partial/date/probability,whole-submission cancellation or automatic promotion to approved Budget/Forecast. No new phase or approval gate.
+ <!-- /WC_AR_CHECKLIST_DELIVERED_20261122 -->
++
++<!-- DASHBOARD_PERIOD_FILTER_FIXED_20261123 -->
++23 November 2026: authorized financial Dashboard period-filter HTTP500 repair delivered locally in the existing phase. Read docs/reviews/DASHBOARD_PERIOD_FILTER_DELIVERY_20261123.md and docs/guides/DASHBOARD_PERIOD_FILTER.md. Original October read34.559seconds/7205queries exceeded PHP30s. ManagementReports now uses new bounded call-local CashEvidence.matchedBatch: reuse canonical bank/allocation proofs and original/current full source authentication without retaining unused original rows. Original single-row WC method, all financial/permission/cutoff/integrity gates and immutable records retained; no migration, SAP call/write, synchronization or finance approval.
++
++14unique latest focused tests/180assertions PASS with failed/intermediate provenance retained;7actual authenticated native Chrome period/security/390px checks PASS. October15.291s, November2.286s, combined18.634s; no P95/concurrency SLA. For1October–18November actualBank223/259(86%), AR631/1172, AP159/328. Historical31October2/259 excludes later approvals; two valid historical proofs recovered from former duplicate-scan memory refusal. November still no bank transactions. Missing account2statement, old-cutoff AR/AP and WC data remain unknown.
++
++Evidence/preimages/hashes/diff/fresh-process preservation/signed completion docs/evidence/dashboard-period-filter/2026-11-23/.33migration files unchanged,259transactions/223allocations/5cases/5snapshots/10AR/4APruns and source/security fingerprints retained. No canonical UAT change or Production deployment. Two runtime files plus new test/helpers/docs; rollback owned method/call deltas only, preserve independent WC/global-context/Bank GL work. Own incognito browser logged out/closed; existing web retained. No repeated gate requested for already authorized repair.
++<!-- /DASHBOARD_PERIOD_FILTER_FIXED_20261123 -->
+--- before/docs/DECISION_LOG.md
++++ after/docs/DECISION_LOG.md
+@@ -1,3 +1,8 @@
++<!-- SOURCE_SELECTION_CORRECTED_20261123 -->
++23 November 2026: corrected Working Capital global source/company reset under Phase09. The effective GET context now equals the applied stored context. SAP SMA Testing/company SMA remains selected across tabs and refresh; deliberate FAROS Testing + all permitted companies is required for consolidation. This supersedes the automatic WC all-source GET behavior in older delivery notes. Only ApplyGlobalSource runtime changed; no migration, financial engine, role/permission, SAP or Production change. See docs/reviews/SOURCE_SELECTION_FIX_20261123.md and docs/evidence/source-selection/2026-11-23 for focused tests, preimages, source diff and browser evidence. Do not regenerate older signed delivery manifests; canonical business UAT checklist unchanged.
++Focused result:15 backend cases/280 assertions and26/26 normal-login browser checks PASS; two earlier incomplete timeout attempts retained, all owned QA retired and processes stopped. Screenshot uses synthetic Testing, not actual SMA or business UAT. Source selection screenshot and operational steps linked in the review. Runtime file ownership:ApplyGlobalSource.php only; scoped hashes/preimages/diff preserve earlier WC delivery. User:open clean WC URL, select SMA + SAP SMA Testing and Terapkan Global; no re-sync/logout required.
++<!-- /SOURCE_SELECTION_CORRECTED_20261123 -->
++
+ <!-- WC_WEEKLY_WORKSPACE_DELIVERED_20261123 -->
+ 23 November2026 — Weekly operational workspace reuses cash_workflows/cash_snapshots encrypted payloads and immutable approved snapshots, with new weekly_plan/cutoff_plan/holding_leg/weekly_actual kinds; no schema addition or backend replacement. Native signed AR/AP outstanding is planning evidence, independent of settlement/reconciliation status. Valid approved statement prefix supplies bank opening; no GL certification inferred. Nominal and weighted AR separate; minimum cash nullable; AP-reference expenses prohibited; active native/legacy commitments checked together.
+ 
+@@ -485,3 +490,11 @@
+ 
+ Ownership8runtimefiles,2testfiles plus task scripts/docs; preimages/manifest/owned patch/provenance/screenshots docs/evidence/wc-ar-checklist/2026-11-22/. Preserve concurrent Bank/GL/source/WC consolidation work. Rollback owned hunks only,retain proposal-kind guards while records exist and preserve all populated histories. Own synthetic QA identities/source/company retired,own browser/server stopped; original web/workers retained. Reload current browser to load module. Limits:full remaining invoice amount,one bank,next week,max100,nonempty complete revisions;no per-invoice partial/date/probability,whole-submission cancellation or automatic promotion to approved Budget/Forecast. No new phase or approval gate.
+ <!-- /WC_AR_CHECKLIST_DELIVERED_20261122 -->
++
++<!-- DASHBOARD_PERIOD_FILTER_FIXED_20261123 -->
++23 November 2026: authorized financial Dashboard period-filter HTTP500 repair delivered locally in the existing phase. Read docs/reviews/DASHBOARD_PERIOD_FILTER_DELIVERY_20261123.md and docs/guides/DASHBOARD_PERIOD_FILTER.md. Original October read34.559seconds/7205queries exceeded PHP30s. ManagementReports now uses new bounded call-local CashEvidence.matchedBatch: reuse canonical bank/allocation proofs and original/current full source authentication without retaining unused original rows. Original single-row WC method, all financial/permission/cutoff/integrity gates and immutable records retained; no migration, SAP call/write, synchronization or finance approval.
++
++14unique latest focused tests/180assertions PASS with failed/intermediate provenance retained;7actual authenticated native Chrome period/security/390px checks PASS. October15.291s, November2.286s, combined18.634s; no P95/concurrency SLA. For1October–18November actualBank223/259(86%), AR631/1172, AP159/328. Historical31October2/259 excludes later approvals; two valid historical proofs recovered from former duplicate-scan memory refusal. November still no bank transactions. Missing account2statement, old-cutoff AR/AP and WC data remain unknown.
++
++Evidence/preimages/hashes/diff/fresh-process preservation/signed completion docs/evidence/dashboard-period-filter/2026-11-23/.33migration files unchanged,259transactions/223allocations/5cases/5snapshots/10AR/4APruns and source/security fingerprints retained. No canonical UAT change or Production deployment. Two runtime files plus new test/helpers/docs; rollback owned method/call deltas only, preserve independent WC/global-context/Bank GL work. Own incognito browser logged out/closed; existing web retained. No repeated gate requested for already authorized repair.
++<!-- /DASHBOARD_PERIOD_FILTER_FIXED_20261123 -->
+--- before/docs/guides/WORKING_CAPITAL_WEEKLY_WORKSPACE.md
++++ after/docs/guides/WORKING_CAPITAL_WEEKLY_WORKSPACE.md
+@@ -4,7 +4,7 @@
+ 
+ ## Mulai dan pilih sumber
+ 
+-1. Pada toolbar global pilih lingkungan yang benar. Untuk rencana lintas perusahaan pilih **FAROS · Testing · semua sumber**, lalu Terapkan Global. GET workspace dapat menampilkan seluruh perusahaan yang diizinkan tanpa mengganti sumber tersimpan; penyimpanan tetap mengikuti sumber global dan revision form. Jangan menggunakan sesi browser yang sama untuk dua sumber pengujian paralel.
++1. Pada toolbar global pilih lingkungan yang benar. Untuk rencana lintas perusahaan pilih **FAROS · Testing · semua sumber**, lalu Terapkan Global. Pilihan global berlaku sama untuk tampilan, pembacaan data dan penyimpanan. Pilih Perusahaan SMA + SAP SMA Testing lalu Terapkan Global untuk scope SMA saja; pilihan tetap berlaku saat refresh atau pindah tab. Untuk konsolidasi, pilih Semua yang diizinkan + FAROS · Testing · semua sumber, lalu Terapkan Global. Filter lokal hanya mempersempit pilihan global; tidak dapat memperluasnya. Jangan menggunakan sesi browser yang sama untuk dua sumber pengujian paralel.
+ 2. Pilih perusahaan (semua atau satu), rekening fokus, tanggal cut-off aktual, Senin minggu W+1, dan currency. Cut-off harus sebelum awal minggu, maksimal tujuh hari sebelumnya. Jangan mencampur currency. Semua rekening aktif dalam scope tetap masuk konsolidasi; rekening fokus menentukan draft yang diedit.
+ 3. Saldo native invoice merupakan posisi saat snapshot diambil. Sumber yang as-of-nya setelah akhir minggu rencana tidak boleh dipakai membuat rencana historis; pilih minggu berjalan/W+1 dan bukti cut-off yang tepat.
+ 4. Pastikan sinkronisasi SAP dan analisis AR/AP terbaru selesai. Daftar invoice memakai mirror MySQL terverifikasi, tanpa request SAP ketika user memilih invoice. Sumber yang berubah, analisis belum selesai, atau hak yang dicabut harus diperbaiki dahulu.
+--- before/docs/HANDOVER_LOG.md
++++ after/docs/HANDOVER_LOG.md
+@@ -1,3 +1,8 @@
++<!-- SOURCE_SELECTION_CORRECTED_20261123 -->
++23 November 2026: corrected Working Capital global source/company reset under Phase09. The effective GET context now equals the applied stored context. SAP SMA Testing/company SMA remains selected across tabs and refresh; deliberate FAROS Testing + all permitted companies is required for consolidation. This supersedes the automatic WC all-source GET behavior in older delivery notes. Only ApplyGlobalSource runtime changed; no migration, financial engine, role/permission, SAP or Production change. See docs/reviews/SOURCE_SELECTION_FIX_20261123.md and docs/evidence/source-selection/2026-11-23 for focused tests, preimages, source diff and browser evidence. Do not regenerate older signed delivery manifests; canonical business UAT checklist unchanged.
++Focused result:15 backend cases/280 assertions and26/26 normal-login browser checks PASS; two earlier incomplete timeout attempts retained, all owned QA retired and processes stopped. Screenshot uses synthetic Testing, not actual SMA or business UAT. Source selection screenshot and operational steps linked in the review. Runtime file ownership:ApplyGlobalSource.php only; scoped hashes/preimages/diff preserve earlier WC delivery. User:open clean WC URL, select SMA + SAP SMA Testing and Terapkan Global; no re-sync/logout required.
++<!-- /SOURCE_SELECTION_CORRECTED_20261123 -->
++
+ <!-- WC_WEEKLY_WORKSPACE_DELIVERED_20261123 -->
+ 23 November2026 — Working Capital weekly workspace delivered locally under user's full master prompt, internal stages0–6, businessPhase09 unchanged. Start with docs/reviews/WC_WEEKLY_WORKSPACE_DELIVERY_20261123.md and docs/working-capital/{implementation-map,data-contract,changed-files,visual-verification}.md plus docs/guides/WORKING_CAPITAL_WEEKLY_WORKSPACE.md. Reuse these findings; do not restart audit/rebuild/migrations or repeat UI01–06.
+ 
+@@ -727,3 +732,11 @@
+ 
+ Ownership8runtimefiles,2testfiles plus task scripts/docs; preimages/manifest/owned patch/provenance/screenshots docs/evidence/wc-ar-checklist/2026-11-22/. Preserve concurrent Bank/GL/source/WC consolidation work. Rollback owned hunks only,retain proposal-kind guards while records exist and preserve all populated histories. Own synthetic QA identities/source/company retired,own browser/server stopped; original web/workers retained. Reload current browser to load module. Limits:full remaining invoice amount,one bank,next week,max100,nonempty complete revisions;no per-invoice partial/date/probability,whole-submission cancellation or automatic promotion to approved Budget/Forecast. No new phase or approval gate.
+ <!-- /WC_AR_CHECKLIST_DELIVERED_20261122 -->
++
++<!-- DASHBOARD_PERIOD_FILTER_FIXED_20261123 -->
++23 November 2026: authorized financial Dashboard period-filter HTTP500 repair delivered locally in the existing phase. Read docs/reviews/DASHBOARD_PERIOD_FILTER_DELIVERY_20261123.md and docs/guides/DASHBOARD_PERIOD_FILTER.md. Original October read34.559seconds/7205queries exceeded PHP30s. ManagementReports now uses new bounded call-local CashEvidence.matchedBatch: reuse canonical bank/allocation proofs and original/current full source authentication without retaining unused original rows. Original single-row WC method, all financial/permission/cutoff/integrity gates and immutable records retained; no migration, SAP call/write, synchronization or finance approval.
++
++14unique latest focused tests/180assertions PASS with failed/intermediate provenance retained;7actual authenticated native Chrome period/security/390px checks PASS. October15.291s, November2.286s, combined18.634s; no P95/concurrency SLA. For1October–18November actualBank223/259(86%), AR631/1172, AP159/328. Historical31October2/259 excludes later approvals; two valid historical proofs recovered from former duplicate-scan memory refusal. November still no bank transactions. Missing account2statement, old-cutoff AR/AP and WC data remain unknown.
++
++Evidence/preimages/hashes/diff/fresh-process preservation/signed completion docs/evidence/dashboard-period-filter/2026-11-23/.33migration files unchanged,259transactions/223allocations/5cases/5snapshots/10AR/4APruns and source/security fingerprints retained. No canonical UAT change or Production deployment. Two runtime files plus new test/helpers/docs; rollback owned method/call deltas only, preserve independent WC/global-context/Bank GL work. Own incognito browser logged out/closed; existing web retained. No repeated gate requested for already authorized repair.
++<!-- /DASHBOARD_PERIOD_FILTER_FIXED_20261123 -->
+--- before/docs/working-capital/data-contract.md
++++ after/docs/working-capital/data-contract.md
+@@ -1,3 +1,7 @@
++<!-- SOURCE_SELECTION_CORRECTED_20261123 -->
++23 November: effective GET scope must equal stored GlobalSourceContext. No automatic WC broadening. Explicit SAP selection restricts company, environment and source; deliberate FAROS/all-company selection permits consolidated reads under RBAC. Submit keeps the same namespace/revision guard. This supersedes historical automatic all-source GET notes.
++<!-- /SOURCE_SELECTION_CORRECTED_20261123 -->
++
+ # Kontrak data workspace mingguan
+ 
+ Tidak ada migration baru, drop, rename atau perubahan struktur keuangan. DECIMAL menggunakan helper existing `App\Support\Decimal`/BCMath skala4; float hanya dipakai untuk koordinat chart, bukan nominal perhitungan. Tanggal bisnis Asia/Jakarta; audit UTC.
+--- before/docs/working-capital/implementation-map.md
++++ after/docs/working-capital/implementation-map.md
+@@ -1,3 +1,7 @@
++<!-- SOURCE_SELECTION_CORRECTED_20261123 -->
++23 November: Working Capital now honors the applied global source and company on reads as well as writes. Historical automatic all-source WC GET notes below are superseded. For consolidation explicitly select FAROS Testing/all permitted companies. Read docs/reviews/SOURCE_SELECTION_FIX_20261123.md; Phase09 unchanged.
++<!-- /SOURCE_SELECTION_CORRECTED_20261123 -->
++
+ # Working Capital operational weekly cycle — implementation map
+ 
+ 22 November 2026. User explicitly authorizes sequential implementation phases0–6 in the existing application. One implementation stage active at a time; no unrelated phase or Production activation. Scope is nine Working Capital tabs and directly required source/permission adapters only. Bank Difference Dashboard is outside this request.
+--- before/faros-app/app/Http/Middleware/ApplyGlobalSource.php
++++ after/faros-app/app/Http/Middleware/ApplyGlobalSource.php
+@@ -28,19 +28,8 @@
+         if ($request->session()->get('faros.context_invalid')) {
+             return $request->isMethod('GET') ? redirect()->route('context.index') : response('Pilih ulang sumber global.', 409);
+         }
+-        // Working Capital GET workspaces authorize multi-company reads independently
+-        // of a stored single-source context. Legacy pages, writes, preview and
+-        // other modules retain their existing guards; stored context stays intact.
+-        if ($context && $context['mode'] === 'operational' && $request->isMethod('GET')
+-            && $request->routeIs('workspace.show') && $request->route('module') === 'working-capital'
+-            && !$request->boolean('legacy_workflow')) {
+-            if ($request->filled('company_ids') && ! is_array($request->input('company_ids'))) {
+-                return response('Filter perusahaan tidak sesuai sumber global.', 409);
+-            }
+-            $request->attributes->set('faros.ringkasan_session_context', $context);
+-            $context = array_replace($context, ['company_id' => null, 'source_id' => null]);
+-            unset($context['source_version']);
+-        }
++        // The effective read scope must match the applied global selection.
++        // Cross-company consolidation is explicit via FAROS/all permitted companies.
+         $request->attributes->set('faros.context', $context);
+         if (! $context) {
+             return $next($request);
+--- before/faros-app/tests/Feature/CashConsolidationTest.php
++++ after/faros-app/tests/Feature/CashConsolidationTest.php
+@@ -218,13 +218,14 @@
+         $this->assertDatabaseHas('audit_events', ['action' => 'cash.consolidation_viewed', 'actor_id' => $this->maker->id]);
+     }
+ 
+-    public function test_single_source_session_ringkasan_defaults_all_without_changing_session_or_other_tabs(): void
++    public function test_single_source_session_is_honored_by_ringkasan_and_native_tabs(): void
+     {
+         $this->cashPeer();
+         $context = app(GlobalSourceContext::class)->select($this->maker, 'sap:'.$this->source->id, $this->company->id);
+         $response = $this->actingAs($this->maker)->withSession([GlobalSourceContext::KEY => $context])->get($this->url());
+-        $response->assertOk()->assertSee('2 Perusahaan')->assertSessionHas(GlobalSourceContext::KEY, $context);
+-        $this->get($this->url(['tab' => 'Saldo Cut-off', 'company' => 'all']))->assertOk()->assertSee('data-weekly-workspace',false)->assertSessionHas(GlobalSourceContext::KEY,$context);
++        $response->assertOk()->assertSee('1 Perusahaan')->assertSee('data-source-id="'.$this->source->id.'"', false)->assertSessionHas(GlobalSourceContext::KEY, $context);
++        $this->get($this->url(['tab' => 'Saldo Cut-off', 'company' => 'all']))->assertStatus(409);
++        $this->get($this->url(['tab' => 'Saldo Cut-off']))->assertOk()->assertSee('data-weekly-workspace',false)->assertSessionHas(GlobalSourceContext::KEY,$context);
+         $this->get($this->url(['tab'=>'Saldo Cut-off','company'=>'all','legacy_workflow'=>1]))->assertStatus(409);
+         $this->get($this->url(['company' => (string) $this->company->id]))->assertOk()->assertSee('1 Perusahaan');
+     }
+--- before/faros-app/tests/Feature/GlobalSourceTest.php
++++ after/faros-app/tests/Feature/GlobalSourceTest.php
+@@ -51,6 +51,39 @@
+         return session(GlobalSourceContext::KEY);
+     }
+ 
++    public function test_working_capital_apply_keeps_picker_data_and_tab_scope_consistent(): void
++    {
++        $before = DB::table('cash_workflows')->count();
++        $this->actingAs($this->maker)->post('/context/source', [
++            'source_choice' => 'sap:'.$this->source->id,
++            'context_company_id' => $this->company->id,
++            'return_page' => 'workspace', 'return_module' => 'working-capital',
++            'return_tab' => 'Budget Mingguan',
++        ])->assertRedirect(route('workspace.show', ['module' => 'working-capital', 'tab' => 'Budget Mingguan']));
++        $context = session(GlobalSourceContext::KEY);
++        foreach (config('faros.modules.working-capital.tabs') as $tab) {
++            $url = '/workspace/working-capital?'.http_build_query(['tab' => $tab, 'cutoff' => '2026-11-02', 'week_start' => '2026-11-09']);
++            $response = $this->get($url)->assertOk()
++                ->assertSee('data-source-id="'.$this->source->id.'"', false)
++                ->assertSee('data-source-company="'.$this->company->id.'"', false)
++                ->assertSessionHas(GlobalSourceContext::KEY, $context);
++            $accounts = $tab === 'Ringkasan' ? $response->viewData('consolidation')['account_options'] : $response->viewData('accounts');
++            $this->assertSame([$this->account->id], $accounts->modelKeys(), $tab.' must exclude the other source account');
++        }
++        $this->get('/workspace/working-capital?tab=Forecast&source_id='.$this->second->id)->assertStatus(409);
++        $this->get('/workspace/working-capital?tab=Forecast&company=all')->assertStatus(409);
++        $this->get('/workspace/working-capital?tab=Forecast&environment=Production')->assertStatus(409);
++        // Deliberate all-source scope includes the second account; company-only selection persists too.
++        foreach ([null, $this->company->id] as $company) {
++            $this->post('/context/source', ['source_choice' => 'faros:Testing', 'context_company_id' => $company])->assertRedirect('/context');
++            $response = $this->get('/workspace/working-capital?tab=Saldo%20Cut-off')->assertOk()->assertSee('data-source-id=""', false);
++            $this->assertCount(2, $response->viewData('accounts'));
++            $this->assertSame($company, session(GlobalSourceContext::KEY)['company_id']);
++        }
++        $this->assertSame($before, DB::table('cash_workflows')->count());
++        Http::assertNothingSent();
++    }
++
+     public function test_global_picker_and_same_source_persist_across_modules_and_setup_navigation(): void
+     {
+         $this->actingAs($this->maker)->get('/dashboard')->assertOk()->assertSee('Sumber global')->assertSee('Terapkan Global');
+--- before/faros-app/tests/Feature/WeeklyWorkspaceTest.php
++++ after/faros-app/tests/Feature/WeeklyWorkspaceTest.php
+@@ -192,7 +192,7 @@
+     public function test_new_weekly_endpoints_keep_global_source_revision_environment_and_read_only_session_guards():void
+     {
+         $ctx=app(\App\Services\GlobalSourceContext::class)->select($this->maker,'sap:'.$this->source->id,$this->company->id);$this->actingAs($this->maker)->withSession([\App\Services\GlobalSourceContext::KEY=>$ctx]);$i=$this->input();$before=CashWorkflow::where('bank_account_id',$this->account->id)->count();$this->postJson('/capital/weekly/save/weekly_plan',$i)->assertStatus(409);$this->postJson('/capital/weekly/save/weekly_plan',$i+['_source_revision'=>$ctx['revision'],'environment'=>'Production'])->assertStatus(409);$this->assertSame($before,CashWorkflow::where('bank_account_id',$this->account->id)->count());$this->postJson('/capital/weekly/save/weekly_plan',$i+['_source_revision'=>$ctx['revision']])->assertOk()->assertJsonPath('status','draft');
+-        $url='/workspace/working-capital?'.http_build_query(['mode'=>'operational','tab'=>'Budget Mingguan','company'=>'all','cutoff'=>'2026-11-02','week_start'=>'2026-11-09']);$this->get($url)->assertOk()->assertSessionHas(\App\Services\GlobalSourceContext::KEY,$ctx);Http::assertNothingSent();
++        $url='/workspace/working-capital?'.http_build_query(['mode'=>'operational','tab'=>'Budget Mingguan','cutoff'=>'2026-11-02','week_start'=>'2026-11-09']);$this->get($url)->assertOk()->assertSessionHas(\App\Services\GlobalSourceContext::KEY,$ctx);Http::assertNothingSent();
+     }
+ 
+     public function test_rejection_comment_is_authenticated_visible_to_maker_and_html_escaped():void

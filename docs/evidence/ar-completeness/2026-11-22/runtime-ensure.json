@@ -1,0 +1,87 @@
+{
+    "at": "2026-11-21T16:54:13+00:00",
+    "status": "PASS",
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "heartbeat": {
+        "pid": 17664,
+        "heartbeat": 1795280052,
+        "busy_until": 0
+    },
+    "jobs": [
+        {
+            "queue": "reconciliation_batches",
+            "count": 1,
+            "reserved": "0"
+        }
+    ],
+    "sync": {
+        "id": "c1d8925d-e1b0-497f-88a2-2aacc8783020",
+        "status": "completed",
+        "fetched_count": 11364,
+        "completed_objects": 9,
+        "error_code": null
+    },
+    "snapshot": {
+        "id": "a34a0cf2-8453-4c0a-b5e9-405a15e29026",
+        "period_start": "1900-01-01",
+        "period_end": "2026-11-18",
+        "captured_at": "2026-11-21 16:42:43.000000",
+        "coverage": {
+            "mode": "ar_open_items",
+            "basis": "Current native open documents and captured period activity; exact identities only. Not historical customer-ledger aging or exhaustive Internal Reconciliation.",
+            "object_counts": {
+                "Invoices": 1172,
+                "CreditNotes": 2,
+                "DownPayments": 0,
+                "JournalEntries": 6723,
+                "VendorPayments": 819,
+                "ChartOfAccounts": 1004,
+                "IncomingPayments": 1299,
+                "PurchaseInvoices": 330,
+                "PurchaseCreditNotes": 15
+            },
+            "requested_period": [
+                "2026-09-01",
+                "2026-11-18"
+            ],
+            "first_journal_date": "2020-04-29",
+            "source_lower_bound": "1900-01-01",
+            "missing_dependencies": {
+                "Invoices": 0,
+                "DownPayments": 0,
+                "JournalEntries": 0
+            },
+            "older_document_counts": {
+                "Invoices": 243,
+                "JournalEntries": 243
+            },
+            "company_ledger_complete": false,
+            "period_journals_complete": true,
+            "open_collections_complete": [
+                "Invoices",
+                "CreditNotes",
+                "DownPayments"
+            ],
+            "journal_collection_checked": false,
+            "internal_reconciliation_exhaustive": false
+        }
+    },
+    "analyses": [
+        {
+            "id": "0a32fea6-ba8d-4025-8127-b9d4664a6440",
+            "status": "completed",
+            "reason_code": null
+        },
+        {
+            "id": "34a22f5e-e36e-4796-aed4-057a6a4d3836",
+            "status": "queued",
+            "reason_code": null
+        }
+    ]
+}

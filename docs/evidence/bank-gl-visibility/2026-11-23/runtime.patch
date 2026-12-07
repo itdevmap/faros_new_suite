@@ -1,0 +1,55 @@
+--- before/faros-app/app/Support/OperationalDashboard.php
++++ after/faros-app/app/Support/OperationalDashboard.php
+@@ -34,6 +34,11 @@
+         }
+ 
+         $dashboard=$this->present($analysis, $input, $cash, $cashStatus);
++        if ($analysis && $ids) {
++            $difference = app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($actor, $input);
++            $dashboard['bank_difference_evidence'] = $difference;
++            $dashboard['bank_difference'] = $difference['value'];
++        }
+         if($analysis&&$ids&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
+             $portfolio=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($actor,$input);
+             $dashboard['document_portfolio']=$portfolio;
+--- before/faros-app/app/Support/DashboardPage.php
++++ after/faros-app/app/Support/DashboardPage.php
+@@ -19,9 +19,12 @@
+         unset($alert);
+ 
+         $notes=[];foreach(['ar','ap'] as $module){$p=$dashboard['document_portfolio'][$module]??null;$notes[$module]=$p&&$p['enabled']?($p['partial']?'Subtotal diketahui; total belum final':'Saldo invoice SAP saat snapshot').($p['as_of']?' · '.implode(', ',$p['as_of']):' · menunggu analisis terverifikasi'):($module==='ar'?'Piutang (AR)':'Utang (AP)').' · cut-off terpilih';}
++        $bank = $dashboard['bank_difference_evidence'] ?? null;
++        $bankNote = $bank ? ($bank['partial'] ? 'Parsial: ' : '').$bank['paired'].' / '.$bank['accounts'].' rekening · '.$bank['date']
++            .($bank['value'] === null ? (!empty($bank['pending']) ? ' · menyiapkan saldo GL; muat ulang setelah selesai' : ' · belum ada pasangan saldo bank–GL') : '') : 'Selisih Bank vs GL · bukti dalam scope';
+         return $this->contract($dashboard, $input, [
+             'label' => 'OPERASIONAL FAROS', 'badge' => 'FAROS', 'provenance' => $input['environment'].' · '.$input['currency'].' · cut-off '.$input['cutoff'],
+-            'bank_note' => 'Selisih Bank vs GL · bukti dalam scope', 'ar_note' => $notes['ar'], 'ap_note' => $notes['ap'],
++            'bank_note' => $bankNote, 'ar_note' => $notes['ar'], 'ap_note' => $notes['ap'],
+             'cash_note' => 'Bukti saldo bank pada cut-off terpilih', 'average' => null, 'average_note' => 'Memerlukan rangkaian minggu aktual lengkap',
+             'progress_note' => isset($dashboard['document_portfolio'])?'Bank: mutasi terbukti. AR/AP: invoice matched dari analisis sumber; saldo dan approval terpisah.':'Bank: mutasi terbukti. AR/AP: cakupan control, bukan persentase invoice settled.',
+             'activity_note' => 'Jejak review FAROS; bukan ilustrasi atau klaim aktivitas SAP.', 'details_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'details' => 1])),
+--- before/faros-app/app/Http/Controllers/ManagementReportController.php
++++ after/faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -24,6 +24,11 @@
+         if (! $ids) {
+             app(AccessControl::class)->authorize($r->user(), 'reports.view');
+         }$tab = $r->validate(['tab' => ['nullable', Rule::in(ManagementReports::TABS)], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'history_page' => ['nullable', 'integer', 'min:1', 'max:1000']])['tab'] ?? 'Ringkasan';
++        // Authenticate full source evidence even during a cold projection build.
++        // This budget belongs only to the read-only overview, never a finance POST.
++        if (PHP_SAPI !== 'cli' && $r->isMethod('GET') && !$report && $tab === 'Ringkasan' && !$r->boolean('details')) {
++            set_time_limit(60);
++        }
+         $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
+         $error = null;
+         $analysis = null;
+--- before/faros-app/resources/views/workspace/pages/dashboard.blade.php
++++ after/faros-app/resources/views/workspace/pages/dashboard.blade.php
+@@ -20,7 +20,7 @@
+ @if($errors->any())<div role="alert" class="live-feedback live-feedback-error" id="dashboard-filter-errors">@foreach($errors->all() as $message)<p>{{ $message }}</p>@endforeach</div>@endif
+ @if(session('status'))<p role="status" class="live-feedback">{{ session('status') }}</p>@endif
+ <section class="v3-kpis" aria-label="KPI keuangan" data-geometry="kpis" data-operational-kpis>
+-    <a href="{{ $workspaceUrl('bank') }}" data-premium-nav aria-label="Rincian Bank Difference"><x-ui.kpi-card title="Bank Difference" :value="$money($dashboard['bank_difference'])" icon="bank" :note="$meta['bank_note']" :badge="$meta['badge']"/></a>
++    <a href="{{ $dashboard['bank_difference_evidence']['detail_url'] ?? $workspaceUrl('bank') }}" data-premium-nav aria-label="Rincian Bank Difference" data-bank-difference-kpi><x-ui.kpi-card title="Bank Difference" :value="$money($dashboard['bank_difference'])" icon="bank" :note="$meta['bank_note']" :badge="($dashboard['bank_difference_evidence']['partial'] ?? false) ? 'Parsial' : $meta['badge']"/></a>
+     <a href="{{ $workspaceUrl('ar') }}" data-premium-nav aria-label="Rincian Piutang Outstanding"><x-ui.kpi-card title="Piutang Outstanding" :value="$money($dashboard['ar'])" icon="users" tone="amber" :note="$meta['ar_note']" :badge="$meta['badge']"/></a>
+     <a href="{{ $workspaceUrl('ap') }}" data-premium-nav aria-label="Rincian Utang Outstanding"><x-ui.kpi-card title="Utang Outstanding" :value="$money($dashboard['ap'])" icon="coins" tone="amber" :note="$meta['ap_note']" :badge="$meta['badge']"/></a>
+     <a href="{{ $workspaceUrl('working-capital') }}" data-premium-nav aria-label="Rincian Projected Cash"><x-ui.kpi-card title="Projected Cash" :value="$money($dashboard['projected'])" icon="trend" note="Forecast mingguan · funding draft dikecualikan" badge="Proyeksi"/></a>

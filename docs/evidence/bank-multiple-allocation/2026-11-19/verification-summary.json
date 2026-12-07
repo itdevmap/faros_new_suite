@@ -1,0 +1,78 @@
+{
+  "recorded_at": "2026-11-19T09:37:10.418826+00:00",
+  "scope": "Bank Matching + document evidence + original draft/review/approval/security; no unrelated sweep",
+  "test_runs": [
+    {
+      "file": "first-tests.xml",
+      "tests": 6,
+      "failures": 0,
+      "assertions": 40
+    },
+    {
+      "file": "focused-tests.xml",
+      "tests": 70,
+      "failures": 4,
+      "assertions": 463
+    },
+    {
+      "file": "final-delta-tests.xml",
+      "tests": 12,
+      "failures": 0,
+      "assertions": 112
+    },
+    {
+      "file": "final-unit-tests.xml",
+      "tests": 2,
+      "failures": 0,
+      "assertions": 25
+    },
+    {
+      "file": "final-feature-tests.xml",
+      "tests": 6,
+      "failures": 0,
+      "assertions": 43
+    }
+  ],
+  "latest_unique_backend": {
+    "tests": 72,
+    "passed": 72,
+    "assertions": 518
+  },
+  "browser": {
+    "passed": 21,
+    "failed": 0,
+    "failure": null,
+    "qa_retired": true,
+    "processes_stopped": true
+  },
+  "lint_pass": true,
+  "migration_change": false,
+  "canonical_business_uat_changed": false,
+  "screenshots": "Synthetic Testing; use *-viewport.png; clipped component captures have CDP crop offset and are diagnostic only",
+  "final_audit": {
+    "provenance": "scripts/final-local-audit.php local and testing; read-only 2026-11-19",
+    "local_chain_valid": true,
+    "testing_chain_valid": true,
+    "migration_count_each": 28,
+    "active_browser_qa_companies_each": 0,
+    "active_browser_qa_grants_each": 0,
+    "local_observed": {
+      "bank_transactions": 259,
+      "reconciliation_cases": 3,
+      "reconciliation_snapshots": 3,
+      "ar_settlements": 0,
+      "ap_settlements": 0
+    },
+    "note": "Final observations; no per-task initial local count captured. No real-source financial endpoint called by task."
+  },
+  "web_health": {
+    "port": 8871,
+    "status": 200,
+    "path": "/login"
+  },
+  "delivery_manifest": {
+    "files": 25,
+    "current_hashes_match": true,
+    "no_git_available": "Baseline ZIP/SHA and unified diff retained; no git reset or checkout used"
+  }
+}

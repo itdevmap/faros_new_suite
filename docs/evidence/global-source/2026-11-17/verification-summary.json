@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-17",
+  "full_suite": {
+    "tests": 361,
+    "assertions": 4106,
+    "passed": true,
+    "scope": "Before final authenticated session locking and picker polish",
+    "evidence": "phpunit-full.txt"
+  },
+  "final_focused_suite": {
+    "tests": 65,
+    "assertions": 547,
+    "passed": true,
+    "scope": "After final code changes",
+    "evidence": "phpunit-final-focused.txt"
+  },
+  "browser": {
+    "passed": 43,
+    "failed": 0,
+    "screenshots": 6,
+    "two_server_same_session_race_verified": true,
+    "evidence": "browser/browser-results.json",
+    "content_clear_of_sidebar_verified": true
+  },
+  "bank_gl_browser": {
+    "passed": 24,
+    "failed": 0,
+    "scope": "After lazy GL loading/global header; before session locking",
+    "evidence": "../../sap-bank-gl/2026-11-17/browser/browser-results.json"
+  },
+  "final_static_checks_passed": true,
+  "local_read_only_inspection": {
+    "read_only": true,
+    "existing_configuration_admin": true,
+    "sma_testing_offered": true,
+    "sma_source_version": 3,
+    "snapshot_count": 0,
+    "local_migrations": 17,
+    "local_audit_valid": true,
+    "context_selected_for_user_by_task": false,
+    "sap_request_made": false
+  },
+  "new_migrations": 0,
+  "sap_requests_by_task": 0,
+  "real_financial_grants_or_bank_masters_created": 0,
+  "real_user_context_selected_by_task": false,
+  "limitations": [
+    "No live financial UAT or production/load certification",
+    "Actual SMA snapshot count0; authorized sync still required",
+    "Global context belongs to browser session; analysis cutoff remains per module"
+  ],
+  "failed_iterations_retained": "See delivery and earlier evidence logs; no guard/negative test disabled"
+}

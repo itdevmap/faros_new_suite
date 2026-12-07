@@ -1,0 +1,304 @@
+{
+  "fixture_type": "synthetic_statement_ui_only",
+  "as_of": "2026-11-16",
+  "source_provenance": {
+    "original_examples": "demo/public/app.js renderIntake: three sender/file examples, PDF125m opening and three rows,131.975m closing,98% illustrative confidence; structured mapping rows.",
+    "additional_metadata": "Five additional inbox rows, attachment associations, times, SIM references and review annotations are synthetic presentation metadata inspired by image03; not fetched email or OCR output.",
+    "documents": "Local PDF and workbook are generated synthetic files, not original bank evidence. PDF and structured sheets are separate examples; their dates/order differ in the original demo."
+  },
+  "messages": [
+    {
+      "id": "E01",
+      "sender": "statement@bca.example",
+      "subject": "Rekening Koran BCA - Oktober 2026",
+      "bank": "BCA",
+      "received_date": "08 Okt 2026",
+      "received_time": "09:14",
+      "status": "Baru",
+      "attachments": [
+        {
+          "id": "A01",
+          "name": "RekKor_BCA_Okt2026.pdf",
+          "format": "PDF",
+          "document": "DOC1",
+          "sample": "pdf"
+        },
+        {
+          "id": "A02",
+          "name": "Summary_Transaksi_Okt2026.xlsx",
+          "format": "XLSX",
+          "document": null,
+          "sample": "xlsx"
+        },
+        {
+          "id": "A03",
+          "name": "Fee_Charge_Okt2026.pdf",
+          "format": "PDF",
+          "document": "DOC2",
+          "sample": null
+        }
+      ]
+    },
+    {
+      "id": "E02",
+      "sender": "statement@mandiri.example",
+      "subject": "E-Statement Mandiri - Oktober 2026",
+      "bank": "Mandiri",
+      "received_date": "08 Okt 2026",
+      "received_time": "08:56",
+      "status": "Perlu Review",
+      "attachments": [
+        {
+          "id": "A04",
+          "name": "Mutasi_MDR_Okt2026.xlsx",
+          "format": "XLSX",
+          "document": null,
+          "sample": null
+        }
+      ]
+    },
+    {
+      "id": "E03",
+      "sender": "bank@bni.example",
+      "subject": "Rekening BNI - Oktober 2026",
+      "bank": "BNI",
+      "received_date": "07 Okt 2026",
+      "received_time": "15:23",
+      "status": "Baru",
+      "attachments": [
+        {
+          "id": "A05",
+          "name": "Rekening_BNI_Okt2026.csv",
+          "format": "CSV",
+          "document": null,
+          "sample": "csv"
+        }
+      ]
+    },
+    {
+      "id": "E04",
+      "sender": "statement@bri.example",
+      "subject": "E-Statement BRI - Oktober 2026",
+      "bank": "BRI",
+      "received_date": "07 Okt 2026",
+      "received_time": "10:52",
+      "status": "Perlu Review",
+      "attachments": [
+        {
+          "id": "A06",
+          "name": "BRI_Oktober.pdf",
+          "format": "PDF",
+          "document": null,
+          "sample": null
+        }
+      ]
+    },
+    {
+      "id": "E05",
+      "sender": "banking@bank-example.invalid",
+      "subject": "Rekening Koran BCA - Tambahan",
+      "bank": "BCA",
+      "received_date": "06 Okt 2026",
+      "received_time": "11:09",
+      "status": "Baru",
+      "attachments": [
+        {
+          "id": "A07",
+          "name": "BCA_Tambahan.pdf",
+          "format": "PDF",
+          "document": null,
+          "sample": null
+        }
+      ]
+    },
+    {
+      "id": "E06",
+      "sender": "statement@cimb.example",
+      "subject": "Account Statement - Oktober",
+      "bank": "CIMB",
+      "received_date": "06 Okt 2026",
+      "received_time": "09:37",
+      "status": "Imported",
+      "attachments": [
+        {
+          "id": "A08",
+          "name": "CIMB_Oktober.xlsx",
+          "format": "XLSX",
+          "document": null,
+          "sample": null
+        }
+      ]
+    },
+    {
+      "id": "E07",
+      "sender": "bank@mega.example",
+      "subject": "E-Statement Bank Mega - Oktober",
+      "bank": "Mega",
+      "received_date": "05 Okt 2026",
+      "received_time": "15:10",
+      "status": "Imported",
+      "attachments": [
+        {
+          "id": "A09",
+          "name": "Mega_Oktober.pdf",
+          "format": "PDF",
+          "document": null,
+          "sample": null
+        }
+      ]
+    },
+    {
+      "id": "E08",
+      "sender": "payment@permata.example",
+      "subject": "Account Statement - Oktober",
+      "bank": "Permata",
+      "received_date": "05 Okt 2026",
+      "received_time": "14:02",
+      "status": "Perlu Review",
+      "attachments": [
+        {
+          "id": "A10",
+          "name": "Permata_Oktober.csv",
+          "format": "CSV",
+          "document": null,
+          "sample": null
+        }
+      ]
+    }
+  ],
+  "documents": {
+    "DOC1": {
+      "bank": "BCA - Bank Central Asia (contoh)",
+      "account": "•••• 1234 (sintetis)",
+      "account_name": "Perusahaan contoh",
+      "period": "01–31 Oktober 2026",
+      "opening": 125000000,
+      "closing": 131975000,
+      "confidence": 98,
+      "needs_review": true,
+      "rows": [
+        {
+          "date": "02/10/2026",
+          "description": "TRF ABC",
+          "debit": 0,
+          "credit": 15000000,
+          "balance": 140000000
+        },
+        {
+          "date": "03/10/2026",
+          "description": "BIAYA ADM",
+          "debit": 25000,
+          "credit": 0,
+          "balance": 139975000
+        },
+        {
+          "date": "05/10/2026",
+          "description": "TRF XYZ",
+          "debit": 8000000,
+          "credit": 0,
+          "balance": 131975000
+        }
+      ],
+      "issues": [
+        {
+          "title": "Deskripsi perlu pemeriksaan",
+          "detail": "Skor kolom contoh 92%; tidak berasal dari OCR yang dijalankan.",
+          "tone": "amber"
+        },
+        {
+          "title": "Bukti sumber belum diverifikasi",
+          "detail": "PDF ini sintetis. Identitas, duplikasi dan kelengkapan belum diperiksa backend.",
+          "tone": "red"
+        }
+      ]
+    },
+    "DOC2": {
+      "bank": null,
+      "account": null,
+      "account_name": null,
+      "period": null,
+      "opening": null,
+      "closing": null,
+      "confidence": null,
+      "needs_review": true,
+      "rows": [],
+      "issues": [
+        {
+          "title": "Hasil pembacaan belum tersedia",
+          "detail": "Tidak ada PDF/hasil parser untuk lampiran ini; jangan gunakan data lampiran sebelumnya.",
+          "tone": "amber"
+        }
+      ]
+    }
+  },
+  "structured": {
+    "columns": [
+      "Txn Date",
+      "Reference",
+      "Narration",
+      "Withdrawal",
+      "Deposit",
+      "Balance"
+    ],
+    "sheets": [
+      {
+        "id": "transaksi",
+        "name": "Transaksi",
+        "rows": [
+          [
+            "01/10/2026",
+            "SIM-001",
+            "TRF ABC",
+            0,
+            15000000,
+            140000000
+          ],
+          [
+            "02/10/2026",
+            "SIM-002",
+            "Supplier",
+            8000000,
+            0,
+            132000000
+          ],
+          [
+            "03/10/2026",
+            "SIM-003",
+            "Biaya",
+            25000,
+            0,
+            131975000
+          ]
+        ]
+      },
+      {
+        "id": "biaya",
+        "name": "Biaya (contoh terpisah)",
+        "rows": [
+          [
+            "03/10/2026",
+            "SIM-003",
+            "Biaya",
+            25000,
+            0,
+            131975000
+          ]
+        ]
+      }
+    ]
+  },
+  "history": [
+    {
+      "file": "BCA_Oktober.pdf",
+      "format": "PDF",
+      "status": "Validated (ilustrasi)",
+      "period": "Oktober 2026"
+    },
+    {
+      "file": "MDR_Oktober.xlsx",
+      "format": "XLSX",
+      "status": "Review (ilustrasi)",
+      "period": "Oktober 2026"
+    }
+  ]
+}

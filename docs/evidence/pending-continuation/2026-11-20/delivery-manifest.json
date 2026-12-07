@@ -1,0 +1,87 @@
+{
+  "at_utc": "2026-11-20T02:04:38.628193+00:00",
+  "status": "LOCAL_CONTINUATION_DELIVERED_WITH_OPEN_EVIDENCE_AND_LATENCY_TARGET",
+  "runtime_files": {
+    "faros-app/app/Services/Reconciliation/ArWorkspace.php": "121e5170526dc09a93119a8a0b67c43143f120b8c29d49d61c1f0a33480496f0",
+    "faros-app/tests/Feature/ArWorkspaceV2Test.php": "304d91a553887f374c25c702e7ed3851f8bb03bb35f4cfd3ce6700378ca923ec",
+    "faros-app/database/migrations/2026_11_20_090000_add_ar_document_run_scan_index.php": "8d2b9b4a1f3b68e93a5ee8398add3575f822059157af6965337522f47887dbeb"
+  },
+  "helpers": {
+    "scripts/pending-ar-explain.php": "986491cce4e873a537402f105e4cadfe0471d2e80f30b06b06ecbc819f275d97",
+    "scripts/pending-ar-index.php": "74de3964d9af98d11eff6399ffb331d858f0ff8bae406cd4750254266d75df9f",
+    "scripts/pending-ar-load-fixture.php": "2bf074bd5b94c0df481f6112a798fd05f3891b11e56988a0bd2cdcc52ab580f6",
+    "scripts/pending-ar-load.py": "881b175dda94394d0f70f1512e65e74796e05af924d08206360019f8a368391b",
+    "scripts/pending-ar-profile.php": "a7534514d9da021501988fd232c1ce8dd4244035bbef5d6b556f3a0a1fa66b0a",
+    "scripts/pending-audit.php": "268a6b0417546f81a5ec2f6952e992c5d3f0e4a2f4fa72102d9d2333ad16d88e",
+    "scripts/pending-browser.py": "8b28fb922e69728c3dc8253cdbcd07738a48f1598324d4e27619986b1b40bf51",
+    "scripts/pending-closeout.php": "b21f232e66e9cd55e646d5ef44bc4bbe99a6bc2791b95f7c62a12f1f9fb1a68e",
+    "scripts/pending-inspect.php": "ea3ff514fc7ab834c344f4b3eed8b574ac417c34f3628a2f0281896509833159",
+    "scripts/pending-recover-workers.ps1": "1d1bca96a44ad6aacc023e5c416f307500fff8ddda9f0ffb247028949f07f52b",
+    "scripts/pending-sap-probe.php": "2a143e83daa8be92257ffc09456ef2a2953d36c53d15eb79e4144c9fdb30e3dd",
+    "scripts/pending-source-gaps.php": "6c3f4e19a1cc43f7555c8843d059e3f914108a47d88289a9597ccacf72df9dcf"
+  },
+  "documents": {
+    "docs/reviews/PENDING_CONTINUATION_EXECUTION_20261120.md": "5b1369d92708d2019e1a7ddb8b0889e3e4a774b88158394e2c0395e92fe6d1be",
+    "docs/reviews/PENDING_CONTINUATION_DELIVERY_20261120.md": "38484e836c22f7d23c1b77a6d5a5644871576ef4928623b938403c043b31757f",
+    "docs/guides/PENDING_CONTINUATION_20261120.md": "bdeb9ecb1f233741abf95d82adc27a063f0848523306dfe51f5a34d6077874e3",
+    "docs/faros-v2/ar-reconciliation/16-performance-index-dictionary.md": "d8e0dbbdaab2c4e583dbda3484575d655d4ee176e7790a33eae65c67d5160db1"
+  },
+  "artifacts": {
+    "source-before.zip": "51517d8ae7b8ea6307c1b2e89ca161b216352c5987913d5336d531839fea643e",
+    "source-after.zip": "126cbe118d332dac13d8483917fb49cb0aba0b830f5d79bf00178e3ba784d800",
+    "owned-source.patch": "e91277b12df096619f56c69c6013ffb3aed0e9ba3b3cf70bd0b84b5be76c7101"
+  },
+  "preservation": {
+    "baseline_scope": 12,
+    "changed_baseline_files": {
+      "faros-app/app/Services/Reconciliation/ArWorkspace.php": {
+        "before": "39f8d069d68a058341ba6f0dec307864dd01be3fbea2d8670dfefdd53a481276",
+        "after": "121e5170526dc09a93119a8a0b67c43143f120b8c29d49d61c1f0a33480496f0"
+      }
+    },
+    "old_migrations_checked": 28,
+    "old_migrations_unchanged": true,
+    "canonical_uat": {
+      "docs/testing/FAROS_UAT_CHECKLIST.json": true,
+      "docs/testing/FAROS_UAT_CHECKLIST.md": true
+    },
+    "original_migrations_checked": 29,
+    "original_migrations_unchanged": true,
+    "phase_b_protected_files_checked": 14,
+    "phase_b_protected_files_unchanged": true,
+    "actual_financial_counts_unchanged": true,
+    "actual_active_sources_unchanged": true,
+    "ar_column_schema_unchanged": true,
+    "applied_migrations": 30,
+    "tables": 68
+  },
+  "tests": {
+    "unique_backend_tests": 31,
+    "assertions": 218,
+    "post_index_repeated_tests": 2,
+    "repeated_assertions": 17,
+    "load_responses": 60,
+    "load_checks": 13,
+    "p95_seconds": 2.384,
+    "p95_under_2_seconds": false,
+    "aggregate_seconds": 12.708
+  },
+  "audit": {
+    "local": {
+      "valid": true,
+      "events": 7703
+    },
+    "testing": {
+      "valid": true,
+      "events": 104106
+    }
+  },
+  "remaining": [
+    "historical_AR_IR_and_payment_dates",
+    "drawn_DP_and_complex_source_contracts",
+    "12_actual_company_source_configurations",
+    "Gmail_user_decision_wait_configuration",
+    "financial_business_UAT",
+    "P95_under_2_seconds_and_Production_capacity"
+  ]
+}

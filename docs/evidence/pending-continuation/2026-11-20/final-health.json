@@ -1,0 +1,83 @@
+{
+  "at_utc": {
+    "current_time": "2026-11-20 02:01:24 UTC"
+  },
+  "reconciliation": {
+    "worker": {
+      "running": true,
+      "queues": [
+        "bank_matching",
+        "reconciliation_batches"
+      ]
+    },
+    "enabled": true,
+    "batch_enabled": true,
+    "connection": "database",
+    "retry_after": 900
+  },
+  "intake": {
+    "connection": "database",
+    "queues": [
+      "intake",
+      "parsing"
+    ],
+    "worker": {
+      "running": true,
+      "queues": [
+        "intake",
+        "parsing"
+      ]
+    },
+    "scanner": {
+      "ready": true,
+      "reason_code": null,
+      "engine": "1.5.4",
+      "signature_version": "28186",
+      "definitions_at": "2026-11-17T13:30:05+00:00"
+    },
+    "retry_after": 900,
+    "configuration_cached": false
+  },
+  "runtime": {
+    "workers": [
+      {
+        "name": "intake",
+        "pid": 2220,
+        "running": true,
+        "php": true,
+        "expected_command": true
+      },
+      {
+        "name": "reconciliation",
+        "pid": 13504,
+        "running": true,
+        "php": true,
+        "expected_command": true
+      },
+      {
+        "name": "sap",
+        "pid": 26056,
+        "running": true,
+        "php": true,
+        "expected_command": true
+      }
+    ],
+    "ports": [
+      {
+        "LocalAddress": "::",
+        "LocalPort": 3307,
+        "OwningProcess": 23060
+      },
+      {
+        "LocalAddress": "127.0.0.1",
+        "LocalPort": 8871,
+        "OwningProcess": 20960
+      },
+      {
+        "LocalAddress": "0.0.0.0",
+        "LocalPort": 3306,
+        "OwningProcess": 4600
+      }
+    ]
+  }
+}

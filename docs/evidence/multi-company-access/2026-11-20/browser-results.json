@@ -1,0 +1,84 @@
+{
+  "scope": "Synthetic Testing only; no actual role/grant or SAP writes",
+  "checks": [
+    {
+      "name": "three_company_selection",
+      "passed": true
+    },
+    {
+      "name": "editor-desktop_no_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "editor-mobile_no_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "selection_before_save_1",
+      "passed": true
+    },
+    {
+      "name": "atomic_signed_save_1",
+      "passed": true
+    },
+    {
+      "name": "selection_before_save_2",
+      "passed": true
+    },
+    {
+      "name": "atomic_signed_save_2",
+      "passed": true
+    },
+    {
+      "name": "global_selector_contains_exact_three_granted_companies",
+      "passed": true
+    },
+    {
+      "name": "context_switch_A",
+      "passed": true
+    },
+    {
+      "name": "selected_company_A",
+      "passed": true
+    },
+    {
+      "name": "context_switch_B",
+      "passed": true
+    },
+    {
+      "name": "selected_company_B",
+      "passed": true
+    },
+    {
+      "name": "ungranted_company_context_rejected",
+      "passed": true
+    },
+    {
+      "name": "context_rejection_signed",
+      "passed": true
+    },
+    {
+      "name": "rejection_preserves_previous_company",
+      "passed": true
+    },
+    {
+      "name": "normal_logout",
+      "passed": true
+    }
+  ],
+  "grant_proof": {
+    "three_company_access": true,
+    "no_unselected_access": true,
+    "audit_events": 3,
+    "signed_events_valid": true,
+    "context_rejections": 0,
+    "context_rejection_signatures_valid": true
+  },
+  "context_denial": {
+    "status": 200,
+    "rejected": true
+  },
+  "retired": true,
+  "failure": null,
+  "processes_stopped": true
+}

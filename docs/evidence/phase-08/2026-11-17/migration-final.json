@@ -1,0 +1,21 @@
+{
+  "initial_empty_testing_recovery": "migration-recovery.json",
+  "final": [
+    {
+      "args": [
+        "--phase=08",
+        "--testing",
+        "--rollback-test-only"
+      ],
+      "exit": 1,
+      "output": "Migration failed: RuntimeException. Details withheld to avoid credential/connection disclosure.\n"
+    },
+    {
+      "args": [
+        "--phase=08"
+      ],
+      "exit": 0,
+      "output": "Authorized Phase08 migration applied to guarded local schema.\n"
+    }
+  ]
+}

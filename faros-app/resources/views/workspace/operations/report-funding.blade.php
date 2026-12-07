@@ -1,0 +1,6 @@
+@php
+$allFunding=$analysis['working_capital']['funding']??[];
+$fundPage=(int)request()->query('funding_page',1);
+$funds=new \Illuminate\Pagination\LengthAwarePaginator(array_slice($allFunding,($fundPage-1)*10,10),count($allFunding),10,$fundPage,['path'=>request()->url(),'query'=>request()->query(),'pageName'=>'funding_page']);
+@endphp
+<x-ui.card title="Funding Holding — Proposal & Realisasi" icon="bank"><div class="control-scroll"><table><thead><tr><th>Rekening sumber</th><th>Rekening penerima</th><th>Nominal</th><th>Tanggal</th><th>Status</th></tr></thead><tbody>@forelse($funds as $fund)<tr><td>#{{ $fund['source_account_id'] }}</td><td>#{{ $fund['target_account_id'] }}</td><td>{{ $money($fund['amount']) }}</td><td>{{ $fund['expected_date'] }}</td><td><span class="control-pill">{{ ($fund['realized']??false)?'Bukti realisasi':'Proposal — bukan saldo cash' }}</span></td></tr>@empty<tr><td colspan="5" class="control-empty">Belum ada funding pada scope ini.</td></tr>@endforelse</tbody></table></div>{{ $funds->links() }}<p class="control-caption">Mengikuti Cash Report existing. Proposal dan bukti realisasi ditampilkan terpisah; tidak membuat transfer SAP atau menambah cash/AP settlement kedua kali.</p></x-ui.card>

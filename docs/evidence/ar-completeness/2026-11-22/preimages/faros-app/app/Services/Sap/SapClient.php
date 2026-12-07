@@ -1,0 +1,268 @@
+<?php
+
+namespace App\Services\Sap;
+
+use App\Models\Company;
+use App\Models\SapDataSource;
+use App\Support\DecimalJson;
+use DomainException;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+use Throwable;
+
+class SapClient
+{
+    private array $cookies = [];
+
+    public function firstJournalDate(SapDataSource $source): ?string
+    {
+        $d = $this->decode($this->send($source, 'GET', 'JournalEntries', ['$select' => 'JdtNum,ReferenceDate', '$orderby' => 'ReferenceDate asc,JdtNum asc', '$top' => 1]));
+        if (! isset($d['value']) || ! is_array($d['value']) || count($d['value']) > 1) {
+            throw new DomainException('SAP_FIRST_JOURNAL_INVALID');
+        }
+        if (! $d['value']) {
+            return null;
+        }
+        $date = substr($d['value'][0]['ReferenceDate'] ?? '', 0, 10);
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if (! $parsed || $parsed->format('Y-m-d') !== $date || ! isset($d['value'][0]['JdtNum'])) {
+            throw new DomainException('SAP_FIRST_JOURNAL_INVALID');
+        }
+
+        return $date;
+    }
+
+    public function session(SapDataSource $source, callable $operation): mixed
+    {
+        if (! $source->is_active || ! $source->credentials || ! Company::whereKey($source->company_id)->where('is_active', true)->exists()) {
+            throw new DomainException('SAP_CREDENTIALS_NOT_CONFIGURED');
+        }
+        if ($source->environment !== 'Testing') {
+            throw new DomainException('SAP_PRODUCTION_NOT_ENABLED');
+        }
+        $this->cookies = [];
+        try {
+            $login = $this->send($source, 'POST', 'Login', ['CompanyDB' => $source->company_db, 'UserName' => $source->credentials['username'], 'Password' => $source->credentials['password']]);
+            $id = $login->json('SessionId');
+            if (! is_string($id) || ! preg_match('/^[a-zA-Z0-9-]{8,200}$/D', $id)) {
+                throw new DomainException('SAP_LOGIN_SESSION_INVALID');
+            }
+            $this->cookies['B1SESSION'] = $id;
+            foreach ($login->cookies()->toArray() as $cookie) {
+                if ($cookie['Name'] === 'ROUTEID' && preg_match('/^[a-zA-Z0-9_.-]{1,100}$/D', $cookie['Value'])) {
+                    $this->cookies['ROUTEID'] = $cookie['Value'];
+                }
+            }
+
+            return $operation($this);
+        } finally {
+            if ($this->cookies) {
+                try {
+                    $this->send($source, 'POST', 'Logout');
+                } catch (Throwable) {
+                    // Session expires on SAP. No response/cookie/credentials reach logs or jobs.
+                }
+            }
+            $this->cookies = [];
+        }
+    }
+
+    public function send(SapDataSource $source, string $method, string $resource, #[\SensitiveParameter] array $data = []): Response
+    {
+        $policy = app(SapPolicy::class);
+        $policy->request($method, $resource);
+        $endpoint = $policy->endpoint($source->base_url);
+        $verify = $source->credentials['verify_tls'] ?? true;
+        if (! is_bool($verify)) {
+            throw new DomainException('SAP_TLS_POLICY_INVALID');
+        }
+        if (! $verify && $source->environment !== 'Testing') {
+            throw new DomainException('SAP_TLS_TESTING_ONLY');
+        }
+        if ($verify) {
+            $verify = config('sap.ca_file') ?: true;
+            if ($verify !== true && (! is_string($verify) || ! is_file($verify))) {
+                throw new DomainException('SAP_CA_FILE_INVALID');
+            }
+        }
+        $options = ['verify' => $verify, 'allow_redirects' => false, 'proxy' => ''];
+        $options['on_headers'] = static function ($response): void {
+            if ((int) $response->getHeaderLine('Content-Length') > 20 * 1024 * 1024) {
+                throw new DomainException('SAP_RESPONSE_LIMIT');
+            }
+        };
+        $options['progress'] = static function ($total, $downloaded): void {
+            if ($downloaded > 20 * 1024 * 1024) {
+                throw new DomainException('SAP_RESPONSE_LIMIT');
+            }
+        };
+        if (! filter_var(trim($endpoint['host'], '[]'), FILTER_VALIDATE_IP)) {
+            $addresses = array_map(fn ($ip) => str_contains($ip, ':') ? '['.$ip.']' : $ip, $endpoint['ips']);
+            $options['curl'] = [CURLOPT_RESOLVE => [$endpoint['host'].':'.$endpoint['port'].':'.implode(',', $addresses)]];
+        }
+        $tries = $method === 'GET' ? 3 : 1;
+        for ($attempt = 1; $attempt <= $tries; $attempt++) {
+            try {
+                $request = Http::acceptJson()->connectTimeout(5)->timeout(30)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20)))]);
+                $response = $method === 'GET' ? $request->get($source->base_url.'/'.$resource, $data) : $request->post($source->base_url.'/'.$resource, $data);
+                if ($response->successful()) {
+                    return $response;
+                }
+                if (! in_array($response->status(), [429, 502, 503, 504], true) || $attempt === $tries) {
+                    throw new DomainException('SAP_HTTP_'.$response->status());
+                }
+            } catch (DomainException $e) {
+                throw $e;
+            } catch (Throwable $error) {
+                $code = $this->transportCode($error);
+                if ($attempt === $tries || in_array($code, ['SAP_RESPONSE_LIMIT', 'SAP_TLS_CERTIFICATE_UNTRUSTED', 'SAP_CA_FILE_INVALID', 'SAP_TLS_HANDSHAKE_FAILED'], true)) {
+                    throw new DomainException($code);
+                }
+            }
+            usleep($attempt * 100000);
+        }
+        throw new DomainException('SAP_REQUEST_FAILED');
+    }
+
+    private function decode(Response $response): array
+    {
+        // Bound the decompressed body too; compressed transfer counters are insufficient.
+        $stream = $response->toPsrResponse()->getBody();
+        $size = $stream->getSize();
+        if ($size !== null && $size > 20 * 1024 * 1024) {
+            throw new DomainException('SAP_RESPONSE_LIMIT');
+        }
+        DecimalJson::checkMemoryBudget($size ?? 0);
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        $json = '';
+        while (! $stream->eof()) {
+            $chunk = $stream->read(65536);
+            if ($chunk === '' && ! $stream->eof()) {
+                throw new DomainException('SAP_RESPONSE_INVALID');
+            }
+            $length = strlen($json) + strlen($chunk);
+            if ($length > 20 * 1024 * 1024) {
+                throw new DomainException('SAP_RESPONSE_LIMIT');
+            }
+            DecimalJson::checkMemoryBudget($length);
+            $json .= $chunk;
+        }
+
+        return DecimalJson::decode($json);
+    }
+
+    private function transportCode(#[\SensitiveParameter] Throwable $error): string
+    {
+        for ($depth = 0; $error && $depth < 8; $depth++, $error = $error->getPrevious()) {
+            if ($error instanceof DomainException && $error->getMessage() === 'SAP_RESPONSE_LIMIT') {
+                return 'SAP_RESPONSE_LIMIT';
+            }
+            $errno = 0;
+            if (method_exists($error, 'getHandlerContext')) {
+                $errno = (int) ($error->getHandlerContext()['errno'] ?? 0);
+            } elseif (preg_match('/^cURL error ([0-9]{1,3}):/', $error->getMessage(), $match)) {
+                // Guzzle8 exposes the numeric cURL code in this prefix, not handler context.
+                $errno = (int) $match[1];
+            }
+            $code = match ($errno) {
+                6 => 'SAP_HOST_UNRESOLVED',
+                7 => 'SAP_CONNECTION_REFUSED',
+                28 => 'SAP_CONNECTION_TIMEOUT',
+                35 => 'SAP_TLS_HANDSHAKE_FAILED',
+                60 => 'SAP_TLS_CERTIFICATE_UNTRUSTED',
+                77 => 'SAP_CA_FILE_INVALID',
+                default => null,
+            };
+            if ($code) {
+                return $code;
+            }
+        }
+
+        return 'SAP_TRANSPORT_FAILED';
+    }
+
+    public function rows(SapDataSource $source, string $object, string $start, string $end, callable $progress, array $reconciliationIds = []): array
+    {
+        $rows = [];
+        foreach ($this->pages($source, $object, $start, $end, $progress, $reconciliationIds) as $page) {
+            foreach ($page as $row) {
+                $rows[] = $row;
+            }
+        }
+
+        return $rows;
+    }
+
+    /** Validate each page before yielding; the sync consumer never accumulates full objects. */
+    public function pages(SapDataSource $source, string $object, string $start, string $end, callable $progress, array $reconciliationIds = []): \Generator
+    {
+        $map = config('sap.objects')[$object] ?? throw new DomainException('SAP_OBJECT_NOT_ALLOWED');
+        if ($object === 'InternalReconciliations') {
+            if (! $reconciliationIds) {
+                throw new DomainException('SAP_RECONCILIATION_IDS_REQUIRED');
+            }
+            $count = 0;
+            foreach ($reconciliationIds as $id) {
+                if (! is_int($id) || $id < 1 || $id > 9999999999) {
+                    throw new DomainException('SAP_RECONCILIATION_ID_INVALID');
+                }
+                $row = $this->decode($this->send($source, 'GET', 'InternalReconciliations('.$id.')'));
+                $date = substr($row['ReconDate'] ?? '', 0, 10);
+                if (($row['ReconNum'] ?? null) !== $id || $date < $start || $date > $end) {
+                    throw new DomainException('SAP_RECONCILIATION_ID_OR_WINDOW');
+                }
+                $progress(++$count);
+                yield [$row];
+            }
+
+            return;
+        }
+        $initial = ['$orderby' => $map['key'].' asc'];
+        if ($map['date']) {
+            $initial['$filter'] = $map['date']." ge '".$start."' and ".$map['date']." le '".$end."'";
+        }
+        $query = $initial;
+        $seen = [];
+        $count = 0;
+        for ($page = 0; $page < config('sap.max_pages'); $page++) {
+            $data = $this->decode($this->send($source, 'GET', $object, $query));
+            if (! is_array($data) || ! isset($data['value']) || ! is_array($data['value'])) {
+                throw new DomainException('SAP_RESPONSE_INVALID');
+            }
+            foreach ($data['value'] as $row) {
+                $key = $row[$map['key']] ?? null;
+                if (! is_scalar($key) || strlen((string) $key) > 128 || isset($seen[(string) $key])) {
+                    throw new DomainException('SAP_DUPLICATE_OR_INVALID_KEY');
+                }
+                if ($map['date']) {
+                    $date = substr($row[$map['date']] ?? '', 0, 10);
+                    if (! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || $date < $start || $date > $end) {
+                        throw new DomainException('SAP_RECORD_OUTSIDE_WINDOW');
+                    }
+                }
+                $seen[(string) $key] = true;
+                if (++$count > config('sap.max_records')) {
+                    throw new DomainException('SAP_RECORD_LIMIT');
+                }
+            }
+            $progress($count);
+            $next = $data['@odata.nextLink'] ?? $data['odata.nextLink'] ?? null;
+            yield $data['value'];
+            unset($data, $row);
+            if ($next === null) {
+                return;
+            }
+            if (! is_string($next)) {
+                throw new DomainException('SAP_PAGINATION_INVALID');
+            }
+            $nextQuery = app(SapPolicy::class)->nextQuery($source->base_url, $object, $next, $initial, $query);
+            if ($nextQuery === $query) {
+                throw new DomainException('SAP_PAGINATION_NOT_ADVANCING');
+            }
+            $query = $nextQuery;
+        }
+        throw new DomainException('SAP_PAGE_LIMIT');
+    }
+}

@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="19" assertions="102" errors="1" failures="2" skipped="0" time="25.076906">
+    <testsuite name="Feature" tests="19" assertions="102" errors="1" failures="2" skipped="0" time="25.076906">
+      <testsuite name="Tests\Feature\ApprovalPolicyCrTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ApprovalPolicyCrTest.php" tests="6" assertions="27" errors="0" failures="0" skipped="0" time="12.839619">
+        <testcase name="test_versioned_policy_binds_new_case_and_three_independent_actors_complete" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ApprovalPolicyCrTest.php" line="35" class="Tests\Feature\ApprovalPolicyCrTest" classname="Tests.Feature.ApprovalPolicyCrTest" assertions="6" time="3.116587"/>
+        <testcase name="test_creator_cannot_publish_and_denial_is_audited_by_controller" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ApprovalPolicyCrTest.php" line="48" class="Tests\Feature\ApprovalPolicyCrTest" classname="Tests.Feature.ApprovalPolicyCrTest" assertions="5" time="1.623242"/>
+        <testcase name="test_threshold_gap_refused_then_atomic_two_band_publication_selects_correct_authority" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ApprovalPolicyCrTest.php" line="56" class="Tests\Feature\ApprovalPolicyCrTest" classname="Tests.Feature.ApprovalPolicyCrTest" assertions="3" time="1.763118"/>
+        <testcase name="test_case_before_publication_is_retained_and_new_case_without_required_role_is_refused" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ApprovalPolicyCrTest.php" line="66" class="Tests\Feature\ApprovalPolicyCrTest" classname="Tests.Feature.ApprovalPolicyCrTest" assertions="5" time="2.623987"/>
+        <testcase name="test_published_versions_steps_and_bindings_are_immutable" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ApprovalPolicyCrTest.php" line="79" class="Tests\Feature\ApprovalPolicyCrTest" classname="Tests.Feature.ApprovalPolicyCrTest" assertions="5" time="1.866130"/>
+        <testcase name="test_required_reviewer_role_revocation_cannot_be_replaced_by_other_review_role" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ApprovalPolicyCrTest.php" line="91" class="Tests\Feature\ApprovalPolicyCrTest" classname="Tests.Feature.ApprovalPolicyCrTest" assertions="3" time="1.846555"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\ReportCenterRbacTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" tests="11" assertions="63" errors="0" failures="2" skipped="0" time="12.062116">
+        <testcase name="test_bank_only_access_has_menu_empty_state_and_no_ar_or_legacy_access" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="54" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="1" time="3.476474">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\ReportCenterRbacTest::test_bank_only_access_has_menu_empty_state_and_no_ar_or_legacy_access&#13;
+Expected response status code [200] but received 500.
+Failed asserting that 500 is identical to 200.&#13;
+&#13;
+The following exception occurred during the last request:
+
+ParseError: syntax error, unexpected token "endforeach", expecting "elseif" or "else" or "endif" in C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\storage\framework\views\c1fb93133a491fa6fa803bbeddb01515.php:181
+Stack trace:
+#0 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Filesystem\Filesystem.php(128): Illuminate\Filesystem\Filesystem::{closure:Illuminate\Filesystem\Filesystem::getRequire():124}()
+#1 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\Engines\PhpEngine.php(57): Illuminate\Filesystem\Filesystem-&gt;getRequire()
+#2 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\Engines\CompilerEngine.php(76): Illuminate\View\Engines\PhpEngine-&gt;evaluatePath()
+#3 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\View.php(208): Illuminate\View\Engines\CompilerEngine-&gt;get()
+#4 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\View.php(191): Illuminate\View\View-&gt;getContents()
+#5 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\View.php(160): Illuminate\View\View-&gt;renderContents()
+#6 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Response.php(82): Illuminate\View\View-&gt;render()
+#7 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Response.php(40): Illuminate\Http\Response-&gt;setContent()
+#8 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(954): Illuminate\Http\Response-&gt;__construct()
+#9 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(921): Illuminate\Routing\Router::toResponse()
+#10 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(834): Illuminate\Routing\Router-&gt;prepareResponse()
+#11 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Routing\Router-&gt;{closure:Illuminate\Routing\Router::runRouteWithinStack():834}()
+#12 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Http\Middleware\EnsureActiveUser.php(24): Illuminate\Pipeline\Pipeline-&gt;{closure:Illuminate\Pipeline\Pipeline::prepareDestination():178}()
+#13 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\EnsureActiveUser-&gt;handle()
+#14 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Middleware\SubstituteBindings.php(52): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#15 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Routing\Middleware\SubstituteBindings-&gt;handle()
+#16 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Auth\Middleware\Authenticate.php(63): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#17 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Auth\Middleware\Authenticate-&gt;handle()
+#18 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\PreventRequestForgery.php(104): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#19 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\PreventRequestForgery-&gt;handle()
+#20 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\Middleware\ShareErrorsFromSession.php(48): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#21 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\View\Middleware\ShareErrorsFromSession-&gt;handle()
+#22 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(120): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#23 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(63): Illuminate\Session\Middleware\StartSession-&gt;handleStatefulRequest()
+#24 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Session\Middleware\StartSession-&gt;handle()
+#25 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse.php(36): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#26 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse-&gt;handle()
+#27 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\EncryptCookies.php(74): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#28 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\EncryptCookies-&gt;handle()
+#29 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Http\Middleware\RequestIdentifier.php(16): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#30 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\RequestIdentifier-&gt;handle()
+#31 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#32 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(834): Illuminate\Pipeline\Pipeline-&gt;then()
+#33 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(813): Illuminate\Routing\Router-&gt;runRouteWithinStack()
+#34 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(777): Illuminate\Routing\Router-&gt;runRoute()
+#35 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(766): Illuminate\Routing\Router-&gt;dispatchToRoute()
+#36 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(200): Illuminate\Routing\Router-&gt;dispatch()
+#37 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Foundation\Http\Kernel-&gt;{closure:Illuminate\Foundation\Http\Kernel::dispatchToRouter():197}()
+#38 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline-&gt;{closure:Illuminate\Pipeline\Pipeline::prepareDestination():178}()
+#39 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull.php(31): Illuminate\Foundation\Http\Middleware\TransformsRequest-&gt;handle()
+#40 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull-&gt;handle()
+#41 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#42 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TrimStrings.php(51): Illuminate\Foundation\Http\Middleware\TransformsRequest-&gt;handle()
+#43 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\TrimStrings-&gt;handle()
+#44 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePostSize.php(27): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#45 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePostSize-&gt;handle()
+#46 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance.php(110): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#47 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance-&gt;handle()
+#48 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\HandleCors.php(61): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#49 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\HandleCors-&gt;handle()
+#50 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\TrustProxies.php(58): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#51 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\TrustProxies-&gt;handle()
+#52 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks.php(22): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#53 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks-&gt;handle()
+#54 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePathEncoding.php(28): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#55 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePathEncoding-&gt;handle()
+#56 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#57 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(175): Illuminate\Pipeline\Pipeline-&gt;then()
+#58 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(144): Illuminate\Foundation\Http\Kernel-&gt;sendRequestThroughRouter()
+#59 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(638): Illuminate\Foundation\Http\Kernel-&gt;handle()
+#60 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(368): Illuminate\Foundation\Testing\TestCase-&gt;call()
+#61 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php(56): Illuminate\Foundation\Testing\TestCase-&gt;get()
+#62 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(1346): Tests\Feature\ReportCenterRbacTest-&gt;test_bank_only_access_has_menu_empty_state_and_no_ar_or_legacy_access()
+#63 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(1383): PHPUnit\Framework\TestCase-&gt;invokeTestMethod()
+#64 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(521): PHPUnit\Framework\TestCase-&gt;runTest()
+#65 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestRunner\TestRunner.php(98): PHPUnit\Framework\TestCase-&gt;runBare()
+#66 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(361): PHPUnit\Framework\TestRunner-&gt;run()
+#67 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestCase-&gt;run()
+#68 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestSuite-&gt;run()
+#69 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestSuite-&gt;run()
+#70 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\TextUI\TestRunner.php(64): PHPUnit\Framework\TestSuite-&gt;run()
+#71 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\TextUI\Application.php(229): PHPUnit\TextUI\TestRunner-&gt;run()
+#72 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\phpunit(104): PHPUnit\TextUI\Application-&gt;run()
+#73 {main}
+
+Next Illuminate\View\ViewException: syntax error, unexpected token "endforeach", expecting "elseif" or "else" or "endif" (View: C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\resources\views\workspace\operations\report-center.blade.php) in C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\storage\framework\views\c1fb93133a491fa6fa803bbeddb01515.php:181
+Stack trace:
+#0 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\Engines\PhpEngine.php(59): Illuminate\View\Engines\CompilerEngine-&gt;handleViewException()
+#1 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\Engines\CompilerEngine.php(76): Illuminate\View\Engines\PhpEngine-&gt;evaluatePath()
+#2 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\View.php(208): Illuminate\View\Engines\CompilerEngine-&gt;get()
+#3 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\View.php(191): Illuminate\View\View-&gt;getContents()
+#4 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\View.php(160): Illuminate\View\View-&gt;renderContents()
+#5 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Response.php(82): Illuminate\View\View-&gt;render()
+#6 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Response.php(40): Illuminate\Http\Response-&gt;setContent()
+#7 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(954): Illuminate\Http\Response-&gt;__construct()
+#8 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(921): Illuminate\Routing\Router::toResponse()
+#9 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(834): Illuminate\Routing\Router-&gt;prepareResponse()
+#10 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Routing\Router-&gt;{closure:Illuminate\Routing\Router::runRouteWithinStack():834}()
+#11 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Http\Middleware\EnsureActiveUser.php(24): Illuminate\Pipeline\Pipeline-&gt;{closure:Illuminate\Pipeline\Pipeline::prepareDestination():178}()
+#12 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\EnsureActiveUser-&gt;handle()
+#13 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Middleware\SubstituteBindings.php(52): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#14 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Routing\Middleware\SubstituteBindings-&gt;handle()
+#15 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Auth\Middleware\Authenticate.php(63): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#16 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Auth\Middleware\Authenticate-&gt;handle()
+#17 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\PreventRequestForgery.php(104): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#18 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\PreventRequestForgery-&gt;handle()
+#19 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\Middleware\ShareErrorsFromSession.php(48): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#20 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\View\Middleware\ShareErrorsFromSession-&gt;handle()
+#21 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(120): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#22 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(63): Illuminate\Session\Middleware\StartSession-&gt;handleStatefulRequest()
+#23 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Session\Middleware\StartSession-&gt;handle()
+#24 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse.php(36): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#25 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse-&gt;handle()
+#26 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\EncryptCookies.php(74): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#27 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\EncryptCookies-&gt;handle()
+#28 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Http\Middleware\RequestIdentifier.php(16): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#29 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\RequestIdentifier-&gt;handle()
+#30 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#31 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(834): Illuminate\Pipeline\Pipeline-&gt;then()
+#32 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(813): Illuminate\Routing\Router-&gt;runRouteWithinStack()
+#33 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(777): Illuminate\Routing\Router-&gt;runRoute()
+#34 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(766): Illuminate\Routing\Router-&gt;dispatchToRoute()
+#35 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(200): Illuminate\Routing\Router-&gt;dispatch()
+#36 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Foundation\Http\Kernel-&gt;{closure:Illuminate\Foundation\Http\Kernel::dispatchToRouter():197}()
+#37 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline-&gt;{closure:Illuminate\Pipeline\Pipeline::prepareDestination():178}()
+#38 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull.php(31): Illuminate\Foundation\Http\Middleware\TransformsRequest-&gt;handle()
+#39 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull-&gt;handle()
+#40 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#41 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TrimStrings.php(51): Illuminate\Foundation\Http\Middleware\TransformsRequest-&gt;handle()
+#42 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\TrimStrings-&gt;handle()
+#43 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePostSize.php(27): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#44 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePostSize-&gt;handle()
+#45 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance.php(110): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#46 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance-&gt;handle()
+#47 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\HandleCors.php(61): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#48 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\HandleCors-&gt;handle()
+#49 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\TrustProxies.php(58): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#50 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\TrustProxies-&gt;handle()
+#51 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks.php(22): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#52 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks-&gt;handle()
+#53 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePathEncoding.php(28): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#54 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePathEncoding-&gt;handle()
+#55 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#56 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(175): Illuminate\Pipeline\Pipeline-&gt;then()
+#57 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(144): Illuminate\Foundation\Http\Kernel-&gt;sendRequestThroughRouter()
+#58 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(638): Illuminate\Foundation\Http\Kernel-&gt;handle()
+#59 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(368): Illuminate\Foundation\Testing\TestCase-&gt;call()
+#60 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php(56): Illuminate\Foundation\Testing\TestCase-&gt;get()
+#61 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(1346): Tests\Feature\ReportCenterRbacTest-&gt;test_bank_only_access_has_menu_empty_state_and_no_ar_or_legacy_access()
+#62 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(1383): PHPUnit\Framework\TestCase-&gt;invokeTestMethod()
+#63 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(521): PHPUnit\Framework\TestCase-&gt;runTest()
+#64 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestRunner\TestRunner.php(98): PHPUnit\Framework\TestCase-&gt;runBare()
+#65 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(361): PHPUnit\Framework\TestRunner-&gt;run()
+#66 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestCase-&gt;run()
+#67 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestSuite-&gt;run()
+#68 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestSuite-&gt;run()
+#69 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\TextUI\TestRunner.php(64): PHPUnit\Framework\TestSuite-&gt;run()
+#70 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\TextUI\Application.php(229): PHPUnit\TextUI\TestRunner-&gt;run()
+#71 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\phpunit(104): PHPUnit\TextUI\Application-&gt;run()
+#72 {main}
+
+----------------------------------------------------------------------------------
+
+syntax error, unexpected token "endforeach", expecting "elseif" or "else" or "endif" (View: C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\resources\views\workspace\operations\report-center.blade.php)
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponseAssert.php:46
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponse.php:183
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\Concerns\AssertsStatusCodes.php:16
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php:56</failure>
+        </testcase>
+        <testcase name="test_no_permission_denies_direct_route_and_records_audit" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="59" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="3" time="0.471820"/>
+        <testcase name="test_bank_scope_refuses_other_company_and_unknown_is_not_zero" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="67" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="3" time="0.329782"/>
+        <testcase name="test_capture_export_separation_replay_and_revocation_are_checked_again" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="78" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="5" time="1.296521"/>
+        <testcase name="test_bank_only_cannot_open_or_calculate_legacy_all_module_payload" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="92" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="2" time="0.399311"/>
+        <testcase name="test_self_read_scope_and_indirect_self_permission_escalation_are_rejected_and_audited" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="99" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="7" time="0.427931"/>
+        <testcase name="test_role_metadata_revision_and_permission_revocation_are_effective_without_stale_cache" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="111" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="13" time="0.833602"/>
+        <testcase name="test_export_without_matching_view_is_refused_and_all_admin_tabs_render" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="128" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="18" time="2.919804"/>
+        <testcase name="test_malformed_scope_is_validation_error_and_oversize_is_bounded" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="138" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="2" time="0.367564"/>
+        <testcase name="test_real_private_xlsx_pdf_and_print_export_preserve_unknown_and_scope" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="145" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="6" time="0.809519">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\ReportCenterRbacTest::test_real_private_xlsx_pdf_and_print_export_preserve_unknown_and_scope&#13;
+Expected response status code [200] but received 500.
+Failed asserting that 500 is identical to 200.&#13;
+&#13;
+The following exception occurred during the last request:
+
+Error: Call to undefined function App\Services\Reporting\vendor_path() in C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reporting\ReportExport.php:110
+Stack trace:
+#0 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Http\Controllers\ReportCenterController.php(86): App\Services\Reporting\ReportExport-&gt;pdf()
+#1 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\ControllerDispatcher.php(46): App\Http\Controllers\ReportCenterController-&gt;export()
+#2 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Route.php(276): Illuminate\Routing\ControllerDispatcher-&gt;dispatch()
+#3 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Route.php(216): Illuminate\Routing\Route-&gt;runController()
+#4 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(835): Illuminate\Routing\Route-&gt;run()
+#5 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Routing\Router-&gt;{closure:Illuminate\Routing\Router::runRouteWithinStack():834}()
+#6 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Http\Middleware\EnsureActiveUser.php(24): Illuminate\Pipeline\Pipeline-&gt;{closure:Illuminate\Pipeline\Pipeline::prepareDestination():178}()
+#7 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\EnsureActiveUser-&gt;handle()
+#8 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Middleware\SubstituteBindings.php(52): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#9 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Routing\Middleware\SubstituteBindings-&gt;handle()
+#10 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Auth\Middleware\Authenticate.php(63): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#11 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Auth\Middleware\Authenticate-&gt;handle()
+#12 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\PreventRequestForgery.php(104): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#13 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\PreventRequestForgery-&gt;handle()
+#14 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\View\Middleware\ShareErrorsFromSession.php(48): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#15 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\View\Middleware\ShareErrorsFromSession-&gt;handle()
+#16 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(120): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#17 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Session\Middleware\StartSession.php(63): Illuminate\Session\Middleware\StartSession-&gt;handleStatefulRequest()
+#18 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Session\Middleware\StartSession-&gt;handle()
+#19 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse.php(36): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#20 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse-&gt;handle()
+#21 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Cookie\Middleware\EncryptCookies.php(74): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#22 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Cookie\Middleware\EncryptCookies-&gt;handle()
+#23 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Http\Middleware\RequestIdentifier.php(16): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#24 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): App\Http\Middleware\RequestIdentifier-&gt;handle()
+#25 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#26 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(834): Illuminate\Pipeline\Pipeline-&gt;then()
+#27 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(813): Illuminate\Routing\Router-&gt;runRouteWithinStack()
+#28 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(777): Illuminate\Routing\Router-&gt;runRoute()
+#29 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Routing\Router.php(766): Illuminate\Routing\Router-&gt;dispatchToRoute()
+#30 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(200): Illuminate\Routing\Router-&gt;dispatch()
+#31 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(180): Illuminate\Foundation\Http\Kernel-&gt;{closure:Illuminate\Foundation\Http\Kernel::dispatchToRouter():197}()
+#32 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline-&gt;{closure:Illuminate\Pipeline\Pipeline::prepareDestination():178}()
+#33 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull.php(31): Illuminate\Foundation\Http\Middleware\TransformsRequest-&gt;handle()
+#34 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull-&gt;handle()
+#35 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TransformsRequest.php(38): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#36 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\TrimStrings.php(51): Illuminate\Foundation\Http\Middleware\TransformsRequest-&gt;handle()
+#37 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\TrimStrings-&gt;handle()
+#38 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePostSize.php(27): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#39 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePostSize-&gt;handle()
+#40 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance.php(110): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#41 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance-&gt;handle()
+#42 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\HandleCors.php(61): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#43 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\HandleCors-&gt;handle()
+#44 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\TrustProxies.php(58): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#45 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\TrustProxies-&gt;handle()
+#46 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks.php(22): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#47 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Foundation\Http\Middleware\InvokeDeferredCallbacks-&gt;handle()
+#48 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Http\Middleware\ValidatePathEncoding.php(28): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#49 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(219): Illuminate\Http\Middleware\ValidatePathEncoding-&gt;handle()
+#50 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Pipeline\Pipeline.php(137): Illuminate\Pipeline\Pipeline-&gt;{closure:{closure:Illuminate\Pipeline\Pipeline::carry():194}:195}()
+#51 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(175): Illuminate\Pipeline\Pipeline-&gt;then()
+#52 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Http\Kernel.php(144): Illuminate\Foundation\Http\Kernel-&gt;sendRequestThroughRouter()
+#53 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(638): Illuminate\Foundation\Http\Kernel-&gt;handle()
+#54 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Testing\Concerns\MakesHttpRequests.php(368): Illuminate\Foundation\Testing\TestCase-&gt;call()
+#55 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php(153): Illuminate\Foundation\Testing\TestCase-&gt;get()
+#56 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(1346): Tests\Feature\ReportCenterRbacTest-&gt;test_real_private_xlsx_pdf_and_print_export_preserve_unknown_and_scope()
+#57 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(1383): PHPUnit\Framework\TestCase-&gt;invokeTestMethod()
+#58 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(521): PHPUnit\Framework\TestCase-&gt;runTest()
+#59 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestRunner\TestRunner.php(98): PHPUnit\Framework\TestCase-&gt;runBare()
+#60 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestCase.php(361): PHPUnit\Framework\TestRunner-&gt;run()
+#61 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestCase-&gt;run()
+#62 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestSuite-&gt;run()
+#63 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\Framework\TestSuite.php(379): PHPUnit\Framework\TestSuite-&gt;run()
+#64 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\TextUI\TestRunner.php(64): PHPUnit\Framework\TestSuite-&gt;run()
+#65 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\src\TextUI\Application.php(229): PHPUnit\TextUI\TestRunner-&gt;run()
+#66 C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\phpunit\phpunit\phpunit(104): PHPUnit\TextUI\Application-&gt;run()
+#67 {main}
+
+----------------------------------------------------------------------------------
+
+Call to undefined function App\Services\Reporting\vendor_path()
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponseAssert.php:46
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponse.php:183
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\Concerns\AssertsStatusCodes.php:16
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php:153</failure>
+        </testcase>
+        <testcase name="test_revoked_during_generation_never_receives_report_bytes" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportCenterRbacTest.php" line="162" class="Tests\Feature\ReportCenterRbacTest" classname="Tests.Feature.ReportCenterRbacTest" assertions="3" time="0.729788"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\ReportExportCrTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportExportCrTest.php" tests="2" assertions="12" errors="1" failures="0" skipped="0" time="0.175171">
+        <testcase name="test_ooxml_has_safe_strings_typed_decimal_exact_large_values_and_provenance" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportExportCrTest.php" line="10" class="Tests\Feature\ReportExportCrTest" classname="Tests.Feature.ReportExportCrTest" assertions="12" time="0.102716"/>
+        <testcase name="test_pdf_escapes_untrusted_values_and_contains_no_remote_or_javascript_actions" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportExportCrTest.php" line="33" class="Tests\Feature\ReportExportCrTest" classname="Tests.Feature.ReportExportCrTest" assertions="0" time="0.072455">
+          <error type="Error">Tests\Feature\ReportExportCrTest::test_pdf_escapes_untrusted_values_and_contains_no_remote_or_javascript_actions&#13;
+Error: Call to undefined function App\Services\Reporting\vendor_path()
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reporting\ReportExport.php:110
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ReportExportCrTest.php:36</error>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

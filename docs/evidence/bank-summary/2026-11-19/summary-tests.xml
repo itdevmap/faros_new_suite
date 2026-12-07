@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="9" assertions="40" errors="1" failures="1" skipped="0" time="95.197766">
+    <testsuite name="Feature" tests="9" assertions="40" errors="1" failures="1" skipped="0" time="95.197766">
+      <testsuite name="Tests\Feature\BankWorkspaceSummaryTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" tests="9" assertions="40" errors="1" failures="1" skipped="0" time="95.197766">
+        <testcase name="test_exclusive_counts_include_pending_approval_and_hold_without_double_counting" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="35" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="5" time="12.191527"/>
+        <testcase name="test_header_ignores_list_status_search_and_pagination_filters" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="46" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="9" time="13.616200"/>
+        <testcase name="test_unprocessed_and_empty_windows_are_honest_and_do_not_divide_by_zero" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="57" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="6" time="9.171284"/>
+        <testcase name="test_display_difference_matches_original_engine_and_warm_switch_reads_no_raw_sap" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="65" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="6" time="9.838756"/>
+        <testcase name="test_projection_cutoff_cannot_pretend_to_cover_a_later_statement" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="77" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="2" time="10.282512"/>
+        <testcase name="test_corrupt_state_is_refused_even_after_a_successful_read" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="84" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="2" time="10.204384"/>
+        <testcase name="test_revoked_company_access_and_cross_source_snapshot_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="91" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="3" time="10.807792"/>
+        <testcase name="test_missing_statement_does_not_turn_into_a_zero_or_a_fabricated_trend" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="100" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="4" time="10.066414">
+          <error type="Illuminate\Database\QueryException">Tests\Feature\BankWorkspaceSummaryTest::test_missing_statement_does_not_turn_into_a_zero_or_a_fabricated_trend&#13;
+Illuminate\Database\QueryException: SQLSTATE[45000]: &lt;&lt;Unknown error&gt;&gt;: 1644 Approved statement is immutable (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: update `bank_statements` set `status` = submitted, `bank_statements`.`updated_at` = 2026-11-19 10:04:55 where `id` = db424c22-6561-4747-9b8c-789fd90e947a)
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:621
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4391
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:1329
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1551
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1433
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php:104</error>
+        </testcase>
+        <testcase name="test_stale_matching_run_goes_to_review_after_reference_policy_changes" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php" line="108" class="Tests\Feature\BankWorkspaceSummaryTest" classname="Tests.Feature.BankWorkspaceSummaryTest" assertions="3" time="9.018897">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\BankWorkspaceSummaryTest::test_stale_matching_run_goes_to_review_after_reference_policy_changes&#13;
+Failed asserting that 0 is identical to 2.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankWorkspaceSummaryTest.php:115</failure>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

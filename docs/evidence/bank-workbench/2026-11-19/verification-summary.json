@@ -1,0 +1,153 @@
+{
+  "captured_at_utc": "2026-11-19T07:50:39.978591+00:00",
+  "scope": "Bank Matching workbench, original financial approval and directly related evidence/source/permission/audit dependencies; no unrelated module sweep",
+  "backend": {
+    "tests": 80,
+    "assertions": 577,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "executions": 81,
+    "execution_assertions": 594
+  },
+  "browser": {
+    "passed": 23,
+    "failed": 0,
+    "screenshots": 8,
+    "proof": {
+      "cases": 1,
+      "approved": 1,
+      "allocations": 1,
+      "snapshots": 1,
+      "matching_status": {
+        "UNMATCHED": 1,
+        "MATCHED": 1,
+        "NEEDS_REVIEW": 1
+      },
+      "queued_jobs": 0
+    },
+    "scope": "Synthetic Testing only; normal browser login; no actual SMA financial action or provider calls"
+  },
+  "actual": {
+    "states": {
+      "NEEDS_REVIEW": 252,
+      "UNMATCHED": 7
+    },
+    "financial_counts": {
+      "cases": 0,
+      "allocations": 0,
+      "approved_snapshots": 0
+    },
+    "policy": {
+      "event_id": "65ae8a40-fc4f-4b53-8641-d8d5ef1986ae",
+      "authenticated": true,
+      "definition": {
+        "schema": "bank-automation-v1",
+        "scope": "all_companies_and_sources",
+        "executor_id": 4,
+        "enabled": true,
+        "maximum_per_transaction": null,
+        "exact_unique_only": true,
+        "version": 1
+      }
+    },
+    "render": {
+      "captured_at_utc": "2026-11-19T07:47:59+00:00",
+      "scope": "Local actual SMA Testing, complete controller plus Blade rendering under existing authorized CLI actor. Not an HTTP/browser latency claim. View audit only, no finance/provider mutation.",
+      "snapshot_id": "fa3c6228-42d5-45a1-968b-478916f8c382",
+      "cutoff": "2026-11-18",
+      "samples": [
+        {
+          "kind": "first_sample",
+          "seconds": 0.388,
+          "queries": 185,
+          "sql_ms": 182.42,
+          "raw_snapshot_query_count": 0,
+          "candidates": 1,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "bytes": 61383
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.178,
+          "queries": 185,
+          "sql_ms": 83.14,
+          "raw_snapshot_query_count": 0,
+          "candidates": 1,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "bytes": 61781
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.169,
+          "queries": 185,
+          "sql_ms": 77.39,
+          "raw_snapshot_query_count": 0,
+          "candidates": 1,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "bytes": 61698
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.19,
+          "queries": 185,
+          "sql_ms": 96.28,
+          "raw_snapshot_query_count": 0,
+          "candidates": 1,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "bytes": 61655
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.183,
+          "queries": 185,
+          "sql_ms": 88.69,
+          "raw_snapshot_query_count": 0,
+          "candidates": 1,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "bytes": 61684
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.18,
+          "queries": 185,
+          "sql_ms": 84.52,
+          "raw_snapshot_query_count": 0,
+          "candidates": 1,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "bytes": 61637
+        }
+      ],
+      "peak_bytes": 35651584
+    },
+    "audit": {
+      "authenticated_events": 4409,
+      "valid": true,
+      "method": "Consistent read-only snapshot, complete raw-event HMAC/sequence/head verification"
+    }
+  },
+  "testing_audit": {
+    "authenticated_events": 100720,
+    "valid": true,
+    "method": "Consistent read-only snapshot, complete raw-event HMAC/sequence/head verification"
+  },
+  "migration_impact": "None; 28 applied migrations / 64 tables each schema",
+  "canonical_uat_unchanged": true,
+  "earlier_attempts": [
+    "backend-attempt01.xml: endpoint fixture used stale source revision; corrected fixture and retested",
+    "focused-memory-attempt.json: premature 128MiB buffered audit cursor failure; verifier bounded without relaxing integrity, focused suite repeated",
+    "browser-attempt01/results.json:21 checks passed before final caption/accessibility/busy-context refinements; final browser rerun is canonical"
+  ]
+}

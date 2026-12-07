@@ -1,0 +1,998 @@
+--- a/faros-app/app/Http/Controllers/WorkingCapitalController.php
++++ b/faros-app/app/Http/Controllers/WorkingCapitalController.php
+@@ -64,7 +64,7 @@
+         $report = null;
+         $case = null;
+         $copy = null;
+-        $scoped = fn () => CashWorkflow::whereIn('company_id', $ids)->where('environment', $environment)->where(fn ($query) => $query->whereNull('counterparty_company_id')->orWhereIn('counterparty_company_id', $ids));
++        $scoped = fn () => CashWorkflow::where('kind', '!=', \App\Services\WorkingCapital\ArReceiptPlanning::KIND)->whereIn('company_id', $ids)->where('environment', $environment)->where(fn ($query) => $query->whereNull('counterparty_company_id')->orWhereIn('counterparty_company_id', $ids));
+         foreach (['case_id' => 'case', 'copy_id' => 'copy'] as $key => $variable) {
+             if (isset($q[$key])) {
+                 ${$variable} = $scoped()->findOrFail($q[$key]);
+@@ -92,10 +92,26 @@
+         } catch (DomainException $ex) {
+             $error = $this->message($ex->getMessage());
+         }
+-        $cases = $scoped()->whereIn('company_id', $selected)->orderByDesc('created_at')->paginate(10, ['*'], 'cases_page')->withQueryString();
++        $cases = $scoped()->where('kind', '!=', \App\Services\WorkingCapital\ArReceiptPlanning::KIND)->whereIn('company_id', $selected)->orderByDesc('created_at')->paginate(10, ['*'], 'cases_page')->withQueryString();
+         $reports = CashReport::where('environment', $environment)->where('currency_code', $currency)->whereRaw('JSON_CONTAINS(?, company_ids)', [json_encode(array_values($ids))])->orderByDesc('captured_at')->paginate(10, ['*'], 'reports_page')->withQueryString();
+         $account = $copy ? $accounts->firstWhere('id', $copy->bank_account_id) : ($case ? $accounts->firstWhere('id', $case->bank_account_id) : $accounts->firstWhere('id', (int) ($input['bank_account_id'] ?? 0)));
+         $account ??= $accounts->first(fn ($a) => in_array($a->company_id, $selected, true));
++        $arPlan = null;
++        $arPlanError = null;
++        if ($tab === 'Rencana AR' && $account && in_array($account->company_id, $selected, true)) {
++            try {
++                $filters = $r->only(['ar_search', 'ar_page', 'ar_selected']);
++                $oldSelection = $r->old('selected');
++                if ((int) $r->old('bank_account_id') === $account->id && is_array($oldSelection) && count($oldSelection) <= 100
++                    && count(array_unique($oldSelection, SORT_REGULAR)) === count($oldSelection)
++                    && ! array_filter($oldSelection, fn ($id) => ! is_string($id) || ! \Illuminate\Support\Str::isUuid($id))) {
++                    $filters['ar_selected'] = $oldSelection;
++                }
++                $arPlan = app(\App\Services\WorkingCapital\ArReceiptPlanning::class)->read($r->user(), $account->id, $filters);
++            } catch (DomainException $ex) {
++                $arPlanError = $this->message($ex->getMessage());
++            }
++        }
+         $candidates = [];
+         $approvedFunding = collect();
+         $transfers = collect();
+@@ -138,7 +154,19 @@
+         $operational = true;
+         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $asOf];
+ 
+-        return view(app(FinancialPage::class)->view('working-capital'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'operational', 'preview', 'companies', 'accounts', 'account', 'selection', 'environment', 'currency', 'cutoff', 'asOf', 'weeks', 'input', 'analysis', 'error', 'report', 'case', 'copy', 'cases', 'reports', 'abilities', 'candidates', 'transactions', 'approvedFunding', 'transfers', 'displayRows')));
++        return view(app(FinancialPage::class)->view('working-capital'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'operational', 'preview', 'companies', 'accounts', 'account', 'selection', 'environment', 'currency', 'cutoff', 'asOf', 'weeks', 'input', 'analysis', 'error', 'report', 'case', 'copy', 'cases', 'reports', 'abilities', 'candidates', 'transactions', 'approvedFunding', 'transfers', 'displayRows', 'arPlan', 'arPlanError')));
++    }
++
++    public function submitArPlan(Request $r)
++    {
++        try {
++            $w = app(\App\Services\WorkingCapital\ArReceiptPlanning::class)->submit($r->user(), $r->all());
++            return redirect()->route('workspace.show', ['module' => 'working-capital', 'mode' => 'operational', 'tab' => 'Rencana AR',
++                'company' => $w->company_id, 'environment' => $w->environment, 'currency' => $w->currency_code,
++                'bank_account_id' => $w->bank_account_id])->with('status', 'Rencana AR minggu '.$w->week_start.' berhasil diajukan, revisi '.$w->revision.'.');
++        } catch (DomainException $ex) {
++            return $this->reject($r, $ex)->withInput($r->except('_token', '_source_revision'));
++        }
+     }
+ 
+     public function create(Request $r, string $kind)
+@@ -160,7 +188,7 @@
+     {
+         $d = $r->validate(['version' => ['required', 'integer', 'min:1']]);
+         $ids = app(AccessControl::class)->companyIds($r->user(), 'working_capital.view');
+-        CashWorkflow::whereIn('company_id', $ids)->where(fn ($q) => $q->whereNull('counterparty_company_id')->orWhereIn('counterparty_company_id', $ids))->findOrFail($case);
++        CashWorkflow::where('kind', '!=', \App\Services\WorkingCapital\ArReceiptPlanning::KIND)->whereIn('company_id', $ids)->where(fn ($q) => $q->whereNull('counterparty_company_id')->orWhereIn('counterparty_company_id', $ids))->findOrFail($case);
+         try {
+             app(CashWorkflowService::class)->transition($r->user(), $case, $action, (int) $d['version']);
+ 
+@@ -223,6 +251,11 @@
+     public function message(string $code): string
+     {
+         return match ($code) {
++            'AR_PLAN_SOURCE_UNAVAILABLE', 'AR_PLAN_ANALYSIS_UNAVAILABLE' => 'Daftar AR belum tersedia dari sumber terbaru. Buka AR dan selesaikan pembaruan/analisis sumber terlebih dahulu.',
++            'AR_PLAN_SELECTION_CHANGED', 'AR_PLAN_INVOICE_INELIGIBLE' => 'Pilihan invoice atau sumber AR sudah berubah. Muat ulang daftar dan periksa outstanding sebelum submit.',
++            'AR_PLAN_NEXT_WEEK_REQUIRED' => 'Rencana AR hanya dapat diajukan untuk minggu depan (Senin–Minggu, Asia/Jakarta). Muat ulang halaman.',
++            'AR_PLAN_REVISION_STALE' => 'Pengajuan untuk rekening dan minggu ini sudah berubah. Muat ulang lalu susun revisi dari pengajuan terbaru.',
++            'AR_PLAN_ALREADY_SELECTED' => 'Invoice sudah dipilih pada pengajuan aktif rekening atau minggu lain. Periksa pengajuan tersebut agar tidak terhitung dua kali.',
+             'CASH_FUNDING_SCOPE_INCOMPLETE' => 'Bukti funding terkait memerlukan akses perusahaan counterpart. Hasil belum dapat dihitung; funding tidak dianggap nol.',
+             'CASH_PLAN_CAPACITY_EXCEEDED' => 'Total rencana melebihi outstanding invoice setelah versi aktif lain dihitung.',
+             'CASH_REVISION_STALE' => 'Budget dasar sudah berubah. Buat revisi baru dari versi approved terkini.',
+--- a/faros-app/routes/web.php
++++ b/faros-app/routes/web.php
+@@ -37,6 +37,7 @@
+     Route::get('/dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+     Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
+     Route::get('/workspace/{module}/inventory/{run}', [ParsingController::class, 'inventory'])->whereIn('module', ['statements'])->whereUuid('run')->name('parsing.inventory');
++    Route::post('/capital/ar-plans', [WorkingCapitalController::class, 'submitArPlan'])->name('capital.ar-plan');
+     Route::post('/capital/cases/{kind}', [WorkingCapitalController::class, 'create'])->whereIn('kind', ['budget', 'classification', 'funding', 'funding_realized', 'funding_cancel'])->name('capital.create');
+     Route::post('/capital/cases/{case}/{action}', [WorkingCapitalController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('capital.transition');
+     Route::post('/capital/reports', [WorkingCapitalController::class, 'storeReport'])->name('capital.report');
+--- a/faros-app/resources/views/workspace/pages/working-capital.blade.php
++++ b/faros-app/resources/views/workspace/pages/working-capital.blade.php
+@@ -51,6 +51,9 @@
+ <label class="cash-checkbox"><input type="checkbox" name="plans_confirmed" value="1" required>Saya sudah memeriksa kelengkapan rencana AR/AP minggu ini.</label><button class="control-button control-primary" type="submit" @disabled(!$abilities['plan']) data-pending-label="Memvalidasi budget dan sumber…">Simpan Draft Versi Baru</button><p class="control-caption">Setiap perubahan membuat versi baru. Approval mengikuti kebijakan; baseline approved tidak ditimpa.</p></form>
+ </x-ui.card><x-ui.card title="Baseline & Kesiapan Bukti" icon="shield"><p class="ops-note">Budget adalah target yang ditetapkan pengguna. Rencana adalah invoice terpilih dari review AR/AP. Actual berasal dari bank yang matched dan diklasifikasi independen. Ketiga nilai ini tidak saling menggantikan.</p><dl class="ops-source-facts"><dt>Rekening fokus</dt><dd>#{{ $account?->id??'Belum dipilih' }}</dd><dt>Cut-off</dt><dd>{{ $cutoff }}</dd><dt>Kandidat invoice</dt><dd>{{ count($candidates) }} dari review approved</dd><dt>Sumber</dt><dd>MySQL FAROS · snapshot SAP read-only</dd></dl>@unless($candidates)<p class="ops-empty">Belum ada invoice outstanding positif dari review approved untuk source/cut-off rekening fokus. Budget tanpa invoice tetap dapat didraft; rencana nol perlu konfirmasi.</p>@endunless</x-ui.card></div>
+ @elseif(in_array($tab,['Rencana AR','Rencana AP']))
++@if($tab==='Rencana AR')
++@include('workspace.pages.ar-receipt-checklist')
++@endif
+ <x-ui.card :title="$tab.' · Invoice dalam Budget Approved'" icon="statement"><div class="control-scroll"><table><thead><tr><th>Company / Bank / Minggu</th><th>Invoice / Sumber review</th><th>Tanggal</th><th>Nominal penuh</th><th>Probabilitas / Prioritas</th><th>Nominal forecast</th></tr></thead><tbody>@php($lineCount=0)
+ @foreach($analysis['rows']??[] as $row)
+ @foreach($row['plan_lines'] as $line)
+--- a/faros-app/public/js/wc-operations.js
++++ b/faros-app/public/js/wc-operations.js
+@@ -1,7 +1,9 @@
+ /* Input wiring only. All exact money, scope, capacity and approval checks run on the server. */
+ import {mount as mountConsolidation} from './cash-consolidation.js';
++import {mount as mountArChecklist} from './ar-receipt-checklist.js';
+ export function mount(root){
+     if(root.querySelector('[data-cash-consolidation]')){mountConsolidation(root);return;}
++    mountArChecklist(root);
+     const data=JSON.parse(root.querySelector('[data-cash-candidates]').textContent);
+     const lines=root.querySelector('[data-cash-lines]');
+     function addLine(saved){
+--- a/faros-app/public/css/wc-operations.css
++++ b/faros-app/public/css/wc-operations.css
+@@ -8,3 +8,14 @@
+ @media(max-width:900px){[data-cash-operations] .cash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}[data-cash-operations] .cash-kpis strong{font-size:21px}}@media(max-width:450px){[data-cash-operations] .cash-kpis article{padding:14px}[data-cash-operations] .cash-kpis strong{font-size:17px}}
+ 
+ [data-cash-operations] .v3-card-heading h2{white-space:normal;overflow-wrap:anywhere;max-width:100%}
++
++/* Rencana AR checklist, scoped to the existing mint WC workspace. */
++[data-ar-checklist] .ar-plan-scope,[data-ar-checklist] .ar-plan-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:16px;background:#e8f7ef;border:1px solid #d5e9df;border-radius:10px;margin:12px 0}
++[data-ar-checklist] .ar-plan-scope small{display:block;margin-top:6px;color:#5d776c}
++[data-ar-checklist] .ar-plan-search{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin:18px 0}[data-ar-checklist] .ar-plan-search label{min-width:220px;flex:1}
++[data-ar-checklist] .ar-plan-table{min-width:680px;width:100%}[data-ar-checklist] .ar-plan-table td:last-child{text-align:right;font-variant-numeric:tabular-nums}[data-ar-checklist] input[type=checkbox]{width:18px;height:18px;accent-color:#158454;cursor:pointer}
++[data-ar-checklist] .ar-plan-selected{background:#e8f7ef}[data-ar-checklist] .ar-plan-note{display:block;margin:16px 0}[data-ar-checklist] textarea{width:100%;box-sizing:border-box}[data-ar-checklist] summary{cursor:pointer}
++@media(max-width:600px){[data-ar-checklist] .ar-plan-scope,[data-ar-checklist] .ar-plan-summary{align-items:flex-start;flex-direction:column}[data-ar-checklist] [data-ar-submit-button]{width:100%}}
++
++[data-ar-checklist] .ar-plan-invoices{max-height:min(48vh,480px);overflow:auto}[data-ar-checklist] .ar-plan-invoices thead th{position:sticky;top:0;z-index:1;background:#e8f7ef}
++[data-ar-checklist] .ar-plan-search input[name=ar_search]{width:100%;max-width:100%;min-width:0;box-sizing:border-box}[data-ar-checklist] .ar-plan-search label{max-width:600px}
+--- a/faros-app/app/Services/WorkingCapital/ArReceiptPlanning.php
++++ b/faros-app/app/Services/WorkingCapital/ArReceiptPlanning.php
+@@ -0,0 +1,171 @@
++<?php
++
++namespace App\Services\WorkingCapital;
++
++use App\Models\{ArAnalysisRun, ArDocumentResult, AuditEvent, BankAccount, CashWorkflow, SapDataSource, SapSnapshot, User};
++use App\Services\{AccessControl, AuditTrailService};
++use App\Services\Reconciliation\{ArAnalysis, ArPortfolioView, SnapshotEvidence};
++use App\Support\Decimal as D;
++use Carbon\CarbonImmutable as C;
++use DomainException;
++use Illuminate\Support\Facades\{DB, Validator};
++use Illuminate\Support\Str;
++
++/** Submitted collection proposals. Never publishes approved budget/actual/SAP evidence. */
++class ArReceiptPlanning
++{
++    public const KIND = 'ar_selection';
++
++    public function nextWeek(): string
++    {
++        return C::now('Asia/Jakarta')->startOfWeek()->addWeek()->toDateString();
++    }
++
++    private function account(User $actor, int $id, bool $write = false): BankAccount
++    {
++        $a = BankAccount::findOrFail($id);
++        foreach (['working_capital.view', 'ar.view', ...($write ? ['working_capital.plan', 'working_capital.submit'] : [])] as $permission) {
++            app(AccessControl::class)->authorize($actor, $permission, $a->company_id);
++        }
++        return app(CashEvidence::class)->account($id);
++    }
++
++    /** Same latest-source/latest-request rule as AR; no analysis or SAP request on read. */
++    private function context(User $actor, BankAccount $a): array
++    {
++        $source = SapDataSource::findOrFail($a->sap_data_source_id);
++        $snapshot = SapSnapshot::select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')
++            ->whereColumn('entity_id', 'sap_snapshots.id')->where('action', 'sync.completed')->orderByDesc('sequence')->limit(1), 'publication_sequence')
++            ->where('company_id', $a->company_id)->where('sap_data_source_id', $source->id)->where('environment', $a->environment)
++            ->where('company_db', $source->company_db)->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
++        if (! $snapshot || ! $snapshot->publication_sequence) { throw new DomainException('AR_PLAN_SOURCE_UNAVAILABLE'); }
++        $run = ArAnalysisRun::select('ar_analysis_runs.*')->selectSub(AuditEvent::select('sequence')
++            ->whereColumn('entity_id', 'ar_analysis_runs.id')->where('action', 'ar.analysis_queued')->orderByDesc('sequence')->limit(1), 'request_sequence')
++            ->where('company_id', $a->company_id)->where('sap_data_source_id', $source->id)->where('environment', $a->environment)
++            ->where('company_db', $source->company_db)->where('sap_snapshot_id', $snapshot->id)->where('cutoff', $snapshot->period_end)
++            ->where('currency_code', $a->currency_code)->orderByDesc('request_sequence')->first();
++        if (! $run || $run->status !== 'completed' || ! $run->request_sequence) { throw new DomainException('AR_PLAN_ANALYSIS_UNAVAILABLE'); }
++        $payload = app(ArAnalysis::class)->verify($actor, $run);
++        return compact('source', 'snapshot', 'run', 'payload');
++    }
++
++    private function latest(BankAccount $a, string $week): ?CashWorkflow
++    {
++        return CashWorkflow::where('kind', self::KIND)->where('bank_account_id', $a->id)->where('week_start', $week)->orderByDesc('revision')->first();
++    }
++
++    private function invoices(array $context, array $ids): array
++    {
++        $run = $context['run']; $portfolio = $context['payload']['portfolio'] ?? [];
++        $rows = ArDocumentResult::where('ar_analysis_run_id', $run->id)->where('family', 'Invoices')->whereIn('id', $ids)->get()->keyBy('id');
++        if ($rows->count() !== count($ids)) { throw new DomainException('AR_PLAN_SELECTION_CHANGED'); }
++        $out = [];
++        foreach ($ids as $id) {
++            $row = $rows[$id]; $p = $portfolio[$id] ?? null; $d = app(ArAnalysis::class)->document($row);
++            if (! $p || ($p['open'] ?? null) === null || D::cmp($p['open'], '0') <= 0 || ($d['cancelled'] ?? true)
++                || $row->currency_code !== $run->currency_code || ($d['portfolio'] ?? null) !== $p) {
++                throw new DomainException('AR_PLAN_INVOICE_INELIGIBLE');
++            }
++            $out[] = ['result_id' => $id, 'invoice_key' => $row->source_key, 'doc_num' => $d['doc_num'],
++                'customer' => $d['card_name'], 'customer_code' => $d['card_code'], 'due_date' => $p['due_date'],
++                'amount' => D::of($p['open']), 'as_of' => $p['as_of'], 'run_id' => $run->id];
++        }
++        return $out;
++    }
++
++    public function read(User $actor, int $accountId, array $filters = []): array
++    {
++        $f = Validator::make($filters, ['ar_search' => 'nullable|string|max:100', 'ar_page' => 'nullable|integer|min:1|max:10000',
++            'ar_selected' => 'nullable|array|max:100', 'ar_selected.*' => 'required|uuid|distinct'])->validate();
++        return DB::transaction(function () use ($actor, $accountId, $f) {
++            $a = $this->account($actor, $accountId); $ctx = $this->context($actor, $a); $week = $this->nextWeek();
++            $query = ArDocumentResult::where('ar_analysis_run_id', $ctx['run']->id)->where('family', 'Invoices');
++            app(ArPortfolioView::class)->join($query, app(ArPortfolioView::class)->index([$ctx['run']]));
++            $query->where('portfolio_open', '>', '0')->where('portfolio_state', '!=', 'CANCELED');
++            if (! empty($f['ar_search'])) { $query->whereJsonContains('search_tokens', app(ArAnalysis::class)->searchHash($f['ar_search'])); }
++            $rows = $query->orderBy('portfolio_due')->orderBy('source_key')->paginate(25, ['ar_document_results.*'], 'ar_page', (int) ($f['ar_page'] ?? 1))->withQueryString();
++            $items = $this->invoices($ctx, $rows->modelKeys());
++            $selected = $this->invoices($ctx, $f['ar_selected'] ?? []);
++            $latest = $this->latest($a, $week);
++            $history = CashWorkflow::where('kind', self::KIND)->where('bank_account_id', $a->id)->orderByDesc('created_at')->orderByDesc('revision')->paginate(5, ['*'], 'ar_history_page')->withQueryString();
++            foreach ($history as $w) { app(CashEvidence::class)->workflow($w); }
++            if ($latest) { app(CashEvidence::class)->workflow($latest); }
++            $canSubmit = app(AccessControl::class)->allows($actor, 'working_capital.plan', $a->company_id)
++                && app(AccessControl::class)->allows($actor, 'working_capital.submit', $a->company_id);
++            app(AuditTrailService::class)->append('working_capital', 'cash.ar_checklist_viewed', 'cash_workflow', actorId: $actor->id,
++                companyId: $a->company_id, after: ['counts' => ['visible' => count($items)], 'environment' => $a->environment]);
++            return ['account' => $a, 'run_id' => $ctx['run']->id, 'snapshot_id' => $ctx['snapshot']->id,
++                'source_cutoff' => $ctx['run']->cutoff, 'captured_at' => $ctx['snapshot']->captured_at,
++                'week_start' => $week, 'week_end' => C::parse($week)->addDays(6)->toDateString(), 'items' => $items,
++                'rows' => $rows, 'selected' => $selected, 'latest_id' => $latest?->id, 'history' => $history,
++                'can_submit' => $canSubmit, 'search' => $f['ar_search'] ?? '', 'currency' => $a->currency_code];
++        });
++    }
++
++    public function submit(User $actor, array $input): CashWorkflow
++    {
++        $d = Validator::make($input, ['bank_account_id' => 'required|integer|min:1', 'week_start' => 'required|date_format:Y-m-d',
++            'run_id' => 'required|uuid', 'base_id' => 'nullable|uuid', 'request_key' => 'required|uuid',
++            'selected' => 'required|array|min:1|max:100', 'selected.*' => 'required|uuid|distinct',
++            'note' => 'nullable|string|max:500'])->validate();
++        $a = $this->account($actor, (int) $d['bank_account_id'], true);
++        sort($d['selected']); $d['bank_account_id'] = $a->id; $d['base_id'] = $d['base_id'] ?? null; $d['note'] = $d['note'] ?? '';
++        $hash = app(SnapshotEvidence::class)->hash(array_diff_key($d, ['request_key' => true]));
++        return DB::transaction(function () use ($actor, $d, $a, $hash) {
++            foreach (['working_capital.view', 'ar.view', 'working_capital.plan', 'working_capital.submit'] as $permission) {
++                app(AccessControl::class)->lockForMutation($actor, $permission, $a->company_id);
++            }
++            SapDataSource::whereKey($a->sap_data_source_id)->lockForUpdate()->firstOrFail();
++            BankAccount::whereKey($a->id)->lockForUpdate()->firstOrFail();
++            $fresh = $this->account($actor, $a->id, true);
++            if ($fresh->only(['company_id', 'sap_data_source_id', 'environment', 'version']) !== $a->only(['company_id', 'sap_data_source_id', 'environment', 'version'])) {
++                throw new DomainException('CASH_MASTER_CHANGED');
++            }
++            $a = $fresh; $key = hash('sha256', $d['request_key']);
++            if ($old = CashWorkflow::where('maker_id', $actor->id)->where('request_key', $key)->first()) {
++                app(CashEvidence::class)->workflow($old);
++                if ($old->kind !== self::KIND || $old->payload['request_hash'] !== $hash) { throw new DomainException('CASH_IDEMPOTENCY_CONFLICT'); }
++                return $old;
++            }
++            if ($d['week_start'] !== $this->nextWeek()) { throw new DomainException('AR_PLAN_NEXT_WEEK_REQUIRED'); }
++            $ctx = $this->context($actor, $a);
++            if ($ctx['run']->id !== $d['run_id']) { throw new DomainException('AR_PLAN_SELECTION_CHANGED'); }
++            $latest = $this->latest($a, $d['week_start']);
++            if ($latest) { app(CashEvidence::class)->workflow($latest); }
++            if ($latest?->id !== $d['base_id']) { throw new DomainException('AR_PLAN_REVISION_STALE'); }
++            $items = $this->invoices($ctx, $d['selected']);
++            // Each submitted revision replaces the whole account/week selection.
++            // Serialize on source; latest revisions in other active future slots cannot reuse an invoice.
++            $others = CashWorkflow::where('kind', self::KIND)->where('sap_data_source_id', $a->sap_data_source_id)
++                ->where('company_id', $a->company_id)->where('environment', $a->environment)->where('company_db', $ctx['source']->company_db)
++                ->where('currency_code', $a->currency_code)->where('week_start', '>=', C::now('Asia/Jakarta')->startOfWeek()->toDateString())
++                ->orderByDesc('revision')->limit(1001)->get();
++            if ($others->count() > 1000) { throw new DomainException('CASH_PLAN_VERSION_LIMIT'); }
++            $seen = []; $keys = array_column($items, 'invoice_key');
++            foreach ($others as $old) {
++                $slot = $old->bank_account_id.'|'.$old->week_start;
++                if (isset($seen[$slot])) { continue; } $seen[$slot] = true;
++                if ($old->bank_account_id === $a->id && $old->week_start === $d['week_start']) { continue; }
++                app(CashEvidence::class)->workflow($old);
++                if (array_intersect($keys, array_column($old->payload['data']['selections'], 'invoice_key'))) { throw new DomainException('AR_PLAN_ALREADY_SELECTED'); }
++            }
++            $namespace = ['id' => (string) Str::uuid(), 'kind' => self::KIND, 'company_id' => $a->company_id, 'counterparty_company_id' => null,
++                'bank_account_id' => $a->id, 'sap_data_source_id' => $a->sap_data_source_id, 'environment' => $a->environment,
++                'company_db' => $ctx['source']->company_db, 'currency_code' => $a->currency_code, 'week_start' => $d['week_start'],
++                'cutoff' => $ctx['run']->cutoff, 'revision' => ($latest?->revision ?? 0) + 1, 'revision_of_id' => $latest?->id,
++                'maker_id' => $actor->id, 'request_key' => $key];
++            $data = ['company_ids' => [$a->company_id], 'selections' => $items, 'amount' => D::sum(array_column($items, 'amount')),
++                'run_id' => $ctx['run']->id, 'sap_snapshot_id' => $ctx['snapshot']->id, 'account_version' => $a->version,
++                'source_version' => $ctx['source']->version, 'note' => $d['note'], 'planning_only' => true];
++            $payload = ['namespace' => $namespace, 'data' => $data, 'request_hash' => $hash];
++            $w = CashWorkflow::create($namespace + ['status' => 'draft', 'version' => 1, 'payload' => $payload,
++                'content_hash' => app(SnapshotEvidence::class)->hash($payload)]);
++            app(AuditTrailService::class)->append('working_capital', 'cash.created', 'cash_workflow', $w->id, $actor->id, $a->company_id,
++                after: ['checksum' => $w->content_hash, 'version' => 1, 'status' => 'draft', 'reason_code' => 'AR_SELECTION_PROPOSAL']);
++            $w->update(['status' => 'submitted', 'version' => 2]);
++            app(AuditTrailService::class)->append('working_capital', 'cash.transitioned', 'cash_workflow', $w->id, $actor->id, $a->company_id,
++                after: ['checksum' => $w->content_hash, 'version' => 2, 'status' => 'submitted', 'counts' => ['invoices' => count($items)]]);
++            return $w;
++        }, 3);
++    }
++}
+--- a/faros-app/resources/views/workspace/pages/ar-receipt-checklist.blade.php
++++ b/faros-app/resources/views/workspace/pages/ar-receipt-checklist.blade.php
+@@ -0,0 +1,43 @@
++<x-ui.card title="Checklist Rencana Penerimaan AR" icon="users">
++<p class="ops-note">Centang invoice yang diproyeksikan akan ditagih dan dibayar pelanggan minggu depan, lalu submit pengajuan.</p>
++@if($arPlan)
++<section data-ar-checklist data-currency="{{ $arPlan['currency'] }}">
++<div class="ar-plan-scope"><div><strong>Minggu penerimaan {{ $arPlan['week_start'] }} — {{ $arPlan['week_end'] }}</strong><small>Rekening tujuan {{ $arPlan['account']->bank_code }} · ••••{{ $arPlan['account']->last_four }} · {{ $arPlan['currency'] }}</small></div><span class="control-pill">Outstanding pada snapshot</span></div>
++<p class="control-caption">Sumber AR cut-off {{ $arPlan['source_cutoff'] }} · pengambilan {{ \Carbon\CarbonImmutable::parse($arPlan['captured_at'],'UTC')->setTimezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB. Saldo outstanding mengikuti bukti saat pengambilan; tanggal jatuh tempo bukan janji pembayaran. Pilihan tidak dibatasi hanya invoice yang jatuh tempo minggu depan.</p>
++<form method="get" action="{{ route('workspace.show','working-capital') }}" class="control-filter ar-plan-search" data-ar-search>
++@foreach(request()->except('ar_search','ar_page','ar_selected','ar_history_page') as $key=>$value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach
++@foreach($input['company_ids'] as $companyId)<input type="hidden" name="company_ids[]" value="{{ $companyId }}">@endforeach
++<input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Rencana AR"><input type="hidden" name="bank_account_id" value="{{ $arPlan['account']->id }}">
++<label>Cari nomor invoice atau pelanggan<input name="ar_search" value="{{ $arPlan['search'] }}" maxlength="100" placeholder="Nomor invoice / kode / nama pelanggan"></label><div data-ar-search-selection></div><button type="submit" class="control-button">Cari</button>
++</form>
++<form method="post" action="{{ route('capital.ar-plan') }}" data-pending-form data-ar-submit>
++@csrf
++<input type="hidden" name="bank_account_id" value="{{ $arPlan['account']->id }}"><input type="hidden" name="week_start" value="{{ $arPlan['week_start'] }}"><input type="hidden" name="run_id" value="{{ $arPlan['run_id'] }}"><input type="hidden" name="base_id" value="{{ $arPlan['latest_id'] }}"><input type="hidden" name="request_key" value="{{ $freshKey() }}">
++<div class="control-scroll ar-plan-invoices" tabindex="0" role="region" aria-label="Daftar invoice AR yang dapat dipilih"><table class="ar-plan-table"><thead><tr><th><input type="checkbox" data-ar-all aria-label="Pilih semua invoice pada halaman ini" @disabled(!$arPlan['can_submit'])></th><th>Invoice</th><th>Pelanggan</th><th>Jatuh tempo</th><th>Outstanding / proyeksi ({{ $arPlan['currency'] }})</th></tr></thead><tbody>
++@forelse($arPlan['items'] as $item)
++<tr><td><input type="checkbox" data-ar-invoice name="selected[]" value="{{ $item['result_id'] }}" data-amount="{{ $item['amount'] }}" @checked(in_array($item['result_id'],array_column($arPlan['selected'],'result_id'),true)) @disabled(!$arPlan['can_submit']) aria-label="Pilih invoice {{ $item['doc_num'] }}"></td><td><strong>{{ $item['doc_num'] }}</strong><small>DocEntry {{ $item['invoice_key'] }}</small></td><td>{{ $item['customer'] }}<small>{{ $item['customer_code'] }}</small></td><td>{{ $item['due_date']??'Belum terverifikasi' }}</td><td>{{ $fmt($item['amount']) }}</td></tr>
++@empty<tr><td colspan="5" class="ops-empty">Tidak ada invoice outstanding positif yang sesuai filter. Invoice lunas, dibatalkan, dan saldo belum terverifikasi tidak dapat dipilih.</td></tr>@endforelse
++</tbody></table></div>
++<div data-ar-pagination>{{ $arPlan['rows']->links() }}</div>
++<div data-ar-hidden-selection></div>
++<div class="ar-plan-summary" role="status" aria-live="polite"><strong><span data-ar-count>{{ count($arPlan['selected']) }}</span> invoice dipilih</strong><span>Total proyeksi {{ $arPlan['currency'] }} <strong data-ar-total>{{ $fmt(\App\Support\Decimal::sum(array_column($arPlan['selected'],'amount'))) }}</strong></span><button type="button" class="control-button" data-ar-clear>Kosongkan pilihan</button></div>
++<p class="control-error" data-ar-limit role="alert" hidden>Maksimal 100 invoice per pengajuan. Kurangi pilihan sebelum submit.</p>
++<label class="ar-plan-note">Catatan pengajuan (opsional)<textarea name="note" maxlength="500" rows="2" placeholder="Contoh: target penagihan dan konfirmasi pelanggan">{{ old('note') }}</textarea></label>
++<button type="submit" class="control-button control-primary" data-ar-submit-button data-pending-label="Memeriksa outstanding dan menyimpan pengajuan…" @disabled(!$arPlan['can_submit'])>Submit Rencana AR</button>
++@unless($arPlan['can_submit'])<p class="control-caption">Diperlukan hak perencanaan dan submit Working Capital untuk mengajukan pilihan.</p>@endunless
++<p class="control-caption">Nominal proyeksi memakai seluruh outstanding invoice terpilih. Pilihan tetap tersimpan saat mencari atau berpindah halaman dalam daftar ini. Setiap submit membuat revisi lengkap rekening/minggu; versi sebelumnya tetap disimpan.</p>
++</form>
++<p class="ops-note">Status diajukan adalah rencana penagihan. Budget Mingguan dan Forecast tetap memakai rencana approved; pengajuan checklist belum menambah kas atau melunasi invoice.</p>
++<h3 class="cash-subheading" data-ar-history>Riwayat pengajuan Rencana AR</h3>
++<div class="control-scroll"><table><thead><tr><th>Pengajuan</th><th>Minggu penerimaan</th><th>Invoice / total</th><th>Status</th><th>Rincian pilihan</th></tr></thead><tbody>
++@forelse($arPlan['history'] as $proposal)@php($proposalData=$proposal->payload['data'])
++<tr><td>Revisi {{ $proposal->revision }}<small>{{ $proposal->created_at }} UTC · #{{ substr($proposal->id,0,8) }}</small></td><td>{{ $proposal->week_start }} — {{ \Carbon\CarbonImmutable::parse($proposal->week_start)->addDays(6)->toDateString() }}</td><td>{{ count($proposalData['selections']) }} invoice<small>{{ $arPlan['currency'] }} {{ $fmt($proposalData['amount']) }}</small></td><td><span class="control-pill">Diajukan{{ $proposal->id===$arPlan['latest_id']?' · terkini':'' }}</span></td><td><details><summary>Lihat invoice</summary>@foreach($proposalData['selections'] as $chosen)<p>#{{ $chosen['doc_num'] }} · {{ $chosen['customer'] }} · {{ $fmt($chosen['amount']) }}</p>@endforeach @if($proposalData['note'])<p>{{ $proposalData['note'] }}</p>@endif</details></td></tr>
++@empty<tr><td colspan="5" class="ops-empty">Belum ada pengajuan checklist untuk rekening ini.</td></tr>@endforelse
++</tbody></table></div>{{ $arPlan['history']->links() }}
++<script type="application/json" data-ar-selection>{!! json_encode($arPlan['selected'],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) !!}</script>
++</section>
++@else
++<p class="control-feedback {{ $arPlanError?'control-error':'' }}" role="status">{{ $arPlanError??'Pilih perusahaan dan rekening tujuan penerimaan pada filter untuk membuka daftar AR.' }}</p>
++@if($arPlanError)<a class="control-button" data-premium-nav href="{{ request()->fullUrlWithQuery(['ar_selected'=>null,'ar_page'=>null]) }}">Muat ulang daftar tanpa pilihan lama</a>@endif
++@endif
++</x-ui.card>
+--- a/faros-app/public/js/ar-receipt-checklist.js
++++ b/faros-app/public/js/ar-receipt-checklist.js
+@@ -0,0 +1,40 @@
++/* Selection lives in this page and same-scope GET links; never in browser storage. */
++export function mount(root) {
++    const area = root.querySelector('[data-ar-checklist]');
++    if (!area || area.dataset.mounted) return;
++    area.dataset.mounted = 'true';
++    const selected = new Map(JSON.parse(area.querySelector('[data-ar-selection]').textContent).map(r => [r.result_id, r.amount]));
++    const boxes = [...area.querySelectorAll('[data-ar-invoice]')];
++    const all = area.querySelector('[data-ar-all]');
++    const submit = area.querySelector('[data-ar-submit]');
++    const button = area.querySelector('[data-ar-submit-button]');
++    const allowed = !button.disabled;
++    const units = value => { const [whole, fraction = ''] = value.split('.'); return BigInt(whole) * 10000n + BigInt(fraction.padEnd(4, '0')); };
++    const format = value => { const s = value.toString().padStart(5, '0'); const tail = s.slice(-4).replace(/0+$/, ''); return s.slice(0, -4).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (tail ? ',' + tail : ''); };
++    function hidden(container, name, ids) {
++        container.replaceChildren();
++        ids.forEach(id => { const field = document.createElement('input'); field.type = 'hidden'; field.name = name; field.value = id; container.append(field); });
++    }
++    function sync() {
++        boxes.forEach(box => { box.checked = selected.has(box.value); box.closest('tr').classList.toggle('ar-plan-selected', box.checked); });
++        all.checked = boxes.length > 0 && boxes.every(box => box.checked);
++        all.indeterminate = boxes.some(box => box.checked) && !all.checked;
++        area.querySelector('[data-ar-count]').textContent = String(selected.size);
++        area.querySelector('[data-ar-total]').textContent = format([...selected.values()].reduce((sum, amount) => sum + units(amount), 0n));
++        button.disabled = !allowed || !selected.size || selected.size > 100;
++        area.querySelector('[data-ar-limit]').hidden = selected.size <= 100;
++        hidden(area.querySelector('[data-ar-hidden-selection]'), 'selected[]', [...selected.keys()].filter(id => !boxes.some(box => box.value === id)));
++        hidden(area.querySelector('[data-ar-search-selection]'), 'ar_selected[]', [...selected.keys()]);
++        area.querySelectorAll('[data-ar-pagination] a').forEach(link => {
++            const url = new URL(link.href); url.searchParams.delete('ar_selected[]'); url.searchParams.delete('ar_selected');
++            // PHP may have serialized existing arrays as bracketed numeric keys.
++            [...url.searchParams.keys()].filter(key => /^ar_selected\[/.test(key)).forEach(key => url.searchParams.delete(key));
++            selected.forEach((amount, id) => url.searchParams.append('ar_selected[]', id)); link.href = url.href;
++        });
++    }
++    boxes.forEach(box => box.addEventListener('change', () => { if (box.checked) selected.set(box.value, box.dataset.amount); else selected.delete(box.value); sync(); }));
++    all.addEventListener('change', () => { boxes.filter(box => !box.disabled).forEach(box => { if (all.checked) selected.set(box.value, box.dataset.amount); else selected.delete(box.value); }); sync(); });
++    area.querySelector('[data-ar-clear]').addEventListener('click', () => { selected.clear(); sync(); });
++    submit.addEventListener('submit', event => { if (!selected.size || selected.size > 100 || !allowed) event.preventDefault(); });
++    sync();
++}
+--- a/faros-app/tests/Feature/ArReceiptPlanningTest.php
++++ b/faros-app/tests/Feature/ArReceiptPlanningTest.php
+@@ -0,0 +1,247 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{ArAnalysisRun, ArDocumentResult, BankAccount, CashSnapshot, CashWorkflow, User};
++use App\Services\{AuditTrailService, SecurityAdministration};
++use App\Services\Reconciliation\ArAnalysis;
++use App\Services\WorkingCapital\{ArReceiptPlanning, CashEvidence};
++use Carbon\CarbonImmutable;
++use DomainException;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\{Carbon, Str};
++use Illuminate\Support\Facades\{DB, Http};
++use Tests\Support\{ArFixture, ReconciliationFixture};
++use Tests\TestCase;
++
++class ArReceiptPlanningTest extends TestCase
++{
++    use DatabaseTransactions, ArFixture, ReconciliationFixture;
++
++    private ArAnalysisRun $run;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        Carbon::setTestNow('2026-11-22 10:00:00 Asia/Jakarta');
++        CarbonImmutable::setTestNow('2026-11-22 10:00:00 Asia/Jakarta');
++        $this->financeFixture();
++        $o = $this->unresolvedAr($this->arObjects());
++        $o['Invoices'][0]['PaidToDate'] = '150000';
++        $o['Invoices'][0]['NumberOfInstallments'] = 1;
++        $o['Invoices'][0]['DocumentStatus'] = 'bost_Open';
++        $o['Invoices'][0]['DocNum'] = 'SYNTHETIC-10';
++        unset($o['Invoices'][0]['UpdateDate']);
++        $this->sap = $this->snapshot($o);
++        $this->run = $this->analyze();
++        Http::fake(); // Count only checklist requests, after synthetic source fixture setup.
++    }
++
++    protected function tearDown(): void
++    {
++        Carbon::setTestNow(); CarbonImmutable::setTestNow();
++        parent::tearDown();
++    }
++
++    private function analyze(): ArAnalysisRun
++    {
++        $r = app(ArAnalysis::class)->request($this->maker, ['sap_snapshot_id' => $this->sap->id, 'cutoff' => $this->sap->period_end,
++            'currency' => 'IDR', 'request_key' => (string) Str::uuid()], false);
++        app(ArAnalysis::class)->execute($r->id);
++        return $r->fresh();
++    }
++
++    private function input(array $changes = []): array
++    {
++        return array_replace(['bank_account_id' => (string) $this->account->id, 'week_start' => '2026-11-23',
++            'run_id' => $this->run->id, 'request_key' => (string) Str::uuid(),
++            'selected' => [ArDocumentResult::where('ar_analysis_run_id', $this->run->id)->where('family', 'Invoices')->value('id')]], $changes);
++    }
++
++    private function url(array $changes = []): string
++    {
++        return '/workspace/working-capital?'.http_build_query(array_replace(['mode' => 'operational', 'company' => (string) $this->company->id,
++            'environment' => 'Testing', 'bank_account_id' => $this->account->id, 'cutoff' => '2026-11-15', 'tab' => 'Rencana AR'], $changes));
++    }
++
++    private function reject(callable $fn, string $reason): void
++    {
++        try { $fn(); $this->fail('Expected '.$reason); } catch (DomainException $e) { $this->assertSame($reason, $e->getMessage()); }
++    }
++
++    public function test_read_uses_authenticated_native_outstanding_even_without_bank_cutoff_or_approved_review(): void
++    {
++        $r = app(ArReceiptPlanning::class)->read($this->maker, $this->account->id);
++        $this->assertSame('2026-11-23', $r['week_start']);
++        $this->assertSame('2026-11-29', $r['week_end']);
++        $this->assertSame('50000.0000', $r['items'][0]['amount']);
++        $this->assertSame('2026-11-02', $r['source_cutoff']);
++        $this->assertNull(ArDocumentResult::whereKey($r['items'][0]['result_id'])->value('open_amount'));
++        $this->assertTrue($r['can_submit']);
++        Http::assertNothingSent();
++    }
++
++    public function test_one_click_submission_server_owned_amount_audit_encryption_and_idempotent_retry(): void
++    {
++        $before = [CashSnapshot::count(), DB::table('cash_plan_lines')->count(), DB::table('bank_allocations')->count()];
++        $d = $this->input(['amount' => '9999999999', 'status' => 'approved', 'note' => '<script>SYNTHETIC</script>']);
++        $svc = app(ArReceiptPlanning::class); $w = $svc->submit($this->maker, $d);
++        $this->assertSame('submitted', $w->status);
++        $this->assertSame(2, $w->version);
++        $this->assertSame('50000.0000', $w->payload['data']['amount']);
++        $this->assertTrue($w->payload['data']['planning_only']);
++        $this->assertSame($w->id, $svc->submit($this->maker, $d)->id);
++        app(CashEvidence::class)->workflow($w);
++        $event = \App\Models\AuditEvent::where('entity_id', $w->id)->where('action', 'cash.transitioned')->sole();
++        $this->assertTrue(app(AuditTrailService::class)->authenticate($event->id));
++        $this->assertStringNotContainsString('SYNTHETIC', DB::table('cash_workflows')->where('id', $w->id)->value('payload'));
++        $this->assertSame($before, [CashSnapshot::count(), DB::table('cash_plan_lines')->count(), DB::table('bank_allocations')->count()]);
++        $this->assertNull($w->approver_id);
++        Http::assertNothingSent();
++    }
++
++    public function test_http_checkbox_submission_and_history_escape_customer_note_without_financial_approval(): void
++    {
++        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('Checklist Rencana Penerimaan AR')->assertSee('data-ar-invoice', false)->assertSee('50.000');
++        $this->from($this->url())->post('/capital/ar-plans', $this->input(['note' => '<script>alert(1)</script>']))->assertRedirect()->assertSessionHas('status');
++        $w = CashWorkflow::where('kind', ArReceiptPlanning::KIND)->where('company_id', $this->company->id)->sole();
++        $this->get($this->url())->assertOk()->assertSee('Revisi 1')->assertSee('Diajukan')->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;', false)->assertDontSee('<script>alert(1)</script>', false);
++        foreach (['submit', 'review', 'approve'] as $action) {
++            $this->post('/capital/cases/'.$w->id.'/'.$action, ['version' => 2])->assertNotFound();
++        }
++        $this->assertSame('submitted', $w->fresh()->status);
++    }
++
++    public function test_same_week_new_revision_replaces_selection_and_stale_parallel_base_is_refused(): void
++    {
++        $svc = app(ArReceiptPlanning::class); $d = $this->input(); $first = $svc->submit($this->maker, $d);
++        $this->reject(fn () => $svc->submit($this->maker, $this->input()), 'AR_PLAN_REVISION_STALE');
++        $second = $svc->submit($this->maker, $this->input(['base_id' => $first->id]));
++        $this->assertSame(2, $second->revision);
++        $this->assertSame($first->id, $second->revision_of_id);
++        $this->assertSame($first->payload, $first->fresh()->payload);
++        $this->assertSame($second->id, $svc->read($this->maker, $this->account->id)['latest_id']);
++        $this->reject(fn () => $svc->submit($this->maker, $this->input(['base_id' => $first->id])), 'AR_PLAN_REVISION_STALE');
++    }
++
++    public function test_duplicate_empty_and_oversized_selections_are_rejected_by_server(): void
++    {
++        $this->actingAs($this->maker);
++        foreach ([[], array_fill(0, 2, $this->input()['selected'][0]), array_fill(0, 101, (string) Str::uuid())] as $ids) {
++            $this->from($this->url())->post('/capital/ar-plans', $this->input(['selected' => $ids]))->assertSessionHasErrors();
++        }
++        $this->assertSame(0, CashWorkflow::where('kind', ArReceiptPlanning::KIND)->where('company_id', $this->company->id)->count());
++    }
++
++    public function test_only_next_iso_week_allowed_including_monday_rollover(): void
++    {
++        $svc = app(ArReceiptPlanning::class);
++        $this->reject(fn () => $svc->submit($this->maker, $this->input(['week_start' => '2026-11-16'])), 'AR_PLAN_NEXT_WEEK_REQUIRED');
++        $this->reject(fn () => $svc->submit($this->maker, $this->input(['week_start' => '2026-11-24'])), 'AR_PLAN_NEXT_WEEK_REQUIRED');
++        CarbonImmutable::setTestNow('2026-11-23 00:01:00 Asia/Jakarta');
++        $this->assertSame('2026-11-30', $svc->nextWeek());
++        $this->reject(fn () => $svc->submit($this->maker, $this->input()), 'AR_PLAN_NEXT_WEEK_REQUIRED');
++    }
++
++    public function test_noninvoice_unknown_foreign_and_paid_or_cancelled_ids_cannot_be_submitted(): void
++    {
++        $svc = app(ArReceiptPlanning::class);
++        $payment = ArDocumentResult::where('ar_analysis_run_id', $this->run->id)->where('family', 'IncomingPayments')->value('id');
++        foreach ([$payment, (string) Str::uuid()] as $id) {
++            $this->reject(fn () => $svc->submit($this->maker, $this->input(['selected' => [$id]])), 'AR_PLAN_SELECTION_CHANGED');
++        }
++        $o = $this->arObjects(); unset($o['Invoices'][0]['UpdateDate']); $o['Invoices'][0]['PaidToDate'] = '200000';
++        $this->sap = $this->snapshot($o); $this->run = $this->analyze();
++        $this->assertSame(0, $svc->read($this->maker, $this->account->id)['rows']->total());
++        $this->reject(fn () => $svc->submit($this->maker, $this->input()), 'AR_PLAN_INVOICE_INELIGIBLE');
++    }
++
++    public function test_newer_pending_analysis_blocks_old_run_without_fallback(): void
++    {
++        app(ArAnalysis::class)->request($this->maker, ['sap_snapshot_id' => $this->sap->id, 'cutoff' => $this->sap->period_end,
++            'currency' => 'IDR', 'request_key' => (string) Str::uuid()], false);
++        $svc = app(ArReceiptPlanning::class);
++        $this->reject(fn () => $svc->read($this->maker, $this->account->id), 'AR_PLAN_ANALYSIS_UNAVAILABLE');
++        $this->reject(fn () => $svc->submit($this->maker, $this->input()), 'AR_PLAN_ANALYSIS_UNAVAILABLE');
++        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('Daftar AR belum tersedia');
++    }
++
++    public function test_tampered_index_or_proposal_state_fails_closed(): void
++    {
++        $w = app(ArReceiptPlanning::class)->submit($this->maker, $this->input());
++        $w->update(['status' => 'reviewed', 'version' => 3]);
++        $this->reject(fn () => app(ArReceiptPlanning::class)->read($this->maker, $this->account->id), 'CASH_WORKFLOW_STATE_INTEGRITY');
++    }
++
++    public function test_guest_ungranted_and_revoked_planning_rights_cannot_submit(): void
++    {
++        $this->post('/capital/ar-plans', $this->input())->assertRedirect('/login');
++        $this->actingAs(User::factory()->create())->post('/capital/ar-plans', $this->input())->assertForbidden();
++        $this->actingAs($this->admin)->post('/capital/ar-plans', $this->input())->assertForbidden();
++        DB::table('user_company_access')->where('user_id', $this->maker->id)->where('company_id', $this->company->id)->update(['can_view' => false]);
++        $this->actingAs($this->maker)->post('/capital/ar-plans', $this->input())->assertForbidden();
++        $this->assertSame(0, CashWorkflow::where('kind', ArReceiptPlanning::KIND)->where('company_id', $this->company->id)->count());
++    }
++
++    public function test_current_source_replacement_requires_reselecting_and_wrong_currency_has_no_fallback(): void
++    {
++        $original = $this->input(); $this->run = $this->analyze();
++        $svc = app(ArReceiptPlanning::class);
++        $this->reject(fn () => $svc->submit($this->maker, $original), 'AR_PLAN_SELECTION_CHANGED');
++        $this->account->update(['currency_code' => 'USD']);
++        $this->reject(fn () => $svc->read($this->maker, $this->account->id), 'AR_PLAN_ANALYSIS_UNAVAILABLE');
++    }
++
++    public function test_server_search_pagination_preserves_explicit_selection_and_get_does_not_submit(): void
++    {
++        $d = $this->input(); $before = CashWorkflow::count(); $svc = app(ArReceiptPlanning::class);
++        $r = $svc->read($this->maker, $this->account->id, ['ar_search' => 'not-found', 'ar_selected' => $d['selected']]);
++        $this->assertSame(0, $r['rows']->total());
++        $this->assertSame($d['selected'], array_column($r['selected'], 'result_id'));
++        $this->assertSame(1, $svc->read($this->maker, $this->account->id, ['ar_search' => 'SYNTHETIC-10'])['rows']->total());
++        $this->assertSame($before, CashWorkflow::count());
++        Http::assertNothingSent();
++    }
++
++    public function test_same_invoice_cannot_be_planned_twice_for_other_receiving_accounts(): void
++    {
++        $svc = app(ArReceiptPlanning::class); $first = $svc->submit($this->maker, $this->input());
++        $other = $this->account->replicate(); $other->gl_account = 'OTHER_BANK_GL';
++        $other->account_hash = hash('sha256', 'synthetic-other-account'); $other->last_four = '9999'; $other->save();
++        $this->reject(fn () => $svc->submit($this->maker, $this->input(['bank_account_id' => $other->id])), 'AR_PLAN_ALREADY_SELECTED');
++        $this->assertSame(1, CashWorkflow::where('kind', ArReceiptPlanning::KIND)->where('company_id', $this->company->id)->count());
++        $this->assertSame('50000.0000', $first->payload['data']['amount']);
++    }
++
++    public function test_global_source_revision_and_preview_guards_apply_to_new_submission_route(): void
++    {
++        $context = app(\App\Services\GlobalSourceContext::class)->select($this->maker, 'sap:'.$this->source->id, $this->company->id);
++        $this->actingAs($this->maker)->withSession([\App\Services\GlobalSourceContext::KEY => $context]);
++        $this->post('/capital/ar-plans', $this->input())->assertStatus(409);
++        $this->post('/capital/ar-plans', $this->input(['_source_revision' => $context['revision'], 'environment' => 'Production']))->assertStatus(409);
++        $this->post('/capital/ar-plans', $this->input(['_source_revision' => $context['revision']]))->assertRedirect()->assertSessionHas('status');
++        $w = CashWorkflow::where('kind', ArReceiptPlanning::KIND)->where('company_id', $this->company->id)->sole();
++        $this->get($this->url(['case_id' => $w->id]))->assertNotFound();
++        $preview = app(\App\Services\GlobalSourceContext::class)->select($this->maker, 'preview', null);
++        $this->withSession([\App\Services\GlobalSourceContext::KEY => $preview])->post('/capital/ar-plans', $this->input())->assertStatus(409);
++    }
++
++    public function test_idempotency_key_cannot_be_reused_for_different_selection_note(): void
++    {
++        $svc = app(ArReceiptPlanning::class); $d = $this->input(); $svc->submit($this->maker, $d);
++        $this->reject(fn () => $svc->submit($this->maker, array_replace($d, ['note' => 'changed'])), 'CASH_IDEMPOTENCY_CONFLICT');
++    }
++
++    public function test_cancelled_and_unknown_balances_never_become_selectable(): void
++    {
++        foreach (['cancelled', 'unknown'] as $mode) {
++            $o = $this->arObjects(); unset($o['Invoices'][0]['UpdateDate']);
++            $o['Invoices'][0]['DocumentStatus'] = 'bost_Open'; $o['Invoices'][0]['PaidToDate'] = '0';
++            if ($mode === 'cancelled') { $o['Invoices'][0]['Cancelled'] = 'tYES'; }
++            else { unset($o['Invoices'][0]['PaidToDate']); }
++            $this->sap = $this->snapshot($o); $this->run = $this->analyze();
++            $this->assertSame(0, app(ArReceiptPlanning::class)->read($this->maker, $this->account->id)['rows']->total());
++            $this->reject(fn () => app(ArReceiptPlanning::class)->submit($this->maker, $this->input()), 'AR_PLAN_INVOICE_INELIGIBLE');
++        }
++    }
++}
+--- a/faros-app/tests/Feature/WorkingCapitalHttpPhase09Test.php
++++ b/faros-app/tests/Feature/WorkingCapitalHttpPhase09Test.php
+@@ -92,8 +92,8 @@
+ 
+     public function test_provisional_and_invalid_week_rejections_are_visible_without_approval(): void
+     {
+-        $this->actingAs($this->maker)->get($this->url(['include_provisional' => 1]))->assertForbidden();
+-        $this->get($this->url(['cutoff' => '2026-11-02']))->assertOk()->assertSee('Gunakan cut-off Minggu');
++        $this->actingAs($this->maker)->get($this->url(['include_provisional' => 1, 'tab' => 'Forecast']))->assertForbidden();
++        $this->get($this->url(['cutoff' => '2026-11-02', 'tab' => 'Forecast']))->assertOk()->assertSee('Gunakan cut-off Minggu');
+         $this->from($this->url())->post('/capital/cases/budget', $this->cashInput(['week_start' => '2026-11-10']))->assertRedirect()->assertSessionHas('control_error');
+         $this->assertSame(0, CashWorkflow::where('company_id', $this->company->id)->count());
+     }
+--- a/scripts/qa-wc-ar-checklist.php
++++ b/scripts/qa-wc-ar-checklist.php
+@@ -0,0 +1,33 @@
++<?php
++if (PHP_SAPI !== 'cli' || ! app()->environment('testing')) { throw new RuntimeException('OWNED_TESTING_ONLY'); }
++App\Services\TestDatabaseGuard::assertSafe(app()->environment(), config('database.connections.mysql'), app()->configurationIsCached());
++return new class {
++    use Tests\Support\ReconciliationFixture, Tests\Support\ArFixture;
++    protected function mock(string $class) { $m = Mockery::mock($class); app()->instance($class, $m); return $m; }
++    protected function assertSame($a, $b, $detail = ''): void { if ($a !== $b) { throw new RuntimeException('QA_FIXTURE_CONTRACT'); } }
++    public function seed(string $password): array {
++        return Illuminate\Support\Facades\DB::transaction(function () use ($password) {
++            $this->financeFixture(true);
++            $o = $this->arObjects();
++            $o['Invoices'][0]['PaidToDate'] = '150000';
++            $o['Invoices'][0]['DocumentStatus'] = 'bost_Open';
++            $o['Invoices'][0]['NumberOfInstallments'] = 1;
++            $o['Invoices'][0]['DocNum'] = 'QA10010';
++            $o['Invoices'][0]['CardName'] = 'SYNTHETIC CUSTOMER';
++            unset($o['Invoices'][0]['UpdateDate']);
++            for ($i = 11; $i <= 40; $i++) {
++                $invoice = $o['Invoices'][0]; $invoice['DocEntry'] = $i; $invoice['DocNum'] = 'QA100'.$i;
++                $invoice['TransNum'] = $i; $invoice['DocTotal'] = (string) ($i * 1000); $invoice['PaidToDate'] = '0';
++                $o['Invoices'][] = $invoice;
++            }
++            $this->sap = $this->snapshot($o);
++            $run = app(App\Services\Reconciliation\ArAnalysis::class)->request($this->maker, ['sap_snapshot_id' => $this->sap->id,
++                'cutoff' => $this->sap->period_end, 'currency' => 'IDR', 'request_key' => (string) Illuminate\Support\Str::uuid()], false);
++            app(App\Services\Reconciliation\ArAnalysis::class)->execute($run->id);
++            $this->maker->update(['name' => 'Synthetic AR planning tester', 'password' => $password]);
++            return ['company_id' => $this->company->id, 'source_id' => $this->source->id, 'account_id' => $this->account->id,
++                'actors' => [$this->admin->id, $this->maker->id, $this->reviewer->id, $this->approver->id],
++                'user' => ['id' => $this->maker->id, 'email' => $this->maker->email], 'run_id' => $run->id];
++        });
++    }
++};
+--- a/scripts/wc-ar-checklist-browser.py
++++ b/scripts/wc-ar-checklist-browser.py
+@@ -0,0 +1,175 @@
++"""Owned isolated Testing browser; synthetic invoices and submissions only."""
++import ast, base64, json, os, secrets, shutil, socket, subprocess, tempfile, time, urllib.parse, urllib.request
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++APP = ROOT / 'faros-app'
++OUT = ROOT / 'docs/evidence/wc-ar-checklist/2026-11-22/browser'
++OUT.mkdir(parents=True, exist_ok=True)
++PHP = shutil.which('php')
++FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
++PASSWORD = secrets.token_hex(24) + 'Qa1!'
++BOOT = "<?php putenv('APP_ENV=testing');require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());"
++
++def php(code):
++    p = subprocess.run([PHP, '-d', 'memory_limit=512M'], input=BOOT + "try{" + code + "}catch(Throwable $e){fwrite(STDERR,get_class($e).' at '.basename($e->getFile()).':'.$e->getLine());exit(1);}", text=True, cwd=APP, capture_output=True, timeout=300, creationflags=FLAGS)
++    if p.returncode:
++        raise RuntimeError(p.stderr[-180:])
++    return json.loads(p.stdout)
++
++server = browser = cdp = log = fixture = None
++REQUESTS = []
++ERRORS = []
++result = {'basis': 'Synthetic Testing only; no real financial submission or SAP request', 'checks': [], 'screenshots': []}
++
++def check(name, passed):
++    result['checks'].append({'name': name, 'passed': bool(passed)})
++    if not passed:
++        raise RuntimeError('Check failed: ' + name)
++
++try:
++    fixture = php("$qa=require '../scripts/qa-wc-ar-checklist.php';echo json_encode($qa->seed(" + json.dumps(PASSWORD) + ")); ")
++    with socket.socket() as probe:
++        probe.bind(('127.0.0.1', 0))
++        port = probe.getsockname()[1]
++    env = os.environ.copy()
++    env.update(APP_ENV='testing', FAROS_AR_WORKSPACE='true', FAROS_SAP_LOCAL_CURRENCIES_JSON=json.dumps({str(fixture['source_id']): 'IDR'}))
++    log = (OUT / 'server.log').open('w', encoding='utf8')
++    server = subprocess.Popen([PHP, '-d', 'memory_limit=512M', '-S', f'127.0.0.1:{port}', '-t', '.', str(APP / 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], cwd=APP / 'public', env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=FLAGS)
++    base = f'http://127.0.0.1:{port}'
++    for _ in range(100):
++        try:
++            urllib.request.urlopen(base + '/login', timeout=2).close()
++            break
++        except Exception:
++            time.sleep(.1)
++    tree = ast.parse((ROOT / 'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++    exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom)) or isinstance(n, ast.ClassDef) and n.name == 'CDP'], type_ignores=[]), '<owned-transport>', 'exec'), globals())
++    profile = Path(tempfile.mkdtemp(prefix='faros-wc-ar-checklist-'))
++    chrome = Path(os.environ.get('PROGRAMFILES', 'C:/Program Files')) / 'Google/Chrome/Application/chrome.exe'
++    browser = subprocess.Popen([str(chrome), '--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + str(profile), 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
++    for _ in range(100):
++        try:
++            debug_port = (profile / 'DevToolsActivePort').read_text().splitlines()[0]
++            break
++        except (OSError, IndexError):
++            time.sleep(.1)
++    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug_port}/json'))
++    cdp = CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type'] == 'page'))
++    cdp.socket.settimeout(45)
++    for method in ['Page.enable', 'Runtime.enable', 'Network.enable']:
++        cdp.call(method)
++
++    def wait(expr, timeout=90):
++        start = time.monotonic()
++        while time.monotonic() - start < timeout:
++            try:
++                if cdp.js(expr):
++                    return
++            except RuntimeError:
++                pass
++            time.sleep(.1)
++        raise RuntimeError('Browser readiness timeout')
++
++    def ready():
++        wait('document.readyState==="complete" && document.querySelector("#premium-shell")?.dataset.ready==="true"')
++
++    def nav(path):
++        previous = cdp.js('performance.timeOrigin')
++        cdp.call('Page.navigate', {'url': base + path})
++        wait('performance.timeOrigin!==' + repr(previous))
++        ready()
++
++    def state():
++        return cdp.js('''(()=>{const p=document.querySelector('[data-ar-checklist]');return {mounted:p?.dataset.mounted,count:p?.querySelector('[data-ar-count]')?.textContent,total:p?.querySelector('[data-ar-total]')?.textContent,rows:p?.querySelectorAll('[data-ar-invoice]').length,checked:p?.querySelectorAll('[data-ar-invoice]:checked').length,disabled:p?.querySelector('[data-ar-submit-button]')?.disabled,overflow:document.documentElement.scrollWidth>innerWidth}})()''')
++
++    def capture(name, width, selector='[data-ar-checklist]'):
++        cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 1050, 'deviceScaleFactor': 1, 'mobile': width < 600})
++        cdp.js('document.querySelector(' + json.dumps(selector) + ')?.scrollIntoView({block:"start"});true')
++        time.sleep(.2)
++        check(name + ' has no page overflow', not state()['overflow'])
++        (OUT / (name + '.png')).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot', {'format': 'png'})['data']))
++        result['screenshots'].append(name + '.png')
++
++    cdp.call('Emulation.setDeviceMetricsOverride', {'width': 1672, 'height': 1050, 'deviceScaleFactor': 1, 'mobile': False})
++    cdp.call('Page.navigate', {'url': base + '/login'})
++    wait('!!document.querySelector("#email")')
++    cdp.js("document.querySelector('#email').value=" + json.dumps(fixture['user']['email']) + ";document.querySelector('#password').value=" + json.dumps(PASSWORD) + ";document.querySelector('form').requestSubmit();true")
++    wait('location.pathname!=="/login" && !!document.querySelector("[data-global-source]")')
++    cdp.js('(()=>{const f=document.querySelector("[data-global-source]");f.elements.source_choice.value=' + json.dumps('sap:' + str(fixture['source_id'])) + ';f.elements.source_choice.dispatchEvent(new Event("change"));f.requestSubmit();return true})()')
++    ready()
++    path = '/workspace/working-capital?' + urllib.parse.urlencode({'mode': 'operational', 'tab': 'Rencana AR', 'bank_account_id': fixture['account_id']})
++    nav(path)
++    wait('document.querySelector("[data-ar-checklist]")?.dataset.mounted==="true"')
++    check('checklist mounts with server pagination and empty selection', state()['rows'] == 25 and state()['count'] == '0' and state()['disabled'])
++    cdp.js('document.querySelector("[data-ar-invoice]").click();true')
++    selected_id = cdp.js('document.querySelector("[data-ar-invoice]:checked").value')
++    check('checkbox updates selected count and enables submit', state()['count'] == '1' and not state()['disabled'])
++    first_total = state()['total']
++    previous = cdp.js('performance.timeOrigin')
++    cdp.js('document.querySelector("[data-ar-pagination] a[rel=next]").click();true')
++    wait('performance.timeOrigin!==' + repr(previous)); ready()
++    check('selection and exact total survive next page', state()['count'] == '1' and state()['total'] == first_total and state()['rows'] == 6)
++    cdp.js('document.querySelector("[data-ar-invoice]").click();true')
++    check('selection includes invoices from two pages', state()['count'] == '2')
++    previous = cdp.js('performance.timeOrigin')
++    cdp.js('document.querySelector("[data-ar-search] input[name=ar_search]").value="not-found";document.querySelector("[data-ar-search]").requestSubmit();true')
++    wait('performance.timeOrigin!==' + repr(previous)); ready()
++    check('server search preserves selected off-page invoices', state()['count'] == '2' and state()['rows'] == 0)
++    previous = cdp.js('performance.timeOrigin')
++    cdp.js('document.querySelector("[data-ar-search] input[name=ar_search]").value="";document.querySelector("[data-ar-search]").requestSubmit();true')
++    wait('performance.timeOrigin!==' + repr(previous)); ready()
++    check('return from search restores visible checked invoice', state()['checked'] == 1 and state()['count'] == '2')
++    capture('desktop-selection', 1672)
++    capture('mobile-selection', 390)
++    cdp.call('Emulation.setDeviceMetricsOverride', {'width': 1672, 'height': 1050, 'deviceScaleFactor': 1, 'mobile': False})
++    previous = cdp.js('performance.timeOrigin')
++    cdp.js('document.querySelector("[data-ar-submit-button]").click();true')
++    wait('performance.timeOrigin!==' + repr(previous)); ready()
++    check('single click submits and displays history', cdp.js('document.body.textContent.includes("berhasil diajukan") && document.body.textContent.includes("Revisi 1")'))
++    verification = php("$w=App\\Models\\CashWorkflow::where('kind','ar_selection')->where('company_id'," + str(fixture['company_id']) + ")->sole();app(App\\Services\\WorkingCapital\\CashEvidence::class)->workflow($w);echo json_encode(['status'=>$w->status,'count'=>count($w->payload['data']['selections']),'total'=>$w->payload['data']['amount'],'snapshots'=>App\\Models\\CashSnapshot::where('cash_workflow_id',$w->id)->count()]);")
++    check('authenticated submitted proposal includes both pages and no approval snapshot', verification['status'] == 'submitted' and verification['count'] == 2 and verification['snapshots'] == 0)
++    result['proposal'] = verification
++    capture('desktop-submitted', 1672)
++    capture('desktop-submitted-history', 1672, '[data-ar-history]')
++    capture('mobile-submitted-history', 390, '[data-ar-history]')
++    cdp.js('document.querySelector("[data-ar-all]").click();true')
++    check('select current page does not select unseen invoices', state()['count'] == '25')
++    cdp.js('document.querySelector("[data-ar-clear]").click();true')
++    check('clear selection disables empty submission', state()['count'] == '0' and state()['disabled'])
++    nav(path.replace('Rencana+AR', 'Forecast'))
++    check('related Forecast retains approved-evidence flow', cdp.js('document.body.textContent.includes("Forecast") && !document.querySelector("[data-ar-checklist]")'))
++    check('no browser JavaScript errors', not ERRORS)
++    result['network_origins'] = sorted(set(urllib.parse.urlsplit(url).scheme + '://' + urllib.parse.urlsplit(url).netloc for url in REQUESTS))
++    check('all HTTP browser requests remain on owned loopback server', all(url.startswith(base + '/') for url in REQUESTS if urllib.parse.urlsplit(url).scheme in ['http', 'https']))
++    result['status'] = 'PASS'
++except Exception as e:
++    result['status'] = 'FAIL'
++    result['error'] = str(e)[:240]
++finally:
++    if cdp:
++        try:
++            cdp.js('document.querySelector(\'form[action$="/logout"]\')?.requestSubmit();true')
++            time.sleep(.2)
++            cdp.call('Browser.close')
++        except Exception:
++            pass
++    if browser:
++        try:
++            browser.wait(timeout=10)
++        except subprocess.TimeoutExpired:
++            browser.terminate()
++    if server:
++        server.terminate(); server.wait(timeout=10)
++    if log:
++        log.close()
++    if fixture:
++        try:
++            retirement = php("Illuminate\\Support\\Facades\\DB::transaction(function(){App\\Models\\User::whereIn('id'," + json.dumps(fixture['actors']) + ")->update(['is_active'=>false]);App\\Models\\SapDataSource::whereKey(" + str(fixture['source_id']) + ")->update(['is_active'=>false]);App\\Models\\Company::whereKey(" + str(fixture['company_id']) + ")->update(['is_active'=>false]);});echo json_encode(['owned_synthetic_retired'=>true]);")
++            result['cleanup'] = retirement
++        except Exception as e:
++            result['cleanup_error'] = str(e)[:180]
++    (OUT / 'result.json').write_text(json.dumps(result, indent=2), encoding='utf8')
++    print(json.dumps({'status': result['status'], 'checks': len(result['checks']), 'error': result.get('error'), 'screenshots': result['screenshots']}))
++if result['status'] != 'PASS':
++    raise SystemExit(1)
+--- a/scripts/wc-ar-checklist-actual.php
++++ b/scripts/wc-ar-checklist-actual.php
+@@ -0,0 +1,32 @@
++<?php
++/** Local retained data read, outer transaction rolled back. Never submits a real proposal. */
++if (PHP_SAPI !== 'cli') { exit(1); }
++$root = dirname(__DIR__);
++require $root.'/faros-app/vendor/autoload.php';
++$app = require $root.'/faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$db = config('database.connections.mysql');
++if (! $app->environment('local') || $app->configurationIsCached() || $db['host'] !== '127.0.0.1' || (int) $db['port'] !== 3307 || $db['database'] !== 'faros_phase01_local') { throw new RuntimeException('EXACT_LOCAL_REQUIRED'); }
++Illuminate\Support\Facades\Http::preventStrayRequests();
++$tables = ['cash_workflows', 'cash_snapshots', 'cash_plan_lines', 'cash_reports', 'bank_allocations', 'reconciliation_cases', 'reconciliation_snapshots', 'ar_analysis_runs', 'ap_analysis_runs', 'sap_snapshots'];
++$before = []; foreach ($tables as $t) { $before[$t] = Illuminate\Support\Facades\DB::table($t)->count(); }
++Illuminate\Support\Facades\DB::beginTransaction();
++try {
++    $actor = App\Models\User::findOrFail(4);
++    $start = microtime(true);
++    $data = app(App\Services\WorkingCapital\ArReceiptPlanning::class)->read($actor, 1);
++    $portfolio = App\Models\ArAnalysisRun::findOrFail($data['run_id'])->payload['portfolio'];
++    $positive = array_filter($portfolio, fn ($p) => ($p['open'] ?? null) !== null && App\Support\Decimal::cmp($p['open'], '0') > 0 && $p['state'] !== 'CANCELED');
++    $out = ['status' => 'PASS', 'at' => gmdate('c'), 'basis' => 'Current retained SMA Testing evidence; read only, no live SAP or actual financial submission',
++        'seconds' => round(microtime(true) - $start, 3), 'run_id' => $data['run_id'], 'snapshot_id' => $data['snapshot_id'],
++        'source_cutoff' => $data['source_cutoff'], 'week_start' => $data['week_start'], 'week_end' => $data['week_end'],
++        'eligible_invoices' => $data['rows']->total(), 'first_page' => count($data['items']),
++        'eligible_native_outstanding' => App\Support\Decimal::sum(array_column($positive, 'open')), 'can_submit_for_tested_actor' => $data['can_submit'],
++        'selected' => count($data['selected']), 'existing_submissions_for_account' => $data['history']->total()];
++} finally { Illuminate\Support\Facades\DB::rollBack(); }
++$after = []; foreach ($tables as $t) { $after[$t] = Illuminate\Support\Facades\DB::table($t)->count(); }
++if ($before !== $after) { throw new RuntimeException('FINANCE_COUNTS_CHANGED'); }
++$out['finance_before'] = $before; $out['finance_after'] = $after;
++$out['migrations'] = Illuminate\Support\Facades\DB::table('migrations')->count();
++file_put_contents($root.'/docs/evidence/wc-ar-checklist/2026-11-22/actual.json', json_encode($out, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
++echo json_encode($out, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR).PHP_EOL;
+--- a/scripts/wc-ar-checklist-final.php
++++ b/scripts/wc-ar-checklist-final.php
+@@ -0,0 +1,29 @@
++<?php
++/** Signed engineering handover only. Never submits a collection/finance proposal. */
++if (PHP_SAPI !== 'cli') { exit(1); }
++$root = dirname(__DIR__);
++require $root.'/faros-app/vendor/autoload.php';
++$app = require $root.'/faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$db = config('database.connections.mysql');
++if (! $app->environment('local') || $app->configurationIsCached() || $db['host'] !== '127.0.0.1' || (int) $db['port'] !== 3307 || $db['database'] !== 'faros_phase01_local') { throw new RuntimeException('EXACT_LOCAL_REQUIRED'); }
++$dir = $root.'/docs/evidence/wc-ar-checklist/2026-11-22';
++$summary = json_decode(file_get_contents($dir.'/verification-summary.json'), true, flags: JSON_THROW_ON_ERROR);
++if (($summary['status'] ?? null) !== 'PASS') { throw new RuntimeException('VERIFICATION_REQUIRED'); }
++$hash = hash_file('sha256', $dir.'/manifest.json');
++$id = 'wc-ar-checklist-20261122';
++$audit = app(App\Services\AuditTrailService::class);
++$event = App\Models\AuditEvent::where('action', 'cash.ar_checklist_delivered')->where('entity_id', $id)->orderByDesc('sequence')->first();
++if (! $event || ($event->after_data['checksum'] ?? null) !== $hash) {
++    $actor = App\Models\User::findOrFail(4);
++    app(App\Services\AccessControl::class)->authorize($actor, 'working_capital.view', 1);
++    $eventId = $audit->append('working_capital', 'cash.ar_checklist_delivered', 'engineering_change', $id, $actor->id, 1,
++        after: ['checksum' => $hash, 'reason_code' => 'ENGINEERING_LOCAL_DELIVERY',
++            'counts' => ['runtime_files' => 8, 'focused_cases' => $summary['backend']['cases'], 'browser_checks' => $summary['browser']['checks']]]);
++    $event = App\Models\AuditEvent::findOrFail($eventId);
++}
++if (! $audit->authenticate($event->id)) { throw new RuntimeException('AUDIT_AUTHENTICATION_REQUIRED'); }
++$out = ['status' => 'PASS', 'at' => gmdate('c'), 'engineering_audit_id' => $event->id, 'sequence' => $event->sequence,
++    'event_hash' => $event->event_hash, 'manifest_sha256' => $hash, 'financial_submission_performed' => false];
++file_put_contents($dir.'/completion.json', json_encode($out, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
++echo json_encode($out).PHP_EOL;
+--- a/scripts/wc-ar-checklist-package.py
++++ b/scripts/wc-ar-checklist-package.py
+@@ -0,0 +1,56 @@
++"""Merge only completed focused runs; preserve failed attempts and source preimages."""
++from pathlib import Path
++import datetime, difflib, hashlib, json, xml.etree.ElementTree as ET
++
++ROOT = Path(__file__).resolve().parent.parent
++OUT = ROOT / 'docs/evidence/wc-ar-checklist/2026-11-22'
++runtime = [
++    'faros-app/app/Http/Controllers/WorkingCapitalController.php',
++    'faros-app/routes/web.php',
++    'faros-app/resources/views/workspace/pages/working-capital.blade.php',
++    'faros-app/public/js/wc-operations.js',
++    'faros-app/public/css/wc-operations.css',
++    'faros-app/app/Services/WorkingCapital/ArReceiptPlanning.php',
++    'faros-app/resources/views/workspace/pages/ar-receipt-checklist.blade.php',
++    'faros-app/public/js/ar-receipt-checklist.js',
++]
++files = runtime + ['faros-app/tests/Feature/ArReceiptPlanningTest.php', 'faros-app/tests/Feature/WorkingCapitalHttpPhase09Test.php',
++    'scripts/qa-wc-ar-checklist.php', 'scripts/wc-ar-checklist-browser.py', 'scripts/wc-ar-checklist-actual.php',
++    'scripts/wc-ar-checklist-final.php', 'scripts/wc-ar-checklist-package.py']
++manifest = {'runtime_files': runtime, 'schema_changes': 0, 'existing_migrations': 33,
++    'files': {p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in files}}
++(OUT / 'manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf8')
++patch = []
++for name in files:
++    old = OUT / 'preimages' / name
++    before = old.read_text(encoding='utf8').splitlines(True) if old.exists() else []
++    after = (ROOT / name).read_text(encoding='utf8').splitlines(True)
++    patch.extend(difflib.unified_diff(before, after, fromfile='a/' + name, tofile='b/' + name))
++(OUT / 'owned-source.patch').write_text(''.join(patch), encoding='utf8')
++latest = {}
++runs = ['tests-final.xml', 'tests-corrected.xml', 'tests-weekly-negative.xml', 'tests-global-final.xml']
++for name in runs:
++    for case in ET.parse(OUT / name).getroot().iter('testcase'):
++        key = case.attrib['classname'] + '::' + case.attrib['name']
++        latest[key] = {'case': key, 'assertions': int(case.attrib.get('assertions', 0)), 'run': name,
++            'passed': not any(n.tag in ['error', 'failure', 'skipped'] for n in case)}
++browser = json.loads((OUT / 'browser/result.json').read_text())
++actual = json.loads((OUT / 'actual.json').read_text())
++passed = len(latest) == 26 and all(c['passed'] for c in latest.values()) and browser['status'] == 'PASS' and actual['status'] == 'PASS' and actual['finance_before'] == actual['finance_after']
++summary = {'status': 'PASS' if passed else 'FAIL', 'at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
++    'scope': 'Rencana AR, related AR portfolio and WC HTTP/Forecast/source/security; no unrelated sweep',
++    'backend': {'cases': len(latest), 'assertions': sum(c['assertions'] for c in latest.values()), 'runs': runs, 'latest_cases': list(latest.values()), 'basis': 'Latest completed case identities; initial full invocation had documented fixture/obsolete-target failures'},
++    'browser': {'checks': len(browser['checks']), 'basis': browser['basis'], 'screenshots': browser['screenshots'],
++        'javascript_errors': 0, 'http_origins': browser['network_origins'], 'visual_review': 'Final desktop/mobile selection and desktop history inspected; mint table, bounded scroll, totals and submit visible, no page overflow'},
++    'actual': {'eligible': actual['eligible_invoices'], 'outstanding': actual['eligible_native_outstanding'], 'source_cutoff': actual['source_cutoff'],
++        'week_start': actual['week_start'], 'week_end': actual['week_end'], 'finance_unchanged': True, 'real_submission_performed': False},
++    'schema': {'migrations': actual['migrations'], 'new': 0}, 'canonical_business_uat_changed': False,
++    'provenance': ['tests-initial/second interrupted, not passes', 'tests-third 12/93 passed',
++        'tests-final 26/259 contained 1 fixture error and 3 failures', 'tests-corrected 4/24 contained second obsolete weekly GET assertion failure',
++        'tests-weekly-negative 1/8 passed; all security/business assertions retained',
++        'browser attempt01 harness recording variable missing before controls; attempt02 14 checks passed before final table sizing',
++        'browser attempt03 all UI checks passed, broad URL check incorrectly rejected embedded data URL; final checks only HTTP origins, preserves no-external-HTTP assertion']}
++(OUT / 'verification-summary.json').write_text(json.dumps(summary, indent=2), encoding='utf8')
++print(json.dumps({'status': summary['status'], 'cases': summary['backend']['cases'], 'assertions': summary['backend']['assertions'], 'browser_checks': summary['browser']['checks'], 'source_files': len(files)}))
++if not passed:
++    raise SystemExit(1)

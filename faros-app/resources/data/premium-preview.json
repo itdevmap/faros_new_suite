@@ -1,0 +1,351 @@
+{
+  "fixture_type": "synthetic_ui_preview_only",
+  "as_of": "2026-11-16",
+  "bank_period": "Oktober 2026",
+  "company": "PMO",
+  "source_provenance": {
+    "bank_ar_ap_kpi": "demo/public/app.js",
+    "weekly": "demo/data/working_capital_weekly_budget.json",
+    "candidates": "Existing demo candidate identifiers and invoice examples; associations/confidence are illustrative presentation only, not computed matches",
+    "chart": "Existing weekly fixture; W46 actual only, W47+ actual null"
+  },
+  "kpis": {
+    "bank_difference": 12500000,
+    "ar_outstanding": 8420000000,
+    "ap_outstanding": 5180000000,
+    "projected_cash": 7050000000
+  },
+  "weeks": [
+    {
+      "week_id": "2026-W46",
+      "start": "2026-11-09",
+      "end": "2026-11-15",
+      "beginning_balance": 8850000000,
+      "budget_ar": 1200000000,
+      "actual_ar": 1000000000,
+      "budget_ap": 1600000000,
+      "actual_ap": 1400000000,
+      "planned_ar": 1000000000,
+      "planned_ap": 1400000000,
+      "funding": 0,
+      "status": "Approved",
+      "actual_completeness": "synthetic_closed",
+      "projected_ending_balance": 8450000000,
+      "ar_variance": -200000000,
+      "ap_variance": 200000000,
+      "budget_net_cash_flow": -400000000,
+      "actual_net_cash_flow": -400000000
+    },
+    {
+      "week_id": "2026-W47",
+      "start": "2026-11-16",
+      "end": "2026-11-22",
+      "beginning_balance": 8450000000,
+      "budget_ar": 1200000000,
+      "actual_ar": null,
+      "budget_ap": 1600000000,
+      "actual_ap": null,
+      "planned_ar": 1200000000,
+      "planned_ap": 1600000000,
+      "funding": 0,
+      "status": "Draft",
+      "actual_completeness": "future_not_available",
+      "projected_ending_balance": 8050000000,
+      "ar_variance": null,
+      "ap_variance": null,
+      "budget_net_cash_flow": -400000000,
+      "actual_net_cash_flow": null
+    },
+    {
+      "week_id": "2026-W48",
+      "start": "2026-11-23",
+      "end": "2026-11-29",
+      "beginning_balance": 8050000000,
+      "budget_ar": 1300000000,
+      "actual_ar": null,
+      "budget_ap": 1650000000,
+      "actual_ap": null,
+      "planned_ar": 1300000000,
+      "planned_ap": 1650000000,
+      "funding": 0,
+      "status": "Draft",
+      "actual_completeness": "future_not_available",
+      "projected_ending_balance": 7700000000,
+      "ar_variance": null,
+      "ap_variance": null,
+      "budget_net_cash_flow": -350000000,
+      "actual_net_cash_flow": null
+    },
+    {
+      "week_id": "2026-W49",
+      "start": "2026-11-30",
+      "end": "2026-12-06",
+      "beginning_balance": 7700000000,
+      "budget_ar": 1250000000,
+      "actual_ar": null,
+      "budget_ap": 1700000000,
+      "actual_ap": null,
+      "planned_ar": 1250000000,
+      "planned_ap": 1700000000,
+      "funding": 0,
+      "status": "Review",
+      "actual_completeness": "future_not_available",
+      "projected_ending_balance": 7250000000,
+      "ar_variance": null,
+      "ap_variance": null,
+      "budget_net_cash_flow": -450000000,
+      "actual_net_cash_flow": null
+    },
+    {
+      "week_id": "2026-W50",
+      "start": "2026-12-07",
+      "end": "2026-12-13",
+      "beginning_balance": 7250000000,
+      "budget_ar": 1100000000,
+      "actual_ar": null,
+      "budget_ap": 1400000000,
+      "actual_ap": null,
+      "planned_ar": 1100000000,
+      "planned_ap": 1400000000,
+      "funding": 0,
+      "status": "Draft",
+      "actual_completeness": "future_not_available",
+      "projected_ending_balance": 6950000000,
+      "ar_variance": null,
+      "ap_variance": null,
+      "budget_net_cash_flow": -300000000,
+      "actual_net_cash_flow": null
+    }
+  ],
+  "cutoff": "2026-11-15",
+  "funding": [
+    {
+      "company": "PMO",
+      "from_company": "HOLDING",
+      "amount": 500000000,
+      "week_id": "2026-W48",
+      "status": "Draft",
+      "note": "Planning proposal only, not part of projected cash until approved/included"
+    }
+  ],
+  "transactions": [
+    {
+      "id": "SIM-BANK-1",
+      "date": "03 Okt 2026",
+      "description": "TRF DARI PT ABC • 3 INVOICE",
+      "amount": 75000000,
+      "status": "Review",
+      "reference": "TRFABC1026",
+      "bank": "BCA • PMO"
+    },
+    {
+      "id": "SIM-BANK-2",
+      "date": "03 Okt 2026",
+      "description": "BIAYA ADMINISTRASI BANK",
+      "amount": -25000,
+      "status": "Unmatched",
+      "reference": "ADM1026",
+      "bank": "BCA • PMO"
+    },
+    {
+      "id": "SIM-BANK-3",
+      "date": "04 Okt 2026",
+      "description": "TRANSFER KE SUPPLIER XYZ",
+      "amount": -120000000,
+      "status": "Matched",
+      "reference": "PAYXYZ01",
+      "bank": "BCA • PMO"
+    },
+    {
+      "id": "SIM-BANK-4",
+      "date": "05 Okt 2026",
+      "description": "SETORAN CUSTOMER DEF",
+      "amount": 50000000,
+      "status": "Matched",
+      "reference": "SETDEF",
+      "bank": "BCA • PMO"
+    },
+    {
+      "id": "SIM-BANK-5",
+      "date": "06 Okt 2026",
+      "description": "TRANSFER BCA KE MANDIRI",
+      "amount": -100000000,
+      "status": "Transfer",
+      "reference": "TRFINT001",
+      "bank": "BCA • PMO"
+    },
+    {
+      "id": "SIM-BANK-6",
+      "date": "07 Okt 2026",
+      "description": "BUNGA GIRO",
+      "amount": 125000,
+      "status": "Review",
+      "reference": "BUN1026",
+      "bank": "BCA • PMO"
+    },
+    {
+      "id": "SIM-BANK-7",
+      "date": "08 Okt 2026",
+      "description": "TRF DARI HOLDING",
+      "amount": 200000000,
+      "status": "Review",
+      "reference": "HLDPMO01",
+      "bank": "BCA • PMO"
+    },
+    {
+      "id": "SIM-BANK-8",
+      "date": "10 Okt 2026",
+      "description": "PELUNASAN CUSTOMER GHI",
+      "amount": 25000000,
+      "status": "Matched",
+      "reference": "PAYGHI001",
+      "bank": "BCA • PMO"
+    }
+  ],
+  "ar": [
+    {
+      "id": "AR-001234",
+      "partner": "PT ABC Sejahtera",
+      "outstanding": 25000000,
+      "date": "03 Okt 2026",
+      "status": "Open"
+    },
+    {
+      "id": "AR-001235",
+      "partner": "PT ABC Sejahtera",
+      "outstanding": 30000000,
+      "date": "03 Okt 2026",
+      "status": "Open"
+    },
+    {
+      "id": "AR-001236",
+      "partner": "PT ABC Sejahtera",
+      "outstanding": 20000000,
+      "date": "04 Okt 2026",
+      "status": "Open"
+    },
+    {
+      "id": "AR-001237",
+      "partner": "PT DEF Makmur",
+      "outstanding": 45000000,
+      "date": "07 Okt 2026",
+      "status": "Partial"
+    },
+    {
+      "id": "AR-001238",
+      "partner": "PT GHI Logistics",
+      "outstanding": 32000000,
+      "date": "09 Okt 2026",
+      "status": "Settled"
+    }
+  ],
+  "ap": [
+    {
+      "id": "AP-002101",
+      "partner": "PT Supplier XYZ",
+      "outstanding": 40000000,
+      "date": "05 Okt 2026",
+      "status": "Open"
+    },
+    {
+      "id": "AP-002102",
+      "partner": "PT Supplier XYZ",
+      "outstanding": 35000000,
+      "date": "05 Okt 2026",
+      "status": "Open"
+    },
+    {
+      "id": "AP-002103",
+      "partner": "PT Supplier XYZ",
+      "outstanding": 45000000,
+      "date": "06 Okt 2026",
+      "status": "Open"
+    },
+    {
+      "id": "AP-002104",
+      "partner": "PT Vendor Karya",
+      "outstanding": 18000000,
+      "date": "08 Okt 2026",
+      "status": "Partial"
+    },
+    {
+      "id": "AP-002105",
+      "partner": "PT Logistik Prima",
+      "outstanding": 25000000,
+      "date": "10 Okt 2026",
+      "status": "Settled"
+    }
+  ],
+  "candidates": {
+    "SIM-BANK-1": {
+      "document": "IP-000458",
+      "type": "Incoming Payment",
+      "partner": "PT ABC Sejahtera",
+      "amount": 75000000,
+      "confidence": 96,
+      "invoices": [
+        {
+          "id": "AR-001234",
+          "partner": "PT ABC Sejahtera",
+          "outstanding": 25000000,
+          "date": "03 Okt 2026",
+          "status": "Open"
+        },
+        {
+          "id": "AR-001235",
+          "partner": "PT ABC Sejahtera",
+          "outstanding": 30000000,
+          "date": "03 Okt 2026",
+          "status": "Open"
+        },
+        {
+          "id": "AR-001236",
+          "partner": "PT ABC Sejahtera",
+          "outstanding": 20000000,
+          "date": "04 Okt 2026",
+          "status": "Open"
+        }
+      ],
+      "reasons": [
+        "Jumlah tiga invoice sama dengan nominal bank",
+        "Partner dan referensi fixture PT ABC",
+        "Tanggal contoh berada di periode yang sama"
+      ]
+    },
+    "SIM-BANK-3": {
+      "document": "OP-000789",
+      "type": "Outgoing Payment",
+      "partner": "PT Supplier XYZ",
+      "amount": 120000000,
+      "confidence": 96,
+      "invoices": [
+        {
+          "id": "AP-002101",
+          "partner": "PT Supplier XYZ",
+          "outstanding": 40000000,
+          "date": "05 Okt 2026",
+          "status": "Open"
+        },
+        {
+          "id": "AP-002102",
+          "partner": "PT Supplier XYZ",
+          "outstanding": 35000000,
+          "date": "05 Okt 2026",
+          "status": "Open"
+        },
+        {
+          "id": "AP-002103",
+          "partner": "PT Supplier XYZ",
+          "outstanding": 45000000,
+          "date": "06 Okt 2026",
+          "status": "Open"
+        }
+      ],
+      "reasons": [
+        "Jumlah tiga tagihan sama dengan nominal bank",
+        "Partner fixture PT Supplier XYZ",
+        "Arah arus kas keluar sesuai contoh pembayaran"
+      ]
+    }
+  }
+}

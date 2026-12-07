@@ -1,0 +1,88 @@
+{
+  "c": {
+    "id": 1,
+    "is_active": 1
+  },
+  "sources": [
+    {
+      "id": 1,
+      "environment": "Testing",
+      "is_active": 1,
+      "version": 3
+    }
+  ],
+  "accounts": [
+    {
+      "id": 1,
+      "sap_data_source_id": 1,
+      "bank_code": "BCA",
+      "currency_code": "IDR",
+      "gl_account": "1.1.1.14.12.01",
+      "is_active": 1
+    },
+    {
+      "id": 2,
+      "sap_data_source_id": 1,
+      "bank_code": "BCA",
+      "currency_code": "IDR",
+      "gl_account": "1.1.1.14.12.08",
+      "is_active": 1
+    }
+  ],
+  "tx": [
+    {
+      "bank_account_id": 1,
+      "row_count": 259,
+      "first_date": "2026-10-01",
+      "last_date": "2026-10-31"
+    }
+  ],
+  "statements": [
+    {
+      "bank_account_id": 1,
+      "status": "approved",
+      "document_count": 1
+    },
+    {
+      "bank_account_id": 1,
+      "status": "superseded",
+      "document_count": 1
+    }
+  ],
+  "snaps": [
+    {
+      "sap_data_source_id": 1,
+      "period_start": "2026-06-01",
+      "period_end": "2026-08-31",
+      "captured_at": "2026-11-18 09:42:16.000000",
+      "input_bytes": "107274600"
+    },
+    {
+      "sap_data_source_id": 1,
+      "period_start": "2026-09-01",
+      "period_end": "2026-11-18",
+      "captured_at": "2026-11-18 07:55:18.000000",
+      "input_bytes": "133988312"
+    }
+  ],
+  "runs": [
+    {
+      "status": "completed",
+      "period_start": "2026-06-01",
+      "period_end": "2026-08-31",
+      "error_code": null
+    },
+    {
+      "status": "completed",
+      "period_start": "2026-09-01",
+      "period_end": "2026-11-18",
+      "error_code": null
+    },
+    {
+      "status": "failed",
+      "period_start": "2026-09-01",
+      "period_end": "2026-11-18",
+      "error_code": "SAP_WORKER_MEMORY_EXHAUSTED"
+    }
+  ]
+}

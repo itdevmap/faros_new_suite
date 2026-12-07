@@ -1,0 +1,52 @@
+--- before/faros-app/app/Http/Controllers/BankReconciliationController.php
++++ after/faros-app/app/Http/Controllers/BankReconciliationController.php
+@@ -126,6 +126,23 @@
+         }
+         $snapshots = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)->where('company_id', $account->company_id)->where('environment', $environment)->orderByDesc('period_end')->orderByDesc('captured_at')->limit(100)->get() : collect();
+         $snapshot = isset($f['snapshot_id']) ? $snapshots->firstWhere('id', $f['snapshot_id']) : $snapshots->first();
++        $bankPeriodAlternative = null;
++        $bankPeriodDefaulted = false;
++        if ($tab === 'Matching' && $account) {
++            // A new SAP month must not hide the available bank statement.
++            // Explicit periods remain exact and get a separate recovery link.
++            $lastBankDate = BankTransaction::where('company_id', $account->company_id)
++                ->where('bank_account_id', $account->id)->where('environment', $environment)
++                ->where('transaction_date', '<=', $f['cutoff'] ?? now('Asia/Jakarta')->toDateString())
++                ->max('transaction_date');
++            $bankPeriodAlternative = $lastBankDate ? $snapshots->first(fn ($s) =>
++                $s->period_start <= $lastBankDate && $s->period_end >= $lastBankDate) : null;
++            if (!isset($f['snapshot_id']) && !isset($f['cutoff'])
++                && $bankPeriodAlternative && $snapshot?->id !== $bankPeriodAlternative->id) {
++                $snapshot = $bankPeriodAlternative;
++                $bankPeriodDefaulted = true;
++            }
++        }
+         if (isset($f['snapshot_id']) && ! $snapshot) {
+             abort(404);
+         }$cutoff = $f['cutoff'] ?? $snapshot?->period_end ?? now('Asia/Jakarta')->toDateString();
+@@ -218,7 +235,7 @@
+         $module = 'bank';
+         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
+ 
+-        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlAnalysis', 'bankBalanceOverview')));
++        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlAnalysis', 'bankBalanceOverview', 'bankPeriodAlternative', 'bankPeriodDefaulted')));
+     }
+ 
+     public function create(Request $r)
+--- before/faros-app/resources/views/workspace/pages/bank.blade.php
++++ after/faros-app/resources/views/workspace/pages/bank.blade.php
+@@ -6,6 +6,14 @@
+ @include('workspace.pages.bank-summary')
+ <nav class="control-tabs ops-tabs" aria-label="Rekonsiliasi Bank">@foreach($definition['tabs'] as $name)<a data-premium-nav href="{{ route('workspace.show',array_filter(['module'=>'bank','mode'=>'operational','tab'=>$name,'environment'=>$environment,'account_id'=>$account?->id,'snapshot_id'=>$snapshot?->id,'cutoff'=>$cutoff])) }}" @if($tab===$name) aria-current="page" @endif><x-ui.workspace-tab-icon :name="$name"/><span>{{ $name }}</span></a>
+ @endforeach</nav>
++@if($bankPeriodDefaulted ?? false)
++<p class="control-feedback" role="status">Periode awal mengikuti mutasi bank yang tersedia. Snapshot SAP terpilih: {{ $snapshot->period_start }} sampai {{ $snapshot->period_end }}. Sync bulan berikutnya tetap tersimpan dan dapat dipilih melalui Filter mutasi &amp; bukti.</p>
++@endif
++@if($tab==='Matching' && $transactions->total()===0 && ($bankPeriodAlternative ?? null) && $bankPeriodAlternative->id!==$snapshot?->id)
++<p class="control-feedback" role="status">Tidak ada mutasi bank pada periode snapshot terpilih. Data periode lain masih tersedia.
++<a class="control-button" data-premium-nav href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Matching','environment'=>$environment,'account_id'=>$account->id,'snapshot_id'=>$bankPeriodAlternative->id,'cutoff'=>$bankPeriodAlternative->period_end]) }}">Tampilkan periode mutasi tersedia</a></p>
++@endif
++
+ @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
+ @if(session('control_error')||$error)<p class="control-feedback error" role="alert">{{ session('control_error')??$error }}</p>@endif
+ @if($errors->any())<div class="control-feedback error" role="alert">Belum disimpan.<ul>@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul></div>@endif

@@ -1,0 +1,54 @@
+{
+    "captured_at_utc": "2026-11-19T09:27:00+00:00",
+    "environment": "local",
+    "checks": {
+        "additive_schema": true,
+        "canonical_provenance": true,
+        "all_current_states_authenticated": true,
+        "all_actual_tasks_authenticated": true,
+        "authenticated_final_bank_capacity": true,
+        "authenticated_final_gl_capacity": true,
+        "all_actual_cases_approved": true,
+        "all_actual_case_exception_links_authenticated": true,
+        "all_matched_financially_finalized": true,
+        "current_source_metadata_authenticated": true,
+        "audit_chain": true
+    },
+    "migrations": 28,
+    "tables": 64,
+    "canonical_transactions": 259,
+    "verified_source_rows": 259,
+    "authenticated_tasks": 1036,
+    "states": {
+        "AMBIGUOUS": 30,
+        "MATCHED": 221,
+        "NEEDS_REVIEW": 8
+    },
+    "actual_financial_counts": {
+        "cases": 3,
+        "allocations": 221,
+        "approved_snapshots": 3
+    },
+    "finalized_matched_transactions": 221,
+    "audit": {
+        "authenticated_events": 7499,
+        "valid": true,
+        "method": "Consistent read-only snapshot, complete raw-event HMAC\/sequence\/head verification"
+    },
+    "reconciliation_worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "intake_worker": {
+        "running": true,
+        "queues": [
+            "intake",
+            "parsing"
+        ]
+    },
+    "seconds": 1.301,
+    "peak_bytes": 41943040
+}

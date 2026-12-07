@@ -1,0 +1,63 @@
+{
+  "scope": "SAP bank-master GL integration, no phase transition",
+  "phpunit": {
+    "tests": 80,
+    "assertions": 826,
+    "result": "PASS",
+    "artifact": "phpunit-confirmation-final.txt"
+  },
+  "new_integration_suite": {
+    "tests": 11,
+    "assertions": 115,
+    "result": "PASS",
+    "artifact": "phpunit-new-final.txt"
+  },
+  "browser": {
+    "summary": {
+      "PASS": 24,
+      "FAIL": 0
+    },
+    "screenshots": 5,
+    "qa_retired_and_audit_valid": true,
+    "own_processes_stopped": true
+  },
+  "pint": {
+    "files": 6,
+    "result": "PASS"
+  },
+  "php_lint": {
+    "files": 9,
+    "result": "PASS"
+  },
+  "runtime_hashes_unchanged_after_final_lint": true,
+  "local_audit_chain_and_head": "valid",
+  "existing_user_server_login_http": 200,
+  "real_sap": {
+    "result": "success",
+    "source": "existing SMA Testing",
+    "read_only": true,
+    "eligible_idr_bank_gl_count": 10,
+    "source_version": 3,
+    "duration_ms": 1051,
+    "audit_valid": true,
+    "tested_at_utc": "2026-11-17 08:06:44",
+    "account_created": false
+  },
+  "local_state": {
+    "migrations": 17,
+    "sma_source_version": 3,
+    "sma_source_active": true,
+    "local_bank_accounts": 0,
+    "read_only": true
+  },
+  "prior_attempts": [
+    "phpunit-first:8/97 pass",
+    "phpunit-regression:77/808 pass before bank-currency extension",
+    "phpunit-bank-final:31/237 one new-test numeric-key error",
+    "phpunit-confirmation:80/819 two setup errors, sanitized summary retained",
+    "browser first:15 checks pass, stopped at repeated QA top-level JS declaration",
+    "browser responsive attempts:23 pass/1 fail, diagnostic header overflow fixed; failure evidence retained"
+  ],
+  "no_sap_business_write": true,
+  "no_own_schema_change": true
+}

@@ -1,0 +1,58 @@
+--- before/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
++++ after/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
+@@ -5,7 +5,8 @@
+     $wbIndex = $transactions->getCollection()->search(fn($item) => $item->id === $selected?->id);
+     $wbPrevious = $wbIndex !== false && $wbIndex > 0 ? $transactions[$wbIndex-1] : null;
+     $wbNext = $wbIndex !== false && $wbIndex + 1 < $transactions->count() ? $transactions[$wbIndex+1] : null;
+-    $wbManual = $selected && $abilities['create'] && !in_array($wbState?->workflow_status,['ON_HOLD','RETURNED','REJECTED','FINALIZED'],true) && $wbLabel['code'] !== 'MATCHED' && !$wbLabel['stale'];
++    $wbCanPrepareDraft = $selected && $abilities['create'] && !in_array($wbState?->workflow_status,['ON_HOLD','RETURNED','REJECTED','FINALIZED'],true) && $wbLabel['code'] !== 'MATCHED';
++    $wbManual = $wbCanPrepareDraft && !$wbLabel['stale'];
+ @endphp
+ <div class="wb-grid" data-bank-workbench data-canonical-workspace="bank-matching"
+     data-auto-enabled="{{ $workbench['automatic'] && $transactions->total()>0 ? '1':'0' }}"
+@@ -49,9 +50,11 @@
+         @forelse($workbench['candidates'] as $candidate)
+             @php($p=$candidate->payload)
+             <article class="wb-recommendation {{ $candidate->rank===1?'top':'' }}" data-recommendation="{{ $candidate->id }}"><div class="wb-doc-icon"><x-ui.icon name="statement" :size="21"/></div><div class="wb-doc-copy"><strong>{{ $p['document_type'] }} #{{ $p['doc_num']??$p['doc_entry'] }}</strong><small>{{ $p['date'] }} · {{ $p['currency'] }} {{ app(\App\Support\OperationalDashboard::class)->money($p['amount'],'') }}</small><small>JE {{ $p['journal_key'] }} · {{ $p['business_partner']?:'Partner belum terbukti' }}</small></div><div class="wb-doc-score">@if($candidate->rank===1)<span class="wb-status {{ ($workbench['resultPayload']['matching_status']??null)==='MATCHED'&&($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key?'green':'amber' }}">{{ ($workbench['resultPayload']['matching_status']??null)==='MATCHED'&&($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key?'Pilihan sistem':'Teratas' }}</span>@endif<strong title="Skor aturan; bukan probabilitas atau approval">{{ $p['confidence']['score'] }}/100</strong></div>
++                @if($wbCanPrepareDraft)<button type="button" class="control-button wb-use" data-use-bank-candidate data-bank-id="{{ $selected->id }}" data-gl-key="{{ $p['key'] }}" data-amount="{{ $p['suggested_amount'] }}" @disabled($wbLabel['stale']||isset($p['group_allocations'])||\App\Support\Decimal::cmp($p['suggested_amount'],'0')<=0)>Gunakan di draft manual</button>
++                @if($wbLabel['stale'])<p class="wb-footnote" style="grid-column:1/-1" role="status">Menunggu pencarian ulang selesai. Kandidat ini belum dapat digunakan karena bukti periode terpilih belum diperbarui.</p>@endif
++                @endif
+                 @include('workspace.pages.bank-score-breakdown')
+                 <details class="wb-explain"><summary>Alasan & hubungan dokumen</summary><dl>@foreach($p['hard_constraints'] as $constraint=>$pass)<div><dt>{{ str_replace('_',' ',$constraint) }}</dt><dd class="{{ $pass?'wb-positive':'wb-negative' }}">{{ $constraint==='strong_reference'&&($p['reference_verification']['waived']??false)?'Pengecualian sementara':($pass?'Terpenuhi':'Belum terpenuhi') }}</dd></div>@endforeach</dl><p>Referensi SAP: {{ implode(' · ',$p['references']??[])?:'Tidak tersedia' }}</p>@foreach($p['document_links']??[] as $link)<p>Invoice #{{ $link['DocEntry']??'?' }} · {{ $link['InvoiceType']??'Tipe belum tersedia' }} · {{ $link['SumApplied']??'Nilai belum tersedia' }}</p>@endforeach</details>
+-                @if($wbManual && !$wbLabel['stale'])<button type="button" class="control-button wb-use" data-use-bank-candidate data-bank-id="{{ $selected->id }}" data-gl-key="{{ $p['key'] }}" data-amount="{{ $p['suggested_amount'] }}" @disabled(isset($p['group_allocations'])||\App\Support\Decimal::cmp($p['suggested_amount'],'0')<=0)>Gunakan di draft manual</button>@endif
+                 @if($workbench['manualAllowed'] && app(\App\Services\Reconciliation\ManualBankCandidateReview::class)->supports($p))<details class="wb-manual-review"><summary>Review rekomendasi ini</summary><p>Referensi otomatis belum cocok. Konfirmasi setelah memeriksa dokumen asli; draft tetap memerlukan pemeriksaan.</p><form method="post" action="{{ route('bank.matching.manual',$workbench['result']->id) }}" data-pending-form>@csrf<input type="hidden" name="candidate_id" value="{{ $candidate->id }}"><input type="hidden" name="state_version" value="{{ $wbState->version }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><label><input type="checkbox" name="evidence_reviewed" value="1" required> Saya telah memeriksa bukti bank dan SAP.</label><button class="control-button" data-pending-label="Memeriksa bukti…">Buat draft review</button></form></details>@endif
+             </article>
+         @empty<p class="ops-empty">{{ $workbench['latest']&&in_array($workbench['latest']->status,['queued','running'])?'Sistem sedang menelusuri bukti SAP.':'Belum ada kandidat terverifikasi untuk mutasi ini.' }}</p>@endforelse
+@@ -66,6 +69,8 @@
+     @if($wbLabel['code']==='MATCHED')<section class="wb-box wb-system-allocation"><h3><x-ui.icon name="layers" :size="20"/> Alokasi Sistem</h3><p>{{ $wbState->workflow_status==='FINALIZED'?'Pencocokan dan approval FAROS telah selesai.':'Kandidat exact unik sudah dicocokkan dan kapasitasnya dicadangkan.' }}</p>@foreach($workbench['candidates'] as $candidate)@if(($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key)<div class="wb-system-line"><strong>{{ $candidate->payload['document_type'] }} #{{ $candidate->payload['doc_num']??$candidate->payload['doc_entry'] }}</strong><span>JE {{ $candidate->payload['key'] }}</span><strong>{{ $selected->currency_code }} {{ app(\App\Support\OperationalDashboard::class)->money($candidate->payload['suggested_amount'],'') }}</strong></div>@endif @endforeach</section>
+     @elseif($wbManual)
+         @include('workspace.pages.bank-workbench-allocation')
++    @elseif($wbCanPrepareDraft && $wbLabel['stale'])
++        <section class="wb-box wb-allocation" aria-label="Draft menunggu bukti"><h3>Alokasi &amp; Simpan Draft</h3><p role="status">Pencarian ulang bukti SAP sedang diperlukan. Setelah selesai, pilih dokumen melalui Gunakan di draft manual, periksa alokasi, lalu Simpan Draft. Approval keuangan tetap terpisah.</p><button type="button" class="control-button control-primary" disabled>Simpan Draft</button></section>
+     @elseif($wbState?->workflow_status==='ON_HOLD')<p class="control-feedback">Transaksi ditahan. Hold harus ditangani melalui task/review yang berwenang; otomatisasi tidak membuka hold.</p>@endif
+     <footer class="wb-impact"><x-ui.icon name="report" :size="22"/><div><strong>Dampak Jurnal (SAP)</strong><p>FAROS mencocokkan mutasi dengan baris bank pada bukti SAP yang sudah ada. Invoice/payment pendukung tidak dihitung lagi sebagai kas dan tidak otomatis melunasi AR/AP.</p></div></footer>
+     @else<p class="ops-empty">Pilih mutasi pada daftar untuk melihat detail dan rekomendasi sistem.</p>@endif
+--- before/faros-app/tests/Feature/BankWorkbenchAutomationTest.php
++++ after/faros-app/tests/Feature/BankWorkbenchAutomationTest.php
+@@ -57,8 +57,11 @@
+         app(SmartBankMatching::class)->execute($other->id);
+         $automation->finalize($other->id);
+         $tx = \App\Models\BankTransaction::where('bank_account_id', $this->account->id)->where('credit_amount', '>', '0')->sole();
+-        $this->actingAs($this->maker)->get($this->url(['bank_transaction_id' => $tx->id]))
+-            ->assertOk()->assertSee('data-auto-need-request="1"', false);
++        $staleResponse = $this->actingAs($this->maker)->get($this->url(['bank_transaction_id' => $tx->id]))
++            ->assertOk()->assertSee('data-auto-need-request="1"', false)
++            ->assertSee('Gunakan di draft manual')->assertSee('Draft menunggu bukti')
++            ->assertSee('disabled>Simpan Draft', false)->assertDontSee('data-bank-document-allocation');
++        $this->assertMatchesRegularExpression('/data-use-bank-candidate[^>]*disabled/s', $staleResponse->getContent());
+         $next = $automation->request($this->maker, $this->account->id, $this->sap->id, '2026-11-02');
+         $this->assertNotSame($first->id, $next->id);
+         $this->assertSame($next->id, $automation->request($this->maker, $this->account->id, $this->sap->id, '2026-11-02')->id);
+@@ -66,6 +69,7 @@
+         $automation->finalize($next->id);
+         $response = $this->get($this->url(['bank_transaction_id' => $tx->id]))->assertOk()
+             ->assertSee('data-auto-need-request="0"', false)->assertDontSee('Rekomendasi tersimpan memakai konteks');
++        $response->assertSee('data-bank-document-allocation', false)->assertSee('Simpan Draft')->assertDontSee('Draft menunggu bukti');
+         $this->assertSame($next->id, $automation->request($this->maker, $this->account->id, $this->sap->id, '2026-11-02')->id);
+         $this->assertSame(3, \App\Models\BankMatchingRun::where('bank_account_id', $this->account->id)->count());
+         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());

@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class StatementImport extends Model
+{
+    public $incrementing = false;
+
+    protected $keyType = 'string';
+
+    protected $guarded = [];
+
+    protected $hidden = ['original_filename', 'private_path', 'source_message_hash', 'source_attachment_hash'];
+
+    protected function casts(): array
+    {
+        return ['original_filename' => 'encrypted', 'scanned_at' => 'datetime', 'scan_started_at' => 'datetime', 'scan_finished_at' => 'datetime'];
+    }
+}

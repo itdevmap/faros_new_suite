@@ -1,0 +1,88 @@
+{
+    "stage": "before",
+    "scope": "Actual local Testing controller + render and allocation catalog; CLI timing, not HTTP SLA",
+    "at": "2026-11-22T11:37:38+00:00",
+    "samples": [],
+    "snapshot": "a34a0cf2-8453-4c0a-b5e9-405a15e29026",
+    "cutoff": "2026-11-18",
+    "failure": {
+        "class": "Illuminate\\Database\\QueryException",
+        "file": "Connection.php",
+        "line": 864,
+        "safe_code": "WITHHELD",
+        "sql_template": "insert into `audit_events` (`id`, `sequence`, `request_id`, `actor_id`, `company_id`, `module`, `action`, `entity_type`, `entity_id`, `before_data`, `after_data`, `occurred_at`, `prev_hash`, `event_hash`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "sqlstate": "40001",
+        "driver_code": 1213
+    },
+    "completed_query_count": 237,
+    "last_completed_sql": [
+        {
+            "sql": "select * from `audit_streams` where `id` = ? limit 1 for update",
+            "ms": 1114.04
+        },
+        {
+            "sql": "select * from `audit_events` order by `sequence` desc limit 1 for update",
+            "ms": 1.22
+        },
+        {
+            "sql": "select * from `audit_streams` where `id` = ? limit 1 for update",
+            "ms": 1865.01
+        },
+        {
+            "sql": "select * from `audit_events` order by `sequence` desc limit 1 for update",
+            "ms": 1.43
+        }
+    ],
+    "slow_completed_sql": [
+        {
+            "sql": "select * from `audit_events` where `audit_events`.`id` = ? limit 1 for update",
+            "ms": 2775.25
+        },
+        {
+            "sql": "select * from `audit_streams` where `id` = ? limit 1 for update",
+            "ms": 2625.27
+        },
+        {
+            "sql": "select * from `audit_streams` where `id` = ? limit 1 for update",
+            "ms": 1865.01
+        },
+        {
+            "sql": "select * from `audit_streams` where `id` = ? limit 1 for update",
+            "ms": 1114.04
+        },
+        {
+            "sql": "select `id`, `object_type`, `company_id`, `sap_data_source_id`, `environment`, `company_db`, `version_hash` from `sap_snapshot_rows` where `sap_snapshot_id` = ? order by `id` asc",
+            "ms": 782.77
+        },
+        {
+            "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+            "ms": 47.86
+        },
+        {
+            "sql": "select `id`, `bank_matching_run_id` from `bank_match_results` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "ms": 28.21
+        },
+        {
+            "sql": "select `id`, `bank_matching_run_id` from `bank_match_results` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "ms": 18.44
+        },
+        {
+            "sql": "select * from `bank_match_current` where `bank_transaction_id` in (select `id` from `bank_transactions` where `company_id` = ? and `bank_account_id` = ? and `environment` = ? and `transaction_date` <= ? and `transaction_date` >= ?) order by `bank_transaction_id` asc",
+            "ms": 12.29
+        },
+        {
+            "sql": "select * from `statement_parse_runs` where `statement_parse_runs`.`id` = ? and `statement_import_id` = ? and `status` = ? limit 1",
+            "ms": 11.29
+        },
+        {
+            "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+            "ms": 10.31
+        },
+        {
+            "sql": "select count(*) as `aggregate` from `bank_transactions` where `company_id` in (?, ?, ?) and `environment` = ? and `bank_account_id` = ? and `transaction_date` <= ? and `transaction_date` >= ?",
+            "ms": 9.57
+        }
+    ],
+    "failure_seconds": 10.213,
+    "transaction_level": 0
+}

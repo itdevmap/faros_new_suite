@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="11" assertions="65" errors="0" failures="1" skipped="0" time="141.325784">
+    <testsuite name="Feature" tests="11" assertions="65" errors="0" failures="1" skipped="0" time="141.325784">
+      <testsuite name="Tests\Feature\ArSourceAutomationTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" tests="11" assertions="65" errors="0" failures="1" skipped="0" time="141.325784">
+        <testcase name="test_native_standard_payment_without_poland_link_date_matches_automatically" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="24" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="8" time="15.639693"/>
+        <testcase name="test_explicit_later_link_date_and_future_payment_do_not_cross_cutoff" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="30" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="5" time="12.476063">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\ArSourceAutomationTest::test_explicit_later_link_date_and_future_payment_do_not_cross_cutoff&#13;
+SAP_RECORD_OUTSIDE_WINDOW
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'completed'
++'failed'
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:179
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php:16
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php:33</failure>
+        </testcase>
+        <testcase name="test_standard_link_cannot_precede_invoice_or_use_invalid_date" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="36" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="5" time="13.176162"/>
+        <testcase name="test_one_payment_across_two_ar_controls_is_not_compared_to_only_one_control_capacity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="50" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="6" time="11.892218"/>
+        <testcase name="test_cross_control_allocations_still_cannot_exceed_actual_payment_cash" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="54" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="5" time="13.263526"/>
+        <testcase name="test_credit_memo_is_discovered_and_applied_without_user_matching" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="58" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="6" time="12.323585"/>
+        <testcase name="test_manual_je_requires_native_internal_reconciliation_not_similar_amount" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="64" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="7" time="12.206017"/>
+        <testcase name="test_drawn_dp_link_is_discovered_without_guessing_gross_net_or_creating_cash_twice" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="70" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="6" time="12.066529"/>
+        <testcase name="test_auto_queue_is_idempotent_on_page_and_after_sync_and_preserves_finance" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="76" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="9" time="13.967147"/>
+        <testcase name="test_view_only_actor_does_not_gain_automatic_mutation_permission" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="85" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="4" time="11.905466"/>
+        <testcase name="test_failed_run_is_not_silently_retried_forever" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ArSourceAutomationTest.php" line="89" class="Tests\Feature\ArSourceAutomationTest" classname="Tests.Feature.ArSourceAutomationTest" assertions="4" time="12.409379"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

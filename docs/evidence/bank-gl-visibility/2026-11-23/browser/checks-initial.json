@@ -1,0 +1,43 @@
+{
+  "checks": [
+    {
+      "name": "dashboard_october_partial",
+      "pass": true,
+      "text": "\nBank DifferenceRp 0Parsial: 1 / 2 rekening \u00b7 2026-10-31Parsial\n\n"
+    },
+    {
+      "name": "native_card_drill_same_account_date",
+      "pass": true
+    },
+    {
+      "name": "bank_to_gl_exact_balances",
+      "pass": true,
+      "metrics": {
+        "movement_difference": "Rp 0",
+        "bank_closing": "Rp 64.154.337,38",
+        "gl_closing": "Rp 64.154.337,38",
+        "closing_difference": "Rp 0"
+      }
+    },
+    {
+      "name": "november_no_silent_october_fallback",
+      "pass": true,
+      "text": "\nBank DifferenceBelum tersedia0 / 2 rekening \u00b7 2026-11-18 \u00b7 menyiapkan saldo GL; muat ulang setelah selesaiFAROS\n\n"
+    },
+    {
+      "name": "native_period_submit_retains_partial",
+      "pass": false,
+      "status": 500
+    },
+    {
+      "name": "responsive390",
+      "pass": true
+    },
+    {
+      "name": "foreign_environment_rejected",
+      "pass": true
+    }
+  ],
+  "financial_forms_submitted": false,
+  "status": "FAIL"
+}

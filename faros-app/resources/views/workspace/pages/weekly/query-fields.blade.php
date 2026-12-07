@@ -1,0 +1,1 @@
+@foreach($query as $key=>$value)@if($key!=='module')@if(is_array($value))@foreach($value as $member)<input type="hidden" name="{{ $key }}[]" value="{{ $member }}">@endforeach @else<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endif @endforeach

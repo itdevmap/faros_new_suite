@@ -1,0 +1,1236 @@
+[
+  {
+    "environment": "local",
+    "migrations": [
+      {
+        "migration": "0001_01_01_000000_create_users_table",
+        "batch": 1
+      },
+      {
+        "migration": "0001_01_01_000001_create_cache_table",
+        "batch": 1
+      },
+      {
+        "migration": "0001_01_01_000002_create_jobs_table",
+        "batch": 1
+      },
+      {
+        "migration": "2026_11_16_000001_create_companies_table",
+        "batch": 1
+      },
+      {
+        "migration": "2026_11_16_000002_create_auth_events_table",
+        "batch": 1
+      },
+      {
+        "migration": "2026_11_16_000003_create_security_and_audit_tables",
+        "batch": 2
+      },
+      {
+        "migration": "2026_11_16_000004_create_sap_snapshot_tables",
+        "batch": 3
+      },
+      {
+        "migration": "2026_11_17_000005_create_statement_intake_tables",
+        "batch": 4
+      },
+      {
+        "migration": "2026_11_17_000006_protect_intake_provenance",
+        "batch": 5
+      },
+      {
+        "migration": "2026_11_17_000007_create_statement_validation_tables",
+        "batch": 6
+      },
+      {
+        "migration": "2026_11_17_000008_create_bank_reconciliation_tables",
+        "batch": 7
+      },
+      {
+        "migration": "2026_11_17_000009_create_ar_settlements_table",
+        "batch": 8
+      },
+      {
+        "migration": "2026_11_17_000010_create_ap_holding_evidence_tables",
+        "batch": 9
+      },
+      {
+        "migration": "2026_11_17_000011_create_working_capital_tables",
+        "batch": 10
+      },
+      {
+        "migration": "2026_11_17_000012_create_management_reports_table",
+        "batch": 11
+      }
+    ],
+    "schema": {
+      "roles": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "code",
+            "COLUMN_TYPE": "varchar(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "UNI"
+          },
+          {
+            "COLUMN_NAME": "label",
+            "COLUMN_TYPE": "varchar(120)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "is_system",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "is_active",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "roles_code_unique",
+            "COLUMN_NAME": "code",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": []
+      },
+      "permissions": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "code",
+            "COLUMN_TYPE": "varchar(96)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "UNI"
+          },
+          {
+            "COLUMN_NAME": "label",
+            "COLUMN_TYPE": "varchar(160)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "is_global",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "permissions_code_unique",
+            "COLUMN_NAME": "code",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": []
+      },
+      "role_permissions": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "role_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "permission_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "role_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "permission_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "role_permissions_permission_id_foreign",
+            "COLUMN_NAME": "permission_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "permission_id",
+            "REFERENCED_TABLE_NAME": "permissions",
+            "REFERENCED_COLUMN_NAME": "id"
+          },
+          {
+            "COLUMN_NAME": "role_id",
+            "REFERENCED_TABLE_NAME": "roles",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "user_roles": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "user_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "role_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "user_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "role_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "user_roles_role_id_foreign",
+            "COLUMN_NAME": "role_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "role_id",
+            "REFERENCED_TABLE_NAME": "roles",
+            "REFERENCED_COLUMN_NAME": "id"
+          },
+          {
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "users",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "user_company_access": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "user_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "company_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "can_view",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "can_approve",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "user_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "company_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "user_company_access_company_id_foreign",
+            "COLUMN_NAME": "company_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "company_id",
+            "REFERENCED_TABLE_NAME": "companies",
+            "REFERENCED_COLUMN_NAME": "id"
+          },
+          {
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "users",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "audit_events": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "sequence",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "UNI"
+          },
+          {
+            "COLUMN_NAME": "request_id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "actor_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "company_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "module",
+            "COLUMN_TYPE": "varchar(40)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "action",
+            "COLUMN_TYPE": "varchar(96)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "entity_type",
+            "COLUMN_TYPE": "varchar(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "entity_id",
+            "COLUMN_TYPE": "varchar(96)",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "before_data",
+            "COLUMN_TYPE": "json",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "after_data",
+            "COLUMN_TYPE": "json",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "occurred_at",
+            "COLUMN_TYPE": "datetime(6)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "prev_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "event_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "audit_events_action_index",
+            "COLUMN_NAME": "action",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_actor_id_foreign",
+            "COLUMN_NAME": "actor_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_company_id_occurred_at_index",
+            "COLUMN_NAME": "company_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_company_id_occurred_at_index",
+            "COLUMN_NAME": "occurred_at",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "audit_events_occurred_at_index",
+            "COLUMN_NAME": "occurred_at",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_request_id_index",
+            "COLUMN_NAME": "request_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_sequence_unique",
+            "COLUMN_NAME": "sequence",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "actor_id",
+            "REFERENCED_TABLE_NAME": "users",
+            "REFERENCED_COLUMN_NAME": "id"
+          },
+          {
+            "COLUMN_NAME": "company_id",
+            "REFERENCED_TABLE_NAME": "companies",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "management_reports": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "creator_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "environment",
+            "COLUMN_TYPE": "varchar(16)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "currency_code",
+            "COLUMN_TYPE": "varchar(3)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "period_start",
+            "COLUMN_TYPE": "date",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "cutoff",
+            "COLUMN_TYPE": "date",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "member_company_ids",
+            "COLUMN_TYPE": "json",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "content_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "request_key",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "captured_at",
+            "COLUMN_TYPE": "datetime(6)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "management_report_request",
+            "COLUMN_NAME": "creator_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "management_report_request",
+            "COLUMN_NAME": "request_key",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "management_report_scope",
+            "COLUMN_NAME": "environment",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "management_report_scope",
+            "COLUMN_NAME": "currency_code",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "management_report_scope",
+            "COLUMN_NAME": "cutoff",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 3
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "creator_id",
+            "REFERENCED_TABLE_NAME": "users",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "approval_workflows": {
+        "exists": false
+      },
+      "approval_steps": {
+        "exists": false
+      }
+    }
+  },
+  {
+    "environment": "testing",
+    "migrations": [
+      {
+        "migration": "0001_01_01_000000_create_users_table",
+        "batch": 1
+      },
+      {
+        "migration": "0001_01_01_000001_create_cache_table",
+        "batch": 1
+      },
+      {
+        "migration": "0001_01_01_000002_create_jobs_table",
+        "batch": 1
+      },
+      {
+        "migration": "2026_11_16_000001_create_companies_table",
+        "batch": 1
+      },
+      {
+        "migration": "2026_11_16_000002_create_auth_events_table",
+        "batch": 1
+      },
+      {
+        "migration": "2026_11_16_000003_create_security_and_audit_tables",
+        "batch": 2
+      },
+      {
+        "migration": "2026_11_16_000004_create_sap_snapshot_tables",
+        "batch": 3
+      },
+      {
+        "migration": "2026_11_17_000005_create_statement_intake_tables",
+        "batch": 4
+      },
+      {
+        "migration": "2026_11_17_000006_protect_intake_provenance",
+        "batch": 5
+      },
+      {
+        "migration": "2026_11_17_000007_create_statement_validation_tables",
+        "batch": 6
+      },
+      {
+        "migration": "2026_11_17_000008_create_bank_reconciliation_tables",
+        "batch": 7
+      },
+      {
+        "migration": "2026_11_17_000009_create_ar_settlements_table",
+        "batch": 8
+      },
+      {
+        "migration": "2026_11_17_000010_create_ap_holding_evidence_tables",
+        "batch": 9
+      },
+      {
+        "migration": "2026_11_17_000011_create_working_capital_tables",
+        "batch": 10
+      },
+      {
+        "migration": "2026_11_17_000012_create_management_reports_table",
+        "batch": 11
+      }
+    ],
+    "schema": {
+      "roles": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "code",
+            "COLUMN_TYPE": "varchar(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "UNI"
+          },
+          {
+            "COLUMN_NAME": "label",
+            "COLUMN_TYPE": "varchar(120)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "is_system",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "is_active",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "roles_code_unique",
+            "COLUMN_NAME": "code",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": []
+      },
+      "permissions": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "code",
+            "COLUMN_TYPE": "varchar(96)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "UNI"
+          },
+          {
+            "COLUMN_NAME": "label",
+            "COLUMN_TYPE": "varchar(160)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "is_global",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "permissions_code_unique",
+            "COLUMN_NAME": "code",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": []
+      },
+      "role_permissions": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "role_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "permission_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "role_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "permission_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "role_permissions_permission_id_foreign",
+            "COLUMN_NAME": "permission_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "permission_id",
+            "REFERENCED_TABLE_NAME": "permissions",
+            "REFERENCED_COLUMN_NAME": "id"
+          },
+          {
+            "COLUMN_NAME": "role_id",
+            "REFERENCED_TABLE_NAME": "roles",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "user_roles": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "user_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "role_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "user_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "role_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "user_roles_role_id_foreign",
+            "COLUMN_NAME": "role_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "role_id",
+            "REFERENCED_TABLE_NAME": "roles",
+            "REFERENCED_COLUMN_NAME": "id"
+          },
+          {
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "users",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "user_company_access": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "user_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "company_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "can_view",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "can_approve",
+            "COLUMN_TYPE": "tinyint(1)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "user_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "company_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "user_company_access_company_id_foreign",
+            "COLUMN_NAME": "company_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "company_id",
+            "REFERENCED_TABLE_NAME": "companies",
+            "REFERENCED_COLUMN_NAME": "id"
+          },
+          {
+            "COLUMN_NAME": "user_id",
+            "REFERENCED_TABLE_NAME": "users",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "audit_events": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "sequence",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "UNI"
+          },
+          {
+            "COLUMN_NAME": "request_id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "actor_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "company_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "module",
+            "COLUMN_TYPE": "varchar(40)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "action",
+            "COLUMN_TYPE": "varchar(96)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "entity_type",
+            "COLUMN_TYPE": "varchar(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "entity_id",
+            "COLUMN_TYPE": "varchar(96)",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "before_data",
+            "COLUMN_TYPE": "json",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "after_data",
+            "COLUMN_TYPE": "json",
+            "IS_NULLABLE": "YES",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "occurred_at",
+            "COLUMN_TYPE": "datetime(6)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "prev_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "event_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "audit_events_action_index",
+            "COLUMN_NAME": "action",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_actor_id_foreign",
+            "COLUMN_NAME": "actor_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_company_id_occurred_at_index",
+            "COLUMN_NAME": "company_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_company_id_occurred_at_index",
+            "COLUMN_NAME": "occurred_at",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "audit_events_occurred_at_index",
+            "COLUMN_NAME": "occurred_at",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_request_id_index",
+            "COLUMN_NAME": "request_id",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "audit_events_sequence_unique",
+            "COLUMN_NAME": "sequence",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "actor_id",
+            "REFERENCED_TABLE_NAME": "users",
+            "REFERENCED_COLUMN_NAME": "id"
+          },
+          {
+            "COLUMN_NAME": "company_id",
+            "REFERENCED_TABLE_NAME": "companies",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "management_reports": {
+        "exists": true,
+        "columns": [
+          {
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "PRI"
+          },
+          {
+            "COLUMN_NAME": "creator_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "environment",
+            "COLUMN_TYPE": "varchar(16)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": "MUL"
+          },
+          {
+            "COLUMN_NAME": "currency_code",
+            "COLUMN_TYPE": "varchar(3)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "period_start",
+            "COLUMN_TYPE": "date",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "cutoff",
+            "COLUMN_TYPE": "date",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "member_company_ids",
+            "COLUMN_TYPE": "json",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "content_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "request_key",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          },
+          {
+            "COLUMN_NAME": "captured_at",
+            "COLUMN_TYPE": "datetime(6)",
+            "IS_NULLABLE": "NO",
+            "COLUMN_KEY": ""
+          }
+        ],
+        "indexes": [
+          {
+            "INDEX_NAME": "management_report_request",
+            "COLUMN_NAME": "creator_id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "management_report_request",
+            "COLUMN_NAME": "request_key",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "management_report_scope",
+            "COLUMN_NAME": "environment",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 1
+          },
+          {
+            "INDEX_NAME": "management_report_scope",
+            "COLUMN_NAME": "currency_code",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 2
+          },
+          {
+            "INDEX_NAME": "management_report_scope",
+            "COLUMN_NAME": "cutoff",
+            "NON_UNIQUE": 1,
+            "SEQ_IN_INDEX": 3
+          },
+          {
+            "INDEX_NAME": "PRIMARY",
+            "COLUMN_NAME": "id",
+            "NON_UNIQUE": 0,
+            "SEQ_IN_INDEX": 1
+          }
+        ],
+        "foreign_keys": [
+          {
+            "COLUMN_NAME": "creator_id",
+            "REFERENCED_TABLE_NAME": "users",
+            "REFERENCED_COLUMN_NAME": "id"
+          }
+        ]
+      },
+      "approval_workflows": {
+        "exists": false
+      },
+      "approval_steps": {
+        "exists": false
+      }
+    }
+  }
+]

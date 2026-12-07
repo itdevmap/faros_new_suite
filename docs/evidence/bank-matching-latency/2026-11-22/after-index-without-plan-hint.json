@@ -1,0 +1,194 @@
+{
+    "stage": "after",
+    "scope": "Actual local Testing controller + render and allocation catalog; CLI timing, not HTTP SLA",
+    "at": "2026-11-22T11:47:41+00:00",
+    "samples": [
+        {
+            "kind": "matching",
+            "sample": 0,
+            "seconds": 36.087,
+            "controller_seconds": 35.8505,
+            "sql_ms": 24337.23,
+            "queries": 742,
+            "top_sql": [
+                {
+                    "sql": "select * from `sap_snapshot_rows` where `sap_snapshot_id` = ? and `object_type` = ? and `id` is not null order by `id` asc limit 64",
+                    "count": 1,
+                    "ms": 6800.26
+                },
+                {
+                    "sql": "select * from `sap_snapshot_rows` where `sap_snapshot_id` = ? and `object_type` = ? and `id` is not null order by `id` asc limit 5",
+                    "count": 1,
+                    "ms": 6124.83
+                },
+                {
+                    "sql": "select max(OCTET_LENGTH(payload)) as `aggregate` from `sap_snapshot_rows` where `sap_snapshot_id` = ? and `object_type` = ?",
+                    "count": 9,
+                    "ms": 2163.66
+                },
+                {
+                    "sql": "select sum(OCTET_LENGTH(payload)) as `aggregate` from `sap_snapshot_rows` where `sap_snapshot_id` = ?",
+                    "count": 1,
+                    "ms": 2111.44
+                },
+                {
+                    "sql": "select max(OCTET_LENGTH(payload)) as `aggregate` from `sap_snapshot_rows` where `sap_snapshot_id` = ?",
+                    "count": 1,
+                    "ms": 2110.42
+                },
+                {
+                    "sql": "select * from `sap_snapshot_rows` where `sap_snapshot_id` = ? and `object_type` = ? and `id` > ? order by `id` asc limit 64",
+                    "count": 105,
+                    "ms": 1968.1200000000006
+                },
+                {
+                    "sql": "select * from `sap_snapshot_rows` where `sap_snapshot_id` = ? and `object_type` = ? and `id` > ? order by `id` asc limit 5",
+                    "count": 234,
+                    "ms": 1278.3699999999994
+                },
+                {
+                    "sql": "select `id`, `object_type`, `company_id`, `sap_data_source_id`, `environment`, `company_db`, `version_hash` from `sap_snapshot_rows` where `sap_snapshot_id` = ? order by `id` asc",
+                    "count": 1,
+                    "ms": 719.44
+                }
+            ],
+            "error_present": false,
+            "visible": true
+        },
+        {
+            "kind": "allocation_catalog",
+            "sample": 0,
+            "seconds": 2.3412,
+            "sql_ms": 787.75,
+            "queries": 89,
+            "status": 200,
+            "visible_rows": 15
+        },
+        {
+            "kind": "matching",
+            "sample": 1,
+            "seconds": 2.2495,
+            "controller_seconds": 2.0466,
+            "sql_ms": 1287.74,
+            "queries": 291,
+            "top_sql": [
+                {
+                    "sql": "select `id`, `object_type`, `company_id`, `sap_data_source_id`, `environment`, `company_db`, `version_hash` from `sap_snapshot_rows` where `sap_snapshot_id` = ? order by `id` asc",
+                    "count": 1,
+                    "ms": 659.42
+                },
+                {
+                    "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+                    "count": 1,
+                    "ms": 89.81
+                },
+                {
+                    "sql": "select * from `audit_events` where `id` = ? limit 1",
+                    "count": 48,
+                    "ms": 49.2
+                },
+                {
+                    "sql": "select * from `audit_events` where `action` = ? and `entity_id` = ? order by `sequence` desc limit 1",
+                    "count": 22,
+                    "ms": 42.800000000000004
+                },
+                {
+                    "sql": "select `permissions`.`is_global` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? limit 1",
+                    "count": 25,
+                    "ms": 35.88999999999999
+                },
+                {
+                    "sql": "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`",
+                    "count": 29,
+                    "ms": 30.130000000000003
+                },
+                {
+                    "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+                    "count": 1,
+                    "ms": 20.59
+                },
+                {
+                    "sql": "select * from `audit_events` where `entity_id` = ? and `action` in (?, ?, ?, ?, ?, ?) order by `sequence` desc limit 1",
+                    "count": 7,
+                    "ms": 18.14
+                }
+            ],
+            "error_present": false,
+            "visible": true
+        },
+        {
+            "kind": "allocation_catalog",
+            "sample": 1,
+            "seconds": 2.4032,
+            "sql_ms": 891.24,
+            "queries": 89,
+            "status": 200,
+            "visible_rows": 15
+        },
+        {
+            "kind": "matching",
+            "sample": 2,
+            "seconds": 2.1107,
+            "controller_seconds": 1.8881,
+            "sql_ms": 1084.21,
+            "queries": 291,
+            "top_sql": [
+                {
+                    "sql": "select `id`, `object_type`, `company_id`, `sap_data_source_id`, `environment`, `company_db`, `version_hash` from `sap_snapshot_rows` where `sap_snapshot_id` = ? order by `id` asc",
+                    "count": 1,
+                    "ms": 458.09
+                },
+                {
+                    "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+                    "count": 1,
+                    "ms": 88.96
+                },
+                {
+                    "sql": "select * from `audit_events` where `id` = ? limit 1",
+                    "count": 48,
+                    "ms": 48.06
+                },
+                {
+                    "sql": "select `permissions`.`is_global` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? limit 1",
+                    "count": 25,
+                    "ms": 40.040000000000006
+                },
+                {
+                    "sql": "select * from `audit_events` where `action` = ? and `entity_id` = ? order by `sequence` desc limit 1",
+                    "count": 22,
+                    "ms": 39.849999999999994
+                },
+                {
+                    "sql": "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`",
+                    "count": 29,
+                    "ms": 33.46
+                },
+                {
+                    "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+                    "count": 1,
+                    "ms": 18.43
+                },
+                {
+                    "sql": "select exists(select * from `companies` where `companies`.`id` = ? and `is_active` = ?) as `exists`",
+                    "count": 16,
+                    "ms": 18.279999999999998
+                }
+            ],
+            "error_present": false,
+            "visible": true
+        },
+        {
+            "kind": "allocation_catalog",
+            "sample": 2,
+            "seconds": 2.3258,
+            "sql_ms": 570.51,
+            "queries": 89,
+            "status": 200,
+            "visible_rows": 15
+        }
+    ],
+    "snapshot": "a34a0cf2-8453-4c0a-b5e9-405a15e29026",
+    "cutoff": "2026-11-18",
+    "cold_scope": "Only exact current account\/snapshot\/cutoff display keys evicted; no global cache\/session flush",
+    "peak_bytes": 130023424
+}

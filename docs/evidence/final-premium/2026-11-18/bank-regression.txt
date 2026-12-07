@@ -1,0 +1,240 @@
+PHPUnit 12.5.44 by Sebastian Bergmann and contributors.
+
+
+
+Runtime:       PHP 8.5.10
+
+Configuration: C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml
+
+
+
+Time: 00:46.050, Memory: 70.00 MB
+
+
+
+There was 1 failure:
+
+
+
+1) Tests\Feature\BankHttpPhase06Test::test_real_bank_tabs_candidates_confidence_invoice_context_and_no_mock_payload
+
+Failed asserting that '<!doctype html>\r\n
+
+<html lang="id"><head>\r\n
+
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="[REDACTED]">\r\n
+
+<title>Rekonsiliasi Bank — Data Operasional · FAROS</title>\r\n
+
+<link rel="stylesheet" href="http://127.0.0.1:8872/css/faros.css"><link rel="stylesheet" href="http://127.0.0.1:8872/css/premium.css">\r\n
+
+<script src="http://127.0.0.1:8872/js/faros.js" defer></script><script src="http://127.0.0.1:8872/js/premium.js" defer></script>\r\n
+
+</head><body class="premium-page">\r\n
+
+<a class="skip-link" href="#main-content">Lewati ke konten</a>\r\n
+
+<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard v3-control v3-operations" data-control-v3 data-operations-v3 data-control-module="http://127.0.0.1:8872/js/control-v3.js" >\r\n
+
+<link rel="stylesheet" href="http://127.0.0.1:8872/css/dashboard-v3.css">\r\n
+
+<link rel="stylesheet" href="http://127.0.0.1:8872/css/bank-v3.css"><link rel="stylesheet" href="http://127.0.0.1:8872/css/control-v3.css"><link rel="stylesheet" href="http://127.0.0.1:8872/css/operations-v3.css"><link rel="stylesheet" href="http://127.0.0.1:8872/css/workspace-parity.css"><link rel="stylesheet" href="http://127.0.0.1:8872/css/canonical-pages.css">\r\n
+
+<aside id="v3-sidebar" class="v3-sidebar" aria-label="Navigasi utama" data-geometry="sidebar">\r\n
+
+    <a class="v3-brand" href="http://127.0.0.1:8872/dashboard?mode=operational" data-premium-nav aria-label="FAROS Dashboard"><svg class="v3-brand-symbol" viewBox="0 0 52 72" aria-hidden="true"><path d="m20 19-9 47 29-7-7-40Z" fill="#a4ebbd"/><path d="m16 42 20-16 2 10-24 18Z" fill="#09663f"/><path d="M16 13h20v9H16z" fill="#d8f4c4"/><path d="m12 13 14-10 14 10Z" fill="#7cca93"/><path d="M26 3V0M7 69l40-11" stroke="#d1f5d6" stroke-width="2"/></svg><span><strong>FAROS<sup>®</sup></strong><small>Finance Reconciliation &amp;<br>Working Capital Suite</small></span></a>\r\n
+
+    <nav id="v3-primary-nav"><a class="v3-nav" href="http://127.0.0.1:8872/dashboard?mode=operational" data-premium-nav  title="Dashboard"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 10 9-7 9 7 M5 9v12h5v-7h4v7h5V9"/></svg>\n
+
+<span>Dashboard</span></a>\r\n
+
+        <a class="v3-nav" href="http://127.0.0.1:8872/workspace/statements?mode=operational"  data-premium-nav   title="Rekening Koran"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"/></svg>\n
+
+<span>Rekening Koran</span></a> <a class="v3-nav active" href="http://127.0.0.1:8872/workspace/bank?mode=operational"  data-premium-nav   aria-current="page"  title="Rekonsiliasi Bank"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>\n
+
+<span>Rekonsiliasi Bank</span></a> <a class="v3-nav" href="http://127.0.0.1:8872/workspace/ar?mode=operational"  data-premium-nav   title="Rekonsiliasi AR"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M3 20v-2a5 5 0 0 1 10 0v2 M16 14a5 5 0 0 1 5 5 M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M16 3a3 3 0 0 1 0 6"/></svg>\n
+
+<span>Rekonsiliasi AR</span></a> <a class="v3-nav" href="http://127.0.0.1:8872/workspace/ap?mode=operational"  data-premium-nav   title="Rekonsiliasi AP"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M14 6c0 2-3 3-6 3S2 8 2 6s3-3 6-3 6 1 6 3z M2 6v5c0 2 3 3 6 3 M2 11v5c0 2 3 3 6 3 M22 12c0 2-3 3-6 3s-6-1-6-3 3-3 6-3 6 1 6 3z M10 12v6c0 2 3 3 6 3s6-1 6-3v-6"/></svg>\n
+
+<span>Rekonsiliasi AP</span></a> <a class="v3-nav" href="http://127.0.0.1:8872/workspace/working-capital?mode=operational"  data-premium-nav   title="Working Capital"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M4 20V10h3v10 M10 20V5h3v15 M16 20V2h3v18"/></svg>\n
+
+<span>Working Capital &amp; Budget Mingguan</span></a> <a class="v3-nav" href="http://127.0.0.1:8872/workspace/sap"  data-premium-nav   title="Koneksi SAP &amp; Sync"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M16 16h5v5"/></svg>\n
+
+<span>Koneksi SAP &amp; Sync</span></a>          <a class="v3-nav v3-reference-link" href="#v3-reference-info" data-v3-reference-toggle title="Gambar Referensi"><svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M3 4h18v16H3z M3 17l6-6 5 4 3-3 4 5 M16 8h1"/></svg>\n
+
+<span>Gambar Referensi</span></a>\r\n
+
+    </nav><img class="v3-lighthouse" src="http://127.0.0.1:8872/images/v3-lighthouse.svg" alt="" aria-hidden="true">\r\n
+
+</aside>\r\n
+
+<button class="v3-sidebar-scrim" type="button" data-v3-sidebar-scrim aria-label="Tutup navigasi" tabindex="-1" hidden></button>\r\n
+
+<div class="v3-workspace">\r\n
+
+    <header class="v3-topbar" data-geometry="topbar"><div class="v3-context">\r\n
+
+        <form method="post" action="http://127.0.0.1:8872/context/source" class="v3-global-source" data-global-source data-source-revision="" data-source-company="" data-source-id="" data-source-environment="" data-source-mode="">\r\n
+
+    <input type="hidden" name="_token" value="[REDACTED]" autocomplete="off">    <input type="hidden" name="return_page" value="workspace">\r\n
+
+    <input type="hidden" name="return_module" value="bank">    <input type="hidden" name="return_tab" value="Matching">    <label class="v3-context-select"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>\n
+
+<span>Perusahaan</span><select name="context_company_id" aria-label="Perusahaan global"><option value="">Semua yang diizinkan</option><option value="8364" >FINANCE_QA</option></select></label>\r\n
+
+    <label class="v3-context-select"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 6c0 2-4 3-8 3S4 8 4 6s4-3 8-3 8 1 8 3z M4 6v6c0 2 4 3 8 3s8-1 8-3V6 M4 12v6c0 2 4 3 8 3s8-1 8-3v-6"/></svg>\n
+
+<span>Sumber</span><select name="source_choice" aria-label="Sumber global" data-v3-source required>\r\n
+
+                <option value="preview" >Fixture lokal (SIMULASI)</option>        <option value="faros:Testing" selected>FAROS · Testing · semua sumber</option><option value="faros:Production" >FAROS · Production · semua sumber</option>        <option value="sap:5655" data-company="8364" >SAP SYNTHETIC_FINANCE_QA · Testing</option>    </select></label>\r\n
+
+    <button class="v3-global-apply" type="submit" data-pending-label="Menerapkan…">Terapkan Global</button>\r\n
+
+</form>\r\n
+
+    </div><div class="v3-top-actions"><span class="v3-sap-state"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 11v6 M12 7v1 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>\n
+
+SAP belum terhubung</span><button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber dan simulasi"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 21h4"/></svg>\n
+
+<i aria-hidden="true"></i></button><div class="v3-profile"><button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil Rosalyn Kris"><span class="v3-avatar">R</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m6 9 6 6 6-6"/></svg>\n
+
+</button><div id="v3-profile-menu" class="v3-popover" hidden><strong>Rosalyn Kris</strong><p>Akun FAROS · sesi aktif</p><a href="http://127.0.0.1:8872/dashboard?mode=operational">Laporan Management Operasional</a><a href="http://127.0.0.1:8872/workspace/bank?mode=operational">Bank Operasional</a><a href="http://127.0.0.1:8872/workspace/statements?mode=operational">Rekening Koran Operasional</a><form method="post" action="http://127.0.0.1:8872/logout" data-pending-form><input type="hidden" name="_token" value="[REDACTED]" autocomplete="off"><button type="submit" data-pending-label="Keluar…">Keluar dari FAROS</button></form></div></div></div></header>\r\n
+
+    <div class="premium-notice v3-notice" data-preview-notice hidden><p><strong>DATA OPERASIONAL FAROS.</strong>  Dokumen dan proses berasal dari MySQL FAROS sesuai hak akses. Status scan/parse/approval terpisah dan tidak berarti SAP matched.</p></div>\r\n
+
+    <div class="premium-request-state v3-request-state" role="status" aria-live="polite" data-request-status hidden></div>\r\n
+
+    <main id="main-content" class="v3-main" tabindex="-1"><div data-canonical-page="bank" data-page-contract="faros.financial.v3.1">\r\n
+
+<section class="v3-page-header ops-heading"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>\n
+
+</button><div><h1>Rekonsiliasi Bank</h1><p>Mutasi bank, bukti jurnal, dan keputusan yang dapat ditelusuri.</p><span class="control-data-label">DATA OPERASIONAL FAROS · Testing · Bukti dalam scope sumber terpilih; bukan posting SAP</span></div><img class="v3-skyline" src="http://127.0.0.1:8872/images/v3-skyline.svg" alt="" aria-hidden="true"><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M16 16h5v5"/></svg>\n
+
+</button></section>\r\n
+
+<section class="v3-kpis visual-kpis" aria-label="Ringkasan data operasional" data-operational-kpis>\n
+
+            <article class="v3-kpi"><span class="v3-icon-tile v3-icon-green"><svg width="31" height="31" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>\n
+
+</span><div class="v3-kpi-copy"><h2>Mutasi Bank</h2><strong>2 transaksi</strong><p>Sesuai filter rekening dan cut-off</p></div><span class="v3-badge v3-badge-green">FAROS</span>\n
+
+</article>\n
+
+            <article class="v3-kpi"><span class="v3-icon-tile v3-icon-amber"><svg width="31" height="31" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg>\n
+
+</span><div class="v3-kpi-copy"><h2>Review FAROS</h2><strong>0 review</strong><p>Semua status; bukan jumlah matched</p></div><span class="v3-badge v3-badge-amber">FAROS</span>\n
+
+</article>\n
+
+            <article class="v3-kpi"><span class="v3-icon-tile v3-icon-green"><svg width="31" height="31" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 7 9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>\n
+
+</span><div class="v3-kpi-copy"><h2>Rekening Terpilih</h2><strong>QA_BANK</strong><p>Identitas sesuai sumber global</p></div><span class="v3-badge v3-badge-green">FAROS</span>\n
+
+</article>\n
+
+            <article class="v3-kpi"><span class="v3-icon-tile v3-icon-green"><svg width="31" height="31" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M14 6c0 2-3 3-6 3S2 8 2 6s3-3 6-3 6 1 6 3z M2 6v5c0 2 3 3 6 3 M2 11v5c0 2 3 3 6 3 M22 12c0 2-3 3-6 3s-6-1-6-3 3-3 6-3 6 1 6 3z M10 12v6c0 2 3 3 6 3s6-1 6-3v-6"/></svg>\n
+
+</span><div class="v3-kpi-copy"><h2>Snapshot SAP</h2><strong>Tersedia</strong><p>Bukti tersimpan; bukan approval bank</p></div><span class="v3-badge v3-badge-green">FAROS</span>\n
+
+</article>\n
+
+    </section>\n
+
+<nav class="control-tabs ops-tabs" aria-label="Rekonsiliasi Bank"><a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Matching&amp;environment=Testing&amp;account_id=6064&amp;snapshot_id=cef37869-6c09-4dc1-ae6a-94af608630ff&amp;cutoff=2026-11-02"  aria-current="page" ><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg>\n
+
+<span>Matching</span></a>\r\n
+
+<a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Transfer&amp;environment=Testing&amp;account_id=6064&amp;snapshot_id=cef37869-6c09-4dc1-ae6a-94af608630ff&amp;cutoff=2026-11-02" ><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M16 16h5v5"/></svg>\n
+
+<span>Transfer</span></a>\r\n
+
+<a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Selisih%20%26%20Issue&amp;environment=Testing&amp;account_id=6064&amp;snapshot_id=cef37869-6c09-4dc1-ae6a-94af608630ff&amp;cutoff=2026-11-02" ><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m12 3 10 18H2z M12 9v5 M12 17v1"/></svg>\n
+
+<span>Selisih &amp; Issue</span></a>\r\n
+
+<a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Bank-to-GL&amp;environment=Testing&amp;account_id=6064&amp;snapshot_id=cef37869-6c09-4dc1-ae6a-94af608630ff&amp;cutoff=2026-11-02" ><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M14 6c0 2-3 3-6 3S2 8 2 6s3-3 6-3 6 1 6 3z M2 6v5c0 2 3 3 6 3 M2 11v5c0 2 3 3 6 3 M22 12c0 2-3 3-6 3s-6-1-6-3 3-3 6-3 6 1 6 3z M10 12v6c0 2 3 3 6 3s6-1 6-3v-6"/></svg>\n
+
+<span>Bank-to-GL</span></a>\r\n
+
+<a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Laporan&amp;environment=Testing&amp;account_id=6064&amp;snapshot_id=cef37869-6c09-4dc1-ae6a-94af608630ff&amp;cutoff=2026-11-02" ><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"/></svg>\n
+
+<span>Laporan</span></a>\r\n
+
+</nav>\r\n
+
+<details class="canonical-source-filters"><summary>Filter mutasi &amp; bukti <span>QA_BANK ? 2026-11-02</span></summary><form method="get" class="control-filter"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Matching"><label>Environment<select name="environment"><option selected>Testing</option><option >Production</option></select></label><label>Rekening<select name="account_id"><option value="">Pilih rekening</option><option value="6064" selected>QA_BANK · ••••1234 · IDR · #8364</option></select></label><label>Snapshot SAP<select name="snapshot_id"><option value="">Snapshot terbaru tersedia</option><option value="cef37869-6c09-4dc1-ae6a-94af608630ff" selected>#cef37869 · 2026-10-31 — 2026-11-02</option></select></label><label>Cut-off<input type="date" name="cutoff" value="2026-11-02" required></label><label>ID bank<input name="q" maxlength="64" value="" placeholder="Awalan ID transaksi"></label><button type="submit" class="control-button control-primary">Terapkan</button></form>\r\n
+
+<p class="control-feedback" role="note"><strong>SKENARIO SINTETIS TESTING</strong> · Bukti kontrak uji lokal, bukan SAP atau bank live.</p><p class="ops-note">GL bank adalah satu-satunya sumber alokasi SAP. Payment dan invoice menjadi bukti pendukung, sehingga payment + jurnal tidak dihitung dua kali. Tidak ada create/update/delete dokumen SAP.</p>\r\n
+
+</details>\r\n
+
+\r\n
+
+<div class="canonical-bank-grid" data-canonical-workspace="bank-matching">\r\n
+
+<section class="v3-card"><header class="v3-card-heading"><h2><span class="v3-heading-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>\n
+
+</span>Daftar Mutasi Bank</h2></header><p class="control-caption">2 mutasi dalam filter terpilih.</p><div class="control-scroll"><table data-bank-transactions><thead><tr><th>Tanggal / Referensi</th><th>Deskripsi Mutasi</th><th>Nominal / Dialokasikan</th></tr></thead><tbody><tr  class="canonical-selected-row" aria-selected="true" ><td>2026-11-01<small>REF01</small></td><td><a data-premium-nav class="control-link" href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;account_id=6064&amp;snapshot_id=cef37869-6c09-4dc1-ae6a-94af608630ff&amp;cutoff=2026-11-02&amp;environment=Testing&amp;tab=Matching&amp;bank_transaction_id=c312cf3e-ecc2-432b-adb4-963ede7ad775">TEST RECEIPT</a></td><td><strong>IDR  200.000</strong><small>Dialokasikan 0.0000</small></td></tr><tr ><td>2026-11-02<small>REF02</small></td><td><a data-premium-nav class="control-link" href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;account_id=6064&amp;snapshot_id=cef37869-6c09-4dc1-ae6a-94af608630ff&amp;cutoff=2026-11-02&amp;environment=Testing&amp;tab=Matching&amp;bank_transaction_id=04f0834b-a380-43c7-961c-6ebc9c020f4a">TEST PAYMENT</a></td><td><strong>IDR  -300.000</strong><small>Dialokasikan 0.0000</small></td></tr></tbody></table></div><div class="control-pagination"></div></section>\n
+
+<div class="canonical-detail-stack"><section class="v3-card"><header class="v3-card-heading"><h2><span class="v3-heading-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 7 9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>\n
+
+</span>Matching Candidates · SAP GL</h2></header><p class="control-caption">Skor menunjukkan kecocokan nominal, tanggal, referensi; bukan probabilitas atau approval.</p><div class="control-scroll"><table><thead><tr><th>Jurnal / Tanggal</th><th>Nominal / Tersedia</th><th>Confidence</th></tr></thead><tbody><tr><td><strong>2:0</strong><button type="button" class="control-button" data-use-bank-candidate data-bank-id="c312cf3e-ecc2-432b-adb4-963ede7ad775" data-gl-key="2:0" data-amount="200000.0000" >Gunakan</button><small>2026-11-01 · REF01</small></td><td>200000.0000<small>Sisa 200000.0000</small></td><td><span class="control-pill">100 / 100</span><small>Nominal sama · Tanggal sama · Referensi sama</small></td></tr><tr><td><strong>1:0</strong><button type="button" class="control-button" data-use-bank-candidate data-bank-id="c312cf3e-ecc2-432b-adb4-963ede7ad775" data-gl-key="1:0" data-amount="200000.0000" >Gunakan</button><small>2026-10-31 · </small></td><td>1000000.0000<small>Sisa 1000000.0000</small></td><td><span class="control-pill">0 / 100</span><small>Belum ada sinyal tambahan</small></td></tr></tbody></table></div><div class="control-pagination"></div>\r\n
+
+<details class="ops-details" open><summary>SAP Documents & Multiple Invoice Context</summary><p>#20 · 2026-11-01 · IDR</p><ul><li>Invoice #10 · it_Invoice · 200000</li></ul></details></section>\n
+
+<section class="v3-card"><header class="v3-card-heading"><h2><span class="v3-heading-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m5 12 4 4L19 6"/></svg>\n
+
+</span>Allocation &amp; Remaining Difference</h2></header><p class="ops-note">Satu atau beberapa mutasi dapat dialokasikan ke beberapa baris jurnal. Isi nominal positif yang sama arah, dalam currency rekening.</p>\r\n
+
+<form method="post" action="http://127.0.0.1:8872/bank/cases" data-pending-form data-bank-allocation-form><input type="hidden" name="_token" value="[REDACTED]" autocomplete="off"><input type="hidden" name="kind" value="matching"><input type="hidden" name="bank_account_id" value="6064"><input type="hidden" name="sap_snapshot_id" value="cef37869-6c09-4dc1-ae6a-94af608630ff"><input type="hidden" name="cutoff" value="2026-11-02"><input type="hidden" name="request_key" value="a1b1eb87-1720-4474-a353-dde64608366f"><div data-allocation-rows>\r\n
+
+<div class="ops-allocation-row"><label>Transaksi bank<select name="allocations[0][bank_transaction_id]"><option value="">Pilih mutasi</option><option value="c312cf3e-ecc2-432b-adb4-963ede7ad775" data-remaining="200000.0000" selected>2026-11-01 · REF01 · #c312cf3e</option><option value="04f0834b-a380-43c7-961c-6ebc9c020f4a" data-remaining="300000.0000" >2026-11-02 · REF02 · #04f0834b</option></select></label><label>Baris jurnal<input name="allocations[0][gl_key]" placeholder="Contoh 123:0" maxlength="140"></label><label>Nominal<input name="allocations[0][amount]" inputmode="decimal" placeholder="1234.0000" pattern="[0-9]+(\.[0-9]{1,4})?"></label><button type="button" class="control-button" data-remove-allocation aria-label="Hapus baris alokasi draft">Hapus</button></div></div><div class="canonical-allocation-summary" aria-live="polite"><span>Total alokasi draft<strong data-allocation-total>0.0000</strong></span><span>Sisa mutasi terpilih<strong data-allocation-remaining>Belum tersedia</strong></span></div><p class="control-caption" data-allocation-validation>Pratinjau draft; kapasitas diperiksa ulang oleh server.</p><button type="reset" class="control-button">Reset Draft</button><button class="control-button" type="button" data-add-allocation>Tambah Alokasi</button><button class="control-button control-primary" type="submit"  data-pending-label="Memvalidasi kapasitas…">Simpan Draft</button></form><p class="control-caption">Draft belum mencadangkan dana. Submit, review, dan approve memeriksa ulang kapasitas. Sisa positif tetap partial; nol pada bank tidak melunasi AR/AP.</p></section>\n
+
+</div>\r\n
+
+<section class="v3-card"><header class="v3-card-heading"><h2><span class="v3-heading-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M21 11a9 9 0 1 1-8-8 M17 11a5 5 0 1 1-6-4 M12 12l8-9 M17 3h3v3"/></svg>\n
+
+</span>Insight Rekonsiliasi</h2></header><h3>Detail Mutasi Bank</h3><dl class="ops-source-facts"><dt>Tanggal / Referensi</dt><dd>2026-11-01 · REF01</dd><dt>Nominal</dt><dd>IDR 200000.0000</dd><dt>Dialokasikan</dt><dd>0.0000</dd></dl><h3>Tips Rekonsiliasi</h3><ul><li>Confidence menjelaskan aturan nominal, tanggal dan referensi; bukan approval.</li><li>Alokasi mengikuti sisa bank dan GL, tidak menggandakan payment pendukung.</li><li>Periksa bukti dan Remaining Difference sebelum submit review.</li></ul></section>\n
+
+</div>\r\n
+
+<section class="v3-card"><header class="v3-card-heading"><h2><span class="v3-heading-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 8v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>\n
+
+</span>Riwayat Kasus &amp; Snapshot</h2></header><div class="control-scroll"><table><thead><tr><th>Kasus / Versi</th><th>Cut-off / Currency</th><th>Status</th><th>Review</th></tr></thead><tbody><tr><td colspan="4" class="ops-empty">Belum ada kasus rekonsiliasi. Tidak ada status matched/approval contoh.</td></tr></tbody></table></div><div class="control-pagination"></div></section>\n
+
+</div>\r\n
+
+<div class="canonical-toolbar" data-canonical-toolbar>\n
+
+<nav aria-label="Breadcrumb"><a href="http://127.0.0.1:8872/dashboard" data-premium-nav>FAROS</a><span aria-hidden="true">/</span><span>Rekonsiliasi Bank</span><span aria-hidden="true">/</span><span>Matching</span></nav>\n
+
+<button type="button" data-page-period aria-describedby="canonical-period-note">Periode · 2026-11-02</button><span id="canonical-period-note" data-period-note hidden>Halaman ini mengikuti filter dan tanggal dokumen. Tidak ada perubahan periode global otomatis.</span>\n
+
+<details><summary>Cari menu</summary><div class="canonical-menu-panel"><label>Cari navigasi<input type="search" data-menu-search placeholder="Contoh: bank, laporan" autocomplete="off"></label><a href="http://127.0.0.1:8872/workspace/statements" data-menu-result data-premium-nav>Rekening Koran</a> <a href="http://127.0.0.1:8872/workspace/bank" data-menu-result data-premium-nav>Rekonsiliasi Bank</a> <a href="http://127.0.0.1:8872/workspace/ar" data-menu-result data-premium-nav>Rekonsiliasi AR</a> <a href="http://127.0.0.1:8872/workspace/ap" data-menu-result data-premium-nav>Rekonsiliasi AP</a> <a href="http://127.0.0.1:8872/workspace/working-capital" data-menu-result data-premium-nav>Working Capital</a> <a href="http://127.0.0.1:8872/workspace/sap" data-menu-result data-premium-nav>Koneksi SAP &amp; Sync</a>   <p hidden data-menu-empty role="status">Menu tidak ditemukan.</p></div></details>\n
+
+</div>\n
+
+</main>\r\n
+
+    <div id="v3-reference-info" class="v3-reference-info" hidden><strong>UI-02 · Referensi V3</strong><p>docs/ui-reference/02-bank-reconciliation-premium.png · implementasi lokal berbasis Blade/CSS/SVG. Angka, status koneksi, actual dan approval mengikuti sumber yang tersedia, bukan isi ilustratif gambar.</p><button type="button" data-v3-reference-toggle>Tutup keterangan</button></div>\r\n
+
+</div><script id="premium-preview-data" type="application/json">{"company":"Sesuai hak akses","as_of":"2026-11-02"}</script></div><div class="premium-toast" role="status" aria-live="polite" data-preview-toast hidden></div>\r\n
+
+</body></html>\r\n
+
+' [UTF-8](length: 27238) contains "Bank Transactions" [ASCII](length: 17).
+
+
+
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponseAssert.php:46
+
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponse.php:720
+
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankHttpPhase06Test.php:28
+
+
+
+[37;41mFAILURES![0m
+
+[37;41mTests: 22[0m[37;41m, Assertions: 337[0m[37;41m, Failures: 1[0m[37;41m.[0m
+

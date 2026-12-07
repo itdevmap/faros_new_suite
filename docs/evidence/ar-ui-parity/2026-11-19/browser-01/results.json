@@ -1,0 +1,604 @@
+{
+  "scope": "Synthetic Testing only; normal login and native source-bound AR actions; no SAP provider requests",
+  "checks": [
+    {
+      "name": "canonical_reference_structure",
+      "passed": true
+    },
+    {
+      "name": "source_context_and_three_statuses_visible",
+      "passed": true
+    },
+    {
+      "name": "correct_source_unknown_count",
+      "passed": true
+    },
+    {
+      "name": "group_recommendation_and_explainable_weights",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_1672",
+      "passed": true
+    },
+    {
+      "name": "full_page_sidebar_does_not_cover_content",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_1440",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_1366",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_1100",
+      "passed": true
+    },
+    {
+      "name": "responsive_no_overlap_768",
+      "passed": false
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "ar-1672.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 6
+    },
+    {
+      "file": "ar-1672-full.png",
+      "full_page": true,
+      "capture": "Tall viewport after layout settles; avoids Chromium beyond-viewport fixed-layer artifact",
+      "height": 1078,
+      "main_left": 250,
+      "sidebar_right": 250
+    },
+    {
+      "file": "ar-1440.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 6
+    },
+    {
+      "file": "ar-1366.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 6
+    },
+    {
+      "file": "ar-1100.png",
+      "page_overflow": false,
+      "cards_contained": true,
+      "columns": 3
+    }
+  ],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "POST",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium-dashboard.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-page.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "POST",
+      "path": "/context/source"
+    },
+    {
+      "method": "GET",
+      "path": "/context"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    }
+  ],
+  "layout_failure": {
+    "width": 768,
+    "scroll": 786,
+    "ready": "true",
+    "cards": [
+      {
+        "rect": {
+          "left": 230,
+          "right": 480.5,
+          "width": 250.5
+        },
+        "children": [
+          {
+            "tag": "H2",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "STRONG",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "SMALL",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "left": 490.5,
+          "right": 741,
+          "width": 250.5
+        },
+        "children": [
+          {
+            "tag": "H2",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "STRONG",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "SMALL",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "left": 230,
+          "right": 480.5,
+          "width": 250.5
+        },
+        "children": [
+          {
+            "tag": "H2",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "STRONG",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "SMALL",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "left": 490.5,
+          "right": 741,
+          "width": 250.5
+        },
+        "children": [
+          {
+            "tag": "H2",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "STRONG",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "SMALL",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "left": 230,
+          "right": 480.5,
+          "width": 250.5
+        },
+        "children": [
+          {
+            "tag": "H2",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "STRONG",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "SMALL",
+            "rect": {
+              "left": 277,
+              "right": 471.5,
+              "width": 194.5
+            }
+          }
+        ]
+      },
+      {
+        "rect": {
+          "left": 490.5,
+          "right": 741,
+          "width": 250.5
+        },
+        "children": [
+          {
+            "tag": "H2",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "STRONG",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          },
+          {
+            "tag": "SMALL",
+            "rect": {
+              "left": 537.5,
+              "right": 732,
+              "width": 194.5
+            }
+          }
+        ]
+      }
+    ],
+    "overflow": [
+      {
+        "tag": "TABLE",
+        "class": "ar-reference-table",
+        "rect": {
+          "left": 244,
+          "right": 784,
+          "width": 540
+        }
+      },
+      {
+        "tag": "COLGROUP",
+        "class": "",
+        "rect": {
+          "left": 244,
+          "right": 784,
+          "width": 540
+        }
+      },
+      {
+        "tag": "COL",
+        "class": "",
+        "rect": {
+          "left": 766.9375,
+          "right": 784,
+          "width": 17.0625
+        }
+      },
+      {
+        "tag": "THEAD",
+        "class": "",
+        "rect": {
+          "left": 244,
+          "right": 784,
+          "width": 540
+        }
+      },
+      {
+        "tag": "TR",
+        "class": "",
+        "rect": {
+          "left": 244,
+          "right": 784,
+          "width": 540
+        }
+      },
+      {
+        "tag": "TH",
+        "class": "",
+        "rect": {
+          "left": 766.9375,
+          "right": 784,
+          "width": 17.0625
+        }
+      },
+      {
+        "tag": "TBODY",
+        "class": "",
+        "rect": {
+          "left": 244,
+          "right": 784,
+          "width": 540
+        }
+      },
+      {
+        "tag": "TR",
+        "class": "ar-selected",
+        "rect": {
+          "left": 244,
+          "right": 784,
+          "width": 540
+        }
+      },
+      {
+        "tag": "SPAN",
+        "class": "ar-score",
+        "rect": {
+          "left": 740.921875,
+          "right": 791.4375,
+          "width": 50.515625
+        }
+      },
+      {
+        "tag": "TD",
+        "class": "",
+        "rect": {
+          "left": 766.9375,
+          "right": 784,
+          "width": 17.0625
+        }
+      },
+      {
+        "tag": "DETAILS",
+        "class": "ar-row-actions",
+        "rect": {
+          "left": 774.9375,
+          "right": 776,
+          "width": 1.0625
+        }
+      },
+      {
+        "tag": "SUMMARY",
+        "class": "",
+        "rect": {
+          "left": 774.9375,
+          "right": 776,
+          "width": 1.0625
+        }
+      }
+    ]
+  },
+  "js_errors": [],
+  "qa_retired": true,
+  "failure": "RuntimeError: Check failed: responsive_no_overlap_768",
+  "processes_stopped": true
+}

@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="8" assertions="35" errors="5" failures="0" skipped="0" time="4.142151">
+    <testsuite name="Feature" tests="8" assertions="35" errors="5" failures="0" skipped="0" time="4.142151">
+      <testsuite name="Tests\Feature\BankPhase06Test" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" tests="8" assertions="35" errors="5" failures="0" skipped="0" time="4.142151">
+        <testcase name="test_group_match_does_not_count_supporting_payment_again_and_freezes_snapshot" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" line="17" class="Tests\Feature\BankPhase06Test" classname="Tests.Feature.BankPhase06Test" assertions="3" time="1.151285">
+          <error type="DomainException">Tests\Feature\BankPhase06Test::test_group_match_does_not_count_supporting_payment_again_and_freezes_snapshot&#13;
+DomainException: RECON_EVIDENCE_CHANGED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:42
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:32
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:43
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php:18</error>
+        </testcase>
+        <testcase name="test_partial_then_remainder_only_approved_capacity_consumed" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" line="21" class="Tests\Feature\BankPhase06Test" classname="Tests.Feature.BankPhase06Test" assertions="7" time="0.632815"/>
+        <testcase name="test_competing_reviewed_drafts_cannot_overspend_bank_or_gl_and_no_partial_commit" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" line="25" class="Tests\Feature\BankPhase06Test" classname="Tests.Feature.BankPhase06Test" assertions="1" time="0.368937">
+          <error type="DomainException">Tests\Feature\BankPhase06Test::test_competing_reviewed_drafts_cannot_overspend_bank_or_gl_and_no_partial_commit&#13;
+DomainException: RECON_EVIDENCE_CHANGED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:42
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:32
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php:26</error>
+        </testcase>
+        <testcase name="test_direction_currency_cutoff_duplicate_payment_keys_and_float_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" line="29" class="Tests\Feature\BankPhase06Test" classname="Tests.Feature.BankPhase06Test" assertions="8" time="0.426764"/>
+        <testcase name="test_three_actors_versions_revocation_and_unsigned_draft_changes_block_approval" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" line="36" class="Tests\Feature\BankPhase06Test" classname="Tests.Feature.BankPhase06Test" assertions="1" time="0.378313">
+          <error type="DomainException">Tests\Feature\BankPhase06Test::test_three_actors_versions_revocation_and_unsigned_draft_changes_block_approval&#13;
+DomainException: RECON_EVIDENCE_CHANGED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:42
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:32
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php:37</error>
+        </testcase>
+        <testcase name="test_source_scope_stale_snapshot_and_capacity_identity_survive_resync" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" line="44" class="Tests\Feature\BankPhase06Test" classname="Tests.Feature.BankPhase06Test" assertions="3" time="0.482019">
+          <error type="DomainException">Tests\Feature\BankPhase06Test::test_source_scope_stale_snapshot_and_capacity_identity_survive_resync&#13;
+DomainException: RECON_EVIDENCE_CHANGED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:42
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:32
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:43
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php:47</error>
+        </testcase>
+        <testcase name="test_bank_to_gl_uses_proven_history_and_missing_baseline_remains_unknown" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" line="49" class="Tests\Feature\BankPhase06Test" classname="Tests.Feature.BankPhase06Test" assertions="9" time="0.357886"/>
+        <testcase name="test_admin_or_unscoped_finance_cannot_create_and_audit_failure_is_atomic" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php" line="53" class="Tests\Feature\BankPhase06Test" classname="Tests.Feature.BankPhase06Test" assertions="3" time="0.344133">
+          <error type="DomainException">Tests\Feature\BankPhase06Test::test_admin_or_unscoped_finance_cannot_create_and_audit_failure_is_atomic&#13;
+DomainException: RECON_EVIDENCE_CHANGED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:42
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:32
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankPhase06Test.php:55</error>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

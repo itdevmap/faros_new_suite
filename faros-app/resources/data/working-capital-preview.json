@@ -1,0 +1,89 @@
+{
+  "fixture_type": "synthetic_ui_preview_only",
+  "provenance": "Copied without amount/status changes from demo/data/working_capital_weekly_budget.json; private local/testing UI only, not SAP evidence.",
+  "ar_plan": [
+    {
+      "doc": "AR-2611-001",
+      "company": "PMO",
+      "customer": "PT ABC",
+      "week_id": "2026-W47",
+      "expected_amount": 750000000,
+      "expected_date": "2026-11-18",
+      "probability": 0.9,
+      "status": "Selected"
+    },
+    {
+      "doc": "AR-2611-002",
+      "company": "PMO",
+      "customer": "PT DEF",
+      "week_id": "2026-W47",
+      "expected_amount": 450000000,
+      "expected_date": "2026-11-20",
+      "probability": 0.8,
+      "status": "Selected"
+    }
+  ],
+  "ap_plan": [
+    {
+      "doc": "AP-2611-101",
+      "company": "PMO",
+      "supplier": "PT Supplier XYZ",
+      "week_id": "2026-W47",
+      "expected_amount": 1000000000,
+      "expected_date": "2026-11-19",
+      "priority": "High",
+      "status": "Selected"
+    },
+    {
+      "doc": "AP-2611-102",
+      "company": "PMO",
+      "supplier": "PT Logistik",
+      "week_id": "2026-W47",
+      "expected_amount": 600000000,
+      "expected_date": "2026-11-21",
+      "priority": "Normal",
+      "status": "Selected"
+    }
+  ],
+  "cutoff_accounts": [
+    {
+      "company": "PMO",
+      "bank": "BCA",
+      "status": "VERIFIED",
+      "balance": 5450000000,
+      "evidence": "SIM-STATEMENT-BCA-20261115"
+    },
+    {
+      "company": "PMO",
+      "bank": "Mandiri",
+      "status": "VERIFIED",
+      "balance": 3000000000,
+      "evidence": "SIM-STATEMENT-MDR-20261115"
+    },
+    {
+      "company": "COMPANY_B",
+      "bank": "BNI",
+      "status": "PROVISIONAL",
+      "balance": null,
+      "last_known_balance": 1200000000,
+      "evidence": "SIM-STATEMENT-PRIOR"
+    },
+    {
+      "company": "COMPANY_C",
+      "bank": "BRI",
+      "status": "MISSING",
+      "balance": null,
+      "last_known_balance": null,
+      "evidence": null
+    }
+  ],
+  "source_rules": {
+    "budget_ar": "Approved user weekly budget (independent of SAP forecast)",
+    "budget_ap": "Approved user weekly budget (independent of SAP forecast)",
+    "planned_ar": "Selected AR invoice expected receipts from SAP snapshot, editable plan copy",
+    "planned_ap": "Selected AP invoice expected payments from SAP snapshot, editable plan copy",
+    "actual_ar": "Actual incoming bank receipts after statement validation and bank matching as-of week",
+    "actual_ap": "Actual outgoing bank payments after statement validation and bank matching as-of week",
+    "forecast": "verified or explicitly provisional beginning balance + planned AR - planned AP + approved funding"
+  }
+}

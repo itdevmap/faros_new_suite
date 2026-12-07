@@ -1,0 +1,13 @@
+<?php
+
+namespace App\Services\Reconciliation;
+
+use App\Models\ApSettlement;
+
+class ApReconciliation extends DocumentSettlement
+{
+    protected function policy(): array
+    {
+        return ['module' => 'ap', 'invoices' => 'PurchaseInvoices', 'payments' => 'VendorPayments', 'credits' => 'PurchaseCreditNotes', 'invoice_type' => '18', 'payment_type' => '46', 'credit_type' => '19', 'invoice_enum' => 'it_PurchaseInvoice', 'invoice_journal' => 'ttAPInvoice', 'payment_journal' => 'ttVendorPayment', 'credit_journal' => 'ttAPCreditNote', 'direction' => -1, 'model' => ApSettlement::class];
+    }
+}

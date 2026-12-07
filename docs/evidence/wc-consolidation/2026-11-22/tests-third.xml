@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tests\Feature\CashConsolidationTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" tests="9" assertions="59" errors="1" failures="0" skipped="0" time="262.439474">
+    <testcase name="test_all_authorized_companies_and_company_without_accounts_remain_in_scope" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="56" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="6" time="28.066089"/>
+    <testcase name="test_company_filter_excludes_other_company_accounts_and_balances" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="67" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="7" time="41.130872"/>
+    <testcase name="test_every_bank_account_is_included_once_and_totals_use_closing_not_sum_of_balances" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="78" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="7" time="37.737089"/>
+    <testcase name="test_missing_statement_is_null_visible_and_not_a_zero_bank_balance" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="92" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="7" time="25.143891"/>
+    <testcase name="test_changing_cutoff_uses_covered_prefix_and_does_not_carry_old_balance_as_verified" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="103" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="6" time="37.983060"/>
+    <testcase name="test_different_currencies_and_environments_never_mix" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="113" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="7" time="19.588572"/>
+    <testcase name="test_donut_kpi_table_and_ranking_share_the_same_exact_aggregate" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="125" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="11" time="30.280657"/>
+    <testcase name="test_overlapping_equivalent_approved_statements_do_not_duplicate_balance" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="135" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="6" time="18.217709"/>
+    <testcase name="test_internal_transfer_rows_do_not_create_additional_group_cash" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php" line="143" class="Tests\Feature\CashConsolidationTest" classname="Tests.Feature.CashConsolidationTest" assertions="2" time="24.291534">
+      <error type="DomainException">Tests\Feature\CashConsolidationTest::test_internal_transfer_rows_do_not_create_additional_group_cash&#13;
+DomainException: STATEMENT_BOUNDARY_BALANCE
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:194
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:151
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:266
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:253
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:127
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\WorkingCapitalFixture.php:87
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CashConsolidationTest.php:148</error>
+    </testcase>
+  </testsuite>
+</testsuites>

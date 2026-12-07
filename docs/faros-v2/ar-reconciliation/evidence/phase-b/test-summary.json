@@ -1,0 +1,1022 @@
+{
+  "method": "Latest executed result per class+method, by attempt file modification order; repeated assertions not double counted",
+  "unique_tests": 130,
+  "assertions": 1084,
+  "counts": {
+    "PASS": 130
+  },
+  "attempts": [
+    {
+      "file": "b1-source-tests.xml",
+      "tests": 22,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "core-attempt01.xml",
+      "tests": 5,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "core-ui-attempt01.xml",
+      "tests": 7,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "core-expanded-attempt01.xml",
+      "tests": 15,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "focused-regression-attempt01.xml",
+      "tests": 86,
+      "failures_or_errors": 1
+    },
+    {
+      "file": "recommendation-tests.xml",
+      "tests": 6,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "final-delta-attempt01.xml",
+      "tests": 44,
+      "failures_or_errors": 1
+    },
+    {
+      "file": "unknown-diagnostic.xml",
+      "tests": 1,
+      "failures_or_errors": 1
+    },
+    {
+      "file": "unknown-diagnostic02.xml",
+      "tests": 1,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "final-ar-attempt02.xml",
+      "tests": 32,
+      "failures_or_errors": 1
+    },
+    {
+      "file": "final-ar-corrections.xml",
+      "tests": 3,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "private-evidence.xml",
+      "tests": 2,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "final-ar-attempt03.xml",
+      "tests": 36,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "final-integration.xml",
+      "tests": 4,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "final-exception-evidence.xml",
+      "tests": 5,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "unapplied-ambiguity.xml",
+      "tests": 1,
+      "failures_or_errors": 1
+    },
+    {
+      "file": "unapplied-ambiguity02.xml",
+      "tests": 1,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "final-ar-attempt04.xml",
+      "tests": 38,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "wrong-invoice-edges.xml",
+      "tests": 1,
+      "failures_or_errors": 0
+    },
+    {
+      "file": "currency-coverage-final.xml",
+      "tests": 4,
+      "failures_or_errors": 0
+    }
+  ],
+  "results": [
+    {
+      "class": "Tests\\Unit\\PaymentInstrumentsTest",
+      "name": "test_native_collection_amounts_and_explicit_empty_are_complete_without_sensitive_card_fields",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\PaymentInstrumentsTest",
+      "name": "test_missing_malformed_duplicate_and_foreign_instruments_are_unknown",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\PaymentInstrumentsTest",
+      "name": "test_legacy_explicit_headers_and_native_foreign_currency_remain_supported",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_actual_payment_evidence_settles_and_ignores_current_paid_status_fields",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_real_sap_account_currency_field_and_conflict_are_checked",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_incomplete_real_evidence_preview_explains_next_step_without_claiming_completion",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_default_currency_prefers_confirmed_local_currency_and_uses_its_control_accounts",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_partial_remainder_with_incomplete_ir_coverage_remains_null_not_verified_open",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_complete_ledger_capacity_can_prove_exact_open_and_partial_without_ir_enumeration",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_gl_net_equality_alone_cannot_hide_unused_credit_and_extra_debit",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_one_payment_multiple_invoices_uses_each_source_application_once",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_future_payment_and_future_link_do_not_settle_historical_cutoff",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_credit_memo_and_direct_payment_are_not_counted_again_via_automatic_ir",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_manual_ir_needs_correct_journal_origin_bp_line_and_capacity",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_cancelled_unknown_discount_withholding_and_wrong_bp_never_become_settled",
+      "status": "PASS",
+      "assertions": 19,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_duplicate_installment_overapplied_and_duplicate_ir_capacity_are_rejected",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_foreign_currency_uses_doc_and_application_fc_values_and_not_local_amount",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_future_or_missing_invoice_update_date_does_not_invent_historical_aging",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_unapplied_is_unknown_when_payment_also_targets_an_invoice_outside_scope",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_review_approval_publishes_immutable_ar_results_and_unknown_stays_unknown",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_permissions_stale_versions_and_audit_failure_do_not_publish_ar_results",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArPhase07Test",
+      "name": "test_missing_source_amount_remains_null_in_rows_totals_and_aging",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "b1-source-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_signed_index_and_payload_are_verified_and_page_filters_do_not_change_status_totals",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "currency-coverage-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_source_attribution_uses_existing_approval_and_snapshot_without_changing_sap_balances",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_second_proposal_cannot_reuse_consumed_attribution_capacity",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_hold_is_preserved_when_claimed_and_blocks_proposal",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_wrong_invoice_unknown_capacity_and_duplicate_edge_are_rejected",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_read_model_tampering_is_blocked_by_sql_and_unknown_history_is_not_zero",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "currency-coverage-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_source_unknown_balance_and_payment_components_are_not_replaced_by_zero",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_revoked_view_admin_without_financial_scope_and_changed_source_cannot_use_results",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_return_releases_only_case_claims_and_rejected_case_cannot_resume",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_unsigned_released_claim_cannot_hide_capacity_consumption",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_many_to_many_source_edges_are_exact_and_approval_never_adds_them_to_sap_settlement",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_unknown_exception_cannot_be_resolved_and_stale_notes_do_not_overwrite_history",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_all_nine_journeys_and_old_ar_aliases_render_without_changing_ap_route",
+      "status": "PASS",
+      "assertions": 32,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_search_tokens_are_private_and_payment_date_filter_is_source_scoped",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArHttpPhase07Test",
+      "name": "test_operational_ar_tabs_have_source_evidence_no_fixture_and_bp_url_hash",
+      "status": "PASS",
+      "assertions": 45,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArHttpPhase07Test",
+      "name": "test_native_ar_actions_review_and_approval_are_independent_and_immutable",
+      "status": "PASS",
+      "assertions": 16,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArHttpPhase07Test",
+      "name": "test_guest_admin_no_scope_foreign_environment_inactive_production_do_not_receive_ar_data",
+      "status": "PASS",
+      "assertions": 13,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArHttpPhase07Test",
+      "name": "test_partial_review_shows_unknown_and_client_verified_cannot_manufacture_zero",
+      "status": "PASS",
+      "assertions": 14,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_drawn_downpayment_net_total_is_quarantined_without_hiding_normal_overapplication",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_vendor_application_settles_with_reverse_control_direction_and_zero_gl",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_exact_open_partial_and_unlinked_debit_capacity_are_distinct",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_absent_sap_application_never_becomes_paid_from_current_invoice_status",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_credit_and_automatic_ir_do_not_double_count_outgoing_payment",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_future_link_current_paid_status_cancellation_and_wrong_bp_fail_closed",
+      "status": "PASS",
+      "assertions": 16,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_duplicate_and_overapplied_ap_sources_are_rejected",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_foreign_currency_ap_uses_fc_not_local_money",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApPhase08Test",
+      "name": "test_approved_partial_review_remains_unknown_and_result_is_immutable",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_holding_bank_matched_and_gl_cleared_without_subsidiary_ir_is_not_paid",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_independent_two_company_clearing_links_but_never_reapplies_ap_or_bank_money",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_partial_attribution_and_economic_capacity_across_new_ap_reviews",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_mapping_and_offset_journal_do_not_create_paid_evidence",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_wrong_reference_and_foreign_account_environment_are_rejected",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_all_roles_do_not_allow_maker_review_or_reviewer_approval",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_forged_claim_insert_and_audit_failure_cannot_publish_attribution",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_both_company_approval_grants_and_reviewer_rights_are_required",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_source_resync_stale_holding_draft_and_immutable_claims",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\HoldingPhase08Test",
+      "name": "test_two_reviewed_holding_cases_cannot_claim_same_bank_and_clearing_twice",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankMultipleAllocationTest",
+      "name": "test_two_invoice_checkboxes_aggregate_one_cash_leg_and_keep_signed_evidence_through_approval",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankMultipleAllocationTest",
+      "name": "test_parent_payment_and_invoice_children_cannot_count_the_same_cash_twice",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankMultipleAllocationTest",
+      "name": "test_duplicate_unknown_and_over_capacity_document_inputs_fail_without_creating_cases",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankMultipleAllocationTest",
+      "name": "test_catalog_is_scoped_searchable_paginated_and_does_not_publish_finance",
+      "status": "PASS",
+      "assertions": 18,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankMultipleAllocationTest",
+      "name": "test_wrong_bank_transaction_and_revoked_document_permission_are_rejected",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankMultipleAllocationTest",
+      "name": "test_partial_invoice_attribution_cannot_be_used_twice_after_approval",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\WorkingCapitalIntegrityPhase09Test",
+      "name": "test_reclassification_keeps_both_immutable_versions_but_counts_one_latest",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\WorkingCapitalIntegrityPhase09Test",
+      "name": "test_genuine_empty_closed_week_is_zero_and_resync_preserves_unchanged_bank_proof",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\WorkingCapitalIntegrityPhase09Test",
+      "name": "test_duplicate_bank_gl_mapping_cannot_double_group_cash",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\WorkingCapitalIntegrityPhase09Test",
+      "name": "test_raw_reviewer_state_tampering_and_source_version_changes_are_rejected",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\WorkingCapitalIntegrityPhase09Test",
+      "name": "test_unproven_invoice_and_exact_money_precision_cannot_be_approved",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\WorkingCapitalIntegrityPhase09Test",
+      "name": "test_large_plan_input_is_bounded_before_nested_validation_or_database_work",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApprovalPolicyCrTest",
+      "name": "test_versioned_policy_binds_new_case_and_three_independent_actors_complete",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApprovalPolicyCrTest",
+      "name": "test_creator_cannot_publish_and_denial_is_audited_by_controller",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApprovalPolicyCrTest",
+      "name": "test_threshold_gap_refused_then_atomic_two_band_publication_selects_correct_authority",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApprovalPolicyCrTest",
+      "name": "test_case_before_publication_is_retained_and_new_case_without_required_role_is_refused",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApprovalPolicyCrTest",
+      "name": "test_published_versions_steps_and_bindings_are_immutable",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApprovalPolicyCrTest",
+      "name": "test_required_reviewer_role_revocation_cannot_be_replaced_by_other_review_role",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_global_picker_and_same_source_persist_across_modules_and_setup_navigation",
+      "status": "PASS",
+      "assertions": 62,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_query_scope_excludes_other_source_in_same_company_and_old_mode_query_cannot_bypass",
+      "status": "PASS",
+      "assertions": 14,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_configuration_admin_can_choose_source_without_becoming_finance_operator",
+      "status": "PASS",
+      "assertions": 13,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_unauthorized_cross_company_source_and_production_choices_do_not_change_context",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_stale_source_invalidates_session_and_blocks_until_explicit_reselection",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_revoked_company_access_never_falls_back_to_simulation",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_cross_source_query_and_stale_or_missing_post_revision_are_blocked",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_simulation_is_explicit_and_never_opens_live_report_or_mutation",
+      "status": "PASS",
+      "assertions": 13,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_all_source_scope_is_available_for_deliberate_consolidation",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_new_capture_binds_context_in_hash_and_other_source_cannot_open_payload",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\GlobalSourceTest",
+      "name": "test_guest_csrf_and_production_preview_guards",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-delta-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_exact_read_only_policy_rejects_all_business_writes_and_nested_auth_bypasses",
+      "status": "PASS",
+      "assertions": 57,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_endpoint_and_pagination_are_pinned_and_cannot_change_origin_object_or_period",
+      "status": "PASS",
+      "assertions": 15,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_credentials_encrypted_hidden_and_connection_test_never_grants_finance_permission",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_pagination_completes_atomic_encrypted_immutable_snapshot_and_repeat_is_idempotent",
+      "status": "PASS",
+      "assertions": 12,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_request_key_replay_conflict_pending_duplicate_and_new_resync_history",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_failure_retry_does_not_publish_partial_or_overwrite_prior_snapshot",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_redirect_duplicate_rows_and_login_failure_are_sanitized",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_safe_get_retries_transient_failure_and_source_change_discards_results",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_permission_revocation_and_wrong_company_cannot_sync_or_read_status",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_production_and_missing_test_credentials_remain_unusable",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_internal_reconciliation_requires_explicit_ids_and_uses_only_keyed_get",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_grouped_sync_form_uses_server_object_map_and_status_is_scoped",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_four_real_sap_tabs_admin_forms_and_unprivileged_negative",
+      "status": "PASS",
+      "assertions": 29,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_streamed_multiple_objects_keep_exact_historical_hash_and_decimal_evidence",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_temporary_buffer_failure_is_audited_and_never_publishes_partial_snapshot",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SapPhase03Test",
+      "name": "test_large_synthetic_buffer_and_json_guard_stay_safe_in_separate_128m_process",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused-regression-attempt01.xml"
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_score_is_exact_sum_and_missing_reference_is_not_waived_by_bank_policy",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_one_invoice_multiple_payments_is_ranked_as_exact_source_group_not_sum_of_scores",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_customer_currency_inactive_and_unknown_capacity_never_become_eligible",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_truncated_search_is_honest_and_keeps_actual_source_link_visible",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_credit_memo_evidence_is_not_incoming_cash_or_new_payment_supply",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_aging_uses_due_date_and_exact_cutoff_boundaries",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_unsigned_queued_namespace_cannot_publish_source_results",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_unsigned_cutoff_cannot_reuse_signed_queue_request",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_working_capital_receipt_reader_authenticates_even_released_claims",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_latest_published_snapshot_wins_when_capture_timestamps_tie",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_sap_correction_cannot_be_resolved_by_reanalysis_of_the_same_snapshot",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_unapplied_group_is_only_a_review_proposal_with_each_payment_amount_preserved",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_overpayment_proposal_does_not_allocate_more_than_invoice_open_balance",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Unit\\PaymentInstrumentsTest",
+      "name": "test_conflicting_header_and_collection_cannot_be_treated_as_available_money",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_private_evidence_download_rechecks_rights_and_content_hash",
+      "status": "PASS",
+      "assertions": 14,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_infected_evidence_is_not_retained_or_attached",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_latest_analysis_request_wins_when_created_timestamps_tie",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_bank_document_ar_link_is_permission_gated_without_creating_financial_cases",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_due_soon_is_separate_from_overdue_and_pagination_size_is_available",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "final-ar-attempt04.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ManagementReportsPhase10Test",
+      "name": "test_real_bank_and_document_evidence_reports_exact_scoped_totals_without_equating_approval_to_complete",
+      "status": "PASS",
+      "assertions": 13,
+      "evidence": "final-integration.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ManagementReportsPhase10Test",
+      "name": "test_latest_approved_whole_control_revision_is_selected_without_double_counting_bp_reviews",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "final-integration.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ManagementReportsPhase10Test",
+      "name": "test_new_source_version_or_resync_blocks_old_review_readiness_and_never_reuses_stale_totals",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "final-integration.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "currency-coverage-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_wrong_invoice_and_duplicate_edges_do_not_reserve_any_capacity",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "wrong-invoice-edges.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_documents_with_unclassified_currency_do_not_create_false_zero_totals",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "currency-coverage-final.xml"
+    }
+  ]
+}

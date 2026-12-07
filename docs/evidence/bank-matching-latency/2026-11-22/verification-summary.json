@@ -1,0 +1,871 @@
+{
+  "recorded_at_utc": "2026-11-22T12:10:13.690802+00:00",
+  "scope": "Matching + directly related evidence/approval/security/source reads; no full app sweep",
+  "latest_unique_tests": 73,
+  "latest_unique_assertions": 435,
+  "unresolved": [],
+  "method": "Latest-per-case merge of overlapping focused runs; not one final invocation. Renamed revoked-permission test normalized explicitly. Initial two async fixture failures used sync queue; positive fixture now explicitly database + QueueFake, negative sync refusal retained.",
+  "runs": [
+    {
+      "file": "tests-focused.xml",
+      "tests": 64,
+      "passed": 64,
+      "assertions": 376
+    },
+    {
+      "file": "tests-async-source.xml",
+      "tests": 9,
+      "passed": 7,
+      "assertions": 44
+    },
+    {
+      "file": "tests-async-final.xml",
+      "tests": 4,
+      "passed": 4,
+      "assertions": 28
+    }
+  ],
+  "browser": {
+    "checks": 25,
+    "passed": 25,
+    "failure": null,
+    "qa_retired": true,
+    "owned_processes_stopped": true,
+    "cold_testing_page_seconds": 10.797,
+    "pending_unique_jobs": 1,
+    "note": "Native synthetic Testing ran concurrently with separately owned Bank-to-GL backend fixtures; not actual SMA browser/Production SLA. Actual local CLI before/after recorded separately."
+  },
+  "protected": {
+    "files": 36,
+    "mismatches": []
+  },
+  "cases": [
+    {
+      "id": "Tests\\Feature\\AuditVisibilityPhase09Test::test_full_chain_verification_is_current_when_outer_read_view_predates_committed_head",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\AuditVisibilityPhase09Test::test_atomic_append_uses_current_latest_event_after_another_connection_commits",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankApprovalAuditPagingTest::test_complete_approval_audit_rejects_a_forged_event_beyond_the_first_page",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMatchingReadLatencyTest::test_read_only_workbench_and_summary_authenticate_policy_without_exclusive_locks",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMatchingReadLatencyTest::test_financial_current_check_retains_stream_lock_and_rejects_revised_policy",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMatchingReadLatencyTest::test_nonlocking_proof_still_rejects_forged_definition",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMatchingReadLatencyTest::test_audit_takes_foreign_key_locks_before_stream_and_authenticates_result",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMultipleAllocationTest::test_two_invoice_checkboxes_aggregate_one_cash_leg_and_keep_signed_evidence_through_approval",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMultipleAllocationTest::test_parent_payment_and_invoice_children_cannot_count_the_same_cash_twice",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMultipleAllocationTest::test_duplicate_unknown_and_over_capacity_document_inputs_fail_without_creating_cases",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMultipleAllocationTest::test_catalog_is_scoped_searchable_paginated_and_does_not_publish_finance",
+      "passed": true,
+      "assertions": 18,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMultipleAllocationTest::test_wrong_bank_transaction_and_revoked_document_permission_are_rejected",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankMultipleAllocationTest::test_partial_invoice_attribution_cannot_be_used_twice_after_approval",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_group_match_does_not_count_supporting_payment_again_and_freezes_snapshot",
+      "passed": true,
+      "assertions": 11,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_partial_then_remainder_only_approved_capacity_consumed",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_competing_reviewed_drafts_cannot_overspend_bank_or_gl_and_no_partial_commit",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_direction_currency_cutoff_duplicate_payment_keys_and_float_are_rejected",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_three_actors_versions_revocation_and_unsigned_draft_changes_block_approval",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_source_scope_stale_snapshot_and_capacity_identity_survive_resync",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_bank_to_gl_uses_proven_history_and_missing_baseline_remains_unknown",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_admin_or_unscoped_finance_cannot_create_and_audit_failure_is_atomic",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_local_currency_must_be_explicit_and_foreign_lines_use_fc_amount_only",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_gl_capacity_is_independent_from_bank_capacity_and_stable_after_partial",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankPhase06Test::test_currency_namespace_and_forged_inserted_allocation_fail_closed",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_exception_awards_points_without_forging_reference_and_automatically_approves",
+      "passed": true,
+      "assertions": 17,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_all_other_candidate_constraints_remain_mandatory",
+      "passed": true,
+      "assertions": 12,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_ambiguous_missing_reference_candidates_are_not_automatically_approved",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_disabling_exception_blocks_pending_finalization_and_restores_strict_reevaluation",
+      "passed": true,
+      "assertions": 12,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_revocation_blocks_original_financial_workflow_for_a_linked_draft",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_hold_still_blocks_automatic_approval_with_exception_active",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_queued_run_cannot_use_a_changed_reference_policy",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_only_configuration_admin_can_change_exception_through_the_route",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_forged_bound_exception_is_refused",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_revocation_blocks_final_approval_through_original_workflow",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_complete_window_limit_still_requires_review_with_exception",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_uniqueness_checks_residual_candidates_with_different_original_nominal",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankReferenceExceptionTest::test_account_waits_for_automatic_approval_before_another_matching_context",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_switch_reuses_encrypted_immutable_display_evidence_without_reading_raw_payloads",
+      "passed": true,
+      "assertions": 14,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_corrupt_expired_or_wrong_scope_cache_rebuilds_from_original_evidence",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_warm_projection_does_not_grant_revoked_user_access",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_warm_projection_refuses_changed_source_and_outside_cutoff",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_new_completed_snapshot_invalidates_old_projection",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_sync_in_progress_blocks_even_a_warm_projection",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_currency_mapping_change_cannot_reuse_an_old_projection",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_immutable_row_guards_and_extra_row_cannot_silently_change_cached_evidence",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_batched_capacity_is_fresh_after_approval_and_keeps_partial_amounts_exact",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_batched_capacity_authenticates_each_allocation_instead_of_summing_unproven_rows",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankSwitchPerformanceTest::test_selected_transaction_must_belong_to_account_and_cutoff",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_exclusive_counts_include_pending_approval_and_hold_without_double_counting",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_header_ignores_list_status_search_and_pagination_filters",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_unprocessed_and_empty_windows_are_honest_and_do_not_divide_by_zero",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_display_difference_matches_original_engine_and_warm_switch_reads_no_raw_sap",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_projection_cutoff_cannot_pretend_to_cover_a_later_statement",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_corrupt_state_is_refused_even_after_a_successful_read",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_revoked_company_access_and_cross_source_snapshot_are_rejected",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_missing_statement_does_not_turn_into_a_zero_or_a_fabricated_trend",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_stale_matching_run_goes_to_review_after_reference_policy_changes",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_finalized_matches_keep_their_approved_status_after_reference_policy_changes",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_balanced_movement_does_not_claim_a_verified_historical_closing_balance",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_trend_compares_absolute_differences_from_two_verified_contiguous_periods",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_zero_prior_difference_does_not_create_an_infinite_percentage",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_daily_projection_preserves_signed_movements_without_document_or_payment_metadata",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_full_and_daily_encrypted_caches_cannot_be_replayed_into_each_other",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankWorkspaceSummaryTest::test_busy_display_cache_keeps_verified_counts_and_returns_a_retry_state",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\AuditAppendLockOrderTest::test_view_audit_waiting_for_actor_does_not_block_the_financial_owner_from_appending",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-async-source.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankAsyncDisplayTest::test_cold_catalog_returns_pending_without_reading_raw_payload_and_job_resolves_it",
+      "passed": true,
+      "assertions": 13,
+      "evidence": "tests-async-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankAsyncDisplayTest::test_pending_summary_retains_verified_counts_and_updates_only_after_full_evidence",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "tests-async-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankAsyncDisplayTest::test_revoked_permission_is_rechecked_by_the_background_reader",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-async-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankAsyncDisplayTest::test_sync_connection_cannot_run_a_heavy_build_inside_the_get",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "tests-async-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\SnapshotReadBudgetTest::test_oversized_snapshot_fails_closed_before_loading_rows_and_keeps_canonical_ui",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-async-source.xml"
+    },
+    {
+      "id": "Tests\\Feature\\SnapshotReadBudgetTest::test_bounded_row_iteration_preserves_content_and_rejects_tampering",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "tests-async-source.xml"
+    },
+    {
+      "id": "Tests\\Feature\\SnapshotReadBudgetTest::test_financial_projection_verifies_full_content_but_does_not_retain_unused_payload",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "tests-async-source.xml"
+    },
+    {
+      "id": "Tests\\Feature\\SnapshotReadBudgetTest::test_newer_capture_of_older_period_does_not_hide_current_bank_transactions",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "tests-async-source.xml"
+    }
+  ],
+  "actual_cli_profiles": {
+    "after-cold": {
+      "scope": "Actual local Testing controller + render and allocation catalog; CLI timing, not HTTP SLA",
+      "samples": [
+        {
+          "kind": "matching",
+          "sample": 0,
+          "seconds": 2.2956,
+          "controller_seconds": 2.0441,
+          "sql_ms": 1441.48,
+          "queries": 280,
+          "error_present": false,
+          "visible": true,
+          "difference_pending": true,
+          "raw_snapshot_queries": 0
+        },
+        {
+          "kind": "allocation_catalog",
+          "sample": 0,
+          "seconds": 0.8473,
+          "sql_ms": 662.2,
+          "queries": 23,
+          "status": 202,
+          "visible_rows": 0
+        },
+        {
+          "kind": "matching",
+          "sample": 1,
+          "seconds": 2.0059,
+          "controller_seconds": 1.8143,
+          "sql_ms": 1180.55,
+          "queries": 279,
+          "error_present": false,
+          "visible": true,
+          "difference_pending": true,
+          "raw_snapshot_queries": 0
+        },
+        {
+          "kind": "allocation_catalog",
+          "sample": 1,
+          "seconds": 0.9772,
+          "sql_ms": 812.97,
+          "queries": 23,
+          "status": 202,
+          "visible_rows": 0
+        },
+        {
+          "kind": "matching",
+          "sample": 2,
+          "seconds": 2.2356,
+          "controller_seconds": 2.0291,
+          "sql_ms": 1291.12,
+          "queries": 279,
+          "error_present": false,
+          "visible": true,
+          "difference_pending": true,
+          "raw_snapshot_queries": 0
+        },
+        {
+          "kind": "allocation_catalog",
+          "sample": 2,
+          "seconds": 0.8197,
+          "sql_ms": 656.74,
+          "queries": 23,
+          "status": 202,
+          "visible_rows": 0
+        }
+      ],
+      "failure": null
+    },
+    "after-warm": {
+      "scope": "Actual local Testing controller + render and allocation catalog; CLI timing, not HTTP SLA",
+      "samples": [
+        {
+          "kind": "matching",
+          "sample": 0,
+          "seconds": 1.8606,
+          "controller_seconds": 1.7499,
+          "sql_ms": 1357.06,
+          "queries": 291,
+          "error_present": false,
+          "visible": true,
+          "difference_pending": false,
+          "raw_snapshot_queries": 0
+        },
+        {
+          "kind": "allocation_catalog",
+          "sample": 0,
+          "seconds": 1.7812,
+          "sql_ms": 915.78,
+          "queries": 89,
+          "status": 200,
+          "visible_rows": 15
+        },
+        {
+          "kind": "matching",
+          "sample": 1,
+          "seconds": 2.301,
+          "controller_seconds": 2.0907,
+          "sql_ms": 1328.36,
+          "queries": 291,
+          "error_present": false,
+          "visible": true,
+          "difference_pending": false,
+          "raw_snapshot_queries": 0
+        },
+        {
+          "kind": "allocation_catalog",
+          "sample": 1,
+          "seconds": 1.6849,
+          "sql_ms": 854.36,
+          "queries": 89,
+          "status": 200,
+          "visible_rows": 15
+        },
+        {
+          "kind": "matching",
+          "sample": 2,
+          "seconds": 2.2527,
+          "controller_seconds": 2.0707,
+          "sql_ms": 1305.48,
+          "queries": 291,
+          "error_present": false,
+          "visible": true,
+          "difference_pending": false,
+          "raw_snapshot_queries": 0
+        },
+        {
+          "kind": "allocation_catalog",
+          "sample": 2,
+          "seconds": 1.7356,
+          "sql_ms": 851.24,
+          "queries": 89,
+          "status": 200,
+          "visible_rows": 15
+        }
+      ],
+      "failure": null
+    }
+  },
+  "preservation": {
+    "at": "2026-11-22T12:11:41+00:00",
+    "finance": {
+      "reconciliation_cases": 5,
+      "reconciliation_snapshots": 5,
+      "bank_allocations": 223,
+      "ar_analysis_runs": 9,
+      "ap_analysis_runs": 3,
+      "ar_allocation_claims": 0,
+      "ap_allocation_claims": 0,
+      "ar_settlements": 0,
+      "ap_settlements": 0,
+      "ar_exception_tasks": 0,
+      "ap_exception_tasks": 0,
+      "cash_plan_lines": 0,
+      "management_reports": 0,
+      "jobs": 0
+    },
+    "security": {
+      "user_company_access": "b1a1c89b90e2a258a51f1f03888f74a0a6a880ec3ba4458aac5b746bac54b8ff",
+      "user_roles": "9053626955a916019575d4c685f03dc63df6e3b25545a9fd516de2f3f4ec476d",
+      "role_permissions": "68835cc3e4da9b3135ba9e8661334eb53f93ff20e3fcbc919a80cc669c46a67e",
+      "sap_data_sources": "eabc7daea2fd4783d28bde1dab180a21b289a3af51a87d81f332d5bfdc1e548f",
+      "bank_accounts": "1aa3e341276edd6ef2999258aa029ca56a202e5067b1558773e09f3ca76a4b69"
+    },
+    "migrations": 33,
+    "tables": 72,
+    "finance_unchanged": true,
+    "queue_jobs_before": 1,
+    "queue_jobs_after": 0,
+    "security_unchanged": true,
+    "authenticated_bank_cases": 5,
+    "audit_chain_valid": true,
+    "ar_fresh_integrity": true,
+    "ap_fresh_integrity": true
+  },
+  "index_migrations": {
+    "local": {
+      "mode": "local",
+      "at": "2026-11-22T11:47:06+00:00",
+      "rows_before": 45377,
+      "indexes_before": [],
+      "installer": "Existing guarded setup identity; no grants or config file change",
+      "steps": [
+        {
+          "operation": "up",
+          "indexes": [
+            {
+              "column": "sap_snapshot_id",
+              "position": 1,
+              "non_unique": 1
+            },
+            {
+              "column": "object_type",
+              "position": 2,
+              "non_unique": 1
+            },
+            {
+              "column": "id",
+              "position": 3,
+              "non_unique": 1
+            }
+          ],
+          "rows": 45377
+        }
+      ],
+      "migrations_after": 33,
+      "tables_after": 72,
+      "status": "PASS"
+    },
+    "testing": {
+      "mode": "testing",
+      "at": "2026-11-22T12:01:54+00:00",
+      "rows_before": 68317,
+      "indexes_before": [],
+      "installer": "Existing guarded setup identity; no grants or config file change",
+      "steps": [
+        {
+          "operation": "up",
+          "indexes": [
+            {
+              "column": "sap_snapshot_id",
+              "position": 1,
+              "non_unique": 1
+            },
+            {
+              "column": "object_type",
+              "position": 2,
+              "non_unique": 1
+            },
+            {
+              "column": "id",
+              "position": 3,
+              "non_unique": 1
+            }
+          ],
+          "rows": 68317
+        },
+        {
+          "operation": "down",
+          "indexes": [],
+          "rows": 68317
+        },
+        {
+          "operation": "up",
+          "indexes": [
+            {
+              "column": "sap_snapshot_id",
+              "position": 1,
+              "non_unique": 1
+            },
+            {
+              "column": "object_type",
+              "position": 2,
+              "non_unique": 1
+            },
+            {
+              "column": "id",
+              "position": 3,
+              "non_unique": 1
+            }
+          ],
+          "rows": 68317
+        }
+      ],
+      "migrations_after": 33,
+      "tables_after": 72,
+      "status": "PASS"
+    }
+  },
+  "lint": [
+    {
+      "file": "faros-app/app/Services/Reconciliation/BankWorkspaceSummary.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/app/Http/Controllers/BankReconciliationController.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/app/Services/Reconciliation/BankReconciliation.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/app/Services/Reconciliation/BankReferenceException.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/app/Services/AuditTrailService.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/app/Services/Reconciliation/SnapshotEvidence.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/config/v2.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/routes/web.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/app/Jobs/WarmBankWorkspaceProjection.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/database/migrations/2026_11_22_120000_index_sap_snapshot_object_scan.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/tests/Feature/BankMatchingReadLatencyTest.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/tests/Feature/BankAsyncDisplayTest.php",
+      "pass": true
+    },
+    {
+      "file": "faros-app/tests/Feature/AuditAppendLockOrderTest.php",
+      "pass": true
+    },
+    {
+      "file": "scripts/bank-matching-latency-profile.php",
+      "pass": true
+    },
+    {
+      "file": "scripts/bank-matching-latency-inspect.php",
+      "pass": true
+    },
+    {
+      "file": "scripts/bank-matching-lock-diagnostics.php",
+      "pass": true
+    },
+    {
+      "file": "scripts/bank-matching-snapshot-index.php",
+      "pass": true
+    },
+    {
+      "file": "summary-compiled.php",
+      "pass": true
+    }
+  ],
+  "engineering_audit": {
+    "event_id": "2fdaf37b-0d6b-4f7b-8623-d1e3c42de1fb",
+    "package_checksum": "5e863aacc5ce17d95f10bcd8cfcb9a94fd7f4d913333e3880b64e8e96511dde8",
+    "audit_chain_valid": true
+  },
+  "final_testing_audit": {
+    "mode": "testing",
+    "audit_chain_valid": true,
+    "migration_count": 33,
+    "tables": {
+      "companies": 226,
+      "sap_data_sources": 241,
+      "bank_accounts": 223,
+      "statement_imports": 288,
+      "bank_transactions": 15230,
+      "reconciliation_cases": 142,
+      "reconciliation_snapshots": 117,
+      "ar_settlements": 86,
+      "ap_settlements": 52,
+      "holding_payment_links": 4,
+      "cash_workflows": 39,
+      "cash_snapshots": 30,
+      "cash_plan_lines": 22,
+      "cash_actual_classifications": 0,
+      "cash_reports": 3,
+      "management_reports": 7
+    },
+    "active_browser_qa_companies": 0,
+    "active_browser_qa_grants": 0,
+    "runtime_schema_privileges": [
+      "SELECT",
+      "INSERT",
+      "UPDATE",
+      "DELETE"
+    ]
+  },
+  "final_web_health": {
+    "port": 8871,
+    "login_status": 200
+  },
+  "delivery_files": 33
+}

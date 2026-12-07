@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="2" assertions="3" errors="1" failures="0" skipped="0" time="8.262415">
+    <testsuite name="Feature" tests="2" assertions="3" errors="1" failures="0" skipped="0" time="8.262415">
+      <testsuite name="Tests\Feature\BankSwitchPerformanceTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSwitchPerformanceTest.php" tests="2" assertions="3" errors="1" failures="0" skipped="0" time="8.262415">
+        <testcase name="test_sync_in_progress_blocks_even_a_warm_projection" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSwitchPerformanceTest.php" line="113" class="Tests\Feature\BankSwitchPerformanceTest" classname="Tests.Feature.BankSwitchPerformanceTest" assertions="1" time="3.860771">
+          <error type="Illuminate\Database\QueryException">Tests\Feature\BankSwitchPerformanceTest::test_sync_in_progress_blocks_even_a_warm_projection&#13;
+Illuminate\Database\QueryException: SQLSTATE[42S22]: Column not found: 1054 Unknown column 'request_key' in 'field list' (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: insert into `sap_sync_runs` (`sap_data_source_id`, `company_id`, `environment`, `company_db`, `actor_id`, `source_version`, `period_start`, `period_end`, `object_types`, `reconciliation_ids`, `idempotency_key`, `status`, `fetched_count`, `completed_objects`, `error_code`, `started_at`, `completed_at`, `id`, `request_key`, `updated_at`, `created_at`) values (7451, 10468, Testing, SYNTHETIC_FINANCE_QA, 32698, 2, 2026-10-31, 2026-11-02, ["ChartOfAccounts", "IncomingPayments", "JournalEntries"], [], 80cb577182542c09a07706b7bb5e56008f3d46fb375560fb2399d14654617da0, queued, 7, 3, ?, 2026-11-19 04:41:22, 2026-11-19 04:41:22, 77b728dd-6d0f-43a2-9128-a71111d1de48, a97c9eb2-4fc3-46cf-bc96-0edf774290e3, 2026-11-19 04:41:26, 2026-11-19 04:41:26))
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\MySqlConnection.php:44
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4231
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:2362
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1649
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1440
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSwitchPerformanceTest.php:120</error>
+        </testcase>
+        <testcase name="test_currency_mapping_change_cannot_reuse_an_old_projection" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSwitchPerformanceTest.php" line="125" class="Tests\Feature\BankSwitchPerformanceTest" classname="Tests.Feature.BankSwitchPerformanceTest" assertions="2" time="4.401644"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,177 @@
+{
+  "unique_tests": 34,
+  "assertions": 209,
+  "passed": 34,
+  "cases": {
+    "Tests.Unit.ApPortfolioTest::test_closed_fully_drawn_invoice_has_proven_zero_native_residual_not_unknown": {
+      "file": "tests-portfolio.xml",
+      "assertions": 6,
+      "status": "PASS"
+    },
+    "Tests.Unit.ApPortfolioTest::test_closed_partially_drawn_invoice_does_not_subtract_advance_again": {
+      "file": "tests-portfolio.xml",
+      "assertions": 4,
+      "status": "PASS"
+    },
+    "Tests.Unit.ApPortfolioTest::test_exact_decimal_rounding_residual_is_respected": {
+      "file": "tests-portfolio.xml",
+      "assertions": 3,
+      "status": "PASS"
+    },
+    "Tests.Unit.ApPortfolioTest::test_open_or_unknown_status_drawn_invoice_is_still_unverified_even_if_native_amounts_equal": {
+      "file": "tests-portfolio.xml",
+      "assertions": 6,
+      "status": "PASS"
+    },
+    "Tests.Unit.ApPortfolioTest::test_closed_status_alone_cannot_prove_zero_or_overpaid_balance": {
+      "file": "tests-portfolio.xml",
+      "assertions": 4,
+      "status": "PASS"
+    },
+    "Tests.Unit.ApPortfolioTest::test_missing_or_malformed_native_amounts_are_never_coerced_to_zero": {
+      "file": "tests-portfolio.xml",
+      "assertions": 6,
+      "status": "PASS"
+    },
+    "Tests.Unit.ApPortfolioTest::test_currency_and_active_cancellation_guards_remain": {
+      "file": "tests-portfolio.xml",
+      "assertions": 4,
+      "status": "PASS"
+    },
+    "Tests.Unit.ApPortfolioTest::test_foreign_currency_proof_uses_native_foreign_fields_not_local_equality": {
+      "file": "tests-portfolio.xml",
+      "assertions": 3,
+      "status": "PASS"
+    },
+    "Tests.Unit.ApPortfolioTest::test_historical_and_ar_downpayment_guards_are_unchanged": {
+      "file": "tests-portfolio.xml",
+      "assertions": 2,
+      "status": "PASS"
+    },
+    "Tests.Unit.ArPortfolioTest::test_current_balance_uses_native_paid_once_and_never_becomes_historical_evidence": {
+      "file": "tests-portfolio.xml",
+      "assertions": 5,
+      "status": "PASS"
+    },
+    "Tests.Unit.ArPortfolioTest::test_aging_boundaries_due_today_and_due_soon_are_distinct": {
+      "file": "tests-portfolio.xml",
+      "assertions": 19,
+      "status": "PASS"
+    },
+    "Tests.Unit.ArPortfolioTest::test_missing_historical_update_date_does_not_hide_current_due_date": {
+      "file": "tests-portfolio.xml",
+      "assertions": 2,
+      "status": "PASS"
+    },
+    "Tests.Unit.ArPortfolioTest::test_unknown_invalid_and_canceled_balances_are_not_reported_as_unpaid": {
+      "file": "tests-portfolio.xml",
+      "assertions": 7,
+      "status": "PASS"
+    },
+    "Tests.Unit.ArPortfolioTest::test_foreign_currency_requires_foreign_paid_and_total_fields": {
+      "file": "tests-portfolio.xml",
+      "assertions": 2,
+      "status": "PASS"
+    },
+    "Tests.Unit.ArPortfolioTest::test_installments_use_their_own_open_balances_and_due_dates": {
+      "file": "tests-portfolio.xml",
+      "assertions": 6,
+      "status": "PASS"
+    },
+    "Tests.Unit.ArPortfolioTest::test_unexposed_or_conflicting_installment_payments_do_not_invent_aging": {
+      "file": "tests-portfolio.xml",
+      "assertions": 3,
+      "status": "PASS"
+    },
+    "Tests.Unit.ArPortfolioTest::test_missing_due_date_keeps_balance_but_no_false_zero_overdue_total": {
+      "file": "tests-portfolio.xml",
+      "assertions": 3,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApPortfolioWorkspaceTest::test_snapshot_native_balance_due_and_aging_are_available_without_inventing_historical_open": {
+      "file": "tests-portfolio.xml",
+      "assertions": 12,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApPortfolioWorkspaceTest::test_server_side_native_aging_due_and_amount_filters_sort_and_paginate_without_cross_source": {
+      "file": "tests-portfolio.xml",
+      "assertions": 8,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApPortfolioWorkspaceTest::test_native_invalid_and_missing_due_data_have_separate_balance_and_aging_coverage": {
+      "file": "tests-portfolio.xml",
+      "assertions": 6,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApPortfolioWorkspaceTest::test_controller_defaults_to_snapshot_and_explicit_cutoff_preserves_historical_view": {
+      "file": "tests-portfolio.xml",
+      "assertions": 12,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApPortfolioWorkspaceTest::test_closed_drawn_invoice_no_longer_suppresses_other_outstanding_and_overdue_kpis": {
+      "file": "tests-portfolio.xml",
+      "assertions": 9,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApPortfolioWorkspaceTest::test_unproved_drawn_open_invoice_shows_labeled_subtotals_without_certifying_final_totals": {
+      "file": "tests-portfolio.xml",
+      "assertions": 10,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApGlobalScopeTest::test_same_native_keys_in_two_company_databases_remain_isolated_for_reads_and_actions": {
+      "file": "tests-guards.xml",
+      "assertions": 11,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApSourceAutomationTest::test_drawn_dp_link_is_discovered_without_guessing_gross_net_or_creating_cash_twice": {
+      "file": "tests-guards.xml",
+      "assertions": 6,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApWorkspaceV2Test::test_source_attribution_uses_existing_approval_and_snapshot_without_changing_sap_balances": {
+      "file": "tests-guards.xml",
+      "assertions": 7,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApWorkspaceV2Test::test_second_proposal_cannot_reuse_consumed_attribution_capacity": {
+      "file": "tests-guards.xml",
+      "assertions": 3,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApWorkspaceV2Test::test_source_unknown_balance_and_payment_components_are_not_replaced_by_zero": {
+      "file": "tests-guards.xml",
+      "assertions": 8,
+      "status": "PASS"
+    },
+    "Tests.Feature.ApWorkspaceV2Test::test_revoked_view_admin_without_financial_scope_and_changed_source_cannot_use_results": {
+      "file": "tests-guards.xml",
+      "assertions": 4,
+      "status": "PASS"
+    },
+    "Tests.Feature.ArSourceAutomationTest::test_drawn_dp_link_is_discovered_without_guessing_gross_net_or_creating_cash_twice": {
+      "file": "tests-guards.xml",
+      "assertions": 6,
+      "status": "PASS"
+    },
+    "Tests.Feature.ArWorkspaceV2Test::test_source_attribution_uses_existing_approval_and_snapshot_without_changing_sap_balances": {
+      "file": "tests-guards.xml",
+      "assertions": 7,
+      "status": "PASS"
+    },
+    "Tests.Feature.ArWorkspaceV2Test::test_second_proposal_cannot_reuse_consumed_attribution_capacity": {
+      "file": "tests-guards.xml",
+      "assertions": 3,
+      "status": "PASS"
+    },
+    "Tests.Feature.ArWorkspaceV2Test::test_source_unknown_balance_and_payment_components_are_not_replaced_by_zero": {
+      "file": "tests-guards.xml",
+      "assertions": 8,
+      "status": "PASS"
+    },
+    "Tests.Feature.ArWorkspaceV2Test::test_revoked_view_admin_without_financial_scope_and_changed_source_cannot_use_results": {
+      "file": "tests-guards.xml",
+      "assertions": 4,
+      "status": "PASS"
+    }
+  }
+}

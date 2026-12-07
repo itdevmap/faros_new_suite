@@ -1,0 +1,37 @@
+{
+  "scope": "SAP fetch/memory plus direct snapshot consumers; not full application sweep",
+  "latest_unique_tests": 87,
+  "pass": 87,
+  "fail": 0,
+  "assertions_latest": 857,
+  "runs": [
+    "final-tests.xml",
+    "final-sap-tests.xml"
+  ],
+  "memory_probe": {
+    "rows": 4000,
+    "encrypted_on_disk": true,
+    "temp_deleted": true,
+    "decimal_exact": true,
+    "additional_peak_bytes": 0,
+    "oversized_decode": "SAP_MEMORY_BUDGET"
+  },
+  "live_sap_retry_performed": false,
+  "local_recovery": {
+    "checked_at_wib": "2026-11-18T14:11:10+07:00",
+    "run_prefix": "d929b049",
+    "before": "running",
+    "after": "failed",
+    "reason": "SAP_WORKER_MEMORY_EXHAUSTED",
+    "fetched_count": 2693,
+    "completed_objects": 3,
+    "published_snapshots": 0,
+    "queue_entry_preserved": true,
+    "audit_valid": true,
+    "migrations": 18
+  },
+  "lint_failures": [],
+  "web_status": 200,
+  "audit_local": true,
+  "audit_testing": true
+}

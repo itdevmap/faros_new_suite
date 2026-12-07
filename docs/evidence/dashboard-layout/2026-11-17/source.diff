@@ -1,0 +1,691 @@
+--- before/faros-app/app/Http/Controllers/ManagementReportController.php
++++ after/faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -7,6 +7,7 @@
+ use App\Services\AccessControl;
+ use App\Services\AuditTrailService;
+ use App\Services\Reporting\ManagementReports;
++use App\Support\OperationalDashboard;
+ use Carbon\CarbonImmutable;
+ use DomainException;
+ use Illuminate\Http\Request;
+@@ -59,6 +60,13 @@
+         $preview = ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()];
+         app(AuditTrailService::class)->append('reports', 'reports.viewed', 'management_workspace', null, $r->user()->id, after: ['environment' => $input['environment'], 'counts' => ['companies' => count($analysis['companies'] ?? [])]]);
+ 
++        if (! $report && $tab === 'Ringkasan' && ! $r->boolean('details')) {
++            $dashboardWorkspace = true;
++            $dashboard = app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
++
++            return view('workspace.operations.dashboard', compact('dashboard', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
++        }
++
+         return view('workspace.operations.reports', compact('tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
+     }
+ 
+--- before/faros-app/resources/views/layouts/dashboard-v3.blade.php
++++ after/faros-app/resources/views/layouts/dashboard-v3.blade.php
+@@ -11,6 +11,7 @@
+ $isControl = $layoutModule === 'administration';
+ $isSap = $layoutModule === 'sap';
+ $isOperational = $operational ?? false;
++$isFinanceDashboard = $dashboardWorkspace ?? false;
+ $isManagement = $managementWorkspace ?? false;
+ $isReal = $isControl || $isSap || $isOperational;
+ $opsAllowed = app(\App\Services\AccessControl::class)->allows(auth()->user(),'admin.companies') || app(\App\Services\AccessControl::class)->allows(auth()->user(),'admin.email') || app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'bank.statement.view');
+@@ -24,19 +25,20 @@
+ <script src="{{ asset('js/faros.js') }}" defer></script><script src="{{ asset('js/premium.js') }}" defer></script>
+ </head><body class="premium-page">
+ <a class="skip-link" href="#main-content">Lewati ke konten</a>
+-<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ $isOperational ? ' v3-control v3-operations' : ($isStatements ? ' v3-statements' : ($isBank ? ' v3-bank' : ($isAr ? ' v3-ar' : ($isAp ? ' v3-ap' : ($isWc ? ' v3-wc' : ($isControl ? ' v3-control' : ($isSap ? ' v3-control v3-sap' : ''))))))) }}" @if($isOperational) data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}" @elseif($isStatements) data-statements-v3 data-statements-module="{{ asset('js/statements-v3.js') }}" @elseif($isBank) data-bank-v3 data-bank-module="{{ asset('js/bank-v3.js') }}" @elseif($isAr) data-ar-v3 data-ar-module="{{ asset('js/ar-v3.js') }}" @elseif($isAp) data-ap-v3 data-ap-module="{{ asset('js/ap-v3.js') }}" @elseif($isWc) data-wc-v3 data-wc-module="{{ asset('js/wc-v3.js') }}" @elseif($isReal) @if($isSap) data-sap-v3 @endif data-control-v3 data-control-module="{{ asset('js/control-v3.js') }}" @else data-dashboard-v3 data-dashboard-module="{{ asset('js/dashboard-v3.js') }}" @endif>
++<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ $isOperational ? ($isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations') : ($isStatements ? ' v3-statements' : ($isBank ? ' v3-bank' : ($isAr ? ' v3-ar' : ($isAp ? ' v3-ap' : ($isWc ? ' v3-wc' : ($isControl ? ' v3-control' : ($isSap ? ' v3-control v3-sap' : ''))))))) }}" @if($isOperational) data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}" @elseif($isStatements) data-statements-v3 data-statements-module="{{ asset('js/statements-v3.js') }}" @elseif($isBank) data-bank-v3 data-bank-module="{{ asset('js/bank-v3.js') }}" @elseif($isAr) data-ar-v3 data-ar-module="{{ asset('js/ar-v3.js') }}" @elseif($isAp) data-ap-v3 data-ap-module="{{ asset('js/ap-v3.js') }}" @elseif($isWc) data-wc-v3 data-wc-module="{{ asset('js/wc-v3.js') }}" @elseif($isReal) @if($isSap) data-sap-v3 @endif data-control-v3 data-control-module="{{ asset('js/control-v3.js') }}" @else data-dashboard-v3 data-dashboard-module="{{ asset('js/dashboard-v3.js') }}" @endif>
+ <link rel="stylesheet" href="{{ asset('css/dashboard-v3.css') }}">
+ @if($isStatements)<link rel="stylesheet" href="{{ asset('css/statements-v3.css') }}">@endif
+ @if($isBank)<link rel="stylesheet" href="{{ asset('css/bank-v3.css') }}">@endif
+ @if($isAr)<link rel="stylesheet" href="{{ asset('css/ar-v3.css') }}">@endif
+ @if($isAp)<link rel="stylesheet" href="{{ asset('css/ap-v3.css') }}">@endif
+ @if($isWc)<link rel="stylesheet" href="{{ asset('css/wc-v3.css') }}">@endif
+-@if($isReal)<link rel="stylesheet" href="{{ asset('css/control-v3.css') }}">@endif
++@if($isReal && !$isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/control-v3.css') }}">@endif
+ @if($isSap)<link rel="stylesheet" href="{{ asset('css/sap-v3.css') }}">@endif
+ @if($isOperational && $isWc)<link rel="stylesheet" href="{{ asset('css/wc-operations.css') }}">@endif
+-@if($isOperational)<link rel="stylesheet" href="{{ asset('css/operations-v3.css') }}">@endif
+-@if($isManagement || request()->routeIs('management.show'))<link rel="stylesheet" href="{{ asset('css/management-reports.css') }}">@endif
+-@if($isOperational)<link rel="stylesheet" href="{{ asset('css/workspace-parity.css') }}">@endif
++@if($isOperational && !$isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/operations-v3.css') }}">@endif
++@if(($isManagement || request()->routeIs('management.show')) && !$isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/management-reports.css') }}">@endif
++@if($isOperational && !$isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/workspace-parity.css') }}">@endif
++@if($isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/operational-dashboard.css') }}">@endif
+ <aside id="v3-sidebar" class="v3-sidebar" aria-label="Navigasi utama" data-geometry="sidebar">
+     <a class="v3-brand" href="{{ route('dashboard',$isOperational?['mode'=>'operational']:[]) }}" data-premium-nav aria-label="FAROS Dashboard"><svg class="v3-brand-symbol" viewBox="0 0 52 72" aria-hidden="true"><path d="m20 19-9 47 29-7-7-40Z" fill="#a4ebbd"/><path d="m16 42 20-16 2 10-24 18Z" fill="#09663f"/><path d="M16 13h20v9H16z" fill="#d8f4c4"/><path d="m12 13 14-10 14 10Z" fill="#7cca93"/><path d="M26 3V0M7 69l40-11" stroke="#d1f5d6" stroke-width="2"/></svg><span><strong>FAROS<sup>®</sup></strong><small>Finance Reconciliation &amp;<br>Working Capital Suite</small></span></a>
+     <nav id="v3-primary-nav"><a class="v3-nav{{ $isStatements || $isBank || $isAr || $isAp || $isWc || $isControl || $isSap || $isReportCenter ? '' : ' active' }}" href="{{ route('dashboard',$isOperational?['mode'=>'operational']:[]) }}" data-premium-nav @unless($isStatements || $isBank || $isAr || $isAp || $isWc || $isControl || $isSap || $isReportCenter) aria-current="page" @endunless title="Dashboard"><x-ui.icon name="home" :size="27"/><span>Dashboard</span></a>
+--- before/faros-app/public/js/control-v3.js
++++ after/faros-app/public/js/control-v3.js
+@@ -16,6 +16,7 @@
+         if(button.hasAttribute('data-control-close'))button.closest('dialog').close();
+     });
+     try{
++        if(root.querySelector('[data-live-dashboard]'))(await import('./operational-dashboard.js')).mount(root);
+         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
+         if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js')).mount(root);
+         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
+--- /dev/null
++++ after/faros-app/app/Support/OperationalDashboard.php
+@@ -0,0 +1,99 @@
++<?php
++
++namespace App\Support;
++
++use App\Models\User;
++use App\Services\AccessControl;
++use App\Services\WorkingCapital\CashReportService;
++use Carbon\CarbonImmutable as C;
++use DomainException;
++
++/** Presents already authorized evidence; never substitutes preview data. */
++class OperationalDashboard
++{
++    public function build(User $actor, ?array $analysis, array $input): array
++    {
++        $cash = null;
++        $cashStatus = 'Bukti Working Capital belum tersedia';
++        $ids = $input['company_ids'] ?? [];
++        if ($analysis && $ids && collect($ids)->every(fn ($id) => app(AccessControl::class)->allows($actor, 'working_capital.view', (int) $id))) {
++            $asOf = C::parse($input['cutoff'], 'Asia/Jakarta');
++            $cutoff = $asOf->dayOfWeekIso === 7 ? $asOf : $asOf->startOfWeek()->subDay();
++            try {
++                $service = app(CashReportService::class);
++                $parameters = $service->parameters($actor, [
++                    'company_ids' => $ids, 'environment' => $input['environment'], 'currency' => $input['currency'],
++                    'cutoff' => $cutoff->toDateString(), 'as_of' => $asOf->toDateString(), 'weeks' => 5,
++                    'include_provisional' => false,
++                ]);
++                $cash = $service->calculate($parameters);
++                $cashStatus = 'Cut-off mingguan '.$cutoff->toDateString().' · tanpa saldo provisional';
++            } catch (DomainException) {
++                $cashStatus = 'Bukti Working Capital belum memenuhi pemeriksaan';
++            }
++        }
++
++        return $this->present($analysis, $input, $cash, $cashStatus);
++    }
++
++    public function present(?array $analysis, array $input, ?array $cash = null, string $cashStatus = 'Bukti Working Capital belum tersedia'): array
++    {
++        $banks = $analysis['banks'] ?? [];
++        $bankDifference = $banks && ($analysis['totals']['bank_balance']['complete'] ?? false)
++            && collect($banks)->every(fn ($bank) => isset($bank['difference']))
++            ? Decimal::sum(array_column($banks, 'difference')) : null;
++        $progress = [];
++        $transactions = array_sum(array_column($banks, 'transactions'));
++        $progress[] = ['module' => 'bank', 'label' => 'Bank', 'icon' => 'bank', 'done' => $transactions ? $transactions - array_sum(array_column($banks, 'unmatched')) : null, 'total' => $transactions ?: null, 'unit' => 'mutasi dalam periode'];
++        foreach (['ar', 'ap'] as $module) {
++            $documents = array_values(array_filter($analysis['documents'] ?? [], fn ($row) => $row['module'] === $module));
++            $progress[] = ['module' => $module, 'label' => strtoupper($module), 'icon' => $module === 'ar' ? 'users' : 'coins', 'done' => $documents ? count(array_filter($documents, fn ($row) => $row['complete'])) : null, 'total' => $documents ? count($documents) : null, 'unit' => 'control terbukti'];
++        }
++
++        $weeks = [];
++        foreach ($cash['group'] ?? [] as $group) {
++            $rows = array_values(array_filter($cash['rows'] ?? [], fn ($row) => $row['week_start'] === $group['week_start']));
++            $complete = $rows && empty($group['missing_company_ids']);
++            $actual = fn ($key) => $complete && collect($rows)->every(fn ($row) => $row['actual']['complete'] && isset($row['actual'][$key])) ? Decimal::sum(array_map(fn ($row) => $row['actual'][$key], $rows)) : null;
++            $actualAr = $actual('ar');
++            $actualAp = $actual('ap');
++            $budget = isset($group['budget_ar'], $group['budget_ap']) ? Decimal::add($group['budget_ar'], $group['budget_ap']) : null;
++            $spent = $actualAr !== null && $actualAp !== null ? Decimal::add($actualAr, $actualAp) : null;
++            // Cash actual includes independently evidenced movement, not only AR/AP.
++            $movement = $actual('net_movement');
++            $weeks[] = ['start' => $group['week_start'], 'label' => C::parse($group['week_start'])->isoFormat('GGGG-[W]WW'),
++                'forecast' => $group['ending'], 'planned_ar' => $group['planned_ar'], 'planned_ap' => $group['planned_ap'],
++                'actual_ar' => $actualAr, 'actual_ap' => $actualAp,
++                'actual_cash' => $movement !== null && $group['opening'] !== null ? Decimal::add($group['opening'], $movement) : null,
++                'budget' => $budget, 'spent' => $spent,
++                'absorption' => $budget !== null && $spent !== null && Decimal::cmp($budget, '0') > 0 ? bcdiv(bcmul($spent, '100', 4), $budget, 1) : null,
++                'remaining' => $budget !== null && $spent !== null ? Decimal::sub($budget, $spent) : null];
++        }
++        $activity = [];
++        foreach ($analysis['sla'] ?? [] as $case) {
++            foreach ($case['timestamps'] ?? [] as $stage => $time) {
++                $activity[] = ['title' => 'Review '.strtoupper($case['module']).' · '.$stage, 'detail' => 'Perusahaan #'.$case['company_id'].' · '.substr($case['case_id'], 0, 8), 'time' => C::parse($time, 'UTC')->timezone('Asia/Jakarta')->format('d/m/Y H:i'), 'sort' => C::parse($time, 'UTC')->getTimestamp()];
++            }
++        }
++        usort($activity, fn ($a, $b) => $b['sort'] <=> $a['sort']);
++
++        return ['bank_difference' => $bankDifference, 'ar' => $analysis['totals']['ar_open']['value'] ?? null,
++            'ap' => $analysis['totals']['ap_open']['value'] ?? null, 'projected' => $weeks[0]['forecast'] ?? null,
++            'cash_balance' => $analysis['totals']['bank_balance']['value'] ?? null,
++            'weeks' => $weeks, 'cash_status' => $cashStatus, 'progress' => $progress,
++            'alerts' => array_slice($analysis['exceptions'] ?? [], 0, 4), 'alert_count' => count($analysis['exceptions'] ?? []),
++            'activity' => array_slice($activity, 0, 4), 'ready' => $analysis['ready_companies'] ?? null,
++            'companies' => $analysis ? count($analysis['companies']) : null];
++    }
++
++    public function money(?string $value, string $currency): string
++    {
++        if ($value === null) {
++            return 'Belum tersedia';
++        }
++        [$whole, $fraction] = explode('.', Decimal::of($value));
++        $fraction = rtrim($fraction, '0');
++
++        return ($currency === 'IDR' ? 'Rp ' : $currency.' ').preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $whole).($fraction !== '' ? ','.$fraction : '');
++    }
++}
+--- /dev/null
++++ after/faros-app/resources/views/workspace/operations/dashboard.blade.php
+@@ -0,0 +1,66 @@
++@extends('layouts.dashboard-v3')
++@section('title', 'Dashboard Keuangan')
++@section('content')
++@php
++$presenter=app(\App\Support\OperationalDashboard::class);
++$money=fn($value)=>$presenter->money($value,$input['currency']);
++$first=$dashboard['weeks'][0]??null;
++$detailUrl=route('dashboard',array_merge($input,['mode'=>'operational','details'=>1]));
++$workspaceUrl=fn($module)=>route('workspace.show',['module'=>$module,'mode'=>'operational']);
++@endphp
++<div data-live-dashboard data-management-reports>
++<section class="v3-page-header" data-geometry="header">
++    <button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="chart" :size="36"/></button>
++    <div><h1>Dashboard Keuangan <span>FAROS</span></h1><p>Ringkasan Bank, AR, AP, Working Capital, dan status tutup buku.</p><span class="v3-simulation-label">OPERASIONAL FAROS <span>· {{ $input['environment'] }} · {{ $input['currency'] }} · cut-off {{ $input['cutoff'] }}</span></span></div>
++    <img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true">
++    <button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data FAROS" title="Muat ulang; bukan sinkronisasi SAP"><x-ui.icon name="sync" :size="18"/></button>
++</section>
++@if($error || session('report_error'))<p role="alert" class="live-feedback">{{ $error ?? session('report_error') }}</p>@endif
++@if(session('status'))<p role="status" class="live-feedback">{{ session('status') }}</p>@endif
++<section class="v3-kpis" aria-label="KPI keuangan operasional" data-geometry="kpis" data-operational-kpis>
++    <x-ui.kpi-card title="Bank Difference" :value="$money($dashboard['bank_difference'])" icon="bank" note="Selisih Bank vs GL · bukti dalam scope" badge="FAROS"/>
++    <x-ui.kpi-card title="Piutang Outstanding" :value="$money($dashboard['ar'])" icon="users" tone="amber" note="Piutang (AR) · cut-off terpilih" badge="FAROS"/>
++    <x-ui.kpi-card title="Utang Outstanding" :value="$money($dashboard['ap'])" icon="coins" tone="amber" note="Utang (AP) · cut-off terpilih" badge="FAROS"/>
++    <x-ui.kpi-card title="Projected Cash" :value="$money($dashboard['projected'])" icon="trend" note="Forecast mingguan · funding draft dikecualikan" badge="Proyeksi"/>
++</section>
++<div class="v3-middle-grid" data-geometry="middle">
++    <x-ui.card title="Tren Arus Kas (Cash Flow)" icon="trend" class="v3-cash-card" data-geometry="chart">
++        <x-slot:action><div class="v3-chart-controls"><div class="v3-segmented" aria-label="Tampilan grafik"><button type="button" data-live-chart-mode="cash" aria-pressed="true">Aktual &amp; Proyeksi</button><button type="button" data-live-chart-mode="ar" aria-pressed="false">Arus Kas Masuk</button><button type="button" data-live-chart-mode="ap" aria-pressed="false">Arus Kas Keluar</button></div><label class="visually-hidden" for="live-chart-window">Rentang minggu pada grafik</label><select id="live-chart-window" data-live-chart-window><option value="5">5 Minggu</option><option value="3">3 Minggu Awal</option></select></div></x-slot:action>
++        <div class="v3-chart-body"><div class="v3-chart-column"><div class="v3-chart" data-live-chart><svg viewBox="0 0 680 218" role="img" aria-label="Arus kas sesuai bukti dalam scope"><g data-live-chart-content></g></svg></div><div class="v3-chart-legend"><span><i></i><span data-live-actual-label>Saldo Kas Actual</span></span><span><i class="forecast"></i><span data-live-plan-label>Proyeksi Saldo Kas</span></span></div></div><aside class="v3-cash-summary"><div><x-ui.icon name="coins" :size="26"/><section><span>Saldo Kas Actual · {{ $input['cutoff'] }}</span><strong>{{ $money($dashboard['cash_balance']) }}</strong><small>Bukti saldo bank pada cut-off terpilih</small></section></div><div><x-ui.icon name="calendar" :size="25"/><section><span>Rata-rata Arus Kas Bersih / Minggu</span><strong>Belum tersedia</strong><small>Memerlukan rangkaian minggu aktual lengkap</small></section></div></aside></div>
++        <div class="v3-chart-foot"><span>{{ $dashboard['cash_status'] }}</span><button type="button" class="v3-text-button" data-live-toggle="live-chart-data" aria-controls="live-chart-data" aria-expanded="false">Lihat angka</button></div>
++        <div id="live-chart-data" class="v3-expanded-data" hidden><div class="premium-table-scroll"><table><caption>Data operasional · nilai tanpa bukti tetap belum tersedia</caption><thead><tr><th>Minggu</th><th>Forecast akhir</th><th>Actual AR</th><th>Actual AP</th></tr></thead><tbody>@forelse($dashboard['weeks'] as $week)<tr><td>{{ $week['label'] }}</td><td>{{ $money($week['forecast']) }}</td><td>{{ $money($week['actual_ar']) }}</td><td>{{ $money($week['actual_ap']) }}</td></tr>@empty<tr><td colspan="4">Belum tersedia; periksa hak akses dan bukti Working Capital.</td></tr>@endforelse</tbody></table></div></div>
++    </x-ui.card>
++    <x-ui.card title="Progress Rekonsiliasi" icon="target" class="v3-reconciliation" data-geometry="progress">
++        <x-slot:action><a class="v3-text-button" href="{{ $workspaceUrl('bank') }}" data-premium-nav>Lihat Detail <x-ui.icon name="arrow" :size="15"/></a></x-slot:action>
++        <div class="v3-progress-rows">@foreach($dashboard['progress'] as $progress)<a class="v3-progress-row" href="{{ $workspaceUrl($progress['module']) }}" data-premium-nav><span class="v3-progress-symbol"><x-ui.icon :name="$progress['icon']" :size="28"/></span>@if($progress['total'])<x-ui.progress-ring :done="$progress['done']" :total="$progress['total']" :label="$progress['label']"/>@else<div class="v3-ring" style="--v3-progress:0%" role="img" aria-label="{{ $progress['label'] }}: bukti belum tersedia"><b>—</b></div>@endif<span class="v3-progress-copy"><strong>Rekonsiliasi {{ $progress['label'] }}</strong><span>{{ $progress['total'] ? $progress['done'].' / '.$progress['total'].' '.$progress['unit'] : 'Belum tersedia' }}</span></span><x-ui.status-badge tone="green">FAROS</x-ui.status-badge></a>@endforeach</div>
++        <p class="v3-progress-note">Bank: mutasi terbukti. AR/AP: cakupan control, bukan persentase invoice settled.</p>
++    </x-ui.card>
++</div>
++<div class="v3-bottom-grid" data-geometry="bottom">
++    <div class="v3-planning-stack">
++        <x-ui.card title="Weekly Budget" icon="calendar" class="v3-budget" data-geometry="budget">
++            <x-slot:action><a class="v3-text-button" href="{{ $workspaceUrl('working-capital') }}" data-premium-nav>Lihat Rinci <x-ui.icon name="arrow" :size="15"/></a></x-slot:action>
++            <div class="v3-budget-stats"><div><span>Budget Mingguan</span><strong data-live-budget>{{ $money($first['budget']??null) }}</strong></div><div><span>Realisasi</span><strong data-live-spent>{{ $money($first['spent']??null) }}</strong></div><div><span>Serapan</span><strong data-live-absorption>{{ isset($first['absorption']) ? $first['absorption'].'%' : '—' }}</strong></div></div>
++            <div class="v3-budget-progress" data-live-budget-progress role="progressbar" aria-label="Serapan total budget AR dan AP" aria-valuemin="0" aria-valuemax="100" @if(!isset($first['absorption'])) hidden @else aria-valuenow="{{ min(100,(float)$first['absorption']) }}" @endif><span></span></div>
++            <div class="v3-budget-footer"><span><x-ui.icon name="chart" :size="17"/><b data-live-remaining>Sisa Budget: {{ $money($first['remaining']??null) }}</b></span><label class="visually-hidden" for="live-budget-week">Pilih minggu budget</label><select id="live-budget-week" data-live-budget-week @disabled(!$dashboard['weeks'])>@forelse($dashboard['weeks'] as $index=>$week)<option value="{{ $index }}">{{ $week['label'] }}</option>@empty<option>Belum ada</option>@endforelse</select></div>
++        </x-ui.card>
++        <x-ui.card title="Closing Readiness" icon="clipboard" class="v3-closing" data-geometry="closing">
++            <x-slot:action><x-ui.status-badge>{{ $dashboard['companies'] ? $dashboard['ready'].' / '.$dashboard['companies'].' scope siap' : 'Belum diverifikasi' }}</x-ui.status-badge></x-slot:action>
++            <span class="visually-hidden">Kesiapan Tutup Buku</span><div class="v3-closing-progress" aria-label="Kesiapan dalam scope bukan otorisasi closing"><span></span></div>
++            <ul class="v3-closing-checklist">@foreach(['Rekonsiliasi Bank selesai & bukti valid','Rekonsiliasi AR selesai & bukti valid','Rekonsiliasi AP selesai & bukti valid','Review selisih & adjustment','Finalisasi jurnal penyesuaian di SAP','Otorisasi tutup buku'] as $item)<li><input type="checkbox" disabled aria-label="{{ $item }} belum diverifikasi independen"><span>{{ $item }}</span></li>@endforeach</ul><p class="v3-closing-note">Readiness dalam scope tidak menggantikan otorisasi atau verifikasi independen.</p>
++            <svg class="v3-closing-art" viewBox="0 0 145 120" aria-hidden="true"><rect x="33" y="23" width="69" height="88" rx="9" fill="#effbf4" stroke="#9cd9b9" stroke-width="4"/><path d="M52 17h32v15H52z M46 49h43M46 62h43M46 75h30" fill="none" stroke="#a6dfbd" stroke-width="5"/></svg>
++        </x-ui.card>
++    </div>
++    <x-ui.card title="Alert & Tindak Lanjut" icon="bell" class="v3-alerts" data-geometry="alerts">
++        <x-slot:action><a class="v3-text-button" href="{{ route('dashboard',array_merge($input,['mode'=>'operational','tab'=>'Exceptions'])) }}" data-premium-nav>Lihat Semua ({{ $dashboard['alert_count'] }})</a></x-slot:action>
++        <ul class="v3-alert-list">@forelse($dashboard['alerts'] as $alert)<li><x-ui.status-badge tone="amber">Perlu bukti</x-ui.status-badge><a href="{{ $workspaceUrl(in_array($alert['module'],['bank','ar','ap'])?$alert['module']:'working-capital') }}" data-premium-nav><strong>{{ $alert['reason'] }}</strong><span>{{ strtoupper($alert['module']) }} · perusahaan #{{ $alert['company_id'] }}</span></a><x-ui.icon name="chevron" :size="16"/></li>@empty<li><x-ui.status-badge tone="amber">Informasi</x-ui.status-badge><div><strong>{{ $analysis ? 'Tidak ada temuan dalam scope terpilih' : 'Bukti belum tersedia' }}</strong><span>Daftar kosong bukan bukti bahwa seluruh perusahaan sudah siap closing.</span></div></li>@endforelse</ul>
++    </x-ui.card>
++    <x-ui.card title="Recent Activity" icon="clock" class="v3-activity" data-geometry="activity">
++        <x-slot:action><a class="v3-text-button" href="{{ route('dashboard',array_merge($input,['mode'=>'operational','tab'=>'SLA'])) }}" data-premium-nav>Lihat Semua <x-ui.icon name="arrow" :size="15"/></a></x-slot:action>
++        <span class="visually-hidden">Aktivitas Terbaru</span><ol class="v3-activity-list">@forelse($dashboard['activity'] as $activity)<li><span class="v3-activity-symbol"><x-ui.icon name="check" :size="25"/></span><div><strong>{{ $activity['title'] }}</strong><p>{{ $activity['detail'] }}</p><time>{{ $activity['time'] }} WIB</time></div></li>@empty<li><span class="v3-activity-symbol"><x-ui.icon name="clock" :size="25"/></span><div><strong>Belum ada aktivitas review dalam scope</strong><p>Aktivitas ditampilkan dari jejak workflow yang sudah diperiksa integritasnya.</p></div></li>@endforelse</ol><p class="v3-activity-note">Jejak review FAROS; bukan ilustrasi atau klaim aktivitas SAP.</p>
++    </x-ui.card>
++</div>
++<details class="live-dashboard-details"><summary>Filter & laporan rinci</summary><p>Periode {{ $input['period_start'] }} — {{ $input['cutoff'] }} · {{ $input['currency'] }}. Sumber mengikuti pilihan global di atas.</p><a href="{{ $detailUrl }}" data-premium-nav>Buka filter, laporan rinci, simpan snapshot, dan riwayat</a></details>
++<script type="application/json" id="live-dashboard-data">{!! json_encode(['weeks'=>$dashboard['weeks'],'currency'=>$input['currency']],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) !!}</script>
++</div>
++@endsection
+--- /dev/null
++++ after/faros-app/public/css/operational-dashboard.css
+@@ -0,0 +1,13 @@
++/* Use accepted dashboard-v3 geometry; do not load operational report overrides here. */
++.v3-finance-dashboard .live-feedback{padding:9px 12px;border:1px solid #d5e9df;border-radius:10px;background:#fff7df;margin:8px 0}
++.v3-finance-dashboard .v3-kpi strong{font-size:clamp(15px,1.5vw,25px)}
++.v3-finance-dashboard .v3-budget-stats strong{font-size:12px;white-space:normal;overflow-wrap:anywhere}
++.v3-finance-dashboard .v3-cash-summary strong{white-space:normal;overflow-wrap:anywhere}
++.v3-finance-dashboard .v3-alert-list strong{overflow-wrap:anywhere}
++.v3-finance-dashboard .v3-budget-footer b{white-space:normal}
++.v3-finance-dashboard .live-dashboard-details{border:1px solid var(--v3-border);background:#f7fffa;border-radius:12px;margin:14px 0;padding:12px;font-size:12px}
++.v3-finance-dashboard .live-dashboard-details summary{cursor:pointer;color:#087536;font-weight:600}
++.v3-finance-dashboard .live-dashboard-details p{margin:10px 0}
++.v3-finance-dashboard .live-dashboard-details a{color:#087536;text-decoration:underline}
++
++.v3-finance-dashboard .v3-kpi p{white-space:normal;line-height:1.4}
+--- /dev/null
++++ after/faros-app/public/js/operational-dashboard.js
+@@ -0,0 +1,53 @@
++/* Read-only rendering of authorized decimal evidence. No provider or mutation calls. */
++export function mount(root) {
++    const data = JSON.parse(root.querySelector('#live-dashboard-data').textContent);
++    const $ = selector => root.querySelector(selector);
++    let mode = 'cash';
++    const money = value => {
++        if(value===null||value===undefined)return 'Belum tersedia';
++        const [whole,fraction='']=String(value).split('.');const tail=fraction.replace(/0+$/,'');
++        return `${data.currency==='IDR'?'Rp':data.currency} ${whole.replace(/\B(?=(\d{3})+(?!\d))/g,'.')}${tail?','+tail:''}`;
++    };
++    function chart() {
++        const weeks = data.weeks.slice(0, Number($('[data-live-chart-window]').value));
++        const planned = weeks.map(w => w[mode === 'cash' ? 'forecast' : `planned_${mode}`]);
++        const actual = weeks.map(w => w[mode === 'cash' ? 'actual_cash' : `actual_${mode}`]);
++        const values = [...planned, ...actual].filter(v => v !== null).map(Number).filter(Number.isFinite);
++        const width = Math.max(280, $('[data-live-chart]').clientWidth), height = 218;
++        const svg = $('[data-live-chart] svg'); svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
++        const left = 44, right = width - 10, top = 20, bottom = height - 34;
++        const low = values.length ? Math.min(0, ...values) : 0, high = values.length ? Math.max(1, ...values) : 1;
++        const xy = (v,i) => [left+i*(right-left)/(weeks.length-1||1), bottom-(Number(v)-low)/(high-low||1)*(bottom-top)];
++        let content = '';
++        for(let i=0;i<6;i++) {
++            const y=bottom-i*(bottom-top)/5;
++            content+=`<line x1="${left}" y1="${y}" x2="${right}" y2="${y}" stroke="#ccddd4" stroke-dasharray="2 2"/>`;
++        }
++        if(!values.length) content+=`<text x="${width/2}" y="${height/2}" text-anchor="middle" fill="#5d776c">Belum tersedia</text>`;
++        for(const [series,dashed] of [[planned,true],[actual,false]]) {
++            let path='', continuous=false;
++            series.forEach((v,i)=>{if(v===null){continuous=false;return;} const [x,y]=xy(v,i);path+=`${continuous?' L':' M'}${x},${y}`;continuous=true;content+=`<circle cx="${x}" cy="${y}" r="3.5" fill="${dashed?'white':'#078647'}" stroke="#078647"/>`;});
++            content+=`<path d="${path}" fill="none" stroke="#078647" stroke-width="2.5" ${dashed?'stroke-dasharray="5 4"':''}/>`;
++        }
++        // Labels contain generated ISO dates only. Monetary values never change server evidence.
++        weeks.forEach((w,i)=>{const [x]=xy(0,i);content+=`<text x="${x}" y="${height-12}" text-anchor="middle" fill="#315044">${w.start.slice(5)}</text>`;});
++        $('[data-live-chart-content]').innerHTML=content;
++        svg.setAttribute('aria-label',values.length?'Arus kas dalam scope terpilih; lihat angka untuk nilai exact':'Belum tersedia; tidak ada titik atau garis data contoh');
++        $('[data-live-actual-label]').textContent=mode==='cash'?'Saldo Kas Actual':mode==='ar'?'Actual Penerimaan AR':'Actual Pembayaran AP';
++        $('[data-live-plan-label]').textContent=mode==='cash'?'Proyeksi Saldo Kas':'Rencana';
++        root.querySelectorAll('[data-live-chart-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.liveChartMode===mode)));
++    }
++    function budget() {
++        const week=data.weeks[Number($('[data-live-budget-week]').value)]; if(!week)return;
++        $('[data-live-budget]').textContent=money(week.budget); $('[data-live-spent]').textContent=money(week.spent);
++        $('[data-live-absorption]').textContent=week.absorption===null?'—':`${week.absorption}%`;
++        $('[data-live-remaining]').textContent=`Sisa Budget: ${money(week.remaining)}`;
++        const bar=$('[data-live-budget-progress]');bar.hidden=week.absorption===null;
++        if(week.absorption!==null){const percent=Math.max(0,Math.min(100,Number(week.absorption)));bar.setAttribute('aria-valuenow',String(percent));bar.firstElementChild.style.width=`${percent}%`;}
++    }
++    root.querySelectorAll('[data-live-chart-mode]').forEach(button=>button.addEventListener('click',()=>{mode=button.dataset.liveChartMode;chart();}));
++    $('[data-live-chart-window]').addEventListener('change',chart); $('[data-live-budget-week]').addEventListener('change',budget);
++    root.querySelectorAll('[data-live-toggle]').forEach(button=>button.addEventListener('click',()=>{const panel=root.querySelector('#'+button.dataset.liveToggle);panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}));
++    const observer=new ResizeObserver(()=>{if(!root.isConnected)observer.disconnect();else chart();});observer.observe($('[data-live-chart]'));
++    chart();budget();root.querySelector('[data-live-dashboard]').dataset.mounted='true';
++}
+--- /dev/null
++++ after/faros-app/tests/Feature/OperationalDashboardTest.php
+@@ -0,0 +1,79 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\User;
++use App\Services\WorkingCapital\CashReportService;
++use App\Support\OperationalDashboard;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\Http;
++use Tests\TestCase;
++
++class OperationalDashboardTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    public function test_unknown_evidence_never_becomes_zero_balances_percentages_or_chart_points(): void
++    {
++        $board = app(OperationalDashboard::class)->present(null, []);
++        foreach (['bank_difference', 'ar', 'ap', 'projected', 'cash_balance', 'ready', 'companies'] as $key) {
++            $this->assertNull($board[$key]);
++        }
++        $this->assertSame([], $board['weeks']);
++        $this->assertSame([], $board['activity']);
++        foreach ($board['progress'] as $progress) {
++            $this->assertNull($progress['done']);
++            $this->assertNull($progress['total']);
++        }
++        $this->assertSame('Belum tersedia', app(OperationalDashboard::class)->money(null, 'IDR'));
++        $this->assertSame('Rp 0', app(OperationalDashboard::class)->money('0.0000', 'IDR'));
++        $this->assertSame('Rp 9.999.999.999.999.999,9999', app(OperationalDashboard::class)->money('9999999999999999.9999', 'IDR'));
++    }
++
++    public function test_scoped_management_evidence_has_separate_bank_matching_and_control_coverage(): void
++    {
++        $analysis = ['banks' => [['difference' => '1.0000', 'transactions' => 5, 'unmatched' => 2]],
++            'documents' => [['module' => 'ar', 'complete' => true], ['module' => 'ar', 'complete' => false]],
++            'totals' => ['bank_balance' => ['complete' => true, 'value' => '50.0000'], 'ar_open' => ['value' => '25.0000']],
++            'companies' => [['status' => 'NEEDS_EVIDENCE']], 'ready_companies' => 0];
++        $board = app(OperationalDashboard::class)->present($analysis, []);
++        $this->assertSame('1.0000', $board['bank_difference']);
++        $this->assertSame('25.0000', $board['ar']);
++        $this->assertSame(3, $board['progress'][0]['done']);
++        $this->assertSame(5, $board['progress'][0]['total']);
++        $this->assertSame(1, $board['progress'][1]['done']);
++        $this->assertSame('control terbukti', $board['progress'][1]['unit']);
++        $this->assertNull($board['progress'][2]['total']);
++        $analysis['totals']['bank_balance']['complete'] = false;
++        $this->assertNull(app(OperationalDashboard::class)->present($analysis, [])['bank_difference']);
++    }
++
++    public function test_future_actual_and_missing_company_do_not_create_budget_absorption_or_actual_cash(): void
++    {
++        $group = ['week_start' => '2026-11-16', 'missing_company_ids' => [], 'ending' => '110.0000', 'opening' => '100.0000', 'planned_ar' => '20.0000', 'planned_ap' => '10.0000', 'budget_ar' => '20.0000', 'budget_ap' => '10.0000'];
++        $row = ['week_start' => '2026-11-16', 'actual' => ['complete' => false, 'ar' => null, 'ap' => null, 'net_movement' => null]];
++        $cash = ['group' => [$group], 'rows' => [$row]];
++        $week = app(OperationalDashboard::class)->present(null, [], $cash)['weeks'][0];
++        $this->assertSame('30.0000', $week['budget']);
++        $this->assertNull($week['spent']);
++        $this->assertNull($week['absorption']);
++        $this->assertNull($week['actual_cash']);
++        $cash['rows'][0]['actual'] = ['complete' => true, 'ar' => '12.0000', 'ap' => '8.0000', 'net_movement' => '3.0000'];
++        $week = app(OperationalDashboard::class)->present(null, [], $cash)['weeks'][0];
++        $this->assertSame('20.0000', $week['spent']);
++        $this->assertSame('66.6', $week['absorption']);
++        $this->assertSame('103.0000', $week['actual_cash']);
++        $cash['group'][0]['missing_company_ids'] = [999];
++        $this->assertNull(app(OperationalDashboard::class)->present(null, [], $cash)['weeks'][0]['spent']);
++    }
++
++    public function test_missing_wc_rights_never_calls_cash_service_or_external_provider(): void
++    {
++        Http::preventStrayRequests();
++        $this->mock(CashReportService::class)->shouldNotReceive('parameters');
++        $actor = User::factory()->create();
++        $board = app(OperationalDashboard::class)->build($actor, ['banks' => [], 'documents' => [], 'companies' => []], ['company_ids' => [999999], 'environment' => 'Testing', 'currency' => 'IDR', 'cutoff' => '2026-11-15']);
++        $this->assertSame([], $board['weeks']);
++        Http::assertNothingSent();
++    }
++}
+--- /dev/null
++++ after/scripts/dashboard-layout-browser-check.py
+@@ -0,0 +1,227 @@
++"""Operational visual parity QA on guarded synthetic Testing schema; no ERP requests/sync."""
++import ast
++import base64
++import json
++import os
++from pathlib import Path
++import secrets
++import shutil
++import socket
++import subprocess
++import tempfile
++import time
++import threading
++import urllib.parse
++import urllib.request
++
++ROOT = Path(__file__).resolve().parent.parent
++APP = ROOT / 'faros-app'
++OUT = ROOT / 'docs/evidence/dashboard-layout/2026-11-17/browser'
++URL = 'http://127.0.0.1:8885'
++PHP = shutil.which('php')
++CHECKS, REQUESTS, ERRORS, SCREENS = [], [], [], []
++tree = ast.parse((ROOT / 'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++nodes = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom)) or isinstance(n, ast.ClassDef) and n.name == 'CDP' or isinstance(n, ast.FunctionDef) and n.name == 'php']
++exec(compile(ast.Module(body=nodes, type_ignores=[]), '<existing-qa-transport>', 'exec'), globals())
++
++
++def check(name, passed):
++    CHECKS.append({'name': name, 'status': 'PASS' if passed else 'FAIL'})
++
++
++def wait(expression):
++    for _ in range(400):
++        if cdp.js(expression):
++            return
++        time.sleep(.025)
++    raise RuntimeError('Readiness timeout at ' + stage)
++
++
++def navigate(path):
++    cdp.call('Page.navigate', {'url': URL + path})
++    wait('!!document.querySelector("[data-global-source][data-mounted=true]") && document.readyState==="complete"')
++
++
++def choose(choice):
++    previous = cdp.js('document.querySelector("[data-global-source]").dataset.sourceRevision')
++    cdp.js('(()=>{const f=document.querySelector("[data-global-source]"),e=f.elements.source_choice;e.value=' + json.dumps(choice) + ';e.dispatchEvent(new Event("change",{bubbles:true}));f.requestSubmit();return true})()')
++    wait('!!document.querySelector("[data-global-source][data-mounted=true]") && document.readyState==="complete" && document.querySelector("[data-global-source]").dataset.sourceRevision!==' + json.dumps(previous) + ' && document.querySelector("[data-global-source] select[name=source_choice]").value===' + json.dumps(choice))
++
++
++def snapshot(name):
++    if not cdp.js('[...document.querySelectorAll("input[name=password],input[name=account_number]")].every(e=>e.value==="")'):
++        raise RuntimeError('Refusing screenshot with private input.')
++    cdp.js('window.scrollTo(0,0);true')
++    cdp.js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(document.querySelector(".v3-workspace").getBoundingClientRect().left))))')
++    time.sleep(.2)
++    raw = cdp.call('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': False})
++    (OUT / (name + '.png')).write_bytes(base64.b64decode(raw['data']))
++    SCREENS.append(name + '.png')
++    layout = cdp.js('({viewport:innerWidth,document:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll("body *")].map(e=>({tag:e.tagName,classes:e.className?.toString().slice(0,80),right:Math.round(e.getBoundingClientRect().right)})).filter(e=>e.right>innerWidth+1).slice(0,15)})')
++    (OUT / (name + '-layout.json')).write_text(json.dumps(layout, indent=2), encoding='utf8')
++    check('no_horizontal_overflow_' + name, layout['document'] <= layout['viewport'])
++    geometry = cdp.js('(()=>{const w=document.querySelector(".v3-workspace"),s=document.querySelector(".v3-sidebar");return {workspace:w.getBoundingClientRect().left,sidebar:s.getBoundingClientRect().right,margin:getComputedStyle(w).marginLeft,main:document.querySelector(".v3-main").getBoundingClientRect().left,topbar:document.querySelector(".v3-topbar").getBoundingClientRect().left,viewport:innerWidth,parent:w.parentElement.className}})()')
++    (OUT / (name + '-geometry.json')).write_text(json.dumps(geometry, indent=2), encoding='utf8')
++    check('content_clear_of_sidebar_' + name, geometry['viewport'] <= 760 or min(geometry['workspace'], geometry['main'], geometry['topbar']) >= geometry['sidebar'] - 1)
++
++
++server = second_server = browser = cdp = identity = None
++cleaned = False
++failure = None
++stage = 'setup'
++OUT.mkdir(parents=True, exist_ok=True)
++suffix = secrets.token_hex(5)
++email = 'global-source-' + suffix + '@example.invalid'
++password = secrets.token_hex(18) + 'Qa1!'
++race_dir = Path(tempfile.mkdtemp(prefix='faros-global-session-race-'))
++router = race_dir / 'router.php'
++ready = race_dir / 'ready'
++release = race_dir / 'release'
++router.write_text('''<?php
++$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
++if($path!=='/' && is_file($_SERVER['DOCUMENT_ROOT'].$path))return false;
++require ''' + repr(str(APP / 'vendor/autoload.php').replace('\\', '/')) + ''';
++$app=require ''' + repr(str(APP / 'bootstrap/app.php').replace('\\', '/')) + ''';
++$app->make(Illuminate\\Contracts\\Http\\Kernel::class)->bootstrap();
++App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());
++class GlobalSourceQaHold {
++ public function handle($request,$next){
++  $response=$next($request);
++  if($request->header('X-QA-Hold')==='1'){
++   file_put_contents(''' + repr(str(ready).replace('\\', '/')) + ''','ready');
++   $end=microtime(true)+8;
++   while(!is_file(''' + repr(str(release).replace('\\', '/')) + ''') && microtime(true)<$end){clearstatcache();usleep(10000);}
++  }
++  return $response;
++ }
++}
++$app['router']->pushMiddlewareToGroup('web',GlobalSourceQaHold::class);
++$app->handleRequest(Illuminate\\Http\\Request::capture());
++''', encoding='utf8')
++try:
++    with socket.socket() as probe:
++        if probe.connect_ex(('127.0.0.1', 8885)) == 0:
++            raise RuntimeError('QA port occupied.')
++    with socket.socket() as probe:
++        if probe.connect_ex(('127.0.0.1', 8886)) == 0:
++            raise RuntimeError('QA race port occupied.')
++    identity = php("App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());app(App\\Services\\SecurityCatalog::class)->install();$u=App\\Models\\User::create(['name'=>'Synthetic Global Source QA','email'=>" + json.dumps(email) + ",'password'=>" + json.dumps(password) + "]);foreach(['system_admin','finance_staff','accounting_staff','finance_accounting_manager'] as $code)Illuminate\\Support\\Facades\\DB::table('user_roles')->insert(['user_id'=>$u->id,'role_id'=>App\\Models\\Role::where('code',$code)->value('id')]);app(App\\Services\\AuditTrailService::class)->append('qa','qa.identity_created','user',$u->id,after:['role_codes'=>['system_admin','finance_staff','accounting_staff','finance_accounting_manager']]);$role=App\\Models\\Role::create(['code'=>'GSV_" + suffix.upper() + "','label'=>'Synthetic global report viewer','is_active'=>true]);foreach(Illuminate\\Support\\Facades\\DB::table('permissions')->where('code','like','reports.%')->where('code','like','%.view')->pluck('id') as $p)Illuminate\\Support\\Facades\\DB::table('role_permissions')->insert(['role_id'=>$role->id,'permission_id'=>$p]);Illuminate\\Support\\Facades\\DB::table('user_roles')->insert(['user_id'=>$u->id,'role_id'=>$role->id]);$a=app(App\\Services\\SecurityAdministration::class);$c=$a->company($u,['company_code'=>'GS_" + suffix.upper() + "','company_name'=>'Synthetic global source QA']);$grantor=App\\Models\\User::create(['name'=>'Synthetic Global Grantor','email'=>'global-grantor_" + suffix + "@example.invalid','password'=>Illuminate\\Support\\Str::random(48)]);Illuminate\\Support\\Facades\\DB::table('user_roles')->insert(['user_id'=>$grantor->id,'role_id'=>App\\Models\\Role::where('code','system_admin')->value('id')]);app(App\\Services\\AuditTrailService::class)->append('qa','qa.identity_created','user',$grantor->id,after:['role_codes'=>['system_admin']]);$a->grantCompany($grantor,$u->id,$c->id,true,false);$sources=[];foreach(['A','B'] as $code)$sources[]=app(App\\Services\\Sap\\SapRegistry::class)->create($u,['company_id'=>$c->id,'environment'=>'Testing','company_db'=>'GS'.$code.'_" + suffix.upper() + "','base_url'=>'https://erp.example.invalid:50000/b1s/v2'],['username'=>'synthetic-reader','password'=>'synthetic-contract-only'])->id;echo json_encode(['user_id'=>$u->id,'grantor_id'=>$grantor->id,'role_id'=>$role->id,'company_id'=>$c->id,'sources'=>$sources]);")
++    env = os.environ.copy()
++    env['APP_ENV'] = 'testing'
++    log = open(OUT / 'server.log', 'w', encoding='utf8')
++    server = subprocess.Popen([PHP, '-S', '127.0.0.1:8885', '-t', str(APP / 'public'), str(router)], cwd=APP, env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
++    second_server = subprocess.Popen([PHP, '-S', '127.0.0.1:8886', '-t', str(APP / 'public'), str(router)], cwd=APP, env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
++    for _ in range(100):
++        try:
++            urllib.request.urlopen(URL + '/login', timeout=1)
++            break
++        except Exception:
++            time.sleep(.1)
++    profile = Path(tempfile.mkdtemp(prefix='faros-global-source-chrome-'))
++    chrome = Path(os.environ.get('PROGRAMFILES', 'C:/Program Files')) / 'Google/Chrome/Application/chrome.exe'
++    browser = subprocess.Popen([str(chrome), '--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + str(profile), 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
++    for _ in range(100):
++        try:
++            port = (profile / 'DevToolsActivePort').read_text().splitlines()[0]
++            break
++        except OSError:
++            time.sleep(.1)
++    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
++    cdp = CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type'] == 'page'))
++    for method in ['Page.enable', 'Runtime.enable', 'Network.enable']:
++        cdp.call(method)
++    cdp.call('Emulation.setDeviceMetricsOverride', {'width': 1366, 'height': 900, 'deviceScaleFactor': 1, 'mobile': False})
++    stage = 'login and preview picker'
++    cdp.call('Page.navigate', {'url': URL + '/login'})
++    wait('!!document.querySelector("#email") && document.readyState==="complete"')
++    cdp.js('document.querySelector("#email").value=' + json.dumps(email) + ';document.querySelector("#password").value=' + json.dumps(password) + ';document.querySelector("form").requestSubmit();true')
++    wait('location.pathname==="/dashboard" && !!document.querySelector("[data-global-source][data-mounted=true]")')
++    check('picker_enabled_on_simulation', cdp.js('!document.querySelector("[data-global-source] select[name=source_choice]").disabled'))
++    snapshot('01-simulation-global-picker')
++    stage = 'simulation overview baseline'
++    navigate('/dashboard')
++    def geometry():
++        return cdp.js('Object.fromEntries([...document.querySelectorAll("[data-geometry]")].map(e=>{const r=e.getBoundingClientRect();return [e.dataset.geometry,{x:r.x,y:r.y,width:r.width,height:r.height}]}))')
++    baseline=geometry()
++    snapshot('01-simulation-dashboard-1366')
++    stage = 'operational overview'
++    choose('sap:' + str(identity['sources'][0]))
++    navigate('/dashboard')
++    wait('!!document.querySelector("[data-live-dashboard][data-mounted=true]")')
++    actual=geometry()
++    required=['header','kpis','middle','chart','progress','bottom','budget','closing','alerts','activity']
++    for key in required:
++        check('same_dashboard_panel_' + key, key in baseline and key in actual)
++        if key in baseline and key in actual:
++            check('same_panel_column_and_width_' + key, abs(baseline[key]['x']-actual[key]['x'])<=1 and abs(baseline[key]['width']-actual[key]['width'])<=1)
++            check('same_panel_rectangle_' + key, all(abs(baseline[key][axis]-actual[key][axis])<=1 for axis in ['x','y','width','height']))
++    check('same_four_kpi_labels', cdp.js('[...document.querySelectorAll("[data-operational-kpis] h2")].map(e=>e.textContent).join("|") === "Bank Difference|Piutang Outstanding|Utang Outstanding|Projected Cash"'))
++    check('report_filters_not_overview', cdp.js('!document.querySelector(".management-filters") && !document.querySelector("nav.control-tabs")'))
++    check('same_base_dashboard_css', cdp.js('!!document.querySelector(".v3-finance-dashboard") && !document.querySelector("link[href*=workspace-parity]") && !document.querySelector("link[href*=operations-v3]")'))
++    check('empty_data_no_fake_points', cdp.js('document.querySelectorAll("[data-live-chart] circle").length===0 && !/NaN|Infinity/.test(document.querySelector("[data-live-chart] svg").outerHTML)'))
++    check('unknown_progress_not_zero', cdp.js('document.querySelector(".v3-progress-row .v3-ring b").textContent!=="0%"'))
++    snapshot('02-operational-dashboard-1366')
++    stage = 'overview interactions'
++    cdp.js('document.querySelector("[data-live-chart-mode=ar]").click();true')
++    check('ar_chart_control_works', cdp.js('document.querySelector("[data-live-chart-mode=ar]").getAttribute("aria-pressed")==="true" && document.querySelector("[data-live-actual-label]").textContent.includes("Penerimaan")'))
++    cdp.js('document.querySelector("[data-live-chart-mode=ap]").click();true')
++    check('ap_chart_control_works', cdp.js('document.querySelector("[data-live-chart-mode=ap]").getAttribute("aria-pressed")==="true"'))
++    cdp.js('document.querySelector("[data-live-toggle]").click();true')
++    check('exact_value_table_available', cdp.js('!document.querySelector("#live-chart-data").hidden'))
++    cdp.js('document.querySelector("[data-live-toggle]").click();document.querySelector("[data-live-chart-mode=cash]").click();true')
++    cdp.js('document.querySelector(".live-dashboard-details summary").click();true')
++    check('detail_link_retains_scope', cdp.js('document.querySelector(".live-dashboard-details a").href.includes("details=1")'))
++    cdp.js('document.querySelector(".live-dashboard-details summary").click();true')
++    for width in [1024,390]:
++        cdp.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':width<760})
++        snapshot('03-operational-dashboard-' + str(width))
++    cdp.call('Emulation.setDeviceMetricsOverride',{'width':1366,'height':900,'deviceScaleFactor':1,'mobile':False})
++    stage='report details and return'
++    navigate('/dashboard?mode=operational&details=1')
++    check('management_filter_and_capture_retained',cdp.js('!!document.querySelector(".management-filters") && !!document.querySelector(".control-tabs")'))
++    snapshot('04-management-details')
++    navigate('/dashboard?mode=operational&tab=Bank')
++    check('bank_report_tab_retained',cdp.js('!!document.querySelector(".management-table") && !document.querySelector("[data-live-dashboard]")'))
++    navigate('/dashboard')
++    wait('!!document.querySelector("[data-live-dashboard][data-mounted=true]")')
++    check('navigation_returns_to_overview',cdp.js('document.querySelector("[data-global-source]").dataset.sourceId===' + json.dumps(str(identity['sources'][0]))))
++    stage='global source changes with same overview'
++    choose('faros:Testing')
++    navigate('/dashboard')
++    wait('!!document.querySelector("[data-live-dashboard][data-mounted=true]")')
++    check('faros_testing_uses_same_overview',cdp.js('!!document.querySelector("[data-live-dashboard]")'))
++    choose('preview')
++    wait('location.pathname==="/dashboard" && !!document.querySelector("[data-dashboard-v3][data-ready=true]")')
++    check('simulation_keeps_accepted_chart',cdp.js('!!document.querySelector("[data-v3-chart] circle") && !document.querySelector("[data-live-dashboard]")'))
++    (OUT/'layout-comparison.json').write_text(json.dumps({'viewport':1366,'simulation':baseline,'operational':actual},indent=2),encoding='utf8')
++
++except Exception as error:
++    failure = {'stage': stage, 'error': type(error).__name__ + ': ' + str(error)}
++finally:
++    release.write_text('release')
++    if cdp:
++        check('no_javascript_errors', not ERRORS)
++        check('browser_requests_local_only', all(u.startswith(URL + '/') or u == 'about:blank' or u.startswith('data:') for u in REQUESTS))
++        check('no_sap_test_sync_or_financial_approval', not any('/sync' in u or '/approve' in u or '/reconcile' in u for u in REQUESTS))
++        try:
++            cdp.call('Browser.close')
++        except Exception:
++            pass
++    if browser:
++        try:
++            browser.wait(timeout=10)
++        except subprocess.TimeoutExpired:
++            browser.terminate(); browser.wait(timeout=10)
++    if server:
++        server.terminate(); server.wait(timeout=10); log.close()
++    if second_server:
++        second_server.terminate(); second_server.wait(timeout=10)
++    if identity:
++        cleaned = php("$u=App\\Models\\User::findOrFail(" + str(identity['user_id']) + ");$company=" + str(identity['company_id']) + ";foreach(App\\Models\\SapDataSource::where('company_id',$company)->get() as $s)app(App\\Services\\Sap\\SapRegistry::class)->active($u,$s->id,false);app(App\\Services\\SecurityAdministration::class)->companyActive($u,$company,false);Illuminate\\Support\\Facades\\DB::transaction(function()use($u){Illuminate\\Support\\Facades\\DB::table('user_company_access')->where('user_id',$u->id)->update(['can_view'=>false,'can_approve'=>false]);Illuminate\\Support\\Facades\\DB::table('user_roles')->where('user_id',$u->id)->delete();Illuminate\\Support\\Facades\\DB::table('sessions')->where('user_id',$u->id)->delete();$u->update(['is_active'=>false]);App\\Models\\Role::whereKey(" + str(identity['role_id']) + ")->update(['is_active'=>false]);app(App\\Services\\AuditTrailService::class)->append('qa','qa.identity_retired','user',$u->id,$u->id,after:['is_active'=>false]);});$grantor=App\\Models\\User::findOrFail(" + str(identity['grantor_id']) + ");Illuminate\\Support\\Facades\\DB::table('user_roles')->where('user_id',$grantor->id)->delete();$grantor->update(['is_active'=>false]);app(App\\Services\\AuditTrailService::class)->append('qa','qa.identity_retired','user',$grantor->id,$grantor->id,after:['is_active'=>false]);echo json_encode(!$u->fresh()->is_active && !$grantor->fresh()->is_active && app(App\\Services\\AuditTrailService::class)->verify());")
++    for file in race_dir.iterdir(): file.unlink()
++    race_dir.rmdir()
++    result = {'scope': 'Dashboard structural parity and management details; isolated synthetic Testing identities; no ERP or finance sync', 'checks': CHECKS, 'summary': {s: sum(c['status'] == s for c in CHECKS) for s in ['PASS', 'FAIL']}, 'screenshots': SCREENS, 'failure': failure, 'qa_retired_and_audit_valid': cleaned, 'processes_stopped': bool((not browser or browser.poll() is not None) and (not server or server.poll() is not None) and (not second_server or second_server.poll() is not None))}
++    (OUT / 'browser-results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
++    print(json.dumps({k: result[k] for k in ['summary', 'failure', 'qa_retired_and_audit_valid', 'processes_stopped']}))
++    if failure or result['summary']['FAIL']:
++        raise SystemExit(1)
+--- /dev/null
++++ after/docs/reviews/DASHBOARD_LAYOUT_PLAN.md
+@@ -0,0 +1,7 @@
++# Dashboard structural parity correction - 17 November 2026
++
++Prior UI parity changed components only; screenshots show operational Dashboard still renders report filters instead of accepted overview layout. Authority: user requests same dashboard structure. Scope: Dashboard overview and related Management detail/capture navigation; shared shell only to select identical dashboard CSS. Own new operational Dashboard view, bounded read-only presenter, local JS/stylesheet and focused test/browser evidence; narrow ManagementReportController view choice, shell flag and control module mount. Do not change accepted simulation, other module layouts or source/RBAC/business engines.
++
++Acceptance: same header, four KPI positions, cash-flow + progress middle row, weekly budget/closing + alerts + activity lower row. Operational data only from authorized management evidence and optional existing Working Capital service with all-company WC view rights. Unknown series/rings/zero-denominator/budgets remain unknown; no fake graph points or 0% for missing evidence. Management filters are a closed disclosure/link rather than dominating overview. Existing report tabs, captures/exports/history remain reachable and immutable. Source/env/company/currency/cutoff and permissions remain server enforced. No schema/new phase/SAP sync/write or real grant.
++
++Impact testing: Dashboard preview/operational + management detail/export access, source switching, WC read-only integration and missing/permission cases. Compare dashboard section geometry at equal viewport, mobile, interactions/JS/errors/no provider calls. Run only relevant tests, broaden only on failure/dependency. Existing18 migrations; Git unavailable. Backup owned originals before mutation. Rollback owned deltas using before.zip after conflict review; preserve all records/audit/credentials/current concurrent intake work.
+--- /dev/null
++++ after/docs/reviews/DASHBOARD_LAYOUT_DELIVERY.md
+@@ -0,0 +1,37 @@
++# Dashboard structural parity correction - 17 November 2026
++
++The previous UI parity delivery only matched component styling. Operational Dashboard still showed the Management Report form/table while simulation showed the accepted overview. This correction changes the default operational Ringkasan into the actual dashboard structure. Both modes now share dashboard-v3 geometry and the same KPI/card components, without loading operational-report/control/parity stylesheet overrides into the overview. Simulation code/data remain unchanged.
++
++Default /dashboard has the same header/four KPI positions, cash-flow + progress middle row, budget/closing + alerts + activity bottom row. Report filters move behind Filter & laporan rinci -> details=1. Non-summary report tabs, immutable report reads, capture/export and history retain their existing controller/service/view paths. Newly added JS only renders local authorized JSON and interactions; no requests/mutations/providers. Exact monetary text is formatted as decimal strings, not JS floats; numeric conversion is for graph coordinates only. No dummy points/null-to-zero conversion.
++
++OperationalDashboard presenter consumes authorized ManagementReports evidence and optionally calls existing bounded CashReportService only if every selected company has working_capital.view. No new financial engine, evidence override or database query outside those engines. It requests5weeks, latest Sunday at/before management cutoff, actual as-of management cutoff and include_provisional=false. Other data errors leave the optional WC card unknown; original Dashboard/report authorization remains mandatory. Null actual/net movement prevents actual cash/absorption; actual cash uses total independently evidenced net movement, not AR-AP alone. Budget uses baseline AR+AP; actual AR+AP is distinct. Bank progress counts proven matching; AR/AP measures complete control coverage, explicitly not invoice settlement. Activity comes only from already authenticated SLA timestamps, never raw cross-company audit.
++
++No schema/FK/index/migration, permission grant, SAP request/write, real financial mutation or phase advancement. Existing18 applied migrations, source namespace/version isolation, approval separation, Testing opt-in, signed audit and immutable captures preserved. Source controller changes are a view branch only; formatter import/spacing normalized by Pint and business methods retained. No other module layout changed in this correction.
++
++## Impact and verification
++
++Focused scope: Dashboard simulation/operational, source switching, read-only WC summary and permission/unknown negatives, Management report detail/tab/capture/export access. Relevant suites: OperationalDashboardTest, PremiumUiTest, GlobalSourceTest and ManagementReportsPhase10Test. No unrelated full sweep. Final test/browser/static evidence is in docs/evidence/dashboard-layout/2026-11-17/verification-summary.json. Screenshots compare equal1366x900 viewport; mobile390 and tablet1024 also checked. QA identities/sources are synthetic Testing, retired with audit; own browser/QA servers stopped. No user source or financial approval selected by this task.
++
++## Relationships and audit
++
++```mermaid
++flowchart LR
++    Source[Global source and existing RBAC] --> Reports[ManagementReports scoped evidence]
++    Reports --> Presenter[OperationalDashboard read-only presenter]
++    Rights[All selected companies WC view rights] --> Cash[Existing CashReportService]
++    Cash --> Presenter
++    Presenter --> Overview[Shared V3 overview layout]
++    Overview --> Detail[Existing detail tabs capture export and history]
++```
++
++No relational changes. Existing reports.viewed/reports rejection and action audit remain authoritative. Optional WC calculation reads existing proofs and does not capture/approve; new rendering emits no business mutation event. Signed local audit verified after tests.
++
++## Guide, limitations and rollback
++
++Guide: docs/guides/USER_MANUAL_DASHBOARD_LAYOUT.md. Unknown actual/budget/forecast remains Belum tersedia; empty graph is intentional without evidence. Average weekly cash flow remains unavailable without a complete actual series. Recent Activity covers report-eligible review workflows, not all uploads or SAP events. Closing readiness is scoped evidence only, not external/statutory authorization. Browser checks use empty synthetic operational sources, not live financial UAT; engine-backed nonempty numerical cases are tested separately. No Production/load certification.
++
++Rollback only owned controller/layout/module-mount changes and new presenter/view/assets after checking intervening edits; before.zip, hashes and source.diff preserve exact deltas. Keep all records, audit, source versions, sessions, keys and migrations. Prior component-only UI_PARITY_DELIVERY is superseded for Dashboard structure by this correction; other module styling from that task remains. No new phase gate is opened.
++
++## Final executed results
++
++41 tests /445 assertions PASS,2:11.662,72MB. Final browser60PASS/0FAIL,6screenshots. All10 panel rectangles (header/KPIs/middle/chart/progress/bottom/budget/closing/alerts/activity) exactly match simulation at1366x900: x/y/width/height deltas0 at measured precision. Mobile390 and tablet1024 show no horizontal overflow/sidebar overlap; chart modes, table disclosure, management detail navigation, report Bank tab and SAP/FAROS/preview source transitions pass. No JS errors/provider/approval calls. Final PHP lint3/Pint3/Python syntax PASS; existing8871 login200, local audit valid,18migrations. Browser QA retired with valid audit and own processes stopped. First browser50/0 was broadened to60/0 with full-rectangle checks after wrapping long operational KPI notes. No business-negative check disabled.
+--- /dev/null
++++ after/docs/guides/USER_MANUAL_DASHBOARD_LAYOUT.md
+@@ -0,0 +1,13 @@
++# Dashboard yang sama untuk simulasi dan operasional
++
++Tekan Ctrl+F5. Pilih sumber global lalu buka Dashboard. Kedua mode sekarang menempatkan bagian yang sama pada posisi yang sama: Bank Difference, Piutang Outstanding, Utang Outstanding, Projected Cash; grafik Tren Arus Kas dan Progress Rekonsiliasi; Weekly Budget, Closing Readiness, Alert & Tindak Lanjut dan Recent Activity.
++
++Grafik: pilih Aktual & Proyeksi, Arus Kas Masuk, atau Arus Kas Keluar; pilih3/5minggu. Lihat angka membuka tabel exact. Tidak ada titik data untuk nilai yang belum memiliki bukti. Working Capital dibaca melalui perhitungan existing hanya bila akun mempunyai working_capital.view pada semua perusahaan terpilih. Cut-off grafik adalah Minggu terakhir pada/sebelum tanggal cut-off Dashboard; as-of tetap tanggal Dashboard, ditulis terpisah. Saldo Kas Actual pada panel samping memakai bukti bank sesuai tanggal Dashboard. Tidak ada saldo provisional yang otomatis dipakai.
++
++Weekly Budget menampilkan baseline AR+AP dan realisasi AR+AP, bukan net cash. Pilih minggu melalui dropdown. Actual minggu berjalan/future atau evidence tidak lengkap tetap Belum tersedia; serapan tidak dibuat0%. Projected Cash mengikuti forecast minggu pertama dari Working Capital; proposal funding draft tidak dihitung sebagai kas.
++
++Progress Bank = mutasi matched yang sudah dibuktikan dalam periode dibagi jumlah mutasi dalam scope. Progress AR/AP = jumlah control lengkap dibagi control yang diperiksa, bukan persentase invoice settled. Tanpa denominator/bukti, ring menampilkan tanda kosong, bukan0%. Readiness dalam scope tidak menjadi approval closing; checklist independen tetap belum disahkan.
++
++Recent Activity berasal dari timestamps jejak workflow yang sudah diverifikasi engine laporan. Tidak ada aktivitas ilustratif dalam mode operasional. Alert mengikuti exception scope; daftar kosong bukan sertifikasi kesiapan seluruh perusahaan.
++
++Untuk filter tanggal/currency/control/SLA, laporan rinci, simpan snapshot dan riwayat: buka Filter & laporan rinci di bawah dashboard, lalu Buka filter. Tab Bank/AR/AP/Exceptions/SLA/Closing Readiness/Riwayat dan snapshot lama tetap tersedia. Source tetap mengikuti kontrol global, hak akses/capture/export lama tetap diperiksa server. Halaman detail memiliki tampilan laporan agar kontrol analisis tetap lengkap. Pergantian tampilan tidak login/sync/posting SAP, review, approve atau mengubah data secara otomatis.

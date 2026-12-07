@@ -1,0 +1,30 @@
+<?php
+
+use App\Http\Middleware\EnsureActiveUser;
+use App\Http\Middleware\RequestIdentifier;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+
+return Application::configure(basePath: dirname(__DIR__))
+    ->withRouting(
+        web: __DIR__.'/../routes/web.php',
+        commands: __DIR__.'/../routes/console.php',
+        health: '/up',
+    )
+    ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->web(prepend: [RequestIdentifier::class]);
+        $middleware->web(append: [\App\Http\Middleware\ApplyGlobalSource::class]);
+        $middleware->alias(['active' => EnsureActiveUser::class]);
+    })
+    ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontFlash(['username', 'password']);
+        $exceptions->render(function (\Illuminate\Contracts\Cache\LockTimeoutException $exception, \Illuminate\Http\Request $request) {
+            return response('Permintaan lain pada sesi ini masih diproses. Tunggu hingga selesai, lalu coba kembali.', 423);
+        });
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception, \Illuminate\Http\Request $request) {
+            if ($request->user() && !$request->expectsJson() && in_array($exception->getStatusCode(), [403,404,405,409,419,422,423,429,500,503], true)) {
+                return response()->view('errors.premium', ['statusCode' => $exception->getStatusCode(), 'operational' => true, 'preview' => ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()]], $exception->getStatusCode(), $exception->getHeaders());
+            }
+        });
+    })->create();

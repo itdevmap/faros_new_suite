@@ -1,0 +1,196 @@
+{
+    "captured_at_utc": "2026-11-18T18:46:48+00:00",
+    "scope": "Actual local SMA Testing cached source; SELECT only; no provider call or financial action",
+    "checks": [
+        {
+            "name": "existing_259_canonical_transactions_preserved",
+            "passed": true
+        },
+        {
+            "name": "no_agent_financial_case_or_allocation",
+            "passed": true
+        },
+        {
+            "name": "each_canonical_transaction_has_one_initial_current_state",
+            "passed": true
+        },
+        {
+            "name": "actual_source_reparse_retains_approved_row_count",
+            "passed": true
+        },
+        {
+            "name": "all_259_canonical_rows_still_match_original_approved_provenance",
+            "passed": true
+        },
+        {
+            "name": "local_audit_chain_valid",
+            "passed": true
+        }
+    ],
+    "migrations": 26,
+    "active_counts": {
+        "companies": 1,
+        "sap_data_sources": 1,
+        "bank_accounts": 2
+    },
+    "business_counts": {
+        "bank_transactions": 259,
+        "reconciliation_cases": 0,
+        "bank_allocations": 0,
+        "reconciliation_snapshots": 0,
+        "bank_match_current": 259,
+        "bank_matching_runs": 0,
+        "bank_allocation_reservations": 0
+    },
+    "existing_csv_readonly_diagnostic": {
+        "format": "csv",
+        "source_checksum": "1e46cb225dbc578c08805e2d68eb2e12d2a5cf816b9e705d78b0d9180b0aae3a",
+        "source_records": 271,
+        "normalized_rows": 259,
+        "rows_with_errors": 0,
+        "approved_source_rows": 259,
+        "note": "Read-only reparse comparison, not a new persisted parse\/inventory or business UAT. Historical approved source remains locked."
+    },
+    "financial_cached_read": {
+        "snapshot_id": "fa3c6228-42d5-45a1-968b-478916f8c382",
+        "period_start": "2026-09-01",
+        "period_end": "2026-11-18",
+        "cutoff": "2026-10-31",
+        "objects": {
+            "ChartOfAccounts": 1004,
+            "CreditNotes": 2,
+            "IncomingPayments": 1287,
+            "Invoices": 926,
+            "JournalEntries": 6379,
+            "PurchaseCreditNotes": 15,
+            "PurchaseInvoices": 316,
+            "VendorPayments": 777
+        },
+        "control_results": [
+            {
+                "module": "ar",
+                "control_account": "1.1.2.11.12.02",
+                "status": "ANALYZED",
+                "documents": 531,
+                "unknown": 530,
+                "settled_evidenced": 1,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 0
+            },
+            {
+                "module": "ar",
+                "control_account": "100.112.101.01",
+                "status": "ANALYZED",
+                "documents": 177,
+                "unknown": 177,
+                "settled_evidenced": 0,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 0
+            },
+            {
+                "module": "ar",
+                "control_account": "1.1.2.11.12.03",
+                "status": "ANALYZED",
+                "documents": 86,
+                "unknown": 86,
+                "settled_evidenced": 0,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 0
+            },
+            {
+                "module": "ar",
+                "control_account": "1.1.2.12.12.06",
+                "status": "ANALYZED",
+                "documents": 0,
+                "unknown": 0,
+                "settled_evidenced": 0,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 0
+            },
+            {
+                "module": "ap",
+                "control_account": "200.112.101.01",
+                "status": "ANALYZED",
+                "documents": 114,
+                "unknown": 114,
+                "settled_evidenced": 0,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 13
+            },
+            {
+                "module": "ap",
+                "control_account": "2.1.2.11.12.02",
+                "status": "ANALYZED",
+                "documents": 152,
+                "unknown": 150,
+                "settled_evidenced": 2,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 31
+            },
+            {
+                "module": "ap",
+                "control_account": "2.1.2.12.12.13",
+                "status": "ANALYZED",
+                "documents": 4,
+                "unknown": 4,
+                "settled_evidenced": 0,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 0
+            },
+            {
+                "module": "ap",
+                "control_account": "2.1.2.11.12.04",
+                "status": "ANALYZED",
+                "documents": 1,
+                "unknown": 1,
+                "settled_evidenced": 0,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 1
+            },
+            {
+                "module": "ap",
+                "control_account": "2.1.2.12.12.11",
+                "status": "ANALYZED",
+                "documents": 4,
+                "unknown": 4,
+                "settled_evidenced": 0,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 0
+            },
+            {
+                "module": "ap",
+                "control_account": "2.1.2.12.12.01",
+                "status": "ANALYZED",
+                "documents": 2,
+                "unknown": 2,
+                "settled_evidenced": 0,
+                "history_complete": false,
+                "result": "needs_evidence",
+                "drawn_downpayment_quarantined": 0
+            }
+        ]
+    },
+    "audit": {
+        "authenticated_events": 1409,
+        "valid": true,
+        "method": "Consistent SELECT snapshot, raw-record HMAC verification, sequence\/head comparison; no FOR UPDATE"
+    },
+    "seconds": 17.511,
+    "peak_bytes": 88080384,
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    }
+}

@@ -1,0 +1,75 @@
+<?php
+
+namespace App\Services\Reconciliation;
+
+use App\Models\{ApprovedStatementSnapshot, BankAccount, BankMatchCandidate, BankMatchCurrent, BankMatchResult, BankMatchingRun, BankStatement, ReconciliationTask, User};
+use App\Services\AccessControl;
+use DomainException;
+
+class BankMatchingWorkbench
+{
+    public function data(User $actor, BankAccount $account, string $snapshotId, string $cutoff, $transactions, $selected, bool $all = false): array
+    {
+        // State and its latest immutable proof must belong to one read view while the worker advances.
+        return \Illuminate\Support\Facades\DB::transaction(fn () => $this->build($actor, $account, $snapshotId, $cutoff, $transactions, $selected, $all), 3);
+    }
+
+    private function build(User $actor, BankAccount $account, string $snapshotId, string $cutoff, $transactions, $selected, bool $all): array
+    {
+        app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
+        $context = app(SnapshotEvidence::class)->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+        app(BankReconciliation::class)->account($account->id, $context);
+        $referenceException = app(BankReferenceException::class)->current();
+        $visible = collect($transactions->items());
+        if ($selected && ! $visible->contains('id', $selected->id)) { $visible->push($selected); }
+        app(BankReconciliation::class)->bankBatch($visible, $cutoff);
+        $states = BankMatchCurrent::whereIn('bank_transaction_id', $visible->pluck('id'))->get()->keyBy('bank_transaction_id');
+        app(BankMatchingState::class)->verifyMany($states);
+        $results = BankMatchResult::whereIn('id', $states->pluck('bank_match_result_id')->filter())->get()->keyBy('id');
+        $payloads = [];
+        foreach ($results as $result) { $payloads[$result->id] = app(SmartBankMatching::class)->resultIntegrity($result); }
+        $runs = BankMatchingRun::whereIn('id', $results->pluck('bank_matching_run_id'))->get()->keyBy('id');
+        foreach ($runs as $run) { app(SmartBankMatching::class)->runIntegrity($run); }
+        $cases = \App\Models\ReconciliationCase::whereIn('id', $states->pluck('reconciliation_case_id')->filter())->get()->keyBy('id');
+        $autoProofs = \App\Models\AuditEvent::where('action', 'matching.automation_case')->whereIn('entity_id', $cases->keys())->get()->keyBy('entity_id');
+        foreach ($autoProofs as $proof) {
+            $case = $cases->get($proof->entity_id);
+            if (! $case || $case->company_id !== $account->company_id || $case->sap_data_source_id !== $account->sap_data_source_id || ($proof->after_data['checksum'] ?? null) !== $case->content_hash || ! app(\App\Services\AuditTrailService::class)->authenticate($proof->id)) { throw new DomainException('BANK_AUTOMATION_POLICY_INTEGRITY'); }
+            app(ReconciliationWorkflow::class)->integrity($case);
+        }
+        $labels = [];
+        foreach ($visible as $tx) {
+            $state = $states->get($tx->id); $result = $state ? $results->get($state->bank_match_result_id) : null;
+            $run = $result ? $runs->get($result->bank_matching_run_id) : null;
+            $stale = $run && ($run->sap_snapshot_id !== $snapshotId || $run->cutoff !== $cutoff || $run->source_version !== $context['source']->version || !app(BankReferenceException::class)->same($run->policy['reference_exception'] ?? null,$referenceException));
+            $status = $state?->matching_status ?? 'UNMATCHED';
+            if ($state?->workflow_status === 'ON_HOLD') { $status = 'ON_HOLD'; }
+            elseif ($stale && $state?->workflow_status !== 'FINALIZED') { $status = 'NEEDS_REVIEW'; }
+            $labels[$tx->id] = ['code' => $status, 'label' => match ($status) { 'MATCHED' => 'Matched', 'UNMATCHED' => 'Unmatched', 'PARTIAL_MATCH' => 'Sebagian', 'ON_HOLD' => 'Ditahan', default => 'Perlu Review' }, 'tone' => $status === 'MATCHED' ? 'green' : ($status === 'UNMATCHED' ? 'neutral' : 'amber'), 'stale' => (bool) $stale, 'workflow' => $state?->workflow_status ?? 'DRAFT'];
+            $labels[$tx->id]['automatic_approved'] = $state?->workflow_status === 'FINALIZED' && $autoProofs->has($state->reconciliation_case_id) && $cases->get($state->reconciliation_case_id)?->status === 'approved';
+        }
+        $state = $selected ? $states->get($selected->id) : null;
+        $result = $state ? $results->get($state->bank_match_result_id) : null;
+        $resultPayload = $result ? $payloads[$result->id] : null;
+        $scoreWeights = $result ? $runs->get($result->bank_matching_run_id)->policy['weights'] : [];
+        $candidates = BankMatchCandidate::where('bank_match_result_id', $result?->id ?? '')->orderBy('rank')->paginate($all ? 15 : 3, ['*'], 'candidate_page')->withQueryString();
+        foreach ($candidates as $candidate) {
+            if (($resultPayload['candidate_hashes'][$candidate->id] ?? null) !== $candidate->content_hash || ! hash_equals($candidate->content_hash, app(MatchingEvidence::class)->hash($candidate->payload))) { throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY'); }
+        }
+        $task = $selected ? ReconciliationTask::where('bank_transaction_id', $selected->id)->where('state', '!=', 'CLOSED')->orderByDesc('created_at')->first() : null;
+        if ($task) { app(ReconciliationTasks::class)->verify($task); }
+        $latest = BankMatchingRun::where('bank_account_id', $account->id)->where('sap_snapshot_id', $snapshotId)->where('cutoff', $cutoff)->orderByDesc('generation')->first();
+        if ($latest) { app(SmartBankMatching::class)->runIntegrity($latest); }
+        $automation = app(BankMatchingAutomation::class);
+        $automatic = $automation->available($account->sap_data_source_id) && app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
+        $policy = $automation->policy();
+        $autoState = $latest ? $automation->state($latest->id) : ['status' => 'not_requested'];
+        $link = $latest ? \App\Models\AuditEvent::where('action', 'matching.automation_requested')->where('entity_id', $latest->id)->first() : null;
+        if ($link && ! app(\App\Services\AuditTrailService::class)->authenticate($link->id)) { throw new DomainException('BANK_AUTOMATION_POLICY_INTEGRITY'); }
+        $needRequest = $automatic && (! $link || ($link->after_data['entity_ids']['policy'] ?? null) !== $policy['event']->id || $latest?->source_version !== $context['source']->version || !app(BankReferenceException::class)->same($latest?->policy['reference_exception'] ?? null,$referenceException));
+        $statement = $selected ? ApprovedStatementSnapshot::findOrFail($selected->approved_statement_snapshot_id) : null;
+        $original = $statement ? BankStatement::findOrFail($statement->bank_statement_id) : null;
+        $manualAllowed = $state && $result && ! $state->reconciliation_case_id && ! in_array($state->workflow_status, ['ON_HOLD', 'RETURNED', 'REJECTED', 'FINALIZED'], true) && ! ($labels[$selected->id]['stale'] ?? true) && app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
+        return compact('context', 'states', 'labels', 'state', 'result', 'resultPayload', 'scoreWeights', 'referenceException', 'candidates', 'task', 'latest', 'automatic', 'policy', 'original', 'manualAllowed', 'needRequest', 'autoState');
+    }
+}

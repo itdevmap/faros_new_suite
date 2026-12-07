@@ -1,0 +1,124 @@
+--- before/faros-app/app/Services/WorkingCapital/CashEvidence.php
++++ after/faros-app/app/Services/WorkingCapital/CashEvidence.php
+@@ -221,6 +221,102 @@
+         return $b + ['matching_snapshots' => $ids];
+     }
+ 
++    /** Report-only batch. Proofs live only inside this call, never across requests or mutations. */
++    public function matchedBatch(iterable $transactions, string $cutoff): array
++    {
++        $transactions = collect($transactions)->keyBy('id');
++        if ($transactions->count() > 10000) {
++            throw new DomainException('REPORT_TRANSACTION_LIMIT');
++        }
++        if ($transactions->isEmpty()) {
++            return [];
++        }
++        $bank = app(BankReconciliation::class);
++        $out = $info = $consumed = [];
++        // A bad statement must not conceal valid transactions from another statement.
++        foreach ($transactions->groupBy('approved_statement_snapshot_id') as $group) {
++            try {
++                $info += $bank->bankBatch($group, $cutoff);
++            } catch (DomainException) {
++                foreach ($group as $tx) {
++                    try { $info[$tx->id] = $bank->bank($tx, $cutoff); }
++                    catch (DomainException $e) { $out[$tx->id] = ['match' => null, 'reason' => $e->getMessage()]; }
++                }
++            }
++        }
++        try {
++            $consumed = $bank->bankConsumedBatch(array_keys($info));
++        } catch (DomainException) {
++            foreach (array_keys($info) as $id) {
++                try { $consumed[$id] = $bank->bankConsumed($id); }
++                catch (DomainException $e) { $out[$id] = ['match' => null, 'reason' => $e->getMessage()]; }
++            }
++        }
++        $allocations = BankAllocation::whereIn('bank_transaction_id', $transactions->keys())->get()->groupBy('bank_transaction_id');
++        $snapshots = $sources = $latestSources = $proofs = [];
++        $readSource = function (string $id, string $asOf, bool $current) use (&$sources): array {
++            // Financial projection rows do not depend on cutoff. Keep the original
++            // snapshot date gate even when reusing an already authenticated scan.
++            $key = $id.'|'.($current ? 'current' : 'original');
++            $cached = $sources[$id.'|current'] ?? $sources[$key] ?? null;
++            if ($cached) {
++                if ($asOf < $cached['snapshot']->period_start || $asOf > $cached['snapshot']->period_end) {
++                    throw new DomainException('RECON_SOURCE_OR_CUTOFF');
++                }
++                return $cached;
++            }
++            $verified = $this->source($id, ['JournalEntries', 'ChartOfAccounts'], $asOf, $current);
++            // A superseded original must be authenticated, but its rows are not
++            // needed for comparison with the latest source. Release that copy.
++            return $sources[$key] = $current ? $verified : ['snapshot' => $verified['snapshot']];
++        };
++        foreach ($transactions as $tx) {
++            if (isset($out[$tx->id])) { continue; }
++            try {
++                $b = $info[$tx->id];
++                if (D::cmp($consumed[$tx->id], $b['amount']) !== 0) {
++                    throw new DomainException('CASH_BANK_NOT_FULLY_MATCHED');
++                }
++                $ids = $allocations->get($tx->id, collect())->pluck('reconciliation_snapshot_id')->unique()->sort()->values()->all();
++                foreach ($ids as $id) {
++                    $key = $id.'|'.$tx->bank_account_id;
++                    if (!isset($proofs[$key])) {
++                        try {
++                            $s = $snapshots[$id] ??= ReconciliationSnapshot::findOrFail($id);
++                            app(ReconciliationWorkflow::class)->integrity(ReconciliationCase::findOrFail($s->reconciliation_case_id));
++                            if ($s->cutoff > $cutoff) { throw new DomainException('CASH_MATCH_AFTER_ASOF'); }
++                            $this->event('recon.snapshot_completed', $s->id, $s->content_hash);
++                            $originalSnapshot = SapSnapshot::findOrFail($s->sap_snapshot_id);
++                            $latestKey = $s->sap_data_source_id.'|'.$originalSnapshot->period_start.'|'.$s->cutoff;
++                            $latest = $latestSources[$latestKey] ??= $this->latestSource($s->sap_data_source_id, $originalSnapshot->period_start, $s->cutoff);
++                            if (!$latest) { throw new DomainException('CASH_SOURCE_MISSING'); }
++                            if ($latest->id !== $originalSnapshot->id) { $readSource($originalSnapshot->id, $s->cutoff, false); }
++                            $e = $readSource($latest->id, $s->cutoff, true);
++                            $a = $bank->account($tx->bank_account_id, $e);
++                            $proofs[$key] = ['payload' => $s->payload, 'lines' => $bank->lines($e, $a, $s->cutoff)];
++                        } catch (DomainException $e) {
++                            $proofs[$key] = ['error' => $e->getMessage()];
++                        }
++                    }
++                    $proof = $proofs[$key];
++                    if (isset($proof['error'])) { throw new DomainException($proof['error']); }
++                    foreach ($proof['payload']['allocations'] as $allocation) {
++                        if ($allocation['bank_transaction_id'] === $tx->id) {
++                            $original = $proof['payload']['gl_evidence'][$allocation['gl_key']] ?? null;
++                            if (!$original || ($proof['lines'][$allocation['gl_key']] ?? null) !== $original) {
++                                throw new DomainException('CASH_MATCH_SOURCE_CHANGED');
++                            }
++                        }
++                    }
++                }
++                $out[$tx->id] = ['match' => $b + ['matching_snapshots' => $ids], 'reason' => null];
++            } catch (DomainException $e) {
++                $out[$tx->id] = ['match' => null, 'reason' => $e->getMessage()];
++            }
++        }
++        return $out;
++    }
++
+     public function invoice(BankAccount $a, array $line, string $cutoff): array
+     {
+         if($line['module']==='ar'&&$a->sap_data_source_id!==null){app(\App\Services\Reconciliation\ArReceiptPlanning::class)->assertFutureReceipt($a->sap_data_source_id,$line['invoice_key'],$a->currency_code);}
+--- before/faros-app/app/Services/Reporting/ManagementReports.php
++++ after/faros-app/app/Services/Reporting/ManagementReports.php
+@@ -169,12 +169,13 @@
+                 throw new DomainException('REPORT_TRANSACTION_LIMIT');
+             }
+             $b['transactions'] = $txs->count();
++            $matches = app(CashEvidence::class)->matchedBatch($txs, $p['cutoff']);
+             foreach ($txs as $tx) {
+-                try {
+-                    $match = app(CashEvidence::class)->matched($tx, $p['cutoff']);
++                $match = $matches[$tx->id]['match'];
++                if ($match !== null) {
+                     $key = D::cmp($match['signed'], '0') > 0 ? 'known_receipts' : 'known_payments';
+                     $b[$key] = D::add($b[$key], $match['amount']);
+-                } catch (DomainException) {
++                } else {
+                     $b['unmatched']++;
+                 }
+             }

@@ -1,0 +1,79 @@
+{
+  "captured_at_utc": "2026-11-19T12:43:50.731367+00:00",
+  "phase": "A_DOCUMENTATION_ONLY",
+  "source_files_checked": 458,
+  "changed_existing_runtime_or_test_or_uat_files": [],
+  "missing_baseline_files": [],
+  "migration_files": 28,
+  "database_applied_migrations": 28,
+  "tables": 64,
+  "audit_chain": {
+    "valid": true,
+    "events": 7596,
+    "method": "All event HMACs, sequence, prev_hash and head in one consistent read-only snapshot"
+  },
+  "route_collection_count": 88,
+  "ar_test_methods_collected": 30,
+  "ar_test_catalog": [
+    "- Tests\\Feature\\ArHttpPhase07Test::test_operational_ar_tabs_have_source_evidence_no_fixture_and_bp_url_hash",
+    "- Tests\\Feature\\ArHttpPhase07Test::test_native_ar_actions_review_and_approval_are_independent_and_immutable",
+    "- Tests\\Feature\\ArHttpPhase07Test::test_guest_admin_no_scope_foreign_environment_inactive_production_do_not_receive_ar_data",
+    "- Tests\\Feature\\ArHttpPhase07Test::test_partial_review_shows_unknown_and_client_verified_cannot_manufacture_zero",
+    "- Tests\\Feature\\ArPhase07Test::test_actual_payment_evidence_settles_and_ignores_current_paid_status_fields",
+    "- Tests\\Feature\\ArPhase07Test::test_real_sap_account_currency_field_and_conflict_are_checked",
+    "- Tests\\Feature\\ArPhase07Test::test_incomplete_real_evidence_preview_explains_next_step_without_claiming_completion",
+    "- Tests\\Feature\\ArPhase07Test::test_default_currency_prefers_confirmed_local_currency_and_uses_its_control_accounts",
+    "- Tests\\Feature\\ArPhase07Test::test_partial_remainder_with_incomplete_ir_coverage_remains_null_not_verified_open",
+    "- Tests\\Feature\\ArPhase07Test::test_complete_ledger_capacity_can_prove_exact_open_and_partial_without_ir_enumeration",
+    "- Tests\\Feature\\ArPhase07Test::test_gl_net_equality_alone_cannot_hide_unused_credit_and_extra_debit",
+    "- Tests\\Feature\\ArPhase07Test::test_one_payment_multiple_invoices_uses_each_source_application_once",
+    "- Tests\\Feature\\ArPhase07Test::test_future_payment_and_future_link_do_not_settle_historical_cutoff",
+    "- Tests\\Feature\\ArPhase07Test::test_credit_memo_and_direct_payment_are_not_counted_again_via_automatic_ir",
+    "- Tests\\Feature\\ArPhase07Test::test_manual_ir_needs_correct_journal_origin_bp_line_and_capacity",
+    "- Tests\\Feature\\ArPhase07Test::test_cancelled_unknown_discount_withholding_and_wrong_bp_never_become_settled",
+    "- Tests\\Feature\\ArPhase07Test::test_duplicate_installment_overapplied_and_duplicate_ir_capacity_are_rejected",
+    "- Tests\\Feature\\ArPhase07Test::test_foreign_currency_uses_doc_and_application_fc_values_and_not_local_amount",
+    "- Tests\\Feature\\ArPhase07Test::test_future_or_missing_invoice_update_date_does_not_invent_historical_aging",
+    "- Tests\\Feature\\ArPhase07Test::test_unapplied_is_unknown_when_payment_also_targets_an_invoice_outside_scope",
+    "- Tests\\Feature\\ArPhase07Test::test_review_approval_publishes_immutable_ar_results_and_unknown_stays_unknown",
+    "- Tests\\Feature\\ArPhase07Test::test_permissions_stale_versions_and_audit_failure_do_not_publish_ar_results",
+    "- Tests\\Feature\\ArPhase07Test::test_missing_source_amount_remains_null_in_rows_totals_and_aging",
+    "- Tests\\Feature\\ArV3Test::test_five_existing_tabs_have_scoped_ar_without_mounting_other_page_logic",
+    "- Tests\\Feature\\ArV3Test::test_source_amounts_and_statuses_are_preserved_with_explicit_conflict_and_unknowns",
+    "- Tests\\Feature\\ArV3Test::test_guest_inactive_and_production_do_not_receive_ar_fixture",
+    "- Tests\\Feature\\ArV3Test::test_absent_presentation_uses_existing_empty_fallback",
+    "- Tests\\Feature\\ArV3Test::test_company_and_snapshot_are_derived_without_assuming_live_companydb",
+    "- Tests\\Feature\\ArV3Test::test_missing_credit_memo_gl_evidence_and_approval_are_not_fabricated",
+    "- Tests\\Feature\\ArV3Test::test_read_only_tabs_have_no_services_financial_persistence_or_mutation_endpoint"
+  ],
+  "financial_tests_executed": false,
+  "new_browser_checks_executed": false,
+  "new_visual_parity_claim": false,
+  "provider_calls": 0,
+  "database_transaction": "Consistent READ ONLY transaction; rollback; no SAP HTTP; aggregate/field-presence output only",
+  "finance_counts": {
+    "reconciliation_cases": 3,
+    "reconciliation_snapshots": 3,
+    "ar_settlements": 0,
+    "ap_settlements": 0,
+    "bank_allocations": 221,
+    "cash_workflows": 0,
+    "cash_snapshots": 0,
+    "cash_plan_lines": 0
+  },
+  "ar_counts": {
+    "documents": 926,
+    "unknown": 925,
+    "settled_evidenced": 1
+  },
+  "tool_attempts": [
+    {
+      "attempt": 1,
+      "result": "root path depth failed before bootstrap; corrected; see attempt01.txt"
+    },
+    {
+      "attempt": 2,
+      "result": "reference inventory PIL import unavailable; replaced with standard-library PNG header reader; no install/no app change"
+    }
+  ]
+}

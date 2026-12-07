@@ -1,0 +1,75 @@
+{
+    "captured_at_utc": "2026-11-19T01:37:37+00:00",
+    "business_http_writes": 0,
+    "probes": {
+        "history_selected": {
+            "query": {
+                "$select": "JdtNum,ReferenceDate",
+                "$filter": "ReferenceDate le '2026-10-31'",
+                "$orderby": "ReferenceDate asc,JdtNum asc",
+                "$top": 1,
+                "$count": "true"
+            },
+            "reported_count": 302,
+            "returned_rows": 1,
+            "first_date": "2020-04-29",
+            "collection_keys": [
+                "odata.count",
+                "odata.metadata",
+                "value"
+            ],
+            "digest": "2615084766e2bac63947d7de072729bcbceaf855a38a88277edc6df590322196"
+        },
+        "history_full": {
+            "query": {
+                "$filter": "ReferenceDate le '2026-10-31'",
+                "$orderby": "ReferenceDate asc,JdtNum asc",
+                "$top": 1,
+                "$count": "true"
+            },
+            "reported_count": 302,
+            "returned_rows": 1,
+            "first_date": "2020-04-29",
+            "collection_keys": [
+                "odata.count",
+                "odata.metadata",
+                "value"
+            ],
+            "digest": "cdebb949b6b5caab7daa1fe8d34bcedea5244cc99025782d48722de927ec58d0"
+        },
+        "october_full": {
+            "query": {
+                "$filter": "ReferenceDate ge '2026-10-01' and ReferenceDate le '2026-10-31'",
+                "$orderby": "ReferenceDate asc,JdtNum asc",
+                "$top": 1,
+                "$count": "true"
+            },
+            "reported_count": 0,
+            "returned_rows": 1,
+            "first_date": "2026-10-01",
+            "collection_keys": [
+                "odata.count",
+                "odata.metadata",
+                "value"
+            ],
+            "digest": "0891821a11c5480aafde9ea0b2ff50b16f26226c20fd5ad9348e1ec0f3c84351"
+        },
+        "history_inline": {
+            "query": {
+                "$inlinecount": "allpages",
+                "$filter": "ReferenceDate le '2026-10-31'",
+                "$orderby": "ReferenceDate asc,JdtNum asc",
+                "$top": 1
+            },
+            "reported_count": 302,
+            "returned_rows": 1,
+            "first_date": "2020-04-29",
+            "collection_keys": [
+                "odata.count",
+                "odata.metadata",
+                "value"
+            ],
+            "digest": "cdebb949b6b5caab7daa1fe8d34bcedea5244cc99025782d48722de927ec58d0"
+        }
+    }
+}

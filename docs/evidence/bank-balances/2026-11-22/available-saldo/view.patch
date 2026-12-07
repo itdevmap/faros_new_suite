@@ -1,0 +1,20 @@
+--- before/faros-app/resources/views/workspace/pages/bank-balance-overview.blade.php
++++ after/faros-app/resources/views/workspace/pages/bank-balance-overview.blade.php
+@@ -5,14 +5,14 @@
+     <header><div><span class="bank-balance-eyebrow">POSISI SALDO PERUSAHAAN</span><h3>{{ $bo['company']['company_code'] }} · {{ $bo['company']['company_name'] }}</h3></div><span class="bank-balance-context">{{ $bo['environment'] }} · Sumber SAP #{{ $bo['source_id'] }}</span></header>
+     <p class="control-caption">Saldo per <strong>{{ $bo['date'] }}</strong> · Snapshot SAP hingga {{ $bo['snapshot_cutoff'] }}. Seluruh rekening aktif pada perusahaan dan sumber SAP terpilih; setiap mata uang dihitung terpisah.</p>
+     @forelse($bo['groups'] as $group)
+-    @php($money=fn($v)=>$v===null?'Belum lengkap':app(\App\Support\OperationalDashboard::class)->money($v,$group['currency']))
++    @php($money=fn($v)=>$v===null?'Belum tersedia':app(\App\Support\OperationalDashboard::class)->money($v,$group['currency']))
+     <div class="bank-balance-group" data-balance-currency="{{ $group['currency'] }}">
+         @if(in_array(true,array_column($group['rows'],'pending'),true))
+         <p class="control-feedback" role="status"><span class="bank-balance-loader" aria-hidden="true"></span> Menyiapkan bukti saldo GL di latar belakang. <a href="{{ request()->fullUrl() }}">Periksa kembali</a></p>
+         @endif
+         <div class="bank-balance-totals">
+-            <div><span>Total saldo rekening · {{ $group['currency'] }}</span><strong data-balance-total="bank">{{ $money($group['bank_total']) }}</strong><small>{{ $group['bank_known'] }} / {{ $group['account_count'] }} rekening memiliki saldo approved pada tanggal ini</small>@if($group['bank_total']===null)<small>Subtotal tersedia: {{ $money($group['bank_subtotal']) }}</small>@endif</div>
+-            <div><span>Total saldo GL terkait · {{ $group['currency'] }}</span><strong data-balance-total="gl">{{ $money($group['gl_total']) }}</strong><small>{{ $group['gl_known'] }} / {{ $group['coa_count'] }} COA unik terbukti @if($group['unmapped']) · {{ $group['unmapped'] }} rekening belum dipetakan @endif</small>@if($group['gl_total']===null)<small>Subtotal terbukti: {{ $money($group['gl_subtotal']) }}</small>@endif</div>
++            <div><span>{{ $group['bank_total']===null?'Saldo rekening tersedia':'Total saldo rekening' }} · {{ $group['currency'] }}</span><strong data-balance-total="bank">{{ $money($group['bank_total']??$group['bank_subtotal']) }}</strong><small>{{ $group['bank_known'] }} / {{ $group['account_count'] }} rekening memiliki saldo approved pada tanggal ini</small>@if($group['bank_total']===null)<small>{{ $group['bank_subtotal']===null?'Belum ada saldo rekening approved pada tanggal ini':'Sebagian saldo · '.($group['account_count']-$group['bank_known']).' rekening belum tersedia' }}</small>@endif</div>
++            <div><span>{{ $group['gl_total']===null?'Saldo GL tersedia':'Total saldo GL terkait' }} · {{ $group['currency'] }}</span><strong data-balance-total="gl">{{ $money($group['gl_total']??$group['gl_subtotal']) }}</strong><small>{{ $group['gl_known'] }} / {{ $group['coa_count'] }} COA unik terbukti @if($group['unmapped']) · {{ $group['unmapped'] }} rekening belum dipetakan @endif</small>@if($group['gl_total']===null)<small>{{ $group['gl_subtotal']===null?'Belum ada saldo GL yang terbukti':'Sebagian saldo · bukti COA lainnya belum lengkap' }}</small>@endif</div>
+             <div><span>Selisih total rekening − GL</span><strong data-balance-total="difference">{{ $money($group['difference']) }}</strong><small>{{ $group['difference']===null?'Menunggu kelengkapan kedua sisi pada tanggal yang sama':'Perbandingan saldo, bukan status approval / matching' }}</small></div>
+         </div>
+         <div class="control-scroll"><table><caption>Rincian rekening dan COA terkait · {{ $group['currency'] }}</caption><thead><tr><th>Rekening bank</th><th>COA / GL terkait</th><th>Saldo rekening</th><th>Saldo GL terbukti</th><th>Selisih</th><th>Keterangan</th></tr></thead><tbody>

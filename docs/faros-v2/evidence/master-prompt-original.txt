@@ -1,0 +1,1214 @@
+# MASTER PROMPT CODEX — FAROS V2
+## Enterprise Financial Reconciliation & Working Capital Suite
+### Multi-Company · Smart Bank Matching · AR/AP Reconciliation · Green Premium UI
+
+---
+
+# 0. PERINTAH UTAMA
+
+Anda bertugas menyempurnakan aplikasi FAROS existing menjadi FAROS V2.
+
+FAROS merupakan aplikasi Financial Reconciliation & Working Capital Suite yang menggunakan:
+
+- Backend: Laravel / PHP existing.
+- Database aplikasi: MySQL existing.
+- ERP: SAP Business One HANA.
+- Integrasi ERP: SAP Business One Service Layer.
+- Multi-company: 13 perusahaan.
+- Bank account: minimum 60 rekening secara keseluruhan, dapat bertambah.
+- Satu perusahaan dapat memiliki beberapa rekening bank.
+- Bank statement: CSV, Excel, PDF/OCR, dan email parsing sesuai kemampuan existing.
+- SAP integration: STRICTLY READ ONLY.
+
+Pengembangan ini adalah enhancement terhadap aplikasi existing, BUKAN membangun ulang aplikasi dari nol.
+
+## TARGET BISNIS
+
+FAROS V2 harus memungkinkan staf bank mengelola rekonsiliasi harian untuk 60+ rekening tanpa harus membuka, mencari, dan mencocokkan setiap transaksi secara manual satu per satu.
+
+Sistem harus:
+
+1. Membaca dan menginventarisasi seluruh transaksi rekening koran yang di-upload.
+2. Mengelompokkan transaksi berdasarkan perusahaan dan rekening.
+3. Melakukan validasi data otomatis.
+4. Melakukan pencarian kandidat transaksi SAP secara otomatis.
+5. Mencocokkan transaksi yang memenuhi aturan validasi secara aman.
+6. Memberikan rekomendasi SAP bagi transaksi yang belum cocok.
+7. Menampilkan alasan serta bukti rekomendasi.
+8. Mengelompokkan Matched, Partial Match, Unmatched, Discrepancy, dan Needs Review.
+9. Menyediakan satu antrean exception lintas rekening dan perusahaan.
+10. Menyederhanakan review Finance, Accounting, dan Approver.
+11. Menyimpan snapshot hasil final per perusahaan, rekening, dan periode.
+12. Menyediakan data valid bagi Working Capital.
+13. Mempertahankan keseluruhan fungsi FAROS existing.
+14. Mempertahankan template UI Green Premium existing.
+
+PRINSIP WAJIB:
+
+**PRESERVE EXISTING FAROS — GREEN PREMIUM UI — SMART RECONCILIATION — SAP READ ONLY — NO DESTRUCTIVE CHANGES.**
+
+---
+
+# 1. ATURAN WAJIB SEBELUM MELAKUKAN CODING
+
+JANGAN langsung mengubah kode.
+
+Pertama, audit seluruh repository FAROS.
+
+Periksa:
+
+- Application architecture.
+- Web/API routes.
+- Sidebar/navigation.
+- Controllers.
+- Models.
+- Services.
+- Reconciliation engines.
+- Existing matching rules.
+- SAP Service Layer integration.
+- CompanyDB selection.
+- Period-based synchronization.
+- Bank statement import.
+- CSV/Excel parser.
+- PDF/OCR parsing.
+- Email parsing.
+- Bank account master.
+- Bank-to-GL mapping.
+- AR/AP source and matching.
+- Working Capital.
+- Cut-off balances.
+- Snapshot.
+- Approval.
+- Permissions.
+- Audit trail.
+- Scheduler.
+- Queue jobs.
+- Frontend components.
+- Green Premium design system.
+- Database migrations.
+- Existing automated tests.
+
+Untuk setiap komponen tentukan:
+
+- REUSE.
+- EXTEND SAFELY.
+- ADD NEW.
+- NO CHANGE.
+
+Jangan membuat komponen duplikat.
+
+Jangan mengubah tabel, service, atau route existing tanpa memastikan dependensinya.
+
+Jangan melakukan destructive migration.
+
+Jangan menimpa data historis.
+
+Jika terdapat konflik atau ketidakjelasan arsitektur, hentikan pekerjaan terkait dan laporkan sebagai BLOCKED.
+
+Buat dokumentasi audit sebelum implementasi.
+
+---
+
+# 2. MASTER UI REFERENCE — GREEN PREMIUM FAROS
+
+## REFERENSI VISUAL WAJIB
+
+File utama:
+
+`01-dashboard-premium(1).png`
+
+Gambar tersebut adalah MASTER UI REFERENCE yang harus dipertahankan.
+
+Gambar rancangan FAROS V2 lainnya hanya menjadi referensi tambahan untuk fitur dan penempatan komponen.
+
+## DILARANG
+
+- Mengganti tema Green Premium.
+- Mengganti warna sidebar dengan navy/biru.
+- Membuat palet warna baru.
+- Mengganti logo FAROS.
+- Menghapus ilustrasi mercusuar.
+- Menghilangkan ilustrasi gedung.
+- Mengubah identitas visual aplikasi.
+- Mengganti font secara sepihak.
+- Mengganti ikon tanpa alasan.
+- Merombak seluruh layout.
+- Menambahkan framework UI baru jika tidak diperlukan.
+
+## WAJIB DIPERTAHANKAN
+
+- Logo FAROS.
+- Sidebar dark green.
+- Ilustrasi mercusuar.
+- Green premium gradient.
+- Emerald/green accents existing.
+- White/light green cards.
+- Existing typography.
+- Existing icons.
+- Existing shadows.
+- Existing borders.
+- Existing spacing conventions.
+- Existing hover/active states.
+- Existing responsive behavior yang masih sesuai kebutuhan.
+
+Pertahankan header:
+
+- Perusahaan.
+- Database / CompanyDB.
+- Periode.
+- SAP B1 Read Only.
+- Notifications.
+- User profile.
+
+PENTING:
+
+CompanyDB dipilih sebagai sumber data SAP untuk proses read-only synchronization.
+
+Jangan menafsirkan pemilihan database sebagai instruksi membuat atau mengganti database FAROS.
+
+Jangan hardcode PMO atau Z_PMI2.
+
+Semua perusahaan harus dapat digunakan sesuai konfigurasi SAP dan permission existing.
+
+---
+
+# 3. STRUKTUR MENU FAROS V2
+
+Gunakan struktur existing sebagai dasar.
+
+Target navigasi:
+
+## Dashboard
+- Dashboard Keuangan.
+- Reconciliation Overview.
+- My Tasks.
+- Daily Monitoring.
+
+## Rekening Koran
+- Import CSV/Excel.
+- PDF/OCR Imports.
+- Email Statement Monitoring.
+- Statement History.
+- Parsing Validation.
+- Missing Statements.
+
+## Rekonsiliasi Bank
+- Dashboard Bank.
+- Rekonsiliasi Transaksi.
+- Matching Workspace.
+- Exception & Review.
+- Approval.
+- Laporan Bank.
+
+## Rekonsiliasi AR
+- Dashboard AR.
+- Customer Invoices.
+- Incoming Payments.
+- AR Matching Workspace.
+- Outstanding Receivables.
+- AR Aging.
+- Exception & Review.
+- Approval.
+- AR Reports.
+
+## Rekonsiliasi AP
+- Dashboard AP.
+- Vendor Bills.
+- Outgoing Payments.
+- AP Matching Workspace.
+- Outstanding Payables.
+- AP Aging.
+- Exception & Review.
+- Approval.
+- AP Reports.
+
+## Working Capital & Budget Mingguan
+- Weekly Cash Planning.
+- Cut-off Balance.
+- Expected AR Receipts.
+- Planned AP Payments.
+- Intercompany Funding.
+- Budget vs Actual.
+- Cash Forecast.
+- Working Capital Reports.
+
+## Koneksi SAP & Sync
+- CompanyDB Configuration.
+- Source Data Mapping.
+- SAP Sync Monitoring.
+- Period Sync.
+- Sync History.
+- Integration Health.
+
+## Otorisasi & Audit
+- Permissions.
+- Approval Rules.
+- Audit Trail.
+- Snapshot History.
+- Exception History.
+
+## Laporan & Analitik
+- Consolidated Reconciliation.
+- Company Reconciliation.
+- Bank Account Reconciliation.
+- AR/AP Aging.
+- Daily Reconciliation.
+- Cut-off Reports.
+
+Struktur di atas adalah TARGET, bukan alasan membuat duplikasi menu.
+
+Audit dan gunakan kembali menu existing.
+
+---
+
+# 4. MULTI-COMPANY DAN MULTI-BANK ARCHITECTURE
+
+Dukung:
+
+13 COMPANIES
+→ MULTIPLE BANK ACCOUNTS
+→ MULTIPLE STATEMENTS
+→ MULTIPLE TRANSACTIONS
+→ RECONCILIATION RESULTS
+
+Satu perusahaan dapat memiliki beberapa rekening bank.
+
+Setiap rekening mempunyai:
+
+- Company identity.
+- CompanyDB.
+- Bank identity.
+- Account number.
+- Account currency.
+- Account owner.
+- SAP GL account mapping.
+- Active/inactive status.
+- Statement source configuration.
+
+Setiap transaksi rekening koran harus mempunyai:
+
+- CompanyDB.
+- Bank account ID.
+- Statement ID.
+- Import batch ID.
+- Source row ID.
+- Transaction date.
+- Value date jika tersedia.
+- Debit/credit.
+- Signed amount.
+- Currency.
+- Bank reference.
+- Description.
+- Running balance jika tersedia.
+- Source file.
+- Source row number.
+- Duplicate fingerprint.
+- Processing status.
+- Reconciliation status.
+
+Pastikan pemisahan data antarperusahaan.
+
+Cross-company matching hanya boleh melalui workflow intercompany yang eksplisit dan dapat diaudit.
+
+---
+
+# 5. CSV IMPORT — 100% DATA TRACEABILITY
+
+Ini adalah prioritas tertinggi.
+
+Semua transaksi dari file CSV yang selesai diproses harus dapat ditemukan kembali melalui modul Rekening Koran dan Rekonsiliasi Bank.
+
+Jangan silent skip.
+
+Jangan silent deletion.
+
+Jangan mengubah transaksi gagal parsing menjadi transaksi bernilai nol.
+
+## Parsing validation
+
+Periksa:
+
+- File encoding.
+- Delimiter.
+- Header structure.
+- Date format.
+- Decimal separator.
+- Thousand separator.
+- Debit/credit direction.
+- Negative numbers.
+- Transaction reference.
+- Transaction description.
+- Multiline descriptions.
+- Account identity.
+- Currency.
+- Duplicate import.
+- Overlapping periods.
+- Opening/closing balance jika tersedia.
+- Running balance jika tersedia.
+
+## Import reconciliation invariant
+
+Gunakan perhitungan:
+
+Total baris transaksi yang teridentifikasi =
+Accepted + Rejected + Duplicate + Unresolved.
+
+Semua accepted active transactions harus mempunyai satu status reconciliation aktif.
+
+Status yang perlu didukung:
+
+- MATCHED.
+- PARTIAL_MATCH.
+- UNMATCHED.
+- DISCREPANCY.
+- NEEDS_REVIEW.
+- ON_HOLD.
+
+Untuk file yang memiliki 1.000 transaksi valid:
+
+- 1.000 transaksi wajib terinventarisasi.
+- 1.000 transaksi wajib masuk pipeline reconciliation.
+- Semua transaksi mempunyai status.
+- Tidak boleh ada baris hilang.
+- Tidak boleh ada duplikasi tidak disengaja.
+
+Jika ada 10 baris gagal parsing:
+
+- 990 accepted.
+- 10 rejected.
+- Seluruh 1.000 baris tetap tercatat dalam import audit.
+
+Jangan menyatakan 100% valid jika terdapat rejected rows.
+
+Import harus idempotent.
+
+Transaksi yang kebetulan mempunyai tanggal dan nominal sama tidak otomatis dianggap duplikat.
+
+---
+
+# 6. SAP B1 SOURCE DATA
+
+SAP B1 adalah sumber utama transaksi ERP.
+
+Gunakan Service Layer secara READ ONLY.
+
+Sumber kandidat yang harus diteliti:
+
+## Incoming Payments (IP)
+Untuk penerimaan dana dari customer.
+
+## Outgoing Payments (OP)
+Untuk pembayaran vendor atau pihak lain.
+
+## AR/AP Down Payments
+Untuk transaksi uang muka dan hubungan pembayarannya.
+
+## AR/AP Credit Memos
+Untuk kredit, pengurangan tagihan, refund, dan hubungan jurnal/pembayaran yang sesuai.
+
+## Journal Entries
+Untuk transaksi jurnal yang memengaruhi bank atau mempunyai relasi yang relevan.
+
+## Bank Transfers
+Untuk pemindahan dana antar rekening.
+
+## Intercompany Transactions
+Untuk transaksi antarperusahaan.
+
+## Internal Reconciliation
+Untuk membaca status alokasi atau rekonsiliasi yang sudah terjadi pada SAP.
+
+Verifikasi semua endpoint dan properti berdasarkan metadata SAP Service Layer aktual.
+
+Jangan mengasumsikan Credit Memo dan Down Payment selalu menyebabkan mutasi kas langsung.
+
+Cari hubungan dokumen ke payment dan journal entry.
+
+Jangan mengubah SAP melalui FAROS.
+
+---
+
+# 7. SMART BANK RECONCILIATION ENGINE
+
+Prioritas utama adalah mengurangi pekerjaan manual.
+
+Untuk setiap bank transaction:
+
+1. Tentukan company.
+2. Tentukan bank account.
+3. Tentukan arah transaksi.
+4. Tentukan currency.
+5. Tentukan periode.
+6. Temukan kandidat SAP.
+7. Periksa hubungan payment/document/GL.
+8. Evaluasi aturan matching.
+9. Hitung ranking kandidat.
+10. Periksa conflict/duplicate allocation.
+11. Tentukan reconciliation status.
+12. Simpan hasil investigasi/rekomendasi.
+13. Kirim exception kepada user yang sesuai.
+
+## Matching tiers
+
+### Tier 1 — Exact Match
+- Company tepat.
+- Rekening tepat.
+- Currency sesuai.
+- Nominal sesuai.
+- Direction sesuai.
+- Reference kuat.
+- Tidak ada konflik alokasi.
+
+### Tier 2 — Strong Candidate
+- Amount sesuai.
+- Currency sesuai.
+- Reference atau business partner sesuai.
+- Date tolerance valid.
+- Evidence cukup kuat.
+
+### Tier 3 — Complex Matching
+- One-to-many.
+- Many-to-one.
+- Many-to-many.
+- Partial payment.
+- Consolidated settlement.
+- Split payment.
+- Bank charges.
+- Refund.
+- Interbank transfer.
+- Intercompany transfer.
+- Timing differences.
+
+### Tier 4 — Unmatched / Investigation
+- Tidak ada kandidat.
+- Mapping tidak sesuai.
+- Dokumen SAP tidak ditemukan.
+- Duplicate ambiguity.
+- Accounting discrepancy.
+- Missing evidence.
+
+## Smart scoring
+
+Gunakan deterministic rules dan configurable weights.
+
+Evaluasi:
+
+- CompanyDB.
+- Bank/GL mapping.
+- Currency.
+- Amount.
+- Transaction direction.
+- Reference.
+- Business partner.
+- Date proximity.
+- Document relationship.
+- Existing allocation.
+- SAP reconciliation status.
+
+Skor kandidat digunakan untuk ranking dan penjelasan.
+
+Skor tinggi tidak otomatis berarti aman untuk auto-match.
+
+Auto-match hanya boleh dilakukan jika semua hard constraints terpenuhi dan tidak ada kandidat konflik.
+
+Fuzzy description matching hanya mendukung rekomendasi.
+
+## Allocation protection
+
+Wajib:
+- Database transaction.
+- Row locking.
+- Idempotency.
+- Duplicate prevention.
+- Allocation balance validation.
+- Concurrency handling.
+- Audit trail.
+
+Jangan melakukan double allocation.
+
+---
+
+# 8. SAP RECOMMENDATION ENGINE
+
+Setiap transaksi yang tidak otomatis match harus mempunyai hasil pencarian kandidat atau alasan mengapa kandidat tidak tersedia.
+
+Tampilkan rekomendasi:
+
+- SAP document type.
+- CompanyDB.
+- DocEntry.
+- DocNum / TransId.
+- Business partner.
+- Posting date.
+- Amount.
+- Currency.
+- Bank/GL account.
+- Matching score.
+- Evidence.
+- Difference amount.
+- Recommended action.
+
+Tampilkan kandidat terbaik beserta alternatif.
+
+Contoh:
+
+Bank Transaction:
+Credit Rp 25.000.000.
+
+Recommendation:
+Incoming Payment IP-0082.
+
+Evidence:
+- Same amount.
+- Same customer.
+- Matching reference.
+- Valid date.
+- Correct bank account.
+- No existing allocation conflict.
+
+Recommended action:
+Review and Match IP-0082.
+
+Jika tidak ada kandidat valid, tampilkan:
+
+NO RELIABLE CANDIDATE.
+
+Jangan membuat rekomendasi palsu.
+
+---
+
+# 9. DAILY BANK RECONCILIATION COMMAND CENTER
+
+Staf harus dapat memonitor 60+ rekening dari satu halaman.
+
+Buat tampilan menggunakan template Green Premium existing.
+
+## KPI wajib
+
+- Active Bank Accounts.
+- Expected Statements.
+- Received Statements.
+- Missing Statements.
+- Invalid Statements.
+- Total Transactions.
+- Auto Matched.
+- Manual Matched.
+- Partial Matched.
+- Unmatched.
+- Needs Review.
+- Pending Approval.
+- Finalized.
+
+## Company & Bank Matrix
+
+Group:
+
+Company
+→ Bank
+→ Account
+→ Statement Status
+→ Reconciliation Status
+→ Exception Count.
+
+Sediakan expand/collapse.
+
+## Unified Exception Queue
+
+Gabungkan exception seluruh perusahaan yang boleh diakses user.
+
+Filter:
+- Company.
+- Bank.
+- Account.
+- Date.
+- Amount.
+- Exception status.
+- SAP candidate type.
+- Priority.
+- Assigned user.
+- Aging.
+
+## Quick actions
+
+- Review Candidate.
+- Accept Suggested Match.
+- Select Other Candidate.
+- Request Accounting Review.
+- Assign Case.
+- Mark for Investigation.
+- View SAP Evidence.
+- Open Statement.
+- View History.
+
+Batch approval atau bulk match hanya boleh untuk transaksi yang memenuhi eligibility dan permission.
+
+Jangan membuat user berpindah halaman berkali-kali untuk menyelesaikan satu exception.
+
+---
+
+# 10. BANK MATCHING WORKSPACE UI
+
+Gunakan template Green Premium.
+
+Tampilan desktop:
+
+LEFT:
+Filter perusahaan, rekening, tanggal, status, tipe transaksi.
+
+CENTER:
+Transaction list.
+
+RIGHT:
+SAP recommendation panel.
+
+## Table columns
+
+- Checkbox.
+- Date.
+- Description.
+- Debit/Credit.
+- Amount.
+- Status.
+- SAP recommendation.
+- Score.
+- Action.
+
+## Right recommendation panel
+
+Tampilkan:
+
+- Bank transaction identity.
+- Date.
+- Account.
+- Description.
+- Amount.
+- Candidate SAP document.
+- Payment/document details.
+- Matching evidence.
+- Candidate score.
+- Alternatives.
+- Difference.
+- Recommended action.
+
+Actions:
+
+- Match.
+- Select Other Candidate.
+- Save & Review.
+- Assign.
+- Escalate.
+
+Jangan langsung memodifikasi SAP.
+
+UI wajib responsive.
+
+Gunakan server-side pagination dan efficient queries untuk data besar.
+
+---
+
+# 11. AR RECONCILIATION — ODOO-INSPIRED
+
+Buat menu AR terpisah.
+
+AR harus mengelola:
+
+- Customer invoices.
+- Incoming payments.
+- AR credit memos.
+- AR down payments.
+- Payment allocations.
+- Outstanding receivables.
+- Aging.
+- Partial payment.
+- Advance payments.
+- Customer reconciliation exceptions.
+
+Matching tidak boleh hanya menggunakan nominal invoice vs payment.
+
+Periksa SAP document allocation dan internal reconciliation.
+
+Bank matching dapat menjadi referensi evidence, tetapi bank matched tidak otomatis berarti AR settled.
+
+Gunakan pengalaman penggunaan Odoo sebagai referensi pola kerja.
+
+Tetap gunakan template Green Premium FAROS.
+
+---
+
+# 12. AP RECONCILIATION — ODOO-INSPIRED
+
+Buat menu AP terpisah.
+
+AP harus mengelola:
+
+- Vendor bills.
+- Outgoing payments.
+- AP credit memos.
+- AP down payments.
+- Payment allocations.
+- Outstanding payables.
+- Aging.
+- Partial payments.
+- Advance payments.
+- Vendor reconciliation exceptions.
+
+Bank transaction dapat terhubung ke outgoing payment.
+
+Tetapi AP settled harus mengikuti bukti alokasi dan status SAP yang valid.
+
+Gunakan shared engine jika sesuai.
+
+Jangan membuat duplicate source of truth.
+
+---
+
+# 13. WORKFLOW — EXCEPTION BASED
+
+Pisahkan matching status dari workflow status.
+
+Matching status:
+- MATCHED.
+- PARTIAL_MATCH.
+- UNMATCHED.
+- DISCREPANCY.
+- AMBIGUOUS.
+- NEEDS_REVIEW.
+
+Workflow status:
+- DRAFT.
+- READY_FOR_REVIEW.
+- IN_REVIEW.
+- PENDING_APPROVAL.
+- APPROVED.
+- RETURNED.
+- REJECTED.
+- FINALIZED.
+
+Clean match:
+
+VALID
+→ MATCHED
+→ AUTOMATED VALIDATION
+→ APPROVAL POLICY
+→ FINALIZATION ELIGIBILITY.
+
+Exception:
+
+UNMATCHED / PARTIAL / DISCREPANCY
+→ INVESTIGATION
+→ FINANCE/ACCOUNTING REVIEW
+→ RECOMMENDATION
+→ APPROVAL
+→ FINALIZATION.
+
+Jika terdapat kesalahan SAP:
+
+1. FAROS mendeteksi masalah.
+2. FAROS memberikan rekomendasi.
+3. User berwenang melakukan koreksi dalam SAP.
+4. FAROS melakukan sync ulang.
+5. FAROS memvalidasi ulang data.
+6. Matching diperbarui.
+7. Review/approval dilanjutkan.
+
+FAROS tidak boleh menulis perubahan ke SAP.
+
+---
+
+# 14. ROLE & AUTHORIZATION
+
+Gunakan role existing.
+
+Rancangan tanggung jawab:
+
+FINANCE:
+- Bank exceptions.
+- Payment verification.
+- Statement completeness.
+- Daily reconciliation.
+
+ACCOUNTING:
+- Invoice/bill validation.
+- GL differences.
+- Correction recommendations.
+- Internal reconciliation investigation.
+
+SUPERVISOR:
+- Team monitoring.
+- Exception review.
+- Escalation.
+
+APPROVER:
+- Approve/return cases.
+- Finalization authorization.
+
+MANAGEMENT:
+- Dashboard.
+- Reconciliation reports.
+- Exception monitoring.
+- Financial summaries.
+
+Mapping harus mengikuti permission existing.
+
+Seluruh aktivitas dicatat dalam audit trail.
+
+---
+
+# 15. SNAPSHOT & CUT-OFF
+
+Gunakan sistem snapshot existing.
+
+Snapshot berdasarkan:
+
+- CompanyDB.
+- Bank account.
+- Reconciliation type.
+- Period.
+- Cut-off.
+- SAP source version.
+- Statement source.
+- Allocation details.
+- Matching status.
+- Workflow status.
+- Approval evidence.
+- User.
+- Timestamp.
+
+Finalized snapshot immutable.
+
+Perubahan hasil periode sebelumnya harus menggunakan revision/version terkontrol.
+
+Jangan overwrite snapshot historis.
+
+Jangan menganggap saldo tidak tersedia sebagai nol.
+
+---
+
+# 16. WORKING CAPITAL INTEGRATION
+
+Working Capital harus menggunakan sumber yang konsisten.
+
+BANK:
+Validated cash/bank position.
+
+AR:
+Outstanding receivables dan expected receipts.
+
+AP:
+Outstanding payables dan planned payments.
+
+Pisahkan:
+
+- SAP actual.
+- FAROS reconciliation.
+- Working Capital planning.
+
+Jangan menampilkan planning sebagai transaksi yang sudah benar-benar terjadi.
+
+Jangan merusak modul cut-off balance existing.
+
+---
+
+# 17. PERFORMANCE & SCALABILITY
+
+Targetkan efisiensi untuk:
+
+- 13 companies.
+- 60+ bank accounts.
+- Thousands of transactions.
+- Daily reconciliation.
+- Multiple concurrent users.
+
+Optimasi:
+
+- Incremental SAP sync.
+- Period-based sync.
+- Queue processing.
+- Batch candidate evaluation.
+- Database indexing.
+- Candidate prefiltering.
+- Source data caching.
+- Idempotency.
+- Controlled retries.
+- Per-company failure isolation.
+- Processing status monitoring.
+
+Jangan memanggil SAP untuk setiap baris mutasi jika source data lokal yang sudah disinkronkan dapat digunakan.
+
+Jangan melakukan full sync setiap membuka dashboard.
+
+Buat benchmark dan laporkan hasil sebenarnya.
+
+---
+
+# 18. DASHBOARD GREEN PREMIUM V2
+
+Gunakan layout dari `01-dashboard-premium(1).png`.
+
+Dashboard tetap mempertahankan:
+
+- Logo dan identitas FAROS.
+- Sidebar dan ilustrasi.
+- Header filter.
+- Existing Green Premium cards.
+- Working Capital.
+- Alert/Tindak Lanjut.
+- Recent Activity.
+
+Sesuaikan dashboard untuk menampilkan:
+
+A. Bank accounts.
+B. Statement completeness.
+C. Total reconciliation transactions.
+D. Auto matched.
+E. Needs review.
+F. Unmatched.
+
+Tambahkan:
+
+- Reconciliation progress Bank/AR/AP.
+- My Tasks.
+- Company statement coverage.
+- Auto-match trend.
+- Daily exceptions.
+
+Jangan menghapus informasi existing yang masih digunakan tanpa menyediakan akses alternatif yang setara.
+
+Jangan membuat tema warna baru.
+
+---
+
+# 19. VISUAL IMPLEMENTATION & VERIFICATION
+
+Master reference:
+
+`01-dashboard-premium(1).png`
+
+Secondary feature reference:
+
+`FAROS_V2_UI_Reference.png`
+
+Prioritas apabila terdapat perbedaan visual:
+
+1. Existing FAROS Green Premium.
+2. Master reference image.
+3. Existing design system/tokens.
+4. Secondary feature reference.
+
+Secondary reference hanya digunakan untuk ide layout dan fitur.
+
+Jangan menyalin tema biru secondary reference.
+
+Visual QA:
+
+- Screenshot before.
+- Screenshot after.
+- Compare sidebar.
+- Compare logo.
+- Compare header.
+- Compare cards.
+- Compare spacing.
+- Compare typography.
+- Compare icons.
+- Compare active states.
+- Compare responsive layout.
+
+Implementasikan sedekat mungkin dengan master template.
+
+Jangan mengklaim pixel-perfect jika tidak dilakukan visual comparison.
+
+---
+
+# 20. TESTING DAN REGRESSION
+
+Gunakan workflow pengembangan:
+
+AUDIT
+→ SCOPE APPROVAL
+→ IMPLEMENTATION
+→ AUTOMATED TEST
+→ REGRESSION TEST
+→ ACTUAL VS EXPECTED
+→ PASS / FAIL / BLOCKED.
+
+Wajib testing:
+
+1. Existing Dashboard.
+2. Existing Bank Reconciliation.
+3. Existing AR Reconciliation.
+4. Existing AP Reconciliation.
+5. Existing OCR.
+6. Existing Email.
+7. Existing SAP Sync.
+8. Existing Working Capital.
+9. Existing Snapshot.
+10. Existing Approvals.
+11. Existing Reports.
+12. Multi-company selection.
+13. Multiple bank accounts.
+14. CSV 100% traceability.
+15. Duplicate uploads.
+16. Incoming Payment matching.
+17. Outgoing Payment matching.
+18. Down Payment relationship.
+19. Credit Memo relationship.
+20. Journal Entry matching.
+21. Partial allocations.
+22. Complex allocations.
+23. Cross-company isolation.
+24. Concurrent matching.
+25. Missing statements.
+26. SAP unavailable.
+27. Approval policy.
+28. Snapshot immutability.
+29. Read-only SAP enforcement.
+30. UI visual regression.
+
+Tidak boleh mengklaim PASS tanpa bukti hasil test.
+
+Jika tidak dapat dilakukan, status BLOCKED.
+
+---
+
+# 21. DOKUMENTASI WAJIB
+
+Buat folder:
+
+`docs/faros-v2/`
+
+Isi:
+
+- `01-existing-system-audit.md`
+- `02-dependency-impact-matrix.md`
+- `03-multi-company-bank-architecture.md`
+- `04-csv-import-completeness.md`
+- `05-sap-data-source-mapping.md`
+- `06-smart-matching-engine.md`
+- `07-sap-recommendation-engine.md`
+- `08-bank-ar-ap-workflow.md`
+- `09-green-premium-ui-specification.md`
+- `10-navigation-and-page-mapping.md`
+- `11-role-approval-matrix.md`
+- `12-snapshot-cutoff-design.md`
+- `13-working-capital-integration.md`
+- `14-performance-benchmark-plan.md`
+- `15-regression-test-plan.md`
+- `16-implementation-scope.md`
+- `17-test-execution-report.md`
+- `18-rollback-and-deployment.md`
+
+Semua dokumentasi harus sesuai kondisi kode aktual.
+
+Jangan mengarang hasil audit atau test.
+
+---
+
+# 22. TAHAP PELAKSANAAN
+
+## PHASE A — AUDIT & DESIGN
+
+Lakukan sekarang:
+
+1. Audit repository.
+2. Audit database.
+3. Audit existing frontend.
+4. Audit existing Green Premium design.
+5. Audit SAP integration.
+6. Audit existing reconciliation.
+7. Audit multi-company.
+8. Audit parser.
+9. Audit snapshots.
+10. Buat dependency impact matrix.
+11. Buat target architecture.
+12. Buat implementation plan.
+13. Buat regression plan.
+
+PHASE A hanya menghasilkan dokumentasi dan rancangan.
+
+Jangan mengubah application runtime selama PHASE A.
+
+STOP pada scope approval.
+
+## PHASE B — CONTROLLED IMPLEMENTATION
+
+Setelah scope disetujui:
+
+1. CSV completeness.
+2. Multi-bank coverage.
+3. SAP candidate discovery.
+4. Smart matching engine.
+5. Recommendation engine.
+6. Unified exception queue.
+7. Green Premium UI refinement.
+8. AR/AP integration.
+9. Approval and snapshot.
+10. Working Capital integration.
+11. Performance optimization.
+12. Full regression test.
+
+Implementasikan bertahap.
+
+Setiap tahap harus dapat diuji secara terpisah.
+
+Gunakan feature flags jika sesuai.
+
+Jangan melakukan deployment production secara otomatis.
+
+---
+
+# 23. ACCEPTANCE CRITERIA FINAL
+
+FAROS V2 dinyatakan berhasil apabila:
+
+- Seluruh 13 perusahaan didukung.
+- Setiap perusahaan mendukung banyak rekening bank.
+- Seluruh transaksi CSV dapat diaudit dan tidak hilang.
+- Transaksi valid muncul pada Rekonsiliasi Bank.
+- Matching otomatis menemukan kandidat SAP yang sesuai.
+- IP, OP, Down Payment, Credit Memo, dan Journal Entries dapat ditelusuri.
+- Tidak terjadi false matching yang diketahui atau double allocation.
+- Transaksi unmatched mempunyai status dan hasil investigasi yang jelas.
+- Staf dapat memonitor 60+ rekening dalam satu dashboard.
+- Staf dapat menyelesaikan exception dari satu workspace.
+- AR/AP mempunyai menu terpisah.
+- SAP tetap read-only.
+- Snapshot valid dan immutable.
+- Working Capital tidak mengalami regresi.
+- Existing FAROS tetap berjalan.
+- Template Green Premium tidak berubah.
+- Seluruh hasil test disertai bukti.
+
+---
+
+# 24. PERINTAH EKSEKUSI FINAL
+
+Mulai dengan PHASE A.
+
+Baca seluruh repository FAROS yang sedang terbuka.
+
+Gunakan `01-dashboard-premium(1).png` sebagai master visual reference.
+
+Gunakan gambar FAROS V2 lainnya hanya sebagai secondary feature reference.
+
+Audit dan dokumentasikan existing architecture, menu, database, matching, parser, SAP integration, dan design system.
+
+Tentukan apa yang harus dipertahankan, digunakan ulang, ditambahkan, atau diperbaiki.
+
+Jangan langsung coding.
+
+Setelah laporan audit selesai, tampilkan:
+
+1. Ringkasan hasil audit.
+2. Existing vs target mapping.
+3. Dependency impact matrix.
+4. Data source mapping.
+5. Rancangan Smart Matching.
+6. Rancangan Command Center.
+7. Daftar file terdampak.
+8. Risiko.
+9. Test plan.
+10. Scope implementasi yang memerlukan persetujuan.
+
+STOP dan tunggu persetujuan scope sebelum implementasi.
+
+**FAROS V2 = EXISTING GREEN PREMIUM FAROS + SMART DAILY RECONCILIATION + 13 COMPANIES + 60+ BANK ACCOUNTS + SAP B1 READ ONLY.**

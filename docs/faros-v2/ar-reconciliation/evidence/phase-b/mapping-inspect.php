@@ -1,0 +1,8 @@
+<?php
+if(PHP_SAPI!=='cli'){exit(1);}$root=dirname(__DIR__,5);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if(!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local'){exit(1);}
+$pdo=Illuminate\Support\Facades\DB::connection()->getPdo();$pdo->exec('SET TRANSACTION READ ONLY');$pdo->beginTransaction();
+$s=App\Models\SapDataSource::findOrFail(1);$contract=app(App\Services\Sap\SapMetadata::class)->current($s);$snapshot=App\Models\SapSnapshot::where('sap_data_source_id',1)->orderByDesc('period_end')->orderByDesc('captured_at')->firstOrFail();$out=[];
+foreach(['IncomingPayments','Invoices','CreditNotes','DownPayments'] as $type){$def=$contract->definitions[$type]??[];$out[$type]['metadata_properties']=array_filter($def['properties']??[],fn($k)=>preg_match('/Cash|Check|Credit|Payment|Total|Cancel|Status|Doc|Card|Balance/i',$k),ARRAY_FILTER_USE_KEY);$out[$type]['metadata_collections']=$def['collections']??[];
+$row=App\Models\SapSnapshotRow::where('sap_snapshot_id',$snapshot->id)->where('object_type',$type)->first();if($row){$p=$row->payload;$out[$type]['raw_keys']=array_values(array_filter(array_keys($p),fn($k)=>preg_match('/Cash|Check|Credit|Payment|Total|Cancel|Status|Doc|Card|Balance/i',$k)));foreach(['PaymentChecks','PaymentCreditCards','Checks','CreditCards'] as $key){if(isset($p[$key])){$out[$type]['collection_counts'][$key]=count($p[$key]);}}}}
+$pdo->rollBack();file_put_contents(__DIR__.'/mapping-inspection.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_THROW_ON_ERROR)."\n";

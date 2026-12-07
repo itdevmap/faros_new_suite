@@ -1,0 +1,12 @@
+{
+  "status": "INTERRUPTED_NOT_PASS",
+  "reason": "Detected an independent concurrent bank-matching-latency mutating fixture suite on the same Testing DB. Stopped only owned PID2812, preserving the other run and allowing own transaction rollback. Rerun after other suite exits.",
+  "owned_pid": 2812,
+  "other_pid": 21300,
+  "second_overlap": {
+    "status": "INTERRUPTED_NOT_PASS",
+    "owned_pid": 18836,
+    "other_pid": 13584,
+    "reason": "Independent async/source fixture suite started after ours; stopped only own QA transaction and will wait again."
+  }
+}

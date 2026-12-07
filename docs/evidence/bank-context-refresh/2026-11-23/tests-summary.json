@@ -1,0 +1,121 @@
+{
+  "unique_cases": 19,
+  "assertions": 147,
+  "all_passed": true,
+  "cases": [
+    {
+      "name": "test_returning_to_completed_context_refreshes_review_candidates_once",
+      "assertions": 16,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_returning_context_does_not_refresh_finalized_financial_decisions",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_exact_unique_automatically_creates_approved_snapshot_and_is_idempotent",
+      "assertions": 11,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_missing_reference_stays_review_and_is_not_auto_approved",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_ambiguous_exact_candidates_are_never_automatically_approved",
+      "assertions": 9,
+      "passed": true,
+      "evidence": "ambiguity-verified.xml"
+    },
+    {
+      "name": "test_hold_blocks_finalization_without_releasing_or_approving",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_disable_or_reconfigure_policy_invalidates_queued_approval",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_revoked_stage_authority_cannot_be_replaced_by_a_saved_directive",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_maximum_is_applied_per_transaction_and_unlimited_policy_has_no_company_allowlist",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_unauthorized_or_production_stage_context_is_not_auto_approved",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_workbench_renders_statuses_detail_recommendations_and_filters_with_no_get_writes",
+      "assertions": 17,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_automatic_endpoint_enforces_source_revision_and_company_rights",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_changed_source_is_refused_before_any_automatic_case_or_allocation",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_human_returned_case_is_never_resumed_into_automatic_approval",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_global_directive_covers_a_second_company_only_after_current_company_grants",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_publication_queues_matching_without_opening_the_workbench",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_busy_account_is_awaited_without_exposing_or_approving_another_scope",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_off_page_selected_review_transaction_remains_the_manual_allocation_target",
+      "assertions": 9,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "test_score_breakdown_uses_authenticated_run_weights_after_a_new_rule_is_published",
+      "assertions": 10,
+      "passed": true,
+      "evidence": "tests.xml"
+    }
+  ]
+}

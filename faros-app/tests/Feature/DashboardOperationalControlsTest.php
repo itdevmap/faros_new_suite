@@ -1,0 +1,94 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Support\DashboardPage;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Support\Facades\Http;
+use Tests\Support\ReconciliationFixture;
+use Tests\TestCase;
+
+class DashboardOperationalControlsTest extends TestCase
+{
+    use DatabaseTransactions, ReconciliationFixture;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->financeFixture();
+        $this->give($this->maker, 'finance_accounting_manager');
+        Http::swap(new Factory);
+        Http::preventStrayRequests();
+    }
+
+    public function test_native_period_submit_returns_the_operational_overview_for_every_available_provider(): void
+    {
+        $this->actingAs($this->maker);
+        foreach (['faros:Testing', 'sap:'.$this->source->id, 'faros:Production'] as $choice) {
+            $this->post('/context/source', ['source_choice' => $choice, 'context_company_id' => $this->company->id])->assertRedirect();
+            $response = $this->get('/dashboard?'.http_build_query([
+                'mode' => 'operational', 'period_start' => '2026-10-01', 'cutoff' => '2026-10-31',
+            ]))->assertOk()->assertViewIs(DashboardPage::VIEW)
+                ->assertSee('data-dashboard-period-filter', false)->assertSee('data-dashboard-period-open', false)
+                ->assertDontSee('SIM-BANK-1')->assertDontSee('Riwayat ilustratif');
+            $input = $response->viewData('dashboardPage')['input'];
+            $this->assertSame('2026-10-01', $input['period_start']);
+            $this->assertSame('2026-10-31', $input['cutoff']);
+            $this->assertSame([$this->company->id], $input['company_ids']);
+            $this->assertSame($choice === 'faros:Production' ? 'Production' : 'Testing', $input['environment']);
+            $this->assertStringNotContainsString('<fieldset disabled', $response->getContent());
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_invalid_period_displays_validation_feedback_after_the_native_redirect(): void
+    {
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
+        $this->from('/dashboard?mode=operational')->get('/dashboard?mode=operational&period_start=2026-11-02&cutoff=2026-11-01')
+            ->assertRedirect('/dashboard?mode=operational')->assertSessionHasErrors('cutoff');
+        // Check the returned bag and its rendering independently. Browser QA
+        // covers session flash across real HTTP redirect requests.
+        $messages = session('errors')->getBag('default')->getMessages();
+        $data = $this->get('/dashboard?mode=operational')->assertOk()->assertViewIs(DashboardPage::VIEW)->viewData('dashboardPage');
+        $this->withViewErrors($messages)->view(DashboardPage::VIEW, [
+            'dashboardPage' => $data, 'dashboardWorkspace' => true, 'operational' => true,
+            'preview' => ['company' => 'Synthetic QA'], 'error' => null, 'analysis' => null,
+        ])
+            ->assertSee('id="dashboard-filter-errors"', false)->assertSee('role="alert"', false);
+        Http::assertNothingSent();
+    }
+
+    public function test_period_form_cannot_change_global_environment_or_company_and_fixture_stays_readonly(): void
+    {
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
+        $this->get('/dashboard?mode=operational&environment=Production')->assertStatus(409);
+        $this->get('/dashboard?mode=operational&company_ids[]=999999999')->assertStatus(409);
+        $this->post('/context/source', ['source_choice' => 'preview']);
+        $this->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)
+            ->assertSee('<fieldset disabled', false)->assertSee('Periode ilustrasi terkunci');
+        Http::assertNothingSent();
+    }
+
+    public function test_different_authorized_companies_and_companydb_use_the_same_overview_without_cross_scope_rows(): void
+    {
+        $administration = app(\App\Services\SecurityAdministration::class);
+        $other = $administration->company($this->admin, ['company_code' => 'DASHBOARD_SECOND', 'company_name' => 'Synthetic second company']);
+        $administration->grantCompany($this->admin, $this->maker->id, $other->id, true, false);
+        $source = app(\App\Services\Sap\SapRegistry::class)->create($this->admin, [
+            'company_id' => $other->id, 'environment' => 'Testing', 'company_db' => 'DASHBOARD_SECOND_DB',
+            'base_url' => 'https://erp.example.invalid:50000/b1s/v2',
+        ]);
+        $this->actingAs($this->maker);
+        foreach ([$this->source, $source] as $selected) {
+            $this->post('/context/source', ['source_choice' => 'sap:'.$selected->id, 'context_company_id' => $selected->company_id])->assertRedirect();
+            $response = $this->get('/dashboard?period_start=2026-10-01&cutoff=2026-10-31')->assertOk()->assertViewIs(DashboardPage::VIEW);
+            $this->assertSame([$selected->company_id], $response->viewData('dashboardPage')['input']['company_ids']);
+            $this->assertSame($selected->id, session(\App\Services\GlobalSourceContext::KEY)['source_id']);
+            $this->assertSame($selected->company_db, \App\Models\SapDataSource::whereKey($selected->id)->value('company_db'));
+            $this->assertSame(0, \App\Models\BankAccount::where('company_id', '<>', $selected->company_id)->count());
+            $response->assertSee('data-page-contract="faros.dashboard.v3.1"', false)->assertSee('data-geometry="chart"', false)->assertDontSee('SIM-BANK-1');
+        }
+        Http::assertNothingSent();
+    }
+}

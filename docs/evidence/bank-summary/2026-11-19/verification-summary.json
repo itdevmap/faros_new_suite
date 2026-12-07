@@ -1,0 +1,96 @@
+{
+  "captured_at_utc": "2026-11-19T10:40:54.295806+00:00",
+  "scope": "Bank header/KPI + Matching/Bank-to-GL + directly related projection/source/statement/access/capacity/approval negatives",
+  "backend": {
+    "unique_tests": 45,
+    "assertions": 293,
+    "failed": 0,
+    "method": "Latest per-case results; initial42 focused41PASS1fixtureFAIL, corrected1PASS, then affected34PASS including2new daily-cache negatives and1busy-cache negativePASS. No claim of one clean45-case invocation."
+  },
+  "browser": {
+    "checks": 21,
+    "screenshots": 4,
+    "proof": {
+      "cases": 0,
+      "allocations": 0,
+      "automation_event": "e25b2538-616e-4a42-9a9f-b7a575abc9e3",
+      "reference_event": "852dd6ee-eaf2-46eb-b303-e88ab999b15a"
+    },
+    "scope": "Synthetic Testing; normal login; no financial mutation after fixture seed, no external SAP calls, no global policy changes"
+  },
+  "actual_summary": {
+    "verified": true,
+    "counts": {
+      "matched": 221,
+      "review": 38,
+      "unmatched": 0,
+      "pending_approval": 0,
+      "finalized": 221,
+      "total": 259
+    },
+    "difference": {
+      "available": true,
+      "comparison": {
+        "bank_movement": "-32109385.0000",
+        "gl_movement": "-32109385.0000",
+        "movement_difference": "0.0000",
+        "bank_closing": "64154337.3800",
+        "gl_closing": null,
+        "closing_difference": null,
+        "history_complete": false,
+        "status": "baseline_missing",
+        "window": [
+          "2026-10-01",
+          "2026-10-31"
+        ]
+      },
+      "statement_id": "3d773bc9-9922-4ccb-a9ba-95a427a6fce7",
+      "currency": "IDR",
+      "trend": null,
+      "reason": null
+    },
+    "window": [
+      "2026-09-01",
+      "2026-11-18"
+    ]
+  },
+  "financial_state_unchanged": true,
+  "audit_local": {
+    "authenticated_events": 7596,
+    "valid": true,
+    "method": "Consistent read-only snapshot, complete raw-event HMAC/sequence/head verification"
+  },
+  "audit_testing": {
+    "authenticated_events": 101925,
+    "valid": true,
+    "method": "Consistent read-only snapshot, complete raw-event HMAC/sequence/head verification"
+  },
+  "render": {
+    "normal_seconds": [
+      19.246,
+      1.091,
+      0.918,
+      1.738,
+      1.745,
+      1.652
+    ],
+    "isolated128_seconds": [
+      23.371,
+      2.317,
+      1.815,
+      1.68,
+      1.424,
+      1.429
+    ],
+    "cold_peak_bytes": 115343360,
+    "scope": "Local actual SMA Testing, complete controller plus Blade rendering under existing authorized CLI actor. Not an HTTP/browser latency claim. View audit only, no finance/provider mutation."
+  },
+  "migration_impact": "None;28 applied migrations/64tables",
+  "canonical_uat_unchanged": true,
+  "earlier_evidence": [
+    "summary-tests.xml:7PASS2fixtureFAIL; original approved immutability and7day coverage guards correctly refused the attempted fixtures; corrected without bypass.",
+    "focused-final.xml:41PASS1fixtureFAIL; narrowed-window fixture included an older journal; fixed by excluding out-of-window records while retaining first-journal metadata, corrected deltaPASS.",
+    "Initial actual render ran alongside backend tests; not final latency evidence. Isolated128 before-daily render passed but warm1.65-2.08s justified compact encrypted daily sibling.",
+    "browser-layout-before-compact:21PASS; superseded by current compact-card screenshots."
+  ]
+}

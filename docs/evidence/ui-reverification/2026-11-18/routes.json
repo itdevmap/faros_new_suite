@@ -1,0 +1,145 @@
+[
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "context",
+    "name": "context.index",
+    "action": "App\\Http\\Controllers\\GlobalSourceController@index",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "POST",
+    "uri": "context/source",
+    "name": "context.update",
+    "action": "App\\Http\\Controllers\\GlobalSourceController@update",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "dashboard",
+    "name": "dashboard",
+    "action": "App\\Http\\Controllers\\WorkspaceController@dashboard",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "POST",
+    "uri": "management/reports",
+    "name": "management.capture",
+    "action": "App\\Http\\Controllers\\ManagementReportController@capture",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "management/reports/{report}",
+    "name": "management.show",
+    "action": "App\\Http\\Controllers\\ManagementReportController@show",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "management/reports/{report}/export",
+    "name": "management.export",
+    "action": "App\\Http\\Controllers\\ManagementReportController@export",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "reports",
+    "name": "reports.index",
+    "action": "App\\Http\\Controllers\\ReportCenterController@index",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "POST",
+    "uri": "reports",
+    "name": "reports.capture",
+    "action": "App\\Http\\Controllers\\ReportCenterController@capture",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "reports/{report}",
+    "name": "reports.show",
+    "action": "App\\Http\\Controllers\\ReportCenterController@index",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "reports/{report}/export/{format}",
+    "name": "reports.export",
+    "action": "App\\Http\\Controllers\\ReportCenterController@export",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "workspace/{module}",
+    "name": "workspace.show",
+    "action": "App\\Http\\Controllers\\WorkspaceController@show",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  }
+]

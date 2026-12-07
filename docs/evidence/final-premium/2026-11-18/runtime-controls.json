@@ -1,0 +1,4603 @@
+{
+  "scope": "Controls declared in42 reachable canonical dependencies; dynamic conditions/permissions are not flattened. Static inventory plus family evidence, not individual runtime success.",
+  "controls": [
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank-master.blade.php",
+      "line": 1,
+      "element": "button",
+      "label_template": "{{ $a->is_active?'Nonaktifkan':'Aktifkan' }}",
+      "target_template": "{{ route('intake.account.active',$a->id) }}",
+      "route_names": [
+        "intake.account.active"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "intake/accounts/{account}/active",
+          "name": "intake.account.active",
+          "action": "App\\Http\\Controllers\\IntakeController@accountActive",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "StatementIntake / SapBankGl",
+      "permission": "bank.statement.view/upload or admin.companies; sap.connection.manage for mapped GL",
+      "test_family": "Intake/SapBankGl/BankAccountStatus/FinalPremiumInbox; statements/master gates",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/bank-account-form.blade.php",
+      "line": 13,
+      "element": "button",
+      "label_template": "Ambil Ulang Bank GL",
+      "target_template": "{{ route('intake.account') }}",
+      "route_names": [
+        "intake.account"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "intake/accounts",
+          "name": "intake.account",
+          "action": "App\\Http\\Controllers\\IntakeController@account",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-gl-reload"
+      ],
+      "service": "StatementIntake / SapBankGl",
+      "permission": "bank.statement.view/upload or admin.companies; sap.connection.manage for mapped GL",
+      "test_family": "Intake/SapBankGl/BankAccountStatus/FinalPremiumInbox; statements/master gates",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/bank-account-form.blade.php",
+      "line": 16,
+      "element": "button",
+      "label_template": "Simpan Rekening",
+      "target_template": "{{ route('intake.account') }}",
+      "route_names": [
+        "intake.account"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "intake/accounts",
+          "name": "intake.account",
+          "action": "App\\Http\\Controllers\\IntakeController@account",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-bank-save",
+        "data-pending-label"
+      ],
+      "service": "StatementIntake / SapBankGl",
+      "permission": "bank.statement.view/upload or admin.companies; sap.connection.manage for mapped GL",
+      "test_family": "Intake/SapBankGl/BankAccountStatus/FinalPremiumInbox; statements/master gates",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "line": 8,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "line": 18,
+      "element": "a",
+      "label_template": "{{ $name }}",
+      "target_template": "{{ request()->fullUrlWithQuery(['tab'=>$name,'rows_page'=>null]) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "line": 33,
+      "element": "button",
+      "label_template": "Terapkan Filter",
+      "target_template": "{{ route('dashboard') }}",
+      "route_names": [
+        "dashboard"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "dashboard",
+          "name": "dashboard",
+          "action": "App\\Http\\Controllers\\WorkspaceController@dashboard",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "DashboardPage / OperationalDashboard",
+      "permission": "Authorized scoped data; readonly fixture",
+      "test_family": "Dashboard gate; source browser",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "line": 44,
+      "element": "a",
+      "label_template": "Periksa Bank",
+      "target_template": "{{ route('workspace.show',['module'=>'bank','mode'=>'operational','account_id'=>$row['account_id'],'environment'=>$input['environment'],'cutoff'=>$input['cutoff']]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "line": 45,
+      "element": "a",
+      "label_template": "Periksa {{ strtoupper($row['module']) }}",
+      "target_template": "{{ route('workspace.show',['module'=>$row['module'],'mode'=>'operational','source_id'=>$row['source_id'],'cutoff'=>$input['cutoff'],'currency'=>$input['currency'],'control_account'=>$row['control'],'environment'=>$input['environment']]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "line": 50,
+      "element": "button",
+      "label_template": "Simpan Snapshot",
+      "target_template": "{{ route('management.capture') }}",
+      "route_names": [
+        "management.capture"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "management/reports",
+          "name": "management.capture",
+          "action": "App\\Http\\Controllers\\ManagementReportController@capture",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "ManagementReports",
+      "permission": "reports.view/export + underlying company rights",
+      "test_family": "ManagementReportsPhase10Test; reporting browser",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "line": 50,
+      "element": "a",
+      "label_template": "Ekspor CSV privat",
+      "target_template": "{{ route('management.export',$report) }}",
+      "route_names": [
+        "management.export"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "management/reports/{report}/export",
+          "name": "management.export",
+          "action": "App\\Http\\Controllers\\ManagementReportController@export",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "ManagementReports",
+      "permission": "reports.view/export + underlying company rights",
+      "test_family": "ManagementReportsPhase10Test; reporting browser",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/management-report.blade.php",
+      "line": 52,
+      "element": "a",
+      "label_template": "Buka snapshot",
+      "target_template": "{{ route('management.show',$item->id) }}",
+      "route_names": [
+        "management.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "management/reports/{report}",
+          "name": "management.show",
+          "action": "App\\Http\\Controllers\\ManagementReportController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "ManagementReports",
+      "permission": "reports.view/export + underlying company rights",
+      "test_family": "ManagementReportsPhase10Test; reporting browser",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 28,
+      "element": "a",
+      "label_template": "Lewati ke konten",
+      "target_template": "#main-content",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 45,
+      "element": "a",
+      "label_template": "FAROS\u00aeFinance Reconciliation &Working Capital Suite",
+      "target_template": "{{ route('dashboard',$isOperational?['mode'=>'operational']:[]) }}",
+      "route_names": [
+        "dashboard"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "dashboard",
+          "name": "dashboard",
+          "action": "App\\Http\\Controllers\\WorkspaceController@dashboard",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "DashboardPage / OperationalDashboard",
+      "permission": "Authorized scoped data; readonly fixture",
+      "test_family": "Dashboard gate; source browser",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 46,
+      "element": "a",
+      "label_template": "Dashboard",
+      "target_template": "{{ route('dashboard',$isOperational?['mode'=>'operational']:[]) }}",
+      "route_names": [
+        "dashboard"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "dashboard",
+          "name": "dashboard",
+          "action": "App\\Http\\Controllers\\WorkspaceController@dashboard",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "DashboardPage / OperationalDashboard",
+      "permission": "Authorized scoped data; readonly fixture",
+      "test_family": "Dashboard gate; source browser",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 48,
+      "element": "a",
+      "label_template": "Laporan",
+      "target_template": "{{ route('reports.index') }}",
+      "route_names": [
+        "reports.index"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "reports",
+          "name": "reports.index",
+          "action": "App\\Http\\Controllers\\ReportCenterController@index",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 49,
+      "element": "a",
+      "label_template": "{{ ['working-capital'=>'Working Capital & Budget Mingguan','administration'=>'Otorisasi & Audit'][$key] ?? $item['label'] }}",
+      "target_template": "{{ route('workspace.show',$isOperational&&in_array($key,['statements','bank','ar','ap','working-capital'],true)?['module'=>$key,'mode'=>'operational']:$key) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 50,
+      "element": "a",
+      "label_template": "Gambar Referensi",
+      "target_template": "#v3-reference-info",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-reference-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 53,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-scrim"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 57,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-alerts-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 57,
+      "element": "button",
+      "label_template": "{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-profile-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 57,
+      "element": "a",
+      "label_template": "Laporan Management Operasional",
+      "target_template": "{{ route('dashboard',['mode'=>'operational']) }}",
+      "route_names": [
+        "dashboard"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "dashboard",
+          "name": "dashboard",
+          "action": "App\\Http\\Controllers\\WorkspaceController@dashboard",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "DashboardPage / OperationalDashboard",
+      "permission": "Authorized scoped data; readonly fixture",
+      "test_family": "Dashboard gate; source browser",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 58,
+      "element": "a",
+      "label_template": "Bank Operasional",
+      "target_template": "{{ route('workspace.show',['module'=>'bank','mode'=>'operational']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 59,
+      "element": "a",
+      "label_template": "Rekening Koran Operasional",
+      "target_template": "{{ route('workspace.show',['module'=>'statements','mode'=>'operational']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 59,
+      "element": "button",
+      "label_template": "Keluar dari FAROS",
+      "target_template": "{{ route('logout') }}",
+      "route_names": [
+        "logout"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "logout",
+          "name": "logout",
+          "action": "App\\Http\\Controllers\\Auth\\AuthenticatedSessionController@destroy",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "AuthenticatedSessionController",
+      "permission": "Authenticated CSRF session",
+      "test_family": "Authentication tests; normal audit logout",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "line": 63,
+      "element": "button",
+      "label_template": "Tutup keterangan",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-reference-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/toolbar.blade.php",
+      "line": 2,
+      "element": "a",
+      "label_template": "FAROS",
+      "target_template": "{{ route('dashboard') }}",
+      "route_names": [
+        "dashboard"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "dashboard",
+          "name": "dashboard",
+          "action": "App\\Http\\Controllers\\WorkspaceController@dashboard",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "DashboardPage / OperationalDashboard",
+      "permission": "Authorized scoped data; readonly fixture",
+      "test_family": "Dashboard gate; source browser",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/toolbar.blade.php",
+      "line": 3,
+      "element": "button",
+      "label_template": "Periode{{ isset($input['cutoff'])?' \u00b7 '.$input['cutoff']:(isset($cutoff)?' \u00b7 '.$cutoff:' halaman') }}",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-page-period"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/toolbar.blade.php",
+      "line": 4,
+      "element": "a",
+      "label_template": "{{ $item['label'] }}",
+      "target_template": "{{ route('workspace.show',$key) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-menu-result",
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/toolbar.blade.php",
+      "line": 4,
+      "element": "a",
+      "label_template": "Laporan",
+      "target_template": "{{ route('reports.index') }}",
+      "route_names": [
+        "reports.index"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "reports",
+          "name": "reports.index",
+          "action": "App\\Http\\Controllers\\ReportCenterController@index",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-menu-result",
+        "data-premium-nav"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/global-source-picker.blade.php",
+      "line": 20,
+      "element": "button",
+      "label_template": "Terapkan Global",
+      "target_template": "{{ route('context.update') }}",
+      "route_names": [
+        "context.update"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "context/source",
+          "name": "context.update",
+          "action": "App\\Http\\Controllers\\GlobalSourceController@update",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "GlobalSourceContext",
+      "permission": "Allowed source/company + version/revision + CSRF",
+      "test_family": "GlobalSourceTest; synthetic-final; actual224",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 6,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 8,
+      "element": "a",
+      "label_template": "{{ $label }}",
+      "target_template": "{{ route('reports.index',$context+['kind'=>$key]) }}",
+      "route_names": [
+        "reports.index"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "reports",
+          "name": "reports.index",
+          "action": "App\\Http\\Controllers\\ReportCenterController@index",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 12,
+      "element": "a",
+      "label_template": "Coba lagi",
+      "target_template": "{{ route('reports.index',['kind'=>$kind]) }}",
+      "route_names": [
+        "reports.index"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "reports",
+          "name": "reports.index",
+          "action": "App\\Http\\Controllers\\ReportCenterController@index",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 28,
+      "element": "button",
+      "label_template": "Terapkan Filter",
+      "target_template": "{{ route('reports.index') }}",
+      "route_names": [
+        "reports.index"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "reports",
+          "name": "reports.index",
+          "action": "App\\Http\\Controllers\\ReportCenterController@index",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 28,
+      "element": "a",
+      "label_template": "Reset",
+      "target_template": "{{ route('reports.index',['kind'=>$kind]) }}",
+      "route_names": [
+        "reports.index"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "reports",
+          "name": "reports.index",
+          "action": "App\\Http\\Controllers\\ReportCenterController@index",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 64,
+      "element": "a",
+      "label_template": "Riwayat Laporan",
+      "target_template": "#rc-history",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 68,
+      "element": "a",
+      "label_template": "Buka modul terkait \u2192",
+      "target_template": "{{ route('workspace.show',['module'=>$target,'mode'=>'operational']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 73,
+      "element": "button",
+      "label_template": "Simpan Snapshot",
+      "target_template": "{{ route('reports.capture') }}",
+      "route_names": [
+        "reports.capture"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "reports",
+          "name": "reports.capture",
+          "action": "App\\Http\\Controllers\\ReportCenterController@capture",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 74,
+      "element": "a",
+      "label_template": "{{ $label }}",
+      "target_template": "{{ route('reports.export',[$report,$format]) }}",
+      "route_names": [
+        "reports.export"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "reports/{report}/export/{format}",
+          "name": "reports.export",
+          "action": "App\\Http\\Controllers\\ReportCenterController@export",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-report-download"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/report-center.blade.php",
+      "line": 85,
+      "element": "a",
+      "label_template": "Buka Snapshot \u2192",
+      "target_template": "{{ route('reports.show',$item->id) }}",
+      "route_names": [
+        "reports.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "reports/{report}",
+          "name": "reports.show",
+          "action": "App\\Http\\Controllers\\ReportCenterController@index",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "ReportCenter / ReportRegistry / ReportExport",
+      "permission": "reports.{kind} action + underlying module/company rights",
+      "test_family": "ReportCenter/Export tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/report-closing.blade.php",
+      "line": 1,
+      "element": "a",
+      "label_template": "Lihat audit perusahaan \u2192",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>'Audit Trail','company_id'=>$company['company_id']]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-refresh-preview"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 6,
+      "element": "a",
+      "label_template": "{{ $key }}",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>$key]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav",
+        "data-control-tab"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 19,
+      "element": "button",
+      "label_template": "+ Buat Role",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-control-dialog"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 19,
+      "element": "button",
+      "label_template": "Cari Role",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 19,
+      "element": "a",
+      "label_template": "{{ $role->label }}",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>'Roles','role_id'=>$role->id]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 21,
+      "element": "a",
+      "label_template": "Lihat semua \u2192",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>'Audit Trail']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 23,
+      "element": "button",
+      "label_template": "Simpan Role",
+      "target_template": "{{ route('control.roles.create') }}",
+      "route_names": [
+        "control.roles.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/roles",
+          "name": "control.roles.create",
+          "action": "App\\Http\\Controllers\\AdministrationController@createRole",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 23,
+      "element": "button",
+      "label_template": "Tutup",
+      "target_template": "{{ route('control.roles.create') }}",
+      "route_names": [
+        "control.roles.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/roles",
+          "name": "control.roles.create",
+          "action": "App\\Http\\Controllers\\AdministrationController@createRole",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-control-close"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 25,
+      "element": "button",
+      "label_template": "Simpan Permission",
+      "target_template": "{{ route('control.roles.permissions',$selectedRole->id) }}",
+      "route_names": [
+        "control.roles.permissions"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/roles/{role}/permissions",
+          "name": "control.roles.permissions",
+          "action": "App\\Http\\Controllers\\AdministrationController@rolePermissions",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 25,
+      "element": "button",
+      "label_template": "{{ $selectedRole->is_active?'Nonaktifkan':'Aktifkan' }} Role",
+      "target_template": "{{ route('control.roles.active',$selectedRole->id) }}",
+      "route_names": [
+        "control.roles.active"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/roles/{role}/active",
+          "name": "control.roles.active",
+          "action": "App\\Http\\Controllers\\AdministrationController@roleActive",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 30,
+      "element": "button",
+      "label_template": "+ Buat Pengguna",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-control-dialog"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 30,
+      "element": "button",
+      "label_template": "Cari",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 30,
+      "element": "a",
+      "label_template": "Reset",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>'Pengguna']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 30,
+      "element": "button",
+      "label_template": "Simpan",
+      "target_template": "{{ route('control.users.roles',$user->id) }}",
+      "route_names": [
+        "control.users.roles"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/users/{user}/roles",
+          "name": "control.users.roles",
+          "action": "App\\Http\\Controllers\\AdministrationController@assignRole",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 30,
+      "element": "button",
+      "label_template": "id===auth()->id()) data-pending-label=\"Memperbarui\u2026\">{{ $user->is_active?'Nonaktifkan':'Aktifkan' }}",
+      "target_template": "{{ route('control.users.active',$user->id) }}",
+      "route_names": [
+        "control.users.active"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/users/{user}/active",
+          "name": "control.users.active",
+          "action": "App\\Http\\Controllers\\AdministrationController@active",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 31,
+      "element": "button",
+      "label_template": "Buat Pengguna",
+      "target_template": "{{ route('control.users.create') }}",
+      "route_names": [
+        "control.users.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/users",
+          "name": "control.users.create",
+          "action": "App\\Http\\Controllers\\AdministrationController@createUser",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 31,
+      "element": "button",
+      "label_template": "Tutup",
+      "target_template": "{{ route('control.users.create') }}",
+      "route_names": [
+        "control.users.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/users",
+          "name": "control.users.create",
+          "action": "App\\Http\\Controllers\\AdministrationController@createUser",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-control-close"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 33,
+      "element": "button",
+      "label_template": "Tambah Perusahaan",
+      "target_template": "{{ route('control.companies.create') }}",
+      "route_names": [
+        "control.companies.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/companies",
+          "name": "control.companies.create",
+          "action": "App\\Http\\Controllers\\AdministrationController@createCompany",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 33,
+      "element": "button",
+      "label_template": "{{ $company->is_active?'Nonaktifkan':'Aktifkan' }}",
+      "target_template": "{{ route('control.companies.active',$company->id) }}",
+      "route_names": [
+        "control.companies.active"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/companies/{company}/active",
+          "name": "control.companies.active",
+          "action": "App\\Http\\Controllers\\AdministrationController@companyActive",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 33,
+      "element": "button",
+      "label_template": "Simpan Akses",
+      "target_template": "{{ route('control.company-access') }}",
+      "route_names": [
+        "control.company-access"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/company-access",
+          "name": "control.company-access",
+          "action": "App\\Http\\Controllers\\AdministrationController@companyGrant",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 38,
+      "element": "button",
+      "label_template": "Verifikasi Rantai Audit",
+      "target_template": "{{ route('control.audit.verify') }}",
+      "route_names": [
+        "control.audit.verify"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/audit/verify",
+          "name": "control.audit.verify",
+          "action": "App\\Http\\Controllers\\AdministrationController@verifyAudit",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 38,
+      "element": "button",
+      "label_template": "Filter",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/administration.blade.php",
+      "line": 38,
+      "element": "a",
+      "label_template": "Reset",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>'Audit Trail']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/approval-policy.blade.php",
+      "line": 5,
+      "element": "a",
+      "label_template": "Buat versi baru \u2192",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>'Approval Matrix','workflow_id'=>$policy->id]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/approval-policy.blade.php",
+      "line": 8,
+      "element": "button",
+      "label_template": "Tinjau & Publikasikan Pilihan",
+      "target_template": "{{ route('control.approval.publish') }}",
+      "route_names": [
+        "control.approval.publish"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/approval-policies/publish",
+          "name": "control.approval.publish",
+          "action": "App\\Http\\Controllers\\ApprovalPolicyController@publish",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/approval-policy.blade.php",
+      "line": 20,
+      "element": "button",
+      "label_template": "Tinjau & Simpan Draft",
+      "target_template": "{{ route('control.approval.draft') }}",
+      "route_names": [
+        "control.approval.draft"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/approval-policies",
+          "name": "control.approval.draft",
+          "action": "App\\Http\\Controllers\\ApprovalPolicyController@draft",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/access-readiness.blade.php",
+      "line": 2,
+      "element": "button",
+      "label_template": "Periksa Akses",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/permission-matrix.blade.php",
+      "line": 2,
+      "element": "button",
+      "label_template": "Cari",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/permission-matrix.blade.php",
+      "line": 3,
+      "element": "a",
+      "label_template": "{{ $role->label }}",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>$tab,'role_id'=>$role->id]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/permission-matrix.blade.php",
+      "line": 12,
+      "element": "button",
+      "label_template": "Tinjau & Simpan Permission",
+      "target_template": "{{ route('control.roles.permissions',$selectedRole->id) }}",
+      "route_names": [
+        "control.roles.permissions"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/roles/{role}/permissions",
+          "name": "control.roles.permissions",
+          "action": "App\\Http\\Controllers\\AdministrationController@rolePermissions",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/role-metadata.blade.php",
+      "line": 6,
+      "element": "button",
+      "label_template": "Tinjau & Simpan Metadata",
+      "target_template": "{{ route('control.roles.metadata',$selectedRole->id) }}",
+      "route_names": [
+        "control.roles.metadata"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/roles/{role}/metadata",
+          "name": "control.roles.metadata",
+          "action": "App\\Http\\Controllers\\AdministrationController@roleMetadata",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/role-metadata.blade.php",
+      "line": 8,
+      "element": "a",
+      "label_template": "Lihat histori perubahan role \u2192",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>'Audit Trail','action'=>'role.']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/premium/role-metadata.blade.php",
+      "line": 16,
+      "element": "button",
+      "label_template": "Simpan Mode Pengujian",
+      "target_template": "{{ route('control.roles.testing-mode',$selectedRole->id) }}",
+      "route_names": [
+        "control.roles.testing-mode"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "control/roles/{role}/testing-mode",
+          "name": "control.roles.testing-mode",
+          "action": "App\\Http\\Controllers\\AdministrationController@testingMode",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SecurityAdministration / ApprovalPolicy / AuditTrailService",
+      "permission": "admin.users/roles/companies/access/audit or policy rights",
+      "test_family": "RBAC/ApprovalPolicy tests; admin-reports-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-refresh-preview"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 13,
+      "element": "a",
+      "label_template": "{{ $name }}",
+      "target_template": "{{ route('workspace.show',['module'=>'sap','tab'=>$name,'source_id'=>$selected?->id]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav",
+        "data-sap-tab"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 27,
+      "element": "button",
+      "label_template": "credentials||!$selected->is_active) data-pending-label=\"Menguji\u2026\">Test Connection",
+      "target_template": "{{ route('sap.test',$selected->id) }}",
+      "route_names": [
+        "sap.test"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "sap/sources/{source}/test",
+          "name": "sap.test",
+          "action": "App\\Http\\Controllers\\SapController@test",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "SapRegistry / SapSync",
+      "permission": "sap.connection.manage or sap.sync.execute + company/version",
+      "test_family": "SAP backend tests; sap-credentials; live sync NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 27,
+      "element": "button",
+      "label_template": "{{ $selected->is_active?'Nonaktifkan':'Aktifkan' }} Sumber",
+      "target_template": "{{ route('sap.active',$selected->id) }}",
+      "route_names": [
+        "sap.active"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "sap/sources/{source}/active",
+          "name": "sap.active",
+          "action": "App\\Http\\Controllers\\SapController@active",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SapRegistry / SapSync",
+      "permission": "sap.connection.manage or sap.sync.execute + company/version",
+      "test_family": "SAP backend tests; sap-credentials; live sync NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 32,
+      "element": "button",
+      "label_template": "credentials) data-pending-label=\"Menyimpan\u2026\">Simpan Pengaturan TLS",
+      "target_template": "{{ route('sap.tls',$selected->id) }}",
+      "route_names": [
+        "sap.tls"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "sap/sources/{source}/tls",
+          "name": "sap.tls",
+          "action": "App\\Http\\Controllers\\SapController@tls",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "SapRegistry / SapSync",
+      "permission": "sap.connection.manage or sap.sync.execute + company/version",
+      "test_family": "SAP backend tests; sap-credentials; live sync NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 43,
+      "element": "button",
+      "label_template": "Simpan Kredensial",
+      "target_template": "{{ route('sap.credentials',$selected->id) }}",
+      "route_names": [
+        "sap.credentials"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "sap/sources/{source}/credentials",
+          "name": "sap.credentials",
+          "action": "App\\Http\\Controllers\\SapController@credentials",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SapRegistry / SapSync",
+      "permission": "sap.connection.manage or sap.sync.execute + company/version",
+      "test_family": "SAP backend tests; sap-credentials; live sync NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 54,
+      "element": "button",
+      "label_template": "isEmpty()) data-pending-label=\"Mendaftarkan\u2026\">Daftarkan Source",
+      "target_template": "{{ route('sap.create') }}",
+      "route_names": [
+        "sap.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "sap/sources",
+          "name": "sap.create",
+          "action": "App\\Http\\Controllers\\SapController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "SapRegistry / SapSync",
+      "permission": "sap.connection.manage or sap.sync.execute + company/version",
+      "test_family": "SAP backend tests; sap-credentials; live sync NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 58,
+      "element": "a",
+      "label_template": "Otorisasi & Audit \u2192 Company Access",
+      "target_template": "{{ route('workspace.show',['module'=>'administration','tab'=>'Company Access']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 62,
+      "element": "button",
+      "label_template": "Jalankan Sync Read-only",
+      "target_template": "{{ route('sap.sync',$selected->id) }}",
+      "route_names": [
+        "sap.sync"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "sap/sources/{source}/sync",
+          "name": "sap.sync",
+          "action": "App\\Http\\Controllers\\SapController@sync",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "SapRegistry / SapSync",
+      "permission": "sap.connection.manage or sap.sync.execute + company/version",
+      "test_family": "SAP backend tests; sap-credentials; live sync NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap.blade.php",
+      "line": 67,
+      "element": "a",
+      "label_template": "Lihat semua \u2192",
+      "target_template": "{{ route('workspace.show',['module'=>'sap','tab'=>'Riwayat','source_id'=>$selected?->id]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/sap-source-picker.blade.php",
+      "line": 1,
+      "element": "button",
+      "label_template": "Pilih Sumber",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 13,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 13,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-refresh-preview"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 20,
+      "element": "a",
+      "label_template": "{{ $name }}",
+      "target_template": "{{ request()->fullUrlWithQuery(['tab'=>$name,'rows_page'=>null]) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 32,
+      "element": "button",
+      "label_template": "Terapkan",
+      "target_template": "{{ route('workspace.show','working-capital') }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 47,
+      "element": "button",
+      "label_template": "+ Pilih invoice AR/AP",
+      "target_template": "{{ route('capital.create','budget') }}",
+      "route_names": [
+        "capital.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "capital/cases/{kind}",
+          "name": "capital.create",
+          "action": "App\\Http\\Controllers\\WorkingCapitalController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-cash-add-line"
+      ],
+      "service": "CashWorkflowService / CashReportService",
+      "permission": "working_capital per-kind action + company/policy",
+      "test_family": "WorkingCapital Phase09; wc-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 48,
+      "element": "button",
+      "label_template": "Simpan Draft Versi Baru",
+      "target_template": "{{ route('capital.create','budget') }}",
+      "route_names": [
+        "capital.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "capital/cases/{kind}",
+          "name": "capital.create",
+          "action": "App\\Http\\Controllers\\WorkingCapitalController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "CashWorkflowService / CashReportService",
+      "permission": "working_capital per-kind action + company/policy",
+      "test_family": "WorkingCapital Phase09; wc-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 55,
+      "element": "a",
+      "label_template": "Atur rencana pada versi budget baru \u2192",
+      "target_template": "{{ request()->fullUrlWithQuery(['tab'=>'Budget Mingguan']) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 58,
+      "element": "button",
+      "label_template": "Simpan Draft Funding",
+      "target_template": "{{ route('capital.create','funding') }}",
+      "route_names": [
+        "capital.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "capital/cases/{kind}",
+          "name": "capital.create",
+          "action": "App\\Http\\Controllers\\WorkingCapitalController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "CashWorkflowService / CashReportService",
+      "permission": "working_capital per-kind action + company/policy",
+      "test_family": "WorkingCapital Phase09; wc-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 60,
+      "element": "button",
+      "label_template": "isEmpty()) data-pending-label=\"Memvalidasi sisa proposal\u2026\">Simpan Draft Penutupan",
+      "target_template": "{{ route('capital.create','funding_realized') }}",
+      "route_names": [
+        "capital.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "capital/cases/{kind}",
+          "name": "capital.create",
+          "action": "App\\Http\\Controllers\\WorkingCapitalController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "CashWorkflowService / CashReportService",
+      "permission": "working_capital per-kind action + company/policy",
+      "test_family": "WorkingCapital Phase09; wc-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 63,
+      "element": "button",
+      "label_template": "Simpan Snapshot Laporan",
+      "target_template": "{{ route('capital.report') }}",
+      "route_names": [
+        "capital.report"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "capital/reports",
+          "name": "capital.report",
+          "action": "App\\Http\\Controllers\\WorkingCapitalController@storeReport",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "CashWorkflowService / CashReportService",
+      "permission": "working_capital per-kind action + company/policy",
+      "test_family": "WorkingCapital Phase09; wc-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 63,
+      "element": "a",
+      "label_template": "Ekspor CSV privat",
+      "target_template": "{{ route('capital.export',$report->id) }}",
+      "route_names": [
+        "capital.export"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "capital/reports/{report}/export",
+          "name": "capital.export",
+          "action": "App\\Http\\Controllers\\WorkingCapitalController@export",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "CashWorkflowService / CashReportService",
+      "permission": "working_capital per-kind action + company/policy",
+      "test_family": "WorkingCapital Phase09; wc-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 64,
+      "element": "a",
+      "label_template": "Buka snapshot",
+      "target_template": "{{ route('workspace.show',['module'=>'working-capital','mode'=>'operational','tab'=>'Laporan','environment'=>$r->environment,'currency'=>$r->currency_code,'report_id'=>$r->id]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 77,
+      "element": "button",
+      "label_template": "isEmpty()) data-pending-label=\"Memvalidasi bank matched\u2026\">Simpan Draft Klasifikasi",
+      "target_template": "{{ route('capital.create','classification') }}",
+      "route_names": [
+        "capital.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "capital/cases/{kind}",
+          "name": "capital.create",
+          "action": "App\\Http\\Controllers\\WorkingCapitalController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "CashWorkflowService / CashReportService",
+      "permission": "working_capital per-kind action + company/policy",
+      "test_family": "WorkingCapital Phase09; wc-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 88,
+      "element": "button",
+      "label_template": "{{ $label }}",
+      "target_template": "{{ route('capital.transition',['case'=>$case->id,'action'=>$action]) }}",
+      "route_names": [
+        "capital.transition"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "capital/cases/{case}/{action}",
+          "name": "capital.transition",
+          "action": "App\\Http\\Controllers\\WorkingCapitalController@transition",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "CashWorkflowService / CashReportService",
+      "permission": "working_capital per-kind action + company/policy",
+      "test_family": "WorkingCapital Phase09; wc-workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 89,
+      "element": "a",
+      "label_template": "Salin ke revisi baru \u2192",
+      "target_template": "{{ request()->fullUrlWithQuery(['tab'=>'Budget Mingguan','copy_id'=>$case->id,'cutoff'=>$case->cutoff]) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/working-capital.blade.php",
+      "line": 91,
+      "element": "a",
+      "label_template": "Buka proses",
+      "target_template": "{{ request()->fullUrlWithQuery(['case_id'=>$w->id,'copy_id'=>null]) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/documents.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/documents.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-refresh-preview"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/documents.blade.php",
+      "line": 12,
+      "element": "a",
+      "label_template": "{{ $name }}",
+      "target_template": "{{ request()->fullUrlWithQuery(['tab'=>$name,'rows_page'=>null]) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/documents.blade.php",
+      "line": 28,
+      "element": "button",
+      "label_template": "Simpan Draft Review",
+      "target_template": "{{ route('documents.create',$module) }}",
+      "route_names": [
+        "documents.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "documents/{module}/cases",
+          "name": "documents.create",
+          "action": "App\\Http\\Controllers\\DocumentReconciliationController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "ReconciliationWorkflow / DocumentSettlement",
+      "permission": "ar/ap action rights + company/source/policy",
+      "test_family": "AR/AP Phase07/08; ar/ap-workflow-final",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/documents.blade.php",
+      "line": 34,
+      "element": "button",
+      "label_template": "{{ $label }}",
+      "target_template": "{{ route('documents.transition',['module'=>$module,'case'=>$case->id,'action'=>$action]) }}",
+      "route_names": [
+        "documents.transition"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "documents/{module}/cases/{case}/{action}",
+          "name": "documents.transition",
+          "action": "App\\Http\\Controllers\\DocumentReconciliationController@transition",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "ReconciliationWorkflow / DocumentSettlement",
+      "permission": "ar/ap action rights + company/source/policy",
+      "test_family": "AR/AP Phase07/08; ar/ap-workflow-final",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/documents.blade.php",
+      "line": 39,
+      "element": "a",
+      "label_template": "Buka Bukti",
+      "target_template": "{{ route('workspace.show',['module'=>$module,'mode'=>'operational','environment'=>$environment,'tab'=>'Alokasi','case_id'=>$item->id]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/holding.blade.php",
+      "line": 3,
+      "element": "button",
+      "label_template": "isEmpty()||$holdingBanks->isEmpty()) data-pending-label=\"Memeriksa bank dan clearing\u2026\">Simpan Draft Holding",
+      "target_template": "{{ route('holding.create') }}",
+      "route_names": [
+        "holding.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "holding/cases",
+          "name": "holding.create",
+          "action": "App\\Http\\Controllers\\HoldingReconciliationController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "HoldingReconciliation / ReconciliationWorkflow",
+      "permission": "AP/holding + company/source/policy",
+      "test_family": "Holding Phase08; AP workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/holding.blade.php",
+      "line": 13,
+      "element": "button",
+      "label_template": "{{ $label }}",
+      "target_template": "{{ route('holding.transition',['case'=>$holdingCase->id,'action'=>$action]) }}",
+      "route_names": [
+        "holding.transition"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "holding/cases/{case}/{action}",
+          "name": "holding.transition",
+          "action": "App\\Http\\Controllers\\HoldingReconciliationController@transition",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "HoldingReconciliation / ReconciliationWorkflow",
+      "permission": "AP/holding + company/source/policy",
+      "test_family": "Holding Phase08; AP workflow",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/holding.blade.php",
+      "line": 16,
+      "element": "a",
+      "label_template": "Buka Dua Bukti",
+      "target_template": "{{ route('workspace.show',['module'=>'ap','mode'=>'operational','environment'=>$environment,'tab'=>'Alokasi','holding_case_id'=>$record->id]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/document-payment.blade.php",
+      "line": 8,
+      "element": "a",
+      "label_template": "Lihat seluruh payment & bukti alokasi",
+      "target_template": "{{ request()->fullUrlWithQuery(['tab'=>$module==='ar'?'Incoming Payment':'Outgoing Payment']) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/document-filters.blade.php",
+      "line": 1,
+      "element": "button",
+      "label_template": "Terapkan",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-refresh-preview"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 12,
+      "element": "a",
+      "label_template": "{{ $name }}",
+      "target_template": "{{ route('workspace.show',array_filter(['module'=>'bank','mode'=>'operational','tab'=>$name,'environment'=>$environment,'account_id'=>$account?->id,'snapshot_id'=>$snapshot?->id,'cutoff'=>$cutoff])) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 21,
+      "element": "button",
+      "label_template": "Bandingkan",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 24,
+      "element": "button",
+      "label_template": "Buat Draft Transfer",
+      "target_template": "{{ route('bank.create') }}",
+      "route_names": [
+        "bank.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "bank/cases",
+          "name": "bank.create",
+          "action": "App\\Http\\Controllers\\BankReconciliationController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "ReconciliationWorkflow / BankReconciliation",
+      "permission": "bank.match.* + company/source/policy/capacity",
+      "test_family": "BankPhase06/Transfer/HTTP; bank-workflow-final",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 27,
+      "element": "a",
+      "label_template": "{{ $tx->description }}",
+      "target_template": "{{ request()->fullUrlWithQuery(['bank_transaction_id'=>$tx->id]) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 28,
+      "element": "button",
+      "label_template": "Gunakan",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-use-bank-candidate",
+        "data-bank-id",
+        "data-gl-key",
+        "data-amount"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 32,
+      "element": "button",
+      "label_template": "Hapus",
+      "target_template": "{{ route('bank.create') }}",
+      "route_names": [
+        "bank.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "bank/cases",
+          "name": "bank.create",
+          "action": "App\\Http\\Controllers\\BankReconciliationController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-remove-allocation"
+      ],
+      "service": "ReconciliationWorkflow / BankReconciliation",
+      "permission": "bank.match.* + company/source/policy/capacity",
+      "test_family": "BankPhase06/Transfer/HTTP; bank-workflow-final",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 33,
+      "element": "button",
+      "label_template": "Reset Draft",
+      "target_template": "{{ route('bank.create') }}",
+      "route_names": [
+        "bank.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "bank/cases",
+          "name": "bank.create",
+          "action": "App\\Http\\Controllers\\BankReconciliationController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "ReconciliationWorkflow / BankReconciliation",
+      "permission": "bank.match.* + company/source/policy/capacity",
+      "test_family": "BankPhase06/Transfer/HTTP; bank-workflow-final",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 33,
+      "element": "button",
+      "label_template": "Tambah Alokasi",
+      "target_template": "{{ route('bank.create') }}",
+      "route_names": [
+        "bank.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "bank/cases",
+          "name": "bank.create",
+          "action": "App\\Http\\Controllers\\BankReconciliationController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-add-allocation"
+      ],
+      "service": "ReconciliationWorkflow / BankReconciliation",
+      "permission": "bank.match.* + company/source/policy/capacity",
+      "test_family": "BankPhase06/Transfer/HTTP; bank-workflow-final",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 33,
+      "element": "button",
+      "label_template": "isEmpty()) data-pending-label=\"Memvalidasi kapasitas\u2026\">Simpan Draft",
+      "target_template": "{{ route('bank.create') }}",
+      "route_names": [
+        "bank.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "bank/cases",
+          "name": "bank.create",
+          "action": "App\\Http\\Controllers\\BankReconciliationController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "ReconciliationWorkflow / BankReconciliation",
+      "permission": "bank.match.* + company/source/policy/capacity",
+      "test_family": "BankPhase06/Transfer/HTTP; bank-workflow-final",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 35,
+      "element": "a",
+      "label_template": "Buka Rekening Koran",
+      "target_template": "{{ route('workspace.show',['module'=>'statements']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 44,
+      "element": "button",
+      "label_template": "{{ $label }}",
+      "target_template": "{{ route('bank.transition',['case'=>$case->id,'action'=>$action]) }}",
+      "route_names": [
+        "bank.transition"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "bank/cases/{case}/{action}",
+          "name": "bank.transition",
+          "action": "App\\Http\\Controllers\\BankReconciliationController@transition",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "ReconciliationWorkflow / BankReconciliation",
+      "permission": "bank.match.* + company/source/policy/capacity",
+      "test_family": "BankPhase06/Transfer/HTTP; bank-workflow-final",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank.blade.php",
+      "line": 46,
+      "element": "a",
+      "label_template": "Buka Bukti",
+      "target_template": "{{ request()->fullUrlWithQuery(['case_id'=>$item->id]) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/bank-filters.blade.php",
+      "line": 1,
+      "element": "button",
+      "label_template": "Terapkan",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 5,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-refresh-preview"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 12,
+      "element": "a",
+      "label_template": "{{ $name }}",
+      "target_template": "{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$name,'environment'=>$environment]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 19,
+      "element": "button",
+      "label_template": "isEmpty())>Upload & Periksa",
+      "target_template": "{{ route('intake.upload') }}",
+      "route_names": [
+        "intake.upload"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "intake/imports",
+          "name": "intake.upload",
+          "action": "App\\Http\\Controllers\\IntakeController@upload",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "StatementIntake / SapBankGl",
+      "permission": "bank.statement.view/upload or admin.companies; sap.connection.manage for mapped GL",
+      "test_family": "Intake/SapBankGl/BankAccountStatus/FinalPremiumInbox; statements/master gates",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 24,
+      "element": "button",
+      "label_template": "configured()) data-pending-label=\"Membuka Google\u2026\">Hubungkan / Consent Ulang",
+      "target_template": "{{ route('gmail.authorize',$c->id) }}",
+      "route_names": [
+        "gmail.authorize"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "gmail/connections/{connection}/authorize",
+          "name": "gmail.authorize",
+          "action": "App\\Http\\Controllers\\GmailController@authorizeConnection",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "GmailOAuth / GmailFetch",
+      "permission": "admin.email or company upload; readonly OAuth state/session",
+      "test_family": "Gmail backend tests; live consent NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 24,
+      "element": "button",
+      "label_template": "is_active) data-pending-label=\"Memutuskan\u2026\">Putuskan Lokal",
+      "target_template": "{{ route('gmail.disconnect',$c->id) }}",
+      "route_names": [
+        "gmail.disconnect"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "gmail/connections/{connection}/disconnect",
+          "name": "gmail.disconnect",
+          "action": "App\\Http\\Controllers\\GmailController@disconnect",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "GmailOAuth / GmailFetch",
+      "permission": "admin.email or company upload; readonly OAuth state/session",
+      "test_family": "Gmail backend tests; live consent NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 24,
+      "element": "button",
+      "label_template": "is_active) data-pending-label=\"Mengantrekan\u2026\">Ambil Lampiran",
+      "target_template": "{{ route('gmail.fetch',$c->id) }}",
+      "route_names": [
+        "gmail.fetch"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "gmail/connections/{connection}/fetch",
+          "name": "gmail.fetch",
+          "action": "App\\Http\\Controllers\\GmailController@fetch",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "GmailOAuth / GmailFetch",
+      "permission": "admin.email or company upload; readonly OAuth state/session",
+      "test_family": "Gmail backend tests; live consent NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 24,
+      "element": "button",
+      "label_template": "is_active) data-pending-label=\"Menyimpan\u2026\">{{ $c->schedule_enabled?'Nonaktifkan':'Aktifkan' }} Jadwal Per Jam",
+      "target_template": "{{ route('gmail.schedule',$c->id) }}",
+      "route_names": [
+        "gmail.schedule"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "gmail/connections/{connection}/schedule",
+          "name": "gmail.schedule",
+          "action": "App\\Http\\Controllers\\GmailController@schedule",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "GmailOAuth / GmailFetch",
+      "permission": "admin.email or company upload; readonly OAuth state/session",
+      "test_family": "Gmail backend tests; live consent NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statements.blade.php",
+      "line": 25,
+      "element": "button",
+      "label_template": "isEmpty()) data-pending-label=\"Mendaftarkan\u2026\">Daftarkan Mailbox",
+      "target_template": "{{ route('gmail.create') }}",
+      "route_names": [
+        "gmail.create"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "gmail/connections",
+          "name": "gmail.create",
+          "action": "App\\Http\\Controllers\\GmailController@create",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "GmailOAuth / GmailFetch",
+      "permission": "admin.email or company upload; readonly OAuth state/session",
+      "test_family": "Gmail backend tests; live consent NOT TESTED",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/import-scan-history.blade.php",
+      "line": 7,
+      "element": "button",
+      "label_template": "Filter",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/import-scan-history.blade.php",
+      "line": 17,
+      "element": "a",
+      "label_template": "scan_status!=='clean') hidden @endif data-premium-nav href=\"{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$i->format==='pdf'?'PDF OCR Review':'Spreadsheet Mapping','import_id'=>$i->id,'environment'=>$i->environment]) }}\">Lihat Hasil / Preview",
+      "target_template": null,
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-parse-preview"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/import-scan-history.blade.php",
+      "line": 17,
+      "element": "a",
+      "label_template": "scan_status!=='clean') hidden @endif>Download Privat",
+      "target_template": "{{ route('intake.download',$i->id) }}",
+      "route_names": [
+        "intake.download"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "intake/imports/{import}/download",
+          "name": "intake.download",
+          "action": "App\\Http\\Controllers\\IntakeController@download",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-clean-download"
+      ],
+      "service": "StatementIntake / SapBankGl",
+      "permission": "bank.statement.view/upload or admin.companies; sap.connection.manage for mapped GL",
+      "test_family": "Intake/SapBankGl/BankAccountStatus/FinalPremiumInbox; statements/master gates",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/import-scan-history.blade.php",
+      "line": 18,
+      "element": "button",
+      "label_template": "Ulangi Scan",
+      "target_template": "{{ route('intake.retry',$i->id) }}",
+      "route_names": [
+        "intake.retry"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "intake/imports/{import}/scan",
+          "name": "intake.retry",
+          "action": "App\\Http\\Controllers\\IntakeController@retry",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "StatementIntake / SapBankGl",
+      "permission": "bank.statement.view/upload or admin.companies; sap.connection.manage for mapped GL",
+      "test_family": "Intake/SapBankGl/BankAccountStatus/FinalPremiumInbox; statements/master gates",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "line": 6,
+      "element": "button",
+      "label_template": "Buka Dokumen",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "line": 14,
+      "element": "a",
+      "label_template": "Download dokumen asli privat",
+      "target_template": "{{ route('intake.download',$selectedImport->id) }}",
+      "route_names": [
+        "intake.download"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "intake/imports/{import}/download",
+          "name": "intake.download",
+          "action": "App\\Http\\Controllers\\IntakeController@download",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "StatementIntake / SapBankGl",
+      "permission": "bank.statement.view/upload or admin.companies; sap.connection.manage for mapped GL",
+      "test_family": "Intake/SapBankGl/BankAccountStatus/FinalPremiumInbox; statements/master gates",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "line": 21,
+      "element": "button",
+      "label_template": "Lihat Halaman",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "line": 28,
+      "element": "button",
+      "label_template": "scan_status!=='clean'||$selectedStatement?->status==='approved')>Baca CSV Otomatis & Tampilkan Preview",
+      "target_template": "{{ route('parsing.request',$selectedImport->id) }}",
+      "route_names": [
+        "parsing.request"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "parsing/imports/{import}/request",
+          "name": "parsing.request",
+          "action": "App\\Http\\Controllers\\ParsingController@requestParse",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "StatementParsing / PdfPreview",
+      "permission": "bank.statement.view/upload + immutable clean source",
+      "test_family": "Parsing tests; statements gate",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "line": 43,
+      "element": "button",
+      "label_template": "scan_status!=='clean'||$selectedStatement?->status==='approved') data-pending-label=\"Mengantrekan\u2026\">Jalankan Parsing",
+      "target_template": "{{ route('parsing.request',$selectedImport->id) }}",
+      "route_names": [
+        "parsing.request"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "parsing/imports/{import}/request",
+          "name": "parsing.request",
+          "action": "App\\Http\\Controllers\\ParsingController@requestParse",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "StatementParsing / PdfPreview",
+      "permission": "bank.statement.view/upload + immutable clean source",
+      "test_family": "Parsing tests; statements gate",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "line": 54,
+      "element": "button",
+      "label_template": "{{ $label }}",
+      "target_template": "{{ route('statement.'.$action,$selectedStatement->id) }}",
+      "route_names": [
+        "statement."
+      ],
+      "route_mapping": [],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "StatementWorkflow / StatementParsing",
+      "permission": "bank.statement action + company/policy/source/version",
+      "test_family": "Parsing/workflow tests",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "line": 67,
+      "element": "button",
+      "label_template": "Simpan Koreksi",
+      "target_template": "{{ route('statement.correct',$selectedStatement->id) }}",
+      "route_names": [
+        "statement.correct"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "POST",
+          "uri": "statements/{statement}/correct",
+          "name": "statement.correct",
+          "action": "App\\Http\\Controllers\\ParsingController@correct",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-pending-label"
+      ],
+      "service": "StatementWorkflow / StatementParsing",
+      "permission": "bank.statement action + company/policy/source/version",
+      "test_family": "Parsing/workflow tests",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/operations/statement-review.blade.php",
+      "line": 72,
+      "element": "a",
+      "label_template": "Lihat sumber & versi",
+      "target_template": "{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$tab,'import_id'=>$run->statement_import_id,'environment'=>$environment]) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statement-inbox.blade.php",
+      "line": 7,
+      "element": "a",
+      "label_template": "Mailbox & pengambilan",
+      "target_template": "#mailbox-settings",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-open-mailbox"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statement-inbox.blade.php",
+      "line": 14,
+      "element": "button",
+      "label_template": "Filter",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statement-inbox.blade.php",
+      "line": 15,
+      "element": "a",
+      "label_template": "Reset",
+      "target_template": "{{ route('workspace.show',['module'=>'statements','tab'=>'Email Inbox']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statement-inbox.blade.php",
+      "line": 17,
+      "element": "a",
+      "label_template": "{{ $message['subject'] }}",
+      "target_template": "{{ $message['url'] }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statement-inbox.blade.php",
+      "line": 24,
+      "element": "a",
+      "label_template": "Download asli privat",
+      "target_template": "{{ route('intake.download',$selectedImport->id) }}",
+      "route_names": [
+        "intake.download"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "intake/imports/{import}/download",
+          "name": "intake.download",
+          "action": "App\\Http\\Controllers\\IntakeController@download",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [],
+      "service": "StatementIntake / SapBankGl",
+      "permission": "bank.statement.view/upload or admin.companies; sap.connection.manage for mapped GL",
+      "test_family": "Intake/SapBankGl/BankAccountStatus/FinalPremiumInbox; statements/master gates",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statement-inbox.blade.php",
+      "line": 30,
+      "element": "a",
+      "label_template": "Buka Bukti, Parsing & Approval",
+      "target_template": "{{ route('workspace.show',$inboxQuery) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/statement-inbox.blade.php",
+      "line": 40,
+      "element": "a",
+      "label_template": "{{ $label }}",
+      "target_template": "{{ route('workspace.show',array_filter(['module'=>'statements','tab'=>$target,'import_id'=>$selectedImport?->id])) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 14,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-v3-sidebar-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 17,
+      "element": "button",
+      "label_template": "",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-refresh-preview"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 22,
+      "element": "a",
+      "label_template": "",
+      "target_template": "{{ $workspaceUrl('bank') }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 23,
+      "element": "a",
+      "label_template": "",
+      "target_template": "{{ $workspaceUrl('ar') }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 24,
+      "element": "a",
+      "label_template": "",
+      "target_template": "{{ $workspaceUrl('ap') }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 25,
+      "element": "a",
+      "label_template": "",
+      "target_template": "{{ $workspaceUrl('working-capital') }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 29,
+      "element": "button",
+      "label_template": "Aktual & Proyeksi",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-live-chart-mode"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 29,
+      "element": "button",
+      "label_template": "Arus Kas Masuk",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-live-chart-mode"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 29,
+      "element": "button",
+      "label_template": "Arus Kas Keluar",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-live-chart-mode"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 31,
+      "element": "button",
+      "label_template": "Lihat angka",
+      "target_template": "",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-live-toggle"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 35,
+      "element": "a",
+      "label_template": "Lihat Detail",
+      "target_template": "{{ $workspaceUrl('bank') }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 36,
+      "element": "a",
+      "label_template": "@if($progress['total'])@else\u2014@endifRekonsiliasi {{ $progress['label'] }}{{ $progress['total'] ? $progress['done'].' / '.$progress['total'].' '.$progress['unit'] : 'Belum tersedia' }}{{ $meta['badge'] }}",
+      "target_template": "{{ $workspaceUrl($progress['module']) }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 43,
+      "element": "a",
+      "label_template": "Lihat Rinci",
+      "target_template": "{{ $workspaceUrl('working-capital') }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 56,
+      "element": "a",
+      "label_template": "Lihat Semua ({{ $dashboard['alert_count'] }})",
+      "target_template": "{{ $meta['alerts_url'] }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 57,
+      "element": "a",
+      "label_template": "{{ $alert['display_reason']??$alert['reason'] }}{{ strtoupper($alert['module']) }} \u00b7 perusahaan #{{ $alert['company_id'] }}",
+      "target_template": "{{ $workspaceUrl(in_array($alert['module'],['bank','ar','ap'])?$alert['module']:'working-capital') }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 60,
+      "element": "a",
+      "label_template": "Lihat Semua",
+      "target_template": "{{ $meta['activity_url'] ?? route('workspace.show',['module'=>'statements','tab'=>'Riwayat']) }}",
+      "route_names": [
+        "workspace.show"
+      ],
+      "route_mapping": [
+        {
+          "domain": null,
+          "method": "GET|HEAD",
+          "uri": "workspace/{module}",
+          "name": "workspace.show",
+          "action": "App\\Http\\Controllers\\WorkspaceController@show",
+          "middleware": [
+            "web",
+            "auth",
+            "active"
+          ],
+          "path": null
+        }
+      ],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Canonical page provider + authorized controller",
+      "permission": "Module/company/source GET guards",
+      "test_family": "Foundation/source browser; per-module native workflows",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    },
+    {
+      "file": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "line": 64,
+      "element": "a",
+      "label_template": "Buka filter, laporan rinci, simpan snapshot, dan riwayat",
+      "target_template": "{{ $detailUrl }}",
+      "route_names": [],
+      "route_mapping": [],
+      "client_markers": [
+        "data-premium-nav"
+      ],
+      "service": "Local client control / fragment; see JS mount and functional mapping",
+      "permission": "No client-side authority; backend rechecks mutation rights",
+      "test_family": "Per-module browser workflow / shared-shell tests; not individually inferred PASS",
+      "expected": "Real guarded route or implemented local disclosure/selection/navigation; unavailable controls must remain explicit",
+      "execution_status": "FAMILY_EVIDENCE_ONLY_NOT_INDIVIDUAL_PASS"
+    }
+  ]
+}

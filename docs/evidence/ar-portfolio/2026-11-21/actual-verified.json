@@ -1,0 +1,205 @@
+{
+    "at": "2026-11-21T15:09:24+00:00",
+    "run_id": "04849eb5-ad04-400c-930c-b9c41dde5724",
+    "snapshot_id": "fa3c6228-42d5-45a1-968b-478916f8c382",
+    "cutoff": "2026-11-18",
+    "currency": "IDR",
+    "summary": {
+        "invoices": 926,
+        "payments": 1287,
+        "controls": [
+            "1.1.2.11.12.02",
+            "100.112.101.01",
+            "1.1.2.11.12.03",
+            "1.1.2.12.12.06"
+        ],
+        "control_problems": [],
+        "automatic_matches": 530,
+        "automatic_amount": "514535121.2700"
+    },
+    "coverage": {
+        "unclassified_currency": {
+            "invoices": 0,
+            "payments": 0
+        },
+        "snapshot_start": "2026-09-01",
+        "cutoff": "2026-11-18",
+        "source_evidence": {
+            "first_journal_date": "2020-04-29",
+            "journal_collection_checked": true
+        },
+        "gl": {
+            "1.1.2.11.12.02": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "100.112.101.01": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "1.1.2.11.12.03": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "1.1.2.12.12.06": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            }
+        },
+        "internal_reconciliation_exhaustive": false,
+        "downpayments_supported": false,
+        "downpayment_source_collected": false,
+        "source_object_counts": {
+            "ChartOfAccounts": 1004,
+            "CreditNotes": 2,
+            "IncomingPayments": 1287,
+            "Invoices": 926,
+            "JournalEntries": 6379,
+            "PurchaseCreditNotes": 15,
+            "PurchaseInvoices": 316,
+            "VendorPayments": 777
+        },
+        "source_graph": "Native identity links automatically analyzed; monetary settlement requires independently verified applications",
+        "scope": "Selected source, currency and snapshot window; no company-wide completeness claim"
+    },
+    "families": {
+        "IncomingPayments": {
+            "states": {
+                "MATCHED": 593,
+                "WAITING_SOURCE": 579,
+                "UNMATCHED": 84,
+                "NEEDS_REVIEW": 23,
+                "PARTIAL_MATCH": 8
+            },
+            "applications": 858,
+            "reasons": {
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 602
+            }
+        },
+        "Invoices": {
+            "states": {
+                "MATCHED": 530,
+                "WAITING_SOURCE": 384,
+                "DISCREPANCY": 6,
+                "NEEDS_REVIEW": 6
+            },
+            "applications": 858,
+            "reasons": {
+                "IR_COVERAGE_NOT_EXHAUSTIVE": 396,
+                "CANCELLATION_ASOF_UNPROVEN": 12,
+                "DOCUMENT_CONTROL_TOTAL_CONFLICT": 6,
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 3
+            }
+        }
+    },
+    "graph_edges": {
+        "IncomingPayments": 861,
+        "JournalEntries": 2604
+    },
+    "operational": {
+        "summary": {
+            "documents": 926,
+            "payments": 1287,
+            "counts": {
+                "MATCHED": 530,
+                "PARTIAL_MATCH": 0,
+                "NEEDS_REVIEW": 6,
+                "UNMATCHED": 0,
+                "DISCREPANCY": 6,
+                "WAITING_SOURCE": 384
+            },
+            "known_open": "1758399527.7100",
+            "open": "1758399527.7100",
+            "unknown_open": 0,
+            "known_unapplied": "26275164.8100",
+            "unapplied": null,
+            "unknown_payments": 602,
+            "payment_categories": {
+                "UNAPPLIED": 84,
+                "PARTIALLY_APPLIED": 8,
+                "APPLIED": 593,
+                "PENDING_VERIFICATION": 602
+            },
+            "payment_counts": {
+                "MATCHED": 593,
+                "PARTIAL_MATCH": 8,
+                "NEEDS_REVIEW": 23,
+                "UNMATCHED": 84,
+                "DISCREPANCY": 0,
+                "WAITING_SOURCE": 579
+            },
+            "overdue": "524483130.6600",
+            "known_overdue": "524483130.6600",
+            "overdue_count": 55,
+            "due_soon_count": 17,
+            "known_due_soon": "28711538.5800",
+            "aging": {
+                "not_due": "1208714412.6700",
+                "0_30": "543529127.0400",
+                "31_60": "6155988.0000",
+                "61_90": "0.0000",
+                "90_plus": "0.0000",
+                "unknown": "0.0000"
+            },
+            "aging_counts": {
+                "not_due": 139,
+                "0_30": 59,
+                "31_60": 1,
+                "61_90": 0,
+                "90_plus": 0,
+                "unknown": 0
+            },
+            "review_exposure": "0.0000",
+            "unmatched_exposure": "0.0000",
+            "automatic_matches": 530,
+            "automatic_amount": "514535121.2700",
+            "coverage_complete": true
+        },
+        "as_of": [
+            "2026-11-18"
+        ],
+        "states": {
+            "SETTLED": 715,
+            "OVERDUE": 55,
+            "NOT_YET_DUE": 122,
+            "CANCELED": 12,
+            "DUE_TODAY": 5,
+            "DUE_SOON": 17
+        },
+        "due_today": "25201984.3800",
+        "not_due": "1208714412.6700",
+        "quality": [],
+        "top_customers": 5,
+        "weekly_due": [
+            "43969404.1000",
+            "137474057.3900",
+            "91545116.9500",
+            "94482911.3400"
+        ],
+        "bucket_customers": {
+            "not_due": 72,
+            "0_30": 33,
+            "31_60": 1,
+            "61_90": 0,
+            "90_plus": 0,
+            "unknown": 0
+        }
+    },
+    "status": "PASS"
+}

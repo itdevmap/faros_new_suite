@@ -1,0 +1,200 @@
+{
+    "stage": "after",
+    "scope": "Actual local Testing controller + render and allocation catalog; CLI timing, not HTTP SLA",
+    "at": "2026-11-22T12:06:17+00:00",
+    "samples": [
+        {
+            "kind": "matching",
+            "sample": 0,
+            "seconds": 2.2956,
+            "controller_seconds": 2.0441,
+            "sql_ms": 1441.48,
+            "queries": 280,
+            "top_sql": [
+                {
+                    "sql": "select `id`, `object_type`, `company_id`, `sap_data_source_id`, `environment`, `company_db`, `version_hash` from `sap_snapshot_rows` where `sap_snapshot_id` = ? order by `id` asc",
+                    "count": 1,
+                    "ms": 817.05
+                },
+                {
+                    "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+                    "count": 1,
+                    "ms": 108.46
+                },
+                {
+                    "sql": "select * from `audit_events` where `id` = ? limit 1",
+                    "count": 47,
+                    "ms": 41.699999999999996
+                },
+                {
+                    "sql": "select `permissions`.`is_global` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? limit 1",
+                    "count": 25,
+                    "ms": 38.00000000000001
+                },
+                {
+                    "sql": "select * from `audit_events` where `action` = ? and `entity_id` = ? order by `sequence` desc limit 1",
+                    "count": 22,
+                    "ms": 36.169999999999995
+                },
+                {
+                    "sql": "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`",
+                    "count": 29,
+                    "ms": 30.26
+                },
+                {
+                    "sql": "select * from `audit_events` where `entity_id` = ? and `action` in (?, ?, ?, ?, ?, ?) order by `sequence` desc limit 1",
+                    "count": 7,
+                    "ms": 24.73
+                },
+                {
+                    "sql": "select `id`, `bank_matching_run_id` from `bank_match_results` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "count": 1,
+                    "ms": 18.98
+                }
+            ],
+            "error_present": false,
+            "visible": true,
+            "difference_pending": true,
+            "raw_snapshot_queries": 0
+        },
+        {
+            "kind": "allocation_catalog",
+            "sample": 0,
+            "seconds": 0.8473,
+            "sql_ms": 662.2,
+            "queries": 23,
+            "status": 202,
+            "visible_rows": 0
+        },
+        {
+            "kind": "matching",
+            "sample": 1,
+            "seconds": 2.0059,
+            "controller_seconds": 1.8143,
+            "sql_ms": 1180.55,
+            "queries": 279,
+            "top_sql": [
+                {
+                    "sql": "select `id`, `object_type`, `company_id`, `sap_data_source_id`, `environment`, `company_db`, `version_hash` from `sap_snapshot_rows` where `sap_snapshot_id` = ? order by `id` asc",
+                    "count": 1,
+                    "ms": 577.12
+                },
+                {
+                    "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+                    "count": 1,
+                    "ms": 97.22
+                },
+                {
+                    "sql": "select * from `audit_events` where `id` = ? limit 1",
+                    "count": 47,
+                    "ms": 39.89
+                },
+                {
+                    "sql": "select * from `audit_events` where `action` = ? and `entity_id` = ? order by `sequence` desc limit 1",
+                    "count": 22,
+                    "ms": 38.180000000000014
+                },
+                {
+                    "sql": "select `permissions`.`is_global` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? limit 1",
+                    "count": 25,
+                    "ms": 35.46000000000001
+                },
+                {
+                    "sql": "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`",
+                    "count": 29,
+                    "ms": 28.810000000000002
+                },
+                {
+                    "sql": "select * from `audit_events` where `entity_id` = ? and `action` in (?, ?, ?, ?, ?, ?) order by `sequence` desc limit 1",
+                    "count": 7,
+                    "ms": 20.060000000000002
+                },
+                {
+                    "sql": "select * from `audit_events` where `action` = ? and `entity_id` = ? limit 1",
+                    "count": 12,
+                    "ms": 19.32
+                }
+            ],
+            "error_present": false,
+            "visible": true,
+            "difference_pending": true,
+            "raw_snapshot_queries": 0
+        },
+        {
+            "kind": "allocation_catalog",
+            "sample": 1,
+            "seconds": 0.9772,
+            "sql_ms": 812.97,
+            "queries": 23,
+            "status": 202,
+            "visible_rows": 0
+        },
+        {
+            "kind": "matching",
+            "sample": 2,
+            "seconds": 2.2356,
+            "controller_seconds": 2.0291,
+            "sql_ms": 1291.12,
+            "queries": 279,
+            "top_sql": [
+                {
+                    "sql": "select `id`, `object_type`, `company_id`, `sap_data_source_id`, `environment`, `company_db`, `version_hash` from `sap_snapshot_rows` where `sap_snapshot_id` = ? order by `id` asc",
+                    "count": 1,
+                    "ms": 695.46
+                },
+                {
+                    "sql": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+                    "count": 1,
+                    "ms": 80.38
+                },
+                {
+                    "sql": "select * from `audit_events` where `id` = ? limit 1",
+                    "count": 47,
+                    "ms": 43.80999999999999
+                },
+                {
+                    "sql": "select * from `audit_events` where `action` = ? and `entity_id` = ? order by `sequence` desc limit 1",
+                    "count": 22,
+                    "ms": 39.18000000000001
+                },
+                {
+                    "sql": "select `permissions`.`is_global` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? limit 1",
+                    "count": 25,
+                    "ms": 34.400000000000006
+                },
+                {
+                    "sql": "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`",
+                    "count": 29,
+                    "ms": 29.749999999999996
+                },
+                {
+                    "sql": "select * from `audit_events` where `entity_id` = ? and `action` in (?, ?, ?, ?, ?, ?) order by `sequence` desc limit 1",
+                    "count": 7,
+                    "ms": 21.42
+                },
+                {
+                    "sql": "select * from `audit_events` where `action` = ? and `entity_id` = ? limit 1",
+                    "count": 12,
+                    "ms": 19.060000000000002
+                }
+            ],
+            "error_present": false,
+            "visible": true,
+            "difference_pending": true,
+            "raw_snapshot_queries": 0
+        },
+        {
+            "kind": "allocation_catalog",
+            "sample": 2,
+            "seconds": 0.8197,
+            "sql_ms": 656.74,
+            "queries": 23,
+            "status": 202,
+            "visible_rows": 0
+        }
+    ],
+    "snapshot": "a34a0cf2-8453-4c0a-b5e9-405a15e29026",
+    "cutoff": "2026-11-18",
+    "cold_scope": "Only exact current account\/snapshot\/cutoff display keys evicted; no global cache\/session flush",
+    "peak_bytes": 41943040
+}

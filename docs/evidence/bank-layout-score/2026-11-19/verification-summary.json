@@ -1,0 +1,99 @@
+{
+  "captured_at_utc": "2026-11-19T08:30:30.502122+00:00",
+  "backend": {
+    "tests": 8,
+    "assertions": 97,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "browser_passed": 38,
+  "screenshots": 10,
+  "baseline_overlap_count": 3,
+  "final_layout": [
+    {
+      "width": 1672,
+      "failures": [],
+      "rectangles": 46,
+      "overflow": false
+    },
+    {
+      "width": 1440,
+      "failures": [],
+      "rectangles": 54,
+      "overflow": false
+    },
+    {
+      "width": 1024,
+      "failures": [],
+      "rectangles": 33,
+      "overflow": false
+    },
+    {
+      "width": 935,
+      "failures": [],
+      "rectangles": 35,
+      "overflow": false
+    },
+    {
+      "width": 390,
+      "failures": [],
+      "rectangles": 78,
+      "overflow": false
+    }
+  ],
+  "actual_score_example": {
+    "score": 60,
+    "components": {
+      "amount": 30,
+      "reference": 0,
+      "relationship": 20,
+      "date": 10,
+      "business_partner": 0
+    },
+    "pinned_weights": {
+      "date": 10,
+      "amount": 30,
+      "reference": 30,
+      "relationship": 20,
+      "business_partner": 10
+    },
+    "policy_version": "bank-v2.3",
+    "date_distance": 0,
+    "hard_constraints": {
+      "namespace_currency": true,
+      "direction": true,
+      "within_seven_days_and_cutoff": true,
+      "positive_capacity": true,
+      "exact_residual_amount": true,
+      "strong_reference": false,
+      "verified_relationship": true,
+      "search_coverage_complete": true
+    },
+    "eligible": false,
+    "authenticated": true
+  },
+  "actual_financial_counts": {
+    "cases": 0,
+    "allocations": 0,
+    "approved_snapshots": 0
+  },
+  "actual_states": {
+    "NEEDS_REVIEW": 252,
+    "UNMATCHED": 7
+  },
+  "local_audit": {
+    "authenticated_events": 4423,
+    "valid": true,
+    "method": "Consistent read-only snapshot, complete raw-event HMAC/sequence/head verification"
+  },
+  "testing_audit": {
+    "authenticated_events": 100936,
+    "valid": true,
+    "method": "Consistent read-only snapshot, complete raw-event HMAC/sequence/head verification"
+  },
+  "schema": "28 migrations /64 tables each; no schema changes",
+  "uat_unchanged": true,
+  "impact": "Bank Matching list/detail, transaction navigation, allocation preview, pinned score presentation and existing HTTP scope/permission; no unrelated sweep",
+  "limitations": "Long descriptions and extreme nominal values are DOM-only synthetic layout stress, not actual SMA data or business UAT. Native actual browser login not used; actual rendering is authorized CLI/controller+Blade."
+}

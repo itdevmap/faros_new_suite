@@ -1,0 +1,103 @@
+{
+  "scope": "Global source context; isolated synthetic Testing masters only, no ERP or finance sync",
+  "checks": [
+    {
+      "name": "picker_enabled_on_simulation",
+      "status": "PASS"
+    },
+    {
+      "name": "no_horizontal_overflow_01-simulation-global-picker",
+      "status": "PASS"
+    },
+    {
+      "name": "real_source_selected_globally",
+      "status": "PASS"
+    },
+    {
+      "name": "no_snapshot_not_simulated",
+      "status": "PASS"
+    },
+    {
+      "name": "no_horizontal_overflow_02-sap-source-no-snapshot",
+      "status": "PASS"
+    },
+    {
+      "name": "global_source_persists_statements",
+      "status": "PASS"
+    },
+    {
+      "name": "operational_statements",
+      "status": "PASS"
+    },
+    {
+      "name": "global_source_persists_bank",
+      "status": "PASS"
+    },
+    {
+      "name": "operational_bank",
+      "status": "PASS"
+    },
+    {
+      "name": "global_source_persists_ar",
+      "status": "PASS"
+    },
+    {
+      "name": "operational_ar",
+      "status": "PASS"
+    },
+    {
+      "name": "global_source_persists_ap",
+      "status": "PASS"
+    },
+    {
+      "name": "operational_ap",
+      "status": "PASS"
+    },
+    {
+      "name": "global_source_persists_working-capital",
+      "status": "PASS"
+    },
+    {
+      "name": "operational_working-capital",
+      "status": "PASS"
+    },
+    {
+      "name": "global_source_persists_sap",
+      "status": "PASS"
+    },
+    {
+      "name": "global_source_persists_administration",
+      "status": "PASS"
+    },
+    {
+      "name": "global_source_persists_reports",
+      "status": "PASS"
+    },
+    {
+      "name": "no_javascript_errors",
+      "status": "FAIL"
+    },
+    {
+      "name": "browser_requests_local_only",
+      "status": "PASS"
+    },
+    {
+      "name": "no_sap_test_sync_or_financial_approval",
+      "status": "PASS"
+    }
+  ],
+  "summary": {
+    "PASS": 20,
+    "FAIL": 1
+  },
+  "screenshots": [
+    "01-simulation-global-picker.png",
+    "02-sap-source-no-snapshot.png"
+  ],
+  "failure": {
+    "stage": "switch source and reject old tab",
+    "error": "RuntimeError: Browser evaluation failed."
+  },
+  "qa_retired_and_audit_valid": true,
+  "processes_stopped": true
+}

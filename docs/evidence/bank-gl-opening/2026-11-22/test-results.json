@@ -1,0 +1,142 @@
+{
+  "unique_tests": 27,
+  "assertions": 249,
+  "unresolved": 0,
+  "cases": {
+    "Tests\\Feature\\BankAvailableBalanceViewTest::test_available_bank_and_gl_are_headline_values_despite_incomplete_other_accounts": {
+      "assertions": 6,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankAvailableBalanceViewTest::test_proven_zero_is_shown_while_missing_evidence_is_not_zero": {
+      "assertions": 4,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankAvailableBalanceViewTest::test_complete_balances_keep_total_labels_and_proven_difference": {
+      "assertions": 4,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankAvailableBalanceViewTest::test_partial_difference_compares_only_accounts_with_both_proven_balances": {
+      "assertions": 4,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankBalanceOverviewTest::test_native_page_shows_company_totals_and_detail_before_original_kpis_without_finance_writes": {
+      "assertions": 11,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankBalanceOverviewTest::test_all_source_accounts_included_with_partial_bank_total_and_independent_proven_gl": {
+      "assertions": 11,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankBalanceOverviewTest::test_partial_history_never_builds_or_invents_gl_and_dates_and_currencies_are_separate": {
+      "assertions": 12,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankBalanceOverviewTest::test_shared_coa_is_counted_once_and_pending_projection_is_unknown": {
+      "assertions": 14,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankBalanceOverviewTest::test_permission_cutoff_and_stale_source_fail_closed": {
+      "assertions": 5,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlAnalysisTest::test_automatic_statement_gross_arithmetic_and_daily_sum_match_shared_calculator": {
+      "assertions": 15,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlAnalysisTest::test_missing_historical_baseline_remains_unknown_despite_equal_movement": {
+      "assertions": 7,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlAnalysisTest::test_no_covered_statement_and_explicit_foreign_identity_never_falls_back": {
+      "assertions": 3,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_historical_opening_completes_existing_snapshot_comparison_without_reposting_or_rewriting": {
+      "assertions": 15,
+      "failed": false,
+      "evidence": "tests-worker-recovery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_many_years_are_collected_in_monthly_windows_without_relaxing_normal_sync_limit": {
+      "assertions": 5,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_changed_period_or_duplicate_journals_never_publish_a_balance": {
+      "assertions": 8,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_duplicate_requests_enqueue_once_and_request_requires_actual_sync_permission": {
+      "assertions": 5,
+      "failed": false,
+      "evidence": "tests-worker-recovery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_archive_tampering_and_changed_account_source_fail_closed": {
+      "assertions": 6,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_missing_local_currency_keep_gl_unknown_and_allow_retry": {
+      "assertions": 5,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_checkpoint_continues_without_publishing_partial_or_double_counting": {
+      "assertions": 7,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_native_local_anchor_avoids_older_history_and_includes_future_posted_journals": {
+      "assertions": 5,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_changing_native_anchor_is_rejected_instead_of_publishing_an_inconsistent_balance": {
+      "assertions": 4,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\WorkingCapitalPhase09Test::test_verified_cutoff_requires_exact_statement_and_historical_gl": {
+      "assertions": 10,
+      "failed": false,
+      "evidence": "tests-delivery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_stopped_worker_preserves_original_queue_identity_and_recovers_without_duplicate": {
+      "assertions": 6,
+      "failed": false,
+      "evidence": "tests-worker-recovery.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_new_partial_period_sync_automatically_queues_opening_evidence_after_publication": {
+      "assertions": 5,
+      "failed": false,
+      "evidence": "tests-sync-hook.xml"
+    },
+    "Tests\\Feature\\BankGlOpeningEvidenceTest::test_completed_progress_cache_alone_never_certifies_a_gl_balance": {
+      "assertions": 3,
+      "failed": false,
+      "evidence": "tests-sync-hook.xml"
+    },
+    "Tests\\Feature\\SapPhase03Test::test_exact_read_only_policy_rejects_all_business_writes_and_nested_auth_bypasses": {
+      "assertions": 57,
+      "failed": false,
+      "evidence": "tests-sync-hook.xml"
+    },
+    "Tests\\Feature\\SapPhase03Test::test_pagination_completes_atomic_encrypted_immutable_snapshot_and_repeat_is_idempotent": {
+      "assertions": 12,
+      "failed": false,
+      "evidence": "tests-sync-hook.xml"
+    }
+  }
+}

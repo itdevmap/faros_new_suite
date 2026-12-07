@@ -1,0 +1,200 @@
+--- before/faros-app/app/Http/Controllers/SapController.php
++++ after/faros-app/app/Http/Controllers/SapController.php
+@@ -9,8 +9,11 @@
+ use App\Services\AuditTrailService;
+ use App\Services\Sap\SapRegistry;
+ use App\Services\Sap\SapSync;
++use App\Support\OperationMessage;
+ use DomainException;
+ use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Validator;
++use Illuminate\Validation\Rule;
+ 
+ class SapController extends Controller
+ {
+@@ -37,7 +40,33 @@
+ 
+     public function create(Request $r)
+     {
+-        return $this->change($r, 'Data Source', fn () => app(SapRegistry::class)->create($r->user(), $r->only('company_id', 'environment', 'company_db', 'base_url', 'credential_reference')));
++        $credentials = $this->credentialInput($r);
++
++        return $this->change($r, 'Data Source', fn () => app(SapRegistry::class)->create($r->user(), $r->only('company_id', 'environment', 'company_db', 'base_url'), $credentials), 'Source dan kredensial tersimpan terenkripsi. Lanjutkan ke Test Koneksi.');
++    }
++
++    public function credentials(Request $r, int $source)
++    {
++        $credentials = $this->credentialInput($r);
++
++        return $this->change($r, 'Data Source', fn () => app(SapRegistry::class)->credentials($r->user(), $source, $credentials['username'], $credentials['password']), 'Kredensial SAP tersimpan terenkripsi. Jalankan Test Koneksi kembali.');
++    }
++
++    private function credentialInput(#[\SensitiveParameter] Request $r): array
++    {
++        // Remove secrets before any validation redirect or later exception handling.
++        $bag = $r->isJson() ? $r->json() : $r->request;
++        $credentials = array_intersect_key($bag->all(), array_flip(['username', 'password']));
++        foreach (['username', 'password'] as $field) {
++            $bag->remove($field);
++            $r->query->remove($field);
++        }
++        app(AccessControl::class)->authorize($r->user(), 'sap.connection.manage');
++
++        return Validator::make($credentials, [
++            'username' => ['required', 'string', 'max:128'],
++            'password' => ['required', 'string', 'max:1024'],
++        ], [], ['username' => 'username SAP', 'password' => 'password SAP'])->validate();
+     }
+ 
+     public function active(Request $r, int $source)
+@@ -61,9 +90,10 @@
+ 
+         $input = $r->only('period_start', 'period_end', 'objects', 'request_key', 'reconciliation_ids');
+         if ($r->has('groups')) {
+-            $data = $r->validate(['groups' => ['required','array','min:1','max:5'], 'groups.*' => ['string','distinct',\Illuminate\Validation\Rule::in(array_keys(config('sap.groups')))]]);
++            $data = $r->validate(['groups' => ['required', 'array', 'min:1', 'max:5'], 'groups.*' => ['string', 'distinct', Rule::in(array_keys(config('sap.groups')))]]);
+             $input['objects'] = array_values(array_unique(array_merge(...array_map(fn ($group) => config('sap.groups')[$group], $data['groups']))));
+         }
++
+         return $this->change($r, 'Riwayat', fn () => app(SapSync::class)->request($r->user(), $source, $input));
+     }
+ 
+@@ -79,16 +109,23 @@
+         return response()->json(['id' => $row->id, 'status' => $row->status, 'fetched_count' => $row->fetched_count, 'completed_objects' => $row->completed_objects, 'total_objects' => count($row->object_types), 'error_code' => $row->error_code]);
+     }
+ 
+-    private function change(Request $r, string $tab, callable $callback)
++    private function change(Request $r, string $tab, callable $callback, ?string $message = null)
+     {
++        $params = ['module' => 'sap', 'tab' => $tab];
++        if ($r->route('source')) {
++            $params['source_id'] = $r->route('source');
++        }
+         try {
+-            $callback();
++            $result = $callback();
++            if ($result instanceof SapDataSource) {
++                $params['source_id'] = $result->id;
++            }
+         } catch (DomainException $e) {
+             app(AuditTrailService::class)->append('sap', 'operation.rejected', 'sap_configuration', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^SAP_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'SAP_POLICY_REJECTED']);
+ 
+-            return redirect()->route('workspace.show', ['module' => 'sap', 'tab' => $tab])->with('control_error', \App\Support\OperationMessage::forCode($e->getMessage()));
++            return redirect()->route('workspace.show', $params)->with('control_error', OperationMessage::forCode($e->getMessage()));
+         }
+ 
+-        return redirect()->route('workspace.show', ['module' => 'sap', 'tab' => $tab])->with('status', $tab === 'Riwayat' ? 'Permintaan tersimpan. Worker memproses antrean SAP; lihat status aktual di riwayat.' : 'Tindakan selesai. Hasil koneksi tidak menggantikan verifikasi bukti keuangan.');
++        return redirect()->route('workspace.show', $params)->with('status', $message ?? ($tab === 'Riwayat' ? 'Permintaan tersimpan. Worker memproses antrean SAP; lihat status aktual di riwayat.' : 'Tindakan selesai. Hasil koneksi tidak menggantikan verifikasi bukti keuangan.'));
+     }
+ }
+--- before/faros-app/app/Services/Sap/SapRegistry.php
++++ after/faros-app/app/Services/Sap/SapRegistry.php
+@@ -10,13 +10,15 @@
+ use DomainException;
+ use Illuminate\Support\Facades\DB;
+ use Illuminate\Support\Facades\Validator;
++use Illuminate\Support\Str;
+ use Illuminate\Validation\Rule;
+ 
+ class SapRegistry
+ {
+-    public function create(User $actor, array $input): SapDataSource
++    public function create(User $actor, array $input, #[\SensitiveParameter] ?array $credentials = null): SapDataSource
+     {
+         app(AccessControl::class)->authorize($actor, 'sap.connection.manage');
++        $input['credential_reference'] ??= 'SAP_'.strtoupper(str_replace('-', '', (string) Str::uuid()));
+         $data = Validator::make($input, [
+             'company_id' => ['required', 'integer', Rule::exists('companies', 'id')->where('is_active', true)],
+             'environment' => ['required', Rule::in(['Testing', 'Production'])],
+@@ -26,11 +28,16 @@
+         ])->validate();
+         app(SapPolicy::class)->endpoint($data['base_url']);
+ 
+-        return DB::transaction(function () use ($actor, $data) {
++        return DB::transaction(function () use ($actor, $data, $credentials) {
+             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
+             Company::whereKey($data['company_id'])->where('is_active', true)->lockForUpdate()->firstOrFail();
+             $source = SapDataSource::create($data + ['is_active' => $data['environment'] === 'Testing']);
+             app(AuditTrailService::class)->append('sap', 'source.registered', 'sap_data_source', $source->id, $actor->id, $source->company_id, after: ['environment' => $source->environment, 'company_db' => $source->company_db, 'version' => 1]);
++
++            if ($credentials !== null) {
++                $this->credentials($actor, $source->id, $credentials['username'] ?? '', $credentials['password'] ?? '');
++                $source->refresh();
++            }
+ 
+             return $source;
+         }, 3);
+--- before/faros-app/resources/views/workspace/premium/sap.blade.php
++++ after/faros-app/resources/views/workspace/premium/sap.blade.php
+@@ -11,13 +11,34 @@
+ @if($tab!=='Riwayat')
+ <div class="sap-setup-grid">
+ <x-ui.card title="Konfigurasi SAP Source" icon="bank"><x-slot:action><span class="control-pill {{ $selected?->last_test_at?'yes':'' }}">{{ $selected?->last_test_at?'Metadata terbaca':'Belum terhubung' }}</span></x-slot:action>
+-<p class="control-caption">Source identity dikunci setelah registrasi. Secret terenkripsi, tidak dikirim ke browser.</p>
++<p class="control-caption">Identitas source dikunci setelah registrasi. Kredensial disimpan terenkripsi dan tidak ditampilkan kembali.</p>
+ @if($selected)<dl class="sap-identity"><dt>Perusahaan</dt><dd>{{ $companies->firstWhere('id',$selected->company_id)?->company_code ?? 'Sesuai scope' }}</dd><dt>Environment</dt><dd>{{ $selected->environment }}</dd><dt>CompanyDB</dt><dd>{{ $selected->company_db }}</dd><dt>Secret Reference</dt><dd>{{ $selected->credential_reference }} · {{ $selected->credentials?'Tersimpan terenkripsi':'Belum dikonfigurasi' }}</dd><dt>Status / Versi</dt><dd>{{ $selected->is_active?'Aktif':'Nonaktif' }} / v{{ $selected->version }}</dd><dt>Terakhir diuji</dt><dd>{{ $selected->last_test_at?->timezone('Asia/Jakarta')->format('d M Y H:i') ?? 'Belum diuji' }}</dd></dl>
+ @if($manage)<div class="control-actions"><form method="post" action="{{ route('sap.test',$selected->id) }}" data-pending-form>@csrf<button type="submit" class="control-button control-primary" @disabled(!$selected->credentials||!$selected->is_active) data-pending-label="Menguji…">Test Connection</button></form><form method="post" action="{{ route('sap.active',$selected->id) }}" data-pending-form>@csrf<input type="hidden" name="is_active" value="{{ $selected->is_active?0:1 }}"><button type="submit" class="control-button" data-pending-label="Menyimpan…">{{ $selected->is_active?'Nonaktifkan':'Aktifkan' }} Sumber</button></form></div>@endif
+ @endif
+-@if($manage && $tab==='Data Source')<form method="post" action="{{ route('sap.create') }}" data-pending-form class="sap-registration">@csrf<label>Perusahaan <b>*</b><select name="company_id" required><option value="">Pilih perusahaan nyata</option>@foreach($companies as $company)<option value="{{ $company->id }}">{{ $company->company_code }} — {{ $company->company_name }}</option>@endforeach</select></label><label>Environment <b>*</b><select name="environment"><option>Testing</option><option>Production</option></select></label><label>CompanyDB <b>*</b><input name="company_db" required maxlength="128" pattern="[A-Za-z0-9_]+" value="{{ old('company_db') }}" autocomplete="off"></label><label>Service Layer URL <b>*</b><input name="base_url" required type="url" maxlength="255" placeholder="https://host-terpercaya:50000/b1s/v2" autocomplete="off"></label><label>Credential Secret Reference <b>*</b><input name="credential_reference" required maxlength="96" pattern="[A-Z][A-Z0-9_]{2,95}" placeholder="SAP_COMPANY_TESTING" autocomplete="off"></label><div class="control-actions"><button type="submit" class="control-button control-primary" @disabled($companies->isEmpty()) data-pending-label="Mendaftarkan…">Daftarkan Source</button><span class="control-caption">Host/IP harus diizinkan pada konfigurasi server.</span></div></form>@endif
+-@unless($selected)<p class="control-caption sap-empty-source">Belum ada SAP source terdaftar. Daftarkan perusahaan nyata melalui Otorisasi & Audit terlebih dahulu.</p>@endunless
+-@if($tab==='Test Koneksi')<div class="control-policy-notes">Uji membaca metadata dengan session dari CompanyDB yang dikonfigurasi. Kredensial dipasang lewat CLI tersembunyi; tidak ada password default. Uji sukses bukan verifikasi independen identitas atau kelengkapan keuangan.</div>@endif
++@if($manage && $tab==='Data Source')
++    @if($selected)
++    <form method="post" action="{{ route('sap.credentials',$selected->id) }}" data-pending-form class="sap-registration" data-sap-credentials>
++        @csrf
++        <h3>Kredensial sumber terpilih</h3>
++        <p class="control-caption">Isi username dan password untuk mengganti kredensial {{ $selected->company_db }} · {{ $selected->environment }}. Setelah disimpan, uji koneksi kembali.</p>
++        @include('workspace.premium.sap-credential-fields', ['prefix'=>'sap-existing'])
++        <div class="control-actions"><button type="submit" class="control-button control-primary" data-pending-label="Menyimpan…">Simpan Kredensial</button></div>
++    </form>
++    <details><summary>Daftarkan source baru</summary>
++    @endif
++    <form method="post" action="{{ route('sap.create') }}" data-pending-form class="sap-registration" data-sap-register>
++        @csrf
++        <label>Perusahaan <b>*</b><select name="company_id" required><option value="">Pilih perusahaan nyata</option>@foreach($companies as $company)<option value="{{ $company->id }}" @selected((string)old('company_id')===(string)$company->id)>{{ $company->company_code }} — {{ $company->company_name }}</option>@endforeach</select></label>
++        <label>Environment <b>*</b><select name="environment"><option @selected(old('environment','Testing')==='Testing')>Testing</option><option @selected(old('environment')==='Production')>Production</option></select></label>
++        <label>CompanyDB <b>*</b><input name="company_db" required maxlength="128" pattern="[A-Za-z0-9_]+" value="{{ old('company_db') }}" autocomplete="off"></label>
++        <label>Service Layer URL <b>*</b><input name="base_url" required type="url" maxlength="255" placeholder="https://host-terpercaya:50000/b1s/v2" value="{{ old('base_url') }}" autocomplete="off"></label>
++        @include('workspace.premium.sap-credential-fields', ['prefix'=>'sap-new'])
++        <div class="control-actions"><button type="submit" class="control-button control-primary" @disabled($companies->isEmpty()) data-pending-label="Mendaftarkan…">Daftarkan Source</button><span class="control-caption">Host/IP harus diizinkan pada konfigurasi server.</span></div>
++    </form>
++    @if($selected)</details>@endif
++@endif
++@unless($selected)<p class="control-caption sap-empty-source">Belum ada SAP source terdaftar. Buat perusahaan melalui <a href="{{ route('workspace.show',['module'=>'administration','tab'=>'Company Access']) }}" data-premium-nav>Otorisasi & Audit → Company Access</a> jika belum tersedia.</p>@endunless
++@if($tab==='Test Koneksi')<div class="control-policy-notes">Uji membaca metadata dengan session dari CompanyDB yang dikonfigurasi. Isi username dan password di tab Data Source. Uji sukses bukan verifikasi independen identitas atau kelengkapan keuangan.</div>@endif
+ </x-ui.card>
+ <x-ui.card title="Sync Read-only berdasarkan periode" icon="sync"><p class="control-caption">Ambil data SAP ke MySQL FAROS sesuai objek dan periode.</p>
+ <form method="post" action="{{ $selected?route('sap.sync',$selected->id):'#' }}" data-pending-form class="sap-sync-form">@csrf<input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><fieldset @disabled(!$selected||!$canSync||!$selected->last_test_at||!$selected->is_active)><legend>Object Scope</legend><div class="sap-object-options">@foreach(config('sap.groups') as $group=>$objects)<label><input type="checkbox" name="groups[]" value="{{ $group }}" checked>{{ $group }}</label>@endforeach</div><div class="sap-dates"><label>Start Date<input type="date" name="period_start" required max="{{ now()->toDateString() }}"></label><label>End Date<input type="date" name="period_end" required max="{{ now()->toDateString() }}"></label></div><label class="sap-mode"><input type="radio" checked disabled>Manual Periode <small>Snapshot sesuai cakupan yang dipilih.</small></label><div class="sap-destination"><x-ui.icon name="database"/>MySQL FAROS — snapshot sumber terpilih</div><button type="submit" class="control-button control-primary" data-pending-label="Mengantrekan…"><x-ui.icon name="sync"/>Jalankan Sync Read-only</button></fieldset></form>
+--- before/faros-app/routes/web.php
++++ after/faros-app/routes/web.php
+@@ -63,6 +63,7 @@
+     Route::prefix('sap')->name('sap.')->group(function () {
+         Route::post('/sources', [SapController::class, 'create'])->name('create');
+         Route::post('/sources/{source}/active', [SapController::class, 'active'])->whereNumber('source')->name('active');
++        Route::post('/sources/{source}/credentials', [SapController::class, 'credentials'])->whereNumber('source')->name('credentials');
+         Route::post('/sources/{source}/test', [SapController::class, 'test'])->whereNumber('source')->name('test');
+         Route::post('/sources/{source}/sync', [SapController::class, 'sync'])->whereNumber('source')->name('sync');
+         Route::get('/runs/{run}', [SapController::class, 'status'])->whereUuid('run')->name('status');
+--- before/faros-app/bootstrap/app.php
++++ after/faros-app/bootstrap/app.php
+@@ -1,5 +1,7 @@
+ <?php
+ 
++use App\Http\Middleware\EnsureActiveUser;
++use App\Http\Middleware\RequestIdentifier;
+ use Illuminate\Foundation\Application;
+ use Illuminate\Foundation\Configuration\Exceptions;
+ use Illuminate\Foundation\Configuration\Middleware;
+@@ -11,9 +13,9 @@
+         health: '/up',
+     )
+     ->withMiddleware(function (Middleware $middleware): void {
+-        $middleware->web(prepend: [App\Http\Middleware\RequestIdentifier::class]);
+-        $middleware->alias(['active' => App\Http\Middleware\EnsureActiveUser::class]);
++        $middleware->web(prepend: [RequestIdentifier::class]);
++        $middleware->alias(['active' => EnsureActiveUser::class]);
+     })
+     ->withExceptions(function (Exceptions $exceptions): void {
+-        //
++        $exceptions->dontFlash(['username', 'password']);
+     })->create();

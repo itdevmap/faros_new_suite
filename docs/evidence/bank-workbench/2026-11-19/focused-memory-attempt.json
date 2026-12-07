@@ -1,0 +1,8 @@
+{
+  "result": "INCOMPLETE_FATAL_MEMORY",
+  "memory_limit_bytes": 134217728,
+  "stopped_in": "SmartBankMatchingV2Test::test_sql_guards_retain_results_candidates_current_reservations_and_tasks setUp",
+  "cause": "PDO buffers cursor result of complete audit chain during original Statement approval",
+  "junit": "Premature PHP exit left JUnit empty; no complete pass count claimed",
+  "correction": "AuditTrailService.verify uses bounded current-read pages while retaining stream lock and every sequence/HMAC/head check; original tests and boundary/MVCC/tamper regressions repeated"
+}

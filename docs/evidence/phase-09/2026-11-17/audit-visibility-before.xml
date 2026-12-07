@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="2" assertions="3" errors="1" failures="1" skipped="0" time="4.765537">
+    <testsuite name="Feature" tests="2" assertions="3" errors="1" failures="1" skipped="0" time="4.765537">
+      <testsuite name="Tests\Feature\AuditVisibilityPhase09Test" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AuditVisibilityPhase09Test.php" tests="2" assertions="3" errors="1" failures="1" skipped="0" time="4.765537">
+        <testcase name="test_full_chain_verification_is_current_when_outer_read_view_predates_committed_head" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AuditVisibilityPhase09Test.php" line="20" class="Tests\Feature\AuditVisibilityPhase09Test" classname="Tests.Feature.AuditVisibilityPhase09Test" assertions="2" time="1.052941">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\AuditVisibilityPhase09Test::test_full_chain_verification_is_current_when_outer_read_view_predates_committed_head
+A valid chain must not fail because the outer transaction has an older consistent-read view.
+Failed asserting that false is true.
+[Diagnostic shortened for secret-free evidence; result/count unchanged.]</failure>
+        </testcase>
+        <testcase name="test_atomic_append_uses_current_latest_event_after_another_connection_commits" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AuditVisibilityPhase09Test.php" line="31" class="Tests\Feature\AuditVisibilityPhase09Test" classname="Tests.Feature.AuditVisibilityPhase09Test" assertions="1" time="3.712596">
+          <error type="RuntimeException">Tests\Feature\AuditVisibilityPhase09Test::test_atomic_append_uses_current_latest_event_after_another_connection_commits
+RuntimeException: Audit stream head differs; action refused.
+
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\AuditTrailService.php:29
+[Diagnostic shortened for secret-free evidence; result/count unchanged.]</error>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

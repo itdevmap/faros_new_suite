@@ -1,0 +1,41 @@
+{
+  "scope": "UI-05 V3 only",
+  "mode": "first",
+  "checks": [
+    {
+      "name": "no_js_runtime_errors",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "name": "no_remote_or_business_requests",
+      "status": "PASS",
+      "detail": [
+        "http://127.0.0.1:8879/css/ap-v3.css",
+        "http://127.0.0.1:8879/css/dashboard-v3.css",
+        "http://127.0.0.1:8879/css/faros.css",
+        "http://127.0.0.1:8879/css/premium.css",
+        "http://127.0.0.1:8879/dashboard",
+        "http://127.0.0.1:8879/favicon.ico",
+        "http://127.0.0.1:8879/images/v3-lighthouse.svg",
+        "http://127.0.0.1:8879/images/v3-skyline.svg",
+        "http://127.0.0.1:8879/js/ap-v3.js",
+        "http://127.0.0.1:8879/js/faros.js",
+        "http://127.0.0.1:8879/js/premium.js",
+        "http://127.0.0.1:8879/js/v3-shell.js",
+        "http://127.0.0.1:8879/login"
+      ]
+    }
+  ],
+  "summary": {
+    "PASS": 2,
+    "FAIL": 0
+  },
+  "screenshots": [],
+  "failure": {
+    "stage": "protected pages and AP baseline",
+    "error": "RuntimeError: Timed out: protected pages and AP baseline"
+  },
+  "processes_stopped": true,
+  "synthetic_qa_cleaned": true
+}

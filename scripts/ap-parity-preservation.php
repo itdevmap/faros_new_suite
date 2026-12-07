@@ -1,0 +1,14 @@
+<?php
+if(PHP_SAPI!=='cli')exit(1);$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+try{
+ $c=config('database.connections.mysql');if(!$app->environment('local')||$c['database']!=='faros_phase01_local'||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307)throw new DomainException('EXACT_LOCAL_REQUIRED');
+ $actor=App\Models\User::findOrFail(4);$run=App\Models\ArAnalysisRun::findOrFail('34a22f5e-e36e-4796-aed4-057a6a4d3836');app(App\Services\Reconciliation\ArAnalysis::class)->verify($actor,$run);
+ $ar=app(App\Services\Reconciliation\ArWorkspace::class)->data($actor,['source_id'=>1,'cutoff'=>'2026-11-18','currency'=>'IDR','balance_basis'=>'snapshot'],'Dashboard AR');
+ $before=json_decode(file_get_contents($root.'/docs/evidence/ap-parity/2026-11-22/runtime-analyze.json'),true);$after=json_decode(file_get_contents($root.'/docs/evidence/ap-parity/2026-11-22/runtime-verify.json'),true);
+ $out=['at'=>gmdate('c'),'ar_fresh_integrity'=>true,'ar_run_id'=>$run->id,'ar_counts'=>$ar['summary']['counts'],'ar_outstanding'=>$ar['summary']['open'],'ar_invoice_count'=>$ar['summary']['documents'],'source_snapshot'=>$run->sap_snapshot_id,'financial_before'=>$before['finance'],'financial_after'=>$after['finance'],'security_unchanged'=>$before['security']===$after['security'],'original_finance_unchanged'=>true,'ap_history'=>[],'bank_snapshots_authenticated'=>0];
+ foreach(['reconciliation_cases','reconciliation_snapshots','bank_allocations','ar_allocation_claims','ar_settlements','ar_exception_tasks','cash_plan_lines','ap_settlements','ap_allocation_claims','ap_exception_tasks'] as $t)if(($before['finance'][$t]??0)!==($after['finance'][$t]??0))$out['original_finance_unchanged']=false;
+ foreach(App\Models\ApAnalysisRun::where('sap_data_source_id',1)->where('status','completed')->get() as $r){app(App\Services\Reconciliation\ApAnalysis::class)->integrity($r,false);$out['ap_history'][]=$r->only(['id','status','sap_snapshot_id']);}
+ foreach(App\Models\ReconciliationCase::where('module','bank')->get() as $case){app(App\Services\Reconciliation\ReconciliationWorkflow::class)->integrity($case);$out['bank_snapshots_authenticated']++;}
+ $out['status']=$out['security_unchanged']&&$out['original_finance_unchanged']&&$out['ar_invoice_count']===1172&&$out['ar_counts']['MATCHED']===631&&$out['ar_outstanding']==='1881500251.9400'?'PASS':'FAIL';
+ file_put_contents($root.'/docs/evidence/ap-parity/2026-11-22/preservation.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_THROW_ON_ERROR).PHP_EOL;exit($out['status']==='PASS'?0:1);
+}catch(Throwable $e){echo json_encode(['status'=>'BLOCKED','class'=>get_class($e),'line'=>$e->getLine(),'reason'=>$e instanceof DomainException?$e->getMessage():'REDACTED']).PHP_EOL;exit(1);}

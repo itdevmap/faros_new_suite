@@ -1,0 +1,9 @@
+<?php
+require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();if(!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(1);
+Illuminate\Support\Facades\Http::preventStrayRequests();config(['session.driver'=>'array']);app('view')->share('errors',new Illuminate\Support\ViewErrorBag);$actor=App\Models\User::findOrFail(4);Illuminate\Support\Facades\Auth::setUser($actor);
+$r=Illuminate\Http\Request::create('http://127.0.0.1:8871/workspace/bank','GET',['mode'=>'operational','tab'=>'Matching','account_id'=>1,'snapshot_id'=>'115e3b7b-e5ea-4474-b570-101db2ff7c08','cutoff'=>'2026-11-23']);$r->setUserResolver(fn()=>$actor);$r->setLaravelSession(app('session.store'));$r->session()->start();$r->setRouteResolver(fn()=>app('router')->getRoutes()->match($r));$app->instance('request',$r);app('url')->setRequest($r);$r->attributes->set('faros.context',app(App\Services\GlobalSourceContext::class)->select($actor,'sap:1',1));$r->attributes->set('faros.scope_financial',true);
+$view=app(App\Http\Controllers\BankReconciliationController::class)->page($r,config('faros.modules.bank'),'Matching');$d=$view->getData();
+$rendered=$view->render();
+$out=['full_blade_rendered'=>strlen($rendered)>10000,'recovery_link'=>str_contains($rendered,'Tampilkan periode mutasi tersedia'),'default_notice'=>str_contains($rendered,'Periode awal mengikuti mutasi bank yang tersedia'),'snapshot'=>$d['snapshot']?->id,'cutoff'=>$d['cutoff'],'total'=>$d['transactions']->total(),'summary'=>$d['bankSummary']['counts'],'defaulted'=>$d['bankPeriodDefaulted'],'alternative'=>$d['bankPeriodAlternative']?->id];
+Illuminate\Support\Facades\Http::assertNothingSent();file_put_contents(__DIR__.'/../docs/evidence/bank-empty-period/2026-11-23/explicit-actual.json',json_encode($out,JSON_PRETTY_PRINT));
+echo json_encode($out);

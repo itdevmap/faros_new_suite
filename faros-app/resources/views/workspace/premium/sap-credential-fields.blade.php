@@ -1,0 +1,2 @@
+<label for="{{ $prefix }}-username">Username SAP <b aria-hidden="true">*</b><input id="{{ $prefix }}-username" name="username" type="text" required maxlength="128" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+<label for="{{ $prefix }}-password">Password SAP <b aria-hidden="true">*</b><input id="{{ $prefix }}-password" name="password" type="password" required maxlength="1024" autocomplete="new-password"></label>

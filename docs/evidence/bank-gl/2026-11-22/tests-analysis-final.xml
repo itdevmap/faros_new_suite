@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="16" assertions="129" errors="2" failures="0" skipped="0" time="220.144627">
+    <testsuite name="Tests\Feature\BankGlAnalysisTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" tests="12" assertions="75" errors="2" failures="0" skipped="0" time="167.560960">
+      <testcase name="test_automatic_statement_gross_arithmetic_and_daily_sum_match_shared_calculator" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="18" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="15" time="9.060883"/>
+      <testcase name="test_equal_opposite_unmatched_journals_do_not_hide_gross_differences_behind_net_zero" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="24" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="7" time="11.672089"/>
+      <testcase name="test_partial_and_multiple_final_allocations_count_once_while_draft_does_not" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="28" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="2" time="10.223123">
+        <error type="DomainException">Tests\Feature\BankGlAnalysisTest::test_partial_and_multiple_final_allocations_count_once_while_draft_does_not&#13;
+DomainException: INTAKE_CHECKSUM_CHANGED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Intake\StatementIntake.php:151
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementParsing.php:71
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementEvidence.php:17
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\BankReconciliation.php:105
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\BankReconciliation.php:140
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:343
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:246
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:187
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:197
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php:30</error>
+      </testcase>
+      <testcase name="test_missing_historical_baseline_remains_unknown_despite_equal_movement" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="33" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="7" time="18.075599"/>
+      <testcase name="test_newer_snapshot_cutoff_automatically_uses_actual_older_statement_period_and_native_ui" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="36" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="11" time="19.369235"/>
+      <testcase name="test_no_covered_statement_and_explicit_foreign_identity_never_falls_back" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="40" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="3" time="20.346536"/>
+      <testcase name="test_missing_permission_blocks_service_before_any_data" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="44" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="2" time="20.111329"/>
+      <testcase name="test_cutoff_outside_snapshot_and_stale_version_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="47" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="4" time="9.068396"/>
+      <testcase name="test_read_does_not_create_finance_jobs_or_sap_calls_and_pages_are_bounded" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="51" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="12" time="19.572142"/>
+      <testcase name="test_tampered_canonical_bank_amount_is_not_used_to_explain_a_difference" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="57" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="3" time="9.981969"/>
+      <testcase name="test_offset_explanation_needs_same_journal_date_and_zero_consumption" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="61" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="6" time="9.450592"/>
+      <testcase name="test_matching_explanations_authenticate_current_run_and_do_not_reuse_older_cutoff" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="67" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="3" time="10.629068">
+        <error type="ErrorException">Tests\Feature\BankGlAnalysisTest::test_matching_explanations_authenticate_current_run_and_do_not_reuse_older_cutoff&#13;
+ErrorException: Undefined array key "verified_relationship"
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Foundation\Bootstrap\HandleExceptions.php:267
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php:68</error>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\BankHttpPhase06Test" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankHttpPhase06Test.php" tests="4" assertions="54" errors="0" failures="0" skipped="0" time="52.583667">
+      <testcase name="test_real_bank_tabs_candidates_confidence_invoice_context_and_no_mock_payload" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankHttpPhase06Test.php" line="26" class="Tests\Feature\BankHttpPhase06Test" classname="Tests.Feature.BankHttpPhase06Test" assertions="20" time="12.395292"/>
+      <testcase name="test_actual_native_actions_three_actors_and_stale_denial" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankHttpPhase06Test.php" line="34" class="Tests\Feature\BankHttpPhase06Test" classname="Tests.Feature.BankHttpPhase06Test" assertions="15" time="20.137368"/>
+      <testcase name="test_no_scope_admin_guests_inactive_production_and_foreign_environment_denied" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankHttpPhase06Test.php" line="47" class="Tests\Feature\BankHttpPhase06Test" classname="Tests.Feature.BankHttpPhase06Test" assertions="11" time="9.899731"/>
+      <testcase name="test_invalid_input_and_case_scope_cannot_reveal_other_company_evidence" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankHttpPhase06Test.php" line="61" class="Tests\Feature\BankHttpPhase06Test" classname="Tests.Feature.BankHttpPhase06Test" assertions="8" time="10.151275"/>
+    </testsuite>
+  </testsuite>
+</testsuites>

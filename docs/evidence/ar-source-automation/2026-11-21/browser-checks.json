@@ -1,0 +1,110 @@
+{
+  "status": "PASS",
+  "method": "Native Chrome, authorized actual login, existing SMA Testing context; read-only page/detail/filter requests and display-only screenshot redaction",
+  "journeys": [
+    {
+      "tab": "Dashboard AR",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    },
+    {
+      "tab": "Daftar Invoice",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    },
+    {
+      "tab": "Incoming Payments",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    },
+    {
+      "tab": "Matching Workspace",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    },
+    {
+      "tab": "Outstanding AR",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    },
+    {
+      "tab": "AR Aging",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    },
+    {
+      "tab": "Exception & Review",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    },
+    {
+      "tab": "Approval",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    },
+    {
+      "tab": "Laporan AR",
+      "http_status": 200,
+      "canonical_ar_page": true,
+      "undefined_array_error": false
+    }
+  ],
+  "checks": {
+    "matched_source_notice": true,
+    "matched_automatic_footer_no_match_button": true,
+    "matched_native_edges_displayed": 2,
+    "waiting_source_filter_count": 384,
+    "waiting_source_is_system_work": true,
+    "failed_or_pending_banner_absent_after_completion": true,
+    "incoming_status_counts_use_payments_not_invoices": true,
+    "incoming_statuses": {
+      "MATCHED": 593,
+      "PARTIAL_MATCH": 8,
+      "NEEDS_REVIEW": 23,
+      "UNMATCHED": 84,
+      "DISCREPANCY": 0,
+      "WAITING_SOURCE": 579
+    },
+    "pending_refresh_module_clicked_once_after_10_seconds": true
+  },
+  "screenshots": [
+    "dashboard-actual-after",
+    "matched-automatic-desktop",
+    "incoming-payments-automatic",
+    "waiting-source-desktop",
+    "waiting-source-mobile"
+  ],
+  "visual": {
+    "1672x941": {
+      "page_overflow": false,
+      "kpi_y": 124,
+      "progress_y": 217,
+      "work_y": 343,
+      "work_height": 398,
+      "bottom_y": 750
+    },
+    "390x844": {
+      "page_overflow": false,
+      "stacked_layout": true
+    }
+  },
+  "no_financial_form_actions": true,
+  "no_credentials_saved": true,
+  "native_runtime_logs_are_tool_outputs": "scripts/ar-auto-browser.py",
+  "own_browser_logged_out_and_stopped": true,
+  "temporary_profile_cleanup": {
+    "status": "BLOCKED_BY_AUTOMATIC_REVIEW",
+    "reason": "blocked by policy",
+    "own_browser_logged_out_and_stopped": true,
+    "folder": "faros-ar-auto-6seb1k3m",
+    "credentials_not_written_to_scripts": true
+  }
+}

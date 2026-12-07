@@ -1,0 +1,21 @@
+{
+  "initial_empty_testing_up_down_up_executed": true,
+  "final": [
+    {
+      "args": [
+        "--phase=07",
+        "--testing",
+        "--rollback-test-only"
+      ],
+      "exit": 1,
+      "output": "Migration failed: RuntimeException. Details withheld to avoid credential/connection disclosure.\n"
+    },
+    {
+      "args": [
+        "--phase=07"
+      ],
+      "exit": 0,
+      "output": "Authorized Phase07 migration applied to guarded local schema.\n"
+    }
+  ]
+}

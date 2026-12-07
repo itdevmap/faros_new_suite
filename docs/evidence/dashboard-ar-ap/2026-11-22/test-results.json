@@ -1,0 +1,190 @@
+{
+  "method": "Latest per-case merge. Initial fixture failures retained; final24-case, fallback14-case and monitoring-cutoff1-case runs overlap. Not a fictitious single25-case run.",
+  "unique_tests": 25,
+  "assertions": 315,
+  "unresolved": [],
+  "provenance": [
+    {
+      "file": "tests-dashboard-existing.xml",
+      "tests": 11,
+      "failed": 0
+    },
+    {
+      "file": "tests-portfolio-first.xml",
+      "tests": 15,
+      "failed": 2
+    },
+    {
+      "file": "tests-portfolio-corrected.xml",
+      "tests": 8,
+      "failed": 0
+    },
+    {
+      "file": "tests-final.xml",
+      "tests": 24,
+      "failed": 0
+    },
+    {
+      "file": "tests-final-fallback.xml",
+      "tests": 14,
+      "failed": 0
+    },
+    {
+      "file": "tests-monitoring-cutoff.xml",
+      "tests": 1,
+      "failed": 0
+    }
+  ],
+  "cases": [
+    {
+      "id": "Tests.Feature.CanonicalDashboardTest::test_fixture_and_operational_sources_share_page_contract_and_structural_panels",
+      "assertions": 57,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.CanonicalDashboardTest::test_missing_fixture_remains_canonical_empty_state_without_legacy_fallback",
+      "assertions": 5,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.CanonicalDashboardTest::test_same_contract_shape_and_future_fixture_actual_remains_unknown",
+      "assertions": 5,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_native_period_submit_returns_the_operational_overview_for_every_available_provider",
+      "assertions": 38,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_invalid_period_displays_validation_feedback_after_the_native_redirect",
+      "assertions": 10,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_period_form_cannot_change_global_environment_or_company_and_fixture_stays_readonly",
+      "assertions": 8,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_different_authorized_companies_and_companydb_use_the_same_overview_without_cross_scope_rows",
+      "assertions": 22,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_unknown_evidence_never_becomes_zero_balances_percentages_or_chart_points",
+      "assertions": 18,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_scoped_management_evidence_has_separate_bank_matching_and_control_coverage",
+      "assertions": 8,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_future_actual_and_missing_company_do_not_create_budget_absorption_or_actual_cash",
+      "assertions": 8,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_missing_wc_rights_never_calls_cash_service_or_external_provider",
+      "assertions": 3,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_native_balances_due_aging_and_progress_equal_existing_ar_ap_without_approved_reviews",
+      "assertions": 15,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_closed_dp_zero_is_included_while_unsupported_open_dp_retains_labeled_subtotal",
+      "assertions": 9,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_missing_due_date_keeps_balance_but_not_final_overdue_total",
+      "assertions": 6,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_missing_cutoff_currency_source_or_newer_pending_analysis_never_reuses_old_totals",
+      "assertions": 13,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_revoked_permission_or_source_version_never_leaks_balance",
+      "assertions": 7,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_same_native_keys_in_two_sources_stay_isolated_and_wrong_company_has_no_rows",
+      "assertions": 9,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_financial_dashboard_defaults_to_source_date_preserves_drillthrough_and_closing_guard",
+      "assertions": 14,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_main_monitoring_dashboard_includes_portfolio_but_bank_workspace_does_not_and_no_finance_is_written",
+      "assertions": 17,
+      "status": "PASS",
+      "file": "tests-monitoring-cutoff.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_different_extraction_dates_are_not_summed_as_one_comparable_balance",
+      "assertions": 9,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ManagementReportsPhase10Test::test_real_bank_and_document_evidence_reports_exact_scoped_totals_without_equating_approval_to_complete",
+      "assertions": 13,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ManagementReportsPhase10Test::test_latest_approved_whole_control_revision_is_selected_without_double_counting_bp_reviews",
+      "assertions": 5,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ManagementReportsPhase10Test::test_snapshot_is_immutable_idempotent_private_and_does_not_recalculate_after_new_source",
+      "assertions": 8,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.ManagementReportsPhase10Test::test_missing_individual_underlying_permission_and_foreign_scope_do_not_leak_report",
+      "assertions": 5,
+      "status": "PASS",
+      "file": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_disabled_document_workspaces_keep_legacy_dashboard_basis_without_reading_portfolio",
+      "assertions": 3,
+      "status": "PASS",
+      "file": "tests-final-fallback.xml"
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+{
+  "checks": [
+    {
+      "status": 200,
+      "canonical": true,
+      "start": "2026-10-01",
+      "cutoff": "2026-10-31",
+      "progress": [
+        "Rekonsiliasi Bank0 / 259 mutasi dalam periode",
+        "Rekonsiliasi ARBelum tersedia",
+        "Rekonsiliasi APBelum tersedia"
+      ],
+      "overflow": false,
+      "name": "native:2026-10-01:2026-10-31",
+      "elapsed_ms": 26412,
+      "pass": true
+    },
+    {
+      "name": "responsive390",
+      "pass": true
+    },
+    {
+      "status": 200,
+      "canonical": true,
+      "start": "2026-11-01",
+      "cutoff": "2026-11-18",
+      "progress": [
+        "Rekonsiliasi BankBelum tersedia",
+        "Rekonsiliasi AR631 / 1172 invoice matched",
+        "Rekonsiliasi AP159 / 328 invoice matched"
+      ],
+      "overflow": false,
+      "name": "native:2026-11-01:2026-11-18",
+      "elapsed_ms": 2330,
+      "pass": true
+    },
+    {
+      "status": 500,
+      "canonical": false,
+      "start": "2026-10-01",
+      "cutoff": "2026-11-18",
+      "progress": [],
+      "overflow": false,
+      "name": "native:2026-10-01:2026-11-18",
+      "elapsed_ms": 30185,
+      "pass": false
+    },
+    {
+      "name": "negative:409",
+      "pass": true,
+      "status": 409,
+      "type": "basic"
+    },
+    {
+      "name": "negative:409",
+      "pass": true,
+      "status": 409,
+      "type": "basic"
+    },
+    {
+      "name": "negative:302",
+      "pass": true,
+      "status": 0,
+      "type": "opaqueredirect"
+    }
+  ],
+  "financial_mutations": false,
+  "status": "FAIL"
+}

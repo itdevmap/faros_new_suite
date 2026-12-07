@@ -1,0 +1,123 @@
+{
+    "at": "2026-11-22T15:09:29+00:00",
+    "snapshot_id": "a34a0cf2-8453-4c0a-b5e9-405a15e29026",
+    "state": {
+        "status": "completed",
+        "progress": 100,
+        "run_id": "26fe588d-9e8c-4ed7-b368-01c872968367",
+        "records": 6610,
+        "updated_at": 1795358625
+    },
+    "analysis": {
+        "statement_id": "3d773bc9-9922-4ccb-a9ba-95a427a6fce7",
+        "cutoff": "2026-11-18",
+        "currency": "IDR",
+        "comparison": {
+            "bank_movement": "-32109385.0000",
+            "gl_movement": "-32109385.0000",
+            "movement_difference": "0.0000",
+            "bank_closing": "64154337.3800",
+            "gl_closing": "64154337.3800",
+            "closing_difference": "0.0000",
+            "history_complete": true,
+            "status": "balanced",
+            "window": [
+                "2026-10-01",
+                "2026-10-31"
+            ]
+        },
+        "movement": {
+            "bank_in": "727081691.0000",
+            "bank_out": "759191076.0000",
+            "gl_in": "736805625.0000",
+            "gl_out": "768915010.0000",
+            "in_difference": "-9723934.0000",
+            "out_difference": "-9723934.0000"
+        },
+        "offsets": {
+            "journals": 0,
+            "lines": 0,
+            "in": "0.0000",
+            "out": "0.0000"
+        },
+        "matching_reasons": {
+            "STALE_ANALYSIS": 36
+        },
+        "matching_constraints": [],
+        "bank_allocation": {
+            "total": 259,
+            "fully_allocated": 223,
+            "partial": 0,
+            "unallocated": 36,
+            "open_count": 36,
+            "remaining_in": "8782852.0000",
+            "remaining_out": "300528493.0000"
+        },
+        "gl_allocation": {
+            "total": 285,
+            "fully_allocated": 223,
+            "partial": 0,
+            "unallocated": 62,
+            "open_count": 62,
+            "remaining_in": "18506786.0000",
+            "remaining_out": "310252427.0000"
+        },
+        "allocation_basis": "Current authenticated finalized FAROS allocations; not historical SAP reconciliation",
+        "net_zero_only": true
+    },
+    "overview": {
+        "company": {
+            "company_code": "SMA",
+            "company_name": "SMA"
+        },
+        "source_id": 1,
+        "environment": "Testing",
+        "date": "2026-10-31",
+        "snapshot_cutoff": "2026-11-18",
+        "groups": [
+            {
+                "currency": "IDR",
+                "rows": [
+                    {
+                        "id": 1,
+                        "bank": "BCA",
+                        "last_four": "5454",
+                        "coa": "1.1.1.14.12.01",
+                        "bank_balance": "64154337.3800",
+                        "gl_balance": "64154337.3800",
+                        "bank_status": "Rekening koran approved",
+                        "gl_status": "Saldo awal dan mutasi GL terverifikasi",
+                        "shared_coa": false,
+                        "difference": "0.0000",
+                        "pending": false
+                    },
+                    {
+                        "id": 2,
+                        "bank": "BCA",
+                        "last_four": "2133",
+                        "coa": "1.1.1.14.12.08",
+                        "bank_balance": null,
+                        "gl_balance": "7183970.2700",
+                        "bank_status": "Belum ada rekening koran approved pada tanggal ini",
+                        "gl_status": "Saldo awal dan mutasi GL terverifikasi",
+                        "shared_coa": false,
+                        "difference": null,
+                        "pending": false
+                    }
+                ],
+                "bank_total": null,
+                "gl_total": "71338307.6500",
+                "paired_difference": "0.0000",
+                "paired_count": 1,
+                "bank_subtotal": "64154337.3800",
+                "gl_subtotal": "71338307.6500",
+                "bank_known": 1,
+                "account_count": 2,
+                "gl_known": 2,
+                "coa_count": 2,
+                "unmapped": 0,
+                "difference": null
+            }
+        ]
+    }
+}

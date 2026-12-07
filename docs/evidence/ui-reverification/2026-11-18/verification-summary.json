@@ -1,0 +1,69 @@
+{
+  "date": "2026-11-18",
+  "status": "PASS_FOR_ALL_AVAILABLE_SOURCE_ENVIRONMENTS",
+  "initial_findings_status": "FAILED -> controlled fixes -> PASS",
+  "regression": {
+    "tests": 46,
+    "assertions": 1759,
+    "passed": true,
+    "runtime_seconds": 149.909,
+    "evidence": "regression-final-acceptance.txt",
+    "full_application_finance_sweep": false
+  },
+  "actual_authenticated_browser": {
+    "checks": 1458,
+    "failed": 0,
+    "module_tabs": 224,
+    "screenshots": 224,
+    "source_choices": [
+      "Fixture lokal (SIMULASI)",
+      "FAROS \u00b7 Testing \u00b7 semua sumber",
+      "FAROS \u00b7 Production \u00b7 semua sumber",
+      "SAP SMA \u00b7 Testing"
+    ],
+    "schema_fields_compared": [
+      "canonical page/contract",
+      "KPI headings",
+      "tab labels",
+      "table column headings",
+      "matching/allocation/chart/workspace frames",
+      "all V3 card headings"
+    ],
+    "evidence": "real-browser/results.json"
+  },
+  "synthetic_final_browser": {
+    "checks": 1865,
+    "failed": 0,
+    "screenshots": 296,
+    "source_choices": [
+      "Fixture",
+      "SAP QA A Testing",
+      "SAP QA B Testing",
+      "FAROS Testing",
+      "FAROS Production"
+    ],
+    "evidence": "synthetic-final/browser-results.json"
+  },
+  "real_interactions": {
+    "checks": 34,
+    "failed": 0,
+    "screenshots": 12,
+    "financial_posts": 0,
+    "evidence": "interaction-browser/results.json"
+  },
+  "reachable_interactive_legacy_roots": 0,
+  "code_dependencies_audited": 40,
+  "audit_local_valid": true,
+  "audit_testing_valid": true,
+  "migrations_local": 18,
+  "migrations_testing": 18,
+  "new_migrations": 0,
+  "actual_sap_business_requests": 0,
+  "credentials_recorded": false,
+  "user_audit_browser_cleanup": "real-session-cleanup.json",
+  "not_available": [
+    "SAP Production: no active registered source; not activated for audit",
+    "Staging: no available environment/source option"
+  ],
+  "boundary": "Actual UI runs on local FAROS with registered SMA Testing namespace. This is UI verification, not a live SAP data-sync/finance UAT/production-deployment claim."
+}

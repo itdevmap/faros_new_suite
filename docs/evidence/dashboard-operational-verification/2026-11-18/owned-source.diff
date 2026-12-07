@@ -1,0 +1,153 @@
+--- before/faros-app/resources/views/workspace/pages/dashboard.blade.php
++++ after/faros-app/resources/views/workspace/pages/dashboard.blade.php
+@@ -17,6 +17,7 @@
+     <button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data FAROS" title="Muat ulang; bukan sinkronisasi SAP"><x-ui.icon name="sync" :size="18"/></button>
+ </section>
+ @if($error || session('report_error'))<p role="alert" class="live-feedback">{{ $error ?? session('report_error') }}</p>@endif
++@if($errors->any())<div role="alert" class="live-feedback live-feedback-error" id="dashboard-filter-errors">@foreach($errors->all() as $message)<p>{{ $message }}</p>@endforeach</div>@endif
+ @if(session('status'))<p role="status" class="live-feedback">{{ session('status') }}</p>@endif
+ <section class="v3-kpis" aria-label="KPI keuangan" data-geometry="kpis" data-operational-kpis>
+     <a href="{{ $workspaceUrl('bank') }}" data-premium-nav aria-label="Rincian Bank Difference"><x-ui.kpi-card title="Bank Difference" :value="$money($dashboard['bank_difference'])" icon="bank" :note="$meta['bank_note']" :badge="$meta['badge']"/></a>
+@@ -61,7 +62,17 @@
+         <span class="visually-hidden">Aktivitas Terbaru</span><ol class="v3-activity-list">@forelse($dashboard['activity'] as $activity)<li><span class="v3-activity-symbol"><x-ui.icon name="check" :size="25"/></span><div><strong>{{ $activity['title'] }}</strong><p>{{ $activity['detail'] }}</p><time>{{ $activity['time'] }} WIB</time></div></li>@empty<li><span class="v3-activity-symbol"><x-ui.icon name="clock" :size="25"/></span><div><strong>Belum ada aktivitas review dalam scope</strong><p>Aktivitas ditampilkan dari jejak workflow yang sudah diperiksa integritasnya.</p></div></li>@endforelse</ol><p class="v3-activity-note">{{ $meta['activity_note'] }}</p>
+     </x-ui.card>
+ </div>
+-@if($detailUrl)<details class="live-dashboard-details"><summary>Filter & laporan rinci</summary><p>Periode {{ $input['period_start'] }} — {{ $input['cutoff'] }} · {{ $input['currency'] }}. Sumber mengikuti pilihan global di atas.</p><a href="{{ $detailUrl }}" data-premium-nav>Buka filter, laporan rinci, simpan snapshot, dan riwayat</a></details>@endif
++<details class="live-dashboard-details" id="dashboard-period-details"><summary>Filter periode &amp; laporan rinci</summary><p>Periode {{ $input['period_start'] }} — {{ $input['cutoff'] }} · {{ $input['currency'] }}. Perusahaan dan sumber mengikuti pilihan global di atas.</p>
++<form method="get" action="{{ route('dashboard') }}" class="v3-dashboard-period-form" data-dashboard-period-filter>
++<fieldset @disabled(!$detailUrl)><legend class="visually-hidden">Periode Dashboard operasional</legend>
++<input type="hidden" name="mode" value="operational">
++@foreach(($input['company_ids']??[]) as $companyId)<input type="hidden" name="company_ids[]" value="{{ $companyId }}">@endforeach
++@foreach(['environment','currency','sla_hours','ar_control','ap_control'] as $field)@if(isset($input[$field]))<input type="hidden" name="{{ $field }}" value="{{ $input[$field] }}">@endif @endforeach
++<label>Dari tanggal<input type="date" name="period_start" value="{{ $input['period_start'] }}" required></label>
++<label>Cut-off<input type="date" name="cutoff" value="{{ $input['cutoff'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
++<button type="submit" class="v3-period-submit">Terapkan Periode</button></fieldset></form>
++@if($detailUrl)<a href="{{ $detailUrl }}" data-premium-nav>Buka filter, laporan rinci, simpan snapshot, dan riwayat</a>@else<p>Periode ilustrasi terkunci. Pilih sumber operasional untuk menghitung data sesuai hak akses.</p>@endif
++</details>
+ <script type="application/json" id="live-dashboard-data">{!! json_encode(['weeks'=>$dashboard['weeks'],'currency'=>$input['currency']],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) !!}</script>
+ </div>
+ @endsection
+--- before/faros-app/resources/views/layouts/dashboard-v3.blade.php
++++ after/faros-app/resources/views/layouts/dashboard-v3.blade.php
+@@ -54,6 +54,7 @@
+ <div class="v3-workspace">
+     <header class="v3-topbar" data-geometry="topbar"><div class="v3-context">
+         @include('workspace.global-source-picker')
++        @if($isFinanceDashboard && isset($dashboardPage))<button type="button" class="v3-dashboard-period-trigger" data-dashboard-period-open aria-controls="dashboard-period-details" aria-label="Buka filter periode Dashboard"><x-ui.icon name="calendar" :size="17"/><span>Periode <strong>{{ \Carbon\CarbonImmutable::parse($dashboardPage['input']['cutoff'])->format('M Y') }}</strong></span></button>@endif
+     </div><div class="v3-top-actions"><span class="v3-sap-state"><x-ui.icon name="info" :size="17"/>{{ $globalState ? ($globalState['mode']==='preview' ? 'Simulasi lokal' : ($globalState['source_id'] ? 'SAP · global' : 'FAROS · global')) : ($isOperational && $isStatements ? 'SAP · pilih sumber' : ($isSap && isset($selected) && $selected?->last_test_at && $selected->is_active ? 'SAP · metadata terbaca' : 'SAP belum terhubung')) }}</span><button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber dan simulasi"><x-ui.icon name="bell" :size="23"/></button><div class="v3-profile"><button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil {{ auth()->user()->name }}"><span class="v3-avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span><x-ui.icon name="down" :size="14"/></button><div id="v3-profile-menu" class="v3-popover" hidden><strong>{{ auth()->user()->name }}</strong><p>Akun FAROS · sesi aktif</p>@if(app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'reports.view'))<a href="{{ route('dashboard',['mode'=>'operational']) }}">Laporan Management Operasional</a>@endif
+ @if($isOperational&&app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'bank.match.view'))<a href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational']) }}">Bank Operasional</a>@endif
+ @if($opsAllowed)<a href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational']) }}">Rekening Koran Operasional</a>@endif<form method="post" action="{{ route('logout') }}" data-pending-form>@csrf<button type="submit" data-pending-label="Keluar…">Keluar dari FAROS</button></form></div></div></div></header>
+--- before/faros-app/public/css/premium-dashboard.css
++++ after/faros-app/public/css/premium-dashboard.css
+@@ -27,3 +27,4 @@
+  .v3-finance-dashboard .v3-planning-stack{grid-template-rows:156px minmax(0,1fr)}
+  .v3-finance-dashboard .v3-closing{height:100%;min-height:0}
+ }
++.v3-finance-dashboard .v3-context{flex-wrap:wrap;gap:8px}.v3-dashboard-period-trigger{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 11px;border:1px solid #c4e6d5;border-radius:18px;background:#f9fffc;color:#124332;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}.v3-dashboard-period-trigger svg{color:#007f40}.v3-dashboard-period-trigger strong{margin-left:5px}.v3-dashboard-period-form{margin:12px 0}.v3-dashboard-period-form fieldset{display:flex;align-items:end;flex-wrap:wrap;gap:12px;border:0;padding:0;margin:0}.v3-dashboard-period-form fieldset:disabled{opacity:.65}.v3-dashboard-period-form label{display:grid;gap:5px;font-size:12px}.v3-dashboard-period-form input[type=date]{min-height:36px;padding:6px 10px;border:1px solid #b8ddca;border-radius:8px;background:white;color:#123a2d;font:inherit}.v3-period-submit{min-height:36px;padding:7px 13px;border:1px solid #11824b;border-radius:8px;background:#11824b;color:white;cursor:pointer}.v3-dashboard-period-form fieldset:disabled button{cursor:not-allowed}.v3-finance-dashboard .live-feedback.live-feedback-error{border-color:#e6b0af;background:#fff3f2;color:#8b2525}.live-feedback-error p{margin:3px 0}@media(max-width:760px){.v3-dashboard-period-trigger{width:100%;justify-content:center}.v3-dashboard-period-form label{width:100%}}
+--- before/faros-app/public/js/dashboard-page.js
++++ after/faros-app/public/js/dashboard-page.js
+@@ -63,6 +63,7 @@
+     root.querySelectorAll('[data-live-chart-mode]').forEach(button=>button.addEventListener('click',()=>{mode=button.dataset.liveChartMode;chart();}));
+     $('[data-live-chart-window]').addEventListener('change',chart); $('[data-live-budget-week]').addEventListener('change',budget);
+     root.querySelectorAll('[data-live-toggle]').forEach(button=>button.addEventListener('click',()=>{const panel=root.querySelector('#'+button.dataset.liveToggle);panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));}));
++    $('[data-dashboard-period-open]')?.addEventListener('click',()=>{const panel=$('#dashboard-period-details');if(!panel)return;panel.open=true;panel.scrollIntoView({block:'center',behavior:'smooth'});panel.querySelector('input[name=cutoff]')?.focus({preventScroll:true});});
+     const observer=new ResizeObserver(()=>{if(!root.isConnected)observer.disconnect();else chart();});observer.observe($('[data-live-chart]'));
+     chart();budget();root.querySelector('[data-live-dashboard]').dataset.mounted='true';
+ }
+--- /dev/null
++++ faros-app/tests/Feature/DashboardOperationalControlsTest.php
+@@ -0,0 +1,94 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Support\DashboardPage;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Http\Client\Factory;
++use Illuminate\Support\Facades\Http;
++use Tests\Support\ReconciliationFixture;
++use Tests\TestCase;
++
++class DashboardOperationalControlsTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        $this->financeFixture();
++        $this->give($this->maker, 'finance_accounting_manager');
++        Http::swap(new Factory);
++        Http::preventStrayRequests();
++    }
++
++    public function test_native_period_submit_returns_the_operational_overview_for_every_available_provider(): void
++    {
++        $this->actingAs($this->maker);
++        foreach (['faros:Testing', 'sap:'.$this->source->id, 'faros:Production'] as $choice) {
++            $this->post('/context/source', ['source_choice' => $choice, 'context_company_id' => $this->company->id])->assertRedirect();
++            $response = $this->get('/dashboard?'.http_build_query([
++                'mode' => 'operational', 'period_start' => '2026-10-01', 'cutoff' => '2026-10-31',
++            ]))->assertOk()->assertViewIs(DashboardPage::VIEW)
++                ->assertSee('data-dashboard-period-filter', false)->assertSee('data-dashboard-period-open', false)
++                ->assertDontSee('SIM-BANK-1')->assertDontSee('Riwayat ilustratif');
++            $input = $response->viewData('dashboardPage')['input'];
++            $this->assertSame('2026-10-01', $input['period_start']);
++            $this->assertSame('2026-10-31', $input['cutoff']);
++            $this->assertSame([$this->company->id], $input['company_ids']);
++            $this->assertSame($choice === 'faros:Production' ? 'Production' : 'Testing', $input['environment']);
++            $this->assertStringNotContainsString('<fieldset disabled', $response->getContent());
++        }
++        Http::assertNothingSent();
++    }
++
++    public function test_invalid_period_displays_validation_feedback_after_the_native_redirect(): void
++    {
++        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
++        $this->from('/dashboard?mode=operational')->get('/dashboard?mode=operational&period_start=2026-11-02&cutoff=2026-11-01')
++            ->assertRedirect('/dashboard?mode=operational')->assertSessionHasErrors('cutoff');
++        // Check the returned bag and its rendering independently. Browser QA
++        // covers session flash across real HTTP redirect requests.
++        $messages = session('errors')->getBag('default')->getMessages();
++        $data = $this->get('/dashboard?mode=operational')->assertOk()->assertViewIs(DashboardPage::VIEW)->viewData('dashboardPage');
++        $this->withViewErrors($messages)->view(DashboardPage::VIEW, [
++            'dashboardPage' => $data, 'dashboardWorkspace' => true, 'operational' => true,
++            'preview' => ['company' => 'Synthetic QA'], 'error' => null, 'analysis' => null,
++        ])
++            ->assertSee('id="dashboard-filter-errors"', false)->assertSee('role="alert"', false);
++        Http::assertNothingSent();
++    }
++
++    public function test_period_form_cannot_change_global_environment_or_company_and_fixture_stays_readonly(): void
++    {
++        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
++        $this->get('/dashboard?mode=operational&environment=Production')->assertStatus(409);
++        $this->get('/dashboard?mode=operational&company_ids[]=999999999')->assertStatus(409);
++        $this->post('/context/source', ['source_choice' => 'preview']);
++        $this->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)
++            ->assertSee('<fieldset disabled', false)->assertSee('Periode ilustrasi terkunci');
++        Http::assertNothingSent();
++    }
++
++    public function test_different_authorized_companies_and_companydb_use_the_same_overview_without_cross_scope_rows(): void
++    {
++        $administration = app(\App\Services\SecurityAdministration::class);
++        $other = $administration->company($this->admin, ['company_code' => 'DASHBOARD_SECOND', 'company_name' => 'Synthetic second company']);
++        $administration->grantCompany($this->admin, $this->maker->id, $other->id, true, false);
++        $source = app(\App\Services\Sap\SapRegistry::class)->create($this->admin, [
++            'company_id' => $other->id, 'environment' => 'Testing', 'company_db' => 'DASHBOARD_SECOND_DB',
++            'base_url' => 'https://erp.example.invalid:50000/b1s/v2',
++        ]);
++        $this->actingAs($this->maker);
++        foreach ([$this->source, $source] as $selected) {
++            $this->post('/context/source', ['source_choice' => 'sap:'.$selected->id, 'context_company_id' => $selected->company_id])->assertRedirect();
++            $response = $this->get('/dashboard?period_start=2026-10-01&cutoff=2026-10-31')->assertOk()->assertViewIs(DashboardPage::VIEW);
++            $this->assertSame([$selected->company_id], $response->viewData('dashboardPage')['input']['company_ids']);
++            $this->assertSame($selected->id, session(\App\Services\GlobalSourceContext::KEY)['source_id']);
++            $this->assertSame($selected->company_db, \App\Models\SapDataSource::whereKey($selected->id)->value('company_db'));
++            $this->assertSame(0, \App\Models\BankAccount::where('company_id', '<>', $selected->company_id)->count());
++            $response->assertSee('data-page-contract="faros.dashboard.v3.1"', false)->assertSee('data-geometry="chart"', false)->assertDontSee('SIM-BANK-1');
++        }
++        Http::assertNothingSent();
++    }
++}

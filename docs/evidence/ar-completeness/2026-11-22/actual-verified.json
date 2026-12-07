@@ -1,0 +1,264 @@
+{
+    "at": "2026-11-21T17:28:13+00:00",
+    "run_id": "34a22f5e-e36e-4796-aed4-057a6a4d3836",
+    "snapshot_id": "a34a0cf2-8453-4c0a-b5e9-405a15e29026",
+    "cutoff": "2026-11-18",
+    "currency": "IDR",
+    "summary": {
+        "invoices": 1172,
+        "payments": 1076,
+        "controls": [
+            "1.1.2.11.12.02",
+            "100.112.101.01",
+            "1.1.2.11.12.03",
+            "1.1.2.12.12.06"
+        ],
+        "control_problems": [],
+        "automatic_matches": 631,
+        "automatic_amount": "1103237571.5400"
+    },
+    "coverage": {
+        "readiness": {
+            "invoice_waiting": 529,
+            "invoice_conflicts": 12,
+            "payment_unknown": 19,
+            "reasons": {
+                "IR_COVERAGE_NOT_EXHAUSTIVE": 541,
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 21,
+                "CANCELLATION_ASOF_UNPROVEN": 12,
+                "DOCUMENT_CONTROL_TOTAL_CONFLICT": 6
+            },
+            "old_open_scan": true,
+            "missing_dependencies": {
+                "Invoices": 0,
+                "DownPayments": 0,
+                "JournalEntries": 0
+            },
+            "historical_ir_complete": false,
+            "official_report_comparison": "WAITING_FOR_SAP_REPORT",
+            "business_uat": "NOT_CERTIFIED"
+        },
+        "unclassified_currency": {
+            "invoices": 0,
+            "payments": 0
+        },
+        "excluded_account_payments": 217,
+        "excluded_supplier_payments": 6,
+        "snapshot_start": "1900-01-01",
+        "cutoff": "2026-11-18",
+        "source_evidence": {
+            "mode": "ar_open_items",
+            "basis": "Current native open documents and captured period activity; exact identities only. Not historical customer-ledger aging or exhaustive Internal Reconciliation.",
+            "object_counts": {
+                "Invoices": 1172,
+                "CreditNotes": 2,
+                "DownPayments": 0,
+                "JournalEntries": 6723,
+                "VendorPayments": 819,
+                "ChartOfAccounts": 1004,
+                "IncomingPayments": 1299,
+                "PurchaseInvoices": 330,
+                "PurchaseCreditNotes": 15
+            },
+            "requested_period": [
+                "2026-09-01",
+                "2026-11-18"
+            ],
+            "first_journal_date": "2020-04-29",
+            "source_lower_bound": "1900-01-01",
+            "missing_dependencies": {
+                "Invoices": 0,
+                "DownPayments": 0,
+                "JournalEntries": 0
+            },
+            "older_document_counts": {
+                "Invoices": 243,
+                "JournalEntries": 243
+            },
+            "company_ledger_complete": false,
+            "period_journals_complete": true,
+            "open_collections_complete": [
+                "Invoices",
+                "CreditNotes",
+                "DownPayments"
+            ],
+            "journal_collection_checked": false,
+            "internal_reconciliation_exhaustive": false
+        },
+        "gl": {
+            "1.1.2.11.12.02": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "100.112.101.01": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "1.1.2.11.12.03": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "1.1.2.12.12.06": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            }
+        },
+        "internal_reconciliation_exhaustive": false,
+        "downpayments_supported": false,
+        "downpayment_source_collected": true,
+        "source_object_counts": {
+            "ChartOfAccounts": 1004,
+            "CreditNotes": 2,
+            "DownPayments": 0,
+            "IncomingPayments": 1299,
+            "Invoices": 1172,
+            "JournalEntries": 6723,
+            "PurchaseCreditNotes": 15,
+            "PurchaseInvoices": 330,
+            "VendorPayments": 819
+        },
+        "source_graph": "Native identity links automatically analyzed; monetary settlement requires independently verified applications",
+        "scope": "Selected source, currency and snapshot window; no company-wide completeness claim"
+    },
+    "families": {
+        "IncomingPayments": {
+            "states": {
+                "UNMATCHED": 83,
+                "MATCHED": 963,
+                "NEEDS_REVIEW": 17,
+                "PARTIAL_MATCH": 11,
+                "WAITING_SOURCE": 2
+            },
+            "applications": 1337,
+            "reasons": {
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 19
+            }
+        },
+        "Invoices": {
+            "states": {
+                "WAITING_SOURCE": 529,
+                "MATCHED": 631,
+                "NEEDS_REVIEW": 6,
+                "DISCREPANCY": 6
+            },
+            "reasons": {
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 21,
+                "IR_COVERAGE_NOT_EXHAUSTIVE": 541,
+                "CANCELLATION_ASOF_UNPROVEN": 12,
+                "DOCUMENT_CONTROL_TOTAL_CONFLICT": 6
+            },
+            "applications": 1337
+        }
+    },
+    "graph_edges": {
+        "IncomingPayments": 1359,
+        "JournalEntries": 2925
+    },
+    "operational": {
+        "summary": {
+            "documents": 1172,
+            "payments": 1076,
+            "counts": {
+                "MATCHED": 631,
+                "PARTIAL_MATCH": 0,
+                "NEEDS_REVIEW": 6,
+                "UNMATCHED": 0,
+                "DISCREPANCY": 6,
+                "WAITING_SOURCE": 529
+            },
+            "known_open": "1881500251.9400",
+            "open": "1881500251.9400",
+            "unknown_open": 0,
+            "strict_unknown_open": 541,
+            "known_unapplied": "26174188.9200",
+            "unapplied": null,
+            "unknown_payments": 19,
+            "payment_categories": {
+                "UNAPPLIED": 83,
+                "PARTIALLY_APPLIED": 11,
+                "APPLIED": 963,
+                "PENDING_VERIFICATION": 19
+            },
+            "payment_counts": {
+                "MATCHED": 963,
+                "PARTIAL_MATCH": 11,
+                "NEEDS_REVIEW": 17,
+                "UNMATCHED": 83,
+                "DISCREPANCY": 0,
+                "WAITING_SOURCE": 2
+            },
+            "overdue": "709779031.2800",
+            "known_overdue": "709779031.2800",
+            "overdue_count": 120,
+            "due_soon_count": 14,
+            "known_due_soon": "55546281.3000",
+            "aging": {
+                "not_due": "1163523903.9500",
+                "0_30": "563154493.0600",
+                "31_60": "55853417.9900",
+                "61_90": "72353843.5600",
+                "90_plus": "26614593.3800",
+                "unknown": "0.0000"
+            },
+            "aging_counts": {
+                "not_due": 126,
+                "0_30": 64,
+                "31_60": 20,
+                "61_90": 21,
+                "90_plus": 19,
+                "unknown": 0
+            },
+            "review_exposure": "0.0000",
+            "unmatched_exposure": "0.0000",
+            "automatic_matches": 631,
+            "automatic_amount": "1103237571.5400",
+            "coverage_complete": true
+        },
+        "as_of": [
+            "2026-11-21"
+        ],
+        "states": {
+            "SETTLED": 910,
+            "OVERDUE": 120,
+            "NOT_YET_DUE": 112,
+            "DUE_SOON": 14,
+            "CANCELED": 12,
+            "DUE_TODAY": 4
+        },
+        "due_today": "8197316.7100",
+        "not_due": "1163523903.9500",
+        "quality": [],
+        "top_customers": 5,
+        "weekly_due": [
+            "41897998.0100",
+            "145538062.2200",
+            "41082132.8200",
+            "269301358.5400"
+        ],
+        "bucket_customers": {
+            "not_due": 69,
+            "0_30": 37,
+            "31_60": 15,
+            "61_90": 10,
+            "90_plus": 10,
+            "unknown": 0
+        }
+    },
+    "status": "PASS"
+}

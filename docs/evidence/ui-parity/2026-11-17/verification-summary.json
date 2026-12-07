@@ -1,0 +1,50 @@
+{
+  "date": "2026-11-17",
+  "impact": [
+    "Shared V3 shell",
+    "Dashboard operational",
+    "Rekening Koran upload/review",
+    "Bank",
+    "AR",
+    "AP",
+    "Working Capital",
+    "Reports",
+    "SAP/Admin shared navigation only"
+  ],
+  "focused_tests": {
+    "files": [
+      "PremiumUiTest.php",
+      "GlobalSourceTest.php"
+    ],
+    "tests": 18,
+    "assertions": 264,
+    "passed": true,
+    "duration_seconds": 10.097,
+    "evidence": "phpunit-final.txt"
+  },
+  "browser": {
+    "summary": {
+      "PASS": 83,
+      "FAIL": 0
+    },
+    "failure": null,
+    "screenshots": 18,
+    "qa_retired_and_audit_valid": true,
+    "processes_stopped": true,
+    "evidence": "browser/browser-results.json"
+  },
+  "form_contracts_preserved": true,
+  "static_checks_passed": true,
+  "new_migrations": 0,
+  "applied_migrations": 18,
+  "schema_changes": false,
+  "sap_requests": 0,
+  "real_financial_approval_or_grant": false,
+  "full_suite_run": false,
+  "why_no_full_suite": "Presentation-only change; focused impacted-menu and source/auth/security negatives passed.",
+  "known_limits": [
+    "Operational metrics/content depend on actual evidence, not simulation numbers",
+    "No real financial UAT/Production certification",
+    "Browser functional checks cancel upload submit before dispatch; no real document imported by QA"
+  ]
+}

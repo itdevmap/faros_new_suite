@@ -1,0 +1,167 @@
+{
+    "at": "2026-11-20T08:17:06+07:00",
+    "migrations": 29,
+    "tables": 68,
+    "jobs": [],
+    "failed_jobs": [
+        {
+            "queue": "sap",
+            "count": 1
+        }
+    ],
+    "ar_analysis_runs": [
+        {
+            "status": "completed",
+            "count": 5
+        }
+    ],
+    "sap_sync_runs": [
+        {
+            "status": "completed",
+            "count": 4
+        },
+        {
+            "status": "failed",
+            "count": 2
+        }
+    ],
+    "mail_fetch_runs": [],
+    "failed_job_metadata": [
+        {
+            "uuid": "9418a51b-5166-4d7f-8e29-d0a796cfd582",
+            "queue": "sap",
+            "job_type": "App\\Jobs\\SyncSapPeriod",
+            "failed_at": "2026-11-18 07:48:09",
+            "reason_codes": [],
+            "memory_failure": false,
+            "timeout_failure": false
+        }
+    ],
+    "active_companies": 1,
+    "active_sources": [
+        {
+            "id": 1,
+            "company_id": 1,
+            "environment": "Testing",
+            "version": 3
+        }
+    ],
+    "mailboxes": 0,
+    "sync_history": [
+        {
+            "id": "d929b049-6c24-47aa-9165-7152a3a15206",
+            "status": "failed",
+            "period_start": "2026-09-01",
+            "period_end": "2026-11-18",
+            "error_code": "SAP_WORKER_MEMORY_EXHAUSTED",
+            "fetched_count": 2693,
+            "created_at": "2026-11-18 06:38:48"
+        },
+        {
+            "id": "1e3e6e4f-4a4f-4486-b918-ff91eae8a8da",
+            "status": "completed",
+            "period_start": "2026-09-01",
+            "period_end": "2026-11-18",
+            "error_code": null,
+            "fetched_count": 10706,
+            "created_at": "2026-11-18 07:49:59"
+        },
+        {
+            "id": "cd0ffe14-6cde-4b48-a6e7-4d3077dd903b",
+            "status": "completed",
+            "period_start": "2026-06-01",
+            "period_end": "2026-08-31",
+            "error_code": null,
+            "fetched_count": 8786,
+            "created_at": "2026-11-18 09:39:15"
+        },
+        {
+            "id": "8ead64c3-ec66-4b97-b3ae-dcf184594fed",
+            "status": "completed",
+            "period_start": "2026-10-01",
+            "period_end": "2026-10-31",
+            "error_code": null,
+            "fetched_count": 4656,
+            "created_at": "2026-11-19 01:21:24"
+        },
+        {
+            "id": "a8b307c4-4a41-44f6-b510-326925ee7e89",
+            "status": "completed",
+            "period_start": "2026-09-01",
+            "period_end": "2026-11-07",
+            "error_code": null,
+            "fetched_count": 9865,
+            "created_at": "2026-11-19 01:31:25"
+        },
+        {
+            "id": "a879320c-ea4a-42fc-976b-af90d3242f92",
+            "status": "failed",
+            "period_start": "2026-06-01",
+            "period_end": "2026-11-19",
+            "error_code": "SAP_PAGE_LIMIT",
+            "fetched_count": 14915,
+            "created_at": "2026-11-19 03:30:14"
+        }
+    ],
+    "current_ar": {
+        "id": "fde5f14d-47c3-4f34-a8e6-3da01da8c952",
+        "status": "completed",
+        "cutoff": "2026-11-18",
+        "coverage": {
+            "unclassified_currency": {
+                "invoices": 0,
+                "payments": 0
+            },
+            "snapshot_start": "2026-09-01",
+            "cutoff": "2026-11-18",
+            "source_evidence": {
+                "first_journal_date": "2020-04-29",
+                "journal_collection_checked": true
+            },
+            "gl": {
+                "1.1.2.11.12.02": {
+                    "history_complete": false,
+                    "subledger_complete": false,
+                    "gl_balance": null,
+                    "subledger_open": null,
+                    "difference": null,
+                    "status": "needs_evidence"
+                },
+                "100.112.101.01": {
+                    "history_complete": false,
+                    "subledger_complete": false,
+                    "gl_balance": null,
+                    "subledger_open": null,
+                    "difference": null,
+                    "status": "needs_evidence"
+                },
+                "1.1.2.11.12.03": {
+                    "history_complete": false,
+                    "subledger_complete": false,
+                    "gl_balance": null,
+                    "subledger_open": null,
+                    "difference": null,
+                    "status": "needs_evidence"
+                },
+                "1.1.2.12.12.06": {
+                    "history_complete": false,
+                    "subledger_complete": false,
+                    "gl_balance": null,
+                    "subledger_open": null,
+                    "difference": null,
+                    "status": "needs_evidence"
+                }
+            },
+            "internal_reconciliation_exhaustive": false,
+            "downpayments_supported": false,
+            "scope": "Selected source, currency and snapshot window; no company-wide completeness claim"
+        }
+    },
+    "reason_counts": {
+        "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 1937,
+        "IR_COVERAGE_NOT_EXHAUSTIVE": 925,
+        "CANCELLATION_ASOF_UNPROVEN": 12,
+        "DOCUMENT_CONTROL_TOTAL_CONFLICT": 6
+    },
+    "status": "COMPLETED"
+}

@@ -1,0 +1,486 @@
+{
+    "mode": "testing",
+    "at": "2026-11-21T15:19:00+00:00",
+    "method": "One consistent READ ONLY transaction; all event HMAC\/sequence\/prev\/head verified",
+    "migrations": 30,
+    "tables": 68,
+    "ar_feature_enabled": false,
+    "counts": {
+        "ar_analysis_runs": 35,
+        "ar_document_results": 25114,
+        "ar_allocation_claims": 27,
+        "ar_exception_tasks": 9,
+        "reconciliation_cases": 141,
+        "reconciliation_snapshots": 117,
+        "bank_allocations": 65,
+        "ar_settlements": 86,
+        "cash_workflows": 39,
+        "cash_plan_lines": 22
+    },
+    "active_sources": [],
+    "active_companies": 1,
+    "active_qa_companies": 0,
+    "active_qa_grants": 0,
+    "ar_schema": [
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "company_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "sap_data_source_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "environment",
+            "COLUMN_TYPE": "varchar(16)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "company_db",
+            "COLUMN_TYPE": "varchar(128)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "currency_code",
+            "COLUMN_TYPE": "varchar(3)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "reconciliation_case_id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "ar_analysis_run_id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "payment_key",
+            "COLUMN_TYPE": "varchar(128)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "invoice_key",
+            "COLUMN_TYPE": "varchar(128)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "mode",
+            "COLUMN_TYPE": "varchar(24)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "card_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "amount",
+            "COLUMN_TYPE": "decimal(20,4)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "state",
+            "COLUMN_TYPE": "varchar(24)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "version",
+            "COLUMN_TYPE": "int unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "content_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp(6)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_allocation_claims",
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp(6)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "company_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "sap_data_source_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "sap_snapshot_id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "environment",
+            "COLUMN_TYPE": "varchar(16)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "company_db",
+            "COLUMN_TYPE": "varchar(128)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "source_version",
+            "COLUMN_TYPE": "int unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "actor_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "cutoff",
+            "COLUMN_TYPE": "date",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "currency_code",
+            "COLUMN_TYPE": "varchar(3)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "status",
+            "COLUMN_TYPE": "varchar(16)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "request_key",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "input_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "content_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "reason_code",
+            "COLUMN_TYPE": "varchar(96)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp(6)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_analysis_runs",
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp(6)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "ar_analysis_run_id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "family",
+            "COLUMN_TYPE": "varchar(24)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "source_key",
+            "COLUMN_TYPE": "varchar(128)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "card_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "search_tokens",
+            "COLUMN_TYPE": "json",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "document_order",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "posting_date",
+            "COLUMN_TYPE": "date",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "due_date",
+            "COLUMN_TYPE": "date",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "currency_code",
+            "COLUMN_TYPE": "varchar(3)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "matching_status",
+            "COLUMN_TYPE": "varchar(24)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "sap_status",
+            "COLUMN_TYPE": "varchar(24)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "evidence_status",
+            "COLUMN_TYPE": "varchar(32)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "aging_bucket",
+            "COLUMN_TYPE": "varchar(16)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "document_total",
+            "COLUMN_TYPE": "decimal(20,4)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "open_amount",
+            "COLUMN_TYPE": "decimal(20,4)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "applied_amount",
+            "COLUMN_TYPE": "decimal(20,4)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "unapplied_amount",
+            "COLUMN_TYPE": "decimal(20,4)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "score",
+            "COLUMN_TYPE": "smallint unsigned",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "payload_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "index_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_document_results",
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "company_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "sap_data_source_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "environment",
+            "COLUMN_TYPE": "varchar(16)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "company_db",
+            "COLUMN_TYPE": "varchar(128)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "ar_document_result_id",
+            "COLUMN_TYPE": "char(36)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "family",
+            "COLUMN_TYPE": "varchar(24)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "source_key",
+            "COLUMN_TYPE": "varchar(128)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "category",
+            "COLUMN_TYPE": "varchar(48)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "priority",
+            "COLUMN_TYPE": "varchar(16)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "state",
+            "COLUMN_TYPE": "varchar(24)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "assignee_id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "version",
+            "COLUMN_TYPE": "int unsigned",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "content_hash",
+            "COLUMN_TYPE": "char(64)",
+            "IS_NULLABLE": "NO"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "created_at",
+            "COLUMN_TYPE": "timestamp(6)",
+            "IS_NULLABLE": "YES"
+        },
+        {
+            "TABLE_NAME": "ar_exception_tasks",
+            "COLUMN_NAME": "updated_at",
+            "COLUMN_TYPE": "timestamp(6)",
+            "IS_NULLABLE": "YES"
+        }
+    ],
+    "security_fingerprints": {
+        "user_company_access": "be18921bc7256505eafd22fdd78796a214bbc6ae13f2dfdf7b5d18f2d8470334",
+        "user_roles": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "role_permissions": "c63c7b1f7253056111c8e7c4a7c120d11a735fe3100451b5216963d5de1a729a"
+    },
+    "audit": {
+        "valid": true,
+        "events": 104152
+    },
+    "status": "COMPLETED"
+}

@@ -1,0 +1,1335 @@
+--- before/faros-app/bootstrap/app.php
++++ after/faros-app/bootstrap/app.php
+@@ -14,8 +14,17 @@
+     )
+     ->withMiddleware(function (Middleware $middleware): void {
+         $middleware->web(prepend: [RequestIdentifier::class]);
++        $middleware->web(append: [\App\Http\Middleware\ApplyGlobalSource::class]);
+         $middleware->alias(['active' => EnsureActiveUser::class]);
+     })
+     ->withExceptions(function (Exceptions $exceptions): void {
+         $exceptions->dontFlash(['username', 'password']);
++        $exceptions->render(function (\Illuminate\Contracts\Cache\LockTimeoutException $exception, \Illuminate\Http\Request $request) {
++            return response('Permintaan lain pada sesi ini masih diproses. Tunggu hingga selesai, lalu coba kembali.', 423);
++        });
++        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException $exception, \Illuminate\Http\Request $request) {
++            if ($request->user() && $request->attributes->get('faros.context') && ! $request->expectsJson()) {
++                return response()->view('workspace.context-denied', ['operational' => true, 'preview' => ['company' => 'Sesuai sumber global', 'as_of' => now('Asia/Jakarta')->toDateString()]], 403);
++            }
++        });
+     })->create();
+--- before/faros-app/app/Providers/AppServiceProvider.php
++++ after/faros-app/app/Providers/AppServiceProvider.php
+@@ -2,9 +2,14 @@
+ 
+ namespace App\Providers;
+ 
++use App\Models\CashReport;
++use App\Models\ManagementReport;
++use App\Models\User;
++use App\Services\AccessControl;
++use App\Services\GlobalSourceContext;
+ use App\Services\TestDatabaseGuard;
++use Illuminate\Support\Facades\Gate;
+ use Illuminate\Support\ServiceProvider;
+-use Illuminate\Support\Facades\Gate;
+ 
+ class AppServiceProvider extends ServiceProvider
+ {
+@@ -21,7 +26,15 @@
+      */
+     public function boot(): void
+     {
+-        Gate::define('faros', fn (\App\Models\User $user, string $permission, ?int $companyId = null) => app(\App\Services\AccessControl::class)->allows($user, $permission, $companyId));
++        foreach (GlobalSourceContext::MODELS as $name => $kind) {
++            $model = 'App\\Models\\'.$name;
++            $model::addGlobalScope('workspace_source', fn ($query) => app(GlobalSourceContext::class)->scope($query, $kind));
++        }
++        foreach ([ManagementReport::class, CashReport::class] as $model) {
++            $model::creating(fn ($row) => app(GlobalSourceContext::class)->bindCapture($row));
++            $model::retrieved(fn ($row) => app(GlobalSourceContext::class)->guardCapture($row));
++        }
++        Gate::define('faros', fn (User $user, string $permission, ?int $companyId = null) => app(AccessControl::class)->allows($user, $permission, $companyId));
+         if ($this->app->environment('testing')) {
+             TestDatabaseGuard::assertSafe(
+                 $this->app->environment(),
+--- before/faros-app/routes/web.php
++++ after/faros-app/routes/web.php
+@@ -1,96 +1,109 @@
+-<?php
+-
+-use App\Http\Controllers\AdministrationController;
+-use App\Http\Controllers\Auth\AuthenticatedSessionController;
+-use App\Http\Controllers\BankReconciliationController;
+-use App\Http\Controllers\DocumentReconciliationController;
+-use App\Http\Controllers\GmailController;
+-use App\Http\Controllers\HoldingReconciliationController;
+-use App\Http\Controllers\IntakeController;
+-use App\Http\Controllers\ManagementReportController;
+-use App\Http\Controllers\ParsingController;
+-use App\Http\Controllers\SapController;
+-use App\Http\Controllers\WorkingCapitalController;
+-use App\Http\Controllers\WorkspaceController;
+-use Illuminate\Support\Facades\Route;
+-
+-Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'));
+-Route::middleware('guest')->group(function () {
+-    Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
+-    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
+-});
+-Route::middleware(['auth', 'active'])->group(function () {
+-    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
+-    Route::get('/reports', [App\Http\Controllers\ReportCenterController::class, 'index'])->name('reports.index');
+-    Route::post('/reports', [App\Http\Controllers\ReportCenterController::class, 'capture'])->name('reports.capture');
+-    Route::get('/reports/{report}', [App\Http\Controllers\ReportCenterController::class, 'index'])->whereUuid('report')->name('reports.show');
+-    Route::get('/reports/{report}/export/{format}', [App\Http\Controllers\ReportCenterController::class, 'export'])->whereUuid('report')->whereIn('format',['xlsx','pdf','print'])->name('reports.export');
+-    Route::post('/management/reports', [ManagementReportController::class, 'capture'])->name('management.capture');
+-    Route::get('/management/reports/{report}', [ManagementReportController::class, 'show'])->whereUuid('report')->name('management.show');
+-    Route::get('/management/reports/{report}/export', [ManagementReportController::class, 'export'])->whereUuid('report')->name('management.export');
+-    Route::get('/dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+-    Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
+-    Route::post('/capital/cases/{kind}', [WorkingCapitalController::class, 'create'])->whereIn('kind', ['budget', 'classification', 'funding', 'funding_realized', 'funding_cancel'])->name('capital.create');
+-    Route::post('/capital/cases/{case}/{action}', [WorkingCapitalController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('capital.transition');
+-    Route::post('/capital/reports', [WorkingCapitalController::class, 'storeReport'])->name('capital.report');
+-    Route::get('/capital/reports/{report}/export', [WorkingCapitalController::class, 'export'])->whereUuid('report')->name('capital.export');
+-    Route::post('/holding/cases', [HoldingReconciliationController::class, 'create'])->name('holding.create');
+-    Route::post('/holding/cases/{case}/{action}', [HoldingReconciliationController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('holding.transition');
+-    Route::post('/documents/{module}/cases', [DocumentReconciliationController::class, 'create'])->whereIn('module', ['ar', 'ap'])->name('documents.create');
+-    Route::post('/documents/{module}/cases/{case}/{action}', [DocumentReconciliationController::class, 'transition'])->whereIn('module', ['ar', 'ap'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('documents.transition');
+-    Route::post('/bank/cases', [BankReconciliationController::class, 'create'])->name('bank.create');
+-    Route::post('/bank/cases/{case}/{action}', [BankReconciliationController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('bank.transition');
+-    Route::prefix('parsing')->name('parsing.')->group(function () {
+-        Route::post('/imports/{import}/request', [ParsingController::class, 'requestParse'])->whereUuid('import')->name('request');
+-        Route::get('/runs/{run}', [ParsingController::class, 'status'])->whereUuid('run')->name('status');
+-        Route::get('/imports/{import}/pages/{page}', [ParsingController::class, 'preview'])->whereUuid('import')->whereNumber('page')->name('preview');
+-    });
+-    Route::prefix('statements')->name('statement.')->group(function () {
+-        Route::post('/{statement}/correct', [ParsingController::class, 'correct'])->whereUuid('statement')->name('correct');
+-        Route::post('/{statement}/submit', [ParsingController::class, 'submit'])->whereUuid('statement')->name('submit');
+-        Route::post('/{statement}/review', [ParsingController::class, 'review'])->whereUuid('statement')->name('review');
+-        Route::post('/{statement}/return', [ParsingController::class, 'returnToMaker'])->whereUuid('statement')->name('return');
+-        Route::post('/{statement}/approve', [ParsingController::class, 'approve'])->whereUuid('statement')->name('approve');
+-    });
+-    Route::prefix('intake')->name('intake.')->group(function () {
+-        Route::post('/sap-bank-gl', [IntakeController::class, 'bankGl'])->middleware('throttle:20,1')->name('bank-gl');
+-        Route::post('/accounts', [IntakeController::class, 'account'])->name('account');
+-        Route::post('/imports', [IntakeController::class, 'upload'])->name('upload');
+-        Route::post('/imports/{import}/scan', [IntakeController::class, 'retry'])->whereUuid('import')->name('retry');
+-        Route::get('/imports/{import}/download', [IntakeController::class, 'download'])->whereUuid('import')->name('download');
+-        Route::get('/imports/{import}/status', [IntakeController::class, 'status'])->whereUuid('import')->name('status');
+-    });
+-    Route::prefix('gmail')->name('gmail.')->group(function () {
+-        Route::post('/connections', [GmailController::class, 'create'])->name('create');
+-        Route::post('/connections/{connection}/authorize', [GmailController::class, 'authorizeConnection'])->whereUuid('connection')->name('authorize');
+-        Route::post('/connections/{connection}/disconnect', [GmailController::class, 'disconnect'])->whereUuid('connection')->name('disconnect');
+-        Route::post('/connections/{connection}/fetch', [GmailController::class, 'fetch'])->whereUuid('connection')->name('fetch');
+-        Route::post('/connections/{connection}/schedule', [GmailController::class, 'schedule'])->whereUuid('connection')->name('schedule');
+-        Route::get('/callback', [GmailController::class, 'callback'])->name('callback');
+-        Route::get('/runs/{run}', [GmailController::class, 'status'])->whereUuid('run')->name('status');
+-    });
+-    Route::prefix('sap')->name('sap.')->group(function () {
+-        Route::post('/sources', [SapController::class, 'create'])->name('create');
+-        Route::post('/sources/{source}/active', [SapController::class, 'active'])->whereNumber('source')->name('active');
+-        Route::post('/sources/{source}/credentials', [SapController::class, 'credentials'])->whereNumber('source')->name('credentials');
+-        Route::post('/sources/{source}/tls', [SapController::class, 'tls'])->whereNumber('source')->name('tls');
+-        Route::post('/sources/{source}/test', [SapController::class, 'test'])->whereNumber('source')->name('test');
+-        Route::post('/sources/{source}/sync', [SapController::class, 'sync'])->whereNumber('source')->name('sync');
+-        Route::get('/runs/{run}', [SapController::class, 'status'])->whereUuid('run')->name('status');
+-    });
+-    Route::post('/control/approval-policies', [App\Http\Controllers\ApprovalPolicyController::class,'draft'])->name('control.approval.draft');
+-    Route::post('/control/approval-policies/publish', [App\Http\Controllers\ApprovalPolicyController::class,'publish'])->name('control.approval.publish');
+-    Route::prefix('control')->name('control.')->group(function () {
+-        Route::post('/users', [AdministrationController::class, 'createUser'])->name('users.create');
+-        Route::post('/users/{user}/roles', [AdministrationController::class, 'assignRole'])->whereNumber('user')->name('users.roles');
+-        Route::post('/users/{user}/active', [AdministrationController::class, 'active'])->whereNumber('user')->name('users.active');
+-        Route::post('/roles', [AdministrationController::class, 'createRole'])->name('roles.create');
+-        Route::post('/roles/{role}/metadata', [AdministrationController::class,'roleMetadata'])->whereNumber('role')->name('roles.metadata');
+-        Route::post('/roles/{role}/permissions', [AdministrationController::class, 'rolePermissions'])->whereNumber('role')->name('roles.permissions');
+-        Route::post('/roles/{role}/active', [AdministrationController::class, 'roleActive'])->whereNumber('role')->name('roles.active');
+-        Route::post('/companies', [AdministrationController::class, 'createCompany'])->name('companies.create');
+-        Route::post('/companies/{company}/active', [AdministrationController::class, 'companyActive'])->whereNumber('company')->name('companies.active');
+-        Route::post('/company-access', [AdministrationController::class, 'companyGrant'])->name('company-access');
+-        Route::post('/audit/verify', [AdministrationController::class, 'verifyAudit'])->name('audit.verify');
+-    });
+-});
++<?php
++
++use App\Http\Controllers\AdministrationController;
++use App\Http\Controllers\ApprovalPolicyController;
++use App\Http\Controllers\Auth\AuthenticatedSessionController;
++use App\Http\Controllers\BankReconciliationController;
++use App\Http\Controllers\DocumentReconciliationController;
++use App\Http\Controllers\GlobalSourceController;
++use App\Http\Controllers\GmailController;
++use App\Http\Controllers\HoldingReconciliationController;
++use App\Http\Controllers\IntakeController;
++use App\Http\Controllers\ManagementReportController;
++use App\Http\Controllers\ParsingController;
++use App\Http\Controllers\ReportCenterController;
++use App\Http\Controllers\SapController;
++use App\Http\Controllers\WorkingCapitalController;
++use App\Http\Controllers\WorkspaceController;
++use Illuminate\Support\Facades\Route;
++
++Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'));
++Route::middleware('guest')->group(function () {
++    Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
++    Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
++});
++Route::middleware(['auth', 'active'])->group(function () {
++    Route::get('/context', [GlobalSourceController::class, 'index'])->name('context.index');
++    Route::post('/context/source', [GlobalSourceController::class, 'update'])->name('context.update');
++    Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
++    Route::get('/reports', [ReportCenterController::class, 'index'])->name('reports.index');
++    Route::post('/reports', [ReportCenterController::class, 'capture'])->name('reports.capture');
++    Route::get('/reports/{report}', [ReportCenterController::class, 'index'])->whereUuid('report')->name('reports.show');
++    Route::get('/reports/{report}/export/{format}', [ReportCenterController::class, 'export'])->whereUuid('report')->whereIn('format', ['xlsx', 'pdf', 'print'])->name('reports.export');
++    Route::post('/management/reports', [ManagementReportController::class, 'capture'])->name('management.capture');
++    Route::get('/management/reports/{report}', [ManagementReportController::class, 'show'])->whereUuid('report')->name('management.show');
++    Route::get('/management/reports/{report}/export', [ManagementReportController::class, 'export'])->whereUuid('report')->name('management.export');
++    Route::get('/dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
++    Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
++    Route::post('/capital/cases/{kind}', [WorkingCapitalController::class, 'create'])->whereIn('kind', ['budget', 'classification', 'funding', 'funding_realized', 'funding_cancel'])->name('capital.create');
++    Route::post('/capital/cases/{case}/{action}', [WorkingCapitalController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('capital.transition');
++    Route::post('/capital/reports', [WorkingCapitalController::class, 'storeReport'])->name('capital.report');
++    Route::get('/capital/reports/{report}/export', [WorkingCapitalController::class, 'export'])->whereUuid('report')->name('capital.export');
++    Route::post('/holding/cases', [HoldingReconciliationController::class, 'create'])->name('holding.create');
++    Route::post('/holding/cases/{case}/{action}', [HoldingReconciliationController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('holding.transition');
++    Route::post('/documents/{module}/cases', [DocumentReconciliationController::class, 'create'])->whereIn('module', ['ar', 'ap'])->name('documents.create');
++    Route::post('/documents/{module}/cases/{case}/{action}', [DocumentReconciliationController::class, 'transition'])->whereIn('module', ['ar', 'ap'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('documents.transition');
++    Route::post('/bank/cases', [BankReconciliationController::class, 'create'])->name('bank.create');
++    Route::post('/bank/cases/{case}/{action}', [BankReconciliationController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('bank.transition');
++    Route::prefix('parsing')->name('parsing.')->group(function () {
++        Route::post('/imports/{import}/request', [ParsingController::class, 'requestParse'])->whereUuid('import')->name('request');
++        Route::get('/runs/{run}', [ParsingController::class, 'status'])->whereUuid('run')->name('status');
++        Route::get('/imports/{import}/pages/{page}', [ParsingController::class, 'preview'])->whereUuid('import')->whereNumber('page')->name('preview');
++    });
++    Route::prefix('statements')->name('statement.')->group(function () {
++        Route::post('/{statement}/correct', [ParsingController::class, 'correct'])->whereUuid('statement')->name('correct');
++        Route::post('/{statement}/submit', [ParsingController::class, 'submit'])->whereUuid('statement')->name('submit');
++        Route::post('/{statement}/review', [ParsingController::class, 'review'])->whereUuid('statement')->name('review');
++        Route::post('/{statement}/return', [ParsingController::class, 'returnToMaker'])->whereUuid('statement')->name('return');
++        Route::post('/{statement}/approve', [ParsingController::class, 'approve'])->whereUuid('statement')->name('approve');
++    });
++    Route::prefix('intake')->name('intake.')->group(function () {
++        Route::post('/sap-bank-gl', [IntakeController::class, 'bankGl'])->middleware('throttle:20,1')->name('bank-gl');
++        Route::post('/accounts', [IntakeController::class, 'account'])->name('account');
++        Route::post('/imports', [IntakeController::class, 'upload'])->name('upload');
++        Route::post('/imports/{import}/scan', [IntakeController::class, 'retry'])->whereUuid('import')->name('retry');
++        Route::get('/imports/{import}/download', [IntakeController::class, 'download'])->whereUuid('import')->name('download');
++        Route::get('/imports/{import}/status', [IntakeController::class, 'status'])->whereUuid('import')->name('status');
++    });
++    Route::prefix('gmail')->name('gmail.')->group(function () {
++        Route::post('/connections', [GmailController::class, 'create'])->name('create');
++        Route::post('/connections/{connection}/authorize', [GmailController::class, 'authorizeConnection'])->whereUuid('connection')->name('authorize');
++        Route::post('/connections/{connection}/disconnect', [GmailController::class, 'disconnect'])->whereUuid('connection')->name('disconnect');
++        Route::post('/connections/{connection}/fetch', [GmailController::class, 'fetch'])->whereUuid('connection')->name('fetch');
++        Route::post('/connections/{connection}/schedule', [GmailController::class, 'schedule'])->whereUuid('connection')->name('schedule');
++        Route::get('/callback', [GmailController::class, 'callback'])->name('callback');
++        Route::get('/runs/{run}', [GmailController::class, 'status'])->whereUuid('run')->name('status');
++    });
++    Route::prefix('sap')->name('sap.')->group(function () {
++        Route::post('/sources', [SapController::class, 'create'])->name('create');
++        Route::post('/sources/{source}/active', [SapController::class, 'active'])->whereNumber('source')->name('active');
++        Route::post('/sources/{source}/credentials', [SapController::class, 'credentials'])->whereNumber('source')->name('credentials');
++        Route::post('/sources/{source}/tls', [SapController::class, 'tls'])->whereNumber('source')->name('tls');
++        Route::post('/sources/{source}/test', [SapController::class, 'test'])->whereNumber('source')->name('test');
++        Route::post('/sources/{source}/sync', [SapController::class, 'sync'])->whereNumber('source')->name('sync');
++        Route::get('/runs/{run}', [SapController::class, 'status'])->whereUuid('run')->name('status');
++    });
++    Route::post('/control/approval-policies', [ApprovalPolicyController::class, 'draft'])->name('control.approval.draft');
++    Route::post('/control/approval-policies/publish', [ApprovalPolicyController::class, 'publish'])->name('control.approval.publish');
++    Route::prefix('control')->name('control.')->group(function () {
++        Route::post('/users', [AdministrationController::class, 'createUser'])->name('users.create');
++        Route::post('/users/{user}/roles', [AdministrationController::class, 'assignRole'])->whereNumber('user')->name('users.roles');
++        Route::post('/users/{user}/active', [AdministrationController::class, 'active'])->whereNumber('user')->name('users.active');
++        Route::post('/roles', [AdministrationController::class, 'createRole'])->name('roles.create');
++        Route::post('/roles/{role}/metadata', [AdministrationController::class, 'roleMetadata'])->whereNumber('role')->name('roles.metadata');
++        Route::post('/roles/{role}/permissions', [AdministrationController::class, 'rolePermissions'])->whereNumber('role')->name('roles.permissions');
++        Route::post('/roles/{role}/active', [AdministrationController::class, 'roleActive'])->whereNumber('role')->name('roles.active');
++        Route::post('/companies', [AdministrationController::class, 'createCompany'])->name('companies.create');
++        Route::post('/companies/{company}/active', [AdministrationController::class, 'companyActive'])->whereNumber('company')->name('companies.active');
++        Route::post('/company-access', [AdministrationController::class, 'companyGrant'])->name('company-access');
++        Route::post('/audit/verify', [AdministrationController::class, 'verifyAudit'])->name('audit.verify');
++    });
++});
++
++// Serialize responses sharing an authenticated session so an old response cannot
++// restore its source context after another tab has switched the global source.
++foreach (Route::getRoutes() as $workspaceRoute) {
++    if (in_array('auth', $workspaceRoute->middleware(), true)) {
++        $workspaceRoute->block(120, 15);
++    }
++}
+--- before/faros-app/resources/views/layouts/dashboard-v3.blade.php
++++ after/faros-app/resources/views/layouts/dashboard-v3.blade.php
+@@ -1,4 +1,5 @@
+ @php
++$globalState = request()->attributes->get('faros.context');
+ $layoutModule = request()->route('module');
+ $isReportCenter = $reportCenterWorkspace ?? false;
+ $reportTabs = app(\App\Services\Reporting\ReportRegistry::class)->available(auth()->user());
+@@ -47,10 +48,8 @@
+ <button class="v3-sidebar-scrim" type="button" data-v3-sidebar-scrim aria-label="Tutup navigasi" tabindex="-1" hidden></button>
+ <div class="v3-workspace">
+     <header class="v3-topbar" data-geometry="topbar"><div class="v3-context">
+-        <label class="v3-context-select"><x-ui.icon name="bank" :size="23"/><span>Perusahaan</span><select data-v3-company aria-label="{{ $isReal ? 'Perusahaan sesuai hak akses' : 'Perusahaan contoh; pilihan backend belum tersedia' }}" disabled title="Identitas fixture lokal, bukan hak akses company"><option value="{{ $preview['company'] }}">{{ $preview['company'] }}{{ $isReal ? '' : ' · contoh' }}</option></select><x-ui.icon name="down" :size="15"/></label>
+-        <label class="v3-context-select v3-context-source"><x-ui.icon name="database" :size="22"/><span>Sumber</span><select data-v3-source aria-label="{{ $isReal ? 'Sumber MySQL FAROS' : 'Sumber fixture; SAP belum terhubung' }}" disabled title="Belum ada SAP data source terdaftar"><option value="{{ $isReal ? 'faros-security' : 'local-fixture' }}">{{ $isReal ? 'MySQL FAROS ('.app()->environment().')' : 'Fixture lokal (SIMULASI)' }}</option></select><x-ui.icon name="down" :size="15"/></label>
+-        <label class="v3-context-select v3-context-period"><x-ui.icon name="calendar" :size="22"/><span>Snapshot</span><select aria-label="{{ $isReal ? 'Tanggal tampilan FAROS' : 'Snapshot fixture lokal' }}" disabled><option>{{ \Carbon\CarbonImmutable::parse($preview['as_of'])->locale('id')->translatedFormat('d M Y') }}</option></select><x-ui.icon name="down" :size="15"/></label>
+-    </div><div class="v3-top-actions"><span class="v3-sap-state"><x-ui.icon name="info" :size="17"/>{{ $isOperational && $isStatements ? 'SAP · pilih sumber' : ($isSap && isset($selected) && $selected?->last_test_at && $selected->is_active ? 'SAP · metadata terbaca' : 'SAP belum terhubung') }}</span><button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber dan simulasi"><x-ui.icon name="bell" :size="23"/><i aria-hidden="true"></i></button><div class="v3-profile"><button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil {{ auth()->user()->name }}"><span class="v3-avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span><x-ui.icon name="down" :size="14"/></button><div id="v3-profile-menu" class="v3-popover" hidden><strong>{{ auth()->user()->name }}</strong><p>Akun FAROS · sesi aktif</p>@if(app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'reports.view'))<a href="{{ route('dashboard',['mode'=>'operational']) }}">Laporan Management Operasional</a>@endif
++        @include('workspace.global-source-picker')
++    </div><div class="v3-top-actions"><span class="v3-sap-state"><x-ui.icon name="info" :size="17"/>{{ $globalState ? ($globalState['mode']==='preview' ? 'Simulasi lokal' : ($globalState['source_id'] ? 'SAP · global' : 'FAROS · global')) : ($isOperational && $isStatements ? 'SAP · pilih sumber' : ($isSap && isset($selected) && $selected?->last_test_at && $selected->is_active ? 'SAP · metadata terbaca' : 'SAP belum terhubung')) }}</span><button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber dan simulasi"><x-ui.icon name="bell" :size="23"/><i aria-hidden="true"></i></button><div class="v3-profile"><button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil {{ auth()->user()->name }}"><span class="v3-avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span><x-ui.icon name="down" :size="14"/></button><div id="v3-profile-menu" class="v3-popover" hidden><strong>{{ auth()->user()->name }}</strong><p>Akun FAROS · sesi aktif</p>@if(app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'reports.view'))<a href="{{ route('dashboard',['mode'=>'operational']) }}">Laporan Management Operasional</a>@endif
+ @if($isOperational&&app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'bank.match.view'))<a href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational']) }}">Bank Operasional</a>@endif
+ @if($opsAllowed)<a href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational']) }}">Rekening Koran Operasional</a>@endif<form method="post" action="{{ route('logout') }}" data-pending-form>@csrf<button type="submit" data-pending-label="Keluar…">Keluar dari FAROS</button></form></div></div></div></header>
+     <div class="premium-notice v3-notice" data-preview-notice hidden><p><strong>{{ $isReal ? ($isOperational ? 'DATA OPERASIONAL FAROS.' : 'DATA AKSES FAROS · Bukan data SAP.') : 'SIMULASI LOKAL · SAP belum terhubung.' }}</strong> @unless($isReal)Perusahaan berasal dari fixture, bukan scope akses riil. @endunless @if($isOperational)Dokumen dan proses berasal dari MySQL FAROS sesuai hak akses. Status scan/parse/approval terpisah dan tidak berarti SAP matched.@elseif($isStatements)Inbox, dokumen, skor dan hasil baca adalah contoh sintetis; tidak ada email fetch, OCR, import atau approval riil.@elseif($isBank)Mutasi, kandidat dan skor merupakan fixture; draft hanya di browser. Review/approval, duplikasi dan bukti SAP belum tersedia.@elseif($isAr)Invoice/payment adalah contoh sintetis. Aging memakai metadata due date contoh; draft browser bukan pelunasan atau approval SAP.@elseif($isAp)Tagihan/payment adalah fixture; due date sintetis, draft browser saja. Bukti SAP, duplikasi, diskon dan clearing Holding belum diverifikasi.@elseif($isWc)Budget, saldo dan rencana adalah fixture. Actual mendatang belum tersedia; status Approved/VERIFIED bukan bukti operasional. Funding Draft dikecualikan.@elseif($isSap)Konfigurasi SAP aktual. Status metadata mengikuti hasil uji sumber terpilih. Production nonaktif.@elseif($isControl)Role, permission, company access dan audit berasal dari MySQL FAROS. Admin konfigurasi tidak otomatis berhak menyetujui transaksi keuangan.@else KPI Bank/AR/AP contoh Oktober; kas dan budget W46–W50. Tidak ada posting SAP atau perubahan finansial.@endif</p></div>
+--- before/faros-app/public/js/v3-shell.js
++++ after/faros-app/public/js/v3-shell.js
+@@ -1,5 +1,7 @@
+ /* Reusable presentation shell for newly authorized V3 pages. Existing Dashboard behavior retained. */
++import {mount as mountGlobalSource} from './global-source.js';
+ export function mountShell(root) {
++    mountGlobalSource(root);
+     const $=s=>root.querySelector(s), sidebar=$('#v3-sidebar'), trigger=$('[data-v3-sidebar-toggle]');
+     function sync(){
+         const mobile=matchMedia('(max-width:760px)').matches;
+--- before/faros-app/public/css/dashboard-v3.css
++++ after/faros-app/public/css/dashboard-v3.css
+@@ -31,3 +31,6 @@
+ }
+ @media(max-width:760px){.v3-workspace{transition:none}.v3-chart-controls{flex-wrap:wrap}.v3-segmented{min-width:0}.v3-progress-copy{flex:1}.v3-budget-stats strong{white-space:normal}.v3-card-heading{gap:6px}.v3-card-heading h2{white-space:normal}}
+ @media(prefers-reduced-motion:reduce){.v3-sidebar,.v3-workspace{transition:none}}
++
++/* Shared source selection; namespace is enforced on the server. */
++.v3-global-source{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}.v3-global-source .v3-context-select{min-width:0;padding:5px 8px}.v3-global-source select{min-width:0;max-width:235px}.v3-global-apply{border:1px solid #bad9c5;border-radius:18px;background:#158454;color:white;padding:8px 12px;font:inherit;font-size:11px;cursor:pointer}.global-source-links{display:flex;gap:18px;flex-wrap:wrap;margin:20px 0}.v3-topbar:has(.v3-global-source){height:auto;min-height:64px;gap:8px;flex-wrap:wrap}.v3-global-source select[name=context_company_id]{max-width:170px}@media(max-width:760px){.v3-global-source{width:100%}.v3-global-source .v3-context-select{flex:1;min-width:130px}.v3-global-source select{max-width:100%;width:100%}.v3-context:has(.v3-global-source){width:100%;min-width:0}.v3-topbar:has(.v3-global-source) .v3-top-actions{margin-left:auto}}
+--- before/faros-app/app/Http/Controllers/ManagementReportController.php
++++ after/faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -25,7 +25,7 @@
+         $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
+         $error = null;
+         $analysis = null;
+-        $input = array_replace(['company_ids' => $ids, 'environment' => app()->environment('production') ? 'Production' : 'Testing', 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
++        $input = array_replace(['company_ids' => $ids, 'environment' => app()->environment('production') ? 'Production' : 'Testing', 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
+         try {
+             if ($report) {
+                 $analysis = $svc->open($r->user(), $report);
+@@ -65,7 +65,7 @@
+     public function capture(Request $r)
+     {
+         try {
+-            $saved = app(ManagementReports::class)->capture($r->user(), $r->only('company_ids', 'environment', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'), (string) $r->input('request_key'));
++            $saved = app(ManagementReports::class)->capture($r->user(), $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'), (string) $r->input('request_key'));
+ 
+             return redirect()->route('management.show', $saved->id)->with('status', 'Snapshot laporan tersimpan. Capture bukan approval closing.');
+         } catch (DomainException $e) {
+--- before/faros-app/public/js/dashboard-v3.js
++++ after/faros-app/public/js/dashboard-v3.js
+@@ -1,5 +1,7 @@
++import {mount as mountGlobalSource} from './global-source.js';
+ /* UI-01 presentation only. No mutations, SAP clients, company permissions or finance persistence. */
+ export function mount(root, preview) {
++    mountGlobalSource(root);
+     if (root.dataset.ready === 'true') return;
+     const $ = (selector) => root.querySelector(selector);
+     const num = (v) => new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(v);
+--- before/faros-app/public/js/bank-gl.js
++++ after/faros-app/public/js/bank-gl.js
+@@ -9,6 +9,7 @@
+         const reload = form.querySelector('[data-gl-reload]');
+         const status = form.querySelector('[data-gl-status]');
+         const save = form.querySelector('[data-bank-save]');
++        const details = form.closest('details');
+         let rows = [], request = null, generation = 0;
+         function reset(message) {
+             rows = []; search.value = ''; search.disabled = true;
+@@ -29,6 +30,11 @@
+         async function load() {
+             const current = ++generation;
+             request?.abort();
++            if (details && !details.open) {
++                request = null;
++                reset('Buka formulir untuk mengambil Bank GL dari SAP.');
++                return;
++            }
+             reset(source.value ? 'Memuat Bank GL dari SAP…' : 'Rekening belum dipetakan ke SAP.');
+             reload.disabled = !source.value;
+             if (!source.value) return;
+@@ -74,6 +80,7 @@
+         reload.addEventListener('click', load);
+         search.addEventListener('input', render);
+         gl.addEventListener('change', () => { save.disabled = !!source.value && !gl.value; });
++        details?.addEventListener('toggle', () => { if (details.open && !rows.length && !request) load(); });
+         form.addEventListener('submit', event => {
+             if (source.value && (gl.disabled || !gl.value)) { event.preventDefault(); status.textContent = 'Pilih Bank GL dari SAP sebelum menyimpan.'; }
+         });
+--- /dev/null
++++ after/faros-app/app/Services/GlobalSourceContext.php
+@@ -0,0 +1,161 @@
++<?php
++
++namespace App\Services;
++
++use App\Models\Company;
++use App\Models\SapDataSource;
++use App\Models\User;
++use App\Services\Reconciliation\SnapshotEvidence;
++use DomainException;
++use Illuminate\Database\Eloquent\Builder;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++
++class GlobalSourceContext
++{
++    public const KEY = 'faros.global_source';
++
++    public const MODELS = [
++        'SapDataSource' => 'source',
++        'BankAccount' => 'direct', 'SapSnapshot' => 'direct', 'SapSyncRun' => 'direct',
++        'ReconciliationCase' => 'direct', 'ReconciliationSnapshot' => 'direct',
++        'CashWorkflow' => 'direct', 'CashSnapshot' => 'direct', 'ArSettlement' => 'direct', 'ApSettlement' => 'direct',
++        'StatementImport' => 'account', 'BankStatement' => 'account', 'BankTransaction' => 'account',
++        'ApprovedStatementSnapshot' => 'account', 'MailboxConnection' => 'account',
++        'MailFetchRun' => 'mail',
++        'ManagementReport' => 'member_company_ids', 'CashReport' => 'company_ids',
++    ];
++
++    public function companyIds(User $user): array
++    {
++        $access = app(AccessControl::class);
++        if ($access->allows($user, 'admin.companies') || $access->allows($user, 'sap.connection.manage')) {
++            return Company::where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
++        }
++        $codes = $access->permissionCodes($user);
++        $eligible = array_filter($codes, fn ($code) => preg_match('/^(bank\.|ar\.|ap\.|working_capital\.|reports\.|sap\.)/', $code) && (str_ends_with($code, '.view') || str_starts_with($code, 'sap.sync')));
++        if (! $eligible) {
++            return [];
++        }
++
++        return DB::table('user_company_access')->join('companies', 'companies.id', '=', 'user_company_access.company_id')->where('user_id', $user->id)->where('can_view', true)->where('companies.is_active', true)->pluck('company_id')->map(fn ($id) => (int) $id)->all();
++    }
++
++    public function options(User $user): array
++    {
++        $ids = $this->companyIds($user);
++        $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get(['id', 'company_code']);
++        $sources = SapDataSource::withoutGlobalScope('workspace_source')->whereIn('company_id', $ids)->where('is_active', true)->where('environment', 'Testing')->orderBy('id')->get(['id', 'company_id', 'company_db', 'environment', 'version', 'last_test_at']);
++
++        return compact('companies', 'sources');
++    }
++
++    public function select(User $user, string $choice, ?int $company): array
++    {
++        $context = ['actor_id' => $user->id, 'revision' => (string) Str::uuid(), 'mode' => 'operational', 'company_id' => $company, 'source_id' => null, 'environment' => app()->environment('production') ? 'Production' : 'Testing'];
++        if ($choice === 'preview') {
++            if (! app()->environment(['local', 'testing'])) {
++                throw new DomainException('CONTEXT_PREVIEW_DISABLED');
++            }
++
++            return array_replace($context, ['mode' => 'preview', 'company_id' => null]);
++        }
++        $ids = $this->companyIds($user);
++        if (! $ids || $company !== null && ! in_array($company, $ids, true)) {
++            throw new DomainException('CONTEXT_NOT_ALLOWED');
++        }
++        if (preg_match('/^faros:(Testing|Production)$/D', $choice, $match)) {
++            $context['environment'] = $match[1];
++
++            return $context;
++        }
++        if (! preg_match('/^sap:([1-9][0-9]*)$/D', $choice, $match)) {
++            throw new DomainException('CONTEXT_NOT_ALLOWED');
++        }
++        $source = SapDataSource::whereKey($match[1])->whereIn('company_id', $ids)->where('is_active', true)->where('environment', 'Testing')->first();
++        if (! $source || $company !== null && $source->company_id !== $company) {
++            throw new DomainException('CONTEXT_NOT_ALLOWED');
++        }
++
++        return array_replace($context, ['company_id' => (int) $source->company_id, 'source_id' => (int) $source->id, 'source_version' => $source->version, 'environment' => $source->environment]);
++    }
++
++    public function resolve(Request $request): ?array
++    {
++        $stored = $request->session()->get(self::KEY);
++        if (! is_array($stored)) {
++            return null;
++        }
++        if (($stored['actor_id'] ?? null) !== $request->user()->id) {
++            throw new DomainException('CONTEXT_STALE');
++        }
++        $choice = $stored['mode'] === 'preview' ? 'preview' : (! empty($stored['source_id']) ? 'sap:'.$stored['source_id'] : 'faros:'.$stored['environment']);
++        $fresh = $this->select($request->user(), $choice, $stored['company_id']);
++        if (($stored['source_version'] ?? null) !== ($fresh['source_version'] ?? null)) {
++            throw new DomainException('CONTEXT_STALE');
++        }
++
++        return $stored;
++    }
++
++    public function current(): ?array
++    {
++        return request()->attributes->get('faros.context');
++    }
++
++    public function scope(Builder $query, string $kind): void
++    {
++        $context = $this->current();
++        if (! $context || $context['mode'] !== 'operational' || ! request()->attributes->get('faros.scope_financial')) {
++            return;
++        }
++        $table = $query->getModel()->getTable();
++        $query->where($table.'.environment', $context['environment']);
++        if (in_array($kind, ['member_company_ids', 'company_ids'], true)) {
++            if ($context['company_id']) {
++                $query->whereRaw('JSON_CONTAINS(?, '.$table.'.'.$kind.')', [json_encode([$context['company_id']])]);
++            }
++
++            return;
++        }
++        if ($context['company_id']) {
++            $query->where($table.'.company_id', $context['company_id']);
++        }
++        if ($context['source_id']) {
++            if ($kind === 'source') {
++                $query->where($table.'.id', $context['source_id']);
++            } elseif ($kind === 'direct') {
++                $query->where($table.'.sap_data_source_id', $context['source_id']);
++            } elseif ($kind === 'mail') {
++                $query->whereIn($table.'.mailbox_connection_id', DB::table('mailbox_connections')->select('mailbox_connections.id')->join('bank_accounts', 'bank_accounts.id', '=', 'mailbox_connections.bank_account_id')->where('bank_accounts.sap_data_source_id', $context['source_id'])->where('bank_accounts.company_id', $context['company_id'])->where('bank_accounts.environment', $context['environment']));
++            } else {
++                $query->whereIn($table.'.bank_account_id', DB::table('bank_accounts')->select('id')->where('sap_data_source_id', $context['source_id'])->where('environment', $context['environment'])->where('company_id', $context['company_id']));
++            }
++        }
++    }
++
++    public function bindCapture(Model $model): void
++    {
++        $context = $this->current();
++        if (! $context || $context['mode'] !== 'operational' || ! request()->attributes->get('faros.scope_financial')) {
++            return;
++        }
++        $payload = $model->payload;
++        $payload['global_source_context'] = array_intersect_key($context, array_flip(['mode', 'company_id', 'source_id', 'environment', 'source_version']));
++        $model->payload = $payload;
++        $model->content_hash = app(SnapshotEvidence::class)->hash($payload);
++    }
++
++    public function guardCapture(Model $model): void
++    {
++        $context = $this->current();
++        if (! $context || ! request()->attributes->get('faros.scope_financial') || ! $context['source_id'] || ! array_key_exists('payload', $model->getAttributes())) {
++            return;
++        }
++        $payload = $model->payload;
++        $source = $payload['global_source_context']['source_id'] ?? $payload['parameters']['source_id'] ?? null;
++        abort_unless((int) $source === $context['source_id'], 404, 'Capture berasal dari sumber lain atau belum memiliki identitas sumber. Pilih semua sumber untuk meninjau arsip.');
++    }
++}
+--- /dev/null
++++ after/faros-app/app/Http/Middleware/ApplyGlobalSource.php
+@@ -0,0 +1,88 @@
++<?php
++
++namespace App\Http\Middleware;
++
++use App\Services\AccessControl;
++use App\Services\AuditTrailService;
++use App\Services\GlobalSourceContext;
++use Closure;
++use DomainException;
++use Illuminate\Http\Request;
++
++class ApplyGlobalSource
++{
++    public function handle(Request $request, Closure $next)
++    {
++        if (! $request->user() || $request->is('context', 'context/source', 'logout')) {
++            return $next($request);
++        }
++        try {
++            $context = app(GlobalSourceContext::class)->resolve($request);
++        } catch (DomainException) {
++            $request->session()->forget(GlobalSourceContext::KEY);
++            $request->session()->put('faros.context_invalid', true);
++            app(AuditTrailService::class)->append('workspace', 'source_context.invalidated', 'workspace', actorId: $request->user()->id, after: ['reason_code' => 'CONTEXT_STALE']);
++
++            return $request->isMethod('GET') ? redirect()->route('context.index')->with('control_error', 'Sumber atau hak akses berubah. Pilih ulang sumber global.') : response('Sumber global berubah. Muat ulang dan pilih sumber.', 409);
++        }
++        if ($request->session()->get('faros.context_invalid')) {
++            return $request->isMethod('GET') ? redirect()->route('context.index') : response('Pilih ulang sumber global.', 409);
++        }
++        $request->attributes->set('faros.context', $context);
++        if (! $context) {
++            return $next($request);
++        }
++        $module = $request->route('module');
++        $financialPage = $request->is('dashboard', 'reports', 'reports/*', 'management/*') || in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true);
++        $financial = $financialPage || $request->is('intake/*', 'parsing/*', 'statements/*', 'bank/*', 'documents/*', 'reconciliation/*', 'working-capital/*', 'capital/*', 'cash/*', 'gmail/*', 'sap/runs/*', 'sap/sources/*/sync');
++        $request->attributes->set('faros.scope_financial', $financial && $context['mode'] === 'operational');
++        if ($financial && $context['mode'] === 'preview' && ! $request->isMethod('GET')) {
++            return response('Pilih sumber operasional global sebelum memproses data nyata.', 409);
++        }
++        if ($financial && $context['mode'] === 'preview' && ($request->is('reports', 'reports/*', 'management/*') || ! $financialPage)) {
++            return redirect()->route('dashboard');
++        }
++        if ($financial && $context['mode'] === 'operational') {
++            $expected = ['environment' => $context['environment']];
++            if ($context['company_id']) {
++                $expected += ['company_id' => $context['company_id'], 'company' => (string) $context['company_id'], 'company_ids' => [$context['company_id']]];
++            }
++            if ($context['source_id']) {
++                $expected += ['source_id' => $context['source_id']];
++            }
++            foreach (['environment', 'company_id', 'company', 'company_ids', 'source_id', 'sap_data_source_id'] as $key) {
++                $target = $key === 'sap_data_source_id' ? $context['source_id'] : ($expected[$key] ?? null);
++                if (is_array($target) && $request->filled($key) && ! is_array($request->input($key))) {
++                    return response('Filter perusahaan tidak sesuai sumber global.', 409);
++                }
++                if ($target !== null && $request->filled($key) && json_encode(is_array($target) ? array_map('intval', $request->input($key)) : (string) $request->input($key)) !== json_encode(is_array($target) ? $target : (string) $target)) {
++                    return response('Filter berbeda dari sumber global. Gunakan pilihan Sumber di bagian atas.', 409);
++                }
++            }
++            $readOnlyPost = $request->is('intake/sap-bank-gl');
++            if (! $request->isMethod('GET') && ! $readOnlyPost && $request->input('_source_revision') !== $context['revision']) {
++                return response('Halaman memakai sumber lama. Muat ulang sebelum menyimpan.', 409);
++            }
++            if ($request->isMethod('GET')) {
++                if ($request->is('reports', 'reports/*') && $request->input('kind') === 'working_capital') {
++                    unset($expected['source_id']);
++                    $request->query->remove('source_id');
++                }
++                $request->query->add($expected);
++            } elseif ($request->is('reports') && $request->input('kind') === 'working_capital') {
++                $request->request->remove('source_id');
++            }
++        }
++        if ($financialPage && $request->isMethod('GET')) {
++            $request->query->set('mode', $context['mode']);
++            if ($request->is('dashboard') && $context['mode'] === 'operational' && ! app(AccessControl::class)->companyIds($request->user(), 'reports.view')) {
++                return redirect()->route('context.index');
++            }
++        }
++        if ($module === 'sap' && $context['source_id']) {
++            $request->query->set('source_id', $context['source_id']);
++        }
++
++        return $next($request);
++    }
++}
+--- /dev/null
++++ after/faros-app/app/Http/Controllers/GlobalSourceController.php
+@@ -0,0 +1,46 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\SapDataSource;
++use App\Models\SapSnapshot;
++use App\Services\AuditTrailService;
++use App\Services\GlobalSourceContext;
++use DomainException;
++use Illuminate\Http\Request;
++
++class GlobalSourceController extends Controller
++{
++    public function index(Request $request)
++    {
++        try {
++            $context = app(GlobalSourceContext::class)->resolve($request);
++        } catch (DomainException) {
++            $context = null;
++        }
++        $request->attributes->set('faros.context', $context);
++        $source = ! empty($context['source_id']) ? SapDataSource::find($context['source_id']) : null;
++        $snapshotCount = $source ? SapSnapshot::withoutGlobalScope('workspace_source')->where('sap_data_source_id', $source->id)->where('company_id', $source->company_id)->where('environment', $source->environment)->count() : 0;
++        $preview = ['company' => 'Sesuai sumber global', 'as_of' => now('Asia/Jakarta')->toDateString()];
++        $operational = ($context['mode'] ?? null) === 'operational';
++
++        return view('workspace.global-source', compact('context', 'source', 'snapshotCount', 'preview', 'operational'));
++    }
++
++    public function update(Request $request)
++    {
++        $data = $request->validate(['source_choice' => ['required', 'string', 'max:80'], 'context_company_id' => ['nullable', 'integer', 'min:1']]);
++        try {
++            $context = app(GlobalSourceContext::class)->select($request->user(), $data['source_choice'], isset($data['context_company_id']) ? (int) $data['context_company_id'] : null);
++        } catch (DomainException $error) {
++            app(AuditTrailService::class)->append('workspace', 'source_context.rejected', 'workspace', actorId: $request->user()->id, after: ['reason_code' => $error->getMessage()]);
++
++            return redirect()->route('context.index')->with('control_error', 'Sumber tidak tersedia atau tidak sesuai hak akses/perusahaan. Pilih ulang.');
++        }
++        app(AuditTrailService::class)->append('workspace', 'source_context.changed', 'workspace', actorId: $request->user()->id, companyId: $context['company_id'], after: ['source_id' => $context['source_id'], 'environment' => $context['environment'], 'status' => $context['mode']]);
++        $request->session()->put(GlobalSourceContext::KEY, $context);
++        $request->session()->forget('faros.context_invalid');
++
++        return redirect()->route($context['mode'] === 'preview' ? 'dashboard' : 'context.index')->with('status', 'Sumber global diterapkan ke seluruh modul. Tidak ada sinkronisasi atau posting SAP otomatis.');
++    }
++}
+--- /dev/null
++++ after/faros-app/resources/views/workspace/global-source-picker.blade.php
+@@ -0,0 +1,18 @@
++@php
++$globalService = app(\App\Services\GlobalSourceContext::class);
++$globalOptions = $globalService->options(auth()->user());
++$globalContext = request()->attributes->get('faros.context');
++$globalChoice = !$globalContext ? ($isReal ? 'faros:'.(app()->environment('production')?'Production':'Testing') : 'preview') : ($globalContext['mode']==='preview' ? 'preview' : ($globalContext['source_id'] ? 'sap:'.$globalContext['source_id'] : 'faros:'.$globalContext['environment']));
++if (!$globalContext && session('faros.context_invalid')) $globalChoice = '';
++@endphp
++<form method="post" action="{{ route('context.update') }}" class="v3-global-source" data-global-source data-source-revision="{{ $globalContext['revision'] ?? '' }}" data-source-company="{{ $globalContext['company_id'] ?? '' }}" data-source-id="{{ $globalContext['source_id'] ?? '' }}" data-source-environment="{{ $globalContext['environment'] ?? '' }}" data-source-mode="{{ $globalContext['mode'] ?? '' }}">
++    @csrf
++    <label class="v3-context-select"><x-ui.icon name="bank" :size="18"/><span>Perusahaan</span><select name="context_company_id" aria-label="Perusahaan global"><option value="">Semua yang diizinkan</option>@foreach($globalOptions['companies'] as $company)<option value="{{ $company->id }}" @selected(($globalContext['company_id']??null)===$company->id)>{{ $company->company_code }}</option>@endforeach</select></label>
++    <label class="v3-context-select"><x-ui.icon name="database" :size="18"/><span>Sumber</span><select name="source_choice" aria-label="Sumber global" data-v3-source required>
++        @if($globalChoice==='')<option value="" selected>Pilih ulang sumber global</option>@endif
++        @if(app()->environment(['local','testing']))<option value="preview" @selected($globalChoice==='preview')>Fixture lokal (SIMULASI)</option>@endif
++        @if($globalOptions['companies']->isNotEmpty())<option value="faros:Testing" @selected($globalChoice==='faros:Testing')>FAROS · Testing · semua sumber</option><option value="faros:Production" @selected($globalChoice==='faros:Production')>FAROS · Production · semua sumber</option>@endif
++        @foreach($globalOptions['sources'] as $source)<option value="sap:{{ $source->id }}" data-company="{{ $source->company_id }}" @selected($globalChoice==='sap:'.$source->id)>SAP {{ $source->company_db }} · {{ $source->environment }}</option>@endforeach
++    </select></label>
++    <button class="v3-global-apply" type="submit" data-pending-label="Menerapkan…">Terapkan Global</button>
++</form>
+--- /dev/null
++++ after/faros-app/resources/views/workspace/global-source.blade.php
+@@ -0,0 +1,20 @@
++@extends('layouts.dashboard-v3')
++@section('title','Sumber Data Global')
++@section('content')
++<section class="v3-page-header"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="database" :size="30"/></button><div><h1>Sumber Data Global</h1><p>Satu pilihan untuk Dashboard, Rekening Koran, Bank, AR, AP, Working Capital dan Laporan.</p></div></section>
++@if(session('status'))<p role="status" class="control-feedback">{{ session('status') }}</p>@endif
++@if(session('control_error'))<p role="alert" class="control-feedback error">{{ session('control_error') }}</p>@endif
++@if($errors->any())<p role="alert" class="control-feedback error">Pilihan belum diterapkan. Periksa perusahaan dan sumber.</p>@endif
++<section class="v3-card" data-global-source-overview>
++    <h2>{{ $context ? ($context['mode']==='preview'?'Simulasi lokal aktif':'Sumber operasional aktif') : 'Pilih sumber di bagian atas' }}</h2>
++    @if($source)
++    <p><strong>SAP {{ $source->company_db }} · {{ $source->environment }}</strong></p>
++    <p>{{ $source->last_test_at ? 'Koneksi metadata pernah berhasil diuji.' : 'Sumber belum berhasil diuji.' }} Snapshot SAP tersimpan: <strong>{{ $snapshotCount }}</strong>.</p>
++    @if(!$snapshotCount)<p>Belum ada snapshot data bisnis. Daftar dan angka operasional tetap kosong sampai sinkronisasi berhasil; data contoh tidak digunakan.</p>@endif
++    @elseif($context && $context['mode']==='operational')<p>Data MySQL FAROS, lingkungan {{ $context['environment'] }}, {{ $context['company_id'] ? 'perusahaan terpilih' : 'seluruh perusahaan yang diizinkan' }}. Semua sumber dalam lingkup ini tersedia untuk konsolidasi dan transaksi lintas perusahaan sesuai hak akses.</p>@endif
++    <p>Pilihan tersimpan dalam sesi ini dan tetap berlaku saat berpindah menu. Pergantian tidak menjalankan sinkronisasi, mengubah izin, atau melakukan posting SAP.</p>
++    <p>Halaman yang dibuka sebelum pergantian sumber harus dimuat ulang sebelum menyimpan. Arsip laporan dari sumber berbeda memerlukan pilihan semua sumber.</p>
++    <p>Hak konfigurasi tidak otomatis membuka laporan keuangan, unggah, review atau approval.</p>
++    <div class="global-source-links"><a href="{{ route('workspace.show',['module'=>'sap']) }}">Konfigurasi & Sinkronisasi SAP</a><a href="{{ route('workspace.show',['module'=>'statements']) }}">Rekening Koran</a><a href="{{ route('dashboard') }}">Dashboard</a><a href="{{ route('reports.index') }}">Laporan</a></div>
++</section>
++@endsection
+--- /dev/null
++++ after/faros-app/resources/views/workspace/context-denied.blade.php
+@@ -0,0 +1,6 @@
++@extends('layouts.dashboard-v3')
++@section('title','Hak Akses Modul')
++@section('content')
++<section class="v3-page-header"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="shield" :size="30"/></button><div><h1>Hak akses modul diperlukan</h1><p>Sumber global tetap aktif. Akses data modul mengikuti izin akun Anda.</p></div></section>
++<section class="v3-card"><p role="alert">Akun ini belum memiliki izin untuk modul/perusahaan yang diminta. Tidak ada data keuangan ditampilkan.</p><p>Admin yang berwenang dapat mengatur role dan akses perusahaan melalui Otorisasi & Audit. Pilihan sumber tidak menambahkan hak unggah, laporan, review atau approval.</p><a href="{{ route('context.index') }}">Kembali ke sumber global</a></section>
++@endsection
+--- /dev/null
++++ after/faros-app/public/js/global-source.js
+@@ -0,0 +1,63 @@
++export function mount(root) {
++    const picker = root.querySelector('[data-global-source]');
++    if (!picker) return;
++    if (picker.dataset.mounted) return;
++    picker.dataset.mounted = 'true';
++    const company = picker.elements.context_company_id, source = picker.elements.source_choice;
++    function filterSources() {
++        [...source.options].forEach(option => {
++            option.disabled = option.hidden = !!option.dataset.company && !!company.value && option.dataset.company !== company.value;
++        });
++        if (source.selectedOptions[0]?.disabled) source.value = 'faros:Testing';
++    }
++    company.addEventListener('change', filterSources);
++    source.addEventListener('change', () => {
++        const option = source.selectedOptions[0];
++        if (option?.dataset.company) company.value = option.dataset.company;
++        if (source.value === 'preview') company.value = '';
++        filterSources();
++    });
++    picker.addEventListener('submit', () => {
++        const button = picker.querySelector('button');
++        button.textContent = 'Menerapkan…'; button.disabled = true;
++    });
++    filterSources();
++    const context = picker.dataset;
++    if (!context.sourceRevision) return;
++    root.addEventListener('submit', event => {
++        const form = event.target;
++        if (form === picker || form.method.toLowerCase() !== 'post') return;
++        let token = form.querySelector('[name=_source_revision]');
++        if (!token) { token = document.createElement('input'); token.type = 'hidden'; token.name = '_source_revision'; form.append(token); }
++        token.value = context.sourceRevision;
++    }, true);
++    if (context.sourceMode !== 'operational') return;
++    // Keep existing module forms functional, but their namespace follows the global picker.
++    root.querySelectorAll('form').forEach(form => {
++        if (form === picker) return;
++        const fixed = {environment: context.sourceEnvironment};
++        if (context.sourceCompany) Object.assign(fixed, {company_id: context.sourceCompany, company: context.sourceCompany});
++        if (context.sourceId) Object.assign(fixed, {source_id: context.sourceId, sap_data_source_id: context.sourceId});
++        for (const [name, value] of Object.entries(fixed)) {
++            const input = form.querySelector('[name="' + name + '"]');
++            if (!input) continue;
++            input.value = value;
++            if (input.tagName === 'SELECT' && name !== 'company') {
++                input.inert = true;
++                input.setAttribute('aria-readonly', 'true');
++                input.title = 'Mengikuti Sumber Global. Ubah melalui pilihan di bagian atas.';
++            }
++            // Source/identity setup forms still show their explicit fields; financial filters are fixed.
++            if (!form.matches('[data-bank-account-form]') && form.method.toLowerCase() === 'get') {
++                const label = input.closest('label');
++                if (label) label.hidden = true;
++            }
++        }
++        if (context.sourceCompany) form.querySelectorAll('[name="company_ids[]"]').forEach(input => {
++            if (input.type === 'checkbox') input.checked = input.value === context.sourceCompany;
++            if (input.tagName === 'SELECT') [...input.options].forEach(option => { option.selected = option.value === context.sourceCompany; });
++            input.inert = true;
++            input.setAttribute('aria-readonly', 'true');
++        });
++    });
++}
+--- /dev/null
++++ after/faros-app/tests/Feature/GlobalSourceTest.php
+@@ -0,0 +1,179 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\BankAccount;
++use App\Models\ManagementReport;
++use App\Models\Role;
++use App\Models\SapDataSource;
++use App\Models\SapSnapshot;
++use App\Models\User;
++use App\Services\AuditTrailService;
++use App\Services\GlobalSourceContext;
++use App\Services\Reconciliation\SnapshotEvidence;
++use App\Services\Sap\SapRegistry;
++use App\Services\SecurityAdministration;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Http\Client\Factory;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Http;
++use Illuminate\Support\Str;
++use Tests\Support\ReconciliationFixture;
++use Tests\TestCase;
++
++class GlobalSourceTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture;
++
++    private SapDataSource $second;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        $this->financeFixture();
++        $this->give($this->maker, 'finance_accounting_manager');
++        $role = Role::create(['code' => 'global_report_qa', 'label' => 'Synthetic global report viewer', 'is_active' => true]);
++        foreach (DB::table('permissions')->where('code', 'like', 'reports.%')->where('code', 'like', '%.view')->pluck('id') as $permission) {
++            DB::table('role_permissions')->insert(['role_id' => $role->id, 'permission_id' => $permission]);
++        }
++        DB::table('user_roles')->insert(['user_id' => $this->maker->id, 'role_id' => $role->id]);
++        $this->second = app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => 'Testing', 'company_db' => 'SECOND_GLOBAL_QA', 'base_url' => 'https://erp.example.invalid:50000/b1s/v2'], ['username' => 'synthetic-reader', 'password' => 'synthetic-only']);
++        BankAccount::create(['company_id' => $this->company->id, 'sap_data_source_id' => $this->second->id, 'environment' => 'Testing', 'bank_code' => 'QAG2', 'account_number' => 'QA00999', 'account_hash' => hash('sha256', 'global-second'), 'last_four' => '0999', 'currency_code' => 'IDR', 'gl_account' => 'BANK_GL', 'is_active' => true]);
++        Http::swap(new Factory);
++        Http::preventStrayRequests();
++    }
++
++    private function choose(?SapDataSource $source = null): array
++    {
++        $source ??= $this->source;
++        $this->actingAs($this->maker)->post('/context/source', ['context_company_id' => $source->company_id, 'source_choice' => 'sap:'.$source->id])->assertRedirect('/context');
++
++        return session(GlobalSourceContext::KEY);
++    }
++
++    public function test_global_picker_and_same_source_persist_across_modules_and_setup_navigation(): void
++    {
++        $this->actingAs($this->maker)->get('/dashboard')->assertOk()->assertSee('Sumber global')->assertSee('Terapkan Global');
++        $context = $this->choose();
++        $this->get('/context')->assertOk()->assertSee('Sumber operasional aktif')->assertSee($this->source->company_db);
++        foreach (['statements', 'bank', 'ar', 'ap', 'working-capital'] as $module) {
++            $this->get('/workspace/'.$module)->assertOk()->assertDontSee('Fixture lokal (SIMULASI)</option>')->assertSee('data-source-id="'.$this->source->id.'"', false);
++            $this->assertSame($context['revision'], session(GlobalSourceContext::KEY)['revision']);
++        }
++        $this->get('/workspace/administration')->assertOk();
++        $this->get('/workspace/bank')->assertOk();
++        foreach (['bank', 'ar', 'ap', 'working_capital', 'consolidated', 'audit_closing'] as $kind) {
++            $this->get('/reports?kind='.$kind)->assertOk()->assertSee('data-source-id="'.$this->source->id.'"', false);
++        }
++        Http::assertNothingSent();
++    }
++
++    public function test_query_scope_excludes_other_source_in_same_company_and_old_mode_query_cannot_bypass(): void
++    {
++        $this->choose();
++        $this->get('/workspace/statements?mode=preview&tab=Upload%20Manual')->assertOk()->assertSee('Upload Rekening Koran')->assertDontSee('Unggah &amp; Proses — belum tersedia');
++        $this->assertSame([$this->account->id], BankAccount::pluck('id')->all());
++        $this->assertSame([$this->sap->id], SapSnapshot::pluck('id')->all());
++        $this->assertGreaterThan(1, BankAccount::withoutGlobalScope('workspace_source')->where('company_id', $this->company->id)->count());
++        $this->choose($this->second);
++        $this->get('/workspace/statements?tab=Upload%20Manual')->assertOk();
++        $this->assertSame(0, BankAccount::whereKey($this->account->id)->count());
++        $this->assertSame(0, SapSnapshot::count());
++    }
++
++    public function test_configuration_admin_can_choose_source_without_becoming_finance_operator(): void
++    {
++        $this->actingAs($this->admin)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect('/context');
++        $this->get('/dashboard')->assertRedirect('/context');
++        $this->get('/context')->assertOk()->assertSee('Hak konfigurasi tidak otomatis');
++        $this->get('/workspace/statements?tab=Upload%20Manual')->assertOk();
++        $this->get('/workspace/ar')->assertForbidden()->assertSee('Hak akses modul diperlukan')->assertSee('Terapkan Global')->assertDontSee('ar-preview-data');
++        $this->assertSame($this->source->id, session(GlobalSourceContext::KEY)['source_id']);
++    }
++
++    public function test_unauthorized_cross_company_source_and_production_choices_do_not_change_context(): void
++    {
++        $before = $this->choose();
++        $company = app(SecurityAdministration::class)->company($this->admin, ['company_code' => 'FOREIGN_GLOBAL', 'company_name' => 'Synthetic other namespace']);
++        $foreign = app(SapRegistry::class)->create($this->admin, ['company_id' => $company->id, 'environment' => 'Testing', 'company_db' => 'FOREIGN_GLOBAL', 'base_url' => 'https://erp.example.invalid:50000/b1s/v2']);
++        $this->post('/context/source', ['source_choice' => 'sap:'.$foreign->id])->assertRedirect('/context')->assertSessionHas('control_error');
++        $this->post('/context/source', ['source_choice' => 'sap:'.$this->source->id, 'context_company_id' => $company->id])->assertSessionHas('control_error');
++        $this->assertSame($before, session(GlobalSourceContext::KEY));
++        $stranger = User::factory()->create();
++        $this->actingAs($stranger)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertSessionHas('control_error');
++        Http::assertNothingSent();
++    }
++
++    public function test_stale_source_invalidates_session_and_blocks_until_explicit_reselection(): void
++    {
++        $this->choose();
++        $this->source->increment('version');
++        $this->get('/workspace/bank')->assertRedirect('/context');
++        $this->assertTrue(session('faros.context_invalid'));
++        $this->post('/bank/cases', [])->assertStatus(409);
++        $this->choose($this->source->fresh());
++        $this->get('/workspace/bank')->assertOk();
++    }
++
++    public function test_revoked_company_access_never_falls_back_to_simulation(): void
++    {
++        $this->choose();
++        app(SecurityAdministration::class)->grantCompany($this->admin, $this->maker->id, $this->company->id, false, false);
++        $this->get('/workspace/statements')->assertRedirect('/context');
++        $this->get('/context')->assertOk()->assertSee('Pilih sumber di bagian atas');
++        $this->get('/workspace/bank')->assertRedirect('/context');
++    }
++
++    public function test_cross_source_query_and_stale_or_missing_post_revision_are_blocked(): void
++    {
++        $context = $this->choose();
++        $this->get('/workspace/ar?source_id='.$this->second->id)->assertStatus(409);
++        $this->get('/workspace/statements?environment=Production')->assertStatus(409);
++        $this->get('/workspace/working-capital?company_ids=bad')->assertStatus(409);
++        $this->post('/intake/accounts', [])->assertStatus(409);
++        $this->post('/bank/cases', ['_source_revision' => (string) Str::uuid()])->assertStatus(409);
++        $this->post('/bank/cases', ['_source_revision' => $context['revision'], 'source_id' => $this->second->id])->assertStatus(409);
++        Http::assertNothingSent();
++    }
++
++    public function test_simulation_is_explicit_and_never_opens_live_report_or_mutation(): void
++    {
++        $this->choose();
++        $this->post('/context/source', ['source_choice' => 'preview'])->assertRedirect('/dashboard');
++        $this->get('/workspace/statements')->assertOk()->assertSee('SIMULASI LOKAL');
++        $this->get('/reports')->assertRedirect('/dashboard');
++        $this->post('/bank/cases', [])->assertStatus(409);
++        $this->assertNull(session(GlobalSourceContext::KEY)['source_id']);
++        Http::assertNothingSent();
++    }
++
++    public function test_all_source_scope_is_available_for_deliberate_consolidation(): void
++    {
++        $this->choose();
++        $this->post('/context/source', ['source_choice' => 'faros:Testing'])->assertRedirect('/context');
++        $this->get('/workspace/statements')->assertOk();
++        $this->assertSame(2, BankAccount::where('company_id', $this->company->id)->count());
++        $this->assertNull(session(GlobalSourceContext::KEY)['source_id']);
++    }
++
++    public function test_new_capture_binds_context_in_hash_and_other_source_cannot_open_payload(): void
++    {
++        $this->choose();
++        $this->get('/workspace/statements')->assertOk();
++        $payload = ['parameters' => ['environment' => 'Testing']];
++        $report = ManagementReport::create(['id' => (string) Str::uuid(), 'creator_id' => $this->maker->id, 'environment' => 'Testing', 'currency_code' => 'IDR', 'period_start' => '2026-11-01', 'cutoff' => '2026-11-02', 'member_company_ids' => [$this->company->id], 'payload' => $payload, 'content_hash' => app(SnapshotEvidence::class)->hash($payload), 'request_key' => hash('sha256', (string) Str::uuid()), 'captured_at' => now('UTC')]);
++        $this->assertSame($this->source->id, $report->payload['global_source_context']['source_id']);
++        $this->assertSame(app(SnapshotEvidence::class)->hash($report->payload), $report->content_hash);
++        $this->choose($this->second);
++        $this->get('/management/reports/'.$report->id)->assertNotFound();
++        $this->assertTrue(app(AuditTrailService::class)->verify());
++    }
++
++    public function test_guest_csrf_and_production_preview_guards(): void
++    {
++        $this->post('/context/source', ['source_choice' => 'preview'])->assertRedirect('/login');
++        $this->actingAs($this->maker);
++        $this->app->instance('env', 'production');
++        $this->post('/context/source', ['source_choice' => 'preview'])->assertStatus(419);
++    }
++}
+--- /dev/null
++++ after/scripts/global-source-browser-check.py
+@@ -0,0 +1,249 @@
++"""Global source UI QA on guarded synthetic Testing schema; no ERP requests/sync."""
++import ast
++import base64
++import json
++import os
++from pathlib import Path
++import secrets
++import shutil
++import socket
++import subprocess
++import tempfile
++import time
++import threading
++import urllib.parse
++import urllib.request
++
++ROOT = Path(__file__).resolve().parent.parent
++APP = ROOT / 'faros-app'
++OUT = ROOT / 'docs/evidence/global-source/2026-11-17/browser'
++URL = 'http://127.0.0.1:8885'
++PHP = shutil.which('php')
++CHECKS, REQUESTS, ERRORS, SCREENS = [], [], [], []
++tree = ast.parse((ROOT / 'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++nodes = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom)) or isinstance(n, ast.ClassDef) and n.name == 'CDP' or isinstance(n, ast.FunctionDef) and n.name == 'php']
++exec(compile(ast.Module(body=nodes, type_ignores=[]), '<existing-qa-transport>', 'exec'), globals())
++
++
++def check(name, passed):
++    CHECKS.append({'name': name, 'status': 'PASS' if passed else 'FAIL'})
++
++
++def wait(expression):
++    for _ in range(400):
++        if cdp.js(expression):
++            return
++        time.sleep(.025)
++    raise RuntimeError('Readiness timeout at ' + stage)
++
++
++def navigate(path):
++    cdp.call('Page.navigate', {'url': URL + path})
++    wait('!!document.querySelector("[data-global-source][data-mounted=true]") && document.readyState==="complete"')
++
++
++def choose(choice):
++    previous = cdp.js('document.querySelector("[data-global-source]").dataset.sourceRevision')
++    cdp.js('(()=>{const f=document.querySelector("[data-global-source]"),e=f.elements.source_choice;e.value=' + json.dumps(choice) + ';e.dispatchEvent(new Event("change",{bubbles:true}));f.requestSubmit();return true})()')
++    wait('!!document.querySelector("[data-global-source][data-mounted=true]") && document.readyState==="complete" && document.querySelector("[data-global-source]").dataset.sourceRevision!==' + json.dumps(previous) + ' && document.querySelector("[data-global-source] select[name=source_choice]").value===' + json.dumps(choice))
++
++
++def snapshot(name):
++    if not cdp.js('[...document.querySelectorAll("input[name=password],input[name=account_number]")].every(e=>e.value==="")'):
++        raise RuntimeError('Refusing screenshot with private input.')
++    cdp.js('window.scrollTo(0,0);true')
++    cdp.js('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(document.querySelector(".v3-workspace").getBoundingClientRect().left))))')
++    time.sleep(.2)
++    raw = cdp.call('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': False})
++    (OUT / (name + '.png')).write_bytes(base64.b64decode(raw['data']))
++    SCREENS.append(name + '.png')
++    layout = cdp.js('({viewport:innerWidth,document:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll("body *")].map(e=>({tag:e.tagName,classes:e.className?.toString().slice(0,80),right:Math.round(e.getBoundingClientRect().right)})).filter(e=>e.right>innerWidth+1).slice(0,15)})')
++    (OUT / (name + '-layout.json')).write_text(json.dumps(layout, indent=2), encoding='utf8')
++    check('no_horizontal_overflow_' + name, layout['document'] <= layout['viewport'])
++    geometry = cdp.js('(()=>{const w=document.querySelector(".v3-workspace"),s=document.querySelector(".v3-sidebar");return {workspace:w.getBoundingClientRect().left,sidebar:s.getBoundingClientRect().right,margin:getComputedStyle(w).marginLeft,main:document.querySelector(".v3-main").getBoundingClientRect().left,topbar:document.querySelector(".v3-topbar").getBoundingClientRect().left,viewport:innerWidth,parent:w.parentElement.className}})()')
++    (OUT / (name + '-geometry.json')).write_text(json.dumps(geometry, indent=2), encoding='utf8')
++    check('content_clear_of_sidebar_' + name, geometry['viewport'] <= 760 or min(geometry['workspace'], geometry['main'], geometry['topbar']) >= geometry['sidebar'] - 1)
++
++
++server = second_server = browser = cdp = identity = None
++cleaned = False
++failure = None
++stage = 'setup'
++OUT.mkdir(parents=True, exist_ok=True)
++suffix = secrets.token_hex(5)
++email = 'global-source-' + suffix + '@example.invalid'
++password = secrets.token_hex(18) + 'Qa1!'
++race_dir = Path(tempfile.mkdtemp(prefix='faros-global-session-race-'))
++router = race_dir / 'router.php'
++ready = race_dir / 'ready'
++release = race_dir / 'release'
++router.write_text('''<?php
++$path=parse_url($_SERVER['REQUEST_URI'],PHP_URL_PATH);
++if($path!=='/' && is_file($_SERVER['DOCUMENT_ROOT'].$path))return false;
++require ''' + repr(str(APP / 'vendor/autoload.php').replace('\\', '/')) + ''';
++$app=require ''' + repr(str(APP / 'bootstrap/app.php').replace('\\', '/')) + ''';
++$app->make(Illuminate\\Contracts\\Http\\Kernel::class)->bootstrap();
++App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());
++class GlobalSourceQaHold {
++ public function handle($request,$next){
++  $response=$next($request);
++  if($request->header('X-QA-Hold')==='1'){
++   file_put_contents(''' + repr(str(ready).replace('\\', '/')) + ''','ready');
++   $end=microtime(true)+8;
++   while(!is_file(''' + repr(str(release).replace('\\', '/')) + ''') && microtime(true)<$end){clearstatcache();usleep(10000);}
++  }
++  return $response;
++ }
++}
++$app['router']->pushMiddlewareToGroup('web',GlobalSourceQaHold::class);
++$app->handleRequest(Illuminate\\Http\\Request::capture());
++''', encoding='utf8')
++try:
++    with socket.socket() as probe:
++        if probe.connect_ex(('127.0.0.1', 8885)) == 0:
++            raise RuntimeError('QA port occupied.')
++    with socket.socket() as probe:
++        if probe.connect_ex(('127.0.0.1', 8886)) == 0:
++            raise RuntimeError('QA race port occupied.')
++    identity = php("App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());app(App\\Services\\SecurityCatalog::class)->install();$u=App\\Models\\User::create(['name'=>'Synthetic Global Source QA','email'=>" + json.dumps(email) + ",'password'=>" + json.dumps(password) + "]);foreach(['system_admin','finance_staff','accounting_staff','finance_accounting_manager'] as $code)Illuminate\\Support\\Facades\\DB::table('user_roles')->insert(['user_id'=>$u->id,'role_id'=>App\\Models\\Role::where('code',$code)->value('id')]);app(App\\Services\\AuditTrailService::class)->append('qa','qa.identity_created','user',$u->id,after:['role_codes'=>['system_admin','finance_staff','accounting_staff','finance_accounting_manager']]);$role=App\\Models\\Role::create(['code'=>'GSV_" + suffix.upper() + "','label'=>'Synthetic global report viewer','is_active'=>true]);foreach(Illuminate\\Support\\Facades\\DB::table('permissions')->where('code','like','reports.%')->where('code','like','%.view')->pluck('id') as $p)Illuminate\\Support\\Facades\\DB::table('role_permissions')->insert(['role_id'=>$role->id,'permission_id'=>$p]);Illuminate\\Support\\Facades\\DB::table('user_roles')->insert(['user_id'=>$u->id,'role_id'=>$role->id]);$a=app(App\\Services\\SecurityAdministration::class);$c=$a->company($u,['company_code'=>'GS_" + suffix.upper() + "','company_name'=>'Synthetic global source QA']);$grantor=App\\Models\\User::create(['name'=>'Synthetic Global Grantor','email'=>'global-grantor_" + suffix + "@example.invalid','password'=>Illuminate\\Support\\Str::random(48)]);Illuminate\\Support\\Facades\\DB::table('user_roles')->insert(['user_id'=>$grantor->id,'role_id'=>App\\Models\\Role::where('code','system_admin')->value('id')]);app(App\\Services\\AuditTrailService::class)->append('qa','qa.identity_created','user',$grantor->id,after:['role_codes'=>['system_admin']]);$a->grantCompany($grantor,$u->id,$c->id,true,false);$sources=[];foreach(['A','B'] as $code)$sources[]=app(App\\Services\\Sap\\SapRegistry::class)->create($u,['company_id'=>$c->id,'environment'=>'Testing','company_db'=>'GS'.$code.'_" + suffix.upper() + "','base_url'=>'https://erp.example.invalid:50000/b1s/v2'],['username'=>'synthetic-reader','password'=>'synthetic-contract-only'])->id;echo json_encode(['user_id'=>$u->id,'grantor_id'=>$grantor->id,'role_id'=>$role->id,'company_id'=>$c->id,'sources'=>$sources]);")
++    env = os.environ.copy()
++    env['APP_ENV'] = 'testing'
++    log = open(OUT / 'server.log', 'w', encoding='utf8')
++    server = subprocess.Popen([PHP, '-S', '127.0.0.1:8885', '-t', str(APP / 'public'), str(router)], cwd=APP, env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
++    second_server = subprocess.Popen([PHP, '-S', '127.0.0.1:8886', '-t', str(APP / 'public'), str(router)], cwd=APP, env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
++    for _ in range(100):
++        try:
++            urllib.request.urlopen(URL + '/login', timeout=1)
++            break
++        except Exception:
++            time.sleep(.1)
++    profile = Path(tempfile.mkdtemp(prefix='faros-global-source-chrome-'))
++    chrome = Path(os.environ.get('PROGRAMFILES', 'C:/Program Files')) / 'Google/Chrome/Application/chrome.exe'
++    browser = subprocess.Popen([str(chrome), '--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + str(profile), 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
++    for _ in range(100):
++        try:
++            port = (profile / 'DevToolsActivePort').read_text().splitlines()[0]
++            break
++        except OSError:
++            time.sleep(.1)
++    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
++    cdp = CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type'] == 'page'))
++    for method in ['Page.enable', 'Runtime.enable', 'Network.enable']:
++        cdp.call(method)
++    cdp.call('Emulation.setDeviceMetricsOverride', {'width': 1672, 'height': 941, 'deviceScaleFactor': 1, 'mobile': False})
++    stage = 'login and preview picker'
++    cdp.call('Page.navigate', {'url': URL + '/login'})
++    wait('!!document.querySelector("#email") && document.readyState==="complete"')
++    cdp.js('document.querySelector("#email").value=' + json.dumps(email) + ';document.querySelector("#password").value=' + json.dumps(password) + ';document.querySelector("form").requestSubmit();true')
++    wait('location.pathname==="/dashboard" && !!document.querySelector("[data-global-source][data-mounted=true]")')
++    check('picker_enabled_on_simulation', cdp.js('!document.querySelector("[data-global-source] select[name=source_choice]").disabled'))
++    snapshot('01-simulation-global-picker')
++    stage = 'switch to SAP A'
++    choose('sap:' + str(identity['sources'][0]))
++    wait('location.pathname==="/context" && !!document.querySelector("[data-global-source-overview]")')
++    check('real_source_selected_globally', cdp.js('document.querySelector("[data-global-source]").dataset.sourceId===' + json.dumps(str(identity['sources'][0]))))
++    check('no_snapshot_not_simulated', cdp.js('document.body.innerText.includes("Belum ada snapshot data bisnis")'))
++    old_revision = cdp.js('document.querySelector("[data-global-source]").dataset.sourceRevision')
++    snapshot('02-sap-source-no-snapshot')
++    stage = 'two-server same-session response race'
++    cookie = '; '.join(c['name'] + '=' + c['value'] for c in cdp.call('Network.getCookies', {'urls': [URL]})['cookies'])
++    csrf = cdp.js('document.querySelector("meta[name=csrf-token]").content')
++    race_status = {}
++    def request_old():
++        try:
++            request = urllib.request.Request(URL + '/workspace/statements', headers={'Cookie': cookie, 'X-QA-Hold': '1'})
++            with urllib.request.urlopen(request, timeout=20) as response: race_status['old'] = response.status
++        except Exception: race_status['old'] = 'failed'
++    def request_change():
++        try:
++            body = urllib.parse.urlencode({'_token': csrf, 'source_choice': 'sap:' + str(identity['sources'][1])}).encode()
++            request = urllib.request.Request('http://127.0.0.1:8886/context/source', data=body, headers={'Cookie': cookie, 'Content-Type': 'application/x-www-form-urlencoded'})
++            with urllib.request.urlopen(request, timeout=20) as response: race_status['switch'] = response.status
++        except Exception: race_status['switch'] = 'failed'
++    old_thread = threading.Thread(target=request_old)
++    old_thread.start()
++    for _ in range(500):
++        if ready.exists(): break
++        time.sleep(.01)
++    check('old_response_held_before_session_save', ready.exists())
++    switch_thread = threading.Thread(target=request_change)
++    switch_thread.start()
++    time.sleep(.25)
++    check('source_switch_waits_for_inflight_session', switch_thread.is_alive() and 'switch' not in race_status)
++    release.write_text('release')
++    old_thread.join(timeout=20); switch_thread.join(timeout=20)
++    check('both_parallel_requests_finish', race_status == {'old': 200, 'switch': 200})
++    navigate('/context')
++    check('older_response_cannot_restore_previous_source', cdp.js('document.querySelector("[data-global-source]").dataset.sourceId===' + json.dumps(str(identity['sources'][1]))))
++    choose('sap:' + str(identity['sources'][0]))
++    old_revision = cdp.js('document.querySelector("[data-global-source]").dataset.sourceRevision')
++    stage = 'all module navigation'
++    for module in ['statements', 'bank', 'ar', 'ap', 'working-capital', 'sap', 'administration']:
++        navigate('/workspace/' + module)
++        check('global_source_persists_' + module, cdp.js('document.querySelector("[data-global-source]").dataset.sourceId===' + json.dumps(str(identity['sources'][0]))))
++        if module in ['statements', 'bank', 'ar', 'ap', 'working-capital']:
++            check('operational_' + module, cdp.js('!!document.querySelector("[data-operations-v3]")'))
++    navigate('/reports?kind=working_capital')
++    check('global_source_persists_reports', cdp.js('document.querySelector("[data-global-source]").dataset.sourceId===' + json.dumps(str(identity['sources'][0]))))
++    stage = 'switch source and reject old tab'
++    choose('sap:' + str(identity['sources'][1]))
++    wait('location.pathname==="/context" && document.querySelector("[data-global-source]").dataset.sourceId===' + json.dumps(str(identity['sources'][1])))
++    diagnostic = cdp.call('Runtime.evaluate', {'expression': 'fetch("/intake/accounts",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({_token:document.querySelector("meta[name=csrf-token]").content,_source_revision:' + json.dumps(old_revision) + '})}).then(r=>r.status)', 'returnByValue': True, 'awaitPromise': True})
++    if 'exceptionDetails' in diagnostic:
++        detail = diagnostic['exceptionDetails'].get('exception', {}).get('description', '')
++        failure = {'stage': stage, 'safe_js_error_markers': [word for word in ['TypeError', 'ReferenceError', 'SyntaxError', 'null', 'fetch', 'already been declared', 'Failed to fetch'] if word in detail]}
++        raise RuntimeError('QA stale-tab evaluation failed; safe markers recorded.')
++    status = diagnostic.get('result', {}).get('value')
++    check('old_tab_revision_rejected', status == 409)
++    navigate('/workspace/statements?tab=Upload%20Manual')
++    check('registration_follows_global_company', cdp.js('document.querySelector("[data-bank-account-form] [name=company_id]").value===' + json.dumps(str(identity['company_id']))))
++    check('registration_namespace_readonly', cdp.js('document.querySelector("[data-bank-account-form] [name=company_id]").inert'))
++    check('collapsed_registration_does_not_query_sap', not any('/intake/sap-bank-gl' in u for u in REQUESTS))
++    for width in [1024, 390]:
++        cdp.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 941 if width == 1024 else 844, 'deviceScaleFactor': 1, 'mobile': width < 760})
++        snapshot('03-global-source-' + str(width))
++    stage = 'return to simulation'
++    choose('preview')
++    wait('location.pathname==="/dashboard" && !!document.querySelector("[data-global-source][data-mounted=true]")')
++    check('simulation_clears_source', cdp.js('document.querySelector("[data-global-source]").dataset.sourceId==="" && document.querySelector("[data-global-source]").dataset.sourceMode==="preview"'))
++    snapshot('04-return-to-simulation')
++    stage = 'deactivation requires reselection'
++    choose('sap:' + str(identity['sources'][0]))
++    php("$u=App\\Models\\User::findOrFail(" + str(identity['user_id']) + ");app(App\\Services\\Sap\\SapRegistry::class)->active($u," + str(identity['sources'][0]) + ",false);echo json_encode(true);")
++    navigate('/workspace/bank')
++    check('stale_source_does_not_fall_back_to_simulation', cdp.js('location.pathname==="/context" && document.body.innerText.includes("Sumber atau hak akses berubah")'))
++    check('invalid_picker_has_no_implied_simulation', cdp.js('document.querySelector("[data-global-source] [name=source_choice]").value==="" && document.querySelector("[data-global-source]").dataset.sourceMode===""'))
++    snapshot('05-source-invalidated')
++    choose('sap:' + str(identity['sources'][1]))
++    navigate('/workspace/bank')
++    check('explicit_reselection_recovers', cdp.js('document.querySelector("[data-global-source]").dataset.sourceId===' + json.dumps(str(identity['sources'][1]))))
++except Exception as error:
++    failure = {'stage': stage, 'error': type(error).__name__ + ': ' + str(error)}
++finally:
++    release.write_text('release')
++    if cdp:
++        check('no_javascript_errors', not ERRORS)
++        check('browser_requests_local_only', all(u.startswith(URL + '/') or u == 'about:blank' or u.startswith('data:') for u in REQUESTS))
++        check('no_sap_test_sync_or_financial_approval', not any('/sync' in u or '/approve' in u or '/reconcile' in u for u in REQUESTS))
++        try:
++            cdp.call('Browser.close')
++        except Exception:
++            pass
++    if browser:
++        try:
++            browser.wait(timeout=10)
++        except subprocess.TimeoutExpired:
++            browser.terminate(); browser.wait(timeout=10)
++    if server:
++        server.terminate(); server.wait(timeout=10); log.close()
++    if second_server:
++        second_server.terminate(); second_server.wait(timeout=10)
++    if identity:
++        cleaned = php("$u=App\\Models\\User::findOrFail(" + str(identity['user_id']) + ");$company=" + str(identity['company_id']) + ";foreach(App\\Models\\SapDataSource::where('company_id',$company)->get() as $s)app(App\\Services\\Sap\\SapRegistry::class)->active($u,$s->id,false);app(App\\Services\\SecurityAdministration::class)->companyActive($u,$company,false);Illuminate\\Support\\Facades\\DB::transaction(function()use($u){Illuminate\\Support\\Facades\\DB::table('user_company_access')->where('user_id',$u->id)->update(['can_view'=>false,'can_approve'=>false]);Illuminate\\Support\\Facades\\DB::table('user_roles')->where('user_id',$u->id)->delete();Illuminate\\Support\\Facades\\DB::table('sessions')->where('user_id',$u->id)->delete();$u->update(['is_active'=>false]);App\\Models\\Role::whereKey(" + str(identity['role_id']) + ")->update(['is_active'=>false]);app(App\\Services\\AuditTrailService::class)->append('qa','qa.identity_retired','user',$u->id,$u->id,after:['is_active'=>false]);});$grantor=App\\Models\\User::findOrFail(" + str(identity['grantor_id']) + ");Illuminate\\Support\\Facades\\DB::table('user_roles')->where('user_id',$grantor->id)->delete();$grantor->update(['is_active'=>false]);app(App\\Services\\AuditTrailService::class)->append('qa','qa.identity_retired','user',$grantor->id,$grantor->id,after:['is_active'=>false]);echo json_encode(!$u->fresh()->is_active && !$grantor->fresh()->is_active && app(App\\Services\\AuditTrailService::class)->verify());")
++    for file in race_dir.iterdir(): file.unlink()
++    race_dir.rmdir()
++    result = {'scope': 'Global source context; isolated synthetic Testing masters, two-server same-session race; no ERP or finance sync', 'checks': CHECKS, 'summary': {s: sum(c['status'] == s for c in CHECKS) for s in ['PASS', 'FAIL']}, 'screenshots': SCREENS, 'failure': failure, 'qa_retired_and_audit_valid': cleaned, 'processes_stopped': bool((not browser or browser.poll() is not None) and (not server or server.poll() is not None) and (not second_server or second_server.poll() is not None))}
++    (OUT / 'browser-results.json').write_text(json.dumps(result, indent=2) + '\n', encoding='utf8')
++    print(json.dumps({k: result[k] for k in ['summary', 'failure', 'qa_retired_and_audit_valid', 'processes_stopped']}))
++    if failure or result['summary']['FAIL']:
++        raise SystemExit(1)
+--- /dev/null
++++ after/docs/reviews/GLOBAL_SOURCE_PLAN.md
+@@ -0,0 +1,19 @@
++# Global source context plan - 2026-11-17
++
++Authority: user explicitly requests global source switching, not per-module. Existing17 migrations, no Git, existing SAP/Bank GL and concurrent Report Center/RBAC amendments inspected. No migration/reset/key/financial grant/SAP business write or Phase11 transition. Own new GlobalSourceContext service, middleware/controller, picker/overview views, JS, tests/browser guide/evidence; narrow AppProvider scope registration, bootstrap append middleware, route, shared context controls/nav state, shell mount/scoped CSS, legacy management source input. Preserve other changes.
++
++Acceptance: authenticated CSRF POST changes session context (actor-bound revision, mode/company/source/environment); local/testing simulation, operational FAROS all/single allowed company and explicit environment, active Testing SAP source. No auto-sync. Source choices authorized by actual company/module rights or configuration permissions; Production SAP remains gated. Revalidate source active/version/permissions on every request. Stale/invalid context blocks until explicit reselection, no silent simulation fallback. Page navigation including SAP/Admin keeps context; no-context legacy routes preserve existing behavior. Chosen context forces operational views, with safe overview landing for configuration Admin lacking finance rights.
++
++Server scope: financial requests use request-bound Eloquent scopes on company/environment/source aggregates and account-bound imports/statement/transactions/mailboxes, not security/audit/company catalog. All-source operational option preserves deliberate cross-company Holding/funding workflows under existing permissions. Contradicting per-module namespace input rejected; source/date/record filters cleared on switch; old financial form revision rejected. Existing service/RBAC/evidence checks remain mandatory. Financial capture payloads newly created under global context bind signed context metadata before hashing; full payload reads/exports require matching context, legacy/mixed captures need all-source scope. History metadata may list prior captures for permitted company, never silently opens mismatched financial contents. Existing captures never rewritten.
++
++UI: global Company + Source picker (simulation/FAROS env/SAP CompanyDB env), Apply action, persisted session, current-source snapshot freshness display. No snapshot fabricated; per-source snapshot provenance remains immutable. Context controls replace disabled labels. Module namespace filters locked to global choice; actual financial records remain empty until sync. Source setup remains usable; changing source never grants finance permission. Loading/empty/error/desktop/mobile and stale-tab handling.
++
++Tests: positive simulation->SAP->module navigation->config->module->simulation, multiple source/same company isolation, company/environment grants, revoked/deactivated/stale/version, CSRF/guest/production/POST revision and foreign input, source-bound model query and report capture hash binding. No live financial sync. Browser real authenticated session switches/filters across modules using isolated synthetic Testing setup, no provider calls. Actual local source offered, no auto-real selection for user's existing session. Source archive excludes env/storage/secrets. Update architecture/data dictionary/manual/decision/handover/current scope. Rollback owned deltas only, preserve history/session invalidation safe and other agent work, no DB reset.
++
++Before dashboard JS change: own only global-source import/mount in existing dashboard preview mount, which uses its own shell rather than v3-shell. Preserve its accepted preview data/calculations/events. Backup current file first.
++
++Before Bank GL lazy-load edit: global context prefills the collapsed registration form; avoid an unintended SAP catalog call until user opens that form. Own only details-open gating/toggle in existing bank-gl.js. Preserve authenticated live lookup/save behavior and bank-GL regression script. Current file backed up first.
++
++Before contextual403 view: preserve authorization status403 and audit while keeping the global picker available when an authenticated context-selected user lacks a module right. Own narrow bootstrap exception render for AccessDeniedHttpException plus new safe empty view; JSON/guest/no-context responses unchanged. This avoids losing source navigation on configuration-only accounts; no permission is granted.
++
++Before same-session concurrency guard: Laravel database sessions save whole request state; an older in-flight response can overwrite a newer source choice. Use native Route::block(120,15) for authenticated routes so source updates and financial responses sharing a session serialize; other sessions/CLI unaffected. Existing cache_locks table/store reused, no schema change. Own narrow route lock registration and423 lock-timeout message in bootstrap. Verify with two disposable guarded Testing HTTP servers sharing one QA cookie: hold an old request before session save, issue source switch concurrently, release, and assert the newer source remains. Do not print cookies or CSRF values.
+--- /dev/null
++++ after/docs/reviews/GLOBAL_SOURCE_DELIVERY.md
+@@ -0,0 +1,61 @@
++# Global source switching — 2026-11-17
++
++User explicitly requests source switching globally rather than per module. Previously the header Company/Source controls were disabled and operational mode was mostly carried by URLs. The new shared header has an authenticated Company/Source picker and **Terapkan Global**. Actor-bound session context carries mode, company, source, environment, source version and a fresh form revision. No schema/migration, permission grant, real bank account, SAP sync/business write or new business phase is introduced.
++
++## User journey and behavior
++
++Refresh → choose company/SAP SMA Testing in the header → Terapkan Global → source overview → navigate modules. Selecting SAP selects the matching company/environment. All finance pages switch to operational mode even if an old URL says preview; configuration menus retain the selection. No local fixture is substituted when a source has no business snapshot. Configuration-only Admin lands on a source overview, and finance403 keeps the source picker while retaining403 and showing no financial data.
++
++Simulation can be explicitly chosen in local/testing. It clears the prior source/company and blocks live financial mutations; reports/exports that are intrinsically operational return to the simulation Dashboard. Production SAP choices remain gated, and simulated mode is not available in a production application. FAROS operational all-source options retain deliberate consolidation/Holding/funding workflows with original peer permissions. An explicit SAP selection restricts all supported queries to one source.
++
++The initial user session is not silently changed. Actual registered sources are offered according to rights; the user applies their own choice. This task does not claim new real financial snapshots or external UAT. Existing SMA metadata/GL connectivity evidence remains separate.
++
++## Enforcement and audit
++
++Routes GET `/context` and POST `/context/source` use existing auth/active/session/CSRF. Selection validates permitted companies from active role/company access, source namespace/version/active state and environment. Revalidation occurs on each request. Revocation/deactivation/version changes invalidate the context and require an explicit new selection; no silent fallback to simulation. Contexts are bound to actor IDs, so an account cannot inherit another actor's choice.
++
++The web middleware normalizes mode/company/environment/source for financial GETs, rejects conflicting namespace inputs and guards financial POSTs with the current context revision. JS attaches that revision before ordinary and XHR form serialization; old tabs fail409. Existing controllers/services still enforce permissions, approval separation, cut-off, double-counting and source evidence. No permission bypass or alternate financial engine was added.
++
++Request-bound Eloquent scopes cover SAP source/snapshots/runs, bank accounts, statements/imports/transactions/mailboxes/fetch runs, reconciliation cases/snapshots, cash workflows/snapshots and AR/AP settlements. Indirect records bind through their actual bank account. Report queries restrict environment and company membership. Full report payload reads/exports additionally require source identity; new captures bind context in encrypted payload and recompute their canonical content hash before creation. Existing captures are never rewritten. Historical metadata can remain visible within permitted company, while incompatible/unknown-source payloads require all-source context. Console jobs have no HTTP context; existing explicit queued-job source/version guards remain authoritative.
++
++Metadata-only signed events: `workspace/source_context.changed`, `.rejected`, `.invalidated`, in addition to existing access-denied and capture events. No usernames, SAP credentials, cookies, bank numbers or provider response bodies are added to audit. Source context does not authenticate balances or approve external evidence.
++
++## File and migration impact
++
++New: GlobalSourceContext service; ApplyGlobalSource middleware; GlobalSourceController; shared picker, overview and403 views; global-source.js; GlobalSourceTest; global-source-browser-check.py; manual/plan/delivery/evidence. Narrow changes: bootstrap middleware/403 renderer, AppServiceProvider request scopes/capture hooks, authenticated routes, shared header, V3 shell and Dashboard mount, source-picker responsive CSS, legacy management source input, lazy Bank GL details-open loading. Source archive/diff/hashes list exact deltas, with other Report Center/RBAC and SAP amendments preserved.
++
++No new table, column, foreign key, index, migration or relationship. Entry schema17 migrations, including independent approval-policy work. Existing session storage and signed audit are reused. New report JSON field `global_source_context` contains only mode/company_id/source_id/environment/source_version; revision/actor IDs are session data and not copied into report identity. Report financial calculations, approvals, hashes of existing records and encryption keys are unchanged.
++
++```mermaid
++flowchart LR
++    Picker[Global Company and Source picker] --> CSRF[Authenticated CSRF POST]
++    CSRF --> Session[Actor-bound session context and revision]
++    Session --> Check[Recheck rights and active source version]
++    Check --> Queries[Company environment and source query scopes]
++    Queries --> Modules[Operational modules and reports]
++    Check --> Stale[Invalid context requires reselection]
++    Session --> Forms[Reject old form revisions]
++```
++
++## Verification
++
++Final executed evidence is summarized in `docs/evidence/global-source/2026-11-17/verification-summary.json`. Global browser checks cover preview→SAP A→all modules/configuration/reports→SAP B→old-tab rejection→preview→deactivation→explicit recovery, responsive widths1672/1024/390, no automatic SAP GL/test/sync/approval call. The separate Bank GL browser regression verifies its actual save path using explicitly synthetic SAP HTTP contracts. New PHP tests exercise query isolation even for two sources of the same company, permission revocation, source version changes, conflicting inputs, actor binding, old form revision, capture hash/source binding, CSRF and preview guards. No real user's context or financial rights are changed by QA.
++
++Failures are retained honestly: a positive navigation test initially expected a403 from a role that legitimately has an admin tab; a later report-tab test needed an explicit synthetic granular report-view role. The first browser setup hit the existing self-access-expansion guard; it was corrected to use an independent ephemeral Admin, and the two partial QA setups were retired with audit. An early QA wait returned before POST navigation; waiting for a new context revision resolved it. Browser found a missing sidebar-toggle contract in the new overview, which was corrected without weakening JS-error checks. No negative test, role guard, company grant check or financial invariant was disabled.
++
++## Manual, limits and rollback
++
++Follow [the user guide](../guides/USER_MANUAL_GLOBAL_SOURCE.md). The source picker is global; period/cut-off/object selection still serves each module's analysis and immutable historical snapshots. It does not guess bank identity, enable antivirus/workers, parse the BCA-specific layout, post SAP or fabricate business data. Source-specific context is for one namespace; choose all-source scope for legitimate cross-company analysis and legacy/mixed report archives. Context is per session, not a shared preference for all users/devices. No production/load certification or live financial UAT is claimed.
++
++Rollback owned source deltas only after checking intervening work. End affected sessions or clear only the new context key/invalid marker when rolling code back; preserve accounts, captures, audit, source versions, encryption keys, migrations and other sessions. No database reset or populated rollback is needed. Local review is ready; no Phase11/12/Production transition is requested or implied.
++
++
++## Final verification and session concurrency
++
++Executed full suite: **361 tests / 4,106 assertions PASS**, 10:29.913, 118 MB (`phpunit-full.txt`). This run precedes the final authenticated-session locking and invalid-picker polish. After those changes, the final focused suite passed **65 tests / 547 assertions**, 31.488s, 100 MB (`phpunit-final-focused.txt`), covering global context, authentication/security, Bank GL, TLS and Report Center RBAC. The final browser run passed **43/43 checks**, with six screenshots, responsive layouts and no JavaScript errors. Separate Bank GL browser regression passed **24/24** after lazy GL loading/global header, before session locking. Final PHP lint passed eight files; Pint passed four owned PHP files; Blade compilation passed; existing app8871 login HTTP200.
++
++Authenticated routes use Laravel native session blocking (120-second lease, 15-second acquisition wait) backed by existing cache_locks. A lock acquisition timeout returns423 with a reload message. Two independent QA PHP servers sharing one browser session confirmed that an older in-flight response cannot restore the previous context after a switch. This is bounded session serialization, not load/performance certification. Queued jobs retain their original explicit source identity and source-version checks.
++
++Actual local read-only inspection: SMA Testing is offered to the existing configuration Admin; source version3; business snapshot count0;17 applied migrations; signed audit valid. The task selected no real user's context, changed no financial grants or source version, created no real bank account and made no SAP request. Browser QA masters were synthetic Testing-only, retired with signed audit; ephemeral servers/Chrome stopped. Screenshots and JSON are under `../evidence/global-source/2026-11-17/browser/`. `changed-files.json` and `source.diff` describe final source deltas against the pre-change archive; concurrent Report Center/ApprovalPolicy import formatting is preserved, not claimed as this feature's behavior.
++
++Final screenshot review identified a Chrome captureBeyondViewport rendering artifact. QA now waits for two animation frames and captures the visible viewport; no application layout change was needed. Six added checks verify workspace/main/topbar positions clear of desktop sidebar. Final browser result43/43, cleanup/audit/process shutdown all verified.
+--- /dev/null
++++ after/docs/guides/USER_MANUAL_GLOBAL_SOURCE.md
+@@ -0,0 +1,26 @@
++# Pergantian sumber global
++
++Tekan **Ctrl+F5** setelah pembaruan. Di bagian atas aplikasi, pilih **Perusahaan**, pilih **Sumber**, lalu **Terapkan Global**. Pilihan tersimpan dalam sesi pengguna dan berlaku saat membuka Dashboard, Rekening Koran, Bank, AR, AP, Working Capital, Laporan, SAP dan Otorisasi. Pilihan perusahaan/environment/sumber pada filter modul mengikuti konteks ini; tidak perlu mengubah sumber satu per satu pada setiap menu.
++
++Untuk data SMA: pilih **SAP SMA · Testing**, lalu **Terapkan Global**. Perusahaan akan mengikuti sumber SAP. Halaman **Sumber Data Global** menjelaskan sumber aktif, hasil uji metadata dan jumlah snapshot. SAP Testing tetap sumber operasional nyata, bukan fixture simulasi. Bila snapshot masih0, data bisnis tetap kosong sampai pengguna yang berhak menjalankan sinkronisasi SAP. Pergantian sumber tidak melakukan login SAP, sinkronisasi, membaca semua transaksi atau posting dokumen otomatis. Bank GL baru diambil saat formulir registrasi rekening dibuka.
++
++Pilihan yang tersedia:
++
++- **Fixture lokal (SIMULASI):** contoh lokal yang diberi label. Tersedia hanya di local/testing. Pemrosesan dokumen/approval nyata diblokir pada konteks simulasi; laporan operasional dialihkan ke Dashboard simulasi.
++- **SAP [CompanyDB] · Testing:** satu perusahaan, environment dan sumber SAP aktif. Query data operasional, impor, rekening dan snapshot dibatasi ke sumber tersebut; tidak diganti dengan data contoh ketika kosong. Aktivasi SAP Production tetap mengikuti gate existing.
++- **FAROS · Testing/Production · semua sumber:** data FAROS pada environment yang dipilih, seluruh sumber dalam perusahaan atau kumpulan perusahaan yang diizinkan. Gunakan opsi semua sumber/perusahaan untuk konsolidasi, Holding, transfer dan funding lintas perusahaan; hak kedua pihak tetap diperiksa. Opsi ini bukan izin mengakses semua perusahaan.
++
++Setelah menerapkan sumber, gunakan menu seperti biasa. Filter periode/cut-off dan objek dokumen tetap mengikuti fungsi modul dan snapshot aslinya; sumber global tidak menciptakan snapshot atau mengubah periode bukti. Data Rekening Koran berasal dari berkas FAROS yang terikat ke rekening/sumber, sedangkan SAP menyediakan snapshot bisnis dan katalog GL. Tidak ada konversi data contoh menjadi data nyata.
++
++Jika tab lama menampilkan **Halaman memakai sumber lama**, muat ulang tab tersebut sebelum menyimpan. Pergantian mengubah revisi konteks sesi; form lama tidak boleh mengirim tindakan memakai sumber sebelumnya. Mengubah environment/source melalui filter atau request modul yang bertentangan dengan konteks akan ditolak; gunakan kontrol global di atas.
++
++Jika sumber dinonaktifkan, kredensial/versinya berubah atau akses perusahaan dicabut, konteks diblokir dan pengguna diminta memilih ulang. Sistem tidak diam-diam kembali ke simulasi. Pilih sumber yang masih tersedia dan terapkan kembali. Login pengguna lain tidak mewarisi sumber yang dipilih akun sebelumnya.
++
++Memilih sumber tidak menambah hak akses. Admin konfigurasi dapat memilih sumber dan menyiapkan integrasi, tetapi upload, laporan, rekonsiliasi dan approval tetap memerlukan role/company grant yang tepat. Halaman403 tetap mempertahankan pemilih sumber tanpa menampilkan data keuangan. Gunakan Admin independen untuk pengaturan akses perusahaan; aturan larangan memperluas akses diri sendiri tetap berlaku.
++
++Capture laporan baru menyimpan identitas konteks sumber dalam payload terenkripsi yang di-hash. Capture lama tidak diubah. Untuk membuka arsip yang berasal dari sumber lain atau belum memiliki identitas sumber tunggal, pilih **semua sumber** dan perusahaan yang sesuai terlebih dahulu. Daftar metadata riwayat perusahaan dapat memuat arsip lama; membuka payload/export tetap memeriksa sumber dan semua hak akses existing.
++
++Pilihan ini berlaku untuk sesi browser. Tab dalam sesi yang sama mengikuti perubahan pada permintaan berikutnya, dengan perlindungan revisi untuk form lama. Browser/perangkat/sesi lain tetap memiliki pilihan masing-masing. Logout mengakhiri sesi; tidak ada preferensi perusahaan global untuk seluruh pengguna.
++
++
++Permintaan dalam sesi yang sama diproses bergantian agar respons tab lama tidak mengembalikan sumber sebelumnya. Bila muncul status423 karena sesi masih sibuk, tunggu permintaan selesai lalu muat ulang. Pekerjaan antrean yang sudah berjalan tetap memakai sumber aslinya; mengganti sumber layar tidak mengalihkan pekerjaan itu ke perusahaan lain.

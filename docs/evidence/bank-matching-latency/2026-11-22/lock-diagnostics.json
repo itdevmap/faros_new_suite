@@ -1,0 +1,59 @@
+{
+    "at": "2026-11-22T12:00:37+00:00",
+    "read_only": true,
+    "note": "Guarded process-local setup identity; no grants\/config changes; raw SQL\/record contents withheld",
+    "deadlock_lock_metadata": [
+        "*** (1) TRANSACTION:",
+        "TRANSACTION 1263432, ACTIVE 3 sec inserting",
+        "*** (1) HOLDS THE LOCK(S):",
+        "RECORD LOCKS space id 3375 page no 4 n bits 72 index PRIMARY of table `faros_phase01_local`.`audit_streams` trx id 1263432 lock_mode X locks rec but not gap",
+        "*** (1) WAITING FOR THIS LOCK TO BE GRANTED:",
+        "RECORD LOCKS space id 3297 page no 4 n bits 72 index PRIMARY of table `faros_phase01_local`.`users` trx id 1263432 lock mode S locks rec but not gap waiting",
+        "*** (2) TRANSACTION:",
+        "TRANSACTION 1263463, ACTIVE 0 sec starting index read",
+        "*** (2) HOLDS THE LOCK(S):",
+        "RECORD LOCKS space id 3297 page no 4 n bits 72 index PRIMARY of table `faros_phase01_local`.`users` trx id 1263463 lock_mode X locks rec but not gap",
+        "*** (2) WAITING FOR THIS LOCK TO BE GRANTED:",
+        "RECORD LOCKS space id 3375 page no 4 n bits 72 index PRIMARY of table `faros_phase01_local`.`audit_streams` trx id 1263463 lock_mode X locks rec but not gap waiting",
+        "*** WE ROLL BACK TRANSACTION (1)"
+    ],
+    "live_waits": [],
+    "process_metadata": [
+        {
+            "ID": 1003,
+            "DB": "faros_phase01_testing",
+            "COMMAND": "Execute",
+            "TIME": 0,
+            "STATE": "executing",
+            "tables": [
+                "audit_events"
+            ]
+        },
+        {
+            "ID": 1004,
+            "DB": "faros_phase01_local",
+            "COMMAND": "Query",
+            "TIME": 0,
+            "STATE": "executing",
+            "tables": [
+                "information_schema"
+            ]
+        },
+        {
+            "ID": 383,
+            "DB": "faros_phase01_local",
+            "COMMAND": "Sleep",
+            "TIME": 0,
+            "STATE": "",
+            "tables": []
+        },
+        {
+            "ID": 967,
+            "DB": "faros_phase01_local",
+            "COMMAND": "Sleep",
+            "TIME": 0,
+            "STATE": "",
+            "tables": []
+        }
+    ]
+}

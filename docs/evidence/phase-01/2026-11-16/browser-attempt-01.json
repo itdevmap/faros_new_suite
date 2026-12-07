@@ -1,0 +1,25 @@
+{
+  "scope": "Laravel + isolated MySQL testing schema, synthetic QA identity only",
+  "checks": [
+    {
+      "name": "authentication_audit_actions",
+      "status": "FAIL",
+      "detail": {
+        "actions": [
+          "user.provisioned"
+        ],
+        "encrypted_session_payload": true
+      }
+    }
+  ],
+  "summary": {
+    "PASS": 0,
+    "FAIL": 1
+  },
+  "screenshots": [],
+  "browser_runtime_errors": [],
+  "run_error": "HTTPError: HTTP Error 500: Internal Server Error",
+  "navigation_sample_ms": [],
+  "processes_stopped": true,
+  "qa_account_removed": true
+}

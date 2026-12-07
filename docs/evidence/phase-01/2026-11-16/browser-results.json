@@ -1,0 +1,429 @@
+{
+  "scope": "Laravel + isolated MySQL testing schema, synthetic QA identity only",
+  "checks": [
+    {
+      "name": "csrf_missing_token_rejected",
+      "status": "PASS",
+      "detail": {
+        "status": 419
+      }
+    },
+    {
+      "name": "http_login_redirects_to_dashboard",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "login_session_cookie_rotated",
+      "status": "PASS",
+      "detail": "Cookie values redacted."
+    },
+    {
+      "name": "session_cookie_flags",
+      "status": "PASS",
+      "detail": {
+        "http_only": true,
+        "same_site": "lax",
+        "secure": false,
+        "scope": "secure=false only for loopback HTTP"
+      }
+    },
+    {
+      "name": "mysql_session_payload_encrypted",
+      "status": "PASS",
+      "detail": {
+        "session_row_exists": true,
+        "encrypted_envelope": true,
+        "decrypts_to_authenticated_session": true
+      }
+    },
+    {
+      "name": "http_logout_redirects_to_login",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "logout_blocks_dashboard",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_01-login",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": null,
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_01-login",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "login_inputs_have_accessible_labels",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "browser_login",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_02-dashboard",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_02-dashboard",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_03-statements",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_03-statements",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_04-bank",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_04-bank",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_05-ar",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_05-ar",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_06-ap",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_06-ap",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_07-working-capital",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_07-working-capital",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_08-sap",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_08-sap",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_09-administration",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_09-administration",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "all_working_capital_tabs",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Ringkasan",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Saldo Cut-off",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Budget Mingguan",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Rencana AR",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Rencana AP",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Forecast",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Funding Holding",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Budget vs Actual",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_Laporan",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "tab_navigation_without_page_reload",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_10-working-capital-mobile",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_10-working-capital-mobile",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_11-dashboard-mobile",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": "rgb(22, 75, 59)",
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_11-dashboard-mobile",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "browser_logout",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "mint_12-login-mobile",
+      "status": "PASS",
+      "detail": {
+        "background": "rgb(241, 250, 244)",
+        "sidebar": null,
+        "overflow": false
+      }
+    },
+    {
+      "name": "no_horizontal_overflow_12-login-mobile",
+      "status": "PASS",
+      "detail": ""
+    },
+    {
+      "name": "no_browser_runtime_errors",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "name": "browser_requests_stay_local",
+      "status": "PASS",
+      "detail": [
+        "http://127.0.0.1:8872/css/faros.css",
+        "http://127.0.0.1:8872/dashboard",
+        "http://127.0.0.1:8872/favicon.ico",
+        "http://127.0.0.1:8872/js/faros.js",
+        "http://127.0.0.1:8872/login",
+        "http://127.0.0.1:8872/logout",
+        "http://127.0.0.1:8872/workspace/administration",
+        "http://127.0.0.1:8872/workspace/ap",
+        "http://127.0.0.1:8872/workspace/ar",
+        "http://127.0.0.1:8872/workspace/bank",
+        "http://127.0.0.1:8872/workspace/sap",
+        "http://127.0.0.1:8872/workspace/statements",
+        "http://127.0.0.1:8872/workspace/working-capital",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Budget%20Mingguan",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Budget%20vs%20Actual",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Forecast",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Funding%20Holding",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Laporan",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Rencana%20AP",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Rencana%20AR",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Ringkasan",
+        "http://127.0.0.1:8872/workspace/working-capital?tab=Saldo%20Cut-off"
+      ]
+    },
+    {
+      "name": "authentication_audit_actions",
+      "status": "PASS",
+      "detail": {
+        "actions": [
+          "user.provisioned",
+          "login.succeeded",
+          "logout",
+          "login.succeeded",
+          "logout"
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "PASS": 48,
+    "FAIL": 0
+  },
+  "screenshots": [
+    {
+      "file": "01-login.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": null,
+      "overflow": false
+    },
+    {
+      "file": "02-dashboard.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "03-statements.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "04-bank.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "05-ar.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "06-ap.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "07-working-capital.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "08-sap.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "09-administration.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "10-working-capital-mobile.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "11-dashboard-mobile.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": "rgb(22, 75, 59)",
+      "overflow": false
+    },
+    {
+      "file": "12-login-mobile.png",
+      "background": "rgb(241, 250, 244)",
+      "sidebar": null,
+      "overflow": false
+    }
+  ],
+  "browser_runtime_errors": [],
+  "run_error": null,
+  "navigation_sample_ms": [
+    205.4,
+    172.5,
+    94.1,
+    299.2,
+    144.2,
+    110.5,
+    116.3,
+    119.2,
+    120.1,
+    143.8
+  ],
+  "processes_stopped": true,
+  "qa_account_removed": true
+}

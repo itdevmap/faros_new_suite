@@ -1,0 +1,47 @@
+{
+    "captured_at_utc": "2026-11-19T03:16:13+00:00",
+    "environment": "local",
+    "checks": {
+        "additive_schema": true,
+        "canonical_provenance": true,
+        "all_current_states_authenticated": true,
+        "all_actual_tasks_authenticated": true,
+        "current_source_metadata_authenticated": true,
+        "audit_chain": true
+    },
+    "migrations": 28,
+    "tables": 64,
+    "canonical_transactions": 259,
+    "verified_source_rows": 259,
+    "authenticated_tasks": 259,
+    "states": {
+        "NEEDS_REVIEW": 252,
+        "UNMATCHED": 7
+    },
+    "actual_financial_counts": {
+        "cases": 0,
+        "allocations": 0,
+        "approved_snapshots": 0
+    },
+    "audit": {
+        "authenticated_events": 2221,
+        "valid": true,
+        "method": "Consistent read-only snapshot, complete raw-event HMAC\/sequence\/head verification"
+    },
+    "reconciliation_worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "intake_worker": {
+        "running": true,
+        "queues": [
+            "intake",
+            "parsing"
+        ]
+    },
+    "seconds": 0.72,
+    "peak_bytes": 35651584
+}

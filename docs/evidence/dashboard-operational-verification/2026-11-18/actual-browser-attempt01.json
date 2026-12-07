@@ -1,0 +1,59 @@
+{
+  "checks": [
+    {
+      "name": "no_javascript_exceptions",
+      "status": "PASS",
+      "detail": []
+    },
+    {
+      "name": "no_financial_or_sap_mutation_requests",
+      "status": "PASS",
+      "detail": null
+    },
+    {
+      "name": "requests_same_local_app_only",
+      "status": "PASS",
+      "detail": null
+    }
+  ],
+  "summary": {
+    "PASS": 3,
+    "FAIL": 0
+  },
+  "failure": {
+    "stage": "initial",
+    "type": "RuntimeError",
+    "message": "Readiness timeout: initial"
+  },
+  "screenshots": [],
+  "matrix": [],
+  "methods": [
+    {
+      "method": "GET",
+      "path": "/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    }
+  ],
+  "original": {
+    "path": "/dashboard?mode=operational",
+    "source": "faros:Testing",
+    "company": ""
+  },
+  "browser_left_open": true,
+  "fault_scope": "CDP offline/latency in audit browser only; no backend/SAP change"
+}

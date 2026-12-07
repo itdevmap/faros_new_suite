@@ -1,0 +1,159 @@
+{
+  "runs": [
+    "tests-first.xml",
+    "tests-final.xml",
+    "tests-after-view.xml"
+  ],
+  "unique": 21,
+  "assertions": 210,
+  "all_pass": true,
+  "latest": [
+    {
+      "class": "Tests.Feature.DashboardBankMonitoringTest",
+      "name": "test_actual_receipts_and_transactions_survive_absent_calendar_without_inventing_obligations",
+      "file": "tests-after-view.xml",
+      "assertions": 14,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardBankMonitoringTest",
+      "name": "test_explicit_empty_period_never_reuses_older_transactions_and_offers_available_period",
+      "file": "tests-after-view.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardBankMonitoringTest",
+      "name": "test_second_account_without_statement_does_not_hide_first_accounts_received_document",
+      "file": "tests-after-view.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardBankMonitoringTest",
+      "name": "test_foreign_source_environment_and_revoked_company_access_exclude_receipts_and_transactions",
+      "file": "tests-after-view.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardBankMonitoringTest",
+      "name": "test_invalid_source_proof_is_excluded_from_received_count_without_financial_mutation",
+      "file": "tests-after-view.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_native_balances_due_aging_and_progress_equal_existing_ar_ap_without_approved_reviews",
+      "file": "tests-final.xml",
+      "assertions": 15,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_closed_dp_zero_is_included_while_unsupported_open_dp_retains_labeled_subtotal",
+      "file": "tests-final.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_missing_due_date_keeps_balance_but_not_final_overdue_total",
+      "file": "tests-final.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_missing_cutoff_currency_source_or_newer_pending_analysis_never_reuses_old_totals",
+      "file": "tests-final.xml",
+      "assertions": 13,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_revoked_permission_or_source_version_never_leaks_balance",
+      "file": "tests-final.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_same_native_keys_in_two_sources_stay_isolated_and_wrong_company_has_no_rows",
+      "file": "tests-final.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_financial_dashboard_defaults_to_source_date_preserves_drillthrough_and_closing_guard",
+      "file": "tests-final.xml",
+      "assertions": 14,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_different_extraction_dates_are_not_summed_as_one_comparable_balance",
+      "file": "tests-final.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_default_monitoring_keeps_bank_statement_period_and_independent_current_portfolio_date_but_explicit_period_stays",
+      "file": "tests-final.xml",
+      "assertions": 13,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.DashboardDocumentPortfolioTest",
+      "name": "test_main_monitoring_dashboard_includes_portfolio_but_bank_workspace_does_not_and_no_finance_is_written",
+      "file": "tests-final.xml",
+      "assertions": 17,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_signed_monitoring_projection_invalidates_on_real_state_change_and_cannot_authorize_mutation",
+      "file": "tests-final.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_unconfigured_statement_calendar_stays_unknown_in_monitoring_instead_of_zero",
+      "file": "tests-after-view.xml",
+      "assertions": 10,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_batched_proofs_reject_replayed_signed_state_and_task_versions",
+      "file": "tests-final.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_command_center_workspace_and_run_progress_render_scoped_evidence",
+      "file": "tests-after-view.xml",
+      "assertions": 15,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_monthly_obligation_cannot_be_received_from_only_selected_partial_days",
+      "file": "tests-after-view.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_cached_transaction_totals_refresh_after_statement_approval_without_matching_run",
+      "file": "tests-after-view.xml",
+      "assertions": 12,
+      "passed": true
+    }
+  ]
+}

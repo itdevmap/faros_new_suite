@@ -1,0 +1,28 @@
+
+  [30;42;1m PASS [39;49;22m[39m Tests\Feature\SmartBankMatchingV2Test[39m
+  [32;1m✓[39;22m[90m [39m[90munique exact matches are provisional reserved and idempotent not financially final[39m[90m                          [39m [90m4.23s[39m  
+  [32;1m✓[39;22m[90m [39m[90maccept uses existing three stage workflow and converts reservations atomically[39m[90m                              [39m [90m5.20s[39m  
+  [32;1m✓[39;22m[90m [39m[90mcommand center workspace and run progress render scoped evidence[39m[90m                                            [39m [90m3.66s[39m  
+  [32;1m✓[39;22m[90m [39m[90mhold is signed and blocks submit until explicit reopen[39m[90m                                                      [39m [90m3.12s[39m  
+  [32;1m✓[39;22m[90m [39m[90mmonthly obligation cannot be received from only selected partial days[39m[90m                                       [39m [90m2.50s[39m  
+  [32;1m✓[39;22m[90m [39m[90mmanual path cannot take a pending automatic reservation[39m[90m                                                     [39m [90m2.55s[39m  
+  [32;1m✓[39;22m[90m [39m[90munsigned closed task cannot hide a financial hold[39m[90m                                                           [39m [90m2.71s[39m  
+  [32;1m✓[39;22m[90m [39m[90munsigned release cannot hide capacity even when matching flag is off[39m[90m                                        [39m [90m2.67s[39m  
+  [32;1m✓[39;22m[90m [39m[90msecond run keeps existing pending owner without double reserving[39m[90m                                            [39m [90m2.71s[39m  
+  [32;1m✓[39;22m[90m [39m[90mtwo exact candidates are ambiguous not automatically selected[39m[90m                                               [39m [90m2.89s[39m  
+  [32;1m✓[39;22m[90m [39m[90mrevoked actor cannot finish queued matching[39m[90m                                                                 [39m [90m3.63s[39m  
+  [32;1m✓[39;22m[90m [39m[90mrules are independently published and pinned per run[39m[90m                                                        [39m [90m4.01s[39m  
+  [32;1m✓[39;22m[90m [39m[90mdismissal releases only unclaimed reservation and keeps evidence[39m[90m                                            [39m [90m2.97s[39m  
+  [32;1m✓[39;22m[90m [39m[90mnewer snapshot invalidates queued run before any results[39m[90m                                                    [39m [90m2.60s[39m  
+  [32;1m✓[39;22m[90m [39m[90maccount remap with same version cannot reuse old graph[39m[90m                                                      [39m [90m2.47s[39m  
+  [32;1m✓[39;22m[90m [39m[90msigned monitoring projection invalidates on real state change and cannot authorize mutation[39m[90m                 [39m [90m2.73s[39m  
+  [32;1m✓[39;22m[90m [39m[90mrejected case is terminal releases own capacity and new run has clean owner[39m[90m                                 [39m [90m2.92s[39m  
+  [32;1m✓[39;22m[90m [39m[90munclaimed human hold survives rerun and cannot be dismissed by maker[39m[90m                                        [39m [90m2.75s[39m  
+  [32;1m✓[39;22m[90m [39m[90mreturn releases case capacity but preserves hold until reviewer reopens[39m[90m                                     [39m [90m3.40s[39m  
+  [32;1m✓[39;22m[90m [39m[90mreviewer without create permission can release stale proposal but cannot accept it[39m[90m                          [39m [90m2.83s[39m  
+  [32;1m✓[39;22m[90m [39m[90mcommon reference candidate explosion is bounded and never auto matched[39m[90m                                      [39m [90m3.08s[39m  
+  [32;1m✓[39;22m[90m [39m[90msql guards retain results candidates current reservations and tasks[39m[90m                                         [39m [90m3.00s[39m  
+
+  [90mTests:[39m    [32;1m22 passed[39;22m[90m (179 assertions)[39m
+  [90mDuration:[39m [39m69.07s[39m
+

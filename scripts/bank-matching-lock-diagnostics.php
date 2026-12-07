@@ -1,0 +1,12 @@
+<?php
+/** Existing guarded setup identity, read-only lock metadata; never emits SQL values/credentials. */
+if(PHP_SAPI!=='cli')exit(1);$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+try{
+ $c=config('database.connections.mysql');if(!$app->environment('local')||$app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local')throw new DomainException('EXACT_LOCAL_REQUIRED');
+ $pdo=new PDO('mysql:host=127.0.0.1;port=3307;dbname=faros_phase01_local',getenv('FAROS_SETUP_ADMIN_USER')?:'root',getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
+ $r=$pdo->query('SHOW ENGINE INNODB STATUS')->fetch(PDO::FETCH_ASSOC);$s=$r['Status'];$start=strpos($s,'LATEST DETECTED DEADLOCK');$end=$start===false?false:strpos($s,"\nTRANSACTIONS",$start);$section=$start===false?'':substr($s,$start,($end===false?strlen($s):$end)-$start);$lines=[];
+ foreach(explode("\n",$section) as $line){if(preg_match('/^(\*\*\*|TRANSACTION |RECORD LOCKS |TABLE LOCK )/',$line))$lines[]=$line;}
+ $out=['at'=>gmdate('c'),'read_only'=>true,'note'=>'Guarded process-local setup identity; no grants/config changes; raw SQL/record contents withheld','deadlock_lock_metadata'=>$lines,'live_waits'=>$pdo->query("SELECT r.OBJECT_SCHEMA,r.OBJECT_NAME,r.INDEX_NAME,r.LOCK_MODE AS requested_mode,b.LOCK_MODE AS blocking_mode FROM performance_schema.data_lock_waits w JOIN performance_schema.data_locks r ON r.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID JOIN performance_schema.data_locks b ON b.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID WHERE r.OBJECT_SCHEMA='faros_phase01_local'")->fetchAll(PDO::FETCH_ASSOC)];
+ foreach($pdo->query("SELECT ID,DB,COMMAND,TIME,STATE,INFO FROM information_schema.PROCESSLIST WHERE DB IN ('faros_phase01_local','faros_phase01_testing')")->fetchAll(PDO::FETCH_ASSOC) as $p){$info=$p['INFO']??'';preg_match_all('/(?:from|join|update|into)\s+`?([a-z_]+)/i',$info,$m);unset($p['INFO']);$p['tables']=array_values(array_unique($m[1]));$out['process_metadata'][]=$p;}
+ file_put_contents($root.'/docs/evidence/bank-matching-latency/2026-11-22/lock-diagnostics.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_THROW_ON_ERROR).PHP_EOL;
+}catch(Throwable $e){echo json_encode(['failure'=>get_class($e),'line'=>$e->getLine()]).PHP_EOL;exit(1);}

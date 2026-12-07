@@ -1,0 +1,592 @@
+{
+  "captured_at_utc": "2026-11-19T04:47:57.679030+00:00",
+  "scope": "Bank Matching selection correction only; not full application or business UAT",
+  "tests": {
+    "PASS": 63,
+    "FAIL": 0,
+    "SKIP": 0,
+    "unique_cases": 63,
+    "assertions": 463
+  },
+  "cases": [
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_switch_reuses_encrypted_immutable_display_evidence_without_reading_raw_payloads",
+      "status": "PASS",
+      "assertions": 14,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_corrupt_expired_or_wrong_scope_cache_rebuilds_from_original_evidence",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_warm_projection_does_not_grant_revoked_user_access",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_warm_projection_refuses_changed_source_and_outside_cutoff",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_new_completed_snapshot_invalidates_old_projection",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_immutable_row_guards_and_extra_row_cannot_silently_change_cached_evidence",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_batched_capacity_is_fresh_after_approval_and_keeps_partial_amounts_exact",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_batched_capacity_authenticates_each_allocation_instead_of_summing_unproven_rows",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_selected_transaction_must_belong_to_account_and_cutoff",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused-attempt01.xml"
+    },
+    {
+      "class": "Tests.Feature.BankHttpPhase06Test",
+      "name": "test_real_bank_tabs_candidates_confidence_invoice_context_and_no_mock_payload",
+      "status": "PASS",
+      "assertions": 20,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankHttpPhase06Test",
+      "name": "test_actual_native_actions_three_actors_and_stale_denial",
+      "status": "PASS",
+      "assertions": 15,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankHttpPhase06Test",
+      "name": "test_no_scope_admin_guests_inactive_production_and_foreign_environment_denied",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankHttpPhase06Test",
+      "name": "test_invalid_input_and_case_scope_cannot_reveal_other_company_evidence",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_group_match_does_not_count_supporting_payment_again_and_freezes_snapshot",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_partial_then_remainder_only_approved_capacity_consumed",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_competing_reviewed_drafts_cannot_overspend_bank_or_gl_and_no_partial_commit",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_direction_currency_cutoff_duplicate_payment_keys_and_float_are_rejected",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_three_actors_versions_revocation_and_unsigned_draft_changes_block_approval",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_source_scope_stale_snapshot_and_capacity_identity_survive_resync",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_bank_to_gl_uses_proven_history_and_missing_baseline_remains_unknown",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_admin_or_unscoped_finance_cannot_create_and_audit_failure_is_atomic",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_local_currency_must_be_explicit_and_foreign_lines_use_fc_amount_only",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_gl_capacity_is_independent_from_bank_capacity_and_stable_after_partial",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankPhase06Test",
+      "name": "test_currency_namespace_and_forged_inserted_allocation_fail_closed",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankTransferPhase06Test",
+      "name": "test_transfer_links_two_fully_matched_sides_without_counting_money_again",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankTransferPhase06Test",
+      "name": "test_unmatched_same_side_and_wrong_amount_do_not_create_transfer",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankTransferPhase06Test",
+      "name": "test_cross_company_transfer_requires_rights_for_both_companies_at_approval",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.ManualBankCandidateReviewV2Test",
+      "name": "test_explicit_review_creates_only_a_manual_draft_and_replay_is_idempotent",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.ManualBankCandidateReviewV2Test",
+      "name": "test_review_acknowledgement_is_required_and_does_not_relax_auto_eligibility",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.ManualBankCandidateReviewV2Test",
+      "name": "test_a_human_hold_still_blocks_the_manual_path",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.ManualBankCandidateReviewV2Test",
+      "name": "test_unproven_relationship_cannot_be_overridden_as_missing_reference",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.ManualBankCandidateReviewV2Test",
+      "name": "test_a_changed_source_rejects_the_previously_displayed_manual_candidate",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.ManualBankCandidateReviewV2Test",
+      "name": "test_revoked_company_access_rejects_a_displayed_candidate",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.ManualBankCandidateReviewV2Test",
+      "name": "test_http_manual_review_requires_ack_and_fresh_source_and_derives_amount_from_signed_candidate",
+      "status": "PASS",
+      "assertions": 17,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.ManualBankCandidateReviewV2Test",
+      "name": "test_read_only_viewer_cannot_create_a_manual_draft_through_the_route",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_unique_exact_matches_are_provisional_reserved_and_idempotent_not_financially_final",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_accept_uses_existing_three_stage_workflow_and_converts_reservations_atomically",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_command_center_workspace_and_run_progress_render_scoped_evidence",
+      "status": "PASS",
+      "assertions": 15,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_hold_is_signed_and_blocks_submit_until_explicit_reopen",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_monthly_obligation_cannot_be_received_from_only_selected_partial_days",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_manual_path_cannot_take_a_pending_automatic_reservation",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_unsigned_closed_task_cannot_hide_a_financial_hold",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_unsigned_release_cannot_hide_capacity_even_when_matching_flag_is_off",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_second_run_keeps_existing_pending_owner_without_double_reserving",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_two_exact_candidates_are_ambiguous_not_automatically_selected",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_revoked_actor_cannot_finish_queued_matching",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_rules_are_independently_published_and_pinned_per_run",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_dismissal_releases_only_unclaimed_reservation_and_keeps_evidence",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_newer_snapshot_invalidates_queued_run_before_any_results",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_account_remap_with_same_version_cannot_reuse_old_graph",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_signed_monitoring_projection_invalidates_on_real_state_change_and_cannot_authorize_mutation",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_cached_transaction_totals_refresh_after_statement_approval_without_matching_run",
+      "status": "PASS",
+      "assertions": 12,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_activity_cache_refreshes_on_signed_task_change_and_rechecks_company_access",
+      "status": "PASS",
+      "assertions": 13,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_unconfigured_statement_calendar_stays_unknown_in_monitoring_instead_of_zero",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_batched_proofs_reject_replayed_signed_state_and_task_versions",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_rejected_case_is_terminal_releases_own_capacity_and_new_run_has_clean_owner",
+      "status": "PASS",
+      "assertions": 13,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_unclaimed_human_hold_survives_rerun_and_cannot_be_dismissed_by_maker",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_return_releases_case_capacity_but_preserves_hold_until_reviewer_reopens",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_reviewer_without_create_permission_can_release_stale_proposal_but_cannot_accept_it",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_common_reference_candidate_explosion_is_bounded_and_never_auto_matched",
+      "status": "PASS",
+      "assertions": 12,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.SmartBankMatchingV2Test",
+      "name": "test_sql_guards_retain_results_candidates_current_reservations_and_tasks",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "related-regression.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_sync_in_progress_blocks_even_a_warm_projection",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "focused-sync-final.xml"
+    },
+    {
+      "class": "Tests.Feature.BankSwitchPerformanceTest",
+      "name": "test_currency_mapping_change_cannot_reuse_an_old_projection",
+      "status": "PASS",
+      "assertions": 2,
+      "evidence": "focused-delta.xml"
+    }
+  ],
+  "checks": {
+    "latest_focused_no_failures": true,
+    "php_lint": true,
+    "uat_preserved": true,
+    "browser": true,
+    "browser_fixture_retired": true,
+    "own_browser_server_stopped": true,
+    "local_integrity": true,
+    "testing_integrity": true,
+    "actual_selected_and_no_errors": true,
+    "warm_actual_render_under_2s": true,
+    "warm_does_not_reload_snapshot": true
+  },
+  "browser_checks": 41,
+  "actual_median_improvement_percent": 96.0,
+  "source": {
+    "captured_at_utc": "2026-11-19T04:47:57.679030+00:00",
+    "files": [
+      {
+        "path": "faros-app/app/Http/Controllers/BankReconciliationController.php",
+        "sha256": "154493a431a7848c1c3d05e62613aba5dc29b9dc74b6adc778d3513d4f61627d",
+        "new": false
+      },
+      {
+        "path": "faros-app/app/Http/Controllers/BankMatchingController.php",
+        "sha256": "e49fbb2d2feb530f5cadcb9411838f2568f3b36853e5d7f0059637b052b33f7f",
+        "new": false
+      },
+      {
+        "path": "faros-app/app/Services/Reconciliation/BankReconciliation.php",
+        "sha256": "ecf23cd26f2cd0e50ec9dd5141a205689ef14285f2f9ff1eeee449e5fb27a220",
+        "new": false
+      },
+      {
+        "path": "faros-app/app/Support/FinancialPage.php",
+        "sha256": "42939951b55a8c326e44edd5d451b476a044b95580b1c6cabd2905feae4477c1",
+        "new": false
+      },
+      {
+        "path": "faros-app/public/js/premium.js",
+        "sha256": "9fa350122a009c4997bcd46126f938adbe249386cd028842524a6aae4fe161ca",
+        "new": false
+      },
+      {
+        "path": "faros-app/app/Services/Reconciliation/SnapshotEvidence.php",
+        "sha256": "aba1b8b4dda75985f8c7fd65028709c28fddcc5e891e33ab0e85847ffe47716d",
+        "new": false
+      },
+      {
+        "path": "faros-app/public/css/premium.css",
+        "sha256": "f1663b88ae65a45c09af73644f0fbe410d45b2a287e3b3a0271e4dcb6605ef52",
+        "new": false
+      },
+      {
+        "path": "faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php",
+        "sha256": "03765e82e3beca4aceb14d036bc19e7b080cc6106b7a506ccb51f99593497059",
+        "new": true
+      },
+      {
+        "path": "faros-app/tests/Feature/BankSwitchPerformanceTest.php",
+        "sha256": "3bc4a7da4dfe30dd533f7eb5dd51674050d02bd6ff3d789d457f9bc98f9f463b",
+        "new": true
+      },
+      {
+        "path": "scripts/bank-switch-browser.py",
+        "sha256": "a2010642eee76b99e164f107894d7ae217676f2b1d5f60e30f700eaf8d128408",
+        "new": true
+      },
+      {
+        "path": "scripts/bank-switch-profile.php",
+        "sha256": "bfdd41878916649095f39dfe7771598c03ffecca0f60f4352ddd8185300dd298",
+        "new": true
+      },
+      {
+        "path": "scripts/bank-switch-final-check.php",
+        "sha256": "0afd685b45b9944c84230eaaf21c843720935deb74017994c3bd352b47c32d95",
+        "new": true
+      },
+      {
+        "path": "scripts/bank-switch-delivery.py",
+        "sha256": "2d38ff27d6b428315ab0559c7c8ac50cfd310e54a658a56488cd099cf5553580",
+        "new": true
+      }
+    ],
+    "php_lint": [
+      {
+        "path": "faros-app/app/Http/Controllers/BankReconciliationController.php",
+        "passed": true
+      },
+      {
+        "path": "faros-app/app/Http/Controllers/BankMatchingController.php",
+        "passed": true
+      },
+      {
+        "path": "faros-app/app/Services/Reconciliation/BankReconciliation.php",
+        "passed": true
+      },
+      {
+        "path": "faros-app/app/Support/FinancialPage.php",
+        "passed": true
+      },
+      {
+        "path": "faros-app/app/Services/Reconciliation/SnapshotEvidence.php",
+        "passed": true
+      },
+      {
+        "path": "faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php",
+        "passed": true
+      },
+      {
+        "path": "faros-app/tests/Feature/BankSwitchPerformanceTest.php",
+        "passed": true
+      },
+      {
+        "path": "scripts/bank-switch-profile.php",
+        "passed": true
+      },
+      {
+        "path": "scripts/bank-switch-final-check.php",
+        "passed": true
+      }
+    ],
+    "uat_preserved": {
+      "docs/testing/FAROS_UAT_CHECKLIST.json": true,
+      "docs/testing/FAROS_UAT_CHECKLIST.md": true
+    },
+    "migration_impact": "None; both schemas retain 28 applied migrations / 64 tables."
+  },
+  "limits": [
+    "Actual timing is CLI controller plus complete Blade rendering, not authenticated HTTP from user browser.",
+    "Final HTTP/browser timing uses isolated small synthetic Testing fixture, one session.",
+    "First immutable projection build measured 14.682 seconds; expires after at most 15 minutes.",
+    "No 15k rerun, full application sweep, live financial approval, SAP write, Gmail change or Production certification."
+  ],
+  "retained_attempt_notes": [
+    "focused-delta.xml first active-sync negative used nonexistent request_key fixture field; corrected to idempotency_key in focused-sync-final.xml, no application bypass.",
+    "browser-attempt01 functional checks passed but latency overlapped transactional backend tests; final browser run measured after backend tests and includes final pointer-event rule."
+  ]
+}

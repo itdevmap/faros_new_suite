@@ -1,0 +1,61 @@
+{
+    "scope": "reference policy only; no HTTP requests or SAP connection",
+    "cases": [
+        {
+            "method": "GET",
+            "path": "/b1s/v2/Invoices",
+            "expected_allowed": true,
+            "actual_allowed": true,
+            "status": "PASS"
+        },
+        {
+            "method": "POST",
+            "path": "/b1s/v2/Login",
+            "expected_allowed": true,
+            "actual_allowed": true,
+            "status": "PASS"
+        },
+        {
+            "method": "POST",
+            "path": "/b1s/v2/Logout",
+            "expected_allowed": true,
+            "actual_allowed": true,
+            "status": "PASS"
+        },
+        {
+            "method": "POST",
+            "path": "/b1s/v2/Invoices",
+            "expected_allowed": false,
+            "actual_allowed": false,
+            "status": "PASS"
+        },
+        {
+            "method": "PATCH",
+            "path": "/b1s/v2/Invoices(1)",
+            "expected_allowed": false,
+            "actual_allowed": false,
+            "status": "PASS"
+        },
+        {
+            "method": "PUT",
+            "path": "/b1s/v2/Invoices(1)",
+            "expected_allowed": false,
+            "actual_allowed": false,
+            "status": "PASS"
+        },
+        {
+            "method": "DELETE",
+            "path": "/b1s/v2/Invoices(1)",
+            "expected_allowed": false,
+            "actual_allowed": false,
+            "status": "PASS"
+        },
+        {
+            "method": "POST",
+            "path": "/b1s/v2/Invoices(1)/Login",
+            "expected_allowed": false,
+            "actual_allowed": true,
+            "status": "FAIL"
+        }
+    ]
+}

@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Services\Reconciliation;
+
+use App\Models\BankAccount;
+use App\Models\BankTransaction;
+use App\Support\Decimal as D;
+use DateTimeImmutable;
+use DomainException;
+
+/** Pure analysis of already authenticated snapshot rows; no provider call or allocation publication. */
+class BankCandidateGraph
+{
+    public function index(array $e, BankAccount $account, string $cutoff): array
+    {
+        $lines = app(BankReconciliation::class)->lines($e, $account, $cutoff);
+        $journals = collect($e['objects']['JournalEntries'])->keyBy(fn ($je) => (string) $je['JdtNum']);
+        $documents = [];
+        foreach (['IncomingPayments' => 'ttReceipt', 'VendorPayments' => 'ttVendorPayment'] as $family => $type) {
+            foreach ($e['objects'][$family] ?? [] as $payment) {
+                $documents[$type.':'.(string) $payment['DocEntry']][] = ['family' => $family, 'document' => $payment];
+            }
+        }
+        foreach ($lines as &$line) {
+            $je = $journals->get($line['journal_key']);
+            $linked = $documents[($je['OriginalJournal'] ?? '').':'.(string) ($je['Original'] ?? '')] ?? [];
+            $payment = count($linked) === 1 ? $linked[0]['document'] : null;
+            $family = count($linked) === 1 ? $linked[0]['family'] : 'JournalEntries';
+            $line['economic_key'] = $account->sap_data_source_id.':'.$line['key'];
+            $line['document_type'] = $family;
+            $line['doc_entry'] = $payment ? (string) $payment['DocEntry'] : $line['journal_key'];
+            $line['doc_num'] = $payment['DocNum'] ?? null;
+            $line['business_partner'] = $payment['CardCode'] ?? null;
+            $line['references'] = array_values(array_unique(array_filter([$line['reference'], $payment['Reference1'] ?? null, $payment['Reference2'] ?? null, $payment['TransferReference'] ?? null], fn ($r) => is_string($r) && trim($r) !== '')));
+            $line['document_links'] = array_map(fn ($row) => array_intersect_key($row, array_flip(['InvoiceType', 'DocEntry', 'SumApplied', 'AppliedFC', 'InstallmentId'])), $payment['PaymentInvoices'] ?? []);
+            $notReversal = ($je['UseAutoStorno'] ?? null) === 'tNO' && array_key_exists('StornoDate', $je) && empty($je['StornoDate']);
+            $manual = ($je['OriginalJournal'] ?? null) === 'ttJournalEntry' && (string) ($je['Original'] ?? '') === $line['journal_key'];
+            $line['relationship_proven'] = $manual && $notReversal;
+            $line['relationship_reasons'] = $line['relationship_proven'] ? ['VERIFIED_BANK_JOURNAL_LEG'] : ['PAYMENT_OR_REVERSAL_EVIDENCE_INCOMPLETE'];
+            if ($payment) {
+                $sumField = null;
+                if (($payment['TransferAccount'] ?? null) === $account->gl_account) {
+                    $sumField = 'TransferSum';
+                } elseif (($payment['CashAccount'] ?? null) === $account->gl_account) {
+                    $sumField = 'CashSum';
+                }
+                $date = substr($payment['DocDate'] ?? '', 0, 10);
+                $matches = false;
+                try {
+                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? $sumField : ($sumField ? $sumField.'FC' : null);
+                    $matches = $field !== null && D::cmp(D::of($payment[$field] ?? null, 'sap', false), $line['amount']) === 0;
+                } catch (DomainException) {
+                    $matches = false;
+                }
+                $cashDirection = D::cmp($line['signed'], '0') === ($family === 'IncomingPayments' ? 1 : -1);
+                $line['relationship_proven'] = $cashDirection && $notReversal && ($payment['Cancelled'] ?? null) === 'tNO' && ($payment['DocCurrency'] ?? null) === $account->currency_code && $date === $line['date'] && $date <= $cutoff && $matches;
+                $line['relationship_reasons'] = $line['relationship_proven'] ? ['PAYMENT_JOURNAL_ACCOUNT_AMOUNT_VERIFIED'] : ['PAYMENT_CASH_LINK_OR_CANCELLATION_UNPROVEN'];
+            } elseif (count($linked) > 1) {
+                $line['relationship_reasons'] = ['PAYMENT_JOURNAL_IDENTITY_AMBIGUOUS'];
+            }
+        }
+        unset($line);
+        return $lines;
+    }
+
+    public function evaluate(BankTransaction $tx, array $candidate, string $bankRemaining, string $glRemaining, string $cutoff, bool $coverageComplete, array $weights = [], ?array $referenceException = null): array
+    {
+        $weights = array_replace(['amount' => 30, 'reference' => 30, 'relationship' => 20, 'date' => 10, 'business_partner' => 10], $weights);
+        $bankSigned = D::sub($tx->credit_amount, $tx->debit_amount);
+        $exact = D::cmp($bankRemaining, $glRemaining) === 0 && D::cmp($bankRemaining, '0') > 0;
+        $reference = trim($tx->reference) !== '' && in_array(mb_strtoupper(trim($tx->reference)), array_map(fn ($r) => mb_strtoupper(trim($r)), $candidate['references']), true);
+        $waived = ($referenceException['definition']['enabled'] ?? false) === true && ! $reference;
+        $referenceEffective = $reference || $waived;
+        $bankDate = $this->date($tx->transaction_date);
+        $candidateDate = $this->date($candidate['date']);
+        $days = abs((int) $bankDate->diff($candidateDate)->format('%r%a'));
+        $dateAllowed = $days <= 7 && $candidate['date'] <= $cutoff && $tx->transaction_date <= $cutoff;
+        $constraints = ['namespace_currency' => $candidate['currency'] === $tx->currency_code, 'direction' => D::cmp($bankSigned, '0') === D::cmp($candidate['signed'], '0'), 'within_seven_days_and_cutoff' => $dateAllowed, 'positive_capacity' => D::cmp($bankRemaining, '0') > 0 && D::cmp($glRemaining, '0') > 0, 'exact_residual_amount' => $exact, 'strong_reference' => $referenceEffective, 'verified_relationship' => $candidate['relationship_proven'], 'search_coverage_complete' => $coverageComplete];
+        $parts = ['amount' => $exact ? $weights['amount'] : 0, 'reference' => $referenceEffective ? $weights['reference'] : 0, 'relationship' => $candidate['relationship_proven'] ? $weights['relationship'] : 0, 'date' => $dateAllowed ? (int) floor($weights['date'] * (8 - $days) / 8) : 0, 'business_partner' => 0];
+        // The bank source has no proven BP field; do not award invented BP points.
+        $eligible = ! in_array(false, $constraints, true);
+        $amount = D::cmp($bankRemaining, $glRemaining) < 0 ? $bankRemaining : $glRemaining;
+        return $candidate + ['remaining' => $glRemaining, 'suggested_amount' => $amount, 'difference' => D::sub($bankRemaining, $glRemaining), 'date_distance' => $days, 'reference_verification' => ['matched' => $reference, 'waived' => $waived, 'exception_event_id' => $waived ? $referenceException['event_id'] : null], 'hard_constraints' => $constraints, 'eligible' => $eligible, 'confidence' => ['score' => array_sum($parts), 'components' => $parts, 'reasons' => array_merge($candidate['relationship_reasons'], $waived ? ['TEMPORARY_REFERENCE_EXCEPTION'] : [], array_keys(array_filter($constraints))), 'meaning' => 'Ranking aturan; eligibility dan approval diperiksa terpisah']];
+    }
+
+    private function date(string $value): DateTimeImmutable
+    {
+        $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+        if (! $date || $date->format('Y-m-d') !== $value) {
+            throw new DomainException('BANK_MATCH_DATE_UNPROVEN');
+        }
+        return $date;
+    }
+
+    public function groupProposal(BankTransaction $tx, array $candidates, string $remaining): ?array
+    {
+        $parts=array_values(array_filter($candidates,fn($c)=>!in_array(false,array_diff_key($c['hard_constraints'],['exact_residual_amount'=>true]),true)));
+        if(count($parts)<2||count($parts)>10||D::cmp(D::sum(array_column($parts,'remaining')),$remaining)!==0){return null;}
+        $keys=array_column($parts,'key');sort($keys);$first=$parts[0];
+        return array_replace($first,['key'=>'group:'.hash('sha256',implode('|',$keys)),'economic_key'=>'group:'.hash('sha256',implode('|',array_column($parts,'economic_key'))),'document_type'=>'GROUP_PROPOSAL','doc_entry'=>'manual review','doc_num'=>null,'amount'=>$remaining,'remaining'=>$remaining,'suggested_amount'=>$remaining,'difference'=>'0.0000','eligible'=>false,'group_allocations'=>array_map(fn($c)=>['bank_transaction_id'=>$tx->id,'gl_key'=>$c['key'],'amount'=>$c['remaining']],$parts),'hard_constraints'=>['group_sum_exact'=>true,'requires_manual_review'=>false],'confidence'=>['score'=>0,'components'=>[],'reasons'=>['EXACT_REFERENCE_GROUP_SUM','MANUAL_GROUP_REVIEW_REQUIRED'],'meaning'=>'Usulan grup; tidak pernah auto-match']]);
+    }
+}

@@ -1,0 +1,141 @@
+--- faros-app/app/Http/Controllers/BankMatchingController.php.before
++++ faros-app/app/Http/Controllers/BankMatchingController.php
+@@ -38,11 +38,13 @@
+     {
+         abort_unless(config('v2.command_center'), 404);
+         $centerInput=$r->query();
++        $portfolioDefault=null;
+         if($dashboard&&!$r->filled('cutoff')&&!$r->filled('period_start')&&!$r->filled('period_end')&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
+             $scope=$r->validate(['company_id'=>'nullable|integer','source_id'=>'nullable|integer|min:1','environment'=>'nullable|in:Testing,Production']);
+             $ids=!empty($scope['company_id'])?[(int)$scope['company_id']]:$this->ids($r);
+             $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),['company_ids'=>$ids,'source_id'=>$scope['source_id']??null,'environment'=>$scope['environment']??(app()->environment('production')?'Production':'Testing')]);
+-            if($default){$centerInput['period_end']=$default;$centerInput['period_start']=\Carbon\CarbonImmutable::parse($default)->startOfMonth()->toDateString();}
++            // Bank monitoring follows available approved statements. AR/AP has its own SAP as-of date.
++            $portfolioDefault=$default;
+         }
+         if($dashboard&&$r->filled('cutoff')&&!$r->filled('period_end'))$centerInput['period_end']=$r->validate(['cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])['cutoff'];
+         try {$data = app(BankCommandCenter::class)->data($r->user(), $centerInput);}
+@@ -50,7 +52,7 @@
+         $data += ['definition' => $definition, 'tab' => $tab, 'module' => 'bank', 'operational' => true, 'v2Workspace' => true, 'dashboardWorkspace' => $dashboard, 'preview' => ['company' => 'Sesuai hak akses', 'as_of' => $data['end']]];
+         if ($dashboard) {
+             $data['dashboardPage'] = ['input' => ['cutoff' => $data['end']]];
+-            $portfolioInput=['company_ids'=>!empty($data['f']['company_id'])?[(int)$data['f']['company_id']]:$data['companyIds'],'environment'=>$data['environment'],'currency'=>$r->query('currency','IDR'),'cutoff'=>$r->query('cutoff',$data['end']),'source_id'=>$r->query('source_id')];
++            $portfolioInput=['company_ids'=>!empty($data['f']['company_id'])?[(int)$data['f']['company_id']]:$data['companyIds'],'environment'=>$data['environment'],'currency'=>$r->query('currency','IDR'),'cutoff'=>$r->query('cutoff',$portfolioDefault??$data['end']),'source_id'=>$r->query('source_id')];
+             $data['dashboardPortfolios']=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($r->user(),$portfolioInput);$data['portfolioInput']=$portfolioInput;
+         }
+         return view('workspace.pages.bank-command-center', $data);
+--- faros-app/app/Services/Reconciliation/BankCommandCenter.php.before
++++ faros-app/app/Services/Reconciliation/BankCommandCenter.php
+@@ -33,8 +33,10 @@
+         if (! $companyIds) { $access->authorize($actor, 'bank.match.view'); }
+         $f = Validator::make($input, ['environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'company_id' => ['nullable', 'integer'], 'account_id' => ['nullable', 'integer'], 'bank' => ['nullable', 'string', 'max:32'], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'period_end' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'exception_state' => ['nullable', Rule::in(['OPEN', 'IN_REVIEW', 'ON_HOLD', 'ESCALATED', 'CLOSED'])], 'priority' => ['nullable', Rule::in(['Normal', 'High'])], 'assignee_id' => ['nullable', 'integer'], 'aging_days' => ['nullable', 'integer', 'between:0,3660'], 'candidate_type' => ['nullable', 'string', 'max:64'], 'amount_min' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,4})?$/D'], 'amount_max' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,4})?$/D']])->validate();
+         $environment = $f['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
++        $source = Validator::make($input, ['source_id' => ['nullable', 'integer', 'min:1']])->validate()['source_id'] ?? null;
+         if (! empty($f['company_id']) && ! in_array((int) $f['company_id'], $companyIds, true)) { abort(403); }
+         $accountsQuery = BankAccount::whereIn('company_id', $companyIds)->where('environment', $environment)->where('is_active', true)->when($f['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->when($f['account_id'] ?? null, fn ($q, $id) => $q->whereKey($id))->when($f['bank'] ?? null, fn ($q, $bank) => $q->where('bank_code', $bank));
++        if ($source !== null) { $accountsQuery->where('sap_data_source_id', $source); }
+         $all = (clone $accountsQuery)->get(['id', 'company_id', 'sap_data_source_id', 'environment', 'version', 'bank_code', 'last_four', 'currency_code', 'gl_account']);
+         if (! empty($f['account_id']) && $all->isEmpty()) { abort(404); }
+         $accountIds = $all->pluck('id');
+@@ -69,6 +71,25 @@
+             foreach (['expected', 'received', 'missing', 'invalid', 'pending'] as $key) { $metrics[$key.'_statements'] += $c[$key] ?? 0; }
+         }
+         if($metrics['unconfigured_accounts']>0){foreach(['expected','received','missing','invalid','pending'] as $name){$metrics[$name.'_statements']=null;}}
++        // Actual documents exist independently of configured daily/monthly obligations.
++        $receipts = array_fill_keys($accountIds->all(), 0);
++        $receiptErrors = 0;
++        $documents = \App\Models\BankStatement::whereIn('bank_account_id', $accountIds)
++            ->whereIn('company_id', $companyIds)->where('environment', $environment)
++            ->where('status', '!=', 'superseded')->where('evidence_status', 'validated_source')
++            ->where('period_start', '<=', $end)->where('period_end', '>=', $start);
++        foreach ($documents->cursor() as $document) {
++            $account = $all->firstWhere('id', $document->bank_account_id);
++            if (!$account || $document->company_id !== $account->company_id || $document->environment !== $account->environment || $document->currency_code !== $account->currency_code) { continue; }
++            try {
++                $e = app(\App\Services\Parsing\StatementEvidence::class)->check($document);
++                if ($e['account']->sap_data_source_id !== $account->sap_data_source_id || !$e['validation']['validated']) { $receiptErrors++; continue; }
++                $receipts[$account->id]++;
++            } catch (DomainException $e) { $receiptErrors++; }
++        }
++        $metrics['received_documents'] = array_sum($receipts);
++        $metrics['accounts_without_documents'] = count(array_filter($receipts, fn($n) => $n === 0));
++        $metrics['receipt_errors'] = $receiptErrors;
+         $accounts = (clone $accountsQuery)->orderBy('company_id')->orderBy('bank_code')->orderBy('id')->paginate(20, ['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'currency_code', 'gl_account'], 'accounts_page')->withQueryString();
+         $txCounts = collect($projection['transaction_accounts']);
+         $stateCounts = collect($projection['account_groups'])->map(fn($g)=>(object)$g)->groupBy('bank_account_id');
+@@ -99,7 +120,7 @@
+         $matchedByDay=collect($projection['matched_by_day']);
+         foreach($trends as $day){$day->matched=(int)($matchedByDay[$day->transaction_date]??0);}
+         $activity=app(BankMonitoringProjection::class)->activity($all);
+-        app(AuditTrailService::class)->append('bank', 'bank.command_center_viewed', 'workspace', actorId: $actor->id, after: ['environment' => $environment, 'counts' => ['accounts' => $all->count(), 'transactions' => $metrics['total_transactions']]]);
+-        return compact('f', 'environment', 'start', 'end', 'accounts', 'all', 'metrics', 'coverage', 'txCounts', 'stateCounts', 'snapshots', 'taskRows', 'runs', 'companies', 'companyIds','trends','activity','monitoringVerifiedAt','taskAbilities','eligibleUsers','assigneeOptions');
++        app(AuditTrailService::class)->append('bank', 'bank.command_center_viewed', 'workspace', actorId: $actor->id, after: ['environment' => $environment, 'label'=>'bank-monitoring '.$start.' / '.$end, 'counts' => ['accounts' => $all->count(), 'transactions' => $metrics['total_transactions'], 'received_documents'=>$metrics['received_documents'], 'receipt_errors'=>$receiptErrors]]);
++        return compact('f', 'environment', 'start', 'end', 'accounts', 'all', 'metrics', 'coverage', 'receipts', 'latestStatement', 'txCounts', 'stateCounts', 'snapshots', 'taskRows', 'runs', 'companies', 'companyIds','trends','activity','monitoringVerifiedAt','taskAbilities','eligibleUsers','assigneeOptions');
+     }
+ }
+--- faros-app/resources/views/workspace/pages/bank-command-center.blade.php.before
++++ faros-app/resources/views/workspace/pages/bank-command-center.blade.php
+@@ -5,16 +5,12 @@
+ @include('workspace.pages.v2.header')
+ @if($dashboardWorkspace)@include('workspace.pages.dashboard-document-portfolio',['portfolios'=>$dashboardPortfolios??[]])@endif
+ <p class="control-caption">Status transaksi diverifikasi {{ \Carbon\CarbonImmutable::createFromTimestamp($monitoringVerifiedAt)->timezone('Asia/Jakarta')->format('d M Y H:i:s') }} WIB. Bukti dan kapasitas diperiksa ulang saat keputusan disimpan.</p>
+-<div class="v2-kpis">
+-@foreach([
+- ['Rekening Aktif',$metrics['active_accounts'],'Sesuai sumber dan akses'],
+- ['Statement Diterima',$metrics['received_statements'],'Cakupan dokumen tervalidasi'],
+- ['Statement Belum Diterima',$metrics['missing_statements'],'Lewat tenggat yang dikonfigurasi'],
+- ['Total Transaksi',$metrics['total_transactions'],'Periode terpilih'],
+- ['Matched Auto / Manual',$metrics['auto_matched']+$metrics['manual_matched'],'Auto '.$metrics['auto_matched'].' · Manual '.$metrics['manual_matched']],
+- ['Perlu Tindakan',$metrics['unmatched']+$metrics['needs_review']+$metrics['partial_matched'],'Menunggu pemeriksaan dan approval']
+-] as [$title,$value,$note])<article class="v2-kpi"><a href="{{ $loop->index===5?'#exception-queue':'#account-monitoring' }}"><small>{{ $title }}</small><strong>{{ $value===null?'?':number_format($value,0,',','.') }}</strong><span>{{ $value===null?'Jadwal rekening belum lengkap':$note }}</span></a></article>@endforeach
+-</div>
++<p class="control-caption" data-bank-monitoring-period>Periode monitoring bank: <strong>{{ $start }} — {{ $end }}</strong>. Saldo AR/AP memakai tanggal snapshot yang tercantum pada kartu masing-masing.</p>
++@if($metrics['total_transactions']===0 && $latestStatement && ($latestStatement->period_start!==$start || $latestStatement->period_end!==$end))
++<p class="control-feedback" role="status">Tidak ada transaksi bank pada periode ini. Statement approved terakhir: {{ $latestStatement->period_start }} — {{ $latestStatement->period_end }}.
++<a class="control-link" href="{{ request()->fullUrlWithQuery(['period_start'=>$latestStatement->period_start,'period_end'=>$latestStatement->period_end,'cutoff'=>null]) }}">Lihat periode statement tersedia →</a></p>
++@endif
++@include('workspace.pages.bank-monitoring-kpis')
+ <details class="v2-filters" id="dashboard-period-details"><summary>Filter periode & prioritas</summary><form method="get" class="v2-filter-grid"><input type="hidden" name="mode" value="operational">@unless($dashboardWorkspace)<input type="hidden" name="tab" value="{{ $tab }}">@endunless
+ <label>Dari<input type="date" name="period_start" value="{{ $start }}" required></label><label>Sampai<input type="date" name="period_end" value="{{ $end }}" max="{{ now()->toDateString() }}" required></label>
+ <label>Perusahaan<select name="company_id"><option value="">Semua yang diizinkan</option>@foreach($companies as $company)<option value="{{ $company->id }}" @selected(($f['company_id']??'')==$company->id)>{{ $company->company_code }}</option>@endforeach</select></label>
+@@ -23,11 +19,12 @@
+ <label>Prioritas<select name="priority"><option value="">Semua</option><option @selected(($f['priority']??'')==='High')>High</option><option @selected(($f['priority']??'')==='Normal')>Normal</option></select></label>
+ <label>Penanggung jawab<select name="assignee_id"><option value="">Semua</option>@foreach($eligibleUsers as $member)<option value="{{ $member->id }}" @selected(($f['assignee_id']??'')==$member->id)>{{ $member->name }}</option>@endforeach</select></label><label>Jenis kandidat<select name="candidate_type"><option value="">Semua</option>@foreach(['IncomingPayments'=>'Incoming Payment','VendorPayments'=>'Outgoing Payment','JournalEntries'=>'Journal Entry','GROUP_PROPOSAL'=>'Usulan Grup'] as $type=>$label)<option value="{{ $type }}" @selected(($f['candidate_type']??'')===$type)>{{ $label }}</option>@endforeach</select></label><label>Nominal minimal<input name="amount_min" inputmode="decimal" value="{{ $f['amount_min']??'' }}" placeholder="0.0000"></label><label>Nominal maksimal<input name="amount_max" inputmode="decimal" value="{{ $f['amount_max']??'' }}" placeholder="Tanpa batas"></label><label>Usia minimal (hari)<input type="number" name="aging_days" min="0" max="3660" value="{{ $f['aging_days']??'' }}"></label><button class="control-button control-primary">Terapkan</button></form></details>
+ @if($metrics['unconfigured_accounts'])<p class="control-feedback" role="status">Kewajiban statement belum lengkap untuk {{ $metrics['unconfigured_accounts'] }} rekening. Total expected/missing hanya mencakup aturan yang tersedia; belum dapat dinyatakan lengkap.</p>@endif
+-<div class="v2-summary"><span>Expected <strong>{{ $metrics['expected_statements'] ?? '?' }}</strong></span><span>Pending tenggat <strong>{{ $metrics['pending_statements'] ?? '?' }}</strong></span><span>Invalid <strong>{{ $metrics['invalid_statements'] ?? '?' }}</strong></span><span>Partial <strong>{{ $metrics['partial_matched'] }}</strong></span><span>Pending approval <strong>{{ $metrics['pending_approval'] }}</strong></span><span>Finalized <strong>{{ $metrics['finalized'] }}</strong></span></div>
++@if($metrics['receipt_errors'])<p class="control-feedback" role="alert">{{ $metrics['receipt_errors'] }} dokumen tidak dihitung karena bukti sumber belum dapat diverifikasi. Periksa dokumen pada Rekening Koran.</p>@endif
++<div class="v2-summary"><span>Expected <strong>{{ $metrics['expected_statements'] ?? 'Belum diatur' }}</strong></span><span>Kewajiban terlambat <strong>{{ $metrics['missing_statements'] ?? 'Belum diatur' }}</strong></span><span>Pending tenggat <strong>{{ $metrics['pending_statements'] ?? 'Belum diatur' }}</strong></span><span>Invalid <strong>{{ $metrics['invalid_statements'] ?? 'Belum diatur' }}</strong></span><span>Partial <strong>{{ $metrics['partial_matched'] }}</strong></span><span>Pending approval <strong>{{ $metrics['pending_approval'] }}</strong></span><span>Finalized <strong>{{ $metrics['finalized'] }}</strong></span></div>
+ @include('workspace.pages.v2.trend')
+ <span id="account-monitoring" aria-hidden="true"></span><x-ui.card title="Monitoring Rekening" icon="bank"><div class="control-scroll"><table><thead><tr><th>Rekening / Currency</th><th>Statement</th><th>Transaksi</th><th>Matched / Partial</th><th>Review / Unmatched</th><th>SAP / Tindakan</th></tr></thead><tbody>@forelse($accounts as $a)
+ @php($c=$coverage[$a->id]) @php($counts=($stateCounts->get($a->id)??collect())->pluck('n','matching_status')) @php($snap=$snapshots->firstWhere('sap_data_source_id',$a->sap_data_source_id))
+-<tr><td>{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} •{{ $a->last_four }}<small class="v2-muted">{{ $a->currency_code }} · GL {{ $a->gl_account ?: 'Belum dipetakan' }}</small></td><td><span class="v2-state">{{ $c['status'] }}</span><small class="v2-muted">{{ $c['received'] ?? '?' }} / {{ $c['expected'] ?? '?' }} kewajiban</small></td><td>{{ $txCounts[$a->id]??0 }}</td><td>{{ $counts['MATCHED']??0 }} / {{ $counts['PARTIAL_MATCH']??0 }}</td><td>{{ ($counts['NEEDS_REVIEW']??0)+($counts['AMBIGUOUS']??0)+($counts['ON_HOLD']??0)+($counts['DISCREPANCY']??0) }} / {{ max(0,($txCounts[$a->id]??0)-$counts->sum())+($counts['UNMATCHED']??0) }}</td><td><small>{{ $snap ? 'Snapshot mencakup periode' : 'Cakupan SAP belum tersedia' }}</small><a class="control-link" data-premium-nav href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Matching','account_id'=>$a->id,'period_start'=>$start,'cutoff'=>$end]) }}">Buka Matching →</a></td></tr>
++<tr><td>{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} •{{ $a->last_four }}<small class="v2-muted">{{ $a->currency_code }} · GL {{ $a->gl_account ?: 'Belum dipetakan' }}</small></td><td><span class="v2-state">{{ $c['status'] }}</span><small class="v2-muted">{{ $receipts[$a->id] ?? 0 }} dokumen tervalidasi | {{ $c['expected']===null ? 'Jadwal belum diatur' : ($c['received'].' / '.$c['expected'].' kewajiban') }}</small></td><td>{{ $txCounts[$a->id]??0 }}</td><td>{{ $counts['MATCHED']??0 }} / {{ $counts['PARTIAL_MATCH']??0 }}</td><td>{{ ($counts['NEEDS_REVIEW']??0)+($counts['AMBIGUOUS']??0)+($counts['ON_HOLD']??0)+($counts['DISCREPANCY']??0) }} / {{ max(0,($txCounts[$a->id]??0)-$counts->sum())+($counts['UNMATCHED']??0) }}</td><td><small>{{ $snap ? 'Snapshot mencakup periode' : 'Cakupan SAP belum tersedia' }}</small><a class="control-link" data-premium-nav href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Matching','account_id'=>$a->id,'period_start'=>$start,'cutoff'=>$end]) }}">Buka Matching →</a></td></tr>
+ @empty<tr><td colspan="6" class="ops-empty">Tidak ada rekening aktif sesuai filter dan hak akses.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $accounts->links() }}</div></x-ui.card>
+ <span id="exception-queue" aria-hidden="true"></span><x-ui.card title="Exception & Task Queue" icon="search"><div class="control-scroll"><table><thead><tr><th>Prioritas / Usia</th><th>Alasan</th><th>Status / Penanggung jawab</th><th>Tindakan</th></tr></thead><tbody>@forelse($taskRows as $task)<tr><td>{{ $task->priority }}<small class="v2-muted">{{ (int) \Carbon\CarbonImmutable::parse($task->opened_at,'UTC')->diffInDays(now('UTC')) }} hari</small></td><td>{{ \App\Support\OperationMessage::forCode($task->reason_code) }}<small class="v2-muted">#{{ substr($task->bank_transaction_id,0,8) }}</small></td><td>{{ $task->state }} · {{ $task->assignee_id ? '#'.$task->assignee_id : 'Belum ditugaskan' }}</td><td><a class="control-link" data-premium-nav href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Matching','account_id'=>$task->bank_account_id,'bank_transaction_id'=>$task->bank_transaction_id,'period_start'=>$start,'cutoff'=>$end]) }}">Periksa bukti</a><div class="control-actions">@foreach(['claim'=>'Ambil Tugas','review'=>'Review','hold'=>'Tahan','escalate'=>'Eskalasi','reopen'=>'Buka Lagi'] as $action=>$label)@if($taskAbilities[$task->company_id][$action==='claim'?'claim':'review']??false)<form method="post" action="{{ route('bank.tasks.change',[$task->id,$action]) }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="version" value="{{ $task->version }}"><button class="control-button" data-pending-label="Menyimpan…">{{ $label }}</button></form>@endif @endforeach</div>@if($taskAbilities[$task->company_id]['review']??false)<form method="post" action="{{ route('bank.tasks.change',[$task->id,'assign']) }}" class="control-actions" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="version" value="{{ $task->version }}"><label>Tugaskan ke<select name="assignee_id" required>@foreach($assigneeOptions[$task->company_id]??[] as $member)<option value="{{ $member->id }}">{{ $member->name }}</option>@endforeach</select></label><button class="control-button" data-pending-label="Menyimpan?">Tugaskan</button></form>@endif</td></tr>@empty<tr><td colspan="4" class="ops-empty">Tidak ada tugas sesuai filter. Transaksi belum diproses tetap ditampilkan sebagai unmatched.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $taskRows->links() }}</div></x-ui.card>
+ @include('workspace.pages.v2.runs')
+--- faros-app/tests/Feature/DashboardDocumentPortfolioTest.php.before
++++ faros-app/tests/Feature/DashboardDocumentPortfolioTest.php
+@@ -64,10 +64,10 @@
+         $this->source=app(\App\Services\Sap\SapRegistry::class)->create($this->admin,['company_id'=>$this->company->id,'environment'=>'Testing','company_db'=>'DASHBOARD_LATER_DATE','base_url'=>'https://erp.example.invalid:50000/b1s/v2'],['username'=>'synthetic-reader','password'=>'synthetic-only']);config(['sap.local_currencies.'.$this->source->id=>'IDR']);$this->analyze();$this->travelBack();
+         $p=$this->read(['source_id'=>null])['ap'];$this->assertSame(2,$p['verified_sources']);$this->assertCount(2,$p['as_of']);$this->assertContains('EXTRACTION_DATES_DIFFER',$p['issues']);$this->assertNull($p['amount']);$this->assertNull($p['display_amount']);$this->assertNull($p['display_overdue']);
+     }
+-    public function test_default_monitoring_uses_current_source_date_instead_of_older_bank_statement_but_explicit_period_stays():void{
++    public function test_default_monitoring_keeps_bank_statement_period_and_independent_current_portfolio_date_but_explicit_period_stays():void{
+         $this->sap=$this->snapshot($this->objects(),'2026-10-31','2026-11-03');foreach([ArAnalysis::class,ApAnalysis::class] as $class){$s=app($class);$run=$s->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-03','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);$s->execute($run->id);}
+         config(['v2.command_center'=>true]);$this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);
+-        $this->get('/dashboard')->assertOk()->assertViewHas('end','2026-11-03')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['amount']==='0.0000'&&$p['ar']['amount']==='0.0000');
++        $this->get('/dashboard')->assertOk()->assertViewHas('end','2026-11-02')->assertViewHas('metrics',fn($m)=>$m['total_transactions']===2&&$m['received_documents']===1)->assertViewHas('portfolioInput',fn($p)=>$p['cutoff']==='2026-11-03')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['amount']==='0.0000'&&$p['ar']['amount']==='0.0000');
+         $this->get('/dashboard?period_end=2026-11-02')->assertOk()->assertViewHas('end','2026-11-02')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['amount']===null);
+         $this->get('/workspace/bank?mode=operational&tab=Command%20Center')->assertOk()->assertViewHas('end','2026-11-02')->assertDontSee('data-dashboard-document-portfolios',false);
+     }
+--- faros-app/tests/Feature/SmartBankMatchingV2Test.php.before
++++ faros-app/tests/Feature/SmartBankMatchingV2Test.php
+@@ -280,7 +280,7 @@
+         config(['v2.command_center'=>true]);$data=app(\App\Services\Reconciliation\BankCommandCenter::class)->data($this->maker,['period_start'=>'2026-11-01','period_end'=>'2026-11-02']);
+         $this->assertSame(1,$data['metrics']['unconfigured_accounts']);
+         foreach(['expected','received','missing','invalid','pending'] as $name){$this->assertNull($data['metrics'][$name.'_statements']);}
+-        $this->actingAs($this->maker)->get('/dashboard?mode=operational&period_start=2026-11-01&period_end=2026-11-02')->assertOk()->assertSee('Jadwal rekening belum lengkap');
++        $this->actingAs($this->maker)->get('/dashboard?mode=operational&period_start=2026-11-01&period_end=2026-11-02')->assertOk()->assertSee('Jadwal belum diatur');
+     }
+ 
+     public function test_batched_proofs_reject_replayed_signed_state_and_task_versions():void

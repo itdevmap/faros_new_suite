@@ -1,0 +1,462 @@
+{
+  "status": "PASS",
+  "unique_tests": 63,
+  "assertions": 418,
+  "post_view_optimization_repeats": 4,
+  "repeat_assertions": 37,
+  "suite_counts": {
+    "Tests\\Unit\\ArPortfolioTest": 8,
+    "Tests\\Unit\\ArRecommendationsTest": 8,
+    "Tests\\Feature\\ArPortfolioWorkspaceTest": 4,
+    "Tests\\Feature\\ArSourceAutomationTest": 11,
+    "Tests\\Feature\\ArUiParityTest": 2,
+    "Tests\\Feature\\ArWorkspaceV2Test": 29,
+    "Tests\\Feature\\WorkingCapitalIntegrityPhase09Test": 1
+  },
+  "latest_case_assertions": 419,
+  "latest_case_count": 63,
+  "all_latest_cases_passed": true,
+  "latest_cases": [
+    {
+      "class": "Tests\\Unit\\ArPortfolioTest",
+      "name": "test_current_balance_uses_native_paid_once_and_never_becomes_historical_evidence",
+      "assertions": 5,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArPortfolioTest",
+      "name": "test_aging_boundaries_due_today_and_due_soon_are_distinct",
+      "assertions": 19,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArPortfolioTest",
+      "name": "test_missing_historical_update_date_does_not_hide_current_due_date",
+      "assertions": 2,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArPortfolioTest",
+      "name": "test_unknown_invalid_and_canceled_balances_are_not_reported_as_unpaid",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArPortfolioTest",
+      "name": "test_foreign_currency_requires_foreign_paid_and_total_fields",
+      "assertions": 2,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArPortfolioTest",
+      "name": "test_installments_use_their_own_open_balances_and_due_dates",
+      "assertions": 6,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArPortfolioTest",
+      "name": "test_unexposed_or_conflicting_installment_payments_do_not_invent_aging",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArPortfolioTest",
+      "name": "test_missing_due_date_keeps_balance_but_no_false_zero_overdue_total",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_score_is_exact_sum_and_missing_reference_is_not_waived_by_bank_policy",
+      "assertions": 5,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_one_invoice_multiple_payments_is_ranked_as_exact_source_group_not_sum_of_scores",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_customer_currency_inactive_and_unknown_capacity_never_become_eligible",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_truncated_search_is_honest_and_keeps_actual_source_link_visible",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_credit_memo_evidence_is_not_incoming_cash_or_new_payment_supply",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_aging_uses_due_date_and_exact_cutoff_boundaries",
+      "assertions": 10,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_unapplied_group_is_only_a_review_proposal_with_each_payment_amount_preserved",
+      "assertions": 5,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Unit\\ArRecommendationsTest",
+      "name": "test_overpayment_proposal_does_not_allocate_more_than_invoice_open_balance",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArPortfolioWorkspaceTest",
+      "name": "test_snapshot_native_balance_due_and_aging_are_available_without_inventing_historical_open",
+      "assertions": 12,
+      "source": "final-portfolio-view-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArPortfolioWorkspaceTest",
+      "name": "test_server_side_native_aging_due_and_amount_filters_sort_and_paginate_without_cross_source",
+      "assertions": 8,
+      "source": "final-portfolio-view-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArPortfolioWorkspaceTest",
+      "name": "test_native_invalid_and_missing_due_data_have_separate_balance_and_aging_coverage",
+      "assertions": 6,
+      "source": "final-portfolio-view-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArPortfolioWorkspaceTest",
+      "name": "test_controller_defaults_to_snapshot_and_explicit_cutoff_preserves_historical_view",
+      "assertions": 12,
+      "source": "final-label-render-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_native_standard_payment_without_poland_link_date_matches_automatically",
+      "assertions": 8,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_explicit_later_link_date_and_future_payment_do_not_cross_cutoff",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_standard_link_cannot_precede_invoice_or_use_invalid_date",
+      "assertions": 5,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_one_payment_across_two_ar_controls_is_not_compared_to_only_one_control_capacity",
+      "assertions": 6,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_cross_control_allocations_still_cannot_exceed_actual_payment_cash",
+      "assertions": 5,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_credit_memo_is_discovered_and_applied_without_user_matching",
+      "assertions": 6,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_manual_je_requires_native_internal_reconciliation_not_similar_amount",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_drawn_dp_link_is_discovered_without_guessing_gross_net_or_creating_cash_twice",
+      "assertions": 6,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_auto_queue_is_idempotent_on_page_and_after_sync_and_preserves_finance",
+      "assertions": 10,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_view_only_actor_does_not_gain_automatic_mutation_permission",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArSourceAutomationTest",
+      "name": "test_failed_run_is_not_silently_retried_forever",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArUiParityTest",
+      "name": "test_new_page_sizes_are_server_validated_and_configuration_admin_stays_forbidden",
+      "assertions": 5,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArUiParityTest",
+      "name": "test_dashboard_pagination_does_not_change_source_totals_or_other_journey_page_size",
+      "assertions": 11,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_signed_index_and_payload_are_verified_and_page_filters_do_not_change_status_totals",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_read_model_tampering_is_blocked_by_sql_and_unknown_history_is_not_zero",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_source_attribution_uses_existing_approval_and_snapshot_without_changing_sap_balances",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_second_proposal_cannot_reuse_consumed_attribution_capacity",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_hold_is_preserved_when_claimed_and_blocks_proposal",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_wrong_invoice_unknown_capacity_and_duplicate_edge_are_rejected",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+      "assertions": 8,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_source_unknown_balance_and_payment_components_are_not_replaced_by_zero",
+      "assertions": 8,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_revoked_view_admin_without_financial_scope_and_changed_source_cannot_use_results",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_return_releases_only_case_claims_and_rejected_case_cannot_resume",
+      "assertions": 6,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_unsigned_released_claim_cannot_hide_capacity_consumption",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_many_to_many_source_edges_are_exact_and_approval_never_adds_them_to_sap_settlement",
+      "assertions": 8,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_unknown_exception_cannot_be_resolved_and_stale_notes_do_not_overwrite_history",
+      "assertions": 5,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_all_nine_journeys_and_old_ar_aliases_render_without_changing_ap_route",
+      "assertions": 32,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_search_tokens_are_private_and_payment_date_filter_is_source_scoped",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_unsigned_queued_namespace_cannot_publish_source_results",
+      "assertions": 5,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_unsigned_cutoff_cannot_reuse_signed_queue_request",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_working_capital_receipt_reader_authenticates_even_released_claims",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_latest_published_snapshot_wins_when_capture_timestamps_tie",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_sap_correction_cannot_be_resolved_by_reanalysis_of_the_same_snapshot",
+      "assertions": 3,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_private_evidence_download_rechecks_rights_and_content_hash",
+      "assertions": 14,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_infected_evidence_is_not_retained_or_attached",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_latest_analysis_request_wins_when_created_timestamps_tie",
+      "assertions": 4,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_bank_document_ar_link_is_permission_gated_without_creating_financial_cases",
+      "assertions": 7,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_due_soon_is_separate_from_overdue_and_pagination_size_is_available",
+      "assertions": 9,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+      "assertions": 9,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_wrong_invoice_and_duplicate_edges_do_not_reserve_any_capacity",
+      "assertions": 6,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_workflow_filter_and_detail_outside_page_keep_authenticated_case_status",
+      "assertions": 9,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "name": "test_documents_with_unclassified_currency_do_not_create_false_zero_totals",
+      "assertions": 8,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    },
+    {
+      "class": "Tests\\Feature\\WorkingCapitalIntegrityPhase09Test",
+      "name": "test_unproven_invoice_and_exact_money_precision_cannot_be_approved",
+      "assertions": 8,
+      "source": "final-focused-tests.xml",
+      "passed": true
+    }
+  ]
+}

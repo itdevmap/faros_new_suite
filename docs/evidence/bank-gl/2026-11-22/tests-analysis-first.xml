@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tests\Feature\BankGlAnalysisTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" tests="10" assertions="69" errors="1" failures="0" skipped="0" time="136.491470">
+    <testcase name="test_automatic_statement_gross_arithmetic_and_daily_sum_match_shared_calculator" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="18" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="14" time="13.108993"/>
+    <testcase name="test_equal_opposite_unmatched_journals_do_not_hide_gross_differences_behind_net_zero" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="24" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="7" time="11.180481"/>
+    <testcase name="test_partial_and_multiple_final_allocations_count_once_while_draft_does_not" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="28" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="8" time="33.180915"/>
+    <testcase name="test_missing_historical_baseline_remains_unknown_despite_equal_movement" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="33" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="7" time="12.400972"/>
+    <testcase name="test_newer_snapshot_cutoff_automatically_uses_actual_older_statement_period_and_native_ui" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="36" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="11" time="13.183200"/>
+    <testcase name="test_no_covered_statement_and_explicit_foreign_identity_never_falls_back" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="40" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="3" time="9.498150"/>
+    <testcase name="test_missing_permission_blocks_service_before_any_data" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="44" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="2" time="10.576986"/>
+    <testcase name="test_cutoff_outside_snapshot_and_stale_version_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="47" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="4" time="10.675899"/>
+    <testcase name="test_read_does_not_create_finance_jobs_or_sap_calls_and_pages_are_bounded" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="51" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="12" time="10.836094"/>
+    <testcase name="test_tampered_canonical_bank_amount_is_not_used_to_explain_a_difference" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php" line="57" class="Tests\Feature\BankGlAnalysisTest" classname="Tests.Feature.BankGlAnalysisTest" assertions="1" time="11.849781">
+      <error type="Illuminate\Database\QueryException">Tests\Feature\BankGlAnalysisTest::test_tampered_canonical_bank_amount_is_not_used_to_explain_a_difference&#13;
+Illuminate\Database\QueryException: SQLSTATE[45000]: &lt;&lt;Unknown error&gt;&gt;: 1644 Approved evidence and history are immutable (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: update `bank_transactions` set `credit_amount` = 200001 where `id` = ad945af2-9422-43a6-a4f8-ae10fd61d0dd)
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:621
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4391
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankGlAnalysisTest.php:58</error>
+    </testcase>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,480 @@
+--- before/faros-app/app/Services/Sap/SapPolicy.php
++++ after/faros-app/app/Services/Sap/SapPolicy.php
+@@ -6,20 +6,69 @@
+ 
+ class SapPolicy
+ {
+-    public function endpoint(string $base): array
++    public function address(string $base): array
+     {
+         $u = parse_url($base);
+-        if (! $u || ($u['scheme'] ?? '') !== 'https' || isset($u['user'], $u['pass']) || isset($u['user']) || isset($u['query']) || isset($u['fragment']) || ! preg_match('~^/b1s/v[12]$~D', $u['path'] ?? '')) {
++        if (! $u || strlen($base) > 255 || preg_match('~[\\\\\x00-\x20]~', $base) || ($u['scheme'] ?? '') !== 'https' || isset($u['user']) || isset($u['pass']) || isset($u['query']) || isset($u['fragment']) || ! preg_match('~^/b1s/v[12]$~D', $u['path'] ?? '')) {
+             throw new DomainException('SAP_ENDPOINT_INVALID');
+         }
+         $host = strtolower($u['host'] ?? '');
+         $port = $u['port'] ?? 443;
+-        $ips = config('sap.endpoints')[$host.':'.$port] ?? [];
+-        if (! is_array($ips) || ! $ips || array_filter($ips, fn ($ip) => ! filter_var($ip, FILTER_VALIDATE_IP) || $ip === '0.0.0.0' || str_starts_with($ip, '169.254.') || $ip === '::')) {
+-            throw new DomainException('SAP_ENDPOINT_NOT_ALLOWLISTED');
++        $literal = trim($host, '[]');
++        if ($port < 1 || $port > 65535 || $host === '') {
++            throw new DomainException('SAP_ENDPOINT_INVALID');
++        }
++        if (filter_var($literal, FILTER_VALIDATE_IP)) {
++            $this->assertAddress($literal);
++        } elseif (! preg_match('/^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.?$/D', $host) || preg_match('/^[0-9.]+$|^(?:0x[0-9a-f]+\.?)+$/iD', $host)) {
++            throw new DomainException('SAP_ENDPOINT_INVALID');
++        } elseif (rtrim($host, '.') === 'localhost' || str_ends_with(rtrim($host, '.'), '.localhost')) {
++            throw new DomainException('SAP_ENDPOINT_UNSAFE');
+         }
+ 
+-        return ['host' => $host, 'port' => $port, 'ips' => $ips];
++        return ['host' => $host, 'port' => $port];
++    }
++
++    public function endpoint(string $base): array
++    {
++        $endpoint = $this->address($base);
++        $literal = trim($endpoint['host'], '[]');
++        if (filter_var($literal, FILTER_VALIDATE_IP)) {
++            return $endpoint + ['ips' => [$literal]];
++        }
++        // Optional existing DNS overrides remain useful, but are not a registration gate.
++        $overrides = config('sap.endpoints', []);
++        if (! is_array($overrides)) {
++            throw new DomainException('SAP_ENDPOINT_UNSAFE');
++        }
++        $ips = $overrides[$endpoint['host'].':'.$endpoint['port']] ?? app(SapHostResolver::class)->addresses($endpoint['host']);
++        if (! is_array($ips) || ! $ips || count($ips) > 32) {
++            throw new DomainException('SAP_HOST_UNRESOLVED');
++        }
++        foreach ($ips as $ip) {
++            $this->assertAddress($ip);
++        }
++
++        return $endpoint + ['ips' => array_values(array_unique($ips))];
++    }
++
++    private function assertAddress(mixed $ip): void
++    {
++        if (! is_string($ip) || ! filter_var($ip, FILTER_VALIDATE_IP)) {
++            throw new DomainException('SAP_ENDPOINT_UNSAFE');
++        }
++        $binary = inet_pton($ip);
++        $first = ord($binary[0]);
++        if (strlen($binary) === 4) {
++            $unsafe = $first === 0 || $first === 127 || $first >= 224 || $first === 169 && ord($binary[1]) === 254;
++        } else {
++            // Permit global/ULA unicast; reject local, metadata and transition encodings.
++            $unicast = ($first & 0xE0) === 0x20 || ($first & 0xFE) === 0xFC;
++            $unsafe = ! $unicast || substr($binary, 0, 2) === "\x20\x02" || substr($binary, 0, 4) === "\x20\x01\x00\x00";
++        }
++        if ($unsafe) {
++            throw new DomainException('SAP_ENDPOINT_UNSAFE');
++        }
+     }
+ 
+     public function request(string $method, string $resource): void
+--- before/faros-app/app/Services/Sap/SapClient.php
++++ after/faros-app/app/Services/Sap/SapClient.php
+@@ -76,7 +76,11 @@
+         if ($verify !== true && (! is_string($verify) || ! is_file($verify))) {
+             throw new DomainException('SAP_CA_FILE_INVALID');
+         }
+-        $options = ['verify' => $verify, 'allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => [$endpoint['host'].':'.$endpoint['port'].':'.implode(',', $endpoint['ips'])]]];
++        $options = ['verify' => $verify, 'allow_redirects' => false, 'proxy' => ''];
++        if (! filter_var(trim($endpoint['host'], '[]'), FILTER_VALIDATE_IP)) {
++            $addresses = array_map(fn ($ip) => str_contains($ip, ':') ? '['.$ip.']' : $ip, $endpoint['ips']);
++            $options['curl'] = [CURLOPT_RESOLVE => [$endpoint['host'].':'.$endpoint['port'].':'.implode(',', $addresses)]];
++        }
+         $tries = $method === 'GET' ? 3 : 1;
+         for ($attempt = 1; $attempt <= $tries; $attempt++) {
+             try {
+--- before/faros-app/app/Services/Sap/SapRegistry.php
++++ after/faros-app/app/Services/Sap/SapRegistry.php
+@@ -26,7 +26,7 @@
+             'base_url' => ['required', 'string', 'max:255'],
+             'credential_reference' => ['required', 'regex:/^[A-Z][A-Z0-9_]{2,95}$/D', 'unique:sap_data_sources'],
+         ])->validate();
+-        app(SapPolicy::class)->endpoint($data['base_url']);
++        app(SapPolicy::class)->address($data['base_url']);
+ 
+         return DB::transaction(function () use ($actor, $data, $credentials) {
+             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
+--- before/faros-app/config/sap.php
++++ after/faros-app/config/sap.php
+@@ -2,7 +2,7 @@
+ 
+ return [
+     'holding_clearing_accounts' => json_decode(env('FAROS_SAP_HOLDING_CLEARING_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+-    // Server-owned exact host:port => pinned IPs. Empty means no outbound SAP access.
++    // Optional exact host:port => DNS overrides; otherwise resolve the frontend URL.
+     'endpoints' => json_decode(env('FAROS_SAP_ENDPOINTS_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+     'ca_file' => env('FAROS_SAP_CA_FILE'),
+     'local_currencies' => json_decode(env('FAROS_SAP_LOCAL_CURRENCIES_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+--- before/faros-app/app/Support/OperationMessage.php
++++ after/faros-app/app/Support/OperationMessage.php
+@@ -35,6 +35,8 @@
+             'GMAIL_MESSAGE_LIMIT','GMAIL_ATTACHMENT_LIMIT' => 'Jumlah pesan/lampiran melebihi batas. Gunakan periode yang lebih pendek.',
+             'SAP_ENDPOINT_NOT_ALLOWLISTED' => 'Alamat SAP belum diizinkan oleh konfigurasi server. Hubungi Admin integrasi.',
+             'SAP_ENDPOINT_INVALID' => 'Gunakan alamat HTTPS Service Layer yang valid dengan path /b1s/v1 atau /b1s/v2.',
++            'SAP_HOST_UNRESOLVED' => 'Nama host SAP belum dapat ditemukan dari server FAROS. Periksa alamat, DNS, jaringan atau VPN, lalu uji kembali.',
++            'SAP_ENDPOINT_UNSAFE' => 'Gunakan alamat server SAP yang valid. Alamat loopback, link-local atau multicast tidak dapat digunakan.',
+             'SAP_SOURCE_NOT_READY','SAP_CREDENTIALS_NOT_CONFIGURED' => 'Sumber SAP belum siap. Periksa kredensial, status aktif, dan hasil Test Koneksi.',
+             'SAP_PRODUCTION_NOT_ENABLED' => 'Koneksi Production belum diaktifkan untuk deployment ini.',
+             'SAP_SYNC_ALREADY_PENDING' => 'Sinkronisasi sumber ini masih mengantre atau berjalan.',
+--- before/faros-app/resources/views/workspace/premium/sap.blade.php
++++ after/faros-app/resources/views/workspace/premium/sap.blade.php
+@@ -33,7 +33,7 @@
+         <label>CompanyDB <b>*</b><input name="company_db" required maxlength="128" pattern="[A-Za-z0-9_]+" value="{{ old('company_db') }}" autocomplete="off"></label>
+         <label>Service Layer URL <b>*</b><input name="base_url" required type="url" maxlength="255" placeholder="https://host-terpercaya:50000/b1s/v2" value="{{ old('base_url') }}" autocomplete="off"></label>
+         @include('workspace.premium.sap-credential-fields', ['prefix'=>'sap-new'])
+-        <div class="control-actions"><button type="submit" class="control-button control-primary" @disabled($companies->isEmpty()) data-pending-label="Mendaftarkan…">Daftarkan Source</button><span class="control-caption">Host/IP harus diizinkan pada konfigurasi server.</span></div>
++        <div class="control-actions"><button type="submit" class="control-button control-primary" @disabled($companies->isEmpty()) data-pending-label="Mendaftarkan…">Daftarkan Source</button><span class="control-caption">Isi URL Service Layer yang dapat dijangkau dari server FAROS.</span></div>
+     </form>
+     @if($selected)</details>@endif
+ @endif
+--- before/faros-app/tests/Feature/SapPhase03Test.php
++++ after/faros-app/tests/Feature/SapPhase03Test.php
+@@ -123,7 +123,7 @@
+     public function test_endpoint_and_pagination_are_pinned_and_cannot_change_origin_object_or_period(): void
+     {
+         $p = app(SapPolicy::class);
+-        foreach (['http://erp.example.invalid:50000/b1s/v2', 'https://evil.invalid/b1s/v2', 'https://u:p@erp.example.invalid:50000/b1s/v2', 'https://erp.example.invalid:50000/b1s/v2/', 'https://erp.example.invalid:50000/b1s/v2?x=1', 'https://erp.example.invalid:50000/b1s/v2#x'] as $url) {
++        foreach (['http://erp.example.invalid:50000/b1s/v2', 'https://127.0.0.1/b1s/v2', 'https://u:p@erp.example.invalid:50000/b1s/v2', 'https://erp.example.invalid:50000/b1s/v2/', 'https://erp.example.invalid:50000/b1s/v2?x=1', 'https://erp.example.invalid:50000/b1s/v2#x'] as $url) {
+             try {
+                 $p->endpoint($url);
+                 $this->fail();
+--- before/faros-app/tests/Feature/SapFrontendCredentialsTest.php
++++ after/faros-app/tests/Feature/SapFrontendCredentialsTest.php
+@@ -7,6 +7,7 @@
+ use App\Models\SapDataSource;
+ use App\Models\User;
+ use App\Services\AuditTrailService;
++use App\Services\Sap\SapHostResolver;
+ use App\Services\Sap\SapRegistry;
+ use App\Services\SecurityAdministration;
+ use App\Services\SecurityCatalog;
+@@ -116,23 +117,71 @@
+         $page->assertDontSee($this->input()['username'])->assertDontSee($this->input()['password']);
+     }
+ 
+-    public function test_disallowed_endpoint_redirect_renders_actionable_error_without_saving_or_returning_credentials(): void
++    public function test_unsafe_endpoint_redirect_renders_actionable_error_without_saving_or_returning_credentials(): void
+     {
+         $count = SapDataSource::count();
+         config(['sap.endpoints' => []]);
+-        $response = $this->actingAs($this->admin)->post('/sap/sources', $this->input());
++        $response = $this->actingAs($this->admin)->post('/sap/sources', $this->input(['base_url' => 'https://127.0.0.1:50000/b1s/v2']));
+         $response->assertRedirect(route('workspace.show', ['module' => 'sap', 'tab' => 'Data Source']))
+-            ->assertSessionHas('control_error', 'Alamat SAP belum diizinkan oleh konfigurasi server. Hubungi Admin integrasi.');
++            ->assertSessionHas('control_error', 'Gunakan alamat server SAP yang valid. Alamat loopback, link-local atau multicast tidak dapat digunakan.');
+         $this->assertSame($count, SapDataSource::count());
+         $this->assertArrayNotHasKey('username', session()->getOldInput());
+         $this->assertArrayNotHasKey('password', session()->getOldInput());
+         $this->get($response->headers->get('Location'))->assertOk()
+-            ->assertSee('Alamat SAP belum diizinkan oleh konfigurasi server.')
++            ->assertSee('Gunakan alamat server SAP yang valid.')
+             ->assertSee('name="username"', false)->assertSee('type="password"', false)
+             ->assertDontSee($this->input()['username'])->assertDontSee($this->input()['password'])
+             ->assertDontSee('@if(')->assertDontSee('@endif');
+-        $this->assertSame('SAP_ENDPOINT_NOT_ALLOWLISTED', json_decode(DB::table('audit_events')->where('module', 'sap')->where('action', 'operation.rejected')->orderByDesc('sequence')->value('after_data'), true)['reason_code']);
+-        $this->assertTrue(app(AuditTrailService::class)->verify());
++        $this->assertSame('SAP_ENDPOINT_UNSAFE', json_decode(DB::table('audit_events')->where('module', 'sap')->where('action', 'operation.rejected')->orderByDesc('sequence')->value('after_data'), true)['reason_code']);
++        $this->assertTrue(app(AuditTrailService::class)->verify());
++        Http::assertNothingSent();
++    }
++
++    public function test_frontend_saves_without_host_ip_allowlist_or_dns_and_connection_uses_resolved_target(): void
++    {
++        config(['sap.endpoints' => []]);
++        $resolver = $this->mock(SapHostResolver::class);
++        $resolver->shouldReceive('addresses')->with('sap.intranet.example')->times(3)->andReturn(['192.168.40.25', 'fd12::25']);
++        $this->actingAs($this->admin)->post('/sap/sources', $this->input(['base_url' => 'https://sap.intranet.example:50000/b1s/v2']))->assertRedirect()->assertSessionHasNoErrors();
++        $source = SapDataSource::where('company_db', 'WEB_SAP_TEST')->sole();
++        $this->assertSame($this->input()['password'], $source->credentials['password']);
++        Http::assertNothingSent();
++        $captured = [];
++        Http::fake(function ($request, $options) use (&$captured) {
++            $captured[] = $options;
++            if (str_ends_with($request->url(), '/Login')) {
++                return Http::response(['SessionId' => 'synthetic-web-session-id']);
++            }
++            if (str_ends_with($request->url(), '/Logout')) {
++                return Http::response('', 204);
++            }
++
++            return Http::response('<edmx:Edmx/>');
++        });
++        $this->post('/sap/sources/'.$source->id.'/test')->assertRedirect()->assertSessionHasNoErrors()->assertSessionMissing('control_error');
++        $this->assertNotNull($source->fresh()->last_test_at);
++        $this->assertCount(3, $captured);
++        foreach ($captured as $options) {
++            $this->assertTrue($options['verify']);
++            $this->assertFalse($options['allow_redirects']);
++            $this->assertSame('', $options['proxy']);
++            $this->assertSame(['sap.intranet.example:50000:192.168.40.25,[fd12::25]'], $options['curl'][CURLOPT_RESOLVE]);
++        }
++        Http::assertSentCount(3);
++        Http::assertNotSent(fn ($request) => $request->method() !== 'GET' && ! in_array(basename(parse_url($request->url(), PHP_URL_PATH)), ['Login', 'Logout'], true));
++        $this->assertTrue(app(AuditTrailService::class)->verify());
++    }
++
++    public function test_dns_failure_after_save_renders_error_without_discarding_encrypted_credentials(): void
++    {
++        config(['sap.endpoints' => []]);
++        $this->mock(SapHostResolver::class)->shouldReceive('addresses')->once()->with('erp.example.invalid')->andReturn([]);
++        $this->actingAs($this->admin)->post('/sap/sources', $this->input())->assertRedirect()->assertSessionHasNoErrors();
++        $source = SapDataSource::where('company_db', 'WEB_SAP_TEST')->sole();
++        $response = $this->post('/sap/sources/'.$source->id.'/test')->assertRedirect()->assertSessionHas('control_error');
++        $this->get($response->headers->get('Location'))->assertOk()->assertSee('Nama host SAP belum dapat ditemukan dari server FAROS.')->assertDontSee($this->input()['username'])->assertDontSee($this->input()['password']);
++        $this->assertSame($this->input()['password'], $source->fresh()->credentials['password']);
++        $this->assertNull($source->fresh()->last_test_at);
+         Http::assertNothingSent();
+     }
+ 
+--- before/docs/architecture/SAP_CONNECTION_SETUP.md
++++ after/docs/architecture/SAP_CONNECTION_SETUP.md
+@@ -2,11 +2,11 @@
+ 
+ ## Configuration UI
+ Administrasi → SAP Connection → tabs: Company Sources | Test Connection | Permissions | Sync Schedule | Logs.
+-Current Data Source fields: Company FAROS, Environment (Testing/Production), CompanyDB, Service Layer Base URL (HTTPS), Username SAP and Password SAP. Credential reference is generated automatically for web registration. Existing-source credentials can be replaced on the same tab. Trusted CA and endpoint allowlist remain server configuration; connection limits are server-owned and sync is manual. The selected CompanyDB is the **source to read**; it is not the MySQL database to write to.
++Current Data Source fields: Company FAROS, Environment (Testing/Production), CompanyDB, Service Layer Base URL (HTTPS), Username SAP and Password SAP. Credential reference is generated automatically for web registration. Existing-source credentials can be replaced on the same tab. No manual host/IP allowlist is required. Trusted CA remains server configuration; connection limits are server-owned and sync is manual. The selected CompanyDB is the **source to read**; it is not the MySQL database to write to.
+ 
+ ## Safe flow
+ 1. Administrator maps each company to `sap_data_sources`.
+-2. Validate endpoint/host allowlist and company identity. Confirm user role.
++2. Validate the configured HTTPS Service Layer URL and company identity. Confirm user role. Resolve and validate destination addresses only when connecting; no manual server allowlist is required.
+ 3. Retrieve secret from encrypted server secret store and `POST /b1s/v1/Login` (or v2 as configured). `POST` is permitted **only for authentication**, not business mutations.
+ 4. Verify session; perform read-only `$metadata`/entity GET and `/b1s/v*/CompanyService_GetAdminInfo` only if endpoint method confirmed read-only; otherwise use supported GET object for connectivity validation.
+ 5. Paginated object reads with `GET` and safe `$filter` by period and object dates. Confirm SQL/metadata field names on connected system.
+@@ -29,7 +29,9 @@
+ 
+ ## Phase03 implemented local setup
+ 
+-Existing SAP workspace now uses actual registry/history, four tabs, no dummy runs. Server env `FAROS_SAP_ENDPOINTS_JSON` maps exact host:port to pinned IP arrays (empty default denies network). Set trusted CA via FAROS_SAP_CA_FILE if private CA; no disable TLS option. Register real FAROS company first, then Testing source and explicit /b1s/v2 URL. Source namespace cannot be edited; replacement creates a new source.
++Existing SAP workspace uses actual registry/history, four tabs, no dummy runs. User's 17 November2026 instruction removes the mandatory server host/IP allowlist. Admin saves the URL and credentials without DNS or SAP network calls. On Test Koneksi/sync, normal private/public unicast IPs work directly; hostnames resolve through FAROS server DNS and validated results are pinned for each HTTP request. `FAROS_SAP_ENDPOINTS_JSON` is now an optional host:port DNS override for existing deployments/tests; an empty map uses normal DNS. No manual IP entry is required. Set trusted CA via FAROS_SAP_CA_FILE if private CA; no disable TLS option. Register real FAROS company first, then Testing source and explicit /b1s/v2 URL. Source namespace cannot be edited; replacement creates a new source.
++
++Target validation rejects userinfo/query/fragment/non-HTTPS/wrong API base, invalid port/hostname/ambiguous IP formats, loopback/wildcard/link-local/metadata/multicast and IPv6 transition aliases. Every resolved IP is checked, including mixed safe/unsafe DNS responses. Original hostname is retained for TLS; redirects and environment HTTP proxies are disabled so a proxy cannot bypass validated DNS pinning. IPv6 resolve destinations are bracketed per [libcurl CURLOPT_RESOLVE](https://curl.se/libcurl/c/CURLOPT_RESOLVE.html). DNS failure returns `SAP_HOST_UNRESOLVED` without credentials/endpoint details and leaves the saved source intact. Resolver timing follows OS DNS configuration; real network/SAP compatibility remains to be verified. Mandatory allowlist statements in historical Phase03 plans/deliveries are superseded by this user-requested amendment.
+ 
+ Enter credentials in Data Source at registration or replace them for the selected source. POST `/sap/sources` stores source and credentials within one transaction; POST `/sap/sources/{source}/credentials` rotates them using the existing registry/audit service. Both require current `sap.connection.manage`, authenticated active user and CSRF. Required string limits: username128/password1024; password is not trimmed. Web-generated reference is `SAP_` plus an uppercase UUID without hyphens. UI never receives stored credentials; no values are prefilled or included in responses/old input. The controller removes credential fields from request input before validation/error handling, with global `dontFlash` defense. Existing encrypted-array column is reused, no schema changes. Rotation increments version and clears last_test_at; queued jobs retain source-version checks. Registration/rotation do not make a SAP request. Signed audit keeps `source.registered` and `source.credentials_rotated` metadata only. `php artisan faros:sap:credentials <source-id> --actor-id=<configuration-admin-id>` remains an optional hidden-prompt CLI fallback.
+ 
+--- before/docs/architecture/SECURITY_AUTH_AUDIT.md
++++ after/docs/architecture/SECURITY_AUTH_AUDIT.md
+@@ -1,3 +1,7 @@
++## Phase10 reporting implementation — 2026-11-17
++
++Existing Dashboard operational mode provides scoped Bank/AR/AP management reports, nullable multi-company totals, exceptions/SLA, selected-scope readiness and immutable encrypted captures/private CSV. Canonical [ERD/security/calculation](../reviews/PHASE_10_ARCHITECTURE.md), [manual](../guides/USER_MANUAL_REPORTS.md), [delivery](../reviews/PHASE_10_DELIVERY.md). One additive management_reports table/two immutability guards; no existing finance schema/approval engine changes. Full selected and related-peer rights rechecked; reports.export separate. READY_IN_SELECTED_SCOPE is never global/statutory closing approval; missing evidence remains unknown. Earlier phase-only notes below are historical. Phase11+/Production remain gated.
++
+ ## Phase09 Working Capital implementation — 2026-11-17
+ 
+ Canonical detail: [Phase09 ERD/dictionary/evidence/security](../reviews/PHASE_09_ARCHITECTURE.md), [manual](../guides/USER_MANUAL_WORKING_CAPITAL.md), [delivery/evidence](../reviews/PHASE_09_DELIVERY.md). Five normalized additive tables, three-actor immutable budget versions and source-plan capacity, independently classified cash actual, nullable cutoff/coverage, multiweek/reserve/shortfall, both-company funding proposals/cancellation/realization, immutable private reports. Original baseline distinct from latest approved reforecast; proposed funding is not available cash. Target source/env/CompanyDB bound explicitly, HTML IDs normalized, duplicate GL bank mapping invalid. Audit latest/head-chain current locking reads repair false failures under older outer REPEATABLE READ snapshots; no signature/head bypass. No SAP writes or Production/live verification. Earlier sections below retain historical phase boundaries.
+@@ -42,11 +46,11 @@
+ Fields: event_id, UTC timestamp with local display, request_id/correlation_id, actor_id, role at time, company_id, sap_source_id, module, action, entity name/id, before_json & after_json (sanitized), source evidence ID/checksum, approval chain, IP hash/user agent (as permitted by policy), prev_hash and event_hash. Append-only and independent backup/retention. No passwords, bearer tokens, bank statement raw PII in audit payload. Audit logging should be atomic with state updates (outbox pattern if needed). Sensitive views/downloads logged.
+ 
+ ## SAP security
+-- Endpoint allowlist; HTTPS with certificate validation; no skip verify in production.
++- Admin-entered HTTPS Service Layer URL with certificate validation; no mandatory host/IP allowlist after the user's17 November2026 instruction. Resolve on connection, validate every destination and pin DNS for each request; disable redirects/proxies. Local/metadata/multicast targets remain blocked; ordinary intranet/public unicast destinations work without server registration. Existing endpoint map is an optional DNS override, not an admission list. No skip verify in production.
+ - Credential references to secret store/encrypted-at-rest; encryption key separate from DB; rotation and access logging.
+ - SAP authorization account limited to read-only business objects; session login allowed, no business POST/PATCH/PUT/DELETE.
+ - Never send secrets to browser or Codex output. Sensitive endpoint URLs may require redaction in logs.
+-- Guard against SSRF in user-defined Service Layer URL; validate host/certificate/network allowlists.
++- Guard against SSRF in user-defined Service Layer URL through explicit setup permissions, strict URL/address validation, DNS pinning, original-host certificate validation and redirect/proxy denial. Do not reintroduce mandatory manual network allowlists into this authorized frontend setup flow.
+ 
+ ## Email security
+ OAuth where possible; mailbox least privilege, filtered senders plus validation of account/bank identity. Avoid trusting From header alone. Scan attachments for malware and limits. Store raw file securely with checksum and retention policy. Do not auto-approve from email.
+--- before/docs/guides/USER_MANUAL_SAP_SETUP.md
++++ after/docs/guides/USER_MANUAL_SAP_SETUP.md
+@@ -1,12 +1,12 @@
+ # UI07 / Phase03 — Koneksi SAP & Sync
+ 
+-Open `/workspace/sap` with configuration Admin. Create a real FAROS company under Otorisasi & Audit → Company Access → Company Registry (company code/name). In SAP → Data Source, fill company, environment, CompanyDB, HTTPS Service Layer URL, **Username SAP** and **Password SAP**, then **Daftarkan Source**. The internal credential reference is generated automatically; no manual secret-reference or terminal input is required. Server host/IP allowlist and trusted CA must still be configured by the server administrator.
++Open `/workspace/sap` with configuration Admin. Create a real FAROS company under Otorisasi & Audit → Company Access → Company Registry (company code/name). In SAP → Data Source, fill company, environment, CompanyDB, HTTPS Service Layer URL, **Username SAP** and **Password SAP**, then **Daftarkan Source**. The internal credential reference is generated automatically; no manual secret-reference, IP allowlist or terminal input is required. Use a URL ending in `/b1s/v1` or `/b1s/v2`. The FAROS server must be able to reach SAP through its network/VPN. A private CA still needs to be trusted by the FAROS server.
+ 
+ For an existing source, choose it under **Sumber terdaftar** and click **Pilih Sumber**. Under **Kredensial sumber terpilih**, enter both username and password and click **Simpan Kredensial**. Stored credentials are never prefilled or displayed again. Validation errors require re-entering both credential fields; ordinary company/source fields may be retained. To add another connection, open **Daftarkan source baru**. Password spaces are preserved; use the actual SAP read-only account credentials.
+ 
+ Saving registers/stores credentials only; it does not contact SAP or establish a successful connection. Continue to **Test Koneksi**. Replacing credentials increments the source version and clears the previous connection-test result, so run Test Koneksi again before sync. Only `sap.connection.manage` may save credentials; financial/view access alone cannot. Source company/environment/CompanyDB remain fixed. Credentials are encrypted at rest; audit contains source/version/change metadata without username/password. Production remains disabled and TLS certificate verification remains required. The hidden CLI is still an optional server administration fallback, not a required UI step. No real SAP credentials should be sent in chat.
+ 
+-If saving returns **Alamat SAP belum diizinkan oleh konfigurasi server**, registration has been rejected and no source/credential was saved. FAROS checks its exact host:port and pinned-IP allowlist before saving or attempting login. An address that works in another application still needs this FAROS server configuration (`FAROS_SAP_ENDPOINTS_JSON`); the message does not prove an incorrect SAP username/password. Supply only the Service Layer URL and server IP to the configuration administrator, then retry through the frontend. Do not send credentials in chat. A shared profile-menu template syntax error that previously hid this rejection behind HTTP500 was corrected and the affected Blade cache recompiled; refreshing SAP should now show the actionable message.
++The previous **Alamat SAP belum diizinkan oleh konfigurasi server** restriction has been removed at the user's request. Refresh and save again through the frontend; you do not need to register the address/IP in server configuration. Saving validates URL format and stores credentials without contacting SAP. **Test Koneksi** then resolves the hostname (or uses the IP in the URL), checks the destination and attempts Login/read-only metadata/Logout. If the hostname cannot be found, FAROS shows a DNS/network/VPN message and keeps the encrypted saved configuration. Loopback/link-local/multicast addresses are not SAP network destinations accepted by this setup. A shared profile-menu template syntax error that previously hid the old rejection behind HTTP500 has also been corrected and recompiled. Do not send credentials in chat.
+ 
+ Test Koneksi reads metadata only. “Metadata terbaca” means successful authentication/read under configured identity; it does not verify bank balance, external evidence or historical completeness. Production is intentionally not enabled. Config Admin has no sync right automatically; use separate actor with sap.sync.execute + company grant.
+ 
+--- before/docs/ui/UI_07_SAP.md
++++ after/docs/ui/UI_07_SAP.md
+@@ -1,6 +1,6 @@
+ # UI07 / Phase03 — Koneksi SAP & Sync
+ 
+-Open `/workspace/sap` with configuration Admin. Data Source now registers company/environment/CompanyDB/HTTPS endpoint plus **Username SAP** and **Password SAP** in the frontend. Credential reference is generated automatically. For an existing source choose **Sumber terdaftar → Pilih Sumber**, enter both fields under **Kredensial sumber terpilih**, and click **Simpan Kredensial**. Stored values are never prefilled/redisplayed; errors require re-entering credentials. **Daftarkan source baru** expands the new connection form. Saving credentials clears old connection-test readiness; run **Test Koneksi** again. Detailed steps: ../guides/USER_MANUAL_SAP_SETUP.md. Company registration is at Otorisasi & Audit → Company Access → Company Registry. Host/IP allowlist and trusted CA still require server configuration. Hidden CLI remains an optional fallback.
++Open `/workspace/sap` with configuration Admin. Data Source registers company/environment/CompanyDB/HTTPS endpoint plus **Username SAP** and **Password SAP** in the frontend. Credential reference is generated automatically. No manual server host/IP allowlist is required; saving does not make a DNS/SAP request. For an existing source choose **Sumber terdaftar → Pilih Sumber**, enter both fields under **Kredensial sumber terpilih**, and click **Simpan Kredensial**. Stored values are never prefilled/redisplayed; errors require re-entering credentials. **Daftarkan source baru** expands the new connection form. Saving credentials clears old connection-test readiness; run **Test Koneksi** again. DNS/network checks run at connection time with actionable error messages. Detailed steps: ../guides/USER_MANUAL_SAP_SETUP.md. Company registration is at Otorisasi & Audit → Company Access → Company Registry. A private CA may still require server trust configuration. Hidden CLI remains an optional fallback.
+ 
+ Test Koneksi reads metadata only. “Metadata terbaca” means successful authentication/read under configured identity; it does not verify bank balance, external evidence or historical completeness. Production is intentionally not enabled. Config Admin has no sync right automatically; use separate actor with sap.sync.execute + company grant.
+ 
+--- before/faros-app/app/Services/Sap/SapHostResolver.php
++++ after/faros-app/app/Services/Sap/SapHostResolver.php
+@@ -0,0 +1,15 @@
++<?php
++
++namespace App\Services\Sap;
++
++class SapHostResolver
++{
++    public function addresses(string $host): array
++    {
++        // Use the FAROS server's network/DNS configuration, including intranet names.
++        $ipv4 = @gethostbynamel($host) ?: [];
++        $records = @dns_get_record($host, DNS_AAAA) ?: [];
++
++        return array_values(array_unique(array_merge($ipv4, array_column($records, 'ipv6'))));
++    }
++}
+--- before/faros-app/tests/Unit/SapEndpointPolicyTest.php
++++ after/faros-app/tests/Unit/SapEndpointPolicyTest.php
+@@ -0,0 +1,83 @@
++<?php
++
++namespace Tests\Unit;
++
++use App\Services\Sap\SapHostResolver;
++use App\Services\Sap\SapPolicy;
++use DomainException;
++use Tests\TestCase;
++
++class SapEndpointPolicyTest extends TestCase
++{
++    public function test_url_registration_validation_needs_no_dns_or_server_map(): void
++    {
++        config(['sap.endpoints' => []]);
++        $this->mock(SapHostResolver::class)->shouldNotReceive('addresses');
++        $policy = app(SapPolicy::class);
++        foreach (['https://sap01:50000/b1s/v1', 'https://sap.company.internal:50000/b1s/v2', 'https://10.20.30.40:50000/b1s/v2', 'https://[fd12::25]:50000/b1s/v2'] as $url) {
++            $this->assertSame(50000, $policy->address($url)['port']);
++        }
++    }
++
++    public function test_normal_public_and_private_ip_targets_do_not_require_dns(): void
++    {
++        config(['sap.endpoints' => []]);
++        $this->mock(SapHostResolver::class)->shouldNotReceive('addresses');
++        foreach (['10.20.30.40', '172.20.3.4', '192.168.1.10', '192.0.2.10', 'fd12::25', '2001:db8::25'] as $ip) {
++            $host = str_contains($ip, ':') ? '['.$ip.']' : $ip;
++            $this->assertSame([$ip], app(SapPolicy::class)->endpoint('https://'.$host.':50000/b1s/v2')['ips']);
++        }
++    }
++
++    public function test_malformed_local_metadata_and_ambiguous_targets_are_rejected_without_dns(): void
++    {
++        $this->mock(SapHostResolver::class)->shouldNotReceive('addresses');
++        $urls = ['http://sap.example/b1s/v2', 'https://u:p@sap.example/b1s/v2', 'https://sap.example:0/b1s/v2', 'https://sap.example/b1s/v2/', 'https://sap.example/b1s/v2?x=1', 'https://sap.example/b1s/v2#x', 'https://sap.example/not-sap', 'https://localhost/b1s/v2', 'https://sub.localhost/b1s/v2', 'https://2130706433/b1s/v2', 'https://127.1/b1s/v2', 'https://0177.0.0.1/b1s/v2', 'https://0x7f000001/b1s/v2'];
++        foreach (['127.0.0.1', '127.4.5.6', '0.0.0.0', '0.1.2.3', '169.254.169.254', '224.0.0.1', '255.255.255.255', '::', '::1', 'fe80::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:169.254.169.254', '64:ff9b::a9fe:a9fe', '2002:7f00:1::', '2001:0::1'] as $ip) {
++            $urls[] = 'https://'.(str_contains($ip, ':') ? '['.$ip.']' : $ip).'/b1s/v2';
++        }
++        foreach ($urls as $url) {
++            try {
++                app(SapPolicy::class)->address($url);
++                $this->fail('Unsafe target was accepted.');
++            } catch (DomainException $e) {
++                $this->assertContains($e->getMessage(), ['SAP_ENDPOINT_INVALID', 'SAP_ENDPOINT_UNSAFE']);
++            }
++        }
++    }
++
++    public function test_dns_result_is_validated_and_retained_for_pinning(): void
++    {
++        config(['sap.endpoints' => []]);
++        $this->mock(SapHostResolver::class)->shouldReceive('addresses')->once()->with('sap.example')->andReturn(['192.168.2.30', 'fd12::30', '192.168.2.30']);
++        $endpoint = app(SapPolicy::class)->endpoint('https://sap.example:50000/b1s/v2');
++        $this->assertSame('sap.example', $endpoint['host']);
++        $this->assertSame(['192.168.2.30', 'fd12::30'], $endpoint['ips']);
++    }
++
++    public function test_mixed_safe_and_metadata_dns_result_cannot_bypass_target_validation(): void
++    {
++        config(['sap.endpoints' => []]);
++        $this->mock(SapHostResolver::class)->shouldReceive('addresses')->once()->andReturn(['192.168.2.30', '169.254.169.254']);
++        $this->expectExceptionMessage('SAP_ENDPOINT_UNSAFE');
++        app(SapPolicy::class)->endpoint('https://sap.example:50000/b1s/v2');
++    }
++
++    public function test_dns_failure_is_a_sanitized_actionable_code(): void
++    {
++        config(['sap.endpoints' => []]);
++        $this->mock(SapHostResolver::class)->shouldReceive('addresses')->once()->andReturn([]);
++        $this->expectExceptionMessage('SAP_HOST_UNRESOLVED');
++        app(SapPolicy::class)->endpoint('https://sap.example:50000/b1s/v2');
++    }
++
++    public function test_optional_override_is_supported_but_does_not_bypass_ip_safety(): void
++    {
++        config(['sap.endpoints' => ['sap.example:50000' => ['192.168.2.30']]]);
++        $this->mock(SapHostResolver::class)->shouldNotReceive('addresses');
++        $this->assertSame(['192.168.2.30'], app(SapPolicy::class)->endpoint('https://sap.example:50000/b1s/v2')['ips']);
++        config(['sap.endpoints' => ['sap.example:50000' => ['127.0.0.1']]]);
++        $this->expectExceptionMessage('SAP_ENDPOINT_UNSAFE');
++        app(SapPolicy::class)->endpoint('https://sap.example:50000/b1s/v2');
++    }
++}
+--- before/docs/reviews/SAP_URL_SETUP_PLAN.md
++++ after/docs/reviews/SAP_URL_SETUP_PLAN.md
+@@ -0,0 +1,11 @@
++# SAP URL configuration without manual server allowlist — 2026-11-17
++
++Authority: user rejects the requirement to register SAP address/IP on the server after requesting frontend credentials and reporting save500. Allow Admin to configure Service Layer directly through the existing frontend. This supersedes the previous mandatory host/IP allowlist decision for SAP setup only; Phase10 work/production gates remain separate.
++
++Scope/ownership before coding: SapPolicy separates URL validation from network resolution; new SapHostResolver resolves DNS at connection time; SapClient pins validated resolutions and formats IPv6 correctly; SapRegistry saves a valid URL/credentials without DNS/network/preconfigured host entries; config/sap.php endpoint map becomes optional DNS override. Update SAP error messages and form caption, existing SAP policy/credential tests plus a dedicated resolver/policy test, SAP architecture/security/manual/UI07 docs, DECISION/HANDOVER append and delivery/evidence. Preserve shared layout correction already made by concurrent Phase10 work. No schema/migration, role/auth/session, TLS-disable, financial data or SAP write changes.
++
++Preflight: Git unavailable; local through000011 applied, existing Phase10 000012 pending. Preserve other agents' files/processes. Backup only owned files/hashes, exclude env/storage/credentials. Previous interrupted SAP500 browser check finished34/0 and retired its synthetic QA entities. Its focused22tests/301assertions and local read-only200 were verified. Previous 500 cause was shared layout @endif@if and is fixed independently; actual save rejection was old mandatory endpoint allowlist.
++
++Acceptance: Admin saves URL+CompanyDB+username/password with empty server endpoint map and no DNS lookup/SAP request. Registration remains atomic/audited/encrypted and namespace/Production controls retained. Test Connection resolves hostname or accepts normal public/private unicast IP, validates every returned address, pins cURL to validated IPs, keeps original hostname for TLS and never follows redirects. Reject malformed/userinfo/query/fragment/path/protocol/port targets, loopback, wildcard, link-local/metadata, multicast and ambiguous IP encodings. DNS failure has an actionable sanitized message. Optional existing pinned test/deployment overrides remain supported but not required. Existing business-write/pagination/permissions/credential-negative tests remain, update only obsolete mandatory-allowlist expectations to equivalent target-safety negatives. Deterministic DNS/HTTP mocks only; no actual SAP credentials or real network testing.
++
++Rollback: reverse only owned source/manual/test deltas against this scoped backup after inspecting intervening work. No restoring entire concurrent shared files, dropping tables/audit/snapshots, changing keys or applying Phase10 migration. Retain existing encrypted credentials/source history. Earlier mandatory allowlist behavior can be restored through the scoped code diff, not by deleting data. Deliver tests/evidence, unchanged relationship diagram/schema impact, manual/screenshots/audit/handover and limitations.
+--- before/docs/reviews/SAP_URL_SETUP_DELIVERY.md
++++ after/docs/reviews/SAP_URL_SETUP_DELIVERY.md
+@@ -0,0 +1,45 @@
++# SAP setup from frontend URL — 2026-11-17
++
++User requested removal of manual address/IP registration in the server allowlist. Admin can now save CompanyDB, HTTPS Service Layer URL, username and password directly in SAP → Data Source. Saving validates URL syntax and stores encrypted credentials atomically without DNS lookup or a SAP request. Test Koneksi performs DNS/network validation and Login/read-only metadata/Logout. A hostname resolution failure leaves saved credentials intact and renders an actionable DNS/network/VPN message. Existing credential rotation, source namespace/version, source/company permissions and Production gate remain enforced.
++
++This supersedes the mandatory SAP host/IP allowlist policy in historical Phase03 documents and the initial SAP500 troubleshooting note. No network allowlist or manual IP entry is needed. Existing `FAROS_SAP_ENDPOINTS_JSON` remains an optional DNS override for deployments and deterministic fixtures. Private/public unicast IPs can be used directly. DNS results are validated and pinned per request; malformed/userinfo/query/fragment/protocol/path/port targets and local/metadata/multicast/transition aliases are rejected before credentials can be sent. Original hostname/TLS checks, redirect denial and direct transport (no environment proxy) remain. No TLS-disable control was added in this scope. cURL IPv6 destination formatting follows its [official documentation](https://curl.se/libcurl/c/CURLOPT_RESOLVE.html).
++
++Related HTTP500: sanitized log inspection found a compiled shared profile-menu `@endif@if` parsing error in the concurrent Phase10 layout work. That layout was corrected by the concurrent task before this task edited it; its correction was preserved and only the affected compiled view was refreshed. Read-only local SAP GET returned200 with the credential form intact (`../evidence/sap-save-500/2026-11-17/local-render.json`). Local source count was0, with sanitized `SAP_ENDPOINT_NOT_ALLOWLISTED` audit rejections: the old restriction had rejected saving before any SAP login. No posted username/password was recovered, displayed or replayed. User must save the intended configuration again.
++
++Owned files and impact:
++
++- SapPolicy: URL/address validation separated from connection-time resolution; mandatory map lookup removed; every resolved IP checked.
++- New SapHostResolver: server DNS/intranet name resolution, mockable without real network calls.
++- SapRegistry: save validates URL only, retains authorization/atomic source+encrypted credentials+audit.
++- SapClient: validated DNS pinning, bracketed IPv6 destinations; numeric IPs connect directly; TLS/redirect/proxy settings enforced.
++- config/sap.php: endpoint map documented as optional; no actual env/config/credential file changed.
++- OperationMessage and SAP Blade caption: actionable messages and no server allowlist requirement in the form.
++- Existing SapPhase03Test/SapFrontendCredentialsTest plus new Unit/SapEndpointPolicyTest: retain business-write/source/permission/pagination/credential negatives; obsolete mandatory allowlist negative replaced with unsafe-target negative. Previous HTTP500 regression now exercises unsafe-target rejection and renders the error redirect without secrets.
++- SAP architecture/security/manual/UI07 docs, decision/handover append, scoped plan/delivery/evidence.
++
++No migration/table/relationship change. Existing Phase10 migration000012 was pending locally and was not applied or edited by this task. No roles/permissions altered and no financial/local dummy records created. Existing company/source/environment/CompanyDB isolation and encrypted-array column remain authoritative.
++
++```mermaid
++flowchart LR
++  A[Configuration Admin frontend] --> V[Validate Service Layer URL]
++  V --> S[Existing source and encrypted credentials]
++  S --> E[Existing signed audit events]
++  S --> T[Test Koneksi]
++  T --> D[Resolve DNS or numeric IP; validate targets]
++  D --> P[Pin validated address; retain TLS hostname]
++  P --> R[SAP Login; metadata GET; Logout]
++```
++
++Audit: existing source.registered/source.credentials_rotated and connection tested/failed/rejected events retain only allowed source/version/status/reason metadata. No DNS IP list, raw SAP response, username/password or session enters audit. Save rejection does not leave a partial source; DNS failure does not delete saved configuration. Financial approval and SAP posting behavior do not change.
++
++Evidence under `docs/evidence/sap-url-setup/2026-11-17/`:
++
++- First focused execution **31 tests / 387 assertions PASS**, before the additional direct-proxy assertion (`phpunit-first.txt`). It covers seven new target-policy tests, frontend registration with empty endpoint map/no DNS, fake connection through resolved IPv4+IPv6, TLS/redirect/pin options, safe rejection rendering, DNS failure preserving encrypted credentials and existing SAP isolation/read-only/pagination negatives.
++- Browser **34 PASS / 0 FAIL**, eight desktop/1024/mobile screenshots. Existing browser script invoked with a distinct output folder and **empty server endpoint map** (`browser-invocation.json`); actual frontend registration and rotation succeed without allowlist. No real SAP request; synthetic Testing records only, retired with valid audit. Own browser/server processes stopped. Screenshot03 inspected visually.
++- PHP formatting check PASS (`pint.txt`).
++- A later focused rerun overlapped independent Phase10/shared-schema testing and recorded a MySQL1213 deadlock during test fixture user-role insertion (`phpunit-final.txt`), not a failed application assertion. Evidence retained; no negative test disabled. Final confirmation **31 tests / 390 assertions PASS**,0 errors/failures (`phpunit-confirmation.txt`), including the additional direct-proxy assertions. No application fix was needed for the earlier fixture deadlock. Do not run independent browser/PHPUnit writers concurrently on the same Testing schema.
++- Local audit chain/head verification PASS (`audit-local.txt`). No broader full-suite pass is claimed by this scoped amendment.
++
++Manual: [SAP setup](../guides/USER_MANUAL_SAP_SETUP.md). Refresh SAP → Data Source, fill intended company/environment/CompanyDB/URL/username/password, save, then Test Koneksi. No manual host/IP server registration. Connection success is not independent external financial verification. A private CA/network/VPN/DNS still needs to work from the FAROS server. No actual SAP endpoint/credentials were supplied for live verification; no live connection or Production certification is claimed.
++
++Rollback: [scope/acceptance/rollback](SAP_URL_SETUP_PLAN.md), scoped source-before.zip/hashes and source diff. Restore only owned deltas after reviewing intervening Phase10 work; retain shared layout/current-read fixes, credentials, sources/snapshots/audit and all migrations. No DB reset/delete, no key change and no other task's process stopped. Review screenshots/setup; no business-phase transition is performed by this amendment.

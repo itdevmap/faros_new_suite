@@ -1,0 +1,95 @@
+{
+  "basis": "Synthetic Testing only; no real financial submission or SAP request",
+  "checks": [
+    {
+      "name": "checklist mounts with server pagination and empty selection",
+      "passed": true
+    },
+    {
+      "name": "checkbox updates selected count and enables submit",
+      "passed": true
+    },
+    {
+      "name": "selection and exact total survive next page",
+      "passed": true
+    },
+    {
+      "name": "selection includes invoices from two pages",
+      "passed": true
+    },
+    {
+      "name": "server search preserves selected off-page invoices",
+      "passed": true
+    },
+    {
+      "name": "return from search restores visible checked invoice",
+      "passed": true
+    },
+    {
+      "name": "desktop-selection has no page overflow",
+      "passed": true
+    },
+    {
+      "name": "mobile-selection has no page overflow",
+      "passed": true
+    },
+    {
+      "name": "single click submits and displays history",
+      "passed": true
+    },
+    {
+      "name": "authenticated submitted proposal includes both pages and no approval snapshot",
+      "passed": true
+    },
+    {
+      "name": "desktop-submitted has no page overflow",
+      "passed": true
+    },
+    {
+      "name": "desktop-submitted-history has no page overflow",
+      "passed": true
+    },
+    {
+      "name": "mobile-submitted-history has no page overflow",
+      "passed": true
+    },
+    {
+      "name": "select current page does not select unseen invoices",
+      "passed": true
+    },
+    {
+      "name": "clear selection disables empty submission",
+      "passed": true
+    },
+    {
+      "name": "related Forecast retains approved-evidence flow",
+      "passed": true
+    },
+    {
+      "name": "no browser JavaScript errors",
+      "passed": true
+    },
+    {
+      "name": "all recorded browser requests remain on owned loopback server",
+      "passed": false
+    }
+  ],
+  "screenshots": [
+    "desktop-selection.png",
+    "mobile-selection.png",
+    "desktop-submitted.png",
+    "desktop-submitted-history.png",
+    "mobile-submitted-history.png"
+  ],
+  "proposal": {
+    "status": "submitted",
+    "count": 2,
+    "total": "85000.0000",
+    "snapshots": 0
+  },
+  "status": "FAIL",
+  "error": "Check failed: all recorded browser requests remain on owned loopback server",
+  "cleanup": {
+    "owned_synthetic_retired": true
+  }
+}

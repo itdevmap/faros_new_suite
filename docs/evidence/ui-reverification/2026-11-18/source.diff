@@ -1,0 +1,646 @@
+--- a/faros-app/app/Http/Controllers/WorkspaceController.php
++++ b/faros-app/app/Http/Controllers/WorkspaceController.php
+@@ -1,95 +1,100 @@
+-<?php
+-
+-namespace App\Http\Controllers;
+-
+-use App\Support\ApPreview;
+-use App\Support\ArPreview;
+-use App\Support\DashboardPage;
+-use App\Support\FinancialPage;
+-use App\Support\PremiumPreview;
+-use App\Support\StatementPage;
+-use App\Support\StatementPreview;
+-use App\Support\WorkingCapitalPreview;
+-use Illuminate\Http\Request;
+-use Illuminate\View\View;
+-
+-class WorkspaceController extends Controller
+-{
+-    public function dashboard(Request $request, PremiumPreview $presentation): View
+-    {
+-        $mode = $request->query('mode');
+-        abort_unless($mode === null || in_array($mode, ['preview', 'operational'], true), 404);
+-        if ($mode === 'operational' || app()->environment('production')) {
+-            return app(ManagementReportController::class)->page($request);
+-        }
+-        $preview = $presentation->data();
+-        $dashboardPage = app(DashboardPage::class)->fixture($preview);
+-        $dashboardWorkspace = true;
+-        $error = null;
+-        $analysis = null;
+-
+-        return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboardWorkspace', 'preview', 'error', 'analysis'));
+-
+-    }
+-
+-    public function show(Request $request, string $module, PremiumPreview $presentation, StatementPreview $statements, ArPreview $receivables, ApPreview $payables, WorkingCapitalPreview $capital): View
+-    {
+-        $definition = config('faros.modules.'.$module);
+-        abort_unless(is_array($definition), 404);
+-        $tab = $request->query('tab', $definition['tabs'][0]);
+-        if ($module === 'administration' && is_string($tab)) {
+-            $tab = ['Roles & Permissions' => 'Roles', 'Approval Workflow' => 'Approval Matrix'][$tab] ?? $tab;
+-        }
+-        abort_unless(is_string($tab) && in_array($tab, $definition['tabs'], true), 404);
+-
+-        $mode = $request->query('mode');
+-        abort_unless($mode === null || in_array($mode, ['preview', 'operational'], true), 404);
+-        if ($mode === 'operational' && ! in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true)) {
+-            abort(404);
+-        }
+-        if ($module === 'working-capital' && ($mode === 'operational' || app()->environment('production'))) {
+-            return app(WorkingCapitalController::class)->page($request, $definition, $tab);
+-        }
+-        if (in_array($module, ['ar', 'ap'], true) && ($mode === 'operational' || app()->environment('production'))) {
+-            return app(DocumentReconciliationController::class)->page($request, $definition, $tab, $module);
+-        }
+-        if ($module === 'bank' && ($mode === 'operational' || app()->environment('production'))) {
+-            return app(BankReconciliationController::class)->page($request, $definition, $tab);
+-        }
+-        if ($module === 'statements' && ($mode === 'operational' || app()->environment('production'))) {
+-            return app(IntakeController::class)->page($request, $definition, $tab);
+-        }
+-
+-        if ($module === 'sap') {
+-            return app(SapController::class)->page($request, $definition, $tab);
+-        }
+-
+-        if ($module === 'administration') {
+-            return app(AdministrationController::class)->page($request, $definition, $tab);
+-        }
+-
+-        if ($module === 'statements') {
+-            return view(StatementPage::VIEW, app(StatementPage::class)->fixture($definition, $tab, $presentation->data(), $statements->data()));
+-        }
+-
+-        if ($module === 'bank') {
+-            $provider = app(FinancialPage::class);
+-
+-            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
+-        }
+-
+-        if (in_array($module, ['ar', 'ap'], true)) {
+-            $provider = app(FinancialPage::class);
+-
+-            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
+-        }
+-
+-        if ($module === 'working-capital') {
+-            $provider = app(FinancialPage::class);
+-
+-            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
+-        }
+-
+-        abort(404);
+-    }
+-}
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Support\ApPreview;
++use App\Support\ArPreview;
++use App\Support\DashboardPage;
++use App\Support\FinancialPage;
++use App\Support\PremiumPreview;
++use App\Support\StatementPage;
++use App\Support\StatementPreview;
++use App\Support\WorkingCapitalPreview;
++use Illuminate\Http\Request;
++use Illuminate\View\View;
++
++class WorkspaceController extends Controller
++{
++    public function dashboard(Request $request, PremiumPreview $presentation): View
++    {
++        $mode = $request->query('mode');
++        abort_unless($mode === null || in_array($mode, ['preview', 'operational'], true), 404);
++        if ($mode === 'operational' || app()->environment('production')) {
++            return app(ManagementReportController::class)->page($request);
++        }
++        if ($request->boolean('details') || $request->filled('tab') && $request->query('tab') !== 'Ringkasan') {
++            $tab = $request->validate(['tab' => ['nullable', \Illuminate\Validation\Rule::in(\App\Services\Reporting\ManagementReports::TABS)]])['tab'] ?? 'Ringkasan';
++
++            return view(\App\Support\ManagementPage::VIEW, app(\App\Support\ManagementPage::class)->fixture($tab));
++        }
++        $preview = $presentation->data();
++        $dashboardPage = app(DashboardPage::class)->fixture($preview);
++        $dashboardWorkspace = true;
++        $error = null;
++        $analysis = null;
++
++        return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboardWorkspace', 'preview', 'error', 'analysis'));
++
++    }
++
++    public function show(Request $request, string $module, PremiumPreview $presentation, StatementPreview $statements, ArPreview $receivables, ApPreview $payables, WorkingCapitalPreview $capital): View
++    {
++        $definition = config('faros.modules.'.$module);
++        abort_unless(is_array($definition), 404);
++        $tab = $request->query('tab', $definition['tabs'][0]);
++        if ($module === 'administration' && is_string($tab)) {
++            $tab = ['Roles & Permissions' => 'Roles', 'Approval Workflow' => 'Approval Matrix'][$tab] ?? $tab;
++        }
++        abort_unless(is_string($tab) && in_array($tab, $definition['tabs'], true), 404);
++
++        $mode = $request->query('mode');
++        abort_unless($mode === null || in_array($mode, ['preview', 'operational'], true), 404);
++        if ($mode === 'operational' && ! in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true)) {
++            abort(404);
++        }
++        if ($module === 'working-capital' && ($mode === 'operational' || app()->environment('production'))) {
++            return app(WorkingCapitalController::class)->page($request, $definition, $tab);
++        }
++        if (in_array($module, ['ar', 'ap'], true) && ($mode === 'operational' || app()->environment('production'))) {
++            return app(DocumentReconciliationController::class)->page($request, $definition, $tab, $module);
++        }
++        if ($module === 'bank' && ($mode === 'operational' || app()->environment('production'))) {
++            return app(BankReconciliationController::class)->page($request, $definition, $tab);
++        }
++        if ($module === 'statements' && ($mode === 'operational' || app()->environment('production'))) {
++            return app(IntakeController::class)->page($request, $definition, $tab);
++        }
++
++        if ($module === 'sap') {
++            return app(SapController::class)->page($request, $definition, $tab);
++        }
++
++        if ($module === 'administration') {
++            return app(AdministrationController::class)->page($request, $definition, $tab);
++        }
++
++        if ($module === 'statements') {
++            return view(StatementPage::VIEW, app(StatementPage::class)->fixture($definition, $tab, $presentation->data(), $statements->data()));
++        }
++
++        if ($module === 'bank') {
++            $provider = app(FinancialPage::class);
++
++            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
++        }
++
++        if (in_array($module, ['ar', 'ap'], true)) {
++            $provider = app(FinancialPage::class);
++
++            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
++        }
++
++        if ($module === 'working-capital') {
++            $provider = app(FinancialPage::class);
++
++            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
++        }
++
++        abort(404);
++    }
++}
+--- a/faros-app/app/Http/Controllers/ManagementReportController.php
++++ b/faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -1,99 +1,101 @@
+-<?php
+-
+-namespace App\Http\Controllers;
+-
+-use App\Models\Company;
+-use App\Models\ManagementReport;
+-use App\Services\AccessControl;
+-use App\Services\AuditTrailService;
+-use App\Services\Reporting\ManagementReports;
+-use App\Support\DashboardPage;
+-use App\Support\OperationalDashboard;
+-use Carbon\CarbonImmutable;
+-use DomainException;
+-use Illuminate\Http\Request;
+-use Illuminate\Pagination\LengthAwarePaginator;
+-use Illuminate\Validation\Rule;
+-
+-class ManagementReportController extends Controller
+-{
+-    public function page(Request $r, ?string $report = null)
+-    {
+-        $svc = app(ManagementReports::class);
+-        $ids = app(AccessControl::class)->companyIds($r->user(), 'reports.view');
+-        if (! $ids) {
+-            app(AccessControl::class)->authorize($r->user(), 'reports.view');
+-        }$tab = $r->validate(['tab' => ['nullable', Rule::in(ManagementReports::TABS)], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'history_page' => ['nullable', 'integer', 'min:1', 'max:1000']])['tab'] ?? 'Ringkasan';
+-        $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
+-        $error = null;
+-        $analysis = null;
+-        $input = array_replace(['company_ids' => $ids, 'environment' => app()->environment('production') ? 'Production' : 'Testing', 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
+-        try {
+-            if ($report) {
+-                $analysis = $svc->open($r->user(), $report);
+-                $input = $analysis['parameters'];
+-            } else {
+-                $input = $svc->parameters($r->user(), $input);
+-                $analysis = $svc->calculate($r->user(), $input);
+-            }
+-        } catch (DomainException $e) {
+-            $svc->rejected($r->user(), 'REPORT_CALCULATION_REFUSED');
+-            $error = 'Laporan belum dapat dihitung: '.$e->getMessage().'. Periksa sumber dan hak akses terkait.';
+-        }
+-        $historyIds = $ids;
+-        foreach (['bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view'] as $right) {
+-            $historyIds = array_values(array_intersect($historyIds, app(AccessControl::class)->companyIds($r->user(), $right)));
+-        }
+-        $history = ManagementReport::whereRaw('JSON_CONTAINS(?, member_company_ids)', [json_encode(array_map('intval', $historyIds))])->where('environment', $input['environment'])->where('currency_code', $input['currency'])->orderByDesc('captured_at')->orderByDesc('id')->paginate(10, ['id', 'creator_id', 'captured_at', 'cutoff', 'currency_code'], 'history_page')->withQueryString();
+-        $data = match ($tab) {
+-            'Bank' => $analysis['banks'] ?? [],'AR' => array_values(array_filter($analysis['documents'] ?? [], fn ($d) => $d['module'] === 'ar')),'AP' => array_values(array_filter($analysis['documents'] ?? [], fn ($d) => $d['module'] === 'ap')),'Exceptions' => $analysis['exceptions'] ?? [],'SLA' => $analysis['sla'] ?? [],default => $analysis['companies'] ?? []
+-        };
+-        $page = (int) $r->query('rows_page', 1);
+-        $rows = new LengthAwarePaginator(array_slice($data, ($page - 1) * 15, 15), count($data), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'rows_page']);
+-        $canExport = $analysis !== null;
+-        foreach ($analysis['access_company_ids'] ?? [] as $id) {
+-            if (! app(AccessControl::class)->allows($r->user(), 'reports.export', (int) $id)) {
+-                $canExport = false;
+-            }
+-        }
+-        $managementWorkspace = true;
+-        $operational = true;
+-        $preview = ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()];
+-        app(AuditTrailService::class)->append('reports', 'reports.viewed', 'management_workspace', null, $r->user()->id, after: ['environment' => $input['environment'], 'counts' => ['companies' => count($analysis['companies'] ?? [])]]);
+-
+-        if (! $report && $tab === 'Ringkasan' && ! $r->boolean('details')) {
+-            $dashboardWorkspace = true;
+-            $dashboard = app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
+-
+-            $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
+-
+-            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
+-        }
+-
+-        return view('workspace.operations.reports', compact('tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
+-    }
+-
+-    public function capture(Request $r)
+-    {
+-        try {
+-            $saved = app(ManagementReports::class)->capture($r->user(), $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'), (string) $r->input('request_key'));
+-
+-            return redirect()->route('management.show', $saved->id)->with('status', 'Snapshot laporan tersimpan. Capture bukan approval closing.');
+-        } catch (DomainException $e) {
+-            return redirect()->route('dashboard', ['mode' => 'operational'])->with('report_error', 'Snapshot ditolak: '.$e->getMessage());
+-        }
+-    }
+-
+-    public function show(Request $r, string $report)
+-    {
+-        return $this->page($r, $report);
+-    }
+-
+-    public function export(Request $r, string $report)
+-    {
+-        $svc = app(ManagementReports::class);
+-        $p = $svc->open($r->user(), $report, 'reports.export');
+-
+-        return response($svc->csv($p), 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="faros-management-'.$report.'.csv"', 'Cache-Control' => 'private, no-store']);
+-    }
+-}
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\Company;
++use App\Models\ManagementReport;
++use App\Services\AccessControl;
++use App\Services\AuditTrailService;
++use App\Services\Reporting\ManagementReports;
++use App\Support\DashboardPage;
++use App\Support\OperationalDashboard;
++use Carbon\CarbonImmutable;
++use DomainException;
++use Illuminate\Http\Request;
++use Illuminate\Pagination\LengthAwarePaginator;
++use Illuminate\Validation\Rule;
++
++class ManagementReportController extends Controller
++{
++    public function page(Request $r, ?string $report = null)
++    {
++        $svc = app(ManagementReports::class);
++        $ids = app(AccessControl::class)->companyIds($r->user(), 'reports.view');
++        if (! $ids) {
++            app(AccessControl::class)->authorize($r->user(), 'reports.view');
++        }$tab = $r->validate(['tab' => ['nullable', Rule::in(ManagementReports::TABS)], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'history_page' => ['nullable', 'integer', 'min:1', 'max:1000']])['tab'] ?? 'Ringkasan';
++        $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
++        $error = null;
++        $analysis = null;
++        $input = array_replace(['company_ids' => $ids, 'environment' => app()->environment('production') ? 'Production' : 'Testing', 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
++        try {
++            if ($report) {
++                $analysis = $svc->open($r->user(), $report);
++                $input = $analysis['parameters'];
++            } else {
++                $input = $svc->parameters($r->user(), $input);
++                $analysis = $svc->calculate($r->user(), $input);
++            }
++        } catch (DomainException $e) {
++            $svc->rejected($r->user(), 'REPORT_CALCULATION_REFUSED');
++            $error = 'Laporan belum dapat dihitung: '.$e->getMessage().'. Periksa sumber dan hak akses terkait.';
++        }
++        $historyIds = $ids;
++        foreach (['bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view'] as $right) {
++            $historyIds = array_values(array_intersect($historyIds, app(AccessControl::class)->companyIds($r->user(), $right)));
++        }
++        $history = ManagementReport::whereRaw('JSON_CONTAINS(?, member_company_ids)', [json_encode(array_map('intval', $historyIds))])->where('environment', $input['environment'])->where('currency_code', $input['currency'])->orderByDesc('captured_at')->orderByDesc('id')->paginate(10, ['id', 'creator_id', 'captured_at', 'cutoff', 'currency_code'], 'history_page')->withQueryString();
++        $data = match ($tab) {
++            'Bank' => $analysis['banks'] ?? [],'AR' => array_values(array_filter($analysis['documents'] ?? [], fn ($d) => $d['module'] === 'ar')),'AP' => array_values(array_filter($analysis['documents'] ?? [], fn ($d) => $d['module'] === 'ap')),'Exceptions' => $analysis['exceptions'] ?? [],'SLA' => $analysis['sla'] ?? [],default => $analysis['companies'] ?? []
++        };
++        $page = (int) $r->query('rows_page', 1);
++        $rows = new LengthAwarePaginator(array_slice($data, ($page - 1) * 15, 15), count($data), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'rows_page']);
++        $canExport = $analysis !== null;
++        foreach ($analysis['access_company_ids'] ?? [] as $id) {
++            if (! app(AccessControl::class)->allows($r->user(), 'reports.export', (int) $id)) {
++                $canExport = false;
++            }
++        }
++        $managementWorkspace = true;
++        $operational = true;
++        $preview = ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()];
++        app(AuditTrailService::class)->append('reports', 'reports.viewed', 'management_workspace', null, $r->user()->id, after: ['environment' => $input['environment'], 'counts' => ['companies' => count($analysis['companies'] ?? [])]]);
++
++        if (! $report && $tab === 'Ringkasan' && ! $r->boolean('details')) {
++            $dashboardWorkspace = true;
++            $dashboard = app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
++
++            $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
++
++            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
++        }
++
++        $managementPage = ['fixture' => false];
++
++        return view(\App\Support\ManagementPage::VIEW, compact('managementPage', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
++    }
++
++    public function capture(Request $r)
++    {
++        try {
++            $saved = app(ManagementReports::class)->capture($r->user(), $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'), (string) $r->input('request_key'));
++
++            return redirect()->route('management.show', $saved->id)->with('status', 'Snapshot laporan tersimpan. Capture bukan approval closing.');
++        } catch (DomainException $e) {
++            return redirect()->route('dashboard', ['mode' => 'operational'])->with('report_error', 'Snapshot ditolak: '.$e->getMessage());
++        }
++    }
++
++    public function show(Request $r, string $report)
++    {
++        return $this->page($r, $report);
++    }
++
++    public function export(Request $r, string $report)
++    {
++        $svc = app(ManagementReports::class);
++        $p = $svc->open($r->user(), $report, 'reports.export');
++
++        return response($svc->csv($p), 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="faros-management-'.$report.'.csv"', 'Cache-Control' => 'private, no-store']);
++    }
++}
+--- a/faros-app/resources/views/workspace/operations/statement-review.blade.php
++++ b/faros-app/resources/views/workspace/operations/statement-review.blade.php
+@@ -63,11 +63,10 @@
+ </x-ui.card>
+ </div>
+ <x-ui.card title="Hasil Parsing & Koreksi" icon="layers">
+-    @if($selectedStatement&&$selectedEvidence)
+     <div class="control-scroll"><table class="ops-parsed-table"><thead><tr><th>Baris / Halaman</th><th>Tanggal / Referensi</th><th>Deskripsi</th><th>Debit</th><th>Kredit</th><th>Saldo</th><th>Tindak Lanjut</th></tr></thead><tbody>
+-    @foreach($parsedRows as $position=>$row)<tr><td>{{ $row['source_row'] }} / {{ $row['page'] }}</td><td>{{ $row['date']??'Periksa tanggal' }}<small>{{ $row['reference'] }}</small></td><td>{{ $row['description'] }}@if($row['errors'])<small class="ops-form-error">{{ implode(', ',$row['errors']) }}</small>@endif</td><td>{{ $row['debit']??'Belum tersedia' }}</td><td>{{ $row['credit']??'Belum tersedia' }}</td><td>{{ $row['balance']??'Belum tersedia' }}</td><td>@if($canCorrect)<details><summary>Koreksi</summary><form method="post" action="{{ route('statement.correct',$selectedStatement->id) }}" data-pending-form class="ops-correction-form">@csrf<input type="hidden" name="version" value="{{ $selectedStatement->version }}"><input type="hidden" name="changes[0][position]" value="{{ $position }}"><label>Tanggal<input type="date" name="changes[0][date]" value="{{ $row['date'] }}" required></label><label>Referensi<input name="changes[0][reference]" value="{{ $row['reference'] }}" maxlength="255"></label>@foreach(['debit'=>'Debit','credit'=>'Kredit','balance'=>'Saldo'] as $field=>$label)<label>{{ $label }} (1234.56)<input name="changes[0][{{ $field }}]" value="{{ $row[$field] }}" inputmode="decimal" maxlength="30" required></label>@endforeach<label>Alasan<select name="reason_code"><option value="ocr_correction">Koreksi OCR dari dokumen asli</option><option value="source_transcription">Koreksi transkripsi sumber</option><option value="mapping_correction">Koreksi mapping</option></select></label><button type="submit" class="control-button" data-pending-label="Menyimpan…">Simpan Koreksi</button></form></details>@else<span class="control-caption">Source terkunci / bukan maker</span>@endif</td></tr>@endforeach
++    @forelse(($selectedStatement&&$selectedEvidence?$parsedRows:[]) as $position=>$row)<tr><td>{{ $row['source_row'] }} / {{ $row['page'] }}</td><td>{{ $row['date']??'Periksa tanggal' }}<small>{{ $row['reference'] }}</small></td><td>{{ $row['description'] }}@if($row['errors'])<small class="ops-form-error">{{ implode(', ',$row['errors']) }}</small>@endif</td><td>{{ $row['debit']??'Belum tersedia' }}</td><td>{{ $row['credit']??'Belum tersedia' }}</td><td>{{ $row['balance']??'Belum tersedia' }}</td><td>@if($canCorrect)<details><summary>Koreksi</summary><form method="post" action="{{ route('statement.correct',$selectedStatement->id) }}" data-pending-form class="ops-correction-form">@csrf<input type="hidden" name="version" value="{{ $selectedStatement->version }}"><input type="hidden" name="changes[0][position]" value="{{ $position }}"><label>Tanggal<input type="date" name="changes[0][date]" value="{{ $row['date'] }}" required></label><label>Referensi<input name="changes[0][reference]" value="{{ $row['reference'] }}" maxlength="255"></label>@foreach(['debit'=>'Debit','credit'=>'Kredit','balance'=>'Saldo'] as $field=>$label)<label>{{ $label }} (1234.56)<input name="changes[0][{{ $field }}]" value="{{ $row[$field] }}" inputmode="decimal" maxlength="30" required></label>@endforeach<label>Alasan<select name="reason_code"><option value="ocr_correction">Koreksi OCR dari dokumen asli</option><option value="source_transcription">Koreksi transkripsi sumber</option><option value="mapping_correction">Koreksi mapping</option></select></label><button type="submit" class="control-button" data-pending-label="Menyimpan…">Simpan Koreksi</button></form></details>@else<span class="control-caption">Source terkunci / bukan maker</span>@endif</td></tr>@empty<tr><td colspan="7" class="ops-empty">Belum ada baris yang dapat ditampilkan. Parsing gagal/tidak lengkap tidak menghasilkan transaksi bank operasional.</td></tr>@endforelse
+     </tbody></table></div><div class="control-pagination">{{ $parsedRows->links() }}</div>
+-    <details class="ops-details"><summary>Teks sumber hasil ekstraksi (bukan dokumen pengganti)</summary><pre class="ops-source-text">{{ $selectedEvidence['result']['text'] }}</pre></details>
++    @if($selectedStatement&&$selectedEvidence)<details class="ops-details"><summary>Teks sumber hasil ekstraksi (bukan dokumen pengganti)</summary><pre class="ops-source-text">{{ $selectedEvidence['result']['text'] }}</pre></details>
+     @else<p class="ops-empty">Belum ada baris yang dapat ditampilkan. Parsing gagal/tidak lengkap tidak menghasilkan transaksi bank operasional.</p>@endif
+ </x-ui.card>
+ <x-ui.card title="Riwayat Parsing & Statement" icon="clock"><div class="control-scroll"><table><thead><tr><th>Run / Sumber</th><th>Status</th><th>Progres Parsing & Validasi</th><th>Hasil</th></tr></thead><tbody>@forelse($parseRuns as $run)<tr @if(in_array($run->status,['queued','running'])) data-ops-job="{{ route('parsing.status',$run->id) }}" @endif><td>#{{ substr($run->id,0,8) }}<small>Dokumen #{{ substr($run->statement_import_id,0,8) }}</small></td><td data-ops-status>{{ \App\Support\OperationMessage::status($run->status) }}</td><td><span data-ops-progress>{{ $run->pages_done }} / {{ $run->pages_total??'belum tersedia' }}</span>@include('workspace.operations.parse-progress',['progressRun'=>$run])<small data-ops-error>{{ \App\Support\OperationMessage::forCode($run->error_code) }}</small></td><td><a class="control-link" data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$tab,'import_id'=>$run->statement_import_id,'environment'=>$environment]) }}">Lihat sumber & versi</a></td></tr>@empty<tr><td colspan="4" class="ops-empty">Belum ada permintaan parsing pada lingkungan ini.</td></tr>@endforelse</tbody></table></div></x-ui.card>
+--- a/faros-app/resources/views/workspace/pages/documents.blade.php
++++ b/faros-app/resources/views/workspace/pages/documents.blade.php
+@@ -18,12 +18,12 @@
+ @if(str_starts_with($snapshot?->company_db??'','SYNTHETIC_'))<p class="control-feedback" role="note"><strong>SKENARIO SINTETIS TESTING</strong> · Kontrak SAP lokal, bukan koneksi atau hasil bank/SAP live.</p>@endif
+ <p class="ops-note">Status current/PaidToDate bukan saldo historis. Bank Matched tidak melunasi invoice. Cakupan internal reconciliation berbasis ID belum menyeluruh; sisa positif final hanya jika seluruh kapasitas ledger terkait terbukti. Approval hanya menyetujui review FAROS, tanpa posting SAP.</p>
+ 
+-@if($analysis&&in_array($tab,['Incoming Payment','Outgoing Payment'],true))
++@if(in_array($tab,['Incoming Payment','Outgoing Payment'],true))
+ <x-ui.card title="Payment & Alokasi Invoice dari SAP" icon="coins"><p class="control-caption">Satu payment dapat memuat beberapa invoice. Unapplied hanya tersedia bila komponen cash dan seluruh aplikasi yang relevan diketahui. Tidak ada alokasi SAP baru dari FAROS.</p><div class="control-scroll"><table><thead><tr><th>Payment / BP</th><th>Tanggal / Currency</th><th>Cash / Aplikasi diketahui</th><th>Unapplied</th><th>Invoice sumber</th></tr></thead><tbody>@forelse($payments as $payment)<tr><td>#{{ $payment['source_key'] }}<small>{{ $payment['card_code'] }}</small></td><td>{{ $payment['date'] }}<small>{{ $payment['currency'] }}</small></td><td>{{ $payment['cash_total']??'Belum tersedia' }}<small>{{ $payment['known_applied'] }}</small></td><td>{{ $payment['unapplied']??'Belum tersedia' }}</td><td>@foreach($payment['links'] as $link)<p>#{{ $link['invoice_key'] }} · {{ $link['amount'] }} · {{ $link['date'] }}</p>@endforeach</td></tr>@empty<tr><td colspan="5" class="ops-empty">Tidak ada payment bertanggal dalam scope.</td></tr>@endforelse</tbody></table></div>{{ $payments->links() }}</x-ui.card>
+-@elseif($analysis&&$tab==='Credit Memo')
++@elseif($tab==='Credit Memo')
+ <x-ui.card title="Credit Memo & Bukti Base Invoice" icon="statement"><div class="control-scroll"><table><thead><tr><th>Credit / BP</th><th>Tanggal</th><th>Nominal diketahui</th><th>Base invoice</th><th>Pemeriksaan</th></tr></thead><tbody>@forelse($credits as $credit)<tr><td>#{{ $credit['source_key'] }}<small>{{ $credit['card_code'] }}</small></td><td>{{ $credit['date'] }}</td><td>{{ $credit['amount']??'Belum tersedia' }}</td><td>{{ implode(', ',$credit['targets'])?:'Belum terbukti' }}</td><td>{{ $credit['reason']?\App\Support\OperationMessage::forCode($credit['reason']):'Base dan jurnal sesuai bukti terpilih' }}</td></tr>@empty<tr><td colspan="5" class="ops-empty">Tidak ada credit memo dalam scope.</td></tr>@endforelse</tbody></table></div>{{ $credits->links() }}</x-ui.card>
+-@elseif($analysis&&str_starts_with($tab,'Aging'))
+-<div class="ops-grid"><x-ui.card title="Aging pada Cut-off" icon="clock"><p class="control-caption">Batas sisa berdasar bukti tersedia; bukan outstanding final bila cakupan belum lengkap. Aging memakai tanggal cut-off, bukan hari ini.</p><dl class="ops-source-facts">@foreach($analysis['summary']['aging_upper_bounds'] as $bucket=>$amount)<dt>{{ ['current'=>'Belum jatuh tempo / hari ini','1_30'=>'1–30 hari','31_60'=>'31–60 hari','61_90'=>'61–90 hari','90_plus'=>'>90 hari','unknown'=>'Tanggal belum terbukti'][$bucket]??$bucket }}</dt><dd>{{ $amount??'Belum tersedia' }}</dd>@endforeach</dl></x-ui.card><x-ui.card :title="strtoupper($module).'-to-GL & Kesiapan Bukti'" icon="layers"><dl class="ops-source-facts"><dt>Saldo GL historis</dt><dd>{{ $analysis['gl']['gl_balance']??'Belum tersedia · baseline/currency belum terbukti' }}</dd><dt>Outstanding final</dt><dd>{{ $analysis['gl']['subledger_open']??'Belum dapat dipastikan' }}</dd><dt>Selisih</dt><dd>{{ $analysis['gl']['difference']??'Belum tersedia · bukti belum lengkap' }}</dd><dt>Status</dt><dd>{{ \App\Support\OperationMessage::status($analysis['gl']['status']) }}</dd></dl><p class="ops-note">Riwayat jurnal lengkap dan subledger lengkap diperlukan sebelum menyebut selisih balanced. Saldo COA sekarang tidak menjadi saldo as-of.</p></x-ui.card></div>
++@elseif(str_starts_with($tab,'Aging'))
++<div class="ops-grid"><x-ui.card title="Aging pada Cut-off" icon="clock"><p class="control-caption">Batas sisa berdasar bukti tersedia; bukan outstanding final bila cakupan belum lengkap. Aging memakai tanggal cut-off, bukan hari ini.</p><dl class="ops-source-facts">@foreach(array_replace(array_fill_keys(['current','1_30','31_60','61_90','90_plus','unknown'],null),$analysis['summary']['aging_upper_bounds']??[]) as $bucket=>$amount)<dt>{{ ['current'=>'Belum jatuh tempo / hari ini','1_30'=>'1–30 hari','31_60'=>'31–60 hari','61_90'=>'61–90 hari','90_plus'=>'>90 hari','unknown'=>'Tanggal belum terbukti'][$bucket]??$bucket }}</dt><dd>{{ $amount??'Belum tersedia' }}</dd>@endforeach</dl></x-ui.card><x-ui.card :title="strtoupper($module).'-to-GL & Kesiapan Bukti'" icon="layers"><dl class="ops-source-facts"><dt>Saldo GL historis</dt><dd>{{ $analysis['gl']['gl_balance']??'Belum tersedia · baseline/currency belum terbukti' }}</dd><dt>Outstanding final</dt><dd>{{ $analysis['gl']['subledger_open']??'Belum dapat dipastikan' }}</dd><dt>Selisih</dt><dd>{{ $analysis['gl']['difference']??'Belum tersedia · bukti belum lengkap' }}</dd><dt>Status</dt><dd>{{ \App\Support\OperationMessage::status($analysis['gl']['status']??'unknown') }}</dd></dl><p class="ops-note">Riwayat jurnal lengkap dan subledger lengkap diperlukan sebelum menyebut selisih balanced. Saldo COA sekarang tidak menjadi saldo as-of.</p></x-ui.card></div>
+ @endif
+ <div class="canonical-documents-grid" data-canonical-workspace="document-review"><x-ui.card :title="$module==='ar'?'Invoice & Aplikasi Berbukti':'Tagihan & Aplikasi Berbukti'" icon="statement"><div class="control-scroll"><table><thead><tr><th>Invoice / BP</th><th>Posting / Jatuh tempo</th><th>Nominal / Aplikasi</th><th>Sisa / Status bukti</th></tr></thead><tbody>@forelse($rows as $row)<tr><td>#{{ $row['invoice_key'] }}<small>{{ $row['card_code'] }}</small></td><td>{{ $row['posting_date'] }}<small>{{ $row['due_date']??'Belum tersedia' }}</small></td><td>{{ $row['document_total']??'Belum tersedia' }}<small>Aplikasi {{ $row['known_applied'] }}</small></td><td>{{ isset($row['residual_upper_bound'])?app(\App\Support\OperationalDashboard::class)->money((string)$row['residual_upper_bound'],$currency?:'IDR'):'Belum tersedia' }}<small class="control-pill {{ $row['status']==='settled_evidenced'?'yes':'' }}">{{ \App\Support\OperationMessage::status($row['status']) }}</small>@if($row['ledger_capacity_complete'])<small>Riwayat penuh; sisi tagihan dan seluruh kapasitas pelunasan terbukti.</small>@endif @foreach($row['reasons'] as $reason)<small>{{ \App\Support\OperationMessage::forCode($reason) }}</small>@endforeach<details><summary>Rincian aplikasi</summary>@forelse($row['applications'] as $application)<p>{{ $application['kind'] }} #{{ $application['source_key'] }} · {{ $application['amount'] }} · {{ $application['date'] }}</p><small>Referensi bukti {{ $application['key'] }}</small>@empty<p>Belum ada aplikasi yang dapat dibuktikan pada cut-off.</p>@endforelse</details></td></tr>@empty<tr><td colspan="4" class="ops-empty">Tidak ada invoice dalam filter yang dipilih.</td></tr>@endforelse</tbody></table></div>{{ $rows->links() }}</x-ui.card>
+ <x-ui.card title="Evidence & Review" icon="shield">@unless($analysis)<p class="control-caption" role="status">Belum ada bukti analisis. Pilih sumber/snapshot lengkap, currency dan control account dari invoice.</p>@endunless<dl class="ops-source-facts"><dt>Source / Company</dt><dd>#{{ $snapshot?->sap_data_source_id }} / #{{ $snapshot?->company_id }}</dd><dt>Window invoice</dt><dd>{{ implode(' — ',$analysis['coverage']['invoice_window']??[]) }}</dd><dt>Internal reconciliation</dt><dd>{{ count($analysis['coverage']['internal_reconciliation_ids']??[]) }} ID eksplisit · cakupan belum menyeluruh</dd><dt>Hasil</dt><dd>{{ \App\Support\OperationMessage::status($analysis['result']??'unknown') }}</dd></dl><p class="ops-note">Payment/credit dan automatic internal reconciliation yang sama hanya dihitung sekali. Koreksi alokasi yang belum ada di SAP membutuhkan proses resmi di luar FAROS lalu sync ulang.</p><form method="post" action="{{ route('documents.create',$module) }}" data-pending-form>@csrf<input type="hidden" name="sap_snapshot_id" value="{{ $snapshot?->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="currency" value="{{ $currency }}"><input type="hidden" name="control_account" value="{{ $control }}"><input type="hidden" name="card_code" value="{{ $bp }}"><input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><button class="control-button control-primary" type="submit" @disabled(!$abilities['reconcile']||!($analysis['summary']['documents']??0)||$case) data-pending-label="Memvalidasi sumber…">Simpan Draft Review</button></form></x-ui.card>
+--- a/faros-app/resources/views/workspace/pages/report-center.blade.php
++++ b/faros-app/resources/views/workspace/pages/report-center.blade.php
+@@ -36,7 +36,7 @@
+ $columns=app(\App\Services\Reporting\ReportExport::class)->columns($kind);
+ @endphp
+ <section class="v3-kpis control-kpis">
+-@if($wc)
++@if($kind==='working_capital')
+ <x-ui.kpi-card badge="Scope" title="Saldo Cut-off" :value="$money($firstWeek['opening']??null)" icon="bank" note="Minggu pertama · sesuai kualitas bukti"/>
+ <x-ui.kpi-card badge="Scope" title="Budget AR Mingguan" :value="$money($firstWeek['budget_ar']??null)" icon="users" note="Baseline / budget, terpisah dari rencana"/>
+ <x-ui.kpi-card badge="Scope" title="Budget AP Mingguan" :value="$money($firstWeek['budget_ap']??null)" icon="coins" note="Minggu pertama dalam scope"/>
+--- /dev/null
++++ b/faros-app/app/Support/ManagementPage.php
+@@ -0,0 +1,26 @@
++<?php
++
++namespace App\Support;
++
++use Illuminate\Pagination\LengthAwarePaginator;
++
++class ManagementPage
++{
++    public const VIEW = 'workspace.pages.management-report';
++
++    /** Empty read-only presentation, with no financial or saved-report query. */
++    public function fixture(string $tab): array
++    {
++        return [
++            'tab' => $tab, 'companies' => collect(),
++            'input' => ['company_ids' => [], 'environment' => 'Testing', 'currency' => 'IDR',
++                'period_start' => now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(),
++                'ar_control' => null, 'ap_control' => null, 'sla_hours' => 48],
++            'error' => null, 'analysis' => null,
++            'history' => new LengthAwarePaginator([], 0, 10), 'rows' => new LengthAwarePaginator([], 0, 15),
++            'canExport' => false, 'report' => null, 'managementWorkspace' => true, 'operational' => false,
++            'preview' => ['company' => 'SIMULASI LOKAL', 'as_of' => now('Asia/Jakarta')->toDateString()],
++            'managementPage' => ['fixture' => true],
++        ];
++    }
++}
+--- /dev/null
++++ b/faros-app/resources/views/workspace/pages/management-report.blade.php
+@@ -0,0 +1,53 @@
++@extends('layouts.dashboard-v3')
++@section('title','Laporan & Management — Operasional')
++@section('content')
++@php
++$fmt=function($v){if($v===null)return 'Belum tersedia';$parts=explode('.',(string)$v);return preg_replace('/\B(?=(\d{3})+(?!\d))/','.', $parts[0]).(isset($parts[1])&&trim($parts[1],'0')!==''?','.rtrim($parts[1],'0'):'');};
++@endphp
++<div class="management-reports" data-management-reports data-canonical-page="management-report" data-page-contract="faros.management.v3.1">
++<section class="v3-page-header ops-heading"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="chart" :size="32"/></button><div><h1>Dashboard Keuangan & Laporan</h1><p>Rekonsiliasi, exception dan kesiapan closing dalam cakupan bukti terpilih.</p><span class="control-data-label">{{ $managementPage['fixture'] ? 'SIMULASI LOKAL' : 'OPERASIONAL FAROS' }} · {{ $input['environment'] }} · {{ $input['currency'] }}</span></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"></section>
++@php
++$visualReportKpis=[];
++foreach(['bank_balance'=>'Saldo bank terbukti','ar_open'=>'AR outstanding dalam scope','ap_open'=>'AP outstanding dalam scope'] as $key=>$label){
++ $total=$analysis['totals'][$key]??null;
++ $visualReportKpis[]=['title'=>$label,'value'=>$fmt($total['value']??null),'icon'=>['bank_balance'=>'bank','ar_open'=>'users','ap_open'=>'coins'][$key],'note'=>$input['currency'].' · '.(!$total?'Bukti belum tersedia':(!$total['complete']?'Subset diketahui '.$fmt($total['known_subset']).'; total belum lengkap':'Cakupan nilai lengkap'))];
++}
++$visualReportKpis[]=['title'=>'Closing readiness sesuai scope','value'=>$analysis ? $analysis['ready_companies'].' / '.count($analysis['companies']) : null,'icon'=>'check','note'=>'Perusahaan memenuhi pemeriksaan terpilih'];
++@endphp
++<x-ui.operational-kpis :items="$visualReportKpis"/>
++<nav class="control-tabs ops-tabs" aria-label="Laporan Management">@foreach(\App\Services\Reporting\ManagementReports::TABS as $name)<a data-premium-nav href="{{ request()->fullUrlWithQuery(['tab'=>$name,'rows_page'=>null]) }}" @if($tab===$name) aria-current="page" @endif><x-ui.workspace-tab-icon :name="$name"/><span>{{ $name }}</span></a>@endforeach</nav>
++@if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
++@if($error||session('report_error'))<p class="control-feedback control-error" role="alert">{{ $error??session('report_error') }}</p>@endif
++@if($errors->any())<div class="control-feedback control-error" role="alert">@foreach($errors->all() as $message)<p>{{ $message }}</p>@endforeach</div>@endif
++@if($report)<p class="control-feedback">Snapshot immutable · {{ $report }} · diambil {{ $analysis['captured_at']??'—' }} UTC. Hak akses diperiksa kembali; nilai historis tidak dihitung ulang.</p>@endif
++<form method="get" action="{{ route('dashboard') }}" class="management-filters" data-pending-form>
++<input type="hidden" name="details" value="1"><input type="hidden" name="mode" value="{{ $managementPage['fixture'] ? 'preview' : 'operational' }}"><input type="hidden" name="tab" value="{{ $tab }}">
++<label>Perusahaan dalam scope<select name="company_ids[]" multiple size="3" required>@foreach($companies as $company)<option value="{{ $company->id }}" @selected(in_array($company->id,$input['company_ids']))>{{ $company->company_code }}</option>@endforeach</select></label>
++<label>Environment<select name="environment">@foreach(['Testing','Production'] as $env)<option @selected($input['environment']===$env)>{{ $env }}</option>@endforeach</select></label>
++<label>Currency<input name="currency" value="{{ $input['currency'] }}" pattern="[A-Z]{3}" maxlength="3" required></label>
++<label>Dari tanggal<input type="date" name="period_start" value="{{ $input['period_start'] }}" required></label>
++<label>Cut-off<input type="date" name="cutoff" value="{{ $input['cutoff'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
++<label>Control account AR<input name="ar_control" value="{{ $input['ar_control'] }}" maxlength="64" placeholder="Pilih kode akun yang direview"></label>
++<label>Control account AP<input name="ap_control" value="{{ $input['ap_control'] }}" maxlength="64" placeholder="Pilih kode akun yang direview"></label>
++<label>Ambang SLA (jam)<input type="number" min="1" max="8760" name="sla_hours" value="{{ $input['sla_hours'] }}" required></label>
++<button type="submit" class="control-primary" data-pending-label="Menghitung…">Terapkan Filter</button></form>
++<p class="management-note">@if($managementPage['fixture'])SIMULASI LOKAL: struktur laporan yang sama, tanpa membaca bukti keuangan nyata. @else {{ $input['environment']==='Testing'?'TESTING · ':'' }}Data berasal dari bukti lokal FAROS, bukan klaim SAP live. Readiness hanya untuk rekening dan control account terpilih; bukan sertifikasi closing seluruh perusahaan. Nilai belum lengkap tetap “Belum tersedia”.@endif</p>
++<div class="management-two" data-management-frame><section class="control-card"><h2>{{ $tab==='Ringkasan'?'Ringkasan Lintas Perusahaan':$tab }}</h2><p>Periode {{ $input['period_start'] }} — {{ $input['cutoff'] }} · diambil {{ $analysis['captured_at'] ?? 'Belum tersedia' }} UTC</p>
++@if($tab==='Riwayat')<p>Buka snapshot di panel riwayat. Capture laporan tidak mengubah status rekonsiliasi.</p>
++@else<div class="management-table"><table><thead><tr>
++@if($tab==='Bank')<th>Company / Rekening</th><th>Cut-off / Coverage</th><th>Saldo / Selisih GL</th><th>Mutasi terbukti</th><th>Tindak lanjut</th>
++@elseif(in_array($tab,['AR','AP']))<th>Company / Source / Control</th><th>Review</th><th>Outstanding / Selisih GL</th><th>Dokumen / Unknown</th><th>Tindak lanjut</th>
++@elseif($tab==='Exceptions')<th>Company</th><th>Modul</th><th>Referensi</th><th>Alasan / Tindak lanjut</th>
++@elseif($tab==='SLA')<th>Company / Modul</th><th>Status</th><th>Jam berjalan / selesai</th><th>Ambang</th><th>SLA</th>
++@else<th>Perusahaan</th><th>Bank / AR / AP ({{ $input['currency'] }})</th><th>Scope</th><th>Exception</th><th>Readiness</th>@endif</tr></thead><tbody>
++@forelse($rows as $row)<tr>
++@if($tab==='Bank')<td>#{{ $row['company_id'] }} / #{{ $row['account_id'] }}</td><td><span class="management-state {{ $row['quality']==='VERIFIED'?'is-good':'is-warning' }}">{{ $row['quality'] }}</span><small>{{ $row['period_covered']?'Periode tercakup':'Coverage periode kurang' }} · {{ $row['unmatched'] }} unmatched / {{ $row['transactions'] }}</small></td><td>{{ $fmt($row['balance']) }}<small>Selisih {{ $fmt($row['difference']) }}</small></td><td>Masuk {{ $fmt($row['receipts']) }}<small>Keluar {{ $fmt($row['payments']) }}</small></td><td><a href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','account_id'=>$row['account_id'],'environment'=>$input['environment'],'cutoff'=>$input['cutoff']]) }}">Periksa Bank</a></td>
++@elseif(in_array($tab,['AR','AP']))<td>#{{ $row['company_id'] }} / #{{ $row['source_id'] }}<small>{{ $row['company_db'] }} · {{ $row['control']??'Control belum dipilih' }}</small></td><td><span class="management-state {{ $row['complete']?'is-good':'is-warning' }}">{{ $row['complete']?'EVIDENCED':$row['reason'] }}</span><small>{{ $row['review_id']??'Belum ada review eligible' }}</small></td><td>{{ $fmt($row['open_amount']) }}<small>Selisih {{ $fmt($row['difference']) }}</small></td><td>{{ $row['documents']??'—' }}<small>Unknown {{ $row['unknown']??'—' }}</small></td><td><a href="{{ route('workspace.show',['module'=>$row['module'],'mode'=>'operational','source_id'=>$row['source_id'],'cutoff'=>$input['cutoff'],'currency'=>$input['currency'],'control_account'=>$row['control'],'environment'=>$input['environment']]) }}">Periksa {{ strtoupper($row['module']) }}</a></td>
++@elseif($tab==='Exceptions')<td>#{{ $row['company_id'] }}</td><td>{{ strtoupper($row['module']) }}</td><td>{{ $row['entity_id'] }}</td><td>{{ $row['reason'] }}<small>Lengkapi bukti / review sumber melalui workspace terkait.</small></td>
++@elseif($tab==='SLA')<td>#{{ $row['company_id'] }} · {{ strtoupper($row['module']) }}</td><td>{{ $row['status'] }}</td><td>{{ $row['elapsed_hours'] }}</td><td>{{ $row['threshold_hours'] }} jam</td><td><span class="management-state {{ $row['breached']?'is-warning':'is-good' }}">{{ $row['breached']?'MELEWATI AMBANG':'DALAM AMBANG' }}</span><small>{{ $row['case_id'] }}</small></td>
++@else<td>{{ $row['company_code'] }}<small>#{{ $row['company_id'] }}</small></td><td>{{ $fmt($row['bank_balance']) }}<small>AR {{ $fmt($row['ar_open']) }} · AP {{ $fmt($row['ap_open']) }}</small></td><td>{{ $row['bank_accounts'] }} rekening<small>{{ $row['sources'] }} sumber</small></td><td>{{ $row['exceptions'] }}</td><td><span class="management-state {{ $row['status']==='READY_IN_SELECTED_SCOPE'?'is-good':'is-warning' }}">{{ $row['status'] }}</span></td>@endif
++</tr>@empty<tr><td colspan="5" class="ops-empty">Belum ada baris sesuai filter. Nilai belum tersedia bukan nol atau proses selesai.</td></tr>@endforelse</tbody></table></div>{{ $rows->links() }}@endif</section>
++<aside><section class="control-card"><h2>Simpan & Ekspor</h2><p>Snapshot menyimpan parameter, sumber, hasil, exception, SLA dan waktu pengambilan. Tidak membuat approval finansial.</p>@unless($report)<form method="post" action="{{ route('management.capture') }}" data-pending-form>@csrf<input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">@foreach($input as $key=>$value)@if(is_array($value))@foreach($value as $member)<input type="hidden" name="{{ $key }}[]" value="{{ $member }}">@endforeach @else<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach<button type="submit" class="control-primary" @disabled($managementPage['fixture'] || !$analysis) data-pending-label="Menyimpan…">Simpan Snapshot</button></form>@else @if($canExport)<a class="control-primary" href="{{ route('management.export',$report) }}">Ekspor CSV privat</a>@else<p>Ekspor memerlukan reports.export untuk seluruh member terkait.</p>@endif @endunless</section><section class="control-card"><h2>Coverage & Exception</h2><strong class="management-big">{{ $analysis ? count($analysis['exceptions']) : 'Belum tersedia' }}</strong><p>Temuan dalam scope · {{ $analysis ? count($analysis['banks']) : 'Belum tersedia' }} rekening · {{ $analysis ? count($analysis['documents']) : 'Belum tersedia' }} pemeriksaan control.</p><p>Bank Matched terpisah dari AR/AP Settled. Approval tidak menggantikan verifikasi bukti. Transfer Holding tidak ditambahkan kembali sebagai kas.</p></section></aside></div>
++@if(!$analysis)<p class="control-feedback" role="status">{{ $managementPage['fixture'] ? 'Simulasi laporan bersifat baca saja; belum ada bukti operasional.' : 'Belum ada laporan yang dapat ditampilkan. Periksa filter, sumber dan akses.' }}</p>@endif
++<section class="control-card"><h2>Riwayat Snapshot Laporan</h2><div class="management-table"><table><thead><tr><th>Snapshot</th><th>Cut-off</th><th>Captured UTC</th><th>Aksi</th></tr></thead><tbody>@forelse($history as $item)<tr><td>{{ $item->id }}</td><td>{{ $item->cutoff }}</td><td>{{ $item->captured_at }}</td><td><a data-premium-nav href="{{ route('management.show',$item->id) }}">Buka snapshot</a></td></tr>@empty<tr><td colspan="4">Belum ada snapshot yang dapat diakses pada environment/currency ini.</td></tr>@endforelse</tbody></table></div>{{ $history->links() }}</section></div>
++@endsection
+--- /dev/null
++++ b/faros-app/tests/Feature/UiReverificationTest.php
+@@ -0,0 +1,111 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Role;
++use App\Services\Reporting\ManagementReports;
++use App\Services\Sap\SapRegistry;
++use App\Support\ManagementPage;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Http\Client\Factory;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Http;
++use Tests\Support\ReconciliationFixture;
++use Tests\TestCase;
++
++class UiReverificationTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        $this->financeFixture();
++        $this->give($this->maker, 'finance_accounting_manager');
++        $this->give($this->maker, 'system_admin');
++        $role = Role::create(['code' => 'ui_reverification_viewer', 'label' => 'Synthetic UI verifier', 'is_active' => true]);
++        foreach (DB::table('permissions')->where('code', 'like', 'reports.%')->where('code', 'like', '%.view')->pluck('id') as $id) {
++            DB::table('role_permissions')->insert(['role_id' => $role->id, 'permission_id' => $id]);
++        }
++        DB::table('user_roles')->insert(['user_id' => $this->maker->id, 'role_id' => $role->id]);
++        Http::swap(new Factory);
++        Http::preventStrayRequests();
++        $this->actingAs($this->maker);
++    }
++
++    public function test_every_available_environment_uses_same_runtime_view_for_all_module_tabs(): void
++    {
++        $second = app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => 'Testing', 'company_db' => 'SYNTHETIC_UI_SECOND', 'base_url' => 'https://erp.example.invalid:50000/b1s/v2'], ['username' => 'synthetic-reader', 'password' => 'synthetic-only']);
++        foreach (['preview', 'sap:'.$this->source->id, 'sap:'.$second->id, 'faros:Testing', 'faros:Production'] as $source) {
++            $this->post('/context/source', ['source_choice' => $source])->assertRedirect();
++            $this->get('/dashboard')->assertOk()->assertViewIs('workspace.pages.dashboard');
++            foreach (config('faros.modules') as $module => $definition) {
++                foreach ($definition['tabs'] as $tab) {
++                    $view = in_array($module, ['ar', 'ap']) ? 'documents' : $module;
++                    $r = $this->get('/workspace/'.$module.'?'.http_build_query(['tab' => $tab]));
++                    $r->assertOk()->assertViewIs('workspace.pages.'.$view)->assertSee('data-canonical-page="'.$module.'"', false);
++                }
++            }
++            foreach (['bank', 'ar', 'ap', 'working_capital', 'consolidated', 'audit_closing'] as $kind) {
++                $this->get('/reports?kind='.$kind)->assertOk()->assertViewIs('workspace.pages.report-center');
++            }
++            $this->get('/dashboard?details=1')->assertOk()->assertViewIs(ManagementPage::VIEW)->assertSee('data-management-frame', false);
++        }
++        Http::assertNothingSent();
++    }
++
++    public function test_management_detail_all_tabs_share_structure_and_fixture_never_reads_real_reports(): void
++    {
++        foreach (['preview', 'faros:Testing', 'faros:Production'] as $source) {
++            $this->post('/context/source', ['source_choice' => $source])->assertRedirect();
++            foreach (ManagementReports::TABS as $tab) {
++                $r = $this->get('/dashboard?'.http_build_query(['details' => 1, 'tab' => $tab]));
++                $r->assertOk()->assertViewIs(ManagementPage::VIEW)->assertSee('data-management-frame', false)->assertSee('Simpan & Ekspor', false)->assertSee('data-canonical-page="management-report"', false);
++                if ($source === 'preview') {
++                    $r->assertViewHas('analysis', null)->assertViewHas('canExport', false)->assertSee('disabled', false);
++                }
++            }
++        }
++        $this->post('/context/source', ['source_choice' => 'preview'])->assertRedirect();
++        $this->partialMock(ManagementReports::class)->shouldNotReceive('calculate')->shouldNotReceive('open')->shouldNotReceive('capture');
++        $this->get('/dashboard?details=1')->assertOk()->assertViewIs(ManagementPage::VIEW);
++        $this->post('/management/reports', [])->assertStatus(409);
++        Http::assertNothingSent();
++    }
++
++    public function test_empty_sources_keep_payment_credit_parsing_and_wc_report_frames(): void
++    {
++        foreach (['preview', 'faros:Production'] as $choice) {
++            $this->post('/context/source', ['source_choice' => $choice])->assertRedirect();
++            foreach (['ar', 'ap'] as $module) {
++                foreach ([$module === 'ar' ? 'Incoming Payment' : 'Outgoing Payment', 'Credit Memo'] as $tab) {
++                    $this->get('/workspace/'.$module.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee($tab === 'Credit Memo' ? 'Credit Memo' : 'Payment & Alokasi Invoice dari SAP');
++                }
++            }
++            foreach (['ar' => 'Aging & AR-to-GL', 'ap' => 'Aging & AP-to-GL'] as $module => $tab) {
++                $this->get('/workspace/'.$module.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee('Aging pada Cut-off')->assertSee('Kelengkapan Bukti');
++            }
++            $this->get('/workspace/statements?tab=Spreadsheet%20Mapping')->assertOk()->assertSee('ops-parsed-table', false)->assertSee('Baris / Halaman');
++            $r = $this->get('/reports?kind=working_capital')->assertOk();
++            foreach (['Saldo Cut-off', 'Budget AR Mingguan', 'Budget AP Mingguan', 'Forecast Saldo Akhir'] as $title) {
++                $r->assertSee($title);
++            }
++        }
++        Http::assertNothingSent();
++    }
++
++    public function test_production_runtime_uses_canonical_production_pages_without_fixture_fallback(): void
++    {
++        $this->post('/context/source', ['source_choice' => 'faros:Production'])->assertRedirect();
++        $this->app['env'] = 'production';
++        $this->get('/dashboard')->assertOk()->assertViewIs('workspace.pages.dashboard')->assertDontSee('SIM-BANK-1');
++        $this->get('/dashboard?details=1')->assertOk()->assertViewIs(ManagementPage::VIEW)->assertDontSee('SIM-BANK-1');
++        foreach (['statements', 'bank', 'ar', 'ap', 'working-capital'] as $module) {
++            $this->get('/workspace/'.$module)->assertOk()->assertSee('data-canonical-page="'.$module.'"', false)->assertDontSee('SIM-BANK-1');
++        }
++        $this->post('/context/source', ['source_choice' => 'preview'])->assertStatus(419);
++        $this->withSession(['_token' => 'synthetic-production-csrf'])->post('/context/source', ['source_choice' => 'preview', '_token' => 'synthetic-production-csrf'])->assertRedirect();
++        $this->assertSame('operational', session('faros.global_source')['mode']);
++        Http::assertNothingSent();
++    }
++}

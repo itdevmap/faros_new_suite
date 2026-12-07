@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="1" assertions="2" errors="1" failures="0" skipped="0" time="3.859809">
+    <testsuite name="Feature" tests="1" assertions="2" errors="1" failures="0" skipped="0" time="3.859809">
+      <testsuite name="Tests\Feature\WeeklyWorkspaceTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php" tests="1" assertions="2" errors="1" failures="0" skipped="0" time="3.859809">
+        <testcase name="test_company_bank_scale_is_dynamic_missing_is_nullable_and_company_grants_apply" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php" line="127" class="Tests\Feature\WeeklyWorkspaceTest" classname="Tests.Feature.WeeklyWorkspaceTest" assertions="2" time="3.859809">
+          <error type="Illuminate\Database\UniqueConstraintViolationException">Tests\Feature\WeeklyWorkspaceTest::test_company_bank_scale_is_dynamic_missing_is_nullable_and_company_grants_apply&#13;
+Illuminate\Database\UniqueConstraintViolationException: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'FINANCE_QA' for key 'sap_data_sources.sap_data_sources_credential_reference_unique' (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: insert into `sap_data_sources` (`company_id`, `environment`, `company_db`, `base_url`, `credential_reference`, `credentials`, `version`, `is_active`, `last_test_at`, `updated_at`, `created_at`) values (13086, Testing, SYNTHETIC_SCALE_13086, https://erp.example.invalid:50000/b1s/v2, FINANCE_QA, eyJpdiI6InVYYlZ0MkZuVlFyWVZFdTQ4NFJmeEE9PSIsInZhbHVlIjoiZmtka0t4aGZFMWFCMDJ5M29vZFloT0RMNnkvZW8xNjBWZm90cWhaMnh6MnRRT00vTjJNRkdnd3FZTlUwdnN0ZnlBWFltS2ZzY0VkbHRYNWVENEc1ZG9wMXUxV05JSmxUMWNFOHBvbGRkU2ZtK2tHMmJaRHo4OUQrOEVHMHY4OHoiLCJtYWMiOiIwZmIxNWRhZmU3ODBjZGQ5NjlhYTQ0YTgxZTUzNjE0NzM2MDJjZTIwNWNmYzVkNDk5MThlNzM2Zjg5NGVkMjNhIiwidGFnIjoiIn0=, 2, 1, 2026-11-08 05:00:00, 2026-11-08 05:00:00, 2026-11-08 05:00:00))
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\MySqlConnection.php:44
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Processors\MySqlProcessor.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4324
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:2362
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1726
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1638
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1440
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php:130</error>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

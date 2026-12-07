@@ -1,0 +1,1632 @@
+--- before/faros-app/app/Services/Sap/SapSync.php
++++ after/faros-app/app/Services/Sap/SapSync.php
+@@ -154,6 +154,15 @@
+                 // MySQL JSON normalizes object-key order. Authenticate the persisted representation.
+                 app(AuditTrailService::class)->append('sap', 'sync.coverage', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => hash('sha256', json_encode($snapshot->fresh()->coverage, JSON_THROW_ON_ERROR))]);
+                 DB::afterCommit(function () use ($actor, $snapshot) {
++                    try {
++                        $types=\App\Models\SapSyncRun::findOrFail($snapshot->sap_sync_run_id)->object_types;
++                        $c=$snapshot->coverage??[];
++                        $needsOpening=!(($c['journal_collection_checked']??false)===true && (($c['first_journal_date']??null)===null || $snapshot->period_start<=$c['first_journal_date']));
++                        if ($needsOpening && !array_diff(['JournalEntries','ChartOfAccounts'],$types) && app(AccessControl::class)->allows($actor,'bank.match.view',$snapshot->company_id) && \App\Models\BankAccount::where('sap_data_source_id',$snapshot->sap_data_source_id)->where('company_id',$snapshot->company_id)->where('environment',$snapshot->environment)->where('is_active',true)->whereNotNull('gl_account')->where('gl_account','!=','')->exists()) {
++                            app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->request($actor,$snapshot->id);
++                        }
++                    } catch (\Throwable) { app(AuditTrailService::class)->append('bank','bank.gl_opening_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'SAP_BANK_GL_PREPARATION_DEFERRED']); }
++
+                     try { app(\App\Services\Reconciliation\ApAutomation::class)->afterSync($actor, $snapshot); }
+                     catch (\Throwable) { app(AuditTrailService::class)->append('ap','ap.automation_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'AP_AUTOMATION_DEFERRED']); }
+                     try { app(\App\Services\Reconciliation\ArAutomation::class)->afterSync($actor, $snapshot); }
+--- before/faros-app/app/Services/Reconciliation/BankReconciliation.php
++++ after/faros-app/app/Services/Reconciliation/BankReconciliation.php
+@@ -1,378 +1,379 @@
+-<?php
+-
+-namespace App\Services\Reconciliation;
+-
+-use App\Models\ApprovedStatementSnapshot;
+-use App\Models\AuditEvent;
+-use App\Models\BankAccount;
+-use App\Models\BankAllocation;
+-use App\Models\BankStatement;
+-use App\Models\BankTransaction;
+-use App\Models\ReconciliationCase;
+-use App\Models\ReconciliationSnapshot;
+-use App\Services\Parsing\StatementEvidence;
+-use App\Services\Parsing\StatementValidation;
+-use App\Support\Decimal as D;
+-use DomainException;
+-use Illuminate\Support\Facades\DB;
+-use Illuminate\Support\Str;
+-
+-class BankReconciliation
+-{
+-    public function account(int $id, array $e): BankAccount
+-    {
+-        $a = BankAccount::whereKey($id)->where('is_active', true)->firstOrFail();
+-        $s = $e['snapshot'];
+-        if ($a->company_id !== $s->company_id || $a->sap_data_source_id !== $s->sap_data_source_id || $a->environment !== $s->environment || ! $a->gl_account) {
+-            throw new DomainException('BANK_ACCOUNT_MAPPING_REQUIRED');
+-        }
+-
+-        return $a;
+-    }
+-
+-    public function lines(array $e, BankAccount $a, string $cutoff): array
+-    {
+-        $activityStart=app(SapActivityWindow::class)->start($e);
+-        if($cutoff<$activityStart)throw new DomainException('BANK_TRANSACTION_WINDOW');
+-        $coa = collect($e['objects']['ChartOfAccounts'] ?? [])->firstWhere('Code', $a->gl_account);
+-        $accountCurrency = $coa['AcctCurrency'] ?? $coa['Currency'] ?? null;
+-        $conflict = isset($coa['AcctCurrency'], $coa['Currency']) && $coa['AcctCurrency'] !== $coa['Currency'];
+-        if (! $coa || $conflict || ! is_string($accountCurrency) || ! in_array($accountCurrency, [$a->currency_code, '##'], true)) {
+-            throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
+-        }
+-        $lines = [];
+-        $scanned = 0;
+-        foreach ($e['objects']['JournalEntries'] as $je) {
+-            $date = substr($je['ReferenceDate'] ?? '', 0, 10);
+-            if ($date > $cutoff || $date < $activityStart) {
+-                continue;
+-            }
+-            if (! isset($je['JdtNum']) || ! is_array($je['JournalEntryLines'] ?? null)) {
+-                throw new DomainException('BANK_JOURNAL_INCOMPLETE');
+-            }
+-            foreach ($je['JournalEntryLines'] as $line) {
+-                if (++$scanned > 50000) {
+-                    throw new DomainException('BANK_JOURNAL_LINE_LIMIT');
+-                }
+-                if (($line['AccountCode'] ?? null) !== $a->gl_account) {
+-                    continue;
+-                }
+-                if (! isset($line['Line_ID'],$line['Debit'],$line['Credit']) || ! is_int($line['Line_ID']) || $line['Line_ID'] < 0) {
+-                    throw new DomainException('BANK_JOURNAL_INCOMPLETE');
+-                }
+-                $currency = $line['FCCurrency'] ?? null;
+-                if ($currency !== null && $currency !== '' && $currency !== $a->currency_code) {
+-                    throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
+-                }
+-                if (! $currency && (! isset($e['source']) || config('sap.local_currencies.'.$e['source']->id) !== $a->currency_code)) {
+-                    throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
+-                }
+-                // For explicit foreign-currency lines use FC amounts; local-currency account uses LC amounts.
+-                $debit = D::of($currency ? ($line['FCDebit'] ?? null) : $line['Debit'], 'sap', false);
+-                $credit = D::of($currency ? ($line['FCCredit'] ?? null) : $line['Credit'], 'sap', false);
+-                if (D::cmp($debit, '0') && D::cmp($credit, '0')) {
+-                    throw new DomainException('BANK_JOURNAL_AMBIGUOUS');
+-                }
+-                $signed = D::sub($debit, $credit);
+-                if (D::cmp($signed, '0') === 0) {
+-                    continue;
+-                }
+-                $key = (string) $je['JdtNum'].':'.$line['Line_ID'];
+-                if (isset($lines[$key])) {
+-                    throw new DomainException('BANK_JOURNAL_DUPLICATE');
+-                }
+-                $lines[$key] = ['key' => $key, 'journal_key' => (string) $je['JdtNum'], 'line_id' => $line['Line_ID'], 'date' => $date, 'currency' => $a->currency_code, 'signed' => $signed, 'amount' => D::abs($signed), 'reference' => (string) ($line['Reference1'] ?? $je['Reference'] ?? ''), 'description' => (string) ($line['LineMemo'] ?? $je['Memo'] ?? '')];
+-            }
+-        }
+-
+-        return $lines;
+-    }
+-
+-    public function bank(BankTransaction $tx, string $cutoff): array
+-    {
+-        if ($tx->transaction_date > $cutoff) {
+-            throw new DomainException('BANK_TRANSACTION_AFTER_CUTOFF');
+-        }
+-        $a = BankAccount::whereKey($tx->bank_account_id)->where('is_active', true)->firstOrFail();
+-        if ($tx->company_id !== $a->company_id || $tx->environment !== $a->environment || $tx->currency_code !== $a->currency_code) {
+-            throw new DomainException('BANK_TRANSACTION_NAMESPACE');
+-        }
+-        $snap = ApprovedStatementSnapshot::findOrFail($tx->approved_statement_snapshot_id);
+-        $s = BankStatement::findOrFail($snap->bank_statement_id);
+-        if ($s->status !== 'approved' || $snap->company_id !== $a->company_id || $snap->bank_account_id !== $a->id || $snap->environment !== $a->environment || ! hash_equals($snap->content_hash, app(SnapshotEvidence::class)->hash($snap->payload))) {
+-            throw new DomainException('BANK_STATEMENT_EVIDENCE');
+-        }
+-        $checked = app(StatementEvidence::class)->check($s);
+-        if (! $checked['validation']['validated']) {
+-            throw new DomainException('BANK_STATEMENT_EVIDENCE');
+-        }
+-        $link = DB::table('statement_transaction_links')->where('approved_statement_snapshot_id', $snap->id)->where('bank_transaction_id', $tx->id)->first();
+-        $original = $link ? collect($checked['rows'])->firstWhere('source_row', $link->source_row) : null;
+-        if (! $original || $original['date'] !== $tx->transaction_date || $original['debit'] !== $tx->debit_amount || $original['credit'] !== $tx->credit_amount || $original['balance'] !== $tx->running_balance || $original['reference'] !== $tx->reference || app(StatementValidation::class)->fingerprint($a, $original) !== $tx->fingerprint) {
+-            throw new DomainException('BANK_CANONICAL_INTEGRITY');
+-        }
+-        $signed = D::sub($tx->credit_amount, $tx->debit_amount);
+-
+-        return ['id' => $tx->id, 'signed' => $signed, 'amount' => D::abs($signed), 'account_id' => $a->id, 'company_id' => $a->company_id, 'currency' => $tx->currency_code, 'date' => $tx->transaction_date, 'source_snapshot' => $snap->id];
+-    }
+-
+-    public function prepare(int $accountId, string $snapshotId, string $cutoff, array $input): array
+-    {
+-        $e = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+-        $a = $this->account($accountId, $e);
+-        $documents = [];
+-        if (isset($input['document_allocations'])) {
+-            if (! is_string($input['allocation_bank_transaction_id'] ?? null) || isset($input['allocations'])) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
+-            $documents = app(BankAllocationDocuments::class)->resolve($e, $a, $cutoff, $input['allocation_bank_transaction_id'], $input['document_allocations']);
+-            $input['allocations'] = $documents['allocations'];
+-        }
+-        $lines = $this->lines($e, $a, $cutoff);
+-        if (! is_array($input['allocations'] ?? null) || ! $input['allocations'] || count($input['allocations']) > 100) {
+-            throw new DomainException('BANK_ALLOCATIONS_REQUIRED');
+-        }
+-        $out = $bankUsed = $glUsed = $bankInfo = $glInfo = [];
+-        $pairs = [];
+-        foreach ($input['allocations'] as $item) {
+-            if (! is_array($item) || array_diff(array_keys($item), ['bank_transaction_id', 'gl_key', 'amount']) || ! is_string($item['bank_transaction_id'] ?? null) || ! is_string($item['gl_key'] ?? null)) {
+-                throw new DomainException('BANK_ALLOCATION_INVALID');
+-            }
+-            $tx = BankTransaction::where('bank_account_id', $a->id)->whereKey($item['bank_transaction_id'])->firstOrFail();
+-            $b = $bankInfo[$tx->id] ??= $this->bank($tx, $cutoff);
+-            if ($tx->transaction_date < app(SapActivityWindow::class)->start($e)) {
+-                throw new DomainException('BANK_TRANSACTION_WINDOW');
+-            }
+-            $gl = $lines[$item['gl_key']] ?? throw new DomainException('BANK_GL_LINE_NOT_FOUND');
+-            if (D::cmp($b['signed'], '0') !== D::cmp($gl['signed'], '0')) {
+-                throw new DomainException('BANK_DIRECTION_MISMATCH');
+-            }
+-            $amount = D::of($item['amount'] ?? null, 'plain', false);
+-            if (D::cmp($amount, '0') <= 0) {
+-                throw new DomainException('BANK_AMOUNT_POSITIVE_REQUIRED');
+-            }
+-            $pair = $tx->id.'|'.$gl['key'];
+-            if (isset($pairs[$pair])) {
+-                throw new DomainException('BANK_DUPLICATE_ALLOCATION');
+-            }$pairs[$pair] = true;
+-            $bankUsed[$tx->id] = D::add($bankUsed[$tx->id] ?? '0', $amount);
+-            $glUsed[$gl['key']] = D::add($glUsed[$gl['key']] ?? '0', $amount);
+-            $glInfo[$gl['key']] = $gl;
+-            $out[] = ['bank_transaction_id' => $tx->id, 'gl_key' => $gl['key'], 'journal_key' => $gl['journal_key'], 'line_id' => $gl['line_id'], 'amount' => $amount];
+-        }
+-        usort($out, fn ($x, $y) => strcmp($x['bank_transaction_id'].'|'.$x['gl_key'], $y['bank_transaction_id'].'|'.$y['gl_key']));
+-        foreach ($bankUsed as $id => $amount) {
+-            if (D::cmp(D::add($this->bankConsumed($id), $amount), $bankInfo[$id]['amount']) > 0) {
+-                throw new DomainException('BANK_CAPACITY_EXCEEDED');
+-            }
+-        }
+-        foreach ($glUsed as $key => $amount) {
+-            if (D::cmp(D::add($this->glConsumed($a->sap_data_source_id, $glInfo[$key]), $amount), $glInfo[$key]['amount']) > 0) {
+-                throw new DomainException('BANK_GL_CAPACITY_EXCEEDED');
+-            }
+-        }
+-        $remaining = [];
+-        foreach ($bankUsed as $id => $amount) {
+-            $remaining[$id] = D::sub($bankInfo[$id]['amount'], D::add($this->bankConsumed($id), $amount));
+-        }
+-        ksort($remaining);
+-        ksort($bankInfo);
+-        ksort($glInfo);
+-
+-        return ['kind' => 'matching', 'company_ids' => [$a->company_id], 'account_id' => $a->id, 'snapshot_id' => $snapshotId, 'cutoff' => $cutoff, 'currency' => $a->currency_code, 'bank_evidence' => $bankInfo, 'gl_evidence' => $glInfo, 'allocations' => $out, 'remaining' => $remaining, 'result' => count(array_filter($remaining, fn ($v) => D::cmp($v, '0') !== 0)) ? 'partial' : 'bank_matched', 'evidence_scope' => 'FAROS only; no SAP posting; no AR/AP settlement'] + array_diff_key($documents, ['allocations' => true]);
+-    }
+-
+-    /** One bounded analysis batch; no cross-request cache and no authority to publish allocations. */
+-    public function bankBatch(iterable $transactions, string $cutoff): array
+-    {
+-        $proofs = $out = $accounts = [];
+-        foreach ($transactions as $tx) {
+-            $a = $accounts[$tx->bank_account_id] ??= BankAccount::whereKey($tx->bank_account_id)->where('is_active', true)->firstOrFail();
+-            if ($tx->transaction_date > $cutoff || $tx->company_id !== $a->company_id || $tx->environment !== $a->environment || $tx->currency_code !== $a->currency_code) {
+-                throw new DomainException('BANK_TRANSACTION_NAMESPACE');
+-            }
+-            $sid = $tx->approved_statement_snapshot_id;
+-            if (! isset($proofs[$sid])) {
+-                $snap = ApprovedStatementSnapshot::findOrFail($sid);
+-                $statement = BankStatement::findOrFail($snap->bank_statement_id);
+-                if ($statement->status !== 'approved' || $snap->company_id !== $a->company_id || $snap->bank_account_id !== $a->id || $snap->environment !== $a->environment || ! hash_equals($snap->content_hash, app(SnapshotEvidence::class)->hash($snap->payload))) {
+-                    throw new DomainException('BANK_STATEMENT_EVIDENCE');
+-                }
+-                $checked = app(StatementEvidence::class)->check($statement);
+-                if (! $checked['validation']['validated']) { throw new DomainException('BANK_STATEMENT_EVIDENCE'); }
+-                $proofs[$sid] = ['rows' => collect($checked['rows'])->keyBy('source_row'), 'links' => DB::table('statement_transaction_links')->where('approved_statement_snapshot_id', $sid)->pluck('source_row', 'bank_transaction_id')];
+-            }
+-            $position = $proofs[$sid]['links']->get($tx->id);
+-            $original = $proofs[$sid]['rows']->get($position);
+-            if (! $original || $original['date'] !== $tx->transaction_date || $original['debit'] !== $tx->debit_amount || $original['credit'] !== $tx->credit_amount || $original['balance'] !== $tx->running_balance || $original['reference'] !== $tx->reference || app(StatementValidation::class)->fingerprint($a, $original) !== $tx->fingerprint) {
+-                throw new DomainException('BANK_CANONICAL_INTEGRITY');
+-            }
+-            $signed = D::sub($tx->credit_amount, $tx->debit_amount);
+-            $out[$tx->id] = ['id' => $tx->id, 'signed' => $signed, 'amount' => D::abs($signed), 'account_id' => $a->id, 'company_id' => $a->company_id, 'currency' => $tx->currency_code, 'date' => $tx->transaction_date, 'source_snapshot' => $sid];
+-        }
+-        return $out;
+-    }
+-
+-    public function transfer(string $left, string $right, string $cutoff): array
+-    {
+-        if ($left === $right) {
+-            throw new DomainException('BANK_TRANSFER_DISTINCT_LEGS');
+-        }$ids = [$left, $right];
+-        sort($ids);
+-        $legs = [];
+-        foreach ($ids as $id) {
+-            $tx = BankTransaction::findOrFail($id);
+-            $b = $this->bank($tx, $cutoff);
+-            if (DB::table('bank_transfer_legs')->where('bank_transaction_id', $id)->exists()) {
+-                throw new DomainException('BANK_TRANSFER_ALREADY_LINKED');
+-            }
+-            if (D::cmp($this->bankConsumed($id), $b['amount']) !== 0) {
+-                throw new DomainException('BANK_TRANSFER_UNMATCHED_LEG');
+-            }
+-            $snapshots = BankAllocation::where('bank_transaction_id', $id)->pluck('reconciliation_snapshot_id')->unique()->sort()->values()->all();
+-            foreach ($snapshots as $sid) {
+-                $s = ReconciliationSnapshot::findOrFail($sid);
+-                if ($s->cutoff > $cutoff || $s->module !== 'bank' || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($s->payload))) {
+-                    throw new DomainException('BANK_TRANSFER_EVIDENCE');
+-                }app(SnapshotEvidence::class)->readFinancial($s->sap_snapshot_id, ['JournalEntries', 'ChartOfAccounts'], $s->cutoff);
+-            }
+-            $legs[] = $b + ['matching_snapshots' => $snapshots];
+-        }
+-        if ($legs[0]['account_id'] === $legs[1]['account_id'] || $legs[0]['currency'] !== $legs[1]['currency'] || D::cmp(D::add($legs[0]['signed'], $legs[1]['signed']), '0') !== 0) {
+-            throw new DomainException('BANK_TRANSFER_OPPOSITE_CURRENCY_AMOUNT');
+-        }
+-
+-        return ['kind' => 'transfer', 'company_ids' => array_values(array_unique(array_column($legs, 'company_id'))), 'cutoff' => $cutoff, 'currency' => $legs[0]['currency'], 'legs' => $legs, 'result' => 'paired_transfer', 'evidence_scope' => 'Linked existing FAROS bank matches; no new money or SAP posting'];
+-    }
+-
+-    public function bankConsumed(string $id): string
+-    {
+-        return $this->consumed(BankAllocation::where('bank_transaction_id', $id)->get());
+-    }
+-
+-    public function glConsumed(int $source, array $gl): string
+-    {
+-        return $this->consumed(BankAllocation::where('sap_data_source_id', $source)->where('journal_key', $gl['journal_key'])->where('line_id', $gl['line_id'])->get());
+-    }
+-
+-    /** Fresh read batch; authenticate every allocation, sharing only proofs within this call. */
+-    public function glConsumedBatch(int $source, array $lines): array
+-    {
+-        $groups = BankAllocation::where('sap_data_source_id', $source)->whereIn('journal_key', array_unique(array_column($lines, 'journal_key')))->get()->groupBy(fn ($row) => $row->journal_key.':'.$row->line_id);
+-        $amounts = $proofs = [];
+-        foreach ($lines as $key => $line) { $amounts[$key] = $this->consumed($groups->get($line['journal_key'].':'.$line['line_id'], collect()), $proofs); }
+-        return $amounts;
+-    }
+-
+-    public function bankConsumedBatch(iterable $ids): array
+-    {
+-        $ids = collect($ids)->unique()->values();
+-        $groups = BankAllocation::whereIn('bank_transaction_id', $ids)->get()->groupBy('bank_transaction_id');
+-        $amounts = $proofs = [];
+-        foreach ($ids as $id) { $amounts[$id] = $this->consumed($groups->get($id, collect()), $proofs); }
+-        return $amounts;
+-    }
+-
+-    private function consumed($rows, array &$snapshots = []): string
+-    {
+-        $sum = '0.0000';
+-        foreach ($rows as $row) {
+-            if (! isset($snapshots[$row->reconciliation_snapshot_id])) {
+-                $s = ReconciliationSnapshot::findOrFail($row->reconciliation_snapshot_id);
+-                $payload = $s->payload;
+-                $case = ReconciliationCase::findOrFail($s->reconciliation_case_id);
+-                $audit = AuditEvent::where('action', 'recon.snapshot_completed')->where('entity_id', $s->id)->first();
+-                app(ReconciliationWorkflow::class)->integrity($case);
+-                if(! $audit || ! app(\App\Services\AuditTrailService::class)->authenticate($audit->id) || $case->content_hash !== $s->content_hash){throw new DomainException('BANK_ALLOCATION_INTEGRITY');}
+-                if ($case->status !== 'approved' || $case->approver_id !== $s->approver_id || $s->module !== 'bank' || ($payload['kind'] ?? null) !== 'matching' || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($payload)) || ! $audit || ($audit->after_data['checksum'] ?? null) !== $s->content_hash) {
+-                    throw new DomainException('BANK_ALLOCATION_INTEGRITY');
+-                }
+-                // Request-local authenticated lookup: encrypted casts otherwise decrypt
+-                // the entire allocation payload again for every consumed bank/GL row.
+-                $allocations = [];
+-                foreach ($payload['allocations'] as $allocation) {
+-                    $key = json_encode([$allocation['bank_transaction_id'], $allocation['journal_key'], $allocation['line_id']], JSON_THROW_ON_ERROR);
+-                    $allocations[$key] ??= $allocation;
+-                }
+-                $snapshots[$s->id] = ['snapshot' => $s, 'allocations' => $allocations];
+-            }
+-            $proof = $snapshots[$row->reconciliation_snapshot_id];
+-            $s = $proof['snapshot'];
+-            $key = json_encode([$row->bank_transaction_id, $row->journal_key, $row->line_id], JSON_THROW_ON_ERROR);
+-            $found = $proof['allocations'][$key] ?? null;
+-            if (! $found || $found['amount'] !== $row->amount || $row->sap_data_source_id !== $s->sap_data_source_id || $row->currency_code !== $s->currency_code) {
+-                throw new DomainException('BANK_ALLOCATION_INTEGRITY');
+-            }$sum = D::add($sum, $row->amount);
+-        }
+-
+-        return $sum;
+-    }
+-
+-    public function publish(ReconciliationSnapshot $s): void
+-    {
+-        $p = $s->payload;
+-        if ($p['kind'] === 'transfer') {
+-            foreach ($p['legs'] as $leg) {
+-                DB::table('bank_transfer_legs')->insert(['bank_transaction_id' => $leg['id'], 'reconciliation_snapshot_id' => $s->id, 'amount' => $leg['amount'], 'currency_code' => $leg['currency']]);
+-            }
+-
+-            return;
+-        }
+-        foreach ($p['allocations'] as $i) {
+-            BankAllocation::create(['id' => (string) Str::uuid(), 'reconciliation_snapshot_id' => $s->id, 'bank_transaction_id' => $i['bank_transaction_id'], 'sap_data_source_id' => $s->sap_data_source_id, 'journal_key' => $i['journal_key'], 'line_id' => $i['line_id'], 'currency_code' => $s->currency_code, 'amount' => $i['amount']]);
+-        }
+-    }
+-
+-    public function compare(int $accountId, string $snapshotId, string $statementSnapshotId, string $cutoff): array
+-    {
+-        $e = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+-        $a = $this->account($accountId, $e);
+-        return $this->comparison($a, $e, $this->lines($e, $a, $cutoff), $statementSnapshotId, $cutoff);
+-    }
+-
+-    /** Display only: same calculator and statement proof, using the authenticated immutable GL projection. */
+-    public function displayComparison(\App\Models\User $actor, int $accountId, string $snapshotId, string $statementSnapshotId, string $cutoff, string $projectionCutoff, bool $deferBuild = false): array
+-    {
+-        if ($cutoff > $projectionCutoff) { throw new DomainException('BANK_COMPARISON_WINDOW'); }
+-        $projection = app(BankWorkspaceProjection::class)->read($actor, $accountId, $snapshotId, $projectionCutoff, dailyOnly: true, deferBuild: $deferBuild);
+-        $a = $this->account($accountId, $projection['evidence']);
+-        $lines = array_filter($projection['lines'], fn ($line) => $line['date'] <= $cutoff);
+-        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff);
+-    }
+-
+-    private function comparison(BankAccount $a, array $e, array $lines, string $statementSnapshotId, string $cutoff): array
+-    {
+-        $s = ApprovedStatementSnapshot::findOrFail($statementSnapshotId);
+-        $p = $s->payload;
+-        if ($s->bank_account_id !== $a->id || $s->company_id !== $a->company_id || $s->environment !== $a->environment || $s->currency_code !== $a->currency_code || $s->period_end !== $cutoff || $s->period_start < app(SapActivityWindow::class)->start($e) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
+-            throw new DomainException('BANK_COMPARISON_WINDOW');
+-        }
+-        $statement = BankStatement::findOrFail($s->bank_statement_id);
+-        if ($statement->status !== 'approved' || ! app(StatementEvidence::class)->check($statement)['validation']['validated']) {
+-            throw new DomainException('BANK_STATEMENT_EVIDENCE');
+-        }
+-        $movement = D::sum(array_column(array_filter($lines, fn ($l) => $l['date'] >= $s->period_start), 'signed'));
+-        $bankMovement = D::sub($p['closing_balance'], $p['opening_balance']);
+-        $coverage = $e['coverage'];
+-        $full = ($coverage['journal_collection_checked'] ?? false) === true && (($coverage['first_journal_date'] ?? null) === null || $e['snapshot']->period_start <= $coverage['first_journal_date']);
+-        $closing = $full ? D::sum(array_column($lines, 'signed')) : null;
+-
+-        return ['bank_movement' => $bankMovement, 'gl_movement' => $movement, 'movement_difference' => D::sub($bankMovement, $movement), 'bank_closing' => $p['closing_balance'], 'gl_closing' => $closing, 'closing_difference' => $closing === null ? null : D::sub($p['closing_balance'], $closing), 'history_complete' => $full, 'status' => $closing === null ? 'baseline_missing' : (D::cmp(D::sub($p['closing_balance'], $closing), '0') === 0 ? 'balanced' : 'difference'), 'window' => [$s->period_start, $cutoff]];
+-    }
+-
+-    public function confidence(BankTransaction $tx, array $gl): array
+-    {
+-        $reasons = [];
+-        $score = 0;
+-        if (D::cmp(D::abs(D::sub($tx->credit_amount, $tx->debit_amount)), $gl['amount']) === 0) {
+-            $reasons[] = 'Nominal sama';
+-            $score += 40;
+-        }if ($tx->transaction_date === $gl['date']) {
+-            $reasons[] = 'Tanggal sama';
+-            $score += 30;
+-        }if (trim($tx->reference) !== '' && mb_strtoupper(trim($tx->reference)) === mb_strtoupper(trim($gl['reference']))) {
+-            $reasons[] = 'Referensi sama';
+-            $score += 30;
+-        }
+-
+-        return ['score' => $score, 'reasons' => $reasons, 'meaning' => 'Skor aturan kandidat, bukan probabilitas atau approval'];
+-    }
+-}
++<?php
++
++namespace App\Services\Reconciliation;
++
++use App\Models\ApprovedStatementSnapshot;
++use App\Models\AuditEvent;
++use App\Models\BankAccount;
++use App\Models\BankAllocation;
++use App\Models\BankStatement;
++use App\Models\BankTransaction;
++use App\Models\ReconciliationCase;
++use App\Models\ReconciliationSnapshot;
++use App\Services\Parsing\StatementEvidence;
++use App\Services\Parsing\StatementValidation;
++use App\Support\Decimal as D;
++use DomainException;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++
++class BankReconciliation
++{
++    public function account(int $id, array $e): BankAccount
++    {
++        $a = BankAccount::whereKey($id)->where('is_active', true)->firstOrFail();
++        $s = $e['snapshot'];
++        if ($a->company_id !== $s->company_id || $a->sap_data_source_id !== $s->sap_data_source_id || $a->environment !== $s->environment || ! $a->gl_account) {
++            throw new DomainException('BANK_ACCOUNT_MAPPING_REQUIRED');
++        }
++
++        return $a;
++    }
++
++    public function lines(array $e, BankAccount $a, string $cutoff): array
++    {
++        $activityStart=app(SapActivityWindow::class)->start($e);
++        if($cutoff<$activityStart)throw new DomainException('BANK_TRANSACTION_WINDOW');
++        $coa = collect($e['objects']['ChartOfAccounts'] ?? [])->firstWhere('Code', $a->gl_account);
++        $accountCurrency = $coa['AcctCurrency'] ?? $coa['Currency'] ?? null;
++        $conflict = isset($coa['AcctCurrency'], $coa['Currency']) && $coa['AcctCurrency'] !== $coa['Currency'];
++        if (! $coa || $conflict || ! is_string($accountCurrency) || ! in_array($accountCurrency, [$a->currency_code, '##'], true)) {
++            throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
++        }
++        $lines = [];
++        $scanned = 0;
++        foreach ($e['objects']['JournalEntries'] as $je) {
++            $date = substr($je['ReferenceDate'] ?? '', 0, 10);
++            if ($date > $cutoff || $date < $activityStart) {
++                continue;
++            }
++            if (! isset($je['JdtNum']) || ! is_array($je['JournalEntryLines'] ?? null)) {
++                throw new DomainException('BANK_JOURNAL_INCOMPLETE');
++            }
++            foreach ($je['JournalEntryLines'] as $line) {
++                if (++$scanned > 50000) {
++                    throw new DomainException('BANK_JOURNAL_LINE_LIMIT');
++                }
++                if (($line['AccountCode'] ?? null) !== $a->gl_account) {
++                    continue;
++                }
++                if (! isset($line['Line_ID'],$line['Debit'],$line['Credit']) || ! is_int($line['Line_ID']) || $line['Line_ID'] < 0) {
++                    throw new DomainException('BANK_JOURNAL_INCOMPLETE');
++                }
++                $currency = $line['FCCurrency'] ?? null;
++                if ($currency !== null && $currency !== '' && $currency !== $a->currency_code) {
++                    throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
++                }
++                if (! $currency && (! isset($e['source']) || config('sap.local_currencies.'.$e['source']->id) !== $a->currency_code)) {
++                    throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
++                }
++                // For explicit foreign-currency lines use FC amounts; local-currency account uses LC amounts.
++                $debit = D::of($currency ? ($line['FCDebit'] ?? null) : $line['Debit'], 'sap', false);
++                $credit = D::of($currency ? ($line['FCCredit'] ?? null) : $line['Credit'], 'sap', false);
++                if (D::cmp($debit, '0') && D::cmp($credit, '0')) {
++                    throw new DomainException('BANK_JOURNAL_AMBIGUOUS');
++                }
++                $signed = D::sub($debit, $credit);
++                if (D::cmp($signed, '0') === 0) {
++                    continue;
++                }
++                $key = (string) $je['JdtNum'].':'.$line['Line_ID'];
++                if (isset($lines[$key])) {
++                    throw new DomainException('BANK_JOURNAL_DUPLICATE');
++                }
++                $lines[$key] = ['key' => $key, 'journal_key' => (string) $je['JdtNum'], 'line_id' => $line['Line_ID'], 'date' => $date, 'currency' => $a->currency_code, 'signed' => $signed, 'amount' => D::abs($signed), 'reference' => (string) ($line['Reference1'] ?? $je['Reference'] ?? ''), 'description' => (string) ($line['LineMemo'] ?? $je['Memo'] ?? '')];
++            }
++        }
++
++        return $lines;
++    }
++
++    public function bank(BankTransaction $tx, string $cutoff): array
++    {
++        if ($tx->transaction_date > $cutoff) {
++            throw new DomainException('BANK_TRANSACTION_AFTER_CUTOFF');
++        }
++        $a = BankAccount::whereKey($tx->bank_account_id)->where('is_active', true)->firstOrFail();
++        if ($tx->company_id !== $a->company_id || $tx->environment !== $a->environment || $tx->currency_code !== $a->currency_code) {
++            throw new DomainException('BANK_TRANSACTION_NAMESPACE');
++        }
++        $snap = ApprovedStatementSnapshot::findOrFail($tx->approved_statement_snapshot_id);
++        $s = BankStatement::findOrFail($snap->bank_statement_id);
++        if ($s->status !== 'approved' || $snap->company_id !== $a->company_id || $snap->bank_account_id !== $a->id || $snap->environment !== $a->environment || ! hash_equals($snap->content_hash, app(SnapshotEvidence::class)->hash($snap->payload))) {
++            throw new DomainException('BANK_STATEMENT_EVIDENCE');
++        }
++        $checked = app(StatementEvidence::class)->check($s);
++        if (! $checked['validation']['validated']) {
++            throw new DomainException('BANK_STATEMENT_EVIDENCE');
++        }
++        $link = DB::table('statement_transaction_links')->where('approved_statement_snapshot_id', $snap->id)->where('bank_transaction_id', $tx->id)->first();
++        $original = $link ? collect($checked['rows'])->firstWhere('source_row', $link->source_row) : null;
++        if (! $original || $original['date'] !== $tx->transaction_date || $original['debit'] !== $tx->debit_amount || $original['credit'] !== $tx->credit_amount || $original['balance'] !== $tx->running_balance || $original['reference'] !== $tx->reference || app(StatementValidation::class)->fingerprint($a, $original) !== $tx->fingerprint) {
++            throw new DomainException('BANK_CANONICAL_INTEGRITY');
++        }
++        $signed = D::sub($tx->credit_amount, $tx->debit_amount);
++
++        return ['id' => $tx->id, 'signed' => $signed, 'amount' => D::abs($signed), 'account_id' => $a->id, 'company_id' => $a->company_id, 'currency' => $tx->currency_code, 'date' => $tx->transaction_date, 'source_snapshot' => $snap->id];
++    }
++
++    public function prepare(int $accountId, string $snapshotId, string $cutoff, array $input): array
++    {
++        $e = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
++        $a = $this->account($accountId, $e);
++        $documents = [];
++        if (isset($input['document_allocations'])) {
++            if (! is_string($input['allocation_bank_transaction_id'] ?? null) || isset($input['allocations'])) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
++            $documents = app(BankAllocationDocuments::class)->resolve($e, $a, $cutoff, $input['allocation_bank_transaction_id'], $input['document_allocations']);
++            $input['allocations'] = $documents['allocations'];
++        }
++        $lines = $this->lines($e, $a, $cutoff);
++        if (! is_array($input['allocations'] ?? null) || ! $input['allocations'] || count($input['allocations']) > 100) {
++            throw new DomainException('BANK_ALLOCATIONS_REQUIRED');
++        }
++        $out = $bankUsed = $glUsed = $bankInfo = $glInfo = [];
++        $pairs = [];
++        foreach ($input['allocations'] as $item) {
++            if (! is_array($item) || array_diff(array_keys($item), ['bank_transaction_id', 'gl_key', 'amount']) || ! is_string($item['bank_transaction_id'] ?? null) || ! is_string($item['gl_key'] ?? null)) {
++                throw new DomainException('BANK_ALLOCATION_INVALID');
++            }
++            $tx = BankTransaction::where('bank_account_id', $a->id)->whereKey($item['bank_transaction_id'])->firstOrFail();
++            $b = $bankInfo[$tx->id] ??= $this->bank($tx, $cutoff);
++            if ($tx->transaction_date < app(SapActivityWindow::class)->start($e)) {
++                throw new DomainException('BANK_TRANSACTION_WINDOW');
++            }
++            $gl = $lines[$item['gl_key']] ?? throw new DomainException('BANK_GL_LINE_NOT_FOUND');
++            if (D::cmp($b['signed'], '0') !== D::cmp($gl['signed'], '0')) {
++                throw new DomainException('BANK_DIRECTION_MISMATCH');
++            }
++            $amount = D::of($item['amount'] ?? null, 'plain', false);
++            if (D::cmp($amount, '0') <= 0) {
++                throw new DomainException('BANK_AMOUNT_POSITIVE_REQUIRED');
++            }
++            $pair = $tx->id.'|'.$gl['key'];
++            if (isset($pairs[$pair])) {
++                throw new DomainException('BANK_DUPLICATE_ALLOCATION');
++            }$pairs[$pair] = true;
++            $bankUsed[$tx->id] = D::add($bankUsed[$tx->id] ?? '0', $amount);
++            $glUsed[$gl['key']] = D::add($glUsed[$gl['key']] ?? '0', $amount);
++            $glInfo[$gl['key']] = $gl;
++            $out[] = ['bank_transaction_id' => $tx->id, 'gl_key' => $gl['key'], 'journal_key' => $gl['journal_key'], 'line_id' => $gl['line_id'], 'amount' => $amount];
++        }
++        usort($out, fn ($x, $y) => strcmp($x['bank_transaction_id'].'|'.$x['gl_key'], $y['bank_transaction_id'].'|'.$y['gl_key']));
++        foreach ($bankUsed as $id => $amount) {
++            if (D::cmp(D::add($this->bankConsumed($id), $amount), $bankInfo[$id]['amount']) > 0) {
++                throw new DomainException('BANK_CAPACITY_EXCEEDED');
++            }
++        }
++        foreach ($glUsed as $key => $amount) {
++            if (D::cmp(D::add($this->glConsumed($a->sap_data_source_id, $glInfo[$key]), $amount), $glInfo[$key]['amount']) > 0) {
++                throw new DomainException('BANK_GL_CAPACITY_EXCEEDED');
++            }
++        }
++        $remaining = [];
++        foreach ($bankUsed as $id => $amount) {
++            $remaining[$id] = D::sub($bankInfo[$id]['amount'], D::add($this->bankConsumed($id), $amount));
++        }
++        ksort($remaining);
++        ksort($bankInfo);
++        ksort($glInfo);
++
++        return ['kind' => 'matching', 'company_ids' => [$a->company_id], 'account_id' => $a->id, 'snapshot_id' => $snapshotId, 'cutoff' => $cutoff, 'currency' => $a->currency_code, 'bank_evidence' => $bankInfo, 'gl_evidence' => $glInfo, 'allocations' => $out, 'remaining' => $remaining, 'result' => count(array_filter($remaining, fn ($v) => D::cmp($v, '0') !== 0)) ? 'partial' : 'bank_matched', 'evidence_scope' => 'FAROS only; no SAP posting; no AR/AP settlement'] + array_diff_key($documents, ['allocations' => true]);
++    }
++
++    /** One bounded analysis batch; no cross-request cache and no authority to publish allocations. */
++    public function bankBatch(iterable $transactions, string $cutoff): array
++    {
++        $proofs = $out = $accounts = [];
++        foreach ($transactions as $tx) {
++            $a = $accounts[$tx->bank_account_id] ??= BankAccount::whereKey($tx->bank_account_id)->where('is_active', true)->firstOrFail();
++            if ($tx->transaction_date > $cutoff || $tx->company_id !== $a->company_id || $tx->environment !== $a->environment || $tx->currency_code !== $a->currency_code) {
++                throw new DomainException('BANK_TRANSACTION_NAMESPACE');
++            }
++            $sid = $tx->approved_statement_snapshot_id;
++            if (! isset($proofs[$sid])) {
++                $snap = ApprovedStatementSnapshot::findOrFail($sid);
++                $statement = BankStatement::findOrFail($snap->bank_statement_id);
++                if ($statement->status !== 'approved' || $snap->company_id !== $a->company_id || $snap->bank_account_id !== $a->id || $snap->environment !== $a->environment || ! hash_equals($snap->content_hash, app(SnapshotEvidence::class)->hash($snap->payload))) {
++                    throw new DomainException('BANK_STATEMENT_EVIDENCE');
++                }
++                $checked = app(StatementEvidence::class)->check($statement);
++                if (! $checked['validation']['validated']) { throw new DomainException('BANK_STATEMENT_EVIDENCE'); }
++                $proofs[$sid] = ['rows' => collect($checked['rows'])->keyBy('source_row'), 'links' => DB::table('statement_transaction_links')->where('approved_statement_snapshot_id', $sid)->pluck('source_row', 'bank_transaction_id')];
++            }
++            $position = $proofs[$sid]['links']->get($tx->id);
++            $original = $proofs[$sid]['rows']->get($position);
++            if (! $original || $original['date'] !== $tx->transaction_date || $original['debit'] !== $tx->debit_amount || $original['credit'] !== $tx->credit_amount || $original['balance'] !== $tx->running_balance || $original['reference'] !== $tx->reference || app(StatementValidation::class)->fingerprint($a, $original) !== $tx->fingerprint) {
++                throw new DomainException('BANK_CANONICAL_INTEGRITY');
++            }
++            $signed = D::sub($tx->credit_amount, $tx->debit_amount);
++            $out[$tx->id] = ['id' => $tx->id, 'signed' => $signed, 'amount' => D::abs($signed), 'account_id' => $a->id, 'company_id' => $a->company_id, 'currency' => $tx->currency_code, 'date' => $tx->transaction_date, 'source_snapshot' => $sid];
++        }
++        return $out;
++    }
++
++    public function transfer(string $left, string $right, string $cutoff): array
++    {
++        if ($left === $right) {
++            throw new DomainException('BANK_TRANSFER_DISTINCT_LEGS');
++        }$ids = [$left, $right];
++        sort($ids);
++        $legs = [];
++        foreach ($ids as $id) {
++            $tx = BankTransaction::findOrFail($id);
++            $b = $this->bank($tx, $cutoff);
++            if (DB::table('bank_transfer_legs')->where('bank_transaction_id', $id)->exists()) {
++                throw new DomainException('BANK_TRANSFER_ALREADY_LINKED');
++            }
++            if (D::cmp($this->bankConsumed($id), $b['amount']) !== 0) {
++                throw new DomainException('BANK_TRANSFER_UNMATCHED_LEG');
++            }
++            $snapshots = BankAllocation::where('bank_transaction_id', $id)->pluck('reconciliation_snapshot_id')->unique()->sort()->values()->all();
++            foreach ($snapshots as $sid) {
++                $s = ReconciliationSnapshot::findOrFail($sid);
++                if ($s->cutoff > $cutoff || $s->module !== 'bank' || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($s->payload))) {
++                    throw new DomainException('BANK_TRANSFER_EVIDENCE');
++                }app(SnapshotEvidence::class)->readFinancial($s->sap_snapshot_id, ['JournalEntries', 'ChartOfAccounts'], $s->cutoff);
++            }
++            $legs[] = $b + ['matching_snapshots' => $snapshots];
++        }
++        if ($legs[0]['account_id'] === $legs[1]['account_id'] || $legs[0]['currency'] !== $legs[1]['currency'] || D::cmp(D::add($legs[0]['signed'], $legs[1]['signed']), '0') !== 0) {
++            throw new DomainException('BANK_TRANSFER_OPPOSITE_CURRENCY_AMOUNT');
++        }
++
++        return ['kind' => 'transfer', 'company_ids' => array_values(array_unique(array_column($legs, 'company_id'))), 'cutoff' => $cutoff, 'currency' => $legs[0]['currency'], 'legs' => $legs, 'result' => 'paired_transfer', 'evidence_scope' => 'Linked existing FAROS bank matches; no new money or SAP posting'];
++    }
++
++    public function bankConsumed(string $id): string
++    {
++        return $this->consumed(BankAllocation::where('bank_transaction_id', $id)->get());
++    }
++
++    public function glConsumed(int $source, array $gl): string
++    {
++        return $this->consumed(BankAllocation::where('sap_data_source_id', $source)->where('journal_key', $gl['journal_key'])->where('line_id', $gl['line_id'])->get());
++    }
++
++    /** Fresh read batch; authenticate every allocation, sharing only proofs within this call. */
++    public function glConsumedBatch(int $source, array $lines): array
++    {
++        $groups = BankAllocation::where('sap_data_source_id', $source)->whereIn('journal_key', array_unique(array_column($lines, 'journal_key')))->get()->groupBy(fn ($row) => $row->journal_key.':'.$row->line_id);
++        $amounts = $proofs = [];
++        foreach ($lines as $key => $line) { $amounts[$key] = $this->consumed($groups->get($line['journal_key'].':'.$line['line_id'], collect()), $proofs); }
++        return $amounts;
++    }
++
++    public function bankConsumedBatch(iterable $ids): array
++    {
++        $ids = collect($ids)->unique()->values();
++        $groups = BankAllocation::whereIn('bank_transaction_id', $ids)->get()->groupBy('bank_transaction_id');
++        $amounts = $proofs = [];
++        foreach ($ids as $id) { $amounts[$id] = $this->consumed($groups->get($id, collect()), $proofs); }
++        return $amounts;
++    }
++
++    private function consumed($rows, array &$snapshots = []): string
++    {
++        $sum = '0.0000';
++        foreach ($rows as $row) {
++            if (! isset($snapshots[$row->reconciliation_snapshot_id])) {
++                $s = ReconciliationSnapshot::findOrFail($row->reconciliation_snapshot_id);
++                $payload = $s->payload;
++                $case = ReconciliationCase::findOrFail($s->reconciliation_case_id);
++                $audit = AuditEvent::where('action', 'recon.snapshot_completed')->where('entity_id', $s->id)->first();
++                app(ReconciliationWorkflow::class)->integrity($case);
++                if(! $audit || ! app(\App\Services\AuditTrailService::class)->authenticate($audit->id) || $case->content_hash !== $s->content_hash){throw new DomainException('BANK_ALLOCATION_INTEGRITY');}
++                if ($case->status !== 'approved' || $case->approver_id !== $s->approver_id || $s->module !== 'bank' || ($payload['kind'] ?? null) !== 'matching' || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($payload)) || ! $audit || ($audit->after_data['checksum'] ?? null) !== $s->content_hash) {
++                    throw new DomainException('BANK_ALLOCATION_INTEGRITY');
++                }
++                // Request-local authenticated lookup: encrypted casts otherwise decrypt
++                // the entire allocation payload again for every consumed bank/GL row.
++                $allocations = [];
++                foreach ($payload['allocations'] as $allocation) {
++                    $key = json_encode([$allocation['bank_transaction_id'], $allocation['journal_key'], $allocation['line_id']], JSON_THROW_ON_ERROR);
++                    $allocations[$key] ??= $allocation;
++                }
++                $snapshots[$s->id] = ['snapshot' => $s, 'allocations' => $allocations];
++            }
++            $proof = $snapshots[$row->reconciliation_snapshot_id];
++            $s = $proof['snapshot'];
++            $key = json_encode([$row->bank_transaction_id, $row->journal_key, $row->line_id], JSON_THROW_ON_ERROR);
++            $found = $proof['allocations'][$key] ?? null;
++            if (! $found || $found['amount'] !== $row->amount || $row->sap_data_source_id !== $s->sap_data_source_id || $row->currency_code !== $s->currency_code) {
++                throw new DomainException('BANK_ALLOCATION_INTEGRITY');
++            }$sum = D::add($sum, $row->amount);
++        }
++
++        return $sum;
++    }
++
++    public function publish(ReconciliationSnapshot $s): void
++    {
++        $p = $s->payload;
++        if ($p['kind'] === 'transfer') {
++            foreach ($p['legs'] as $leg) {
++                DB::table('bank_transfer_legs')->insert(['bank_transaction_id' => $leg['id'], 'reconciliation_snapshot_id' => $s->id, 'amount' => $leg['amount'], 'currency_code' => $leg['currency']]);
++            }
++
++            return;
++        }
++        foreach ($p['allocations'] as $i) {
++            BankAllocation::create(['id' => (string) Str::uuid(), 'reconciliation_snapshot_id' => $s->id, 'bank_transaction_id' => $i['bank_transaction_id'], 'sap_data_source_id' => $s->sap_data_source_id, 'journal_key' => $i['journal_key'], 'line_id' => $i['line_id'], 'currency_code' => $s->currency_code, 'amount' => $i['amount']]);
++        }
++    }
++
++    public function compare(int $accountId, string $snapshotId, string $statementSnapshotId, string $cutoff): array
++    {
++        $e = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
++        $a = $this->account($accountId, $e);
++        return $this->comparison($a, $e, $this->lines($e, $a, $cutoff), $statementSnapshotId, $cutoff);
++    }
++
++    /** Display only: same calculator and statement proof, using the authenticated immutable GL projection. */
++    public function displayComparison(\App\Models\User $actor, int $accountId, string $snapshotId, string $statementSnapshotId, string $cutoff, string $projectionCutoff, bool $deferBuild = false): array
++    {
++        if ($cutoff > $projectionCutoff) { throw new DomainException('BANK_COMPARISON_WINDOW'); }
++        $projection = app(BankWorkspaceProjection::class)->read($actor, $accountId, $snapshotId, $projectionCutoff, dailyOnly: true, deferBuild: $deferBuild);
++        $a = $this->account($accountId, $projection['evidence']);
++        $lines = array_filter($projection['lines'], fn ($line) => $line['date'] <= $cutoff);
++        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff);
++    }
++
++    private function comparison(BankAccount $a, array $e, array $lines, string $statementSnapshotId, string $cutoff): array
++    {
++        $s = ApprovedStatementSnapshot::findOrFail($statementSnapshotId);
++        $p = $s->payload;
++        if ($s->bank_account_id !== $a->id || $s->company_id !== $a->company_id || $s->environment !== $a->environment || $s->currency_code !== $a->currency_code || $s->period_end !== $cutoff || $s->period_start < app(SapActivityWindow::class)->start($e) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
++            throw new DomainException('BANK_COMPARISON_WINDOW');
++        }
++        $statement = BankStatement::findOrFail($s->bank_statement_id);
++        if ($statement->status !== 'approved' || ! app(StatementEvidence::class)->check($statement)['validation']['validated']) {
++            throw new DomainException('BANK_STATEMENT_EVIDENCE');
++        }
++        $movement = D::sum(array_column(array_filter($lines, fn ($l) => $l['date'] >= $s->period_start), 'signed'));
++        $bankMovement = D::sub($p['closing_balance'], $p['opening_balance']);
++        $coverage = $e['coverage'];
++        $full = ($coverage['journal_collection_checked'] ?? false) === true && (($coverage['first_journal_date'] ?? null) === null || $e['snapshot']->period_start <= $coverage['first_journal_date']);
++        $closing = app(BankGlOpeningEvidence::class)->closing($e, $a, $lines, $cutoff);
++        $full = $closing !== null;
++
++        return ['bank_movement' => $bankMovement, 'gl_movement' => $movement, 'movement_difference' => D::sub($bankMovement, $movement), 'bank_closing' => $p['closing_balance'], 'gl_closing' => $closing, 'closing_difference' => $closing === null ? null : D::sub($p['closing_balance'], $closing), 'history_complete' => $full, 'status' => $closing === null ? 'baseline_missing' : (D::cmp(D::sub($p['closing_balance'], $closing), '0') === 0 ? 'balanced' : 'difference'), 'window' => [$s->period_start, $cutoff]];
++    }
++
++    public function confidence(BankTransaction $tx, array $gl): array
++    {
++        $reasons = [];
++        $score = 0;
++        if (D::cmp(D::abs(D::sub($tx->credit_amount, $tx->debit_amount)), $gl['amount']) === 0) {
++            $reasons[] = 'Nominal sama';
++            $score += 40;
++        }if ($tx->transaction_date === $gl['date']) {
++            $reasons[] = 'Tanggal sama';
++            $score += 30;
++        }if (trim($tx->reference) !== '' && mb_strtoupper(trim($tx->reference)) === mb_strtoupper(trim($gl['reference']))) {
++            $reasons[] = 'Referensi sama';
++            $score += 30;
++        }
++
++        return ['score' => $score, 'reasons' => $reasons, 'meaning' => 'Skor aturan kandidat, bukan probabilitas atau approval'];
++    }
++}
+--- before/faros-app/app/Services/Reconciliation/BankBalanceOverview.php
++++ after/faros-app/app/Services/Reconciliation/BankBalanceOverview.php
+@@ -1,114 +1,118 @@
+-<?php
+-
+-namespace App\Services\Reconciliation;
+-
+-use App\Models\{ApprovedStatementSnapshot, BankAccount, BankStatement, Company, User};
+-use App\Services\{AccessControl, Parsing\StatementEvidence};
+-use App\Support\Decimal as D;
+-use DomainException;
+-use Illuminate\Support\Facades\DB;
+-
+-/** Display only: registered accounts of one authenticated company/source, at one date. */
+-class BankBalanceOverview
+-{
+-    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate): array
+-    {
+-        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate) {
+-            $context = app(SnapshotEvidence::class)->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+-            $snapshot = $context['snapshot'];
+-            app(AccessControl::class)->authorize($actor, 'bank.match.view', $snapshot->company_id);
+-            $start = app(SapActivityWindow::class)->start($context);
+-            if ($balanceDate < $start || $balanceDate > $cutoff) {
+-                throw new DomainException('BANK_COMPARISON_WINDOW');
+-            }
+-            $accounts = BankAccount::where('company_id', $snapshot->company_id)
+-                ->where('sap_data_source_id', $snapshot->sap_data_source_id)
+-                ->where('environment', $snapshot->environment)->where('is_active', true)->orderBy('id')->get();
+-            $statements = ApprovedStatementSnapshot::whereIn('bank_account_id', $accounts->modelKeys())
+-                ->where('company_id', $snapshot->company_id)->where('environment', $snapshot->environment)
+-                ->where('period_end', $balanceDate)->orderByDesc('approved_at')->orderBy('id')->get()->groupBy('bank_account_id');
+-            $coverage = $context['coverage'];
+-            $complete = ($coverage['journal_collection_checked'] ?? false) === true
+-                && (($coverage['first_journal_date'] ?? null) === null || $snapshot->period_start <= $coverage['first_journal_date']);
+-            $groups = []; $gl = [];
+-            foreach ($accounts as $account) {
+-                $currency = $account->currency_code;
+-                $row = ['id' => $account->id, 'bank' => $account->bank_code, 'last_four' => $account->last_four,
+-                    'coa' => $account->gl_account, 'bank_balance' => null, 'gl_balance' => null,
+-                    'bank_status' => 'Belum ada rekening koran approved pada tanggal ini',
+-                    'gl_status' => $account->gl_account ? 'Riwayat jurnal / saldo awal GL belum lengkap' : 'COA belum dipetakan',
+-                    'shared_coa' => false, 'difference' => null, 'pending' => false];
+-                $statement = ($statements[$account->id] ?? collect())->firstWhere('currency_code', $currency);
+-                if ($statement) {
+-                    try {
+-                        $payload = $statement->payload;
+-                        $original = BankStatement::findOrFail($statement->bank_statement_id);
+-                        if ($original->status !== 'approved' || $original->bank_account_id !== $account->id
+-                            || ! hash_equals($statement->content_hash, app(SnapshotEvidence::class)->hash($payload))
+-                            || ! app(StatementEvidence::class)->check($original)['validation']['validated']) {
+-                            throw new DomainException('BANK_STATEMENT_EVIDENCE');
+-                        }
+-                        $row['bank_balance'] = D::of($payload['closing_balance']);
+-                        $row['bank_status'] = 'Rekening koran approved';
+-                    } catch (DomainException $e) {
+-                        $row['bank_status'] = 'Bukti rekening koran perlu diperiksa administrator';
+-                    }
+-                }
+-                if ($complete && $account->gl_account) {
+-                    $key = $currency.'|'.$account->gl_account;
+-                    if (! isset($gl[$key])) {
+-                        try {
+-                            // Other accounts never force a synchronous full-source rebuild on navigation.
+-                            $p = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, dailyOnly: true, deferBuild: true);
+-                            $gl[$key] = ['balance' => D::sum(array_column(array_filter($p['lines'], fn ($l) => $l['date'] <= $balanceDate), 'signed')), 'status' => 'Riwayat GL lengkap terverifikasi'];
+-                        } catch (DomainException $e) {
+-                            $gl[$key] = ['balance' => null, 'status' => match ($e->getMessage()) {
+-                                'BANK_PROJECTION_PENDING' => 'Menyiapkan saldo GL; muat ulang setelah worker selesai',
+-                                'BANK_PROJECTION_WORKER_REQUIRED' => 'Worker tampilan belum tersedia',
+-                                default => 'Bukti / mata uang COA belum dapat diverifikasi',
+-                            }];
+-                        }
+-                    }
+-                    $row['gl_balance'] = $gl[$key]['balance'];
+-                    $row['gl_status'] = $gl[$key]['status'];
+-                    $row['pending'] = str_starts_with($row['gl_status'], 'Menyiapkan saldo GL');
+-                }
+-                $groups[$currency][] = $row;
+-            }
+-            $result = [];
+-            foreach ($groups as $currency => $rows) {
+-                $frequency = array_count_values(array_filter(array_column($rows, 'coa')));
+-                foreach ($rows as &$row) {
+-                    $row['shared_coa'] = ($frequency[$row['coa'] ?? ''] ?? 0) > 1;
+-                    if (! $row['shared_coa'] && $row['bank_balance'] !== null && $row['gl_balance'] !== null) {
+-                        $row['difference'] = D::sub($row['bank_balance'], $row['gl_balance']);
+-                    }
+-                }
+-                unset($row);
+-                $result[] = $this->totals($currency, $rows);
+-            }
+-            return ['company' => Company::findOrFail($snapshot->company_id)->only(['company_code', 'company_name']),
+-                'source_id' => $snapshot->sap_data_source_id, 'environment' => $snapshot->environment,
+-                'date' => $balanceDate, 'snapshot_cutoff' => $cutoff, 'groups' => $result];
+-        }, 3);
+-    }
+-
+-    /** Unknown values remain null; a shared COA contributes once per currency. */
+-    public function totals(string $currency, array $rows): array
+-    {
+-        $bank = []; $gl = []; $mapped = []; $unmapped = 0;
+-        foreach ($rows as $row) {
+-            if ($row['bank_balance'] !== null) { $bank[] = $row['bank_balance']; }
+-            if ($row['coa']) {
+-                $mapped[$row['coa']] = true;
+-                if ($row['gl_balance'] !== null) { $gl[$row['coa']] = $row['gl_balance']; }
+-            } else { $unmapped++; }
+-        }
+-        $bankTotal = count($bank) === count($rows) && count($rows) ? D::sum($bank) : null;
+-        $glTotal = ! $unmapped && count($gl) === count($mapped) && count($mapped) ? D::sum($gl) : null;
+-        return ['currency' => $currency, 'rows' => $rows, 'bank_total' => $bankTotal, 'gl_total' => $glTotal,
+-            'bank_subtotal' => count($bank) ? D::sum($bank) : null, 'gl_subtotal' => count($gl) ? D::sum($gl) : null,
+-            'bank_known' => count($bank), 'account_count' => count($rows), 'gl_known' => count($gl), 'coa_count' => count($mapped),
+-            'unmapped' => $unmapped, 'difference' => $bankTotal !== null && $glTotal !== null ? D::sub($bankTotal, $glTotal) : null];
+-    }
+-}
++<?php
++
++namespace App\Services\Reconciliation;
++
++use App\Models\{ApprovedStatementSnapshot, BankAccount, BankStatement, Company, User};
++use App\Services\{AccessControl, Parsing\StatementEvidence};
++use App\Support\Decimal as D;
++use DomainException;
++use Illuminate\Support\Facades\DB;
++
++/** Display only: registered accounts of one authenticated company/source, at one date. */
++class BankBalanceOverview
++{
++    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate): array
++    {
++        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate) {
++            $context = app(SnapshotEvidence::class)->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
++            $snapshot = $context['snapshot'];
++            app(AccessControl::class)->authorize($actor, 'bank.match.view', $snapshot->company_id);
++            $start = app(SapActivityWindow::class)->start($context);
++            if ($balanceDate < $start || $balanceDate > $cutoff) {
++                throw new DomainException('BANK_COMPARISON_WINDOW');
++            }
++            $accounts = BankAccount::where('company_id', $snapshot->company_id)
++                ->where('sap_data_source_id', $snapshot->sap_data_source_id)
++                ->where('environment', $snapshot->environment)->where('is_active', true)->orderBy('id')->get();
++            $statements = ApprovedStatementSnapshot::whereIn('bank_account_id', $accounts->modelKeys())
++                ->where('company_id', $snapshot->company_id)->where('environment', $snapshot->environment)
++                ->where('period_end', $balanceDate)->orderByDesc('approved_at')->orderBy('id')->get()->groupBy('bank_account_id');
++            $coverage = $context['coverage'];
++            $complete = ($coverage['journal_collection_checked'] ?? false) === true
++                && (($coverage['first_journal_date'] ?? null) === null || $snapshot->period_start <= $coverage['first_journal_date']);
++            $groups = []; $gl = [];
++            $openingEvidence = app(BankGlOpeningEvidence::class);
++            foreach ($accounts as $account) {
++                $currency = $account->currency_code;
++                $row = ['id' => $account->id, 'bank' => $account->bank_code, 'last_four' => $account->last_four,
++                    'coa' => $account->gl_account, 'bank_balance' => null, 'gl_balance' => null,
++                    'bank_status' => 'Belum ada rekening koran approved pada tanggal ini',
++                    'gl_status' => $account->gl_account ? 'Riwayat jurnal / saldo awal GL belum lengkap' : 'COA belum dipetakan',
++                    'shared_coa' => false, 'difference' => null, 'pending' => false];
++                $statement = ($statements[$account->id] ?? collect())->firstWhere('currency_code', $currency);
++                if ($statement) {
++                    try {
++                        $payload = $statement->payload;
++                        $original = BankStatement::findOrFail($statement->bank_statement_id);
++                        if ($original->status !== 'approved' || $original->bank_account_id !== $account->id
++                            || ! hash_equals($statement->content_hash, app(SnapshotEvidence::class)->hash($payload))
++                            || ! app(StatementEvidence::class)->check($original)['validation']['validated']) {
++                            throw new DomainException('BANK_STATEMENT_EVIDENCE');
++                        }
++                        $row['bank_balance'] = D::of($payload['closing_balance']);
++                        $row['bank_status'] = 'Rekening koran approved';
++                    } catch (DomainException $e) {
++                        $row['bank_status'] = 'Bukti rekening koran perlu diperiksa administrator';
++                    }
++                }
++                $opening = ! $complete && $account->gl_account ? $openingEvidence->opening($context, $account) : null;
++                if (($complete || $opening !== null) && $account->gl_account) {
++                    $key = $currency.'|'.$account->gl_account;
++                    if (! isset($gl[$key])) {
++                        try {
++                            // Other accounts never force a synchronous full-source rebuild on navigation.
++                            $p = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, dailyOnly: true, deferBuild: true);
++                            $gl[$key] = ['balance' => D::add($opening??'0.0000', D::sum(array_column(array_filter($p['lines'], fn ($l) => $l['date'] <= $balanceDate), 'signed'))), 'status' => 'Saldo awal dan mutasi GL terverifikasi'];
++                        } catch (DomainException $e) {
++                            $gl[$key] = ['balance' => null, 'status' => match ($e->getMessage()) {
++                                'BANK_PROJECTION_PENDING' => 'Menyiapkan saldo GL; muat ulang setelah worker selesai',
++                                'BANK_PROJECTION_WORKER_REQUIRED' => 'Worker tampilan belum tersedia',
++                                default => 'Bukti / mata uang COA belum dapat diverifikasi',
++                            }];
++                        }
++                    }
++                    $row['gl_balance'] = $gl[$key]['balance'];
++                    $row['gl_status'] = $gl[$key]['status'];
++                    $row['pending'] = str_starts_with($row['gl_status'], 'Menyiapkan saldo GL');
++                }
++                $groups[$currency][] = $row;
++            }
++            $result = [];
++            foreach ($groups as $currency => $rows) {
++                $frequency = array_count_values(array_filter(array_column($rows, 'coa')));
++                foreach ($rows as &$row) {
++                    $row['shared_coa'] = ($frequency[$row['coa'] ?? ''] ?? 0) > 1;
++                    if (! $row['shared_coa'] && $row['bank_balance'] !== null && $row['gl_balance'] !== null) {
++                        $row['difference'] = D::sub($row['bank_balance'], $row['gl_balance']);
++                    }
++                }
++                unset($row);
++                $result[] = $this->totals($currency, $rows);
++            }
++            return ['company' => Company::findOrFail($snapshot->company_id)->only(['company_code', 'company_name']),
++                'source_id' => $snapshot->sap_data_source_id, 'environment' => $snapshot->environment,
++                'date' => $balanceDate, 'snapshot_cutoff' => $cutoff, 'groups' => $result];
++        }, 3);
++    }
++
++    /** Unknown values remain null; a shared COA contributes once per currency. */
++    public function totals(string $currency, array $rows): array
++    {
++        $bank = []; $gl = []; $mapped = []; $unmapped = 0;
++        foreach ($rows as $row) {
++            if ($row['bank_balance'] !== null) { $bank[] = $row['bank_balance']; }
++            if ($row['coa']) {
++                $mapped[$row['coa']] = true;
++                if ($row['gl_balance'] !== null) { $gl[$row['coa']] = $row['gl_balance']; }
++            } else { $unmapped++; }
++        }
++        $bankTotal = count($bank) === count($rows) && count($rows) ? D::sum($bank) : null;
++        $glTotal = ! $unmapped && count($gl) === count($mapped) && count($mapped) ? D::sum($gl) : null;
++        $paired = array_values(array_filter(array_column($rows, 'difference'), fn ($v) => $v !== null));
++        return ['currency' => $currency, 'rows' => $rows, 'bank_total' => $bankTotal, 'gl_total' => $glTotal,
++            'paired_difference' => count($paired) ? D::sum($paired) : null, 'paired_count' => count($paired),
++            'bank_subtotal' => count($bank) ? D::sum($bank) : null, 'gl_subtotal' => count($gl) ? D::sum($gl) : null,
++            'bank_known' => count($bank), 'account_count' => count($rows), 'gl_known' => count($gl), 'coa_count' => count($mapped),
++            'unmapped' => $unmapped, 'difference' => $bankTotal !== null && $glTotal !== null ? D::sub($bankTotal, $glTotal) : null];
++    }
++}
+--- before/faros-app/app/Http/Controllers/BankReconciliationController.php
++++ after/faros-app/app/Http/Controllers/BankReconciliationController.php
+@@ -1,233 +1,254 @@
+-<?php
+-
+-namespace App\Http\Controllers;
+-
+-use App\Models\ApprovedStatementSnapshot;
+-use App\Models\BankAccount;
+-use App\Models\BankTransaction;
+-use App\Models\ReconciliationCase;
+-use App\Models\SapSnapshot;
+-use App\Services\AccessControl;
+-use App\Services\AuditTrailService;
+-use App\Services\Reconciliation\BankReconciliation;
+-use App\Services\Reconciliation\ReconciliationWorkflow;
+-use App\Services\Reconciliation\SnapshotEvidence;
+-use App\Support\Decimal;
+-use App\Support\FinancialPage;
+-use App\Support\OperationMessage;
+-use DomainException;
+-use Illuminate\Http\Request;
+-use Illuminate\Pagination\LengthAwarePaginator;
+-use Illuminate\Validation\Rule;
+-
+-class BankReconciliationController extends Controller
+-{
+-    public function summary(Request $r)
+-    {
+-        $f=$r->validate(['account_id'=>'required|integer|min:1','snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','statement_snapshot_id'=>'nullable|uuid']);
+-        $account=BankAccount::where('is_active',true)->findOrFail($f['account_id']);
+-        app(AccessControl::class)->authorize($r->user(),'bank.match.view',$account->company_id);
+-        $snapshot=SapSnapshot::where('company_id',$account->company_id)->where('sap_data_source_id',$account->sap_data_source_id)->where('environment',$account->environment)->findOrFail($f['snapshot_id']);
+-        try {
+-            $bankSummary=app(\App\Services\Reconciliation\BankWorkspaceSummary::class)->read($r->user(),$account,$snapshot,$f['cutoff'],$f['statement_snapshot_id']??null,deferBuild:true);
+-            return response()->json(['html'=>view('workspace.pages.bank-summary',['bankSummary'=>$bankSummary,'account'=>$account,'snapshot'=>$snapshot,'cutoff'=>$f['cutoff'],'environment'=>$account->environment])->render(),'pending'=>($bankSummary['difference']['reason_code']??null)==='BANK_PROJECTION_PENDING','source_revision'=>$r->attributes->get('faros.context')['revision']??null])->header('Cache-Control','private, no-store');
+-        } catch (DomainException $e) { return response()->json(['message'=>OperationMessage::forCode($e->getMessage())],422)->header('Cache-Control','private, no-store'); }
+-    }
+-
+-    public function allocationDocuments(Request $r)
+-    {
+-        $f = $r->validate(['account_id' => ['required', 'integer'], 'snapshot_id' => ['required', 'uuid'], 'bank_transaction_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'q' => ['nullable', 'string', 'max:100'], 'type' => ['nullable', Rule::in(['AR', 'AP', 'IP', 'OP', 'JE', 'CM-AR', 'CM-AP'])], 'page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
+-        try {
+-        $account = BankAccount::where('is_active', true)->findOrFail($f['account_id']);
+-        $access = app(AccessControl::class);
+-        $access->authorize($r->user(), 'bank.match.view', $account->company_id);
+-        $tx = BankTransaction::where('bank_account_id', $account->id)->where('company_id', $account->company_id)->where('environment', $account->environment)->findOrFail($f['bank_transaction_id']);
+-        $p = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($r->user(), $account->id, $f['snapshot_id'], $f['cutoff'], deferBuild:(bool)config('v2.bank_async_display'));
+-        abort_if($tx->transaction_date < $p['evidence']['snapshot']->period_start, 422);
+-        $engine = app(BankReconciliation::class);
+-        $bank = $engine->bank($tx, $f['cutoff']);
+-        $catalog = app(\App\Services\Reconciliation\BankAllocationDocuments::class);
+-        [$glUsed, $used] = $catalog->capacities($account->sap_data_source_id, $p['lines']);
+-        $rows = [];
+-        $canAr = $access->allows($r->user(), 'ar.view', $account->company_id);
+-        $canAp = $access->allows($r->user(), 'ap.view', $account->company_id);
+-        foreach ($p['documents'] as $row) {
+-            if (in_array($row['family'], ['Invoices', 'CreditNotes'], true) && !$canAr || in_array($row['family'], ['PurchaseInvoices', 'PurchaseCreditNotes'], true) && !$canAp) { continue; }
+-            if (! empty($f['type']) && $row['type'] !== $f['type']) { continue; }
+-            if (! empty($f['q']) && ! str_contains(mb_strtolower(implode(' ', [$row['document'], $row['source_key'], $row['partner'], $row['gl_key'], $row['parent_document']])), mb_strtolower(trim($f['q'])))) { continue; }
+-            $line = $p['lines'][$row['gl_key']] ?? null;
+-            $glRemaining = $line ? Decimal::sub($line['amount'], $glUsed[$row['gl_key']]) : '0.0000';
+-            $docRemaining = $row['amount'] === null ? '0.0000' : Decimal::sub($row['amount'], $used[$row['id']] ?? '0');
+-            $row['remaining'] = Decimal::cmp($glRemaining, $docRemaining) < 0 ? $glRemaining : $docRemaining;
+-            $row['gl_remaining'] = $glRemaining;
+-            if ($line && Decimal::cmp($line['signed'], '0') !== Decimal::cmp($bank['signed'], '0')) { $row['unavailable'] = 'Arah kas berbeda dari mutasi terpilih.'; }
+-            if (Decimal::cmp($row['remaining'], '0') <= 0 && ! $row['unavailable']) { $row['unavailable'] = 'Kapasitas sumber sudah digunakan.'; }
+-            $rows[] = $row;
+-        }
+-        usort($rows, fn ($a, $b) => ((bool) $a['unavailable'] <=> (bool) $b['unavailable']) ?: (($a['role'] !== 'child') <=> ($b['role'] !== 'child')) ?: strcmp($a['date'], $b['date']) ?: strcmp($a['document'], $b['document']));
+-        $page = (int) ($f['page'] ?? 1); $perPage = 15;
+-        $visibleRows = array_slice($rows, ($page - 1) * $perPage, $perPage);
+-        // Generate drill-through URLs only for this page, not thousands of hidden rows.
+-        foreach ($visibleRows as &$row) {
+-            if(config('v2.ar_workspace')&&$canAr&&in_array($row['family'],['Invoices','IncomingPayments'],true)){
+-                $row['ar_url']=route('workspace.show',['module'=>'ar','mode'=>'operational','tab'=>$row['family']==='Invoices'?'Daftar Invoice':'Incoming Payments','source_id'=>$account->sap_data_source_id,'cutoff'=>$f['cutoff'],'currency'=>$account->currency_code,'document_key'=>$row['source_key']]);
+-            }
+-            if(config('v2.ap_workspace')&&$canAp&&in_array($row['family'],['PurchaseInvoices','VendorPayments'],true)){
+-                $row['ap_url']=route('workspace.show',['module'=>'ap','mode'=>'operational','tab'=>$row['family']==='PurchaseInvoices'?'Daftar Invoice':'Outgoing Payments','source_id'=>$account->sap_data_source_id,'cutoff'=>$f['cutoff'],'currency'=>$account->currency_code,'document_key'=>$row['source_key']]);
+-            }
+-        } unset($row);
+-        app(AuditTrailService::class)->append('bank', 'bank.allocation_documents_viewed', 'bank_account', $account->id, $r->user()->id, $account->company_id, after: ['source_id' => $account->sap_data_source_id, 'environment' => $account->environment, 'counts' => ['visible' => min($perPage, max(0, count($rows) - ($page - 1) * $perPage))]]);
+-        return response()->json(['rows' => $visibleRows, 'total' => count($rows), 'page' => $page, 'per_page' => $perPage, 'bank_remaining' => Decimal::sub($bank['amount'], $engine->bankConsumed($tx->id)), 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'private, no-store');
+-        } catch (DomainException $error) {
+-            if ($error->getMessage()==='BANK_PROJECTION_PENDING') { return response()->json(['pending'=>true,'message'=>'Bukti sumber sedang disiapkan. Menunggu worker rekonsiliasi…','source_revision'=>$r->attributes->get('faros.context')['revision']??null],202)->header('Retry-After','2')->header('Cache-Control','private, no-store'); }
+-            if ($error->getMessage()==='BANK_PROJECTION_WORKER_REQUIRED') { return response()->json(['message'=>'Worker rekonsiliasi belum dikonfigurasi. Hubungi administrator.'],503)->header('Cache-Control','private, no-store'); }
+-            return response()->json(['message' => OperationMessage::forCode($error->getMessage())], 422)->header('Cache-Control', 'private, no-store');
+-        }
+-    }
+-
+-    public function page(Request $r, array $definition, string $tab)
+-    {
+-        if (config('v2.command_center') && (in_array($tab, ['Command Center', 'Selisih & Issue'], true) || ! $r->filled('tab'))) {
+-            return app(BankMatchingController::class)->center($r, $definition, $tab === 'Selisih & Issue' ? $tab : 'Command Center');
+-        }
+-        if (config('v2.matching') && ! config('v2.matching_workbench') && $tab === 'Matching' && ! $r->boolean('legacy')) { return app(BankMatchingController::class)->workspace($r, $definition); }
+-        $access = app(AccessControl::class);
+-        $ids = $access->companyIds($r->user(), 'bank.match.view');
+-        if (! $ids) {
+-            $access->authorize($r->user(), 'bank.match.view');
+-        }
+-        $f = $r->validate(['environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
+-        $environment = $f['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
+-        $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('id')->limit(100)->get();
+-        $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
+-        if (isset($f['account_id']) && ! $account) {
+-            abort(404);
+-        }
+-        $snapshots = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)->where('company_id', $account->company_id)->where('environment', $environment)->orderByDesc('period_end')->orderByDesc('captured_at')->limit(100)->get() : collect();
+-        $snapshot = isset($f['snapshot_id']) ? $snapshots->firstWhere('id', $f['snapshot_id']) : $snapshots->first();
+-        if (isset($f['snapshot_id']) && ! $snapshot) {
+-            abort(404);
+-        }$cutoff = $f['cutoff'] ?? $snapshot?->period_end ?? now('Asia/Jakarta')->toDateString();
+-        $transactionQuery = BankTransaction::whereIn('company_id', $ids)->where('environment', $environment)->where('bank_account_id', $account?->id ?? 0)->where('transaction_date', '<=', $cutoff)->when($snapshot, fn ($q) => $q->where('transaction_date', '>=', $snapshot->period_start))->when($f['q'] ?? null, fn ($q, $search) => $q->where('id', 'like', str_replace(['%', '_'], ['\\%', '\\_'], $search).'%'));
+-        if (! empty($f['matching_status'])) {
+-            $status = $f['matching_status'];
+-            $matching = \App\Models\BankMatchCurrent::select('bank_transaction_id');
+-            $freshResults = \App\Models\BankMatchResult::select('id')->whereIn('bank_matching_run_id', \App\Models\BankMatchingRun::select('id')->where('sap_snapshot_id', $snapshot?->id ?? '')->where('cutoff', $cutoff));
+-            if ($status === 'NEEDS_REVIEW') {
+-                $matching->where('workflow_status', '!=', 'ON_HOLD')->where(fn ($q) => $q->whereIn('matching_status', ['NEEDS_REVIEW', 'AMBIGUOUS', 'DISCREPANCY'])->orWhere(fn ($old) => $old->where('workflow_status', '!=', 'FINALIZED')->whereNotNull('bank_match_result_id')->whereNotIn('bank_match_result_id', $freshResults)));
+-            }
+-            elseif ($status === 'ON_HOLD') { $matching->where('workflow_status', 'ON_HOLD'); }
+-            else { $matching->where('matching_status', $status)->where('workflow_status', '!=', 'ON_HOLD')->where(fn ($q) => $q->where('workflow_status', 'FINALIZED')->orWhereNull('bank_match_result_id')->orWhereIn('bank_match_result_id', $freshResults)); }
+-            if ($status === 'UNMATCHED') { $transactionQuery->where(fn ($q) => $q->whereIn('id', $matching)->orWhereNotIn('id', \App\Models\BankMatchCurrent::select('bank_transaction_id'))); }
+-            else { $transactionQuery->whereIn('id', $matching); }
+-        }
+-        $transactions = (clone $transactionQuery)->orderBy('transaction_date')->orderBy('id')->paginate((int) ($f['per_page'] ?? 15))->withQueryString();
+-        $selected = isset($f['bank_transaction_id']) ? (clone $transactionQuery)->findOrFail($f['bank_transaction_id']) : $transactions->first();
+-        $engine = app(BankReconciliation::class);
+-        $evidence = $error = $comparison = $case = $bankGlAnalysis = $bankBalanceOverview = null;
+-        $allCandidates = [];
+-        $context = [];
+-        $workbench = null;
+-        if ($snapshot && $account) {
+-            try {
+-                if ($tab === 'Bank-to-GL') {
+-                    $pages=$r->validate(['bank_gl_page'=>'nullable|integer|min:1|max:2500','gl_gl_page'=>'nullable|integer|min:1|max:2500','day_gl_page'=>'nullable|integer|min:1|max:2500']);
+-                    $bankGlAnalysis=app(\App\Services\Reconciliation\BankGlAnalysis::class)->read($r->user(),$account,$snapshot->id,$cutoff,$f['statement_snapshot_id']??null,['bank_page'=>$pages['bank_gl_page']??1,'gl_page'=>$pages['gl_gl_page']??1,'day_page'=>$pages['day_gl_page']??1]);
+-                    $comparison=$bankGlAnalysis['comparison']??null;
+-                    $evidence=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$cutoff);
+-                    $bankBalanceOverview=app(\App\Services\Reconciliation\BankBalanceOverview::class)->read($r->user(),$snapshot->id,$cutoff,$comparison['window'][1]??$cutoff);
+-                } elseif (config('v2.matching_workbench') && config('v2.matching') && $tab === 'Matching') {
+-                    $workbench = app(\App\Services\Reconciliation\BankMatchingWorkbench::class)->data($r->user(), $account, $snapshot->id, $cutoff, $transactions, $selected, $r->boolean('all_candidates'));
+-                    $evidence = $workbench['context'];
+-                } else {
+-                $projection = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($r->user(), $account->id, $snapshot->id, $cutoff);
+-                $evidence = $projection['evidence'];
+-                $lines = $projection['lines'];
+-                if ($selected) {
+-                    $bank = $engine->bank($selected, $cutoff);
+-                    $consumed = $engine->glConsumedBatch($account->sap_data_source_id, $lines);
+-                    foreach ($lines as $gl) {
+-                        if (Decimal::cmp($bank['signed'], '0') !== Decimal::cmp($gl['signed'], '0')) {
+-                            continue;
+-                        }$gl['remaining'] = Decimal::sub($gl['amount'], $consumed[$gl['key']]);
+-                        $gl['confidence'] = $engine->confidence($selected, $gl);
+-                        $allCandidates[] = $gl;
+-                    }usort($allCandidates, fn ($a, $b) => $b['confidence']['score'] <=> $a['confidence']['score'] ?: strcmp($a['key'], $b['key']));
+-                }$context = ['payments' => $projection['payments']];
+-                if (isset($f['statement_snapshot_id'])) {
+-                    $comparison = $engine->compare($account->id, $snapshot->id, $f['statement_snapshot_id'], $cutoff);
+-                }
+-                }
+-            } catch (DomainException $ex) {
+-                $error = OperationMessage::forCode($ex->getMessage());
+-                $evidence = null;
+-            }
+-        }
+-        $available = null;
+-        if ($selected && $tab !== 'Bank-to-GL') {
+-            $available = Decimal::sub(Decimal::abs(Decimal::sub($selected->credit_amount, $selected->debit_amount)), $engine->bankConsumed($selected->id));
+-            foreach ($allCandidates as &$candidate) {
+-                $candidate['suggested_amount'] = Decimal::cmp($available, $candidate['remaining']) < 0 ? $available : $candidate['remaining'];
+-            }unset($candidate);
+-        }
+-        $page = (int) ($f['candidate_page'] ?? 1);
+-        $candidates = new LengthAwarePaginator(array_slice($allCandidates, ($page - 1) * 15, 15), count($allCandidates), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'candidate_page']);
+-        $cases = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->orderByDesc('created_at')->paginate(10, ['*'], 'cases_page')->withQueryString();
+-        if (isset($f['case_id'])) {
+-            $case = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->findOrFail($f['case_id']);
+-            foreach ($case->payload['company_ids'] ?? [] as $company) {
+-                $access->authorize($r->user(), 'bank.match.view', $company);
+-            }try {
+-                app(ReconciliationWorkflow::class)->integrity($case);
+-            } catch (DomainException $ex) {
+-                $error = OperationMessage::forCode($ex->getMessage());
+-                $case = null;
+-            }
+-        }
+-        $statementSnapshots = $account ? ApprovedStatementSnapshot::where('bank_account_id', $account->id)->where('environment', $environment)->orderByDesc('period_end')->limit(100)->get() : collect();
+-        $abilities = [];
+-        foreach (['create', 'submit', 'review', 'approve'] as $action) {
+-            $abilities[$action] = $account && $access->allows($r->user(), 'bank.match.'.$action, $account->company_id);
+-        }
+-        $summaryService = app(\App\Services\Reconciliation\BankWorkspaceSummary::class);
+-        try { $bankSummary = $summaryService->read($r->user(), $account, $snapshot, $cutoff, $f['statement_snapshot_id'] ?? null, deferBuild:$tab==='Matching' && (bool)config('v2.bank_async_display')); }
+-        catch (DomainException $ex) { $bankSummary = $summaryService->empty(); $error ??= OperationMessage::forCode($ex->getMessage()); }
+-        app(AuditTrailService::class)->append('bank', 'bank.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $transactions->count(), 'summary_total' => $bankSummary['counts']['total'], 'summary_matched' => $bankSummary['counts']['matched'], 'summary_review' => $bankSummary['counts']['review'], 'summary_unmatched' => $bankSummary['counts']['unmatched'], 'gl_compared' => $bankGlAnalysis['gl_allocation']['total']??0, 'bank_gl_open_bank' => $bankGlAnalysis['bank_allocation']['open_count']??0, 'bank_gl_open_journals' => $bankGlAnalysis['gl_allocation']['open_count']??0, 'balance_overview_accounts' => array_sum(array_column($bankBalanceOverview['groups']??[], 'account_count'))], 'environment' => $environment]);
+-        $operational = true;
+-        $module = 'bank';
+-        $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
+-
+-        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlAnalysis', 'bankBalanceOverview')));
+-    }
+-
+-    public function create(Request $r)
+-    {
+-        $input = $r->only('kind', 'bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key', 'allocations', 'document_allocations', 'allocation_bank_transaction_id', 'left', 'right');
+-        if (isset($input['allocations'])) {
+-            $input['allocations'] = array_values(array_filter($input['allocations'], fn ($a) => is_array($a) && ! empty($a['amount'])));
+-        }
+-        try {
+-            $case = app(ReconciliationWorkflow::class)->createBank($r->user(), $input);
+-
+-            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'case_id' => $case->id, 'account_id' => $case->bank_account_id, 'snapshot_id' => $case->sap_snapshot_id, 'cutoff' => $case->cutoff, 'environment' => $case->environment])->with('status', 'Draft FAROS tersimpan. Belum matched sampai approval independen selesai.');
+-        } catch (DomainException $e) {
+-            app(AuditTrailService::class)->append('bank', 'bank.operation_rejected', 'bank_reconciliation', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^(RECON|BANK|DECIMAL)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'BANK_POLICY_REJECTED']);
+-
+-            return back()->with('control_error', OperationMessage::forCode($e->getMessage()));
+-        }
+-    }
+-
+-    public function transition(Request $r, string $case, string $action)
+-    {
+-        $d = $r->validate(['version' => ['required', 'integer', 'min:1']]);
+-        $ids = app(AccessControl::class)->companyIds($r->user(), 'bank.match.view');
+-        $c = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->findOrFail($case);
+-        try {
+-            app(ReconciliationWorkflow::class)->transition($r->user(), $c->id, $action, (int) $d['version']);
+-
+-            return back()->with('status', 'Tindakan FAROS tersimpan. Status approval terpisah dari pelunasan AR/AP; tidak ada posting SAP.');
+-        } catch (DomainException $e) {
+-            return back()->with('control_error', OperationMessage::forCode($e->getMessage()));
+-        }
+-    }
+-}
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\ApprovedStatementSnapshot;
++use App\Models\BankAccount;
++use App\Models\BankTransaction;
++use App\Models\ReconciliationCase;
++use App\Models\SapSnapshot;
++use App\Services\AccessControl;
++use App\Services\AuditTrailService;
++use App\Services\Reconciliation\BankReconciliation;
++use App\Services\Reconciliation\ReconciliationWorkflow;
++use App\Services\Reconciliation\SnapshotEvidence;
++use App\Support\Decimal;
++use App\Support\FinancialPage;
++use App\Support\OperationMessage;
++use DomainException;
++use Illuminate\Http\Request;
++use Illuminate\Pagination\LengthAwarePaginator;
++use Illuminate\Validation\Rule;
++
++class BankReconciliationController extends Controller
++{
++    public function prepareGlOpening(Request $r)
++    {
++        $data=$r->validate(['snapshot_id'=>'required|uuid','account_id'=>'required|integer|min:1']);
++        $account=BankAccount::where('is_active',true)->findOrFail($data['account_id']);
++        app(AccessControl::class)->authorize($r->user(),'bank.match.view',$account->company_id);
++        $snapshot=SapSnapshot::where('company_id',$account->company_id)->where('sap_data_source_id',$account->sap_data_source_id)->where('environment',$account->environment)->findOrFail($data['snapshot_id']);
++        try {
++            app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->request($r->user(),$snapshot->id);
++            $message=['status'=>'Pengambilan saldo awal GL diantrekan. Worker SAP membaca riwayat; tidak ada posting ke SAP.'];
++        } catch (DomainException $e) { $message=['control_error'=>'Saldo GL belum dapat diproses. Pastikan worker SAP aktif dan koneksi Testing tersedia.']; }
++        return redirect()->route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$account->environment,'account_id'=>$account->id,'snapshot_id'=>$snapshot->id,'cutoff'=>$snapshot->period_end])->with($message);
++    }
++
++    public function glOpeningStatus(Request $r, string $snapshot)
++    {
++        $s=SapSnapshot::findOrFail($snapshot);
++        app(AccessControl::class)->authorize($r->user(),'bank.match.view',$s->company_id);
++        app(SnapshotEvidence::class)->publishedContext($s->id,['JournalEntries','ChartOfAccounts'],$s->period_end);
++        return response()->json(\Illuminate\Support\Arr::except(app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->state($s->id),['lease_owner','actor_id']))->header('Cache-Control','no-store');
++    }
++
++    public function summary(Request $r)
++    {
++        $f=$r->validate(['account_id'=>'required|integer|min:1','snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','statement_snapshot_id'=>'nullable|uuid']);
++        $account=BankAccount::where('is_active',true)->findOrFail($f['account_id']);
++        app(AccessControl::class)->authorize($r->user(),'bank.match.view',$account->company_id);
++        $snapshot=SapSnapshot::where('company_id',$account->company_id)->where('sap_data_source_id',$account->sap_data_source_id)->where('environment',$account->environment)->findOrFail($f['snapshot_id']);
++        try {
++            $bankSummary=app(\App\Services\Reconciliation\BankWorkspaceSummary::class)->read($r->user(),$account,$snapshot,$f['cutoff'],$f['statement_snapshot_id']??null,deferBuild:true);
++            return response()->json(['html'=>view('workspace.pages.bank-summary',['bankSummary'=>$bankSummary,'account'=>$account,'snapshot'=>$snapshot,'cutoff'=>$f['cutoff'],'environment'=>$account->environment])->render(),'pending'=>($bankSummary['difference']['reason_code']??null)==='BANK_PROJECTION_PENDING','source_revision'=>$r->attributes->get('faros.context')['revision']??null])->header('Cache-Control','private, no-store');
++        } catch (DomainException $e) { return response()->json(['message'=>OperationMessage::forCode($e->getMessage())],422)->header('Cache-Control','private, no-store'); }
++    }
++
++    public function allocationDocuments(Request $r)
++    {
++        $f = $r->validate(['account_id' => ['required', 'integer'], 'snapshot_id' => ['required', 'uuid'], 'bank_transaction_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'q' => ['nullable', 'string', 'max:100'], 'type' => ['nullable', Rule::in(['AR', 'AP', 'IP', 'OP', 'JE', 'CM-AR', 'CM-AP'])], 'page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
++        try {
++        $account = BankAccount::where('is_active', true)->findOrFail($f['account_id']);
++        $access = app(AccessControl::class);
++        $access->authorize($r->user(), 'bank.match.view', $account->company_id);
++        $tx = BankTransaction::where('bank_account_id', $account->id)->where('company_id', $account->company_id)->where('environment', $account->environment)->findOrFail($f['bank_transaction_id']);
++        $p = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($r->user(), $account->id, $f['snapshot_id'], $f['cutoff'], deferBuild:(bool)config('v2.bank_async_display'));
++        abort_if($tx->transaction_date < $p['evidence']['snapshot']->period_start, 422);
++        $engine = app(BankReconciliation::class);
++        $bank = $engine->bank($tx, $f['cutoff']);
++        $catalog = app(\App\Services\Reconciliation\BankAllocationDocuments::class);
++        [$glUsed, $used] = $catalog->capacities($account->sap_data_source_id, $p['lines']);
++        $rows = [];
++        $canAr = $access->allows($r->user(), 'ar.view', $account->company_id);
++        $canAp = $access->allows($r->user(), 'ap.view', $account->company_id);
++        foreach ($p['documents'] as $row) {
++            if (in_array($row['family'], ['Invoices', 'CreditNotes'], true) && !$canAr || in_array($row['family'], ['PurchaseInvoices', 'PurchaseCreditNotes'], true) && !$canAp) { continue; }
++            if (! empty($f['type']) && $row['type'] !== $f['type']) { continue; }
++            if (! empty($f['q']) && ! str_contains(mb_strtolower(implode(' ', [$row['document'], $row['source_key'], $row['partner'], $row['gl_key'], $row['parent_document']])), mb_strtolower(trim($f['q'])))) { continue; }
++            $line = $p['lines'][$row['gl_key']] ?? null;
++            $glRemaining = $line ? Decimal::sub($line['amount'], $glUsed[$row['gl_key']]) : '0.0000';
++            $docRemaining = $row['amount'] === null ? '0.0000' : Decimal::sub($row['amount'], $used[$row['id']] ?? '0');
++            $row['remaining'] = Decimal::cmp($glRemaining, $docRemaining) < 0 ? $glRemaining : $docRemaining;
++            $row['gl_remaining'] = $glRemaining;
++            if ($line && Decimal::cmp($line['signed'], '0') !== Decimal::cmp($bank['signed'], '0')) { $row['unavailable'] = 'Arah kas berbeda dari mutasi terpilih.'; }
++            if (Decimal::cmp($row['remaining'], '0') <= 0 && ! $row['unavailable']) { $row['unavailable'] = 'Kapasitas sumber sudah digunakan.'; }
++            $rows[] = $row;
++        }
++        usort($rows, fn ($a, $b) => ((bool) $a['unavailable'] <=> (bool) $b['unavailable']) ?: (($a['role'] !== 'child') <=> ($b['role'] !== 'child')) ?: strcmp($a['date'], $b['date']) ?: strcmp($a['document'], $b['document']));
++        $page = (int) ($f['page'] ?? 1); $perPage = 15;
++        $visibleRows = array_slice($rows, ($page - 1) * $perPage, $perPage);
++        // Generate drill-through URLs only for this page, not thousands of hidden rows.
++        foreach ($visibleRows as &$row) {
++            if(config('v2.ar_workspace')&&$canAr&&in_array($row['family'],['Invoices','IncomingPayments'],true)){
++                $row['ar_url']=route('workspace.show',['module'=>'ar','mode'=>'operational','tab'=>$row['family']==='Invoices'?'Daftar Invoice':'Incoming Payments','source_id'=>$account->sap_data_source_id,'cutoff'=>$f['cutoff'],'currency'=>$account->currency_code,'document_key'=>$row['source_key']]);
++            }
++            if(config('v2.ap_workspace')&&$canAp&&in_array($row['family'],['PurchaseInvoices','VendorPayments'],true)){
++                $row['ap_url']=route('workspace.show',['module'=>'ap','mode'=>'operational','tab'=>$row['family']==='PurchaseInvoices'?'Daftar Invoice':'Outgoing Payments','source_id'=>$account->sap_data_source_id,'cutoff'=>$f['cutoff'],'currency'=>$account->currency_code,'document_key'=>$row['source_key']]);
++            }
++        } unset($row);
++        app(AuditTrailService::class)->append('bank', 'bank.allocation_documents_viewed', 'bank_account', $account->id, $r->user()->id, $account->company_id, after: ['source_id' => $account->sap_data_source_id, 'environment' => $account->environment, 'counts' => ['visible' => min($perPage, max(0, count($rows) - ($page - 1) * $perPage))]]);
++        return response()->json(['rows' => $visibleRows, 'total' => count($rows), 'page' => $page, 'per_page' => $perPage, 'bank_remaining' => Decimal::sub($bank['amount'], $engine->bankConsumed($tx->id)), 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'private, no-store');
++        } catch (DomainException $error) {
++            if ($error->getMessage()==='BANK_PROJECTION_PENDING') { return response()->json(['pending'=>true,'message'=>'Bukti sumber sedang disiapkan. Menunggu worker rekonsiliasi…','source_revision'=>$r->attributes->get('faros.context')['revision']??null],202)->header('Retry-After','2')->header('Cache-Control','private, no-store'); }
++            if ($error->getMessage()==='BANK_PROJECTION_WORKER_REQUIRED') { return response()->json(['message'=>'Worker rekonsiliasi belum dikonfigurasi. Hubungi administrator.'],503)->header('Cache-Control','private, no-store'); }
++            return response()->json(['message' => OperationMessage::forCode($error->getMessage())], 422)->header('Cache-Control', 'private, no-store');
++        }
++    }
++
++    public function page(Request $r, array $definition, string $tab)
++    {
++        if (config('v2.command_center') && (in_array($tab, ['Command Center', 'Selisih & Issue'], true) || ! $r->filled('tab'))) {
++            return app(BankMatchingController::class)->center($r, $definition, $tab === 'Selisih & Issue' ? $tab : 'Command Center');
++        }
++        if (config('v2.matching') && ! config('v2.matching_workbench') && $tab === 'Matching' && ! $r->boolean('legacy')) { return app(BankMatchingController::class)->workspace($r, $definition); }
++        $access = app(AccessControl::class);
++        $ids = $access->companyIds($r->user(), 'bank.match.view');
++        if (! $ids) {
++            $access->authorize($r->user(), 'bank.match.view');
++        }
++        $f = $r->validate(['environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
++        $environment = $f['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
++        $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('id')->limit(100)->get();
++        $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
++        if (isset($f['account_id']) && ! $account) {
++            abort(404);
++        }
++        $snapshots = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)->where('company_id', $account->company_id)->where('environment', $environment)->orderByDesc('period_end')->orderByDesc('captured_at')->limit(100)->get() : collect();
++        $snapshot = isset($f['snapshot_id']) ? $snapshots->firstWhere('id', $f['snapshot_id']) : $snapshots->first();
++        if (isset($f['snapshot_id']) && ! $snapshot) {
++            abort(404);
++        }$cutoff = $f['cutoff'] ?? $snapshot?->period_end ?? now('Asia/Jakarta')->toDateString();
++        $transactionQuery = BankTransaction::whereIn('company_id', $ids)->where('environment', $environment)->where('bank_account_id', $account?->id ?? 0)->where('transaction_date', '<=', $cutoff)->when($snapshot, fn ($q) => $q->where('transaction_date', '>=', $snapshot->period_start))->when($f['q'] ?? null, fn ($q, $search) => $q->where('id', 'like', str_replace(['%', '_'], ['\\%', '\\_'], $search).'%'));
++        if (! empty($f['matching_status'])) {
++            $status = $f['matching_status'];
++            $matching = \App\Models\BankMatchCurrent::select('bank_transaction_id');
++            $freshResults = \App\Models\BankMatchResult::select('id')->whereIn('bank_matching_run_id', \App\Models\BankMatchingRun::select('id')->where('sap_snapshot_id', $snapshot?->id ?? '')->where('cutoff', $cutoff));
++            if ($status === 'NEEDS_REVIEW') {
++                $matching->where('workflow_status', '!=', 'ON_HOLD')->where(fn ($q) => $q->whereIn('matching_status', ['NEEDS_REVIEW', 'AMBIGUOUS', 'DISCREPANCY'])->orWhere(fn ($old) => $old->where('workflow_status', '!=', 'FINALIZED')->whereNotNull('bank_match_result_id')->whereNotIn('bank_match_result_id', $freshResults)));
++            }
++            elseif ($status === 'ON_HOLD') { $matching->where('workflow_status', 'ON_HOLD'); }
++            else { $matching->where('matching_status', $status)->where('workflow_status', '!=', 'ON_HOLD')->where(fn ($q) => $q->where('workflow_status', 'FINALIZED')->orWhereNull('bank_match_result_id')->orWhereIn('bank_match_result_id', $freshResults)); }
++            if ($status === 'UNMATCHED') { $transactionQuery->where(fn ($q) => $q->whereIn('id', $matching)->orWhereNotIn('id', \App\Models\BankMatchCurrent::select('bank_transaction_id'))); }
++            else { $transactionQuery->whereIn('id', $matching); }
++        }
++        $transactions = (clone $transactionQuery)->orderBy('transaction_date')->orderBy('id')->paginate((int) ($f['per_page'] ?? 15))->withQueryString();
++        $selected = isset($f['bank_transaction_id']) ? (clone $transactionQuery)->findOrFail($f['bank_transaction_id']) : $transactions->first();
++        $engine = app(BankReconciliation::class);
++        $evidence = $error = $comparison = $case = $bankGlAnalysis = $bankBalanceOverview = null;
++        $allCandidates = [];
++        $context = [];
++        $workbench = null;
++        if ($snapshot && $account) {
++            try {
++                if ($tab === 'Bank-to-GL') {
++                    $pages=$r->validate(['bank_gl_page'=>'nullable|integer|min:1|max:2500','gl_gl_page'=>'nullable|integer|min:1|max:2500','day_gl_page'=>'nullable|integer|min:1|max:2500']);
++                    $bankGlAnalysis=app(\App\Services\Reconciliation\BankGlAnalysis::class)->read($r->user(),$account,$snapshot->id,$cutoff,$f['statement_snapshot_id']??null,['bank_page'=>$pages['bank_gl_page']??1,'gl_page'=>$pages['gl_gl_page']??1,'day_page'=>$pages['day_gl_page']??1]);
++                    $comparison=$bankGlAnalysis['comparison']??null;
++                    $evidence=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$cutoff);
++                    $bankBalanceOverview=app(\App\Services\Reconciliation\BankBalanceOverview::class)->read($r->user(),$snapshot->id,$cutoff,$comparison['window'][1]??$cutoff);
++                } elseif (config('v2.matching_workbench') && config('v2.matching') && $tab === 'Matching') {
++                    $workbench = app(\App\Services\Reconciliation\BankMatchingWorkbench::class)->data($r->user(), $account, $snapshot->id, $cutoff, $transactions, $selected, $r->boolean('all_candidates'));
++                    $evidence = $workbench['context'];
++                } else {
++                $projection = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($r->user(), $account->id, $snapshot->id, $cutoff);
++                $evidence = $projection['evidence'];
++                $lines = $projection['lines'];
++                if ($selected) {
++                    $bank = $engine->bank($selected, $cutoff);
++                    $consumed = $engine->glConsumedBatch($account->sap_data_source_id, $lines);
++                    foreach ($lines as $gl) {
++                        if (Decimal::cmp($bank['signed'], '0') !== Decimal::cmp($gl['signed'], '0')) {
++                            continue;
++                        }$gl['remaining'] = Decimal::sub($gl['amount'], $consumed[$gl['key']]);
++                        $gl['confidence'] = $engine->confidence($selected, $gl);
++                        $allCandidates[] = $gl;
++                    }usort($allCandidates, fn ($a, $b) => $b['confidence']['score'] <=> $a['confidence']['score'] ?: strcmp($a['key'], $b['key']));
++                }$context = ['payments' => $projection['payments']];
++                if (isset($f['statement_snapshot_id'])) {
++                    $comparison = $engine->compare($account->id, $snapshot->id, $f['statement_snapshot_id'], $cutoff);
++                }
++                }
++            } catch (DomainException $ex) {
++                $error = OperationMessage::forCode($ex->getMessage());
++                $evidence = null;
++            }
++        }
++        $available = null;
++        if ($selected && $tab !== 'Bank-to-GL') {
++            $available = Decimal::sub(Decimal::abs(Decimal::sub($selected->credit_amount, $selected->debit_amount)), $engine->bankConsumed($selected->id));
++            foreach ($allCandidates as &$candidate) {
++                $candidate['suggested_amount'] = Decimal::cmp($available, $candidate['remaining']) < 0 ? $available : $candidate['remaining'];
++            }unset($candidate);
++        }
++        $page = (int) ($f['candidate_page'] ?? 1);
++        $candidates = new LengthAwarePaginator(array_slice($allCandidates, ($page - 1) * 15, 15), count($allCandidates), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'candidate_page']);
++        $cases = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->orderByDesc('created_at')->paginate(10, ['*'], 'cases_page')->withQueryString();
++        if (isset($f['case_id'])) {
++            $case = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->findOrFail($f['case_id']);
++            foreach ($case->payload['company_ids'] ?? [] as $company) {
++                $access->authorize($r->user(), 'bank.match.view', $company);
++            }try {
++                app(ReconciliationWorkflow::class)->integrity($case);
++            } catch (DomainException $ex) {
++                $error = OperationMessage::forCode($ex->getMessage());
++                $case = null;
++            }
++        }
++        $statementSnapshots = $account ? ApprovedStatementSnapshot::where('bank_account_id', $account->id)->where('environment', $environment)->orderByDesc('period_end')->limit(100)->get() : collect();
++        $abilities = [];
++        foreach (['create', 'submit', 'review', 'approve'] as $action) {
++            $abilities[$action] = $account && $access->allows($r->user(), 'bank.match.'.$action, $account->company_id);
++        }
++        $summaryService = app(\App\Services\Reconciliation\BankWorkspaceSummary::class);
++        try { $bankSummary = $summaryService->read($r->user(), $account, $snapshot, $cutoff, $f['statement_snapshot_id'] ?? null, deferBuild:$tab==='Matching' && (bool)config('v2.bank_async_display')); }
++        catch (DomainException $ex) { $bankSummary = $summaryService->empty(); $error ??= OperationMessage::forCode($ex->getMessage()); }
++        app(AuditTrailService::class)->append('bank', 'bank.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $transactions->count(), 'summary_total' => $bankSummary['counts']['total'], 'summary_matched' => $bankSummary['counts']['matched'], 'summary_review' => $bankSummary['counts']['review'], 'summary_unmatched' => $bankSummary['counts']['unmatched'], 'gl_compared' => $bankGlAnalysis['gl_allocation']['total']??0, 'bank_gl_open_bank' => $bankGlAnalysis['bank_allocation']['open_count']??0, 'bank_gl_open_journals' => $bankGlAnalysis['gl_allocation']['open_count']??0, 'balance_overview_accounts' => array_sum(array_column($bankBalanceOverview['groups']??[], 'account_count'))], 'environment' => $environment]);
++        $operational = true;
++        $module = 'bank';
++        $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
++
++        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlAnalysis', 'bankBalanceOverview')));
++    }
++
++    public function create(Request $r)
++    {
++        $input = $r->only('kind', 'bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key', 'allocations', 'document_allocations', 'allocation_bank_transaction_id', 'left', 'right');
++        if (isset($input['allocations'])) {
++            $input['allocations'] = array_values(array_filter($input['allocations'], fn ($a) => is_array($a) && ! empty($a['amount'])));
++        }
++        try {
++            $case = app(ReconciliationWorkflow::class)->createBank($r->user(), $input);
++
++            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'case_id' => $case->id, 'account_id' => $case->bank_account_id, 'snapshot_id' => $case->sap_snapshot_id, 'cutoff' => $case->cutoff, 'environment' => $case->environment])->with('status', 'Draft FAROS tersimpan. Belum matched sampai approval independen selesai.');
++        } catch (DomainException $e) {
++            app(AuditTrailService::class)->append('bank', 'bank.operation_rejected', 'bank_reconciliation', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^(RECON|BANK|DECIMAL)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'BANK_POLICY_REJECTED']);
++
++            return back()->with('control_error', OperationMessage::forCode($e->getMessage()));
++        }
++    }
++
++    public function transition(Request $r, string $case, string $action)
++    {
++        $d = $r->validate(['version' => ['required', 'integer', 'min:1']]);
++        $ids = app(AccessControl::class)->companyIds($r->user(), 'bank.match.view');
++        $c = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->findOrFail($case);
++        try {
++            app(ReconciliationWorkflow::class)->transition($r->user(), $c->id, $action, (int) $d['version']);
++
++            return back()->with('status', 'Tindakan FAROS tersimpan. Status approval terpisah dari pelunasan AR/AP; tidak ada posting SAP.');
++        } catch (DomainException $e) {
++            return back()->with('control_error', OperationMessage::forCode($e->getMessage()));
++        }
++    }
++}
+--- before/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
++++ after/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
+@@ -1,57 +1,58 @@
+-@php
+-    $ga=$bankGlAnalysis??null;
+-    $gm=fn($n)=>$n===null?'Belum terbukti':app(\App\Support\OperationalDashboard::class)->money($n,$account?->currency_code??'');
+-    $gc=$ga['comparison']??null;
+-    $gbase=['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$environment,'account_id'=>$account?->id,'snapshot_id'=>$snapshot?->id,'cutoff'=>$cutoff,'statement_snapshot_id'=>$ga['statement_id']??request('statement_snapshot_id')];
+-@endphp
+-<link rel="stylesheet" href="{{ asset('css/bank-gl-analysis.css') }}">
+-<section class="bank-gl-analysis" data-bank-gl-analysis>
+-<x-ui.card title="Analisis Bank-to-GL" icon="layers">
+-<p class="ops-note">Sistem membandingkan rekening koran approved dengan baris jurnal rekening bank di SAP. IP/OP dan dokumen pendukung tidak dijumlahkan lagi sebagai arus kas.</p>
+-<form method="get" class="control-filter"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Bank-to-GL"><input type="hidden" name="environment" value="{{ $environment }}"><input type="hidden" name="account_id" value="{{ $account?->id }}"><input type="hidden" name="snapshot_id" value="{{ $snapshot?->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><label>Rekening koran<select name="statement_snapshot_id"><option value="">Otomatis: periode terbaru yang tercakup</option>@foreach($statementSnapshots as $s)<option value="{{ $s->id }}" @selected(($ga['statement_id']??request('statement_snapshot_id'))===$s->id)>{{ $s->period_start }} — {{ $s->period_end }}</option>@endforeach</select></label><button type="submit" class="control-button">Terapkan</button></form>
+-@include('workspace.pages.bank-balance-overview')
+-@if($ga)
+-<p class="control-caption" data-gl-window>Periode perbandingan <strong>{{ $gc['window'][0] }} — {{ $gc['window'][1] }}</strong> · Batas snapshot SAP {{ $cutoff }} · {{ $ga['currency'] }}</p>
+-<div class="bank-gl-kpis">
+-@foreach(['movement_difference'=>'Selisih mutasi neto','bank_closing'=>'Saldo akhir bank','gl_closing'=>'Saldo akhir GL terbukti','closing_difference'=>'Selisih saldo akhir'] as $key=>$label)
+-<div><span>{{ $label }}</span><strong data-gl-metric="{{ $key }}">{{ $gm($gc[$key]) }}</strong></div>
+-@endforeach
+-</div>
+-<p class="control-feedback" role="status">{{ \App\Support\Decimal::cmp($gc['movement_difference'],'0')===0?'Mutasi neto seimbang.':'Terdapat selisih mutasi neto.' }} {{ $gc['history_complete']?'Saldo GL dihitung dari riwayat jurnal yang cakupannya telah diverifikasi.':'Saldo akhir GL belum dapat dipastikan: bukti saldo awal / jurnal historis lengkap belum tersedia.' }}</p>
+-@if($ga['net_zero_only'])<p class="control-feedback" role="note">Selisih neto nol belum berarti rekonsiliasi selesai. Periksa sisa alokasi dan bukti saldo akhir di bawah.</p>@endif
+-<div class="control-scroll"><table><caption>Perhitungan arus kas pada periode yang sama</caption><thead><tr><th>Komponen</th><th>Bank</th><th>SAP GL</th><th>Bank − GL</th></tr></thead><tbody>
+-<tr><th>Saldo awal</th><td>{{ $gm(\App\Support\Decimal::sub($gc['bank_closing'],$gc['bank_movement'])) }}</td><td>{{ $gm($gc['gl_closing']===null?null:\App\Support\Decimal::sub($gc['gl_closing'],$gc['gl_movement'])) }}</td><td>Memerlukan baseline yang sah</td></tr>
+-<tr><th>Uang masuk</th><td>{{ $gm($ga['movement']['bank_in']) }}</td><td>{{ $gm($ga['movement']['gl_in']) }}</td><td>{{ $gm($ga['movement']['in_difference']) }}</td></tr>
+-<tr><th>Uang keluar</th><td>{{ $gm($ga['movement']['bank_out']) }}</td><td>{{ $gm($ga['movement']['gl_out']) }}</td><td>{{ $gm($ga['movement']['out_difference']) }}</td></tr>
+-<tr><th>Mutasi neto</th><td>{{ $gm($gc['bank_movement']) }}</td><td>{{ $gm($gc['gl_movement']) }}</td><td>{{ $gm($gc['movement_difference']) }}</td></tr>
+-</tbody></table></div>
+-<p class="control-caption">Bank: kredit − debit = saldo akhir − saldo awal. SAP rekening bank: debit − kredit. Selisih neto = mutasi bank − mutasi GL. Pembalikan jurnal tetap dihitung sesuai arah dan tanggal pencatatannya.</p>
+-@if($ga['offsets']['lines'])<p class="control-feedback" data-gl-offsets>Sistem menemukan {{ $ga['offsets']['lines'] }} baris dalam {{ $ga['offsets']['journals'] }} jurnal SAP yang saling meniadakan pada rekening dan tanggal yang sama: masuk {{ $gm($ga['offsets']['in']) }} dan keluar {{ $gm($ga['offsets']['out']) }}. Nilai netonya nol. Baris ini tetap tercantum pada sisa alokasi; temuan ini belum menetapkan Matched, pembatalan, atau penyelesaian SAP.</p>@endif
+-@if($ga['matching_reasons'])<div class="control-scroll"><table data-gl-matching-reasons><caption>Analisis sistem: mengapa mutasi belum dialokasikan final</caption><thead><tr><th>Hasil analisis</th><th>Jumlah mutasi</th></tr></thead><tbody>@foreach($ga['matching_reasons'] as $reason=>$count)<tr><td>{{ match($reason){'NOT_ANALYZED'=>'Belum ada hasil matching untuk mutasi ini.','STALE_ANALYSIS'=>'Hasil matching memakai snapshot, cut-off atau kebijakan yang berbeda.','MULTIPLE_EXACT_CANDIDATES'=>'Lebih dari satu kandidat cocok; relasi harus dipastikan sebelum alokasi.','FINAL_ALLOCATION_ALREADY_COMPLETE'=>'Hasil lama menyatakan penuh; sisa final saat ini tetap perlu diperiksa.',default=>\App\Support\OperationMessage::forCode($reason)} }}</td><td>{{ $count }}</td></tr>@endforeach</tbody></table></div>@endif
+-@if($ga['matching_constraints'])<p class="control-caption">Syarat yang belum terpenuhi pada kandidat teratas transaksi perlu review; satu kandidat dapat mempunyai beberapa alasan:</p><ul>@foreach($ga['matching_constraints'] as $key=>$count)<li>{{ match($key){'namespace_currency'=>'Perusahaan, sumber atau mata uang belum sesuai','direction'=>'Arah uang belum sesuai','within_seven_days_and_cutoff'=>'Tanggal di luar toleransi / cut-off','positive_capacity'=>'Sisa kapasitas tidak tersedia','exact_residual_amount'=>'Nominal sisa bank dan GL belum sama','strong_reference'=>'Referensi bank belum sesuai','verified_relationship'=>'Hubungan dokumen SAP belum terbukti','search_coverage_complete','candidate_search_complete'=>'Cakupan pencarian belum lengkap','previous_rejection_resolved'=>'Keputusan penolakan sebelumnya belum diselesaikan',default=>'Pemeriksaan bukti tambahan'} }}: {{ $count }} kandidat.</li>@endforeach</ul>@endif
+-@else
+-<p class="ops-empty">Belum ada rekening koran approved yang seluruh periodenya tercakup snapshot SAP pada cut-off ini. Periksa rekening, sumber, periode, dan bukti rekening koran. Nilai yang belum terbukti tidak dianggap nol.</p>
+-@endif
+-</x-ui.card>
+-@if($ga)
+-<div class="bank-gl-pair">
+-@foreach(['bank'=>'Mutasi bank','gl'=>'Baris jurnal SAP GL'] as $side=>$title)
+-@php($allocation=$ga[$side.'_allocation'])
+-<x-ui.card :title="$title.' — sisa alokasi'" icon="bank">
+-<p data-gl-allocation="{{ $side }}">{{ $allocation['total'] }} {{ $side==='bank'?'transaksi':'baris' }} · {{ $allocation['fully_allocated'] }} teralokasi penuh · {{ $allocation['partial'] }} parsial · {{ $allocation['unallocated'] }} belum dialokasikan</p>
+-<p>Sisa masuk <strong>{{ $gm($allocation['remaining_in']) }}</strong> · Sisa keluar <strong>{{ $gm($allocation['remaining_out']) }}</strong></p>
+-<p class="control-caption">Alokasi FAROS final yang terverifikasi saat ini. Draft / Matched sementara belum dihitung sebagai alokasi final. Status ini terpisah dari SAP Internal Reconciliation.</p>
+-<div class="control-scroll"><table><thead><tr><th>Tanggal</th><th>{{ $side==='bank'?'Mutasi':'Jurnal : Line' }}</th><th>Nominal bertanda</th><th>Sisa</th></tr></thead><tbody>
+-@forelse($ga[$side]['rows'] as $row)<tr><td>{{ $row['date'] }}</td><td>@if($side==='bank')<a data-premium-nav href="{{ route('workspace.show',array_replace($gbase,['tab'=>'Matching','statement_snapshot_id'=>null,'bank_transaction_id'=>$row['id']])) }}">Buka mutasi #{{ substr($row['id'],0,8) }}</a>@else{{ $row['id'] }}@endif</td><td>{{ $gm($row['signed']) }}</td><td>{{ $gm($row['remaining']) }}</td></tr>@empty<tr><td colspan="4">Seluruh nominal pada sisi ini telah dialokasikan final di FAROS.</td></tr>@endforelse
+-</tbody></table></div>
+-@include('workspace.pages.bank-gl-pagination',['gp'=>$ga[$side],'gparam'=>$side==='bank'?'bank_gl_page':'gl_gl_page'])
+-</x-ui.card>
+-@endforeach
+-</div>
+-<x-ui.card title="Analisis harian" icon="calendar"><p class="ops-note">Perbedaan tanggal, biaya bank, bunga, transaksi belum dicatat dan pembalikan perlu ditelusuri melalui mutasi serta jurnal terkait; sistem tidak membuat jurnal koreksi SAP.</p>
+-<div class="control-scroll"><table><thead><tr><th>Tanggal</th><th>Bank masuk</th><th>Bank keluar</th><th>GL masuk</th><th>GL keluar</th><th>Selisih neto</th></tr></thead><tbody>
+-@foreach($ga['daily']['rows'] as $day)<tr><td>{{ $day['date'] }}</td>@foreach(['bank_in','bank_out','gl_in','gl_out','difference'] as $key)<td>{{ $gm($day[$key]) }}</td>@endforeach</tr>@endforeach
+-</tbody></table></div>@include('workspace.pages.bank-gl-pagination',['gp'=>$ga['daily'],'gparam'=>'day_gl_page'])
+-</x-ui.card>
+-@endif
+-</section>
++@php
++    $ga=$bankGlAnalysis??null;
++    $gm=fn($n)=>$n===null?'Belum terbukti':app(\App\Support\OperationalDashboard::class)->money($n,$account?->currency_code??'');
++    $gc=$ga['comparison']??null;
++    $gbase=['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$environment,'account_id'=>$account?->id,'snapshot_id'=>$snapshot?->id,'cutoff'=>$cutoff,'statement_snapshot_id'=>$ga['statement_id']??request('statement_snapshot_id')];
++@endphp
++<link rel="stylesheet" href="{{ asset('css/bank-gl-analysis.css') }}">
++<section class="bank-gl-analysis" data-bank-gl-analysis>
++<x-ui.card title="Analisis Bank-to-GL" icon="layers">
++<p class="ops-note">Sistem membandingkan rekening koran approved dengan baris jurnal rekening bank di SAP. IP/OP dan dokumen pendukung tidak dijumlahkan lagi sebagai arus kas.</p>
++@include('workspace.pages.bank-gl-opening')
++<form method="get" class="control-filter"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Bank-to-GL"><input type="hidden" name="environment" value="{{ $environment }}"><input type="hidden" name="account_id" value="{{ $account?->id }}"><input type="hidden" name="snapshot_id" value="{{ $snapshot?->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><label>Rekening koran<select name="statement_snapshot_id"><option value="">Otomatis: periode terbaru yang tercakup</option>@foreach($statementSnapshots as $s)<option value="{{ $s->id }}" @selected(($ga['statement_id']??request('statement_snapshot_id'))===$s->id)>{{ $s->period_start }} — {{ $s->period_end }}</option>@endforeach</select></label><button type="submit" class="control-button">Terapkan</button></form>
++@include('workspace.pages.bank-balance-overview')
++@if($ga)
++<p class="control-caption" data-gl-window>Periode perbandingan <strong>{{ $gc['window'][0] }} — {{ $gc['window'][1] }}</strong> · Batas snapshot SAP {{ $cutoff }} · {{ $ga['currency'] }}</p>
++<div class="bank-gl-kpis">
++@foreach(['movement_difference'=>'Selisih mutasi neto','bank_closing'=>'Saldo akhir bank','gl_closing'=>'Saldo akhir GL terbukti','closing_difference'=>'Selisih saldo akhir'] as $key=>$label)
++<div><span>{{ $label }}</span><strong data-gl-metric="{{ $key }}">{{ $gm($gc[$key]) }}</strong></div>
++@endforeach
++</div>
++<p class="control-feedback" role="status">{{ \App\Support\Decimal::cmp($gc['movement_difference'],'0')===0?'Mutasi neto seimbang.':'Terdapat selisih mutasi neto.' }} {{ $gc['history_complete']?'Saldo GL dihitung dari riwayat jurnal yang cakupannya telah diverifikasi.':'Saldo akhir GL belum dapat dipastikan: bukti saldo awal / jurnal historis lengkap belum tersedia.' }}</p>
++@if($ga['net_zero_only'])<p class="control-feedback" role="note">Selisih neto nol belum berarti rekonsiliasi selesai. Periksa sisa alokasi dan bukti saldo akhir di bawah.</p>@endif
++<div class="control-scroll"><table><caption>Perhitungan arus kas pada periode yang sama</caption><thead><tr><th>Komponen</th><th>Bank</th><th>SAP GL</th><th>Bank − GL</th></tr></thead><tbody>
++<tr><th>Saldo awal</th><td>{{ $gm(\App\Support\Decimal::sub($gc['bank_closing'],$gc['bank_movement'])) }}</td><td>{{ $gm($gc['gl_closing']===null?null:\App\Support\Decimal::sub($gc['gl_closing'],$gc['gl_movement'])) }}</td><td>Memerlukan baseline yang sah</td></tr>
++<tr><th>Uang masuk</th><td>{{ $gm($ga['movement']['bank_in']) }}</td><td>{{ $gm($ga['movement']['gl_in']) }}</td><td>{{ $gm($ga['movement']['in_difference']) }}</td></tr>
++<tr><th>Uang keluar</th><td>{{ $gm($ga['movement']['bank_out']) }}</td><td>{{ $gm($ga['movement']['gl_out']) }}</td><td>{{ $gm($ga['movement']['out_difference']) }}</td></tr>
++<tr><th>Mutasi neto</th><td>{{ $gm($gc['bank_movement']) }}</td><td>{{ $gm($gc['gl_movement']) }}</td><td>{{ $gm($gc['movement_difference']) }}</td></tr>
++</tbody></table></div>
++<p class="control-caption">Bank: kredit − debit = saldo akhir − saldo awal. SAP rekening bank: debit − kredit. Selisih neto = mutasi bank − mutasi GL. Pembalikan jurnal tetap dihitung sesuai arah dan tanggal pencatatannya.</p>
++@if($ga['offsets']['lines'])<p class="control-feedback" data-gl-offsets>Sistem menemukan {{ $ga['offsets']['lines'] }} baris dalam {{ $ga['offsets']['journals'] }} jurnal SAP yang saling meniadakan pada rekening dan tanggal yang sama: masuk {{ $gm($ga['offsets']['in']) }} dan keluar {{ $gm($ga['offsets']['out']) }}. Nilai netonya nol. Baris ini tetap tercantum pada sisa alokasi; temuan ini belum menetapkan Matched, pembatalan, atau penyelesaian SAP.</p>@endif
++@if($ga['matching_reasons'])<div class="control-scroll"><table data-gl-matching-reasons><caption>Analisis sistem: mengapa mutasi belum dialokasikan final</caption><thead><tr><th>Hasil analisis</th><th>Jumlah mutasi</th></tr></thead><tbody>@foreach($ga['matching_reasons'] as $reason=>$count)<tr><td>{{ match($reason){'NOT_ANALYZED'=>'Belum ada hasil matching untuk mutasi ini.','STALE_ANALYSIS'=>'Hasil matching memakai snapshot, cut-off atau kebijakan yang berbeda.','MULTIPLE_EXACT_CANDIDATES'=>'Lebih dari satu kandidat cocok; relasi harus dipastikan sebelum alokasi.','FINAL_ALLOCATION_ALREADY_COMPLETE'=>'Hasil lama menyatakan penuh; sisa final saat ini tetap perlu diperiksa.',default=>\App\Support\OperationMessage::forCode($reason)} }}</td><td>{{ $count }}</td></tr>@endforeach</tbody></table></div>@endif
++@if($ga['matching_constraints'])<p class="control-caption">Syarat yang belum terpenuhi pada kandidat teratas transaksi perlu review; satu kandidat dapat mempunyai beberapa alasan:</p><ul>@foreach($ga['matching_constraints'] as $key=>$count)<li>{{ match($key){'namespace_currency'=>'Perusahaan, sumber atau mata uang belum sesuai','direction'=>'Arah uang belum sesuai','within_seven_days_and_cutoff'=>'Tanggal di luar toleransi / cut-off','positive_capacity'=>'Sisa kapasitas tidak tersedia','exact_residual_amount'=>'Nominal sisa bank dan GL belum sama','strong_reference'=>'Referensi bank belum sesuai','verified_relationship'=>'Hubungan dokumen SAP belum terbukti','search_coverage_complete','candidate_search_complete'=>'Cakupan pencarian belum lengkap','previous_rejection_resolved'=>'Keputusan penolakan sebelumnya belum diselesaikan',default=>'Pemeriksaan bukti tambahan'} }}: {{ $count }} kandidat.</li>@endforeach</ul>@endif
++@else
++<p class="ops-empty">Belum ada rekening koran approved yang seluruh periodenya tercakup snapshot SAP pada cut-off ini. Periksa rekening, sumber, periode, dan bukti rekening koran. Nilai yang belum terbukti tidak dianggap nol.</p>
++@endif
++</x-ui.card>
++@if($ga)
++<div class="bank-gl-pair">
++@foreach(['bank'=>'Mutasi bank','gl'=>'Baris jurnal SAP GL'] as $side=>$title)
++@php($allocation=$ga[$side.'_allocation'])
++<x-ui.card :title="$title.' — sisa alokasi'" icon="bank">
++<p data-gl-allocation="{{ $side }}">{{ $allocation['total'] }} {{ $side==='bank'?'transaksi':'baris' }} · {{ $allocation['fully_allocated'] }} teralokasi penuh · {{ $allocation['partial'] }} parsial · {{ $allocation['unallocated'] }} belum dialokasikan</p>
++<p>Sisa masuk <strong>{{ $gm($allocation['remaining_in']) }}</strong> · Sisa keluar <strong>{{ $gm($allocation['remaining_out']) }}</strong></p>
++<p class="control-caption">Alokasi FAROS final yang terverifikasi saat ini. Draft / Matched sementara belum dihitung sebagai alokasi final. Status ini terpisah dari SAP Internal Reconciliation.</p>
++<div class="control-scroll"><table><thead><tr><th>Tanggal</th><th>{{ $side==='bank'?'Mutasi':'Jurnal : Line' }}</th><th>Nominal bertanda</th><th>Sisa</th></tr></thead><tbody>
++@forelse($ga[$side]['rows'] as $row)<tr><td>{{ $row['date'] }}</td><td>@if($side==='bank')<a data-premium-nav href="{{ route('workspace.show',array_replace($gbase,['tab'=>'Matching','statement_snapshot_id'=>null,'bank_transaction_id'=>$row['id']])) }}">Buka mutasi #{{ substr($row['id'],0,8) }}</a>@else{{ $row['id'] }}@endif</td><td>{{ $gm($row['signed']) }}</td><td>{{ $gm($row['remaining']) }}</td></tr>@empty<tr><td colspan="4">Seluruh nominal pada sisi ini telah dialokasikan final di FAROS.</td></tr>@endforelse
++</tbody></table></div>
++@include('workspace.pages.bank-gl-pagination',['gp'=>$ga[$side],'gparam'=>$side==='bank'?'bank_gl_page':'gl_gl_page'])
++</x-ui.card>
++@endforeach
++</div>
++<x-ui.card title="Analisis harian" icon="calendar"><p class="ops-note">Perbedaan tanggal, biaya bank, bunga, transaksi belum dicatat dan pembalikan perlu ditelusuri melalui mutasi serta jurnal terkait; sistem tidak membuat jurnal koreksi SAP.</p>
++<div class="control-scroll"><table><thead><tr><th>Tanggal</th><th>Bank masuk</th><th>Bank keluar</th><th>GL masuk</th><th>GL keluar</th><th>Selisih neto</th></tr></thead><tbody>
++@foreach($ga['daily']['rows'] as $day)<tr><td>{{ $day['date'] }}</td>@foreach(['bank_in','bank_out','gl_in','gl_out','difference'] as $key)<td>{{ $gm($day[$key]) }}</td>@endforeach</tr>@endforeach
++</tbody></table></div>@include('workspace.pages.bank-gl-pagination',['gp'=>$ga['daily'],'gparam'=>'day_gl_page'])
++</x-ui.card>
++@endif
++</section>
+--- before/faros-app/routes/web.php
++++ after/faros-app/routes/web.php
+@@ -64,6 +64,8 @@
+     Route::get('/documents/ap/exceptions/{task}/attachments/{attachment}', [\App\Http\Controllers\ApWorkspaceController::class,'download'])->whereUuid('task')->whereUuid('attachment')->name('ap.download');
+     Route::post('/documents/{module}/cases/{case}/{action}', [DocumentReconciliationController::class, 'transition'])->whereIn('module', ['ar', 'ap'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'reject', 'approve'])->name('documents.transition');
+     Route::get('/bank/allocation-documents', [BankReconciliationController::class, 'allocationDocuments'])->name('bank.allocation.documents');
++    Route::post('/bank/gl-opening', [BankReconciliationController::class, 'prepareGlOpening'])->name('bank.gl-opening.prepare');
++    Route::get('/bank/gl-opening/{snapshot}', [BankReconciliationController::class, 'glOpeningStatus'])->whereUuid('snapshot')->name('bank.gl-opening.status');
+     Route::get('/bank/workspace-summary', [BankReconciliationController::class, 'summary'])->name('bank.workspace.summary');
+     Route::post('/bank/allocation-documents/search', [BankReconciliationController::class, 'allocationDocuments'])->name('bank.allocation.documents.search');
+     Route::post('/bank/cases', [BankReconciliationController::class, 'create'])->name('bank.create');

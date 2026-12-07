@@ -1,0 +1,10 @@
+<?php
+/** Only the existing loopback development runtime; no role, source or financial-policy edits. */
+if(PHP_SAPI!=='cli'){exit(1);}$root=dirname(__DIR__);require $root.'/faros-app/vendor/autoload.php';$app=require $root.'/faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+try{
+ if(!$app->environment('local')||$app->configurationIsCached()||config('database.connections.mysql.host')!=='127.0.0.1'||config('database.connections.mysql.database')!=='faros_phase01_local'){throw new DomainException('EXACT_LOCAL_RUNTIME_REQUIRED');}
+ $actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'admin.roles');$out=['at'=>gmdate('c'),'ar_enabled'=>(bool)config('v2.ar_workspace'),'worker'=>app(App\Services\Reconciliation\ReconciliationRuntime::class)->worker(),'jobs'=>Illuminate\Support\Facades\DB::table('jobs')->whereIn('queue',['bank_matching','reconciliation_batches'])->get(['queue','attempts','reserved_at'])->all()];
+ $options=getopt('',['audit-worker:','audit-enabled']);if(isset($options['audit-worker'])){if(!preg_match('/^([1-9][0-9]*),([1-9][0-9]*)$/D',$options['audit-worker'],$m)){throw new DomainException('EXPLICIT_WORKER_IDS_REQUIRED');}app(App\Services\AuditTrailService::class)->append('ar','ar.worker_reloaded','runtime',actorId:$actor->id,after:['checksum'=>app(App\Services\Reconciliation\ArAnalysis::class)->code(),'counts'=>['previous_pid'=>(int)$m[1],'new_pid'=>(int)$m[2]],'reason_code'=>'AUTHORIZED_AR_PHASE_B']);}
+ if(isset($options['audit-enabled'])){if(!$out['ar_enabled']){throw new DomainException('AR_FLAG_NOT_ENABLED');}app(App\Services\AuditTrailService::class)->append('ar','ar.workspace_enabled','runtime',actorId:$actor->id,after:['checksum'=>app(App\Services\Reconciliation\ArAnalysis::class)->code(),'environment'=>'Testing','reason_code'=>'AUTHORIZED_LOCAL_AR_PHASE_B']);}
+ echo json_encode($out,JSON_THROW_ON_ERROR)."\n";
+}catch(Throwable $e){fwrite(STDERR,'AR activation refused: '.get_class($e).' at '.basename($e->getFile()).':'.$e->getLine()."\n");exit(1);}

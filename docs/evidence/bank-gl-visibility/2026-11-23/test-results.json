@@ -1,0 +1,185 @@
+{
+  "unique_tests": 26,
+  "assertions": 303,
+  "unresolved": [],
+  "runs": [
+    {
+      "file": "tests.xml",
+      "cases": 22,
+      "failed": 4
+    },
+    {
+      "file": "tests-corrected.xml",
+      "cases": 12,
+      "failed": 1
+    },
+    {
+      "file": "tests-final.xml",
+      "cases": 2,
+      "failed": 1
+    },
+    {
+      "file": "tests-final2.xml",
+      "cases": 3,
+      "failed": 0
+    }
+  ],
+  "cases": [
+    {
+      "id": "Tests.Feature.BankBalanceOverviewTest::test_native_page_shows_company_totals_and_detail_before_original_kpis_without_finance_writes",
+      "status": "PASS",
+      "assertions": 11,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.BankBalanceOverviewTest::test_all_source_accounts_included_with_partial_bank_total_and_independent_proven_gl",
+      "status": "PASS",
+      "assertions": 11,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.BankBalanceOverviewTest::test_partial_history_never_builds_or_invents_gl_and_dates_and_currencies_are_separate",
+      "status": "PASS",
+      "assertions": 12,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.BankBalanceOverviewTest::test_shared_coa_is_counted_once_and_pending_projection_is_unknown",
+      "status": "PASS",
+      "assertions": 14,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.BankBalanceOverviewTest::test_permission_cutoff_and_stale_source_fail_closed",
+      "status": "PASS",
+      "assertions": 5,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_same_date_real_balances_are_visible_with_exact_bank_to_gl_drill_and_no_finance_writes",
+      "status": "PASS",
+      "assertions": 14,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_one_missing_account_keeps_the_available_pair_and_marks_total_unknown",
+      "status": "PASS",
+      "assertions": 7,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_nonzero_difference_is_visible_without_requiring_a_balanced_wc_cutoff",
+      "status": "PASS",
+      "assertions": 5,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_missing_date_never_substitutes_another_statement_date_or_zero",
+      "status": "PASS",
+      "assertions": 6,
+      "source": "tests-final.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_currency_environment_and_source_filters_do_not_mix_balance_pairs",
+      "status": "PASS",
+      "assertions": 7,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_shared_coa_and_stale_source_do_not_create_a_false_zero",
+      "status": "PASS",
+      "assertions": 4,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_revoked_company_access_is_checked_before_reading_any_balance",
+      "status": "PASS",
+      "assertions": 5,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_native_dashboard_card_displays_partial_coverage_and_drills_to_bank_to_gl",
+      "status": "PASS",
+      "assertions": 9,
+      "source": "tests-final2.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_native_period_submit_returns_the_operational_overview_for_every_available_provider",
+      "status": "PASS",
+      "assertions": 38,
+      "source": "tests-final2.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_invalid_period_displays_validation_feedback_after_the_native_redirect",
+      "status": "PASS",
+      "assertions": 10,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_period_form_cannot_change_global_environment_or_company_and_fixture_stays_readonly",
+      "status": "PASS",
+      "assertions": 8,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardOperationalControlsTest::test_different_authorized_companies_and_companydb_use_the_same_overview_without_cross_scope_rows",
+      "status": "PASS",
+      "assertions": 22,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_unknown_evidence_never_becomes_zero_balances_percentages_or_chart_points",
+      "status": "PASS",
+      "assertions": 18,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_scoped_management_evidence_has_separate_bank_matching_and_control_coverage",
+      "status": "PASS",
+      "assertions": 8,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_future_actual_and_missing_company_do_not_create_budget_absorption_or_actual_cash",
+      "status": "PASS",
+      "assertions": 8,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_missing_wc_rights_never_calls_cash_service_or_external_provider",
+      "status": "PASS",
+      "assertions": 3,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_disabled_document_workspaces_keep_legacy_dashboard_basis_without_reading_portfolio",
+      "status": "PASS",
+      "assertions": 3,
+      "source": "tests.xml"
+    },
+    {
+      "id": "Tests.Feature.CanonicalDashboardTest::test_fixture_and_operational_sources_share_page_contract_and_structural_panels",
+      "status": "PASS",
+      "assertions": 57,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.CanonicalDashboardTest::test_missing_fixture_remains_canonical_empty_state_without_legacy_fallback",
+      "status": "PASS",
+      "assertions": 5,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.CanonicalDashboardTest::test_same_contract_shape_and_future_fixture_actual_remains_unknown",
+      "status": "PASS",
+      "assertions": 5,
+      "source": "tests-corrected.xml"
+    },
+    {
+      "id": "Tests.Feature.DashboardBankDifferenceTest::test_cold_display_projection_is_preparing_until_authenticated_build_finishes",
+      "status": "PASS",
+      "assertions": 8,
+      "source": "tests-final2.xml"
+    }
+  ]
+}

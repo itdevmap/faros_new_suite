@@ -1,0 +1,161 @@
+{
+  "captured_at_utc": "2026-11-19T09:27:54.980129+00:00",
+  "scope": "Bank matching/reference exception and directly related financial/capacity/source/permission/evidence flows",
+  "backend": {
+    "tests": 89,
+    "assertions": 679,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "method": "Latest result per unique class/method; full89 baseline plus latest affected reruns (shared allocation evidence for the2 UI cases plus isolated stale-permission rerun). Shared UI provenance: bank-multiple-allocation/2026-11-19/final-delta-tests.xml (12tests/112assertions allPASS); selected2 copied verbatim. Earlier failures retained."
+  },
+  "browser": {
+    "checks": 15,
+    "screenshots": 4,
+    "proof": {
+      "cases": 1,
+      "approved": 1,
+      "allocations": 2,
+      "snapshots": 1,
+      "matching_status": {
+        "MATCHED": 2,
+        "UNMATCHED": 1
+      },
+      "queued_jobs": 0
+    },
+    "scope": "Synthetic Testing only; normal browser login; no actual SMA financial action or provider calls"
+  },
+  "actual": {
+    "reference_exception": {
+      "event_id": "f6ce0283-f9b6-4189-a9ed-3cc068bc7a9d",
+      "definition": {
+        "schema": "bank-reference-exception-v1",
+        "scope": "all_companies_and_sources",
+        "enabled": true,
+        "configured_by": 4,
+        "version": 1,
+        "reason": "TEMPORARY_REFERENCE_SOCIALIZATION",
+        "expires_at": null
+      }
+    },
+    "states": {
+      "AMBIGUOUS": 30,
+      "MATCHED": 221,
+      "NEEDS_REVIEW": 8
+    },
+    "financial_counts": {
+      "cases": 3,
+      "allocations": 221,
+      "approved_snapshots": 3
+    },
+    "audit": {
+      "authenticated_events": 7499,
+      "valid": true,
+      "method": "Consistent read-only snapshot, complete raw-event HMAC/sequence/head verification"
+    },
+    "render": {
+      "captured_at_utc": "2026-11-19T09:26:44+00:00",
+      "scope": "Local actual SMA Testing, complete controller plus Blade rendering under existing authorized CLI actor. Not an HTTP/browser latency claim. View audit only, no finance/provider mutation.",
+      "snapshot_id": "fa3c6228-42d5-45a1-968b-478916f8c382",
+      "cutoff": "2026-11-18",
+      "samples": [
+        {
+          "kind": "first_sample",
+          "seconds": 0.418,
+          "queries": 219,
+          "sql_ms": 137.23,
+          "raw_snapshot_query_count": 0,
+          "candidates": 20,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "score_breakdown_visible": true,
+          "reference_exception_visible": true,
+          "bytes": 69410
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.269,
+          "queries": 219,
+          "sql_ms": 122.19,
+          "raw_snapshot_query_count": 0,
+          "candidates": 20,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "score_breakdown_visible": true,
+          "reference_exception_visible": true,
+          "bytes": 69809
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.267,
+          "queries": 219,
+          "sql_ms": 110.06,
+          "raw_snapshot_query_count": 0,
+          "candidates": 20,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "score_breakdown_visible": true,
+          "reference_exception_visible": true,
+          "bytes": 69686
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.274,
+          "queries": 219,
+          "sql_ms": 119,
+          "raw_snapshot_query_count": 0,
+          "candidates": 20,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "score_breakdown_visible": true,
+          "reference_exception_visible": true,
+          "bytes": 69643
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.256,
+          "queries": 219,
+          "sql_ms": 104.1,
+          "raw_snapshot_query_count": 0,
+          "candidates": 20,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "score_breakdown_visible": true,
+          "reference_exception_visible": true,
+          "bytes": 69672
+        },
+        {
+          "kind": "repeat",
+          "seconds": 0.259,
+          "queries": 219,
+          "sql_ms": 103.78,
+          "raw_snapshot_query_count": 0,
+          "candidates": 20,
+          "selected_expected": true,
+          "error_present": false,
+          "workbench_visible": true,
+          "score_breakdown_visible": true,
+          "reference_exception_visible": true,
+          "bytes": 69625
+        }
+      ],
+      "peak_bytes": 35651584
+    }
+  },
+  "testing_audit": {
+    "authenticated_events": 101509,
+    "valid": true,
+    "method": "Consistent read-only snapshot, complete raw-event HMAC/sequence/head verification"
+  },
+  "schema": "28 migrations /64 tables; unchanged",
+  "canonical_uat_unchanged": true,
+  "earlier_failures": [
+    "Initial policy comparison rejected MySQL JSON key reordering; fixed with canonical signed hash, full new suite passed.",
+    "Initial89 regression86pass3fail: two missing stylesheet during concurrent allocation editor work; one fixture checksum failure while shared Testing storage was used concurrently. Intermediate3-test rerun1pass2fail while parallel Blade error was being fixed. Latest UI2pass from shared allocation delta12/12; original stale-permission case passed isolated rerun. Earlier evidence retained."
+  ]
+}

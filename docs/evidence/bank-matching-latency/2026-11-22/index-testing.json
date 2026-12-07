@@ -1,0 +1,59 @@
+{
+    "mode": "testing",
+    "at": "2026-11-22T12:01:54+00:00",
+    "rows_before": 68317,
+    "indexes_before": [],
+    "installer": "Existing guarded setup identity; no grants or config file change",
+    "steps": [
+        {
+            "operation": "up",
+            "indexes": [
+                {
+                    "column": "sap_snapshot_id",
+                    "position": 1,
+                    "non_unique": 1
+                },
+                {
+                    "column": "object_type",
+                    "position": 2,
+                    "non_unique": 1
+                },
+                {
+                    "column": "id",
+                    "position": 3,
+                    "non_unique": 1
+                }
+            ],
+            "rows": 68317
+        },
+        {
+            "operation": "down",
+            "indexes": [],
+            "rows": 68317
+        },
+        {
+            "operation": "up",
+            "indexes": [
+                {
+                    "column": "sap_snapshot_id",
+                    "position": 1,
+                    "non_unique": 1
+                },
+                {
+                    "column": "object_type",
+                    "position": 2,
+                    "non_unique": 1
+                },
+                {
+                    "column": "id",
+                    "position": 3,
+                    "non_unique": 1
+                }
+            ],
+            "rows": 68317
+        }
+    ],
+    "migrations_after": 33,
+    "tables_after": 72,
+    "status": "PASS"
+}

@@ -1,0 +1,116 @@
+{
+    "at": "2026-11-21T14:41:06+00:00",
+    "run_id": "0ec6aafc-0266-4f45-b9a8-3b7202a1a0c8",
+    "snapshot_id": "fa3c6228-42d5-45a1-968b-478916f8c382",
+    "cutoff": "2026-11-18",
+    "currency": "IDR",
+    "summary": {
+        "invoices": 926,
+        "payments": 1287,
+        "controls": [
+            "1.1.2.11.12.02",
+            "100.112.101.01",
+            "1.1.2.11.12.03",
+            "1.1.2.12.12.06"
+        ],
+        "control_problems": [],
+        "automatic_matches": 530,
+        "automatic_amount": "514535121.2700"
+    },
+    "coverage": {
+        "unclassified_currency": {
+            "invoices": 0,
+            "payments": 0
+        },
+        "snapshot_start": "2026-09-01",
+        "cutoff": "2026-11-18",
+        "source_evidence": {
+            "first_journal_date": "2020-04-29",
+            "journal_collection_checked": true
+        },
+        "gl": {
+            "1.1.2.11.12.02": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "100.112.101.01": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "1.1.2.11.12.03": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            },
+            "1.1.2.12.12.06": {
+                "history_complete": false,
+                "subledger_complete": false,
+                "gl_balance": null,
+                "subledger_open": null,
+                "difference": null,
+                "status": "needs_evidence"
+            }
+        },
+        "internal_reconciliation_exhaustive": false,
+        "downpayments_supported": false,
+        "downpayment_source_collected": false,
+        "source_object_counts": {
+            "ChartOfAccounts": 1004,
+            "CreditNotes": 2,
+            "IncomingPayments": 1287,
+            "Invoices": 926,
+            "JournalEntries": 6379,
+            "PurchaseCreditNotes": 15,
+            "PurchaseInvoices": 316,
+            "VendorPayments": 777
+        },
+        "source_graph": "Native identity links automatically analyzed; monetary settlement requires independently verified applications",
+        "scope": "Selected source, currency and snapshot window; no company-wide completeness claim"
+    },
+    "families": {
+        "Invoices": {
+            "states": {
+                "WAITING_SOURCE": 384,
+                "MATCHED": 530,
+                "DISCREPANCY": 6,
+                "NEEDS_REVIEW": 6
+            },
+            "reasons": {
+                "IR_COVERAGE_NOT_EXHAUSTIVE": 396,
+                "CANCELLATION_ASOF_UNPROVEN": 12,
+                "DOCUMENT_CONTROL_TOTAL_CONFLICT": 6,
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 3
+            },
+            "applications": 858
+        },
+        "IncomingPayments": {
+            "states": {
+                "WAITING_SOURCE": 579,
+                "MATCHED": 593,
+                "UNMATCHED": 84,
+                "NEEDS_REVIEW": 23,
+                "PARTIAL_MATCH": 8
+            },
+            "reasons": {
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 602
+            },
+            "applications": 858
+        }
+    },
+    "graph_edges": {
+        "JournalEntries": 2604,
+        "IncomingPayments": 861
+    },
+    "status": "PASS"
+}

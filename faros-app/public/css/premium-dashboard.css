@@ -1,0 +1,30 @@
+/* Use accepted dashboard-v3 geometry; do not load operational report overrides here. */
+.v3-finance-dashboard .live-feedback{padding:9px 12px;border:1px solid #d5e9df;border-radius:10px;background:#fff7df;margin:8px 0}
+.v3-finance-dashboard .v3-kpi strong{font-size:clamp(15px,1.5vw,25px)}
+.v3-finance-dashboard .v3-budget-stats strong{font-size:12px;white-space:normal;overflow-wrap:anywhere}
+.v3-finance-dashboard .v3-cash-summary strong{white-space:normal;overflow-wrap:anywhere}
+.v3-finance-dashboard .v3-alert-list strong{overflow-wrap:anywhere}
+.v3-finance-dashboard .v3-budget-footer b{white-space:normal}
+.v3-finance-dashboard .live-dashboard-details{border:1px solid var(--v3-border);background:#f7fffa;border-radius:12px;margin:14px 0;padding:12px;font-size:12px}
+.v3-finance-dashboard .live-dashboard-details summary{cursor:pointer;color:#087536;font-weight:600}
+.v3-finance-dashboard .live-dashboard-details p{margin:10px 0}
+.v3-finance-dashboard .live-dashboard-details a{color:#087536;text-decoration:underline}
+
+.v3-finance-dashboard .v3-kpi p{white-space:normal;line-height:1.4}
+
+/* Shared card slots retain their desktop geometry as data counts vary. */
+@media(min-width:1100px){.v3-finance-dashboard .v3-bottom-grid{min-height:358px}}
+
+/* Match the approved four-card composition; KPI links use the whole card. */
+.v3-finance-dashboard .v3-kpis>a{display:block;min-width:0;border-radius:var(--v3-radius)}
+.v3-finance-dashboard .v3-kpis>a:hover .v3-kpi{border-color:var(--v3-primary)}
+.v3-finance-dashboard .v3-kpis>a:focus-visible{outline:3px solid var(--v3-primary);outline-offset:3px}
+.v3-finance-dashboard .v3-closing-note{font-size:10px;line-height:1.3;max-width:85%;margin-top:5px}
+@media(min-width:1251px){.v3-finance-dashboard .v3-closing{min-height:192px}.v3-finance-dashboard .v3-cash-summary{padding:8px 10px}.v3-finance-dashboard .v3-cash-summary>div{padding-bottom:6px}.v3-finance-dashboard .v3-cash-summary>div+div{padding-top:8px}}
+
+@media(min-width:1251px){
+ .v3-finance-dashboard .v3-bottom-grid{height:368px;min-height:368px}
+ .v3-finance-dashboard .v3-planning-stack{grid-template-rows:156px minmax(0,1fr)}
+ .v3-finance-dashboard .v3-closing{height:100%;min-height:0}
+}
+.v3-finance-dashboard .v3-context{flex-wrap:wrap;gap:8px}.v3-dashboard-period-trigger{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:6px 11px;border:1px solid #c4e6d5;border-radius:18px;background:#f9fffc;color:#124332;font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}.v3-dashboard-period-trigger svg{color:#007f40}.v3-dashboard-period-trigger strong{margin-left:5px}.v3-dashboard-period-form{margin:12px 0}.v3-dashboard-period-form fieldset{display:flex;align-items:end;flex-wrap:wrap;gap:12px;border:0;padding:0;margin:0}.v3-dashboard-period-form fieldset:disabled{opacity:.65}.v3-dashboard-period-form label{display:grid;gap:5px;font-size:12px}.v3-dashboard-period-form input[type=date]{min-height:36px;padding:6px 10px;border:1px solid #b8ddca;border-radius:8px;background:white;color:#123a2d;font:inherit}.v3-period-submit{min-height:36px;padding:7px 13px;border:1px solid #11824b;border-radius:8px;background:#11824b;color:white;cursor:pointer}.v3-dashboard-period-form fieldset:disabled button{cursor:not-allowed}.v3-finance-dashboard .live-feedback.live-feedback-error{border-color:#e6b0af;background:#fff3f2;color:#8b2525}.live-feedback-error p{margin:3px 0}@media(max-width:760px){.v3-dashboard-period-trigger{width:100%;justify-content:center}.v3-dashboard-period-form label{width:100%}}

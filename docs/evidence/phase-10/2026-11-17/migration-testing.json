@@ -1,0 +1,22 @@
+{
+  "operations": [
+    {
+      "command": "php scripts/migrate-faros-authorized.php --phase=10 --testing",
+      "exit": 0
+    },
+    {
+      "command": "php scripts/migrate-faros-authorized.php --phase=10 --testing --rollback-test-only",
+      "exit": 0,
+      "condition": "Owned management_reports table empty before browser captures; previous tables untouched."
+    },
+    {
+      "command": "php scripts/migrate-faros-authorized.php --phase=10 --testing",
+      "exit": 0
+    }
+  ],
+  "original_migrations_changed": false,
+  "new_tables": [
+    "management_reports"
+  ],
+  "new_sql_immutable_guards": 2
+}

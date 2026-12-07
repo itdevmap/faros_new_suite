@@ -1,0 +1,464 @@
+--- before/faros-app/app/Services/Reconciliation/ArAnalysis.php
++++ faros-app/app/Services/Reconciliation/ArAnalysis.php
+@@ -21,7 +21,7 @@
+         return array_keys($tokens);
+     }
+     public function hash(array $p):string{return app(MatchingEvidence::class)->hash($p);}
+-    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ArAnalysis.php','ArRecommendations.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php'])));}
++    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ArAnalysis.php','ArRecommendations.php','ArReconciliation.php','ArApplicationDates.php','ArSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php'])));}
+     private function context(ArAnalysisRun $run):array {
+         $ctx=app(SnapshotEvidence::class)->publishedContext($run->sap_snapshot_id,app(ArReconciliation::class)->requiredObjects(),$run->cutoff);
+         foreach(['company_id','sap_data_source_id','environment','company_db'] as $field){if($ctx['snapshot']->$field!==$run->$field){throw new DomainException('AR_SOURCE_CHANGED');}}
+@@ -112,15 +112,17 @@
+             // Legacy explicit instrument contracts need not have the modern account collection.
+             if(!array_key_exists('PaymentAccounts',$p)&&isset($p['CheckSum'],$p['CreditSum'])){$known=($p['Cancelled']??null)==='tNO'&&$total!==null&&isset($p['PaymentInvoices']);}
+             $seen=[];
+-            foreach($p['PaymentInvoices']??[] as $line){$target=(string)($line['DocEntry']??'');$identity=$target.':'.($line['InstallmentId']??0);if(isset($seen[$identity])){$known=false;}$seen[$identity]=true;if(substr($line['LinkDate']??'9999',0,10)>$cutoff){$known=false;continue;}$expected=null;try{$expected=D::of($line[$currency===config('sap.local_currencies.'.$e['source']->id)?'SumApplied':'AppliedFC']??null,'sap',false);}catch(DomainException){}$actual=D::sum(array_column(array_filter($links,fn($x)=>$x['invoice_key']===$target),'amount'));if(!isset($invoices[$target])||$expected===null||D::cmp($actual,$expected)!==0){$known=false;}}
++            foreach($p['PaymentInvoices']??[] as $line){$target=(string)($line['DocEntry']??'');$identity=$target.':'.($line['InstallmentId']??0);if(isset($seen[$identity])){$known=false;}$seen[$identity]=true;try{$linkDate=app(ArApplicationDates::class)->date($line,$p,$raw[$target]??null);}catch(DomainException){$known=false;continue;}if($linkDate>$cutoff){$known=false;continue;}if(!in_array((string)($line['InvoiceType']??''),['13','it_Invoice'],true)){$known=false;continue;}$expected=null;try{$expected=D::of($line[$currency===config('sap.local_currencies.'.$e['source']->id)?'SumApplied':'AppliedFC']??null,'sap',false);}catch(DomainException){}$actual=D::sum(array_column(array_filter($links,fn($x)=>$x['invoice_key']===$target),'amount'));if(!isset($invoices[$target])||$expected===null||D::cmp($actual,$expected)!==0){$known=false;}}
+             $journals=array_values(array_filter($e['objects']['JournalEntries'],fn($j)=>($j['OriginalJournal']??null)==='ttReceipt'&&(string)($j['Original']??'')===$key));
+             if(count($journals)!==1){$known=false;}else{$j=$journals[0];$credit='0.0000';try{foreach($j['JournalEntryLines']??[] as $line){if(($line['ShortName']??null)===($p['CardCode']??null)){$credit=D::sub($credit,app(ArReconciliation::class)->lineSigned($line,$currency,config('sap.local_currencies.'.$e['source']->id)));}}if($total===null||D::cmp($credit,$total)!==0||substr($j['ReferenceDate']??'',0,10)!==substr($p['DocDate'],0,10)||($j['UseAutoStorno']??null)!=='tNO'||!array_key_exists('StornoDate',$j)||!empty($j['StornoDate'])){$known=false;}}catch(DomainException){$known=false;}}
+             if($total!==null&&D::cmp($applied,$total)>0){throw new DomainException('AR_PAYMENT_OVERAPPLIED');}$available=$known?D::sub($total,$applied):null;
+-            $payments[$key]=['family'=>'IncomingPayments','source_key'=>$key,'doc_num'=>(string)($p['DocNum']??$key),'card_code'=>$p['CardCode']??'','card_name'=>$p['CardName']??($p['CardCode']??''),'posting_date'=>substr($p['DocDate'],0,10),'due_date'=>null,'currency'=>$currency,'control_account'=>null,'document_total'=>$total,'open_amount'=>null,'applied_amount'=>$applied,'unapplied_amount'=>$available,'sap_status'=>($p['Cancelled']??null)==='tYES'?'CANCELED':(($p['Cancelled']??null)==='tNO'?'ACTIVE':'UNKNOWN'),'matching_status'=>$known?(D::cmp($available,'0')===0?'MATCHED':(D::cmp($applied,'0')>0?'PARTIAL_MATCH':'UNMATCHED')):'NEEDS_REVIEW','evidence_status'=>$known?'source_verified':'unknown','aging_bucket'=>'unknown','score'=>null,'reasons'=>$known?[]:['PAYMENT_TOTAL_COVERAGE_UNPROVEN'],'applications'=>array_values($links),'references'=>array_values(array_filter([$p['Reference1']??null,$p['Reference2']??null,$p['TransferReference']??null,$p['CounterReference']??null]))];
++            $payments[$key]=['family'=>'IncomingPayments','source_key'=>$key,'doc_num'=>(string)($p['DocNum']??$key),'card_code'=>$p['CardCode']??'','card_name'=>$p['CardName']??($p['CardCode']??''),'posting_date'=>substr($p['DocDate'],0,10),'due_date'=>null,'currency'=>$currency,'control_account'=>null,'document_total'=>$total,'open_amount'=>null,'applied_amount'=>$applied,'unapplied_amount'=>$available,'sap_status'=>($p['Cancelled']??null)==='tYES'?'CANCELED':(($p['Cancelled']??null)==='tNO'?'ACTIVE':'UNKNOWN'),'matching_status'=>$known?(D::cmp($available,'0')===0?'MATCHED':(D::cmp($applied,'0')>0?'PARTIAL_MATCH':'UNMATCHED')):(($p['Cancelled']??null)==='tNO'?'WAITING_SOURCE':'NEEDS_REVIEW'),'evidence_status'=>$known?'source_verified':'unknown','aging_bucket'=>'unknown','score'=>null,'reasons'=>$known?[]:['PAYMENT_TOTAL_COVERAGE_UNPROVEN'],'applications'=>array_values($links),'references'=>array_values(array_filter([$p['Reference1']??null,$p['Reference2']??null,$p['TransferReference']??null,$p['CounterReference']??null]))];
+         }
++        $graph=app(ArSourceGraph::class)->build($e['objects'],$invoices,$cutoff);
++        foreach($invoices as $key=>&$document){$document['source_links']=$graph['links'][$key]??[];$document['source_scan']=$graph['scan'][$key]??[];$document['review_owner']=$document['matching_status']==='NEEDS_REVIEW'&&!$document['cancelled']?'SYSTEM':'USER';if($document['review_owner']==='SYSTEM'&&$document['open_amount']===null){$document['matching_status']='WAITING_SOURCE';}}unset($document);
+         $automatic=0;$automaticAmount='0.0000';
+         foreach($invoices as &$invoice){$invoice['recommendations']=app(ArRecommendations::class)->candidates($invoice,$payments,$cutoff);if(in_array($invoice['matching_status'],['UNMATCHED','PARTIAL_MATCH'],true)&&app(ArRecommendations::class)->ambiguous($invoice['recommendations'])){$invoice['matching_status']='NEEDS_REVIEW';$invoice['reasons'][]='AR_CANDIDATES_AMBIGUOUS';}$invoice['score']=$invoice['recommendations'][0]['score']??null;$invoice['matching_method']=$invoice['matching_status']==='MATCHED'?'automatic_source_verification':'source_analysis';if($invoice['matching_status']==='MATCHED'){$automatic++;$automaticAmount=D::add($automaticAmount,$invoice['applied_amount']);}}unset($invoice);
+-        return ['documents'=>array_values([...array_values($invoices),...array_values($payments)]),'summary'=>['invoices'=>count($invoices),'payments'=>count($payments),'controls'=>array_keys($controls),'control_problems'=>$problems,'automatic_matches'=>$automatic,'automatic_amount'=>$automaticAmount],'coverage'=>['unclassified_currency'=>$unclassified,'snapshot_start'=>$e['snapshot']->period_start,'cutoff'=>$cutoff,'source_evidence'=>$e['coverage'],'gl'=>$ledger,'internal_reconciliation_exhaustive'=>false,'downpayments_supported'=>false,'scope'=>'Selected source, currency and snapshot window; no company-wide completeness claim']];
++        return ['documents'=>array_values([...array_values($invoices),...array_values($payments)]),'summary'=>['invoices'=>count($invoices),'payments'=>count($payments),'controls'=>array_keys($controls),'control_problems'=>$problems,'automatic_matches'=>$automatic,'automatic_amount'=>$automaticAmount],'coverage'=>['unclassified_currency'=>$unclassified,'snapshot_start'=>$e['snapshot']->period_start,'cutoff'=>$cutoff,'source_evidence'=>$e['coverage'],'gl'=>$ledger,'internal_reconciliation_exhaustive'=>false,'downpayments_supported'=>false,'downpayment_source_collected'=>array_key_exists('DownPayments',$e['objects']),'source_object_counts'=>array_map('count',$e['objects']),'source_graph'=>'Native identity links automatically analyzed; monetary settlement requires independently verified applications','scope'=>'Selected source, currency and snapshot window; no company-wide completeness claim']];
+     }
+     public function bucket(?string $due,string $cutoff):string
+     {
+--- before/faros-app/app/Services/Reconciliation/ArReconciliation.php
++++ faros-app/app/Services/Reconciliation/ArReconciliation.php
+@@ -6,6 +6,23 @@
+ 
+ class ArReconciliation extends DocumentSettlement
+ {
++    protected function validatePaymentTotal(array $payment, string $sum, string $currency, string $lc): void
++    {
++        if(($payment['Cancelled']??null)!=='tNO') return;
++        $total=app(PaymentInstruments::class)->total($payment,$currency,$lc);
++        if($total!==null && \App\Support\Decimal::cmp($sum,$total)>0) {
++            throw new \DomainException('SETTLEMENT_PAYMENT_CAPACITY');
++        }
++    }
++    protected function paymentCapacityInScope(array $line, array $invoices): bool
++    {
++        return isset($invoices[(string) ($line['DocEntry'] ?? '')]);
++    }
++    protected function paymentLinkDate(array $line, array $payment, ?array $invoice = null): string
++    {
++        return app(ArApplicationDates::class)->date($line, $payment, $invoice);
++    }
++
+     protected function policy(): array
+     {
+         return ['module' => 'ar', 'invoices' => 'Invoices', 'payments' => 'IncomingPayments', 'credits' => 'CreditNotes', 'invoice_type' => '13', 'payment_type' => '24', 'credit_type' => '14', 'invoice_enum' => 'it_Invoice', 'invoice_journal' => 'ttARInvoice', 'payment_journal' => 'ttReceipt', 'credit_journal' => 'ttARCredItnote', 'direction' => 1, 'model' => ArSettlement::class];
+--- before/faros-app/app/Services/Reconciliation/ArWorkspace.php
++++ faros-app/app/Services/Reconciliation/ArWorkspace.php
+@@ -16,13 +16,14 @@
+             $sources=SapDataSource::whereIn('company_id',$ids)->where('is_active',true)->where('environment',$environment)->when($f['source_id']??null,fn($q,$id)=>$q->whereKey($id))->when($f['company_id']??null,fn($q,$id)=>$q->where('company_id',$id))->orderBy('id')->limit(100)->get();
+             if(!empty($f['source_id'])&&$sources->isEmpty()){abort(404);}
+             $snapshots=SapSnapshot::whereIn('sap_data_source_id',$sources->pluck('id'))->select(['sap_snapshots.id','company_id','sap_data_source_id','period_start','period_end','captured_at'])->selectSub(\App\Models\AuditEvent::select('sequence')->whereColumn('entity_id','sap_snapshots.id')->where('action','sync.completed')->orderByDesc('sequence')->limit(1),'publication_sequence')->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->limit(500)->get();
+-            $cutoff=$f['cutoff']??$snapshots->first()?->period_end??now('Asia/Jakarta')->toDateString();$currency=$f['currency']??config('sap.local_currencies.'.$sources->first()?->id)??'IDR';$runIds=[];$runs=[];$pending=[];$errors=[];$targets=[];
++            $cutoff=$f['cutoff']??$snapshots->first()?->period_end??now('Asia/Jakarta')->toDateString();$currency=$f['currency']??config('sap.local_currencies.'.$sources->first()?->id)??'IDR';$runIds=[];$runs=[];$pending=[];$processing=[];$errors=[];$targets=[];
+             foreach($sources as $s){
+                 $snapshot=$snapshots->first(fn($x)=>$x->sap_data_source_id===$s->id&&$x->period_start<=$cutoff&&$x->period_end>=$cutoff);
+                 if(!$snapshot){$errors[]=['source_id'=>$s->id,'reason'=>'Belum ada snapshot yang mencakup cut-off.'];continue;}$targets[]=['source'=>$s,'snapshot'=>$snapshot,'can_analyze'=>$access->allows($actor,'ar.reconcile',$s->company_id)];
++                try{app(ArAutomation::class)->ensure($actor,$snapshot,$cutoff,$currency);}catch(DomainException){$errors[]=['source_id'=>$s->id,'reason'=>'Analisis otomatis belum dapat dimulai; sumber belum memenuhi pemeriksaan.'];}
+                 $run=ArAnalysisRun::select('ar_analysis_runs.*')->selectSub(\App\Models\AuditEvent::select('sequence')->whereColumn('entity_id','ar_analysis_runs.id')->where('action','ar.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->where('sap_data_source_id',$s->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$cutoff)->where('currency_code',$currency)->orderByDesc('request_sequence')->first();
+-                if(!$run){$pending[]=$s->id;continue;}if($run->status!=='completed'){$pending[]=$s->id;$errors[]=['source_id'=>$s->id,'reason'=>$run->status==='failed'?($run->reason_code??'Analisis gagal'):($run->status==='running'?'Analisis sedang memvalidasi sumber.':'Analisis sedang mengantre.')];continue;}
+-                try{app(ArAnalysis::class)->verify($actor,$run);$runIds[]=$run->id;$runs[]=$run;}catch(DomainException $ex){$errors[]=['source_id'=>$s->id,'reason'=>'Bukti/versi analisis berubah. Jalankan analisis ulang.'];$pending[]=$s->id;}
++                if(!$run){$pending[]=$s->id;continue;}if($run->status!=='completed'){if(in_array($run->status,['queued','running'],true)){$processing[]=$run->id;}$pending[]=$s->id;$errors[]=['source_id'=>$s->id,'reason'=>$run->status==='failed'?($run->reason_code??'Analisis gagal'):($run->status==='running'?'Analisis sedang memvalidasi sumber.':'Analisis sedang mengantre.')];continue;}
++                try{app(ArAnalysis::class)->verify($actor,$run);$runIds[]=$run->id;$runs[]=$run;}catch(DomainException $ex){$errors[]=['source_id'=>$s->id,'reason'=>'Bukti/versi analisis berubah; sistem menyiapkan analisis terbaru.'];$pending[]=$s->id;}
+             }
+             $unclassifiedInvoices=0;$unclassifiedPayments=0;foreach($runs as $r){$unknown=$r->payload['coverage']['unclassified_currency']??[];$unclassifiedInvoices+=(int)($unknown['invoices']??0);$unclassifiedPayments+=(int)($unknown['payments']??0);}if($unclassifiedInvoices||$unclassifiedPayments){$errors[]=['source_id'=>'terpilih','reason'=>$unclassifiedInvoices.' invoice / '.$unclassifiedPayments.' payment belum memiliki mata uang yang dapat dibuktikan. Total final belum tersedia.'];}
+             $base=ArDocumentResult::whereIn('ar_analysis_run_id',$runIds);
+@@ -46,13 +47,13 @@
+             }
+             // Every index was authenticated above in this transaction. Summary scans need
+             // only scalar columns; avoid hydrating models and their unused JSON indexes.
+-            $allInvoices=(clone $filtered)->where('family','Invoices')->select(['id','ar_analysis_run_id','card_hash','matching_status','open_amount','applied_amount','due_date','aging_bucket'])->toBase()->lazyById(1000);$allPayments=(clone $filtered)->where('family','IncomingPayments')->select(['id','unapplied_amount','applied_amount'])->toBase()->lazyById(1000);$invoiceCount=0;$paymentCount=0;$automaticAmount='0.0000';
+-            $counts=array_fill_keys(['MATCHED','PARTIAL_MATCH','NEEDS_REVIEW','UNMATCHED','DISCREPANCY'],0);$unknownOpen=0;$knownOpen='0.0000';$overdue='0.0000';$overdueCount=0;$dueSoonCount=0;$dueSoon='0.0000';$dueSoonEnd=(new \DateTimeImmutable($cutoff))->modify('+7 days')->format('Y-m-d');$aging=array_fill_keys(['not_due','0_30','31_60','61_90','90_plus','unknown'],'0.0000');$agingCounts=array_fill_keys(array_keys($aging),0);$customers=[];$reviewExposure='0.0000';$unmatchedExposure='0.0000';
++            $allInvoices=(clone $filtered)->where('family','Invoices')->select(['id','ar_analysis_run_id','card_hash','matching_status','open_amount','applied_amount','due_date','aging_bucket'])->toBase()->lazyById(1000);$allPayments=(clone $filtered)->where('family','IncomingPayments')->select(['id','unapplied_amount','applied_amount','matching_status'])->toBase()->lazyById(1000);$invoiceCount=0;$paymentCount=0;$automaticAmount='0.0000';
++            $counts=array_fill_keys(['MATCHED','PARTIAL_MATCH','NEEDS_REVIEW','UNMATCHED','DISCREPANCY','WAITING_SOURCE'],0);$unknownOpen=0;$knownOpen='0.0000';$overdue='0.0000';$overdueCount=0;$dueSoonCount=0;$dueSoon='0.0000';$dueSoonEnd=(new \DateTimeImmutable($cutoff))->modify('+7 days')->format('Y-m-d');$aging=array_fill_keys(['not_due','0_30','31_60','61_90','90_plus','unknown'],'0.0000');$agingCounts=array_fill_keys(array_keys($aging),0);$customers=[];$reviewExposure='0.0000';$unmatchedExposure='0.0000';
+             foreach($allInvoices as $row){$invoiceCount++;$counts[$row->matching_status]++;if($row->matching_status==='MATCHED'){$automaticAmount=D::add($automaticAmount,$row->applied_amount);}if($row->open_amount===null){$unknownOpen++;continue;}$knownOpen=D::add($knownOpen,$row->open_amount);if(D::cmp($row->open_amount,'0')<=0){continue;}$aging[$row->aging_bucket]=D::add($aging[$row->aging_bucket],$row->open_amount);$agingCounts[$row->aging_bucket]++;if($row->due_date&&$row->due_date<$cutoff){$overdue=D::add($overdue,$row->open_amount);$overdueCount++;}elseif($row->due_date&&$row->due_date<=$dueSoonEnd){$dueSoonCount++;$dueSoon=D::add($dueSoon,$row->open_amount);}if($row->matching_status==='NEEDS_REVIEW'){$reviewExposure=D::add($reviewExposure,$row->open_amount);}if(in_array($row->matching_status,['UNMATCHED','DISCREPANCY'],true)){$unmatchedExposure=D::add($unmatchedExposure,$row->open_amount);}$key=$row->ar_analysis_run_id.':'.$row->card_hash;$customers[$key]??=['card_hash'=>$row->card_hash,'run_id'=>$row->ar_analysis_run_id,'amount'=>'0.0000','result_id'=>$row->id];$customers[$key]['amount']=D::add($customers[$key]['amount'],$row->open_amount);}
+             $customerOptions=[];$customerNames=[];foreach($runs as $r){foreach($r->payload['customers']??[] as $hash=>$entry){$customerNames[$r->id.':'.$hash]=$entry['name'];if(count($customerOptions)<100){$customerOptions[]=['hash'=>$hash,'name'=>$entry['name'].' - '.$r->company_db];}}}
+-            $unapplied='0.0000';$unknownPayment=0;$paymentCategories=['UNAPPLIED'=>0,'PARTIALLY_APPLIED'=>0,'APPLIED'=>0,'PENDING_VERIFICATION'=>0];
+-            foreach($allPayments as $p){$paymentCount++;if($p->unapplied_amount===null){$unknownPayment++;$paymentCategories['PENDING_VERIFICATION']++;}else{$unapplied=D::add($unapplied,$p->unapplied_amount);$paymentCategories[D::cmp($p->unapplied_amount,'0')===0?'APPLIED':(D::cmp($p->applied_amount,'0')>0?'PARTIALLY_APPLIED':'UNAPPLIED')]++;}}
+-            $summary=['documents'=>$invoiceCount,'payments'=>$paymentCount,'counts'=>$counts,'known_open'=>$knownOpen,'open'=>$unclassifiedInvoices||$unknownOpen||$pending||count($runIds)!==$sources->count()||!$runIds?null:$knownOpen,'unknown_open'=>$unknownOpen,'known_unapplied'=>$unapplied,'unapplied'=>$unclassifiedPayments||$unknownPayment||$pending||count($runIds)!==$sources->count()||!$runIds?null:$unapplied,'unknown_payments'=>$unknownPayment,'payment_categories'=>$paymentCategories,'overdue'=>$unclassifiedInvoices||$unknownOpen||!$runIds||count($runIds)!==$sources->count()?null:$overdue,'known_overdue'=>$overdue,'overdue_count'=>$overdueCount,'due_soon_count'=>$dueSoonCount,'known_due_soon'=>$dueSoon,'aging'=>$aging,'aging_counts'=>$agingCounts,'review_exposure'=>$reviewExposure,'unmatched_exposure'=>$unmatchedExposure,'automatic_matches'=>$counts['MATCHED'],'automatic_amount'=>$automaticAmount,'coverage_complete'=>!$unclassifiedInvoices&&!$unclassifiedPayments&&!$pending&&count($runIds)===$sources->count()&&$sources->count()>0];
++            $paymentCounts=array_fill_keys(array_keys($counts),0);$unapplied='0.0000';$unknownPayment=0;$paymentCategories=['UNAPPLIED'=>0,'PARTIALLY_APPLIED'=>0,'APPLIED'=>0,'PENDING_VERIFICATION'=>0];
++            foreach($allPayments as $p){$paymentCount++;$paymentCounts[$p->matching_status]++;if($p->unapplied_amount===null){$unknownPayment++;$paymentCategories['PENDING_VERIFICATION']++;}else{$unapplied=D::add($unapplied,$p->unapplied_amount);$paymentCategories[D::cmp($p->unapplied_amount,'0')===0?'APPLIED':(D::cmp($p->applied_amount,'0')>0?'PARTIALLY_APPLIED':'UNAPPLIED')]++;}}
++            $summary=['documents'=>$invoiceCount,'payments'=>$paymentCount,'counts'=>$counts,'known_open'=>$knownOpen,'open'=>$unclassifiedInvoices||$unknownOpen||$pending||count($runIds)!==$sources->count()||!$runIds?null:$knownOpen,'unknown_open'=>$unknownOpen,'known_unapplied'=>$unapplied,'unapplied'=>$unclassifiedPayments||$unknownPayment||$pending||count($runIds)!==$sources->count()||!$runIds?null:$unapplied,'unknown_payments'=>$unknownPayment,'payment_categories'=>$paymentCategories,'payment_counts'=>$paymentCounts,'overdue'=>$unclassifiedInvoices||$unknownOpen||!$runIds||count($runIds)!==$sources->count()?null:$overdue,'known_overdue'=>$overdue,'overdue_count'=>$overdueCount,'due_soon_count'=>$dueSoonCount,'known_due_soon'=>$dueSoon,'aging'=>$aging,'aging_counts'=>$agingCounts,'review_exposure'=>$reviewExposure,'unmatched_exposure'=>$unmatchedExposure,'automatic_matches'=>$counts['MATCHED'],'automatic_amount'=>$automaticAmount,'coverage_complete'=>!$unclassifiedInvoices&&!$unclassifiedPayments&&!$pending&&count($runIds)===$sources->count()&&$sources->count()>0];
+             $list=(clone $filtered)->where('family',$tab==='Incoming Payments'?'IncomingPayments':'Invoices');if(!empty($f['document_key'])){$list->where('source_key',$f['document_key']);}
+             if(!empty($f['matching_status'])){$list->where('matching_status',$f['matching_status']);}if($tab==='Outstanding AR'){$list->where(fn($q)=>$q->where('open_amount','>','0')->orWhereNull('open_amount'));}if(!empty($f['payment_state'])){match($f['payment_state']){'UNAPPLIED'=>$list->where('unapplied_amount','>','0')->where('applied_amount','0'),'PARTIALLY_APPLIED'=>$list->where('unapplied_amount','>','0')->where('applied_amount','>','0'),'APPLIED'=>$list->where('unapplied_amount','0'),default=>$list->whereNull('unapplied_amount')};}
+             $sort=['invoice'=>'document_order','date'=>'posting_date','due'=>'due_date','amount'=>'document_total','open'=>'open_amount','score'=>'score'][$f['sort']??'date']??'posting_date';$rows=$list->orderBy($sort,$f['direction']??'desc')->orderBy('ar_analysis_run_id')->orderBy('source_key')->paginate((int)($f['per_page']??($tab==='Dashboard AR'?8:15)))->withQueryString();
+@@ -63,7 +64,7 @@
+             $activities=\App\Models\AuditEvent::where('module','ar')->whereIn('company_id',$sources->pluck('company_id'))->where(function($q)use($sources){$q->where(fn($q)=>$q->where('entity_type','ar_analysis_run')->whereIn('entity_id',ArAnalysisRun::select('id')->whereIn('sap_data_source_id',$sources->pluck('id'))))->orWhere(fn($q)=>$q->where('entity_type','ar_exception_task')->whereIn('entity_id',ArExceptionTask::select('id')->whereIn('sap_data_source_id',$sources->pluck('id'))))->orWhere(fn($q)=>$q->where('entity_type','ar_allocation_claim')->whereIn('entity_id',\App\Models\ArAllocationClaim::select('id')->whereIn('sap_data_source_id',$sources->pluck('id'))));})->orderByDesc('sequence')->limit(5)->get();foreach($activities as $event){if(!app(AuditTrailService::class)->authenticate($event->id)){throw new DomainException('AR_ACTIVITY_INTEGRITY');}}
+             $capabilities=[];foreach(['reconcile','submit','review','approve'] as $action){$capabilities[$action]=$selected&&$access->allows($actor,'ar.'.$action,collect($runs)->firstWhere('id',$selected->ar_analysis_run_id)?->company_id);}
+             app(AuditTrailService::class)->append('ar','ar.workspace_viewed','ar_workspace',actorId:$actor->id,after:['counts'=>['visible'=>$rows->count(),'sources'=>count($runIds)],'environment'=>$environment]);
+-            return compact('sources','snapshots','cutoff','currency','runs','pending','targets','summary','rows','selected','selectedData','rowData','topCustomers','customerOptions','tasks','cases','activities','capabilities','workflowByDocument','environment','f','tab')+['issues'=>$errors];
++            return compact('sources','snapshots','cutoff','currency','runs','pending','processing','targets','summary','rows','selected','selectedData','rowData','topCustomers','customerOptions','tasks','cases','activities','capabilities','workflowByDocument','environment','f','tab')+['issues'=>$errors];
+         });
+     }
+ }
+--- before/faros-app/app/Services/Reconciliation/DocumentSettlement.php
++++ faros-app/app/Services/Reconciliation/DocumentSettlement.php
+@@ -13,6 +13,15 @@
+     private array $economicIndex = [];
+ 
+     abstract protected function policy(): array;
++
++    protected function paymentLinkDate(array $line, array $payment, ?array $invoice = null): string
++    {
++        return $this->date($line['LinkDate'] ?? null);
++    }
++
++    protected function paymentCapacityInScope(array $line, array $invoices): bool { return true; }
++
++    protected function validatePaymentTotal(array $payment, string $sum, string $currency, string $lc): void {}
+ 
+     public function requiredObjects(): array
+     {
+@@ -130,6 +139,7 @@
+             $lineSeen = [];
+             $paymentKnown = ($payment['Cancelled'] ?? null) === 'tNO';
+             $globalSum = '0.0000';
++            $nativeSum = '0.0000';
+             $globalComplete = true;
+             $globalSeen = [];
+             foreach ($payment['PaymentInvoices'] ?? [] as $sourceLine) {
+@@ -141,9 +151,13 @@
+                     if (isset($globalSeen[$identity])) {
+                         throw new DomainException('SETTLEMENT_DUPLICATE_APPLICATION');
+                     }$globalSeen[$identity] = true;
+-                    if ($this->date($sourceLine['LinkDate'] ?? null) > $cutoff) {
++                    if ($this->paymentLinkDate($sourceLine, $payment, $invoices[(string) ($sourceLine['DocEntry'] ?? '')] ?? null) > $cutoff) {
+                         continue;
+-                    }$globalSum = D::add($globalSum, D::of($sourceLine[$currency === $lc ? 'SumApplied' : 'AppliedFC'] ?? null, 'sap', false));
++                    }$lineAmount = D::of($sourceLine[$currency === $lc ? 'SumApplied' : 'AppliedFC'] ?? null, 'sap', false);
++                    $nativeSum = D::add($nativeSum, $lineAmount);
++                    if ($this->paymentCapacityInScope($sourceLine, $invoices)) {
++                        $globalSum = D::add($globalSum, $lineAmount);
++                    }
+                 } catch (DomainException $ex) {
+                     if ($ex->getMessage() === 'SETTLEMENT_DUPLICATE_APPLICATION') {
+                         throw $ex;
+@@ -151,13 +165,18 @@
+                 }
+             }
+             $globalCapacity = null;
++            $nativeFailure = null;
++            if ($globalComplete) {
++                try { $this->validatePaymentTotal($payment, $nativeSum, $currency, $lc); }
++                catch (DomainException $ex) { $nativeFailure = $ex->getMessage(); $globalComplete = false; }
++            }
+             try {
+                 $globalCapacity = $this->economicJournal($payment, $journals, $p['payment_journal'], $control, $currency, $lc, -$p['direction']);
+             } catch (DomainException) {
+                 $globalComplete = false;
+             }
+             $paymentKnown = $paymentKnown && $globalComplete;
+-            if ($globalCapacity && D::cmp($globalSum, $globalCapacity['amount']) > 0) {
++            if (!$nativeFailure && $globalCapacity && D::cmp($globalSum, $globalCapacity['amount']) > 0) {
+                 throw new DomainException('SETTLEMENT_PAYMENT_CAPACITY');
+             }
+             foreach ($payment['PaymentInvoices'] ?? [] as $position => $line) {
+@@ -174,7 +193,7 @@
+                 }$invoice = $invoices[$id];
+                 try {
+                     if (! $globalComplete) {
+-                        throw new DomainException('PAYMENT_TOTAL_COVERAGE_UNPROVEN');
++                        throw new DomainException($nativeFailure ?? 'PAYMENT_TOTAL_COVERAGE_UNPROVEN');
+                     }
+                     if (($payment['Cancelled'] ?? null) !== 'tNO') {
+                         throw new DomainException('PAYMENT_CANCELLATION_ASOF_UNPROVEN');
+@@ -182,7 +201,7 @@
+                     if (($payment['CardCode'] ?? null) !== ($invoice['CardCode'] ?? null)) {
+                         throw new DomainException('PAYMENT_BP_MISMATCH');
+                     }
+-                    $linkDate = $this->date($line['LinkDate'] ?? null);
++                    $linkDate = $this->paymentLinkDate($line, $payment, $invoice);
+                     if ($linkDate < $date) {
+                         throw new DomainException('PAYMENT_LINK_DATE_CONFLICT');
+                     }if ($linkDate > $cutoff) {
+--- before/faros-app/app/Services/Sap/SapSync.php
++++ faros-app/app/Services/Sap/SapSync.php
+@@ -24,6 +24,10 @@
+         $s = SapDataSource::findOrFail($sourceId);
+         app(AccessControl::class)->authorize($actor, 'sap.sync.execute', $s->company_id);
+         $data = Validator::make($input, ['period_start' => ['required', 'date_format:Y-m-d'], 'period_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:period_start', 'before_or_equal:today'], 'objects' => ['required', 'array', 'min:1', 'max:'.count(config('sap.objects'))], 'objects.*' => ['string', 'distinct', Rule::in(array_keys(config('sap.objects')))], 'reconciliation_ids' => ['sometimes', 'array', 'max:1000'], 'reconciliation_ids.*' => ['integer', 'distinct', 'min:1', 'max:9999999999'], 'request_key' => ['required', 'uuid']])->validate();
++        // An AR source refresh must also search customer down payments, even when the UI group omitted it.
++        if (config('v2.ar_workspace') && !array_diff(app(\App\Services\Reconciliation\ArReconciliation::class)->requiredObjects(), $data['objects'])) {
++            $data['objects'] = array_values(array_unique([...$data['objects'], 'DownPayments']));
++        }
+         if (abs(strtotime($data['period_end']) - strtotime($data['period_start'])) > 366 * 86400) {
+             throw new DomainException('SAP_WINDOW_TOO_LARGE');
+         }
+@@ -123,6 +127,10 @@
+                 $r->update(['status' => 'completed', 'completed_at' => now('UTC'), 'error_code' => null]);
+                 app(AuditTrailService::class)->append('sap', 'sync.completed', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => $snapshot->content_hash, 'counts' => ['records' => $r->fetched_count], 'status' => 'completed', 'source_id' => $s->id]);
+                 app(AuditTrailService::class)->append('sap', 'sync.coverage', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => hash('sha256', json_encode($coverage, JSON_THROW_ON_ERROR))]);
++                DB::afterCommit(function () use ($actor, $snapshot) {
++                    try { app(\App\Services\Reconciliation\ArAutomation::class)->afterSync($actor, $snapshot); }
++                    catch (\Throwable) { app(AuditTrailService::class)->append('ar','ar.automation_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'AR_AUTOMATION_DEFERRED']); }
++                });
+             }, 3);
+         } catch (Throwable $e) {
+             $this->failed($id, $e instanceof DomainException && preg_match('/^SAP_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'SAP_RUN_FAILED');
+--- before/faros-app/app/Http/Controllers/ArWorkspaceController.php
++++ faros-app/app/Http/Controllers/ArWorkspaceController.php
+@@ -12,7 +12,7 @@
+ 
+ class ArWorkspaceController extends Controller {
+     private function enabled():void{abort_unless(config('v2.ar_workspace'),404);}
+-    private function filters(Request $r):array{return $r->validate(['source_id'=>'nullable|integer|min:1','company_id'=>'nullable|integer|min:1','environment'=>['nullable',Rule::in(['Testing','Production'])],'cutoff'=>'nullable|date_format:Y-m-d|before_or_equal:today','currency'=>'nullable|regex:/^[A-Z]{3}$/D','document_key'=>'nullable|string|max:128','selected'=>'nullable|uuid','case_id'=>'nullable|uuid','task_id'=>'nullable|uuid','search'=>'nullable|uuid','card_hash'=>'nullable|regex:/^[a-f0-9]{64}$/D','sap_status'=>'nullable|in:OPEN,CLOSED,CANCELED,UNKNOWN,ACTIVE','workflow_status'=>'nullable|in:NO_REVIEW,draft,submitted,reviewed,approved,changes_requested,rejected','matching_status'=>'nullable|in:MATCHED,PARTIAL_MATCH,UNMATCHED,NEEDS_REVIEW,DISCREPANCY','aging_bucket'=>'nullable|in:not_due,0_30,31_60,61_90,90_plus,unknown','payment_from'=>'nullable|date_format:Y-m-d','payment_to'=>'nullable|date_format:Y-m-d','date_from'=>'nullable|date_format:Y-m-d','date_to'=>'nullable|date_format:Y-m-d|after_or_equal:date_from','amount_min'=>'nullable|string|max:32','amount_max'=>'nullable|string|max:32','sort'=>'nullable|in:invoice,date,due,amount,open,score','direction'=>'nullable|in:asc,desc','per_page'=>'nullable|integer|in:8,10,15,25,50','payment_state'=>'nullable|in:UNAPPLIED,PARTIALLY_APPLIED,APPLIED,PENDING_VERIFICATION']);}
++    private function filters(Request $r):array{return $r->validate(['source_id'=>'nullable|integer|min:1','company_id'=>'nullable|integer|min:1','environment'=>['nullable',Rule::in(['Testing','Production'])],'cutoff'=>'nullable|date_format:Y-m-d|before_or_equal:today','currency'=>'nullable|regex:/^[A-Z]{3}$/D','document_key'=>'nullable|string|max:128','selected'=>'nullable|uuid','case_id'=>'nullable|uuid','task_id'=>'nullable|uuid','search'=>'nullable|uuid','card_hash'=>'nullable|regex:/^[a-f0-9]{64}$/D','sap_status'=>'nullable|in:OPEN,CLOSED,CANCELED,UNKNOWN,ACTIVE','workflow_status'=>'nullable|in:NO_REVIEW,draft,submitted,reviewed,approved,changes_requested,rejected','matching_status'=>'nullable|in:MATCHED,PARTIAL_MATCH,UNMATCHED,NEEDS_REVIEW,DISCREPANCY,WAITING_SOURCE','aging_bucket'=>'nullable|in:not_due,0_30,31_60,61_90,90_plus,unknown','payment_from'=>'nullable|date_format:Y-m-d','payment_to'=>'nullable|date_format:Y-m-d','date_from'=>'nullable|date_format:Y-m-d','date_to'=>'nullable|date_format:Y-m-d|after_or_equal:date_from','amount_min'=>'nullable|string|max:32','amount_max'=>'nullable|string|max:32','sort'=>'nullable|in:invoice,date,due,amount,open,score','direction'=>'nullable|in:asc,desc','per_page'=>'nullable|integer|in:8,10,15,25,50','payment_state'=>'nullable|in:UNAPPLIED,PARTIALLY_APPLIED,APPLIED,PENDING_VERIFICATION']);}
+     public function page(Request $r,array $definition,string $tab){
+         $this->enabled();$f=$this->filters($r);$search=null;if(!empty($f['search'])){$stored=$r->session()->get('ar.private_search.'.$f['search']);if($stored&&($stored['revision']??null)===($r->attributes->get('faros.context')['revision']??null)){$search=$stored['query'];}}
+         try{$data=app(ArWorkspace::class)->data($r->user(),$f,$tab,$search);}catch(DomainException $e){app(AuditTrailService::class)->append('ar','ar.operation_rejected','ar_workspace',actorId:$r->user()->id,after:['reason_code'=>'AR_READ_REFUSED']);abort(409,OperationMessage::forCode('AR_ANALYSIS_INTEGRITY'));}
+--- before/faros-app/resources/views/workspace/pages/ar-workspace.blade.php
++++ faros-app/resources/views/workspace/pages/ar-workspace.blade.php
+@@ -3,7 +3,7 @@
+ @section('content')
+ @php
+ $money=fn($v)=>$v===null?'Belum tersedia':app(\App\Support\OperationalDashboard::class)->money((string)$v,$currency);
+-$labels=['MATCHED'=>'Matched','PARTIAL_MATCH'=>'Partial Match','NEEDS_REVIEW'=>'Perlu Review','UNMATCHED'=>'Unmatched','DISCREPANCY'=>'Selisih'];
++$labels=['MATCHED'=>'Matched','PARTIAL_MATCH'=>'Partial Match','NEEDS_REVIEW'=>'Perlu Review','UNMATCHED'=>'Unmatched','DISCREPANCY'=>'Selisih','WAITING_SOURCE'=>'Menunggu Data SAP'];
+ $bucketLabels=['not_due'=>'Belum jatuh tempo','0_30'=>'0–30 hari','31_60'=>'31–60 hari','61_90'=>'61–90 hari','90_plus'=>'>90 hari','unknown'=>'Tanggal belum terbukti'];
+ $link=fn($extra)=>request()->fullUrlWithQuery(array_merge(['page'=>null,'selected'=>null,'task_id'=>null,'case_id'=>null],$extra));
+ $done=$summary['counts']['MATCHED']+$summary['counts']['PARTIAL_MATCH'];$rate=$summary['documents']?(int)round(100*$done/$summary['documents']):null;
+@@ -15,13 +15,14 @@
+ @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
+ @if(session('control_error'))<p class="control-feedback error" role="alert">{{ session('control_error') }}</p>@endif
+ @if($errors->any())<div class="control-feedback error" role="alert"><ul>@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul></div>@endif
++@if($processing)<p class="ar-automation-status" role="status" data-ar-analysis-pending="{{ implode(',',$processing) }}">Sistem sedang menelusuri dan menganalisis dokumen SAP otomatis. Hasil diperbarui tanpa matching manual.</p>@endif
+ <div class="ar-kpis" data-ar-kpis>
+ @foreach([
+  ['Piutang Outstanding',$money($summary['open']),'coins','amber',$summary['unknown_open'].' invoice belum dapat dipastikan'],
+  ['Incoming Payment Belum Dialokasikan',$money($summary['unapplied']),'coins','green',$summary['unknown_payments'].' pembayaran menunggu verifikasi'],
+  ['Invoice Jatuh Tempo',$money($summary['overdue']),'clock','amber',$summary['overdue_count'].' invoice; '.$summary['due_soon_count'].' segera jatuh tempo (7 hari) · nilai terbukti'],
+  ['Auto Matched',$money($summary['automatic_amount']),'check','green',$summary['automatic_matches'].' invoice · aplikasi sumber terverifikasi otomatis'],
+- ['Perlu Review',$summary['counts']['NEEDS_REVIEW'].' invoice','search','amber','Exposure diketahui '.$money($summary['review_exposure'])],
++ ['Perlu Review',$summary['counts']['NEEDS_REVIEW'].' invoice','search','amber',$summary['counts']['WAITING_SOURCE'].' invoice menunggu data sistem; exposure review '.$money($summary['review_exposure'])],
+  ['Unmatched / Selisih',($summary['counts']['UNMATCHED']+$summary['counts']['DISCREPANCY']).' invoice','shield','red','Exposure diketahui '.$money($summary['unmatched_exposure'])]
+ ] as [$title,$value,$icon,$tone,$note])<article class="ar-kpi ar-tone-{{ $tone }}"><span class="ar-icon"><x-ui.icon :name="$icon" :size="24"/></span><div><h2>{{ $title }}</h2><strong>{{ $value }}</strong><small>{{ $note }}</small></div></article>@endforeach
+ </div>
+@@ -42,7 +43,7 @@
+ <div class="ar-work-grid"><aside class="ar-card ar-filters"><div class="ar-card-title"><h2><x-ui.icon name="search" :size="19"/>Filter Rekonsiliasi AR</h2><a data-premium-nav href="{{ route('workspace.show',['module'=>'ar','mode'=>'operational','tab'=>$tab,'cutoff'=>$cutoff,'currency'=>$currency]) }}">Reset</a></div><form method="post" action="{{ route('ar.search') }}">@include('workspace.pages.v2.source-fields')<input type="hidden" name="return_tab" value="{{ $tab }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="currency" value="{{ $currency }}"><label class="ar-search-label"><span class="ar-sr-only">Cari Invoice / Customer / Referensi</span><input name="query" placeholder="Cari No Invoice / Customer / Referensi…" maxlength="128"></label><button type="submit" class="control-button ar-search-button">Cari</button></form>
+ <form id="ar-list-filters" method="get"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="{{ $tab }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}">@if(request('search'))<input type="hidden" name="search" value="{{ request('search') }}">@endif
+ <label>Customer<select name="card_hash"><option value="">Semua Customer</option>@foreach($customerOptions as $option)<option value="{{ $option['hash'] }}" @selected(request('card_hash')===$option['hash'])>{{ $option['name'] }}</option>@endforeach</select></label><label>Status Matching<select name="matching_status"><option value="">Semua Status</option>@foreach($labels as $s=>$label)<option value="{{ $s }}" @selected(request('matching_status')===$s)>{{ $label }}</option>@endforeach</select></label><label>Aging Bucket<select name="aging_bucket"><option value="">Semua Aging</option>@foreach($bucketLabels as $b=>$label)<option value="{{ $b }}" @selected(request('aging_bucket')===$b)>{{ $label }}</option>@endforeach</select></label><label class="ar-date-filter">Tanggal Invoice<input type="date" name="date_from" value="{{ request('date_from') }}"><input type="date" name="date_to" value="{{ request('date_to') }}" aria-label="Sampai tanggal"></label><label class="ar-date-filter">Tanggal Payment<input type="date" name="payment_from" value="{{ request('payment_from') }}"><input type="date" name="payment_to" value="{{ request('payment_to') }}" aria-label="Sampai tanggal payment"></label><label>Mata Uang<input name="currency" value="{{ $currency }}" pattern="[A-Z]{3}" maxlength="3" aria-label="Mata uang ISO, contoh IDR"></label><label>Nominal ({{ $currency }})<div class="ar-amount-filter"><input name="amount_min" value="{{ request('amount_min') }}" placeholder="Min" inputmode="decimal"><input name="amount_max" value="{{ request('amount_max') }}" placeholder="Maks" inputmode="decimal"></div></label><details class="ar-advanced-filters"><summary>Filter lanjutan &amp; jumlah baris</summary><label>Workflow FAROS<select name="workflow_status"><option value="">Semua Workflow</option><option value="NO_REVIEW" @selected(request('workflow_status')==='NO_REVIEW')>Belum ada review</option>@foreach($caseStatus as $key=>$label)<option value="{{ $key }}" @selected(request('workflow_status')===$key)>{{ $label }}</option>@endforeach</select></label><label>SAP Status<select name="sap_status"><option value="">Semua Status SAP</option>@foreach(['OPEN','CLOSED','CANCELED','UNKNOWN','ACTIVE'] as $s)<option @selected(request('sap_status')===$s)>{{ $s }}</option>@endforeach</select></label><label>Urutkan<select name="sort">@foreach(['date'=>'Tanggal','invoice'=>'No Invoice','due'=>'Jatuh Tempo','amount'=>'Nilai Dokumen','open'=>'Outstanding','score'=>'Skor'] as $k=>$label)<option value="{{ $k }}" @selected(request('sort','date')===$k)>{{ $label }}</option>@endforeach</select></label><label>Arah<select name="direction"><option value="desc">Terbesar / Terbaru</option><option value="asc" @selected(request('direction')==='asc')>Terkecil / Terlama</option></select></label>@if($tab==='Incoming Payments')<label>Status Payment<select name="payment_state"><option value="">Semua</option>@foreach(['UNAPPLIED'=>'Belum dialokasikan','PARTIALLY_APPLIED'=>'Sebagian dialokasikan','APPLIED'=>'Sudah dialokasikan','PENDING_VERIFICATION'=>'Menunggu verifikasi'] as $s=>$label)<option value="{{ $s }}" @selected(request('payment_state')===$s)>{{ $label }}</option>@endforeach</select></label>@endif</details><button type="submit" class="control-button control-primary">Terapkan Filter</button></form></aside>
+-<section class="ar-card ar-invoice-list"><div class="ar-card-title"><h2><x-ui.icon name="statement" :size="20"/>{{ $tab==='Incoming Payments'?'Incoming Payments':'Daftar Invoice AR' }} <small>({{ $rows->total() }})</small></h2></div><div class="ar-status-tabs"><a data-premium-nav href="{{ $link(['matching_status'=>null]) }}">Semua ({{ $summary['documents'] }})</a>@foreach($labels as $s=>$label)<a data-premium-nav href="{{ $link(['matching_status'=>$s]) }}" @if(request('matching_status')===$s) aria-current="page" @endif>{{ $label }} ({{ $summary['counts'][$s] }})</a>@endforeach</div>@include('workspace.pages.ar-invoice-table')<div class="ar-pagination"><small>Menampilkan {{ $rows->firstItem()??0 }}–{{ $rows->lastItem()??0 }} dari {{ $rows->total() }}</small><label class="ar-pagesize">Baris / halaman<select name="per_page" form="ar-list-filters" aria-label="Baris per halaman">@foreach([8,10,15,25,50] as $size)<option value="{{ $size }}" @selected((int)request('per_page',$tab==='Dashboard AR'?8:15)===$size)>{{ $size }}</option>@endforeach</select></label><button class="ar-pagesize-apply" type="submit" form="ar-list-filters" aria-label="Terapkan jumlah baris">↵</button>@include('workspace.pages.ar-pagination')</div></section>
++<section class="ar-card ar-invoice-list"><div class="ar-card-title"><h2><x-ui.icon name="statement" :size="20"/>{{ $tab==='Incoming Payments'?'Incoming Payments':'Daftar Invoice AR' }} <small>({{ $rows->total() }})</small></h2></div><div class="ar-status-tabs"><a data-premium-nav href="{{ $link(['matching_status'=>null]) }}">Semua ({{ $tab==='Incoming Payments'?$summary['payments']:$summary['documents'] }})</a>@foreach($labels as $s=>$label)<a data-premium-nav href="{{ $link(['matching_status'=>$s]) }}" @if(request('matching_status')===$s) aria-current="page" @endif>{{ $label }} ({{ ($tab==='Incoming Payments'?$summary['payment_counts']:$summary['counts'])[$s] }})</a>@endforeach</div>@include('workspace.pages.ar-invoice-table')<div class="ar-pagination"><small>Menampilkan {{ $rows->firstItem()??0 }}–{{ $rows->lastItem()??0 }} dari {{ $rows->total() }}</small><label class="ar-pagesize">Baris / halaman<select name="per_page" form="ar-list-filters" aria-label="Baris per halaman">@foreach([8,10,15,25,50] as $size)<option value="{{ $size }}" @selected((int)request('per_page',$tab==='Dashboard AR'?8:15)===$size)>{{ $size }}</option>@endforeach</select></label><button class="ar-pagesize-apply" type="submit" form="ar-list-filters" aria-label="Terapkan jumlah baris">↵</button>@include('workspace.pages.ar-pagination')</div></section>
+ @include('workspace.pages.ar-detail')
+ </div>
+ @endif
+--- before/faros-app/resources/views/workspace/pages/ar-detail.blade.php
++++ faros-app/resources/views/workspace/pages/ar-detail.blade.php
+@@ -3,6 +3,7 @@
+ @if($selectedData)
+ 
+ @include('workspace.pages.ar-detail-facts')
++@include('workspace.pages.ar-source-links')
+ @if($selectedData['reasons'])<details class="ar-evidence-reasons"><summary>Bukti yang perlu dilengkapi ({{ count($selectedData['reasons']) }})</summary>@foreach($selectedData['reasons'] as $reason)<p>{{ \App\Support\OperationMessage::forCode($reason) }}</p>@endforeach</details>@endif
+ <h3>Rekomendasi Kandidat dari SAP <small>(tidak menulis ke SAP)</small></h3>
+ @if($tab==='Matching Workspace'&&$selectedData['family']==='Invoices')
+--- before/faros-app/public/css/ar-workspace.css
++++ faros-app/public/css/ar-workspace.css
+@@ -65,3 +65,6 @@
+ @media(min-width:1551px){[data-ar-premium] .v3-main{padding-right:5px}.ar-v2-workspace .ar-kpis{grid-template-columns:1.1fr 1.02fr 1.02fr .96fr .93fr .97fr}.ar-v2-workspace .ar-summary-row{grid-template-columns:minmax(0,809fr) minmax(0,587fr)}.ar-v2-workspace .ar-invoice-list{margin-left:-7px}.ar-v2-workspace .ar-bottom-grid{grid-template-columns:minmax(0,343fr) minmax(0,344fr) minmax(0,319fr) minmax(0,372fr)}[data-ar-premium] .ar-period-trigger{width:260px;justify-content:space-between}.ar-v2-workspace .ar-candidate p{margin:3px 0}.ar-v2-workspace .ar-candidate-checks{margin:2px 0}.ar-v2-workspace .ar-candidate>.ar-muted{margin:2px 0;line-height:1.1}.ar-v2-workspace .ar-candidate{margin:4px 0;padding:5px 7px}.ar-v2-workspace .ar-detail-facts{margin:4px 0}.ar-detail-content>p.ar-muted{margin:1px 0 3px}}
+ .ar-pagesize{display:flex;align-items:center;gap:5px;font-size:9px;margin-left:auto;white-space:nowrap}.ar-v2-workspace .ar-pagesize select{font-size:10px;padding:4px;width:44px;height:25px}.ar-pagesize-apply{font:inherit;color:#08733e;border:1px solid #c8e9d9;background:white;border-radius:5px;min-width:22px;height:25px;cursor:pointer}.ar-pagination{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.ar-pagesize select:focus-visible,.ar-pagesize-apply:focus-visible{outline:2px solid #008438;outline-offset:2px}.ar-detail-buttons button[form^="ar-candidate-"]{position:relative}
+ .ar-status-evidence{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:9px;color:#476f5c;padding:4px 0;border-top:1px solid #dfefe5}.ar-status-evidence strong{font-size:9px;color:#284e3b}.ar-detail-content h3{margin:7px 0 5px}
++
++/* Automatic source investigation remains inside the existing mint detail panel. */
++.ar-source-analysis{padding:8px;background:#effbf4;border:1px solid #bce5ca;border-radius:8px;margin:8px 0}.ar-source-analysis p,.ar-source-analysis small{overflow-wrap:anywhere}.ar-native-link{padding:6px 0;border-bottom:1px solid #d6ebdf}.ar-native-link summary{cursor:pointer;font-weight:600;overflow-wrap:anywhere}.ar-native-link summary span{display:block;color:#167447;font-size:10px}.ar-automation-status{padding:10px;background:#e4f6ee;border-radius:8px}.ar-status-waiting_source{background:#e7f1fc;color:#245b88}
+--- before/faros-app/public/js/control-v3.js
++++ faros-app/public/js/control-v3.js
+@@ -16,6 +16,7 @@
+         if(button.hasAttribute('data-control-close'))button.closest('dialog').close();
+     });
+     try{
++        if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js')).mount(root);
+         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
+         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
+         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
+--- before/faros-app/resources/views/workspace/pages/ar-detail-actions.blade.php
++++ faros-app/resources/views/workspace/pages/ar-detail-actions.blade.php
+@@ -2,7 +2,9 @@
+ <div class="ar-detail-footer">
+ <p class="ar-readonly-note"><x-ui.icon name="info" :size="14"/>Skor poin aturan, bukan probabilitas. Approval FAROS terpisah. Tidak menulis ke SAP.</p>
+ <div class="ar-detail-buttons">
++@if($selectedData['matching_status']==='MATCHED')<span class="ar-status ar-status-matched">Matched otomatis dari SAP</span>@else
+ <button type="submit" form="ar-candidate-0" class="control-button control-primary" @disabled(!$primaryCandidate||(!$primaryCandidate['eligible']&&!($primaryCandidate['proposal_allowed']??false))||!$capabilities['reconcile']) title="{{ $primaryCandidate?'Simpan sesuai bukti dan approval FAROS':'Belum ada kandidat yang memenuhi syarat' }}">{{ ($primaryCandidate['mode']??null)==='UNAPPLIED_PROPOSAL'?'Usulkan & Review':'Cocokkan' }}</button>
++@endif
+ <a data-premium-nav class="control-button" href="{{ $link(['tab'=>'Matching Workspace','selected'=>$selected?->id]) }}">Kandidat Lain</a>
+ @if($selectedData['family']==='Invoices')<button type="submit" form="ar-draft-review" class="control-button" @disabled(!$capabilities['reconcile'])>Simpan &amp; Review</button>@endif
+ <button type="button" class="control-button" popovertarget="ar-assign-popover" @disabled(!$capabilities['reconcile'])>Tugaskan</button>
+--- before/faros-app/tests/Feature/ArPhase07Test.php
++++ faros-app/tests/Feature/ArPhase07Test.php
+@@ -205,7 +205,7 @@
+         $o['Invoices'][0]['Cancelled'] = 'tYES';
+         $cases[] = $o;
+         $o = $this->arObjects();
+-        unset($o['IncomingPayments'][0]['PaymentInvoices'][0]['LinkDate']);
++        $o['IncomingPayments'][0]['PaymentInvoices'][0]['LinkDate'] = 'invalid';
+         $cases[] = $o;
+         $o = $this->arObjects();
+         $o['IncomingPayments'][0]['PaymentInvoices'][0]['TotalDiscount'] = '1';
+--- before/docs/faros-v2/ar-reconciliation/03-sap-ar-data-mapping.md
++++ docs/faros-v2/ar-reconciliation/03-sap-ar-data-mapping.md
+@@ -1,3 +1,7 @@
++<!-- AR_SOURCE_AUTOMATION_20261121 -->
++21 November 2026: source automation supersedes older limitations concerning mandatory AR LinkDate and routine manual reanalysis. Canonical current [design](../../reviews/AR_SOURCE_AUTOMATION_DESIGN_20261121.md), [user guide](../../guides/AR_SOURCE_AUTOMATION.md) and execution/evidence in docs/evidence/ar-source-automation/2026-11-21. Standard original SAP payment applications use posting date when optional Poland-specific LinkDate is null/absent; explicit later dates retain cut-off. Target-control journal capacity and global payment cash are checked separately. Native IP/CM/ARDP/JE/known-IR source graph is automatic; same-customer JE preview is bounded at10 with signed count/truncation. ArAutomation queues authorized idempotent cached-source analysis after compatible sync or on missing/stale AR analysis; AR sync includes DownPayments. WAITING_SOURCE is system data work, distinct from human NEEDS_REVIEW and proved DISCREPANCY. Monetary unknowns remain unknown, unsupported gross/net DP contracts are not guessed, SAP business writes remain prohibited. Current delivery/test results are recorded separately; older historical counts below are not the new acceptance result.
++<!-- /AR_SOURCE_AUTOMATION_20261121 -->
++
+ # SAP source mapping and evidence boundaries
+ 
+ Phase B implementation record - 19 November 2026.
+--- before/docs/faros-v2/ar-reconciliation/04-ar-matching-rules.md
++++ docs/faros-v2/ar-reconciliation/04-ar-matching-rules.md
+@@ -1,3 +1,7 @@
++<!-- AR_SOURCE_AUTOMATION_20261121 -->
++21 November 2026: source automation supersedes older limitations concerning mandatory AR LinkDate and routine manual reanalysis. Canonical current [design](../../reviews/AR_SOURCE_AUTOMATION_DESIGN_20261121.md), [user guide](../../guides/AR_SOURCE_AUTOMATION.md) and execution/evidence in docs/evidence/ar-source-automation/2026-11-21. Standard original SAP payment applications use posting date when optional Poland-specific LinkDate is null/absent; explicit later dates retain cut-off. Target-control journal capacity and global payment cash are checked separately. Native IP/CM/ARDP/JE/known-IR source graph is automatic; same-customer JE preview is bounded at10 with signed count/truncation. ArAutomation queues authorized idempotent cached-source analysis after compatible sync or on missing/stale AR analysis; AR sync includes DownPayments. WAITING_SOURCE is system data work, distinct from human NEEDS_REVIEW and proved DISCREPANCY. Monetary unknowns remain unknown, unsupported gross/net DP contracts are not guessed, SAP business writes remain prohibited. Current delivery/test results are recorded separately; older historical counts below are not the new acceptance result.
++<!-- /AR_SOURCE_AUTOMATION_20261121 -->
++
+ # Allocation and matching rules
+ 
+ Phase B implementation record - 19 November 2026.
+--- before/docs/faros-v2/ar-reconciliation/05-ar-recommendation-engine.md
++++ docs/faros-v2/ar-reconciliation/05-ar-recommendation-engine.md
+@@ -1,3 +1,7 @@
++<!-- AR_SOURCE_AUTOMATION_20261121 -->
++21 November 2026: source automation supersedes older limitations concerning mandatory AR LinkDate and routine manual reanalysis. Canonical current [design](../../reviews/AR_SOURCE_AUTOMATION_DESIGN_20261121.md), [user guide](../../guides/AR_SOURCE_AUTOMATION.md) and execution/evidence in docs/evidence/ar-source-automation/2026-11-21. Standard original SAP payment applications use posting date when optional Poland-specific LinkDate is null/absent; explicit later dates retain cut-off. Target-control journal capacity and global payment cash are checked separately. Native IP/CM/ARDP/JE/known-IR source graph is automatic; same-customer JE preview is bounded at10 with signed count/truncation. ArAutomation queues authorized idempotent cached-source analysis after compatible sync or on missing/stale AR analysis; AR sync includes DownPayments. WAITING_SOURCE is system data work, distinct from human NEEDS_REVIEW and proved DISCREPANCY. Monetary unknowns remain unknown, unsupported gross/net DP contracts are not guessed, SAP business writes remain prohibited. Current delivery/test results are recorded separately; older historical counts below are not the new acceptance result.
++<!-- /AR_SOURCE_AUTOMATION_20261121 -->
++
+ # Recommendation scores and safe proposals
+ 
+ Phase B implementation record - 19 November 2026.
+--- before/docs/faros-v2/ar-reconciliation/06-ar-status-workflow.md
++++ docs/faros-v2/ar-reconciliation/06-ar-status-workflow.md
+@@ -1,3 +1,7 @@
++<!-- AR_SOURCE_AUTOMATION_20261121 -->
++21 November 2026: source automation supersedes older limitations concerning mandatory AR LinkDate and routine manual reanalysis. Canonical current [design](../../reviews/AR_SOURCE_AUTOMATION_DESIGN_20261121.md), [user guide](../../guides/AR_SOURCE_AUTOMATION.md) and execution/evidence in docs/evidence/ar-source-automation/2026-11-21. Standard original SAP payment applications use posting date when optional Poland-specific LinkDate is null/absent; explicit later dates retain cut-off. Target-control journal capacity and global payment cash are checked separately. Native IP/CM/ARDP/JE/known-IR source graph is automatic; same-customer JE preview is bounded at10 with signed count/truncation. ArAutomation queues authorized idempotent cached-source analysis after compatible sync or on missing/stale AR analysis; AR sync includes DownPayments. WAITING_SOURCE is system data work, distinct from human NEEDS_REVIEW and proved DISCREPANCY. Monetary unknowns remain unknown, unsupported gross/net DP contracts are not guessed, SAP business writes remain prohibited. Current delivery/test results are recorded separately; older historical counts below are not the new acceptance result.
++<!-- /AR_SOURCE_AUTOMATION_20261121 -->
++
+ # Three independent statuses and audit
+ 
+ Phase B implementation record - 19 November 2026.
+--- before/docs/faros-v2/ar-reconciliation/07-ar-green-premium-ui.md
++++ docs/faros-v2/ar-reconciliation/07-ar-green-premium-ui.md
+@@ -1,3 +1,7 @@
++<!-- AR_SOURCE_AUTOMATION_20261121 -->
++21 November 2026: source automation supersedes older limitations concerning mandatory AR LinkDate and routine manual reanalysis. Canonical current [design](../../reviews/AR_SOURCE_AUTOMATION_DESIGN_20261121.md), [user guide](../../guides/AR_SOURCE_AUTOMATION.md) and execution/evidence in docs/evidence/ar-source-automation/2026-11-21. Standard original SAP payment applications use posting date when optional Poland-specific LinkDate is null/absent; explicit later dates retain cut-off. Target-control journal capacity and global payment cash are checked separately. Native IP/CM/ARDP/JE/known-IR source graph is automatic; same-customer JE preview is bounded at10 with signed count/truncation. ArAutomation queues authorized idempotent cached-source analysis after compatible sync or on missing/stale AR analysis; AR sync includes DownPayments. WAITING_SOURCE is system data work, distinct from human NEEDS_REVIEW and proved DISCREPANCY. Monetary unknowns remain unknown, unsupported gross/net DP contracts are not guessed, SAP business writes remain prohibited. Current delivery/test results are recorded separately; older historical counts below are not the new acceptance result.
++<!-- /AR_SOURCE_AUTOMATION_20261121 -->
++
+ # Green Premium UI and user guide
+ 
+ Phase B implementation record - 19 November 2026.
+--- before/docs/faros-v2/ar-reconciliation/13-test-plan.md
++++ docs/faros-v2/ar-reconciliation/13-test-plan.md
+@@ -1,3 +1,7 @@
++<!-- AR_SOURCE_AUTOMATION_20261121 -->
++21 November 2026: source automation supersedes older limitations concerning mandatory AR LinkDate and routine manual reanalysis. Canonical current [design](../../reviews/AR_SOURCE_AUTOMATION_DESIGN_20261121.md), [user guide](../../guides/AR_SOURCE_AUTOMATION.md) and execution/evidence in docs/evidence/ar-source-automation/2026-11-21. Standard original SAP payment applications use posting date when optional Poland-specific LinkDate is null/absent; explicit later dates retain cut-off. Target-control journal capacity and global payment cash are checked separately. Native IP/CM/ARDP/JE/known-IR source graph is automatic; same-customer JE preview is bounded at10 with signed count/truncation. ArAutomation queues authorized idempotent cached-source analysis after compatible sync or on missing/stale AR analysis; AR sync includes DownPayments. WAITING_SOURCE is system data work, distinct from human NEEDS_REVIEW and proved DISCREPANCY. Monetary unknowns remain unknown, unsupported gross/net DP contracts are not guessed, SAP business writes remain prohibited. Current delivery/test results are recorded separately; older historical counts below are not the new acceptance result.
++<!-- /AR_SOURCE_AUTOMATION_20261121 -->
++
+ # Focused validation and acceptance boundaries
+ 
+ Phase B implementation record - 19 November 2026.
+--- before/docs/faros-v2/ar-reconciliation/15-test-results.md
++++ docs/faros-v2/ar-reconciliation/15-test-results.md
+@@ -1,3 +1,11 @@
++<!-- AR_SOURCE_AUTOMATION_FINAL_TESTS_20261121 -->
++21 November 2026 final:93 focused tests/717 assertions PASS, exit0,898.69s; all9 native actual AR journeys and automatic source detail/system-wait/payment counts/pending refresh,1672x941/390x844 no page overflow verified. Local7762/Testing104152 audit chains valid. Actual SMA18Nov:530 matched/Rp514535121.27,384system-wait,6review,6discrepancy. New DP live read BLOCKED SAP_CONNECTION_TIMEOUT; unsupported draw money and historical/IR completeness remain unproved. No business UAT/Production/performance-target claim. Current [delivery](../../reviews/AR_SOURCE_AUTOMATION_DELIVERY_20261121.md), [JUnit](../../evidence/ar-source-automation/2026-11-21/final-focused-tests.xml) and [evidence summary](../../evidence/ar-source-automation/2026-11-21/test-results.json). Initial development failures are retained and superseded by final frozen-code passing run.
++<!-- /AR_SOURCE_AUTOMATION_FINAL_TESTS_20261121 -->
++
++<!-- AR_SOURCE_AUTOMATION_20261121 -->
++21 November 2026: source automation supersedes older limitations concerning mandatory AR LinkDate and routine manual reanalysis. Canonical current [design](../../reviews/AR_SOURCE_AUTOMATION_DESIGN_20261121.md), [user guide](../../guides/AR_SOURCE_AUTOMATION.md) and execution/evidence in docs/evidence/ar-source-automation/2026-11-21. Standard original SAP payment applications use posting date when optional Poland-specific LinkDate is null/absent; explicit later dates retain cut-off. Target-control journal capacity and global payment cash are checked separately. Native IP/CM/ARDP/JE/known-IR source graph is automatic; same-customer JE preview is bounded at10 with signed count/truncation. ArAutomation queues authorized idempotent cached-source analysis after compatible sync or on missing/stale AR analysis; AR sync includes DownPayments. WAITING_SOURCE is system data work, distinct from human NEEDS_REVIEW and proved DISCREPANCY. Monetary unknowns remain unknown, unsupported gross/net DP contracts are not guessed, SAP business writes remain prohibited. Current delivery/test results are recorded separately; older historical counts below are not the new acceptance result.
++<!-- /AR_SOURCE_AUTOMATION_20261121 -->
++
+ <!-- PENDING_AR_CAPACITY_20261120 -->
+ 20 November 2026 continuation:31 focused AR/UI tests,218 assertions PASS;2 render/workflow repeats after index PASS/17 assertions. Same15k synthetic invoice/13-source/10-independent-user workload:60/60 HTTP200,13 checksPASS,P95 2.384s,aggregate12.708s. P95<2s remains unmet; no live-company/UAT/Production capacity claim. Both exact local schemas30 migrations/68 tables after one nonunique scan index. Full negative protections retained, original source evidence gaps remain. See [continuation delivery](../../reviews/PENDING_CONTINUATION_DELIVERY_20261120.md) and [index dictionary](16-performance-index-dictionary.md). Earlier results below are preserved with their original scope.
+ <!-- /PENDING_AR_CAPACITY_20261120 -->
+--- before/faros-app/tests/Feature/ArWorkspaceV2Test.php
++++ faros-app/tests/Feature/ArWorkspaceV2Test.php
+@@ -19,7 +19,7 @@
+     public function test_hold_is_preserved_when_claimed_and_blocks_proposal():void{$r=$this->runAnalysis();$d=ArDocumentResult::where('ar_analysis_run_id',$r->id)->where('family','Invoices')->sole();$t=app(ArExceptions::class)->open($this->maker,$d->id,'SAP_DATA_CONFLICT');$t=app(ArExceptions::class)->change($this->reviewer,$t->id,1,'hold');$t=app(ArExceptions::class)->change($this->maker,$t->id,2,'claim');$this->assertSame('ON_HOLD',$t->state);$this->expectExceptionMessage('AR_TASK_ON_HOLD');app(ArProposals::class)->create($this->maker,$this->proposalInput($r));}
+     public function test_wrong_invoice_unknown_capacity_and_duplicate_edge_are_rejected():void{$r=$this->runAnalysis();$d=$this->proposalInput($r);$d['mode']='UNAPPLIED_PROPOSAL';$this->expectExceptionMessage('AR_CAPACITY_UNKNOWN');app(ArProposals::class)->create($this->maker,$d);}
+     public function test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses():void{$r=$this->runAnalysis();$this->actingAs($this->maker)->get('/workspace/ar?mode=operational&source_id='.$this->source->id.'&cutoff=2026-11-02')->assertOk()->assertSee('data-ar-workspace',false)->assertSee('Piutang Outstanding')->assertSee('Synthetic Customer')->assertSee('SAP Status')->assertSee('Workflow FAROS');}
+-    public function test_source_unknown_balance_and_payment_components_are_not_replaced_by_zero():void{$this->sap=$this->snapshot($this->unresolvedAr($this->arObjects()));$r=$this->runAnalysis();$d=app(ArWorkspace::class)->data($this->maker,['source_id'=>$this->source->id,'cutoff'=>'2026-11-02','currency'=>'IDR'],'Dashboard AR');$this->assertNull($d['summary']['open']);$this->assertNull($d['summary']['overdue']);$this->assertSame(1,$d['summary']['unknown_open'],'Unknown coverage: '.json_encode($d['summary']));$this->assertSame(1,$d['summary']['counts']['NEEDS_REVIEW'],'Classification: '.json_encode($d['summary']['counts']));}
++    public function test_source_unknown_balance_and_payment_components_are_not_replaced_by_zero():void{$this->sap=$this->snapshot($this->unresolvedAr($this->arObjects()));$r=$this->runAnalysis();$d=app(ArWorkspace::class)->data($this->maker,['source_id'=>$this->source->id,'cutoff'=>'2026-11-02','currency'=>'IDR'],'Dashboard AR');$this->assertNull($d['summary']['open']);$this->assertNull($d['summary']['overdue']);$this->assertSame(1,$d['summary']['unknown_open'],'Unknown coverage: '.json_encode($d['summary']));$this->assertSame(1,$d['summary']['counts']['WAITING_SOURCE'],'Classification: '.json_encode($d['summary']['counts']));$this->assertSame(0,$d['summary']['counts']['NEEDS_REVIEW']);}
+     public function test_revoked_view_admin_without_financial_scope_and_changed_source_cannot_use_results():void{$r=$this->runAnalysis();try{app(ArAnalysis::class)->verify($this->admin,$r);$this->fail('Configuration admin must not read AR');}catch(\Illuminate\Auth\Access\AuthorizationException){$this->assertTrue(true);}\Illuminate\Support\Facades\DB::table('sap_data_sources')->where('id',$this->source->id)->increment('version');$this->expectExceptionMessage('RECON_SOURCE_OR_CUTOFF');app(ArAnalysis::class)->verify($this->maker,$r);}
+     public function test_return_releases_only_case_claims_and_rejected_case_cannot_resume():void{$r=$this->runAnalysis();$c=app(ArProposals::class)->create($this->maker,$this->proposalInput($r));$w=app(ReconciliationWorkflow::class);$w->transition($this->maker,$c->id,'submit',1);$w->transition($this->reviewer,$c->id,'return',2);$this->assertSame('RELEASED',ArAllocationClaim::where('reconciliation_case_id',$c->id)->sole()->state);$w->transition($this->maker,$c->id,'submit',3);$this->assertSame('RESERVED',ArAllocationClaim::where('reconciliation_case_id',$c->id)->sole()->state);$w->transition($this->reviewer,$c->id,'reject',4);$this->assertSame('RELEASED',ArAllocationClaim::where('reconciliation_case_id',$c->id)->sole()->state);$this->expectExceptionMessage('RECON_TERMINAL_CASE');$w->transition($this->maker,$c->id,'submit',5);}
+     public function test_unsigned_released_claim_cannot_hide_capacity_consumption():void{$r=$this->runAnalysis();$c=app(ArProposals::class)->create($this->maker,$this->proposalInput($r));\Illuminate\Support\Facades\DB::table('ar_allocation_claims')->where('reconciliation_case_id',$c->id)->update(['state'=>'RELEASED']);$this->expectExceptionMessage('AR_CLAIM_INTEGRITY');app(ArProposals::class)->create($this->maker,$this->proposalInput($r));}
+--- before/00_START_HERE/README.md
++++ 00_START_HERE/README.md
+@@ -1,3 +1,11 @@
++<!-- AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++21 November 2026: user-authorized AR source automation delivered locally. Read docs/reviews/AR_SOURCE_AUTOMATION_DELIVERY_20261121.md, design and docs/guides/AR_SOURCE_AUTOMATION.md. AR now resolves native IP/CM/ARDP/JE/known-IR links automatically; fixes optional Poland-specific LinkDate and cross-control payment capacity; source/currency/customer/cut-off/cash/journal/duplicate guards retained. ArAutomation queues idempotent authorized cached-source analysis after compatible sync or missing/stale AR page; next AR source sync includes DownPayments, no full sync or row SAP request on page open. Source MATCHED needs no manual matching action; system WAITING_SOURCE is separate from business review. AP defaults, Bank unlimited/global policy/reference waiver, security/multi-company access and financial approvals unchanged.
++
++Actual SMA Testing/source1/version3/snapshot fa3c6228-42d5-45a1-968b-478916f8c382/cut-off18Nov/IDR: new signed run0ec6aafc-0266-4f45-b9a8-3b7202a1a0c8 completed.926 invoices:530 MATCHED (Rp514535121.27),384 system WAITING_SOURCE,6 NEEDS_REVIEW,6 DISCREPANCY;858 native applications. Old925 unknown invoices reduced to396; final outstanding/aging still unknown where evidence is missing.1287 IP:593 matched/8partial/84unmatched/579system-wait/23review;602 residuals unknown. Native graph861 IP edges/2604 JE edges; actual2 CM scanned but no selected-invoice base link, no DP or exhaustive IR in old snapshot. Complex DP gross/net/tax not guessed. Additional live SAP probe timed out; no new source snapshot or successful DP read claimed.
++
++Final frozen-code93 tests/717 assertions PASS (AR/AP/Bank link/Working Capital/SAP readonly/security), all9 native actual AR journeys HTTP200, automatic matched/detail/system-wait/payment tabs/pending refresh and desktop/mobile no page overflow verified. No business UAT or new15k/P95 claim.30 migrations/68tables unchanged; actual3cases/3snapshots/221Bank allocations/zero AR claims/settlements/tasks/cash plans, source/companies/security fingerprints unchanged; only1 new AR run/2213 result rows. All37 protected files including canonical UAT/30 migrations unchanged. Full local7762/Testing104152-event audit chains valid at final capture. Own browser logged out/closed, credentials not scripted; automatic review blocked temporary profile cleanup (blocked by policy). Idle worker16864 gracefully reloaded to local4464/512M; web/intake preserved, queues empty. Evidence/preimages/SHA/archives/patch under docs/evidence/ar-source-automation/2026-11-21. Rollback owned source only, preserve all signed/financial/audit history. External12-company/report configuration, historical/IR/DP proof and Gmail pending decisions remain; no repeat phase approval question needed. Do not rerun old delivery generators over these newer records.
++<!-- /AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++
+ <!-- MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+ 20 November 2026: user-authorized one-user/multiple-company editor delivered locally. Read docs/reviews/MULTI_COMPANY_ACCESS_DELIVERY_20261120.md and docs/guides/MULTI_COMPANY_ACCESS.md. Company Access now offers checkboxes and one atomic save for selected companies; unselected grants unchanged, view/approval/role permissions and self-escalation guard retained. Existing pivot/route/AccessControl reused, legacy single-company API preserved, active choices independent of inactive registry history. No migration (30/68), SAP operation or actual access/role/financial change. 19 focused tests/256assertions and16 native browser checks PASS, desktop/mobile no page overflow. Complete local7714/Testing104152 audit valid; actual security fingerprints/source/finance unchanged, own QA retired/processes stopped, canonical UAT and30 migration files unchanged. Runtime ownership: SecurityAdministration, AdministrationController, canonical pages/administration, scoped control CSS and new company-access partial. Legacy premium administration restored unchanged. Before hashes/preimages/diff/manifest under docs/evidence/multi-company-access/2026-11-20. Preserve earlier source blockers, Gmail decision and P95 limitation. Rollback owned source only after current hash check; no data reset. Explicit request authorizes implementation; no repeated phase approval needed.
+ <!-- /MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+--- before/docs/CODEX_READ_FIRST.md
++++ docs/CODEX_READ_FIRST.md
+@@ -1,3 +1,11 @@
++<!-- AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++21 November 2026: user-authorized AR source automation delivered locally. Read docs/reviews/AR_SOURCE_AUTOMATION_DELIVERY_20261121.md, design and docs/guides/AR_SOURCE_AUTOMATION.md. AR now resolves native IP/CM/ARDP/JE/known-IR links automatically; fixes optional Poland-specific LinkDate and cross-control payment capacity; source/currency/customer/cut-off/cash/journal/duplicate guards retained. ArAutomation queues idempotent authorized cached-source analysis after compatible sync or missing/stale AR page; next AR source sync includes DownPayments, no full sync or row SAP request on page open. Source MATCHED needs no manual matching action; system WAITING_SOURCE is separate from business review. AP defaults, Bank unlimited/global policy/reference waiver, security/multi-company access and financial approvals unchanged.
++
++Actual SMA Testing/source1/version3/snapshot fa3c6228-42d5-45a1-968b-478916f8c382/cut-off18Nov/IDR: new signed run0ec6aafc-0266-4f45-b9a8-3b7202a1a0c8 completed.926 invoices:530 MATCHED (Rp514535121.27),384 system WAITING_SOURCE,6 NEEDS_REVIEW,6 DISCREPANCY;858 native applications. Old925 unknown invoices reduced to396; final outstanding/aging still unknown where evidence is missing.1287 IP:593 matched/8partial/84unmatched/579system-wait/23review;602 residuals unknown. Native graph861 IP edges/2604 JE edges; actual2 CM scanned but no selected-invoice base link, no DP or exhaustive IR in old snapshot. Complex DP gross/net/tax not guessed. Additional live SAP probe timed out; no new source snapshot or successful DP read claimed.
++
++Final frozen-code93 tests/717 assertions PASS (AR/AP/Bank link/Working Capital/SAP readonly/security), all9 native actual AR journeys HTTP200, automatic matched/detail/system-wait/payment tabs/pending refresh and desktop/mobile no page overflow verified. No business UAT or new15k/P95 claim.30 migrations/68tables unchanged; actual3cases/3snapshots/221Bank allocations/zero AR claims/settlements/tasks/cash plans, source/companies/security fingerprints unchanged; only1 new AR run/2213 result rows. All37 protected files including canonical UAT/30 migrations unchanged. Full local7762/Testing104152-event audit chains valid at final capture. Own browser logged out/closed, credentials not scripted; automatic review blocked temporary profile cleanup (blocked by policy). Idle worker16864 gracefully reloaded to local4464/512M; web/intake preserved, queues empty. Evidence/preimages/SHA/archives/patch under docs/evidence/ar-source-automation/2026-11-21. Rollback owned source only, preserve all signed/financial/audit history. External12-company/report configuration, historical/IR/DP proof and Gmail pending decisions remain; no repeat phase approval question needed. Do not rerun old delivery generators over these newer records.
++<!-- /AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++
+ <!-- MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+ 20 November 2026: user-authorized one-user/multiple-company editor delivered locally. Read docs/reviews/MULTI_COMPANY_ACCESS_DELIVERY_20261120.md and docs/guides/MULTI_COMPANY_ACCESS.md. Company Access now offers checkboxes and one atomic save for selected companies; unselected grants unchanged, view/approval/role permissions and self-escalation guard retained. Existing pivot/route/AccessControl reused, legacy single-company API preserved, active choices independent of inactive registry history. No migration (30/68), SAP operation or actual access/role/financial change. 19 focused tests/256assertions and16 native browser checks PASS, desktop/mobile no page overflow. Complete local7714/Testing104152 audit valid; actual security fingerprints/source/finance unchanged, own QA retired/processes stopped, canonical UAT and30 migration files unchanged. Runtime ownership: SecurityAdministration, AdministrationController, canonical pages/administration, scoped control CSS and new company-access partial. Legacy premium administration restored unchanged. Before hashes/preimages/diff/manifest under docs/evidence/multi-company-access/2026-11-20. Preserve earlier source blockers, Gmail decision and P95 limitation. Rollback owned source only after current hash check; no data reset. Explicit request authorizes implementation; no repeated phase approval needed.
+ <!-- /MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+--- before/docs/CURRENT_PHASE.md
++++ docs/CURRENT_PHASE.md
+@@ -1,3 +1,11 @@
++<!-- AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++21 November 2026: user-authorized AR source automation delivered locally. Read docs/reviews/AR_SOURCE_AUTOMATION_DELIVERY_20261121.md, design and docs/guides/AR_SOURCE_AUTOMATION.md. AR now resolves native IP/CM/ARDP/JE/known-IR links automatically; fixes optional Poland-specific LinkDate and cross-control payment capacity; source/currency/customer/cut-off/cash/journal/duplicate guards retained. ArAutomation queues idempotent authorized cached-source analysis after compatible sync or missing/stale AR page; next AR source sync includes DownPayments, no full sync or row SAP request on page open. Source MATCHED needs no manual matching action; system WAITING_SOURCE is separate from business review. AP defaults, Bank unlimited/global policy/reference waiver, security/multi-company access and financial approvals unchanged.
++
++Actual SMA Testing/source1/version3/snapshot fa3c6228-42d5-45a1-968b-478916f8c382/cut-off18Nov/IDR: new signed run0ec6aafc-0266-4f45-b9a8-3b7202a1a0c8 completed.926 invoices:530 MATCHED (Rp514535121.27),384 system WAITING_SOURCE,6 NEEDS_REVIEW,6 DISCREPANCY;858 native applications. Old925 unknown invoices reduced to396; final outstanding/aging still unknown where evidence is missing.1287 IP:593 matched/8partial/84unmatched/579system-wait/23review;602 residuals unknown. Native graph861 IP edges/2604 JE edges; actual2 CM scanned but no selected-invoice base link, no DP or exhaustive IR in old snapshot. Complex DP gross/net/tax not guessed. Additional live SAP probe timed out; no new source snapshot or successful DP read claimed.
++
++Final frozen-code93 tests/717 assertions PASS (AR/AP/Bank link/Working Capital/SAP readonly/security), all9 native actual AR journeys HTTP200, automatic matched/detail/system-wait/payment tabs/pending refresh and desktop/mobile no page overflow verified. No business UAT or new15k/P95 claim.30 migrations/68tables unchanged; actual3cases/3snapshots/221Bank allocations/zero AR claims/settlements/tasks/cash plans, source/companies/security fingerprints unchanged; only1 new AR run/2213 result rows. All37 protected files including canonical UAT/30 migrations unchanged. Full local7762/Testing104152-event audit chains valid at final capture. Own browser logged out/closed, credentials not scripted; automatic review blocked temporary profile cleanup (blocked by policy). Idle worker16864 gracefully reloaded to local4464/512M; web/intake preserved, queues empty. Evidence/preimages/SHA/archives/patch under docs/evidence/ar-source-automation/2026-11-21. Rollback owned source only, preserve all signed/financial/audit history. External12-company/report configuration, historical/IR/DP proof and Gmail pending decisions remain; no repeat phase approval question needed. Do not rerun old delivery generators over these newer records.
++<!-- /AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++
+ <!-- MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+ 20 November 2026: user-authorized one-user/multiple-company editor delivered locally. Read docs/reviews/MULTI_COMPANY_ACCESS_DELIVERY_20261120.md and docs/guides/MULTI_COMPANY_ACCESS.md. Company Access now offers checkboxes and one atomic save for selected companies; unselected grants unchanged, view/approval/role permissions and self-escalation guard retained. Existing pivot/route/AccessControl reused, legacy single-company API preserved, active choices independent of inactive registry history. No migration (30/68), SAP operation or actual access/role/financial change. 19 focused tests/256assertions and16 native browser checks PASS, desktop/mobile no page overflow. Complete local7714/Testing104152 audit valid; actual security fingerprints/source/finance unchanged, own QA retired/processes stopped, canonical UAT and30 migration files unchanged. Runtime ownership: SecurityAdministration, AdministrationController, canonical pages/administration, scoped control CSS and new company-access partial. Legacy premium administration restored unchanged. Before hashes/preimages/diff/manifest under docs/evidence/multi-company-access/2026-11-20. Preserve earlier source blockers, Gmail decision and P95 limitation. Rollback owned source only after current hash check; no data reset. Explicit request authorizes implementation; no repeated phase approval needed.
+ <!-- /MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+--- before/docs/DECISION_LOG.md
++++ docs/DECISION_LOG.md
+@@ -1,3 +1,11 @@
++<!-- AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++21 November 2026: user-authorized AR source automation delivered locally. Read docs/reviews/AR_SOURCE_AUTOMATION_DELIVERY_20261121.md, design and docs/guides/AR_SOURCE_AUTOMATION.md. AR now resolves native IP/CM/ARDP/JE/known-IR links automatically; fixes optional Poland-specific LinkDate and cross-control payment capacity; source/currency/customer/cut-off/cash/journal/duplicate guards retained. ArAutomation queues idempotent authorized cached-source analysis after compatible sync or missing/stale AR page; next AR source sync includes DownPayments, no full sync or row SAP request on page open. Source MATCHED needs no manual matching action; system WAITING_SOURCE is separate from business review. AP defaults, Bank unlimited/global policy/reference waiver, security/multi-company access and financial approvals unchanged.
++
++Actual SMA Testing/source1/version3/snapshot fa3c6228-42d5-45a1-968b-478916f8c382/cut-off18Nov/IDR: new signed run0ec6aafc-0266-4f45-b9a8-3b7202a1a0c8 completed.926 invoices:530 MATCHED (Rp514535121.27),384 system WAITING_SOURCE,6 NEEDS_REVIEW,6 DISCREPANCY;858 native applications. Old925 unknown invoices reduced to396; final outstanding/aging still unknown where evidence is missing.1287 IP:593 matched/8partial/84unmatched/579system-wait/23review;602 residuals unknown. Native graph861 IP edges/2604 JE edges; actual2 CM scanned but no selected-invoice base link, no DP or exhaustive IR in old snapshot. Complex DP gross/net/tax not guessed. Additional live SAP probe timed out; no new source snapshot or successful DP read claimed.
++
++Final frozen-code93 tests/717 assertions PASS (AR/AP/Bank link/Working Capital/SAP readonly/security), all9 native actual AR journeys HTTP200, automatic matched/detail/system-wait/payment tabs/pending refresh and desktop/mobile no page overflow verified. No business UAT or new15k/P95 claim.30 migrations/68tables unchanged; actual3cases/3snapshots/221Bank allocations/zero AR claims/settlements/tasks/cash plans, source/companies/security fingerprints unchanged; only1 new AR run/2213 result rows. All37 protected files including canonical UAT/30 migrations unchanged. Full local7762/Testing104152-event audit chains valid at final capture. Own browser logged out/closed, credentials not scripted; automatic review blocked temporary profile cleanup (blocked by policy). Idle worker16864 gracefully reloaded to local4464/512M; web/intake preserved, queues empty. Evidence/preimages/SHA/archives/patch under docs/evidence/ar-source-automation/2026-11-21. Rollback owned source only, preserve all signed/financial/audit history. External12-company/report configuration, historical/IR/DP proof and Gmail pending decisions remain; no repeat phase approval question needed. Do not rerun old delivery generators over these newer records.
++<!-- /AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++
+ <!-- MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+ 20 November 2026: user-authorized one-user/multiple-company editor delivered locally. Read docs/reviews/MULTI_COMPANY_ACCESS_DELIVERY_20261120.md and docs/guides/MULTI_COMPANY_ACCESS.md. Company Access now offers checkboxes and one atomic save for selected companies; unselected grants unchanged, view/approval/role permissions and self-escalation guard retained. Existing pivot/route/AccessControl reused, legacy single-company API preserved, active choices independent of inactive registry history. No migration (30/68), SAP operation or actual access/role/financial change. 19 focused tests/256assertions and16 native browser checks PASS, desktop/mobile no page overflow. Complete local7714/Testing104152 audit valid; actual security fingerprints/source/finance unchanged, own QA retired/processes stopped, canonical UAT and30 migration files unchanged. Runtime ownership: SecurityAdministration, AdministrationController, canonical pages/administration, scoped control CSS and new company-access partial. Legacy premium administration restored unchanged. Before hashes/preimages/diff/manifest under docs/evidence/multi-company-access/2026-11-20. Preserve earlier source blockers, Gmail decision and P95 limitation. Rollback owned source only after current hash check; no data reset. Explicit request authorizes implementation; no repeated phase approval needed.
+ <!-- /MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+--- before/docs/HANDOVER_LOG.md
++++ docs/HANDOVER_LOG.md
+@@ -1,3 +1,11 @@
++<!-- AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++21 November 2026: user-authorized AR source automation delivered locally. Read docs/reviews/AR_SOURCE_AUTOMATION_DELIVERY_20261121.md, design and docs/guides/AR_SOURCE_AUTOMATION.md. AR now resolves native IP/CM/ARDP/JE/known-IR links automatically; fixes optional Poland-specific LinkDate and cross-control payment capacity; source/currency/customer/cut-off/cash/journal/duplicate guards retained. ArAutomation queues idempotent authorized cached-source analysis after compatible sync or missing/stale AR page; next AR source sync includes DownPayments, no full sync or row SAP request on page open. Source MATCHED needs no manual matching action; system WAITING_SOURCE is separate from business review. AP defaults, Bank unlimited/global policy/reference waiver, security/multi-company access and financial approvals unchanged.
++
++Actual SMA Testing/source1/version3/snapshot fa3c6228-42d5-45a1-968b-478916f8c382/cut-off18Nov/IDR: new signed run0ec6aafc-0266-4f45-b9a8-3b7202a1a0c8 completed.926 invoices:530 MATCHED (Rp514535121.27),384 system WAITING_SOURCE,6 NEEDS_REVIEW,6 DISCREPANCY;858 native applications. Old925 unknown invoices reduced to396; final outstanding/aging still unknown where evidence is missing.1287 IP:593 matched/8partial/84unmatched/579system-wait/23review;602 residuals unknown. Native graph861 IP edges/2604 JE edges; actual2 CM scanned but no selected-invoice base link, no DP or exhaustive IR in old snapshot. Complex DP gross/net/tax not guessed. Additional live SAP probe timed out; no new source snapshot or successful DP read claimed.
++
++Final frozen-code93 tests/717 assertions PASS (AR/AP/Bank link/Working Capital/SAP readonly/security), all9 native actual AR journeys HTTP200, automatic matched/detail/system-wait/payment tabs/pending refresh and desktop/mobile no page overflow verified. No business UAT or new15k/P95 claim.30 migrations/68tables unchanged; actual3cases/3snapshots/221Bank allocations/zero AR claims/settlements/tasks/cash plans, source/companies/security fingerprints unchanged; only1 new AR run/2213 result rows. All37 protected files including canonical UAT/30 migrations unchanged. Full local7762/Testing104152-event audit chains valid at final capture. Own browser logged out/closed, credentials not scripted; automatic review blocked temporary profile cleanup (blocked by policy). Idle worker16864 gracefully reloaded to local4464/512M; web/intake preserved, queues empty. Evidence/preimages/SHA/archives/patch under docs/evidence/ar-source-automation/2026-11-21. Rollback owned source only, preserve all signed/financial/audit history. External12-company/report configuration, historical/IR/DP proof and Gmail pending decisions remain; no repeat phase approval question needed. Do not rerun old delivery generators over these newer records.
++<!-- /AR_SOURCE_AUTOMATION_DELIVERED_20261121 -->
++
+ <!-- MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->
+ 20 November 2026: user-authorized one-user/multiple-company editor delivered locally. Read docs/reviews/MULTI_COMPANY_ACCESS_DELIVERY_20261120.md and docs/guides/MULTI_COMPANY_ACCESS.md. Company Access now offers checkboxes and one atomic save for selected companies; unselected grants unchanged, view/approval/role permissions and self-escalation guard retained. Existing pivot/route/AccessControl reused, legacy single-company API preserved, active choices independent of inactive registry history. No migration (30/68), SAP operation or actual access/role/financial change. 19 focused tests/256assertions and16 native browser checks PASS, desktop/mobile no page overflow. Complete local7714/Testing104152 audit valid; actual security fingerprints/source/finance unchanged, own QA retired/processes stopped, canonical UAT and30 migration files unchanged. Runtime ownership: SecurityAdministration, AdministrationController, canonical pages/administration, scoped control CSS and new company-access partial. Legacy premium administration restored unchanged. Before hashes/preimages/diff/manifest under docs/evidence/multi-company-access/2026-11-20. Preserve earlier source blockers, Gmail decision and P95 limitation. Rollback owned source only after current hash check; no data reset. Explicit request authorizes implementation; no repeated phase approval needed.
+ <!-- /MULTI_COMPANY_ACCESS_DELIVERED_20261120 -->

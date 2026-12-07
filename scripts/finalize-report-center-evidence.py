@@ -1,0 +1,31 @@
+"""Read-only source evidence; excludes credentials/build/storage and distinguishes concurrent work."""
+from pathlib import Path
+import hashlib,json,xml.etree.ElementTree as ET
+ROOT=Path(__file__).resolve().parent.parent
+OUT=ROOT/'docs/evidence/cr-reports-rbac/2026-11-17'
+before=json.loads((OUT/'source-before.json').read_text())
+def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+after={k:digest(ROOT/k) for k in before if (ROOT/k).is_file()}
+for folder in ['app','config','routes','database/migrations','resources/views','public/js','public/css','bootstrap','tests']:
+ for p in (ROOT/'faros-app'/folder).rglob('*'):
+  if p.is_file():after[p.relative_to(ROOT).as_posix()]=digest(p)
+(OUT/'source-after.json').write_text(json.dumps(after,indent=2))
+changed=sorted(k for k,v in before.items() if after.get(k)!=v)
+added=sorted(k for k in after if k not in before)
+removed=sorted(k for k in before if k not in after)
+shared=['faros-app/resources/views/layouts/dashboard-v3.blade.php','faros-app/routes/web.php','faros-app/app/Http/Controllers/WorkspaceController.php','faros-app/app/Services/AccessControl.php','faros-app/public/js/control-v3.js','faros-app/public/css/control-v3.css','docs/architecture/ERD_AND_DATA_DICTIONARY.md','docs/architecture/MODULE_SYSTEM_FLOWS.md']
+owned_existing=['faros-app/'+s for s in ['app/Models/Role.php','app/Services/AuditTrailService.php','app/Services/SecurityAdministration.php','app/Services/Parsing/StatementWorkflow.php','app/Services/Reconciliation/ReconciliationWorkflow.php','app/Services/Reporting/ManagementReports.php','app/Services/WorkingCapital/CashReportService.php','app/Services/WorkingCapital/CashWorkflowService.php','app/Http/Controllers/AdministrationController.php','config/faros.php','config/security.php','resources/views/workspace/premium/administration.blade.php','composer.json','composer.lock','tests/Feature/StatementWorkflowPhase05Test.php','tests/Feature/AdministrationPhase02Test.php','tests/Feature/ApV3Test.php','tests/Feature/ArV3Test.php','tests/Feature/BankV3Test.php','tests/Feature/DashboardV3Test.php','tests/Feature/WorkingCapitalV3Test.php']]+['docs/'+s for s in ['CURRENT_PHASE.md','DECISION_LOG.md','HANDOVER_LOG.md','guides/USER_MANUAL_ADMINISTRATION.md','guides/USER_MANUAL_REPORTS.md']]
+owned_new_names=['ApprovalPolicy.php','PermissionCatalog.php','ReportCenter.php','ReportRegistry.php','ReportExport.php','ApprovalPolicyController.php','ReportCenterController.php','2026_11_17_000013_add_report_role_metadata.php','2026_11_17_000014_create_approval_policy_tables.php','report-center.blade.php','report-funding.blade.php','report-closing.blade.php','report-print.blade.php','role-metadata.blade.php','permission-matrix.blade.php','access-readiness.blade.php','approval-policy.blade.php','report-center.css','report-center.js','ReportCenterRbacTest.php','ReportCenterEvidenceCrTest.php','ReportExportCrTest.php','ApprovalPolicyCrTest.php']
+owned_new=[k for k in added if Path(k).name in owned_new_names]
+migrations=[k for k in before if k.startswith('faros-app/database/migrations/')]
+sap=[k for k in before if k.startswith('faros-app/app/Services/Sap/')]
+suite_before=json.loads((OUT/'suite-serial-before.json').read_text())
+drift=[k for k,v in suite_before.items() if (ROOT/k).exists() and digest(ROOT/k)!=v]
+result={'original_migrations':len(migrations),'original_migrations_unchanged':all(after.get(k)==before[k] for k in migrations),'removed_files':removed,'owned_existing_changed':[k for k in changed if k in owned_existing],'owned_added':owned_new,'shared_changed':[k for k in changed if k in shared],'concurrent_changes_preserved':[k for k in changed+added if k not in owned_existing+owned_new+shared],'sap_existing_service_hashes':{k:after.get(k)==before[k] for k in sap},'suite_source_changes':drift,'formatting_collateral_preserved':['faros-app/app/Providers/AppServiceProvider.php','faros-app/app/Services/GlobalSourceContext.php','faros-app/app/Http/Controllers/GlobalSourceController.php','faros-app/app/Http/Controllers/IntakeController.php','faros-app/app/Http/Middleware/ApplyGlobalSource.php'],'note':'Concurrent Global Source/Bank GL/SAP/intake work preserved; do not claim it as CR implementation. No Git available. Full-suite hashes include concurrent edits; CSS metadata polish is ours.'}
+(OUT/'source-preservation.json').write_text(json.dumps(result,indent=2))
+lines=['# CR A-E - changed files','', 'Use source-preservation.json for complete SHA inventory and concurrent delta classification. Existing source-before backup is a rollback reference only; never restore a shared file wholesale.','']
+for title,key in [('Runtime existing (owned delta)','owned_existing_changed'),('New runtime/tests','owned_added'),('Shared files; merge ownership','shared_changed'),('Concurrent deltas; preserved, outside CR ownership','concurrent_changes_preserved')]:
+ lines+=['## '+title,'']+['- `'+k+'`' for k in result[key]]+['']
+lines+=['## Helpers and documents','', '- `scripts/migrate-report-center-rbac.php`, `scripts/install-report-center-catalog.php`: scoped local/Testing metadata only.','- `scripts/cr-reports-rbac-browser.py`, `scripts/cr-reports-rbac-navigation-check.py`, `scripts/finalize-report-center-evidence.py`: reproducible QA/evidence.','- `docs/reviews/REPORT_CENTER_RBAC_EXECUTION.md`, `REPORT_CENTER_RBAC_ARCHITECTURE.md`, `REPORT_CENTER_RBAC_DELIVERY.md`, `REPORT_CENTER_RBAC_CHANGED_FILES.md`.','- `docs/guides/USER_MANUAL_REPORT_CENTER_ROLES.md`, legacy manuals, canonical Current/Decision/Handover/UI docs, start/read-first index.','- `docs/evidence/cr-reports-rbac/2026-11-17/`: baseline/targeted/full test logs/XML, screenshots/downloads, hashes/backup/composer/audit/gallery.','', 'Formatting delta also touched AppServiceProvider, GlobalSourceContext, GlobalSourceController, ApplyGlobalSource and IntakeController; their concurrent functional changes were retained. No destructive reset/down or SAP business mutation.']
+(ROOT/'docs/reviews/REPORT_CENTER_RBAC_CHANGED_FILES.md').write_text('\n'.join(lines)+'\n')
+print(json.dumps({'changed':len(changed),'added':len(added),'owned_new':len(owned_new),'original_migrations_unchanged':result['original_migrations_unchanged'],'suite_source_changes':drift},indent=2))

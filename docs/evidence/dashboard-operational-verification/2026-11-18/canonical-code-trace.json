@@ -1,0 +1,140 @@
+{
+  "route": "GET /dashboard -> auth + active + web/ApplyGlobalSource -> WorkspaceController.dashboard",
+  "preview": "DashboardPage.fixture -> DashboardPage::VIEW",
+  "operational": "ManagementReportController.page -> reports permissions/parameters/calculate -> OperationalDashboard.build -> DashboardPage.operational -> DashboardPage::VIEW",
+  "view": "workspace.pages.dashboard",
+  "contract": "faros.dashboard.v3.1",
+  "detail_route": "/dashboard?details=1 or non-Ringkasan tab -> ManagementPage::VIEW; separate canonical report detail, not alternate Dashboard",
+  "selection": "No CompanyDB/company/environment selects a view; session context selects data namespace only.",
+  "reachable_views": [
+    "components.premium-icon",
+    "components.slot",
+    "components.ui.card",
+    "components.ui.icon",
+    "components.ui.kpi-card",
+    "components.ui.progress-ring",
+    "components.ui.status-badge",
+    "layouts.dashboard-v3",
+    "workspace.global-source-picker",
+    "workspace.pages.dashboard",
+    "workspace.pages.toolbar"
+  ],
+  "files": [
+    {
+      "path": "faros-app/routes/web.php",
+      "sha256": "d85f447b2016f8b81a54bfc34da02c49603de5e65c035f957284cffa193a74db"
+    },
+    {
+      "path": "faros-app/bootstrap/app.php",
+      "sha256": "bdc5692629e1c38d335fcbd8065db78d8c73d443707ad06d1efa6fc6c26af920"
+    },
+    {
+      "path": "faros-app/app/Http/Controllers/WorkspaceController.php",
+      "sha256": "b5acc80aa6d9cd17038bb39799824a3efb19b146a1caab50ce43072b5a70214b"
+    },
+    {
+      "path": "faros-app/app/Http/Controllers/ManagementReportController.php",
+      "sha256": "0ec4a58b9e3482abf2d83adc24355345347ccabe18ef868cb591567b3437b5af"
+    },
+    {
+      "path": "faros-app/app/Http/Controllers/GlobalSourceController.php",
+      "sha256": "827704a31dd871f661a1487eb2809d5c72387332a73e0fd55cdde899155a08b2"
+    },
+    {
+      "path": "faros-app/app/Http/Middleware/ApplyGlobalSource.php",
+      "sha256": "eeaec4fefaade20b0c6a7b4019e50c8aeb2ac5b793da71afd8e1c1ea5bc3e303"
+    },
+    {
+      "path": "faros-app/app/Services/GlobalSourceContext.php",
+      "sha256": "ca04d6d08121ca714637eb7cb693c500cc3adfb40c9c9fe8d248f55f89bce5ed"
+    },
+    {
+      "path": "faros-app/app/Services/AccessControl.php",
+      "sha256": "f67ccded571bc69ef8160b70fac94989c5224c1dc505ac07c1994e16a18aac84"
+    },
+    {
+      "path": "faros-app/app/Services/Reporting/ManagementReports.php",
+      "sha256": "4e5f70b1def67f57f33ff03059a11f7faacd414c525bf69079bdf3e84d27f94e"
+    },
+    {
+      "path": "faros-app/app/Support/DashboardPage.php",
+      "sha256": "644ac60bf8456cec6e44c605623826aef2aa1bb3f5a6c81017c5e0e4462719b4"
+    },
+    {
+      "path": "faros-app/app/Support/OperationalDashboard.php",
+      "sha256": "4097203b71b48942c282fa65b0548aa40b572eb8a6b6e8c2b4cdcc8de90c5c86"
+    },
+    {
+      "path": "faros-app/resources/views/workspace/pages/dashboard.blade.php",
+      "sha256": "38872f1027c95e39b61a5277bf977b592bf94e5f5c75347038a8f269d080880b"
+    },
+    {
+      "path": "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+      "sha256": "f31a8802223752bf8f7ca39048f9231336f94fe594880e743cfba7730be027f5"
+    },
+    {
+      "path": "faros-app/resources/views/workspace/global-source-picker.blade.php",
+      "sha256": "a934bac8a0cee4ea7613af154173bb40cd657d0a50e53fe089dd2b5e5dfdfcfa"
+    },
+    {
+      "path": "faros-app/resources/views/workspace/pages/toolbar.blade.php",
+      "sha256": "dab0c3c4d0b02d14d008dd91ece177fa0950f1e7e531cb32b56492c85aac0b58"
+    },
+    {
+      "path": "faros-app/public/js/premium.js",
+      "sha256": "dee9909a58be36acece24521bd4fd3982daaa8ad57f9ca0b6de516e20c503a8a"
+    },
+    {
+      "path": "faros-app/public/js/control-v3.js",
+      "sha256": "425fd058c94c7fc1d2c2bd6b8917ac03a5e9f88e2179f3965c4e1291e9eb3acf"
+    },
+    {
+      "path": "faros-app/public/js/dashboard-page.js",
+      "sha256": "1a177960b20d4a1de9a0b172071d51e67dc0fd66e7b5562b100726464a92b979"
+    },
+    {
+      "path": "faros-app/public/js/v3-shell.js",
+      "sha256": "7821d91deca1818d716bec7835978eeca51bde384d6859dd5b816e4108516156"
+    },
+    {
+      "path": "faros-app/public/css/dashboard-v3.css",
+      "sha256": "476a252f171239c31a2a65439f6bab252668c09316dde56459d394c7c774cb59"
+    },
+    {
+      "path": "faros-app/public/css/premium-dashboard.css",
+      "sha256": "1260918df408c86969d7388bff7efdaabf0fd9788ec5f471259c44e5eceeb9f0"
+    },
+    {
+      "path": "faros-app/public/css/canonical-pages.css",
+      "sha256": "54fd609b8b60dc7774c99e650e687c728e29ac644c7544416dbaa519d6475551"
+    },
+    {
+      "path": "faros-app/tests/Feature/DashboardOperationalControlsTest.php",
+      "sha256": "8ec65e4eb5c0885d111c229c6d04d3f965e1ae94a2945d2b92115d7c96395776"
+    },
+    {
+      "path": "faros-app/resources/views/components/ui/progress-ring.blade.php",
+      "sha256": "aba9a15ba66d6be4ffe73b2d18d23e1ef8e111bde91236ab0e6ddb7b846159ab"
+    },
+    {
+      "path": "faros-app/resources/views/components/ui/kpi-card.blade.php",
+      "sha256": "bf461529c244849933e34f1bf19c22947841c3ff7e08aaab72cfcd253e58a4c0"
+    },
+    {
+      "path": "faros-app/resources/views/components/premium-icon.blade.php",
+      "sha256": "3b02f3bddf902f25f6a275fc73e3907311238c182d8fc23e13165ace33cb30b2"
+    },
+    {
+      "path": "faros-app/resources/views/components/ui/status-badge.blade.php",
+      "sha256": "e70e19207e2d7b15b6b3e5139d0f937c1bc5a8882587c0d227012403caa556a1"
+    },
+    {
+      "path": "faros-app/resources/views/components/ui/card.blade.php",
+      "sha256": "ee95fa26209e3debcd1bc8088d431a7ab763e1579df238322c097d0f6d4ff219"
+    },
+    {
+      "path": "faros-app/resources/views/components/ui/icon.blade.php",
+      "sha256": "e3e4106170ef6a90aa34ed430af0317c3750149ae098c670f03e9f2b46903d7f"
+    }
+  ]
+}

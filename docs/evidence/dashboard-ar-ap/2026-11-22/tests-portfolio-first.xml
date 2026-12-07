@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="15" assertions="224" errors="1" failures="1" skipped="0" time="86.142115">
+    <testsuite name="Feature" tests="15" assertions="224" errors="1" failures="1" skipped="0" time="86.142115">
+      <testsuite name="Tests\Feature\CanonicalDashboardTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CanonicalDashboardTest.php" tests="3" assertions="67" errors="0" failures="0" skipped="0" time="18.760481">
+        <testcase name="test_fixture_and_operational_sources_share_page_contract_and_structural_panels" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CanonicalDashboardTest.php" line="27" class="Tests\Feature\CanonicalDashboardTest" classname="Tests.Feature.CanonicalDashboardTest" assertions="57" time="8.492646"/>
+        <testcase name="test_missing_fixture_remains_canonical_empty_state_without_legacy_fallback" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CanonicalDashboardTest.php" line="44" class="Tests\Feature\CanonicalDashboardTest" classname="Tests.Feature.CanonicalDashboardTest" assertions="5" time="5.251269"/>
+        <testcase name="test_same_contract_shape_and_future_fixture_actual_remains_unknown" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CanonicalDashboardTest.php" line="50" class="Tests\Feature\CanonicalDashboardTest" classname="Tests.Feature.CanonicalDashboardTest" assertions="5" time="5.016566"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\DashboardDocumentPortfolioTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" tests="8" assertions="79" errors="1" failures="1" skipped="0" time="46.113076">
+        <testcase name="test_native_balances_due_aging_and_progress_equal_existing_ar_ap_without_approved_reviews" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" line="30" class="Tests\Feature\DashboardDocumentPortfolioTest" classname="Tests.Feature.DashboardDocumentPortfolioTest" assertions="15" time="5.674656">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\DashboardDocumentPortfolioTest::test_native_balances_due_aging_and_progress_equal_existing_ar_ap_without_approved_reviews&#13;
+Failed asserting that 73 is identical to 0.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php:33</failure>
+        </testcase>
+        <testcase name="test_closed_dp_zero_is_included_while_unsupported_open_dp_retains_labeled_subtotal" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" line="35" class="Tests\Feature\DashboardDocumentPortfolioTest" classname="Tests.Feature.DashboardDocumentPortfolioTest" assertions="9" time="5.723507"/>
+        <testcase name="test_missing_due_date_keeps_balance_but_not_final_overdue_total" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" line="40" class="Tests\Feature\DashboardDocumentPortfolioTest" classname="Tests.Feature.DashboardDocumentPortfolioTest" assertions="6" time="5.459940"/>
+        <testcase name="test_missing_cutoff_currency_source_or_newer_pending_analysis_never_reuses_old_totals" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" line="43" class="Tests\Feature\DashboardDocumentPortfolioTest" classname="Tests.Feature.DashboardDocumentPortfolioTest" assertions="13" time="5.443446"/>
+        <testcase name="test_revoked_permission_or_source_version_never_leaks_balance" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" line="48" class="Tests\Feature\DashboardDocumentPortfolioTest" classname="Tests.Feature.DashboardDocumentPortfolioTest" assertions="7" time="5.515342"/>
+        <testcase name="test_same_native_keys_in_two_sources_stay_isolated_and_wrong_company_has_no_rows" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" line="52" class="Tests\Feature\DashboardDocumentPortfolioTest" classname="Tests.Feature.DashboardDocumentPortfolioTest" assertions="2" time="5.453032">
+          <error type="DomainException">Tests\Feature\DashboardDocumentPortfolioTest::test_same_native_keys_in_two_sources_stay_isolated_and_wrong_company_has_no_rows&#13;
+DomainException: SAP_CREDENTIALS_NOT_CONFIGURED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapClient.php:38
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapRegistry.php:102
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:171
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php:26
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php:53</error>
+        </testcase>
+        <testcase name="test_financial_dashboard_defaults_to_source_date_preserves_drillthrough_and_closing_guard" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" line="57" class="Tests\Feature\DashboardDocumentPortfolioTest" classname="Tests.Feature.DashboardDocumentPortfolioTest" assertions="14" time="6.260488"/>
+        <testcase name="test_main_monitoring_dashboard_includes_portfolio_but_bank_workspace_does_not_and_no_finance_is_written" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDocumentPortfolioTest.php" line="62" class="Tests\Feature\DashboardDocumentPortfolioTest" classname="Tests.Feature.DashboardDocumentPortfolioTest" assertions="13" time="6.582666"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\DashboardOperationalControlsTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardOperationalControlsTest.php" tests="4" assertions="78" errors="0" failures="0" skipped="0" time="21.268559">
+        <testcase name="test_native_period_submit_returns_the_operational_overview_for_every_available_provider" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardOperationalControlsTest.php" line="25" class="Tests\Feature\DashboardOperationalControlsTest" classname="Tests.Feature.DashboardOperationalControlsTest" assertions="38" time="6.330782"/>
+        <testcase name="test_invalid_period_displays_validation_feedback_after_the_native_redirect" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardOperationalControlsTest.php" line="45" class="Tests\Feature\DashboardOperationalControlsTest" classname="Tests.Feature.DashboardOperationalControlsTest" assertions="10" time="5.500191"/>
+        <testcase name="test_period_form_cannot_change_global_environment_or_company_and_fixture_stays_readonly" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardOperationalControlsTest.php" line="62" class="Tests\Feature\DashboardOperationalControlsTest" classname="Tests.Feature.DashboardOperationalControlsTest" assertions="8" time="4.678145"/>
+        <testcase name="test_different_authorized_companies_and_companydb_use_the_same_overview_without_cross_scope_rows" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardOperationalControlsTest.php" line="73" class="Tests\Feature\DashboardOperationalControlsTest" classname="Tests.Feature.DashboardOperationalControlsTest" assertions="22" time="4.759441"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

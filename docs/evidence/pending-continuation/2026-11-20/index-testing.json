@@ -1,0 +1,52 @@
+{
+    "mode": "testing",
+    "at": "2026-11-20T01:56:59+00:00",
+    "rows_before": 25114,
+    "indexes_before": [],
+    "installer": "Existing guarded setup identity, process-local override only",
+    "steps": [
+        {
+            "operation": "up",
+            "indexes": [
+                {
+                    "column": "ar_analysis_run_id",
+                    "position": 1,
+                    "non_unique": 1
+                },
+                {
+                    "column": "id",
+                    "position": 2,
+                    "non_unique": 1
+                }
+            ],
+            "rows": 25114,
+            "output": "INFO  Running migrations.  \n\r\n  2026_11_20_090000_add_ar_document_run_scan_index ..................................................... 685.08ms DONE"
+        },
+        {
+            "operation": "down",
+            "indexes": [],
+            "rows": 25114,
+            "output": "Owned Testing index removed; retained all document rows."
+        },
+        {
+            "operation": "up",
+            "indexes": [
+                {
+                    "column": "ar_analysis_run_id",
+                    "position": 1,
+                    "non_unique": 1
+                },
+                {
+                    "column": "id",
+                    "position": 2,
+                    "non_unique": 1
+                }
+            ],
+            "rows": 25114,
+            "output": "INFO  Running migrations.  \n\r\n  2026_11_20_090000_add_ar_document_run_scan_index ..................................................... 500.23ms DONE"
+        }
+    ],
+    "migrations_after": 30,
+    "tables_after": 68,
+    "status": "PASS"
+}

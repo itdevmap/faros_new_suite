@@ -1,0 +1,326 @@
+<?php
+
+namespace App\Services\Parsing;
+
+use App\Support\Decimal;
+use Carbon\CarbonImmutable;
+use DomainException;
+
+/** Local, deterministic CSV adapter. No financial evidence or approval is inferred. */
+class CsvAutoMapper
+{
+    private const ALIASES = [
+        'date' => ['date', 'txn date', 'tanggal', 'transaction date', 'tanggal transaksi', 'posting date', 'booking date'],
+        'description' => ['description', 'narration', 'keterangan', 'deskripsi', 'uraian'],
+        'reference' => ['reference', 'ref', 'referensi', 'no ref', 'nomor referensi'],
+        'debit' => ['debit', 'debet', 'withdrawal', 'uang keluar'],
+        'credit' => ['credit', 'kredit', 'deposit', 'uang masuk'],
+        'balance' => ['balance', 'saldo', 'saldo akhir', 'running balance'],
+        'amount' => ['amount', 'jumlah', 'mutasi', 'nominal'],
+        'direction' => ['db cr', 'debit credit', 'd c', 'tipe', 'type', 'direction'],
+        'native_id' => ['transaction id', 'bank transaction id', 'id transaksi'],
+    ];
+
+    private function name(string $s): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', preg_replace('/[_.\/()-]+/u', ' ', mb_strtolower(trim($s, " \t\r\n\xEF\xBB\xBF")))));
+    }
+
+    private function columns(array $cells): ?array
+    {
+        $columns = [];
+        foreach (self::ALIASES as $field => $names) {
+            $hits = [];
+            foreach ($cells as $i => $cell) {
+                if (in_array($this->name($cell), $names, true)) {
+                    $hits[] = $i;
+                }
+            }
+            if (count($hits) > 1) {
+                // Do not mistake a narrative row for a header, but never accept duplicate required headers.
+                if (count(array_intersect(array_map(fn ($c) => $this->name($c), $cells), ['date', 'tanggal', 'tanggal transaksi', 'saldo', 'balance'])) >= 2) {
+                    throw new DomainException('PARSER_AMBIGUOUS_COLUMNS');
+                }
+
+                return null;
+            }
+            if ($hits) {
+                $columns[$field] = $hits[0];
+            }
+        }
+
+        return isset($columns['date'],$columns['balance']) && (isset($columns['debit'],$columns['credit']) || isset($columns['amount'])) ? $columns : null;
+    }
+
+    public function resolve(#[\SensitiveParameter] string $path, array $mapping, callable $progress): array
+    {
+        $inventory = ($mapping['inventory_errors'] ?? false) === true;
+        $candidates = [];
+        foreach (['comma' => ',', 'semicolon' => ';', 'tab' => "\t"] as $label => $separator) {
+            $h = fopen($path, 'rb');
+            try {
+                for ($n = 0; $n < 100 && ($cells = fgetcsv($h, null, $separator, '"', '')) !== false; $n++) {
+                    if ($columns = $this->columns(array_map(fn ($v) => (string) $v, $cells))) {
+                        $candidates[] = [$label, $n, $columns];
+                        break;
+                    }
+                }
+            } finally {
+                fclose($h);
+            }
+        }
+        if (count($candidates) !== 1) {
+            throw new DomainException(count($candidates) ? 'PARSER_AMBIGUOUS_COLUMNS' : 'PARSER_MAPPING_REQUIRED');
+        }
+        [$delimiter,$header,$columns] = $candidates[0];
+        $source = app(SourceExtractor::class)->extract($path, 'csv', ['delimiter' => $delimiter], $progress);
+        $grid = $source['grid'];
+        $originalHeaders = $grid[$header]['cells'];
+        $transactions = [];
+        foreach (array_slice($grid, $header + 1) as $row) {
+            if (! array_filter($row['cells'], fn ($v) => trim($v) !== '')) {
+                continue;
+            }
+            $first = trim($row['cells'][0] ?? '');
+            if (app(CsvRecordKind::class)->isContext($row['cells'],$columns['date'])) {
+                continue;
+            }
+            if (count($row['cells']) !== count($originalHeaders) && ! $inventory) {
+                throw new DomainException('PARSER_CSV_ROW_SHAPE');
+            }
+            $transactions[] = $row;
+        }
+        if (! $transactions) {
+            throw new DomainException('PARSER_MAPPING_REQUIRED');
+        }
+        $period = $this->period($source['text']);
+        $rawDates = array_map(fn ($r) => trim($r['cells'][$columns['date']] ?? ''), $transactions);
+        try {
+            $dates = $this->dates($rawDates, $period);
+        } catch (DomainException $e) {
+            if (! $inventory) {
+                throw $e;
+            }
+            $dates = array_map(function ($value) use ($period) {
+                try {
+                    return $this->dates([$value], $period)[0];
+                } catch (DomainException) {
+                    return $value;
+                }
+            }, $rawDates);
+        }
+        $values = [];
+        foreach ($transactions as $r) {
+            foreach (isset($columns['amount']) && ! isset($columns['debit'],$columns['credit']) ? ['amount', 'balance'] : ['debit', 'credit', 'balance'] as $key) {
+                $v = trim($r['cells'][$columns[$key]] ?? '');
+                if ($key === 'amount') {
+                    $v = preg_replace('/\s+(DB|CR|DEBIT|CREDIT)\s*$/i', '', $v);
+                }if ($v !== '' && $v !== '-') {
+                    $values[] = $v;
+                }
+            }
+        }
+        try {
+            $locale = $this->locale($values);
+        } catch (DomainException $e) {
+            if (! $inventory) {
+                throw $e;
+            }
+            // A malformed value cannot erase the other records. Ambiguous values remain errors.
+            $usable = array_filter($values, function ($value) {
+                try {
+                    $this->locale([$value]);
+                    return true;
+                } catch (DomainException) {
+                    return false;
+                }
+            });
+            try {
+                $locale = $usable ? $this->locale(array_values($usable)) : 'plain';
+            } catch (DomainException) {
+                $locale = 'plain';
+            }
+        }
+        $canonical = ['date', 'reference', 'description', 'debit', 'credit', 'balance', 'transaction id'];
+        $adapted = [['source_row' => $grid[$header]['source_row'], 'cells' => $canonical, 'page' => 1]];
+        foreach ($transactions as $n => $r) {
+            try {
+            if (count($r['cells']) !== count($originalHeaders)) {
+                throw new DomainException('PARSER_CSV_ROW_SHAPE');
+            }
+            $cells = $r['cells'];
+            $get = fn ($key) => isset($columns[$key]) ? trim($cells[$columns[$key]]) : '';
+            $debit = $get('debit');
+            $credit = $get('credit');
+            if (! isset($columns['debit'],$columns['credit'])) {
+                $amount = $get('amount');
+                $direction = $get('direction');
+                if (preg_match('/\s+(DB|CR|DEBIT|CREDIT)\s*$/i', $amount, $m)) {
+                    if ($direction !== '' && $this->direction($direction) !== $this->direction($m[1])) {
+                        throw new DomainException('PARSER_DIRECTION_AMBIGUOUS');
+                    }
+                    $direction = $m[1];
+                    $amount = trim(substr($amount, 0, -strlen($m[0])));
+                }
+                $direction = $this->direction($direction);
+                $amount = Decimal::of($amount, $locale, false);
+                $debit = $direction === 'debit' ? $amount : '0';
+                $credit = $direction === 'credit' ? $amount : '0';
+            } else {
+                $debit = $debit === '' || $debit === '-' ? '0' : Decimal::of($debit, $locale, false);
+                $credit = $credit === '' || $credit === '-' ? '0' : Decimal::of($credit, $locale, false);
+            }
+            $adapted[] = ['source_row' => $r['source_row'], 'cells' => [$dates[$n], $get('reference'), $get('description'), $debit, $credit, Decimal::of($get('balance'), $locale), $get('native_id')], 'page' => 1];
+            } catch (DomainException $e) {
+                if (! $inventory) {
+                    throw $e;
+                }
+                $adapted[] = ['source_row' => $r['source_row'], 'cells' => [$dates[$n], '', '', '@invalid', '@invalid', '@invalid', ''], 'page' => 1, 'source_errors' => [$e->getMessage()]];
+            }
+        }
+        $orderedDates = $inventory ? array_values(array_filter($dates, fn ($d) => preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d))) : $dates;
+        $asc = $orderedDates;
+        $desc = $orderedDates;
+        sort($asc);
+        rsort($desc);
+        if ($orderedDates !== $asc && $orderedDates !== $desc) {
+            throw new DomainException('PARSER_ORDER_AMBIGUOUS');
+        }
+        $order = $orderedDates === $asc ? 'ascending' : 'descending';
+        // Metadata conversion is grounded solely in explicit source labels, never account defaults.
+        $text = preg_replace_callback('/^\s*(?:(?:(?:Tipe|Kode)\s+)?Mata Uang|Currency)\s*:\s*(Rp|[A-Z]{3})\s*$/mi', fn ($m) => 'Currency: '.(strcasecmp($m[1], 'Rp') === 0 ? 'IDR' : strtoupper($m[1])), $source['text']);
+        if ($period) {
+            $text .= "\nPeriod Start: ".$period[0]."\nPeriod End: ".$period[1];
+        }
+        $source['text'] = $text;
+        $source['grid'] = $adapted;
+
+        return ['source' => $source, 'source_records' => $grid, 'mapping' => array_merge($mapping, ['columns' => [], 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'order' => $order]),
+            'metadata_mapping' => ['date_format' => 'Y-m-d', 'amount_locale' => $locale],
+            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
+    }
+
+    private function direction(string $value): string
+    {
+        return match (strtoupper(trim($value))) {
+            'DB','D','DEBIT','DEBET' => 'debit','CR','C','CREDIT','KREDIT' => 'credit',default => throw new DomainException('PARSER_DIRECTION_AMBIGUOUS')
+        };
+    }
+
+    private function locale(array $values): string
+    {
+        $valid = [];
+        foreach (['plain', 'id', 'international'] as $locale) {
+            try {
+                $normalized = array_map(fn ($v) => Decimal::of($v, $locale), $values);
+                $valid[$locale] = $normalized;
+            } catch (DomainException) {
+            }
+        }
+        if (! $valid || count(array_unique(array_map(fn ($v) => json_encode($v), $valid))) !== 1) {
+            throw new DomainException('PARSER_NUMBER_AMBIGUOUS');
+        }
+
+        return array_key_first($valid);
+    }
+
+    private function period(string $text): ?array
+    {
+        preg_match_all('/^\s*(?:#\s*)?Periode\s*:\s*(\d{2}\/\d{2}\/\d{4})\s*-\s*(\d{2}\/\d{2}\/\d{4})\s*$/mi', $text, $matches, PREG_SET_ORDER);
+        if (! $matches) {
+            if (preg_match('/^\s*#?\s*Period Start\s*:\s*(\d{4}-\d{2}-\d{2})\s*$/mi', $text, $a) && preg_match('/^\s*#?\s*Period End\s*:\s*(\d{4}-\d{2}-\d{2})\s*$/mi', $text, $b)) {
+                $start = $this->date($a[1], 'Y-m-d');
+                $end = $this->date($b[1], 'Y-m-d');
+                if ($start > $end || CarbonImmutable::parse($start)->diffInDays($end) > 366) {
+                    throw new DomainException('PARSER_DATE_AMBIGUOUS');
+                }
+
+                return [$start, $end];
+            }
+
+            return null;
+        }
+        $ranges = [];
+        foreach ($matches as $m) {
+            $possible = [];
+            foreach (['d/m/Y', 'm/d/Y'] as $format) {
+                try {
+                    $a = $this->date($m[1], $format);
+                    $b = $this->date($m[2], $format);
+                    if ($a <= $b && CarbonImmutable::parse($a)->diffInDays($b) <= 366) {
+                        $possible[json_encode([$a, $b])] = [$a, $b];
+                    }
+                } catch (DomainException) {
+                }
+            }
+            if (count($possible) !== 1) {
+                throw new DomainException('PARSER_DATE_AMBIGUOUS');
+            }
+            $ranges[] = array_values($possible)[0];
+        }
+        if (count(array_unique(array_map('json_encode', $ranges))) !== 1) {
+            throw new DomainException('PARSER_DATE_AMBIGUOUS');
+        }
+
+        return $ranges[0];
+    }
+
+    private function date(string $s, string $format): string
+    {
+        try {
+            $d = CarbonImmutable::createFromFormat('!'.$format, $s, 'UTC');
+            if (! $d || $d->format($format) !== $s) {
+                throw new \RuntimeException;
+            }
+
+            return $d->toDateString();
+        } catch (\Throwable) {
+            throw new DomainException('PARSER_DATE_AMBIGUOUS');
+        }
+    }
+
+    private function dates(array $values, ?array $period): array
+    {
+        $valid = [];
+        foreach (['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y'] as $format) {
+            try {
+                $dates = array_map(fn ($s) => $this->date($s, $format), $values);
+                if ($period && array_filter($dates, fn ($d) => $d < $period[0] || $d > $period[1])) {
+                    continue;
+                }
+                $valid[] = $dates;
+            } catch (DomainException) {
+            }
+        }
+        if (! $valid && $period) {
+            $dates = [];
+            foreach ($values as $s) {
+                if (! preg_match('/^\d{2}\/\d{2}$/D', $s)) {
+                    throw new DomainException('PARSER_DATE_AMBIGUOUS');
+                }
+                $possibilities = [];
+                for ($year = (int) substr($period[0], 0, 4); $year <= (int) substr($period[1], 0, 4); $year++) {
+                    foreach (['d/m/Y', 'm/d/Y'] as $format) {
+                        try {
+                            $date = $this->date($s.'/'.$year, $format);
+                            if ($date >= $period[0] && $date <= $period[1]) {
+                                $possibilities[] = $date;
+                            }
+                        } catch (DomainException) {
+                        }
+                    }
+                }
+                $possibilities = array_values(array_unique($possibilities));
+                if (count($possibilities) !== 1) {
+                    throw new DomainException('PARSER_DATE_AMBIGUOUS');
+                }$dates[] = $possibilities[0];
+            }
+            $valid[] = $dates;
+        }
+        if (count(array_unique(array_map('json_encode', $valid))) !== 1) {
+            throw new DomainException('PARSER_DATE_AMBIGUOUS');
+        }
+
+        return $valid[0];
+    }
+}

@@ -1,0 +1,157 @@
+{
+  "status": "PASS",
+  "checks": [
+    {
+      "name": "automatic_actual_statement_and_honest_native_values",
+      "pass": true,
+      "seconds": 23.248,
+      "facts": {
+        "window": "Periode perbandingan 2026-10-01 \u2014 2026-10-31 \u00b7 Batas snapshot SAP 2026-11-18 \u00b7 IDR",
+        "metrics": {
+          "movement_difference": "Rp 0",
+          "bank_closing": "Rp 64.154.337,38",
+          "gl_closing": "Belum terbukti",
+          "closing_difference": "Belum terbukti"
+        },
+        "allocations": [
+          "259 transaksi \u00b7 223 teralokasi penuh \u00b7 0 parsial \u00b7 36 belum dialokasikan",
+          "285 baris \u00b7 223 teralokasi penuh \u00b7 0 parsial \u00b7 62 belum dialokasikan"
+        ],
+        "card": "Bank-to-GL Difference\n        Rp 0Neto seimbang\n                Mutasi neto 01\u201331 Okt 2026\n        Saldo akhir GL belum terbukti        Tren sebelumnya belum tersedia",
+        "reasons": "Analisis sistem: mengapa mutasi belum dialokasikan finalHasil analisisJumlah mutasiKandidat tersedia, tetapi masih ada syarat bukti yang belum terpenuhi.8Lebih dari satu kandidat cocok; relasi harus dipastikan sebelum alokasi.28",
+        "error": false
+      }
+    },
+    {
+      "name": "native_bank_pagination_preserves_context",
+      "pass": true,
+      "text": "36 baris \u00b7 Halaman 2 / 2 \u00b7 20 per halamanSebelumnya"
+    },
+    {
+      "name": "native_automatic_statement_get_submit",
+      "pass": true
+    },
+    {
+      "name": "second_bank_missing_statement",
+      "pass": true,
+      "status": 200,
+      "expected": true
+    },
+    {
+      "name": "future_uncovered_statement",
+      "pass": true,
+      "status": 200,
+      "expected": true
+    },
+    {
+      "name": "matching_related_header",
+      "pass": true,
+      "status": 200,
+      "expected": true
+    },
+    {
+      "name": "dashboard_monitoring",
+      "pass": true,
+      "status": 200,
+      "expected": true
+    }
+  ],
+  "screens": [
+    {
+      "width": 1672,
+      "overflow": false,
+      "cards": [
+        {
+          "x": 301,
+          "y": 654.359375,
+          "w": 325.25,
+          "h": 76.671875
+        },
+        {
+          "x": 636.25,
+          "y": 654.359375,
+          "w": 325.25,
+          "h": 76.671875
+        },
+        {
+          "x": 971.5,
+          "y": 654.359375,
+          "w": 325.25,
+          "h": 76.671875
+        },
+        {
+          "x": 1306.75,
+          "y": 654.359375,
+          "w": 325.25,
+          "h": 76.671875
+        }
+      ],
+      "maxRows": 20
+    },
+    {
+      "width": 1280,
+      "overflow": false,
+      "cards": [
+        {
+          "x": 301,
+          "y": 666.453125,
+          "w": 227.25,
+          "h": 76.671875
+        },
+        {
+          "x": 538.25,
+          "y": 666.453125,
+          "w": 227.25,
+          "h": 76.671875
+        },
+        {
+          "x": 775.5,
+          "y": 666.453125,
+          "w": 227.25,
+          "h": 76.671875
+        },
+        {
+          "x": 1012.75,
+          "y": 666.453125,
+          "w": 227.25,
+          "h": 76.671875
+        }
+      ],
+      "maxRows": 20
+    },
+    {
+      "width": 390,
+      "overflow": false,
+      "cards": [
+        {
+          "x": 28,
+          "y": 1246.984375,
+          "w": 334,
+          "h": 76.671875
+        },
+        {
+          "x": 28,
+          "y": 1333.65625,
+          "w": 334,
+          "h": 76.671875
+        },
+        {
+          "x": 28,
+          "y": 1420.328125,
+          "w": 334,
+          "h": 76.671875
+        },
+        {
+          "x": 28,
+          "y": 1507,
+          "w": 334,
+          "h": 76.671875
+        }
+      ],
+      "maxRows": 20
+    }
+  ],
+  "financial_forms_submitted": false,
+  "related_matching_scripts_executed": false,
+  "sap_calls": 0
+}

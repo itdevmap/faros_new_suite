@@ -1,0 +1,509 @@
+--- before/faros-app/app/Services/Sap/SapRegistry.php
++++ after/faros-app/app/Services/Sap/SapRegistry.php
+@@ -52,8 +52,31 @@
+         DB::transaction(function () use ($actor, $id, $username, $password) {
+             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
+             $s = SapDataSource::whereKey($id)->lockForUpdate()->firstOrFail();
+-            $s->update(['credentials' => compact('username', 'password'), 'version' => $s->version + 1, 'last_test_at' => null]);
++            $credentials = compact('username', 'password') + ['verify_tls' => $s->credentials['verify_tls'] ?? true];
++            $s->update(['credentials' => $credentials, 'version' => $s->version + 1, 'last_test_at' => null]);
+             app(AuditTrailService::class)->append('sap', 'source.credentials_rotated', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['version' => $s->version, 'changed_fields' => ['credentials']]);
++        }, 3);
++    }
++
++    public function tls(User $actor, int $id, bool $verify): void
++    {
++        app(AccessControl::class)->authorize($actor, 'sap.connection.manage');
++        DB::transaction(function () use ($actor, $id, $verify) {
++            app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
++            $s = SapDataSource::whereKey($id)->lockForUpdate()->firstOrFail();
++            if (! $verify && $s->environment !== 'Testing') {
++                throw new DomainException('SAP_TLS_TESTING_ONLY');
++            }
++            $credentials = $s->credentials;
++            if (! isset($credentials['username'], $credentials['password'])) {
++                throw new DomainException('SAP_CREDENTIALS_NOT_CONFIGURED');
++            }
++            if (($credentials['verify_tls'] ?? true) === $verify) {
++                return;
++            }
++            $credentials['verify_tls'] = $verify;
++            $s->update(['credentials' => $credentials, 'version' => $s->version + 1, 'last_test_at' => null]);
++            app(AuditTrailService::class)->append('sap', 'source.tls_policy_changed', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['version' => $s->version, 'status' => $verify ? 'tls_verified' : 'tls_unverified_testing', 'changed_fields' => ['verify_tls']]);
+         }, 3);
+     }
+ 
+--- before/faros-app/app/Services/Sap/SapClient.php
++++ after/faros-app/app/Services/Sap/SapClient.php
+@@ -72,9 +72,18 @@
+         $policy = app(SapPolicy::class);
+         $policy->request($method, $resource);
+         $endpoint = $policy->endpoint($source->base_url);
+-        $verify = config('sap.ca_file') ?: true;
+-        if ($verify !== true && (! is_string($verify) || ! is_file($verify))) {
+-            throw new DomainException('SAP_CA_FILE_INVALID');
++        $verify = $source->credentials['verify_tls'] ?? true;
++        if (! is_bool($verify)) {
++            throw new DomainException('SAP_TLS_POLICY_INVALID');
++        }
++        if (! $verify && $source->environment !== 'Testing') {
++            throw new DomainException('SAP_TLS_TESTING_ONLY');
++        }
++        if ($verify) {
++            $verify = config('sap.ca_file') ?: true;
++            if ($verify !== true && (! is_string($verify) || ! is_file($verify))) {
++                throw new DomainException('SAP_CA_FILE_INVALID');
++            }
+         }
+         $options = ['verify' => $verify, 'allow_redirects' => false, 'proxy' => ''];
+         if (! filter_var(trim($endpoint['host'], '[]'), FILTER_VALIDATE_IP)) {
+@@ -94,14 +103,42 @@
+                 }
+             } catch (DomainException $e) {
+                 throw $e;
+-            } catch (Throwable) {
+-                if ($attempt === $tries) {
+-                    throw new DomainException('SAP_TRANSPORT_FAILED');
++            } catch (Throwable $error) {
++                $code = $this->transportCode($error);
++                if ($attempt === $tries || in_array($code, ['SAP_TLS_CERTIFICATE_UNTRUSTED', 'SAP_CA_FILE_INVALID', 'SAP_TLS_HANDSHAKE_FAILED'], true)) {
++                    throw new DomainException($code);
+                 }
+             }
+             usleep($attempt * 100000);
+         }
+         throw new DomainException('SAP_REQUEST_FAILED');
++    }
++
++    private function transportCode(#[\SensitiveParameter] Throwable $error): string
++    {
++        for ($depth = 0; $error && $depth < 8; $depth++, $error = $error->getPrevious()) {
++            $errno = 0;
++            if (method_exists($error, 'getHandlerContext')) {
++                $errno = (int) ($error->getHandlerContext()['errno'] ?? 0);
++            } elseif (preg_match('/^cURL error ([0-9]{1,3}):/', $error->getMessage(), $match)) {
++                // Guzzle8 exposes the numeric cURL code in this prefix, not handler context.
++                $errno = (int) $match[1];
++            }
++            $code = match ($errno) {
++                6 => 'SAP_HOST_UNRESOLVED',
++                7 => 'SAP_CONNECTION_REFUSED',
++                28 => 'SAP_CONNECTION_TIMEOUT',
++                35 => 'SAP_TLS_HANDSHAKE_FAILED',
++                60 => 'SAP_TLS_CERTIFICATE_UNTRUSTED',
++                77 => 'SAP_CA_FILE_INVALID',
++                default => null,
++            };
++            if ($code) {
++                return $code;
++            }
++        }
++
++        return 'SAP_TRANSPORT_FAILED';
+     }
+ 
+     public function rows(SapDataSource $source, string $object, string $start, string $end, callable $progress, array $reconciliationIds = []): array
+--- before/faros-app/app/Http/Controllers/SapController.php
++++ after/faros-app/app/Http/Controllers/SapController.php
+@@ -50,6 +50,14 @@
+         $credentials = $this->credentialInput($r);
+ 
+         return $this->change($r, 'Data Source', fn () => app(SapRegistry::class)->credentials($r->user(), $source, $credentials['username'], $credentials['password']), 'Kredensial SAP tersimpan terenkripsi. Jalankan Test Koneksi kembali.');
++    }
++
++    public function tls(Request $r, int $source)
++    {
++        app(AccessControl::class)->authorize($r->user(), 'sap.connection.manage');
++        $data = $r->validate(['verify_tls' => ['required', 'boolean']]);
++
++        return $this->change($r, 'Test Koneksi', fn () => app(SapRegistry::class)->tls($r->user(), $source, (bool) $data['verify_tls']), 'Pengaturan TLS tersimpan. Jalankan Test Connection untuk menguji konfigurasi terbaru.');
+     }
+ 
+     private function credentialInput(#[\SensitiveParameter] Request $r): array
+--- before/faros-app/routes/web.php
++++ after/faros-app/routes/web.php
+@@ -68,6 +68,7 @@
+         Route::post('/sources', [SapController::class, 'create'])->name('create');
+         Route::post('/sources/{source}/active', [SapController::class, 'active'])->whereNumber('source')->name('active');
+         Route::post('/sources/{source}/credentials', [SapController::class, 'credentials'])->whereNumber('source')->name('credentials');
++        Route::post('/sources/{source}/tls', [SapController::class, 'tls'])->whereNumber('source')->name('tls');
+         Route::post('/sources/{source}/test', [SapController::class, 'test'])->whereNumber('source')->name('test');
+         Route::post('/sources/{source}/sync', [SapController::class, 'sync'])->whereNumber('source')->name('sync');
+         Route::get('/runs/{run}', [SapController::class, 'status'])->whereUuid('run')->name('status');
+--- before/faros-app/resources/views/workspace/premium/sap.blade.php
++++ after/faros-app/resources/views/workspace/premium/sap.blade.php
+@@ -2,7 +2,13 @@
+ @section('title','SAP B1 — Setup Koneksi & Sinkronisasi')
+ @section('content')
+ <section class="v3-page-header sap-heading"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-label="Ciutkan navigasi" aria-expanded="true"><x-ui.icon name="database" :size="33"/></button><div><h1>SAP B1 — Setup Koneksi & Sinkronisasi</h1><p>Integrasi SAP Business One melalui Service Layer read-only, terpisah menurut sumber dan periode.</p></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang konfigurasi SAP"><x-ui.icon name="sync" :size="18"/></button></section>
+-<div class="sap-disclosure"><x-ui.icon name="info" :size="21"/><span><strong>SAP read-only.</strong> Konfigurasi dan riwayat MySQL FAROS aktual. SAP Testing belum tersedia; hasil uji lokal bukan bukti koneksi live. Tidak ada posting dokumen SAP.</span></div>
++<div class="sap-disclosure"><x-ui.icon name="info" :size="21"/><span><strong>SAP read-only.</strong> Konfigurasi dan riwayat MySQL FAROS aktual.
++@if($selected?->last_test_at && $selected->is_active)
++Koneksi sumber terpilih berhasil diuji dan metadata terbaca.
++@else
++Simpan konfigurasi sumber, lalu jalankan Test Connection.
++@endif
++Hasil uji koneksi terpisah dari kelengkapan snapshot dan verifikasi keuangan.</span></div>
+ <nav class="control-tabs sap-tabs" aria-label="Koneksi SAP">@foreach($definition['tabs'] as $name)<a href="{{ route('workspace.show',['module'=>'sap','tab'=>$name,'source_id'=>$selected?->id]) }}" data-premium-nav data-sap-tab="{{ $name }}" @if($tab===$name) aria-current="page" @endif><x-ui.icon :name="['Data Source'=>'database','Test Koneksi'=>'shield','Sync Periode'=>'sync','Riwayat'=>'clock'][$name]" :size="21"/>{{ $name }}</a>@endforeach</nav>
+ @if(session('status'))<p role="status" class="control-feedback">{{ session('status') }}</p>@endif
+ @if(session('control_error'))<p role="alert" class="control-feedback error">{{ session('control_error') }}</p>@endif
+@@ -10,10 +16,19 @@
+ @if($sources->isNotEmpty())<form method="get" class="control-filter sap-source-picker"><input type="hidden" name="tab" value="{{ $tab }}"><label>Sumber terdaftar<select name="source_id">@foreach($sources as $source)<option value="{{ $source->id }}" @selected($selected?->id===$source->id)>#{{ $source->id }} · {{ $source->company_db }} · {{ $source->environment }}</option>@endforeach</select></label><button type="submit" class="control-button">Pilih Sumber</button></form>@endif
+ @if($tab!=='Riwayat')
+ <div class="sap-setup-grid">
+-<x-ui.card title="Konfigurasi SAP Source" icon="bank"><x-slot:action><span class="control-pill {{ $selected?->last_test_at?'yes':'' }}">{{ $selected?->last_test_at?'Metadata terbaca':'Belum terhubung' }}</span></x-slot:action>
++<x-ui.card title="Konfigurasi SAP Source" icon="bank"><x-slot:action><span class="control-pill {{ $selected?->last_test_at && $selected->is_active?'yes':'' }}">{{ $selected?->last_test_at && $selected->is_active?'Terhubung · metadata terbaca':'Belum terhubung' }}</span></x-slot:action>
+ <p class="control-caption">Identitas source dikunci setelah registrasi. Kredensial disimpan terenkripsi dan tidak ditampilkan kembali.</p>
+-@if($selected)<dl class="sap-identity"><dt>Perusahaan</dt><dd>{{ $companies->firstWhere('id',$selected->company_id)?->company_code ?? 'Sesuai scope' }}</dd><dt>Environment</dt><dd>{{ $selected->environment }}</dd><dt>CompanyDB</dt><dd>{{ $selected->company_db }}</dd><dt>Secret Reference</dt><dd>{{ $selected->credential_reference }} · {{ $selected->credentials?'Tersimpan terenkripsi':'Belum dikonfigurasi' }}</dd><dt>Status / Versi</dt><dd>{{ $selected->is_active?'Aktif':'Nonaktif' }} / v{{ $selected->version }}</dd><dt>Terakhir diuji</dt><dd>{{ $selected->last_test_at?->timezone('Asia/Jakarta')->format('d M Y H:i') ?? 'Belum diuji' }}</dd></dl>
+-@if($manage)<div class="control-actions"><form method="post" action="{{ route('sap.test',$selected->id) }}" data-pending-form>@csrf<button type="submit" class="control-button control-primary" @disabled(!$selected->credentials||!$selected->is_active) data-pending-label="Menguji…">Test Connection</button></form><form method="post" action="{{ route('sap.active',$selected->id) }}" data-pending-form>@csrf<input type="hidden" name="is_active" value="{{ $selected->is_active?0:1 }}"><button type="submit" class="control-button" data-pending-label="Menyimpan…">{{ $selected->is_active?'Nonaktifkan':'Aktifkan' }} Sumber</button></form></div>@endif
++@if($selected)<dl class="sap-identity"><dt>Perusahaan</dt><dd>{{ $companies->firstWhere('id',$selected->company_id)?->company_code ?? 'Sesuai scope' }}</dd><dt>Environment</dt><dd>{{ $selected->environment }}</dd><dt>CompanyDB</dt><dd>{{ $selected->company_db }}</dd><dt>Secret Reference</dt><dd>{{ $selected->credential_reference }} · {{ $selected->credentials?'Tersimpan terenkripsi':'Belum dikonfigurasi' }}</dd><dt>Status / Versi</dt><dd>{{ $selected->is_active?'Aktif':'Nonaktif' }} / v{{ $selected->version }}</dd><dt>Terakhir berhasil diuji</dt><dd>{{ $selected->last_test_at?->timezone('Asia/Jakarta')->format('d M Y H:i') ?? 'Belum berhasil diuji' }}</dd></dl>
++<p class="control-caption">Verifikasi sertifikat TLS: <strong>{{ ($selected->credentials['verify_tls'] ?? true) ? 'Aktif' : 'Nonaktif · khusus Testing' }}</strong></p>
++@if($manage)
++<div class="control-actions"><form method="post" action="{{ route('sap.test',$selected->id) }}" data-pending-form>@csrf<button type="submit" class="control-button control-primary" @disabled(!$selected->credentials||!$selected->is_active) data-pending-label="Menguji…">Test Connection</button></form><form method="post" action="{{ route('sap.active',$selected->id) }}" data-pending-form>@csrf<input type="hidden" name="is_active" value="{{ $selected->is_active?0:1 }}"><button type="submit" class="control-button" data-pending-label="Menyimpan…">{{ $selected->is_active?'Nonaktifkan':'Aktifkan' }} Sumber</button></form></div>
++<form method="post" action="{{ route('sap.tls',$selected->id) }}" data-pending-form class="sap-registration" data-sap-tls>
++    @csrf
++    <label for="sap-verify-tls">Verifikasi sertifikat TLS<select id="sap-verify-tls" name="verify_tls" required><option value="1" @selected($selected->credentials['verify_tls'] ?? true)>Aktif</option><option value="0" @selected(!($selected->credentials['verify_tls'] ?? true)) @disabled($selected->environment!=='Testing')>Nonaktif · khusus Testing</option></select></label>
++    <p class="control-caption">Untuk sertifikat self-signed pada koneksi Testing, Anda dapat menonaktifkan verifikasi. Kredensial tidak perlu diisi ulang. Uji koneksi kembali setelah mengubah pengaturan.</p>
++    <button type="submit" class="control-button" @disabled(!$selected->credentials) data-pending-label="Menyimpan…">Simpan Pengaturan TLS</button>
++</form>
++@endif
+ @endif
+ @if($manage && $tab==='Data Source')
+     @if($selected)
+@@ -47,6 +62,6 @@
+ </div>
+ @endif
+ <div class="sap-lower-grid"><x-ui.card title="Riwayat Sinkronisasi" icon="statement"><x-slot:action><a href="{{ route('workspace.show',['module'=>'sap','tab'=>'Riwayat','source_id'=>$selected?->id]) }}" data-premium-nav class="control-link">Lihat semua →</a></x-slot:action>
+-<div class="control-scroll"><table class="sap-history"><thead><tr><th>Waktu (WIB)</th><th>Objek / Sumber</th><th>Periode</th><th>Records</th><th>Hasil / Progress</th></tr></thead><tbody>@forelse($runs as $run)<tr @if(in_array($run->status,['queued','running'])) data-sap-run="{{ route('sap.status',$run->id) }}" @endif><td>{{ $run->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }}<small>{{ substr($run->id,0,8) }}</small></td><td>{{ implode(', ',$run->object_types) }}<small>{{ $run->company_db }} · {{ $run->environment }}</small></td><td>{{ $run->period_start }}<small>{{ $run->period_end }}</small></td><td data-sap-count>{{ $run->fetched_count }}</td><td><span class="control-pill {{ $run->status==='completed'?'yes':($run->status==='failed'?'no':'') }}" data-sap-status>{{ $run->status }}</span><small data-sap-progress>{{ $run->completed_objects }}/{{ count($run->object_types) }} objek</small><small data-sap-error>{{ $run->error_code }}</small></td></tr>@empty<tr><td colspan="5" class="sap-empty">Belum ada sinkronisasi. Tidak ada angka contoh atau hasil SAP live.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $runs->links() }}</div><p class="control-caption" data-sap-poll-state role="status">{{ $runs->contains(fn($r)=>in_array($r->status,['queued','running']))?'Memantau progres aktual…':'Riwayat sesuai database FAROS.' }}</p></x-ui.card>
+-<aside class="sap-policy-panels"><section><x-ui.icon name="shield"/><div><h2>Kebijakan Read-only</h2><p>Objek bisnis hanya GET. POST diizinkan tepat pada Login/Logout. Nested path, batch, SQL dan redirect ditolak.</p></div></section><section><x-ui.icon name="layers"/><div><h2>Aturan Identitas Source</h2><p>Perusahaan, source, environment dan CompanyDB terpisah. Resync mempertahankan snapshot lama; cakupan rekonsiliasi internal harus dibuktikan.</p></div></section><section><x-ui.icon name="info"/><div><h2>Testing & Production Terpisah</h2><p>Testing belum tersedia. Kontrak lokal telah disiapkan; Production tetap nonaktif sampai setup dan verifikasi deployment tersendiri.</p></div></section></aside></div>
++<div class="control-scroll"><table class="sap-history"><thead><tr><th>Waktu (WIB)</th><th>Objek / Sumber</th><th>Periode</th><th>Records</th><th>Hasil / Progress</th></tr></thead><tbody>@forelse($runs as $run)<tr @if(in_array($run->status,['queued','running'])) data-sap-run="{{ route('sap.status',$run->id) }}" @endif><td>{{ $run->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }}<small>{{ substr($run->id,0,8) }}</small></td><td>{{ implode(', ',$run->object_types) }}<small>{{ $run->company_db }} · {{ $run->environment }}</small></td><td>{{ $run->period_start }}<small>{{ $run->period_end }}</small></td><td data-sap-count>{{ $run->fetched_count }}</td><td><span class="control-pill {{ $run->status==='completed'?'yes':($run->status==='failed'?'no':'') }}" data-sap-status>{{ $run->status }}</span><small data-sap-progress>{{ $run->completed_objects }}/{{ count($run->object_types) }} objek</small><small data-sap-error>{{ $run->error_code }}</small></td></tr>@empty<tr><td colspan="5" class="sap-empty">Belum ada sinkronisasi data bisnis. Uji koneksi tidak membuat snapshot.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $runs->links() }}</div><p class="control-caption" data-sap-poll-state role="status">{{ $runs->contains(fn($r)=>in_array($r->status,['queued','running']))?'Memantau progres aktual…':'Riwayat sesuai database FAROS.' }}</p></x-ui.card>
++<aside class="sap-policy-panels"><section><x-ui.icon name="shield"/><div><h2>Kebijakan Read-only</h2><p>Objek bisnis hanya GET. POST diizinkan tepat pada Login/Logout. Nested path, batch, SQL dan redirect ditolak.</p></div></section><section><x-ui.icon name="layers"/><div><h2>Aturan Identitas Source</h2><p>Perusahaan, source, environment dan CompanyDB terpisah. Resync mempertahankan snapshot lama; cakupan rekonsiliasi internal harus dibuktikan.</p></div></section><section><x-ui.icon name="info"/><div><h2>Testing & Production Terpisah</h2><p>Pengaturan dan hasil uji koneksi mengikuti sumber terpilih. Production tetap nonaktif sampai setup dan verifikasi deployment tersendiri.</p></div></section></aside></div>
+ @endsection
+--- before/faros-app/app/Support/OperationMessage.php
++++ after/faros-app/app/Support/OperationMessage.php
+@@ -37,6 +37,13 @@
+             'SAP_ENDPOINT_INVALID' => 'Gunakan alamat HTTPS Service Layer yang valid dengan path /b1s/v1 atau /b1s/v2.',
+             'SAP_HOST_UNRESOLVED' => 'Nama host SAP belum dapat ditemukan dari server FAROS. Periksa alamat, DNS, jaringan atau VPN, lalu uji kembali.',
+             'SAP_ENDPOINT_UNSAFE' => 'Gunakan alamat server SAP yang valid. Alamat loopback, link-local atau multicast tidak dapat digunakan.',
++            'SAP_TLS_CERTIFICATE_UNTRUSTED' => 'Sertifikat TLS SAP belum dapat diverifikasi. Percayai CA SAP, atau gunakan opsi nonaktifkan verifikasi khusus Testing untuk sertifikat self-signed.',
++            'SAP_TLS_TESTING_ONLY' => 'Verifikasi sertifikat TLS hanya boleh dinonaktifkan untuk koneksi Testing.',
++            'SAP_TLS_POLICY_INVALID' => 'Pengaturan verifikasi TLS tidak valid. Pilih pengaturan TLS kembali.',
++            'SAP_CA_FILE_INVALID' => 'Berkas CA SAP pada server FAROS belum valid atau tidak dapat dibaca.',
++            'SAP_TLS_HANDSHAKE_FAILED' => 'Negosiasi TLS dengan SAP belum berhasil. Periksa versi TLS dan konfigurasi Service Layer.',
++            'SAP_CONNECTION_REFUSED' => 'Koneksi ke alamat dan port SAP belum dapat dibuka. Periksa Service Layer, jaringan dan VPN.',
++            'SAP_CONNECTION_TIMEOUT' => 'Koneksi SAP melewati batas waktu. Periksa jaringan, VPN dan respons Service Layer.',
+             'SAP_SOURCE_NOT_READY','SAP_CREDENTIALS_NOT_CONFIGURED' => 'Sumber SAP belum siap. Periksa kredensial, status aktif, dan hasil Test Koneksi.',
+             'SAP_PRODUCTION_NOT_ENABLED' => 'Koneksi Production belum diaktifkan untuk deployment ini.',
+             'SAP_SYNC_ALREADY_PENDING' => 'Sinkronisasi sumber ini masih mengantre atau berjalan.',
+--- before/docs/guides/USER_MANUAL_SAP_SETUP.md
++++ after/docs/guides/USER_MANUAL_SAP_SETUP.md
+@@ -1,10 +1,14 @@
+ # UI07 / Phase03 — Koneksi SAP & Sync
+ 
+-Open `/workspace/sap` with configuration Admin. Create a real FAROS company under Otorisasi & Audit → Company Access → Company Registry (company code/name). In SAP → Data Source, fill company, environment, CompanyDB, HTTPS Service Layer URL, **Username SAP** and **Password SAP**, then **Daftarkan Source**. The internal credential reference is generated automatically; no manual secret-reference, IP allowlist or terminal input is required. Use a URL ending in `/b1s/v1` or `/b1s/v2`. The FAROS server must be able to reach SAP through its network/VPN. A private CA still needs to be trusted by the FAROS server.
++Open `/workspace/sap` with configuration Admin. Create a real FAROS company under Otorisasi & Audit → Company Access → Company Registry (company code/name). In SAP → Data Source, fill company, environment, CompanyDB, HTTPS Service Layer URL, **Username SAP** and **Password SAP**, then **Daftarkan Source**. The internal credential reference is generated automatically; no manual secret-reference, IP allowlist or terminal input is required. Use a URL ending in `/b1s/v1` or `/b1s/v2`. The FAROS server must be able to reach SAP through its network/VPN. With certificate verification enabled, a private CA needs to be trusted by the FAROS server; the explicit Testing option is described below.
+ 
+ For an existing source, choose it under **Sumber terdaftar** and click **Pilih Sumber**. Under **Kredensial sumber terpilih**, enter both username and password and click **Simpan Kredensial**. Stored credentials are never prefilled or displayed again. Validation errors require re-entering both credential fields; ordinary company/source fields may be retained. To add another connection, open **Daftarkan source baru**. Password spaces are preserved; use the actual SAP read-only account credentials.
+ 
+-Saving registers/stores credentials only; it does not contact SAP or establish a successful connection. Continue to **Test Koneksi**. Replacing credentials increments the source version and clears the previous connection-test result, so run Test Koneksi again before sync. Only `sap.connection.manage` may save credentials; financial/view access alone cannot. Source company/environment/CompanyDB remain fixed. Credentials are encrypted at rest; audit contains source/version/change metadata without username/password. Production remains disabled and TLS certificate verification remains required. The hidden CLI is still an optional server administration fallback, not a required UI step. No real SAP credentials should be sent in chat.
++Saving registers/stores credentials only; it does not contact SAP or establish a successful connection. Continue to **Test Koneksi**. Replacing credentials increments the source version and clears the previous connection-test result, so run Test Koneksi again before sync. Only `sap.connection.manage` may save credentials/TLS preferences; financial/view access alone cannot. Source company/environment/CompanyDB remain fixed. Credentials are encrypted at rest; audit contains source/version/change metadata without username/password. Production remains disabled and requires TLS certificate verification. The hidden CLI is still an optional server administration fallback, not a required UI step. No real SAP credentials should be sent in chat.
++
++**Self-signed certificate on Testing:** under the selected source, choose **Verifikasi sertifikat TLS → Nonaktif · khusus Testing**, then **Simpan Pengaturan TLS**, then **Test Connection**. This follows the user's stated setup preference. You do not need to re-enter username/password to change TLS. Default is Aktif; Production cannot opt out. Changing TLS increments the source version and clears previous test readiness; rotating credentials preserves the chosen TLS setting. Opting out skips certificate/hostname authentication for this Testing source, while HTTPS encryption, destination validation and read-only SAP requests remain. Prefer Aktif plus a trusted SAP CA when certificate authentication is needed.
++
++If a test shows **Sertifikat TLS SAP belum dapat diverifikasi**, the TLS handshake failed before login; the source/credentials remain saved. DNS, timeout and connection-opening failures now have separate messages without raw provider details. A successful test means Login, read-only metadata GET and Logout completed under the configured identity; it does not sync business objects or verify financial evidence.
+ 
+ The previous **Alamat SAP belum diizinkan oleh konfigurasi server** restriction has been removed at the user's request. Refresh and save again through the frontend; you do not need to register the address/IP in server configuration. Saving validates URL format and stores credentials without contacting SAP. **Test Koneksi** then resolves the hostname (or uses the IP in the URL), checks the destination and attempts Login/read-only metadata/Logout. If the hostname cannot be found, FAROS shows a DNS/network/VPN message and keeps the encrypted saved configuration. Loopback/link-local/multicast addresses are not SAP network destinations accepted by this setup. A shared profile-menu template syntax error that previously hid the old rejection behind HTTP500 has also been corrected and recompiled. Do not send credentials in chat.
+ 
+--- before/docs/architecture/SAP_CONNECTION_SETUP.md
++++ after/docs/architecture/SAP_CONNECTION_SETUP.md
+@@ -22,14 +22,16 @@
+ `SAP_ENVIRONMENT=Testing`
+ `SAP_SECRET_REFERENCE=secret-store/faros/pmo/testing`
+ 
+-No real credentials included. Never bypass TLS validation. SAP business data only read via GET and saved into FAROS MySQL.
++No real credentials included. TLS validation defaults on and remains required for Production. User's explicit Testing/self-signed preference may disable validation per source through the audited frontend control. SAP business data only read via GET and saved into FAROS MySQL.
+ 
+ ## Period sync
+ Use document posting date for chosen business semantics, journal `ReferenceDate` if verified in metadata, and independent incremental checkpoint. A manual requested period must not be silently overridden by last sync checkpoint. Cross-period matching searches a controlled lookback window without pretending those documents were within requested sync date range.
+ 
+ ## Phase03 implemented local setup
+ 
+-Existing SAP workspace uses actual registry/history, four tabs, no dummy runs. User's 17 November2026 instruction removes the mandatory server host/IP allowlist. Admin saves the URL and credentials without DNS or SAP network calls. On Test Koneksi/sync, normal private/public unicast IPs work directly; hostnames resolve through FAROS server DNS and validated results are pinned for each HTTP request. `FAROS_SAP_ENDPOINTS_JSON` is now an optional host:port DNS override for existing deployments/tests; an empty map uses normal DNS. No manual IP entry is required. Set trusted CA via FAROS_SAP_CA_FILE if private CA; no disable TLS option. Register real FAROS company first, then Testing source and explicit /b1s/v2 URL. Source namespace cannot be edited; replacement creates a new source.
++Existing SAP workspace uses actual registry/history, four tabs, no dummy runs. User's 17 November2026 instruction removes the mandatory server host/IP allowlist. Admin saves the URL and credentials without DNS or SAP network calls. On Test Koneksi/sync, normal private/public unicast IPs work directly; hostnames resolve through FAROS server DNS and validated results are pinned for each HTTP request. `FAROS_SAP_ENDPOINTS_JSON` is now an optional host:port DNS override for existing deployments/tests; an empty map uses normal DNS. No manual IP entry is required. Set trusted CA via FAROS_SAP_CA_FILE if private CA. The selected-source TLS form can explicitly disable certificate verification for Testing only, honoring the user's self-signed setup preference; default/Production remain verified. Register real FAROS company first, then Testing source and explicit /b1s/v2 URL. Source namespace cannot be edited; replacement creates a new source.
++
++POST `/sap/sources/{source}/tls` requires current configuration Admin permission, active authenticated user, CSRF and boolean verify_tls. Existing encrypted credentials JSON stores optional boolean verify_tls; absent defaults true. No schema migration. Registry mutation rejects false for Production, preserves username/password, increments source version/clears last_test_at and atomically appends `source.tls_policy_changed` with version/status/changed-fields only. No-op is idempotent. Credential rotation preserves the flag. Client rejects malformed flags and Production false before transport; explicit Testing false skips certificate/hostname validation but retains HTTPS, direct DNS pinning, no redirects/proxies and exact read-only SAP policy. cURL certificate/handshake/timeout/connect errors map to sanitized codes via exception chain (Guzzle7 handler context or Guzzle8 numeric cURL prefix), never provider response or credential text. Successful tests remain actual metadata connectivity evidence only.
+ 
+ Target validation rejects userinfo/query/fragment/non-HTTPS/wrong API base, invalid port/hostname/ambiguous IP formats, loopback/wildcard/link-local/metadata/multicast and IPv6 transition aliases. Every resolved IP is checked, including mixed safe/unsafe DNS responses. Original hostname is retained for TLS; redirects and environment HTTP proxies are disabled so a proxy cannot bypass validated DNS pinning. IPv6 resolve destinations are bracketed per [libcurl CURLOPT_RESOLVE](https://curl.se/libcurl/c/CURLOPT_RESOLVE.html). DNS failure returns `SAP_HOST_UNRESOLVED` without credentials/endpoint details and leaves the saved source intact. Resolver timing follows OS DNS configuration; real network/SAP compatibility remains to be verified. Mandatory allowlist statements in historical Phase03 plans/deliveries are superseded by this user-requested amendment.
+ 
+@@ -39,6 +41,6 @@
+ 
+ Exact business GET allowlist excludes actions/nested paths/batch/SQL. POST only exact Login/Logout. HTTPS/IP pin/TLS/redirect deny enforced on every request; pagination retains origin/base/entity/filter/order. OData metadata/date-field validation still required against actual SAP version. InternalReconciliations has documented keyed GET only; provide explicit IDs via validated request, never call POST to enumerate it. Its coverage cannot be assumed complete.
+ 
+-Limits: 366-day window, <=500 pages and10k records per object, bounded response/jobs, manual period only. No load test/atomic SAP source transaction claimed; source can change during paginated reads, so captured snapshot is extraction evidence pending business validation. Production remains disabled. SAP Testing unavailable per user; only deterministic HTTP contract tests executed. No business SAP writes occurred.
++Limits: 366-day window, <=500 pages and10k records per object, bounded response/jobs, manual period only. No load test/atomic SAP source transaction claimed; source can change during paginated reads, so captured snapshot is extraction evidence pending business validation. Production remains disabled. Original Phase03 delivery had no live SAP access and used deterministic contracts. On17 November2026 the user's existing SMA Testing source completed actual Login/metadata GET/Logout after applying its explicitly requested self-signed Testing TLS preference (certificate verification false). This proves configured-endpoint metadata connectivity only, not independent certificate/identity proof, business snapshot completeness or financial UAT. No business SAP writes occurred.
+ 
+ Primary references reviewed: https://learning.sap.com/courses/leveraging-the-sap-business-one-service-layer/logging-in-and-logging-out-using-service-layer-api ; https://learning.sap.com/courses/leveraging-the-sap-business-one-service-layer/exploring-various-data-retrieval-options-using-get-request ; https://help.sap.com/doc/056f69366b5345a386bb8149f1700c19/10.0/en-US/Service%20Layer%20API%20Reference.html .
+--- before/docs/architecture/SECURITY_AUTH_AUDIT.md
++++ after/docs/architecture/SECURITY_AUTH_AUDIT.md
+@@ -47,6 +47,7 @@
+ 
+ ## SAP security
+ - Admin-entered HTTPS Service Layer URL with certificate validation; no mandatory host/IP allowlist after the user's17 November2026 instruction. Resolve on connection, validate every destination and pin DNS for each request; disable redirects/proxies. Local/metadata/multicast targets remain blocked; ordinary intranet/public unicast destinations work without server registration. Existing endpoint map is an optional DNS override, not an admission list. No skip verify in production.
++- Per user's stated self-signed Testing setup, an authorized Admin may explicitly disable certificate verification for one Testing source. Default true; Production false and malformed stored values fail closed. This opts out of server certificate/hostname authentication, not HTTPS encryption or business-read-only enforcement. Optional typed verify_tls is encrypted with existing credentials; changing it is versioned/audited, invalidates previous test readiness and never returns username/password to the frontend. Rotation retains this policy; re-enable through the same form with a trusted CA. No global env-based opt-out.
+ - Credential references to secret store/encrypted-at-rest; encryption key separate from DB; rotation and access logging.
+ - SAP authorization account limited to read-only business objects; session login allowed, no business POST/PATCH/PUT/DELETE.
+ - Never send secrets to browser or Codex output. Sensitive endpoint URLs may require redaction in logs.
+--- before/docs/architecture/ERD_AND_DATA_DICTIONARY.md
++++ after/docs/architecture/ERD_AND_DATA_DICTIONARY.md
+@@ -193,6 +193,8 @@
+ 
+ ## Implemented Phase03 SAP snapshot schema
+ 
++17 November2026 SAP Testing TLS amendment: the existing encrypted `sap_data_sources.credentials` JSON contains `username`, `password` and optional boolean `verify_tls` (missing defaults true). Explicit false is allowed only for a Testing source, selected by authorized Admin; Production/malformed flags fail closed. No column/table/relationship or migration change. TLS changes preserve credential values, increment existing source version, clear last_test_at and append `source.tls_policy_changed` with version/status/changed-fields only. Credential rotation preserves the flag; no raw credential JSON is exposed to the browser. This is distinct from source identity/financial snapshot verification.
++
+ Seventh migration adds four tables, no old migration edits. Namespace is company_id + sap_data_source_id + environment + company_db. Source identity immutable through service/API; credentials rotated with version increment and connection-test invalidation. Production registered inactive and network use explicitly blocked.
+ 
+ ```mermaid
+--- before/faros-app/resources/views/layouts/dashboard-v3.blade.php
++++ after/faros-app/resources/views/layouts/dashboard-v3.blade.php
+@@ -46,10 +46,10 @@
+         <label class="v3-context-select"><x-ui.icon name="bank" :size="23"/><span>Perusahaan</span><select data-v3-company aria-label="{{ $isReal ? 'Perusahaan sesuai hak akses' : 'Perusahaan contoh; pilihan backend belum tersedia' }}" disabled title="Identitas fixture lokal, bukan hak akses company"><option value="{{ $preview['company'] }}">{{ $preview['company'] }}{{ $isReal ? '' : ' · contoh' }}</option></select><x-ui.icon name="down" :size="15"/></label>
+         <label class="v3-context-select v3-context-source"><x-ui.icon name="database" :size="22"/><span>Sumber</span><select data-v3-source aria-label="{{ $isReal ? 'Sumber MySQL FAROS' : 'Sumber fixture; SAP belum terhubung' }}" disabled title="Belum ada SAP data source terdaftar"><option value="{{ $isReal ? 'faros-security' : 'local-fixture' }}">{{ $isReal ? 'MySQL FAROS ('.app()->environment().')' : 'Fixture lokal (SIMULASI)' }}</option></select><x-ui.icon name="down" :size="15"/></label>
+         <label class="v3-context-select v3-context-period"><x-ui.icon name="calendar" :size="22"/><span>Snapshot</span><select aria-label="{{ $isReal ? 'Tanggal tampilan FAROS' : 'Snapshot fixture lokal' }}" disabled><option>{{ \Carbon\CarbonImmutable::parse($preview['as_of'])->locale('id')->translatedFormat('d M Y') }}</option></select><x-ui.icon name="down" :size="15"/></label>
+-    </div><div class="v3-top-actions"><span class="v3-sap-state"><x-ui.icon name="info" :size="17"/>SAP belum terhubung</span><button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber dan simulasi"><x-ui.icon name="bell" :size="23"/><i aria-hidden="true"></i></button><div class="v3-profile"><button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil {{ auth()->user()->name }}"><span class="v3-avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span><x-ui.icon name="down" :size="14"/></button><div id="v3-profile-menu" class="v3-popover" hidden><strong>{{ auth()->user()->name }}</strong><p>Akun FAROS · sesi aktif</p>@if(app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'reports.view'))<a href="{{ route('dashboard',['mode'=>'operational']) }}">Laporan Management Operasional</a>@endif
++    </div><div class="v3-top-actions"><span class="v3-sap-state"><x-ui.icon name="info" :size="17"/>{{ $isSap && isset($selected) && $selected?->last_test_at && $selected->is_active ? 'SAP · metadata terbaca' : 'SAP belum terhubung' }}</span><button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber dan simulasi"><x-ui.icon name="bell" :size="23"/><i aria-hidden="true"></i></button><div class="v3-profile"><button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil {{ auth()->user()->name }}"><span class="v3-avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span><x-ui.icon name="down" :size="14"/></button><div id="v3-profile-menu" class="v3-popover" hidden><strong>{{ auth()->user()->name }}</strong><p>Akun FAROS · sesi aktif</p>@if(app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'reports.view'))<a href="{{ route('dashboard',['mode'=>'operational']) }}">Laporan Management Operasional</a>@endif
+ @if($isOperational&&app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'bank.match.view'))<a href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational']) }}">Bank Operasional</a>@endif
+ @if($opsAllowed)<a href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational']) }}">Rekening Koran Operasional</a>@endif<form method="post" action="{{ route('logout') }}" data-pending-form>@csrf<button type="submit" data-pending-label="Keluar…">Keluar dari FAROS</button></form></div></div></div></header>
+-    <div class="premium-notice v3-notice" data-preview-notice hidden><p><strong>{{ $isReal ? ($isOperational ? 'DATA OPERASIONAL FAROS.' : 'DATA AKSES FAROS · Bukan data SAP.') : 'SIMULASI LOKAL · SAP belum terhubung.' }}</strong> @unless($isReal)Perusahaan berasal dari fixture, bukan scope akses riil. @endunless @if($isOperational)Dokumen dan proses berasal dari MySQL FAROS sesuai hak akses. Status scan/parse/approval terpisah dan tidak berarti SAP matched.@elseif($isStatements)Inbox, dokumen, skor dan hasil baca adalah contoh sintetis; tidak ada email fetch, OCR, import atau approval riil.@elseif($isBank)Mutasi, kandidat dan skor merupakan fixture; draft hanya di browser. Review/approval, duplikasi dan bukti SAP belum tersedia.@elseif($isAr)Invoice/payment adalah contoh sintetis. Aging memakai metadata due date contoh; draft browser bukan pelunasan atau approval SAP.@elseif($isAp)Tagihan/payment adalah fixture; due date sintetis, draft browser saja. Bukti SAP, duplikasi, diskon dan clearing Holding belum diverifikasi.@elseif($isWc)Budget, saldo dan rencana adalah fixture. Actual mendatang belum tersedia; status Approved/VERIFIED bukan bukti operasional. Funding Draft dikecualikan.@elseif($isSap)Konfigurasi SAP aktual. Testing belum tersedia; tidak ada dummy sync operasional. Production nonaktif.@elseif($isControl)Role, permission, company access dan audit berasal dari MySQL FAROS. Admin konfigurasi tidak otomatis berhak menyetujui transaksi keuangan.@else KPI Bank/AR/AP contoh Oktober; kas dan budget W46–W50. Tidak ada posting SAP atau perubahan finansial.@endif</p></div>
++    <div class="premium-notice v3-notice" data-preview-notice hidden><p><strong>{{ $isReal ? ($isOperational ? 'DATA OPERASIONAL FAROS.' : 'DATA AKSES FAROS · Bukan data SAP.') : 'SIMULASI LOKAL · SAP belum terhubung.' }}</strong> @unless($isReal)Perusahaan berasal dari fixture, bukan scope akses riil. @endunless @if($isOperational)Dokumen dan proses berasal dari MySQL FAROS sesuai hak akses. Status scan/parse/approval terpisah dan tidak berarti SAP matched.@elseif($isStatements)Inbox, dokumen, skor dan hasil baca adalah contoh sintetis; tidak ada email fetch, OCR, import atau approval riil.@elseif($isBank)Mutasi, kandidat dan skor merupakan fixture; draft hanya di browser. Review/approval, duplikasi dan bukti SAP belum tersedia.@elseif($isAr)Invoice/payment adalah contoh sintetis. Aging memakai metadata due date contoh; draft browser bukan pelunasan atau approval SAP.@elseif($isAp)Tagihan/payment adalah fixture; due date sintetis, draft browser saja. Bukti SAP, duplikasi, diskon dan clearing Holding belum diverifikasi.@elseif($isWc)Budget, saldo dan rencana adalah fixture. Actual mendatang belum tersedia; status Approved/VERIFIED bukan bukti operasional. Funding Draft dikecualikan.@elseif($isSap)Konfigurasi SAP aktual. Status metadata mengikuti hasil uji sumber terpilih. Production nonaktif.@elseif($isControl)Role, permission, company access dan audit berasal dari MySQL FAROS. Admin konfigurasi tidak otomatis berhak menyetujui transaksi keuangan.@else KPI Bank/AR/AP contoh Oktober; kas dan budget W46–W50. Tidak ada posting SAP atau perubahan finansial.@endif</p></div>
+     <div class="premium-request-state v3-request-state" role="status" aria-live="polite" data-request-status hidden></div>
+     <main id="main-content" class="v3-main" tabindex="-1">@yield('content')</main>
+     <div id="v3-reference-info" class="v3-reference-info" hidden><strong>{{ $isStatements ? 'UI-02' : ($isBank ? 'UI-03' : ($isAr ? 'UI-04' : ($isAp ? 'UI-05' : ($isWc ? 'UI-06' : ($isControl ? 'UI-08' : ($isSap ? 'UI-07' : 'UI-01')))))) }} · Referensi V3</strong><p>docs/ui-reference/{{ $isStatements ? '03-bank-statement-ocr-premium.png' : ($isBank ? '02-bank-reconciliation-premium.png' : ($isAr ? '04-ar-reconciliation-premium.png' : ($isAp ? '05-ap-reconciliation-premium.png' : ($isWc ? '06-working-capital-premium.png' : ($isControl ? '08-authorization-premium.png' : ($isSap ? '07-sap-sync-premium.png' : '01-dashboard-premium.png')))))) }} · implementasi lokal berbasis Blade/CSS/SVG. Angka, status koneksi, actual dan approval mengikuti sumber yang tersedia, bukan isi ilustratif gambar.</p><button type="button" data-v3-reference-toggle>Tutup keterangan</button></div>
+--- /dev/null
++++ after/faros-app/tests/Feature/SapTlsTestingTest.php
+@@ -0,0 +1,165 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\Company;
++use App\Models\Role;
++use App\Models\SapDataSource;
++use App\Models\User;
++use App\Services\AuditTrailService;
++use App\Services\Sap\SapClient;
++use App\Services\Sap\SapRegistry;
++use App\Services\SecurityAdministration;
++use App\Services\SecurityCatalog;
++use DomainException;
++use GuzzleHttp\Exception\ConnectException;
++use GuzzleHttp\Psr7\Request;
++use Illuminate\Auth\Access\AuthorizationException;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Http\Client\ConnectionException;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Http;
++use Tests\TestCase;
++
++class SapTlsTestingTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    private User $admin;
++
++    private Company $company;
++
++    private SapDataSource $source;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        Http::preventStrayRequests();
++        config(['sap.endpoints' => ['erp.example.invalid:50000' => ['192.0.2.10']]]);
++        app(SecurityCatalog::class)->install();
++        $this->admin = User::factory()->create();
++        DB::table('user_roles')->insert(['user_id' => $this->admin->id, 'role_id' => Role::where('code', 'system_admin')->value('id')]);
++        $this->company = app(SecurityAdministration::class)->company($this->admin, ['company_code' => 'TLS_QA', 'company_name' => 'Synthetic TLS QA']);
++        $this->source = $this->source('Testing');
++    }
++
++    private function source(string $environment): SapDataSource
++    {
++        return app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => $environment, 'company_db' => 'SYNTHETIC_TLS', 'base_url' => 'https://erp.example.invalid:50000/b1s/v2'], ['username' => 'synthetic-tls-reader', 'password' => 'synthetic-tls-password']);
++    }
++
++    public function test_frontend_tls_choice_is_versioned_audited_and_kept_after_credential_rotation(): void
++    {
++        $source = $this->source;
++        $this->assertTrue($source->credentials['verify_tls']);
++        $source->update(['last_test_at' => now('UTC')]);
++        $this->actingAs($this->admin)->post('/sap/sources/'.$source->id.'/tls', ['verify_tls' => '0'])->assertRedirect(route('workspace.show', ['module' => 'sap', 'tab' => 'Test Koneksi', 'source_id' => $source->id]))->assertSessionHasNoErrors();
++        $source->refresh();
++        $this->assertFalse($source->credentials['verify_tls']);
++        $this->assertSame('synthetic-tls-password', $source->credentials['password']);
++        $this->assertNull($source->last_test_at);
++        $this->assertSame(3, $source->version);
++        $events = DB::table('audit_events')->where('action', 'source.tls_policy_changed')->count();
++        app(SapRegistry::class)->tls($this->admin, $source->id, false);
++        $this->assertSame(3, $source->fresh()->version);
++        $this->assertSame($events, DB::table('audit_events')->where('action', 'source.tls_policy_changed')->count());
++        app(SapRegistry::class)->credentials($this->admin, $source->id, 'synthetic-new-reader', 'synthetic-new-password');
++        $this->assertFalse($source->fresh()->credentials['verify_tls']);
++        $this->get('/workspace/sap?source_id='.$source->id.'&tab=Test%20Koneksi')->assertOk()->assertSee('Nonaktif · khusus Testing')->assertSee('Simpan Pengaturan TLS')->assertDontSee('synthetic-new-password')->assertDontSee('synthetic-new-reader');
++        $this->assertStringNotContainsString('synthetic-new-password', DB::table('sap_data_sources')->where('id', $source->id)->value('credentials'));
++        $this->assertStringNotContainsString('synthetic-new-reader', DB::table('audit_events')->where('module', 'sap')->get()->toJson());
++        $this->assertArrayNotHasKey('credentials', $source->toArray());
++        app(SapRegistry::class)->tls($this->admin, $source->id, true);
++        $this->assertTrue($source->fresh()->credentials['verify_tls']);
++        $this->assertTrue(app(AuditTrailService::class)->verify());
++        Http::assertNothingSent();
++    }
++
++    public function test_only_explicit_testing_opt_out_disables_tls_and_read_only_policy_stays_active(): void
++    {
++        app(SapRegistry::class)->tls($this->admin, $this->source->id, false);
++        $options = [];
++        Http::fake(function ($request, $settings) use (&$options) {
++            $options[] = $settings;
++            if (str_ends_with($request->url(), '/Login')) {
++                return Http::response(['SessionId' => 'synthetic-tls-session']);
++            }
++            if (str_ends_with($request->url(), '/Logout')) {
++                return Http::response('', 204);
++            }
++
++            return Http::response('<edmx:Edmx/>');
++        });
++        app(SapRegistry::class)->test($this->admin, $this->source->id);
++        $this->assertNotNull($this->source->fresh()->last_test_at);
++        $this->actingAs($this->admin)->get('/workspace/sap?source_id='.$this->source->id)->assertOk()->assertSee('Terhubung · metadata terbaca')->assertSee('Koneksi sumber terpilih berhasil diuji')->assertDontSee('SAP belum terhubung')->assertDontSee('Testing belum tersedia');
++        $this->assertCount(3, $options);
++        foreach ($options as $settings) {
++            $this->assertFalse($settings['verify']);
++            $this->assertFalse($settings['allow_redirects']);
++            $this->assertSame('', $settings['proxy']);
++            $this->assertSame(['erp.example.invalid:50000:192.0.2.10'], $settings['curl'][CURLOPT_RESOLVE]);
++        }
++        Http::assertSentCount(3);
++        Http::assertNotSent(fn ($r) => $r->method() !== 'GET' && ! in_array(basename(parse_url($r->url(), PHP_URL_PATH)), ['Login', 'Logout'], true));
++        try {
++            app(SapClient::class)->send($this->source->fresh(), 'POST', 'Invoices');
++            $this->fail('Business write must stay blocked.');
++        } catch (DomainException $e) {
++            $this->assertSame('SAP_BUSINESS_WRITE_OR_PATH_FORBIDDEN', $e->getMessage());
++        }
++    }
++
++    public function test_production_opt_out_and_nonboolean_stored_preferences_fail_closed(): void
++    {
++        $prod = $this->source('Production');
++        $this->actingAs($this->admin)->post('/sap/sources/'.$prod->id.'/tls', ['verify_tls' => '0'])->assertRedirect()->assertSessionHas('control_error');
++        $this->assertTrue($prod->fresh()->credentials['verify_tls']);
++        foreach ([false, 'false', 0] as $invalid) {
++            $s = $invalid === false ? $prod : $this->source;
++            $credentials = $s->credentials;
++            $credentials['verify_tls'] = $invalid;
++            $s->update(['credentials' => $credentials]);
++            try {
++                app(SapClient::class)->send($s, 'GET', '$metadata');
++                $this->fail('Invalid/Production TLS opt-out must not send a request.');
++            } catch (DomainException $e) {
++                $this->assertContains($e->getMessage(), ['SAP_TLS_TESTING_ONLY', 'SAP_TLS_POLICY_INVALID']);
++            }
++        }
++        Http::assertNothingSent();
++    }
++
++    public function test_tls_mutation_requires_admin_and_valid_boolean_and_csrf(): void
++    {
++        $url = '/sap/sources/'.$this->source->id.'/tls';
++        $this->post($url, ['verify_tls' => '0'])->assertRedirect('/login');
++        $viewer = User::factory()->create();
++        $this->actingAs($viewer)->post($url, ['verify_tls' => '0'])->assertForbidden();
++        try {
++            app(SapRegistry::class)->tls($viewer, $this->source->id, false);
++            $this->fail('Direct service permission bypass.');
++        } catch (AuthorizationException) {
++            $this->addToAssertionCount(1);
++        }
++        foreach (['invalid', ['0']] as $value) {
++            $this->actingAs($this->admin)->post($url, ['verify_tls' => $value])->assertSessionHasErrors('verify_tls');
++        }
++        $this->assertTrue($this->source->fresh()->credentials['verify_tls']);
++        $this->app->instance('env', 'local');
++        $this->post($url, ['verify_tls' => '0'])->assertStatus(419);
++        $this->assertSame(2, $this->source->fresh()->version);
++    }
++
++    public function test_guzzle_tls_failure_is_sanitized_and_visible_in_error_redirect_and_audit(): void
++    {
++        $error = new ConnectException('cURL error 60: synthetic-sensitive-detail', new Request('POST', 'https://erp.example.invalid:50000/b1s/v2/Login'));
++        Http::fake(fn () => throw new ConnectionException('wrapped transport error', 0, $error));
++        $response = $this->actingAs($this->admin)->post('/sap/sources/'.$this->source->id.'/test')->assertRedirect()->assertSessionHas('control_error');
++        $this->get($response->headers->get('Location'))->assertOk()->assertSee('Sertifikat TLS SAP belum dapat diverifikasi.')->assertDontSee('synthetic-sensitive-detail')->assertDontSee('synthetic-tls-password');
++        $audit = DB::table('audit_events')->where('action', 'source.connection_failed')->orderByDesc('sequence')->value('after_data');
++        $this->assertSame('SAP_TLS_CERTIFICATE_UNTRUSTED', json_decode($audit, true)['reason_code']);
++        $this->assertStringNotContainsString('synthetic-sensitive-detail', $audit);
++        $this->assertNull($this->source->fresh()->last_test_at);
++    }
++}
+--- /dev/null
++++ after/docs/reviews/SAP_TLS_TESTING_PLAN.md
+@@ -0,0 +1,13 @@
++# SAP self-signed Testing connection — 2026-11-17
++
++Authority: user asks why registered SMA Testing source cannot connect and previously states their usual Service Layer setup disables TLS certificate verification. Diagnosis: existing source is active with encrypted credentials; audit records SAP_TRANSPORT_FAILED. A credential-free GET to configured metadata endpoint, body discarded and TLS verification enabled, returns cURL60 / SSL verify18 (self-signed certificate), HTTP0. No SAP login/business write was made by that probe. Implement the user's stated Testing preference without weakening default or Production behavior.
++
++Scope/ownership before coding: SapRegistry TLS preference mutation and credential rotation preservation; SapClient per-source typed TLS preference and sanitized transport reason codes; SapController/new guarded TLS route; selected-source SAP TLS form/status; optional narrow SAP CSS; dedicated tests; SAP manual/architecture/dictionary note, scoped evidence/delivery and HANDOVER append. Preserve all completed Phase10 work, URL/DNS setup amendment and shared layout/current-read fixes. Git unavailable; both existing schemas15 migrations inspected, no schema/migration needed. Existing encrypted credentials JSON holds boolean verify_tls (missing means true); no stored credential returned to browser.
++
++Acceptance: configuration Admin can change verify_tls via frontend, CSRF/auth/service authorization; false allowed only on Testing source with configured credentials. Default remains true; Production false and malformed values rejected. Change increments source version, clears old connection test and signs metadata-only audit; no-op stays idempotent. Username/password rotation retains source TLS choice. Client uses false only for explicit Testing opt-out, true/custom CA otherwise; redirects/proxies/DNS pin/read-only rules retained. Display clear self-signed/TLS failure instead of generic transport failure, no raw errors/credentials/tokens. Run focused positive/negative tests and browser form checks using isolated synthetic Testing before actual source change.
++
++Then apply user's stated TLS preference to the existing SMA Testing source using authorized existing configuration Admin through the audited registry; never retype/read/output username/password. Test actual Login/GET metadata/Logout only, persist actual outcome, never fabricate successful identity/financial verification. Keep diagnostics limited to safe booleans/status/reason codes; do not output raw SAP response, cookies, credentials or private endpoint. If another blocker appears, report its verified cause and progress within this setup scope.
++
++Rollback: restore only owned source deltas after inspecting intervening work; keep encrypted source/audit/snapshots/history. To re-enable verification use the audited TLS toggle and retest; do not roll back source version/history or restore stored credentials from backup. No DB reset, key change, business SAP request or production activation. Source archive excludes env/storage/log/session/credential values; JSON structure change documented without migration. No business-phase transition.
++
++Ownership extension before final UI edit: successful actual SMA Testing metadata test exposes stale static "SAP belum terhubung" topbar and "Testing belum tersedia" SAP captions. Own only the SAP-context topbar expression in shared layouts/dashboard-v3.blade.php and SAP disclosure/status captions; preserve all other module branches/Phase10 edits. Add the current layout to backup/hashes before editing. Display actual last successful test/metadata status; never infer financial verification. No accepted financial UI branch is changed.
+--- /dev/null
++++ after/docs/reviews/SAP_TLS_TESTING_DELIVERY.md
+@@ -0,0 +1,41 @@
++# SAP Testing TLS connection amendment — 2026-11-17
++
++The existing SMA Testing connection now successfully reads Service Layer metadata. The cause was certificate verification: a credential-free, verified metadata probe returned cURL60 / SSL verify18, HTTP0 (self-signed certificate). Saving credentials alone had not established a successful test. This amendment implements the user's earlier explicit preference to disable certificate verification for their Testing connection through the frontend.
++
++Actual existing-source test at **2026-11-17 07:14:26 UTC / 14:14:26 WIB** completed Login, metadata GET and Logout. Existing username/password were unchanged; the audited TLS preference changed source version2 to3. No business objects were synchronized or posted. See [safe live result](../evidence/sap-tls-testing/2026-11-17/live-metadata-test.json) and [diagnosis](../evidence/sap-tls-testing/2026-11-17/diagnostic-before.json). No endpoint, credentials, cookies or SAP response body is included in evidence.
++
++## Result and ownership
++
++- SAP frontend has **Verifikasi sertifikat TLS**, **Nonaktif · khusus Testing**, and **Simpan Pengaturan TLS** for an existing source. It does not require re-entering credentials. Missing preference/default is true; Production cannot opt out. Changing the preference versions the source, clears test readiness and signs a metadata-only audit event. Credential rotation preserves the choice.
++- Transport failures have sanitized certificate, CA, handshake, DNS, timeout and connection messages. Raw provider detail never reaches the redirect/audit. HTTPS, validated DNS pinning, disabled redirects/proxies, credentials encryption and SAP business read-only policy remain enforced.
++- A successful active source displays **Terhubung · metadata terbaca** and its last successful test. Narrow SAP-context shared header/disclosure captions now reflect actual metadata readiness. Other module branches and the separately prepared Report Center/RBAC design are preserved.
++
++Owned source files: `SapRegistry.php`, `SapClient.php`, `SapController.php`, `OperationMessage.php`, `routes/web.php`, `workspace/premium/sap.blade.php`, the SAP-context expressions only in `layouts/dashboard-v3.blade.php`, and new `tests/Feature/SapTlsTestingTest.php`, all under `faros-app/`. Documentation: [plan](SAP_TLS_TESTING_PLAN.md), this delivery, [manual](../guides/USER_MANUAL_SAP_SETUP.md), SAP connection/security architecture, existing data dictionary note, DECISION_LOG/HANDOVER_LOG append, and scoped evidence. Exact before/after hashes and source diff accompany the evidence; backups exclude env/storage/secrets. No Git executable is available, so no Git commit/status claim is made.
++
++## Validation
++
++- Focused suite: **36 tests / 461 assertions PASS**, including permissions/service enforcement/CSRF, version/audit/idempotence, encrypted credentials, credential rotation, Production and malformed-flag rejection, sanitized Guzzle8 cURL errors and successful rendered status. [Final PHPUnit evidence](../evidence/sap-tls-testing/2026-11-17/phpunit-confirmation.txt).
++- Isolated synthetic frontend browser checks: **38 PASS / 0 FAIL**, nine screenshots, including actual TLS preference form submission/persistence; QA identity retired, audit valid, own QA processes stopped. [Results](../evidence/sap-tls-testing/2026-11-17/browser/browser-results.json), [Testing TLS screenshot](../evidence/sap-tls-testing/2026-11-17/browser/04-tls-disabled-testing.png), [mobile](../evidence/sap-tls-testing/2026-11-17/browser/05-existing-390.png). Captures precede the final success-caption amendment; the final caption is separately covered by PHPUnit and an HTTP200 local render of the genuinely connected source.
++- Final local source render: HTTP200, successful metadata indicator visible, stale unavailable labels absent, TLS control visible, no raw Blade. [Safe render result](../evidence/sap-tls-testing/2026-11-17/local-success-render.json). No live SAP retest was needed for rendering.
++- Pint targeted six PHP files PASS; local audit chain/head valid. No full-suite rerun is claimed for this amendment. Existing application8871/MySQL retained.
++
++Failure history retained honestly: first focused suite36/456 passed; adding successful-status assertions exposed an old shared unavailable caption (36tests/445assertions/1failure), corrected narrowly and final36/461 passed. Failed artifact's assertion HTML was removed to avoid retaining session tokens. First browser run37/1 had an injected Python non-ASCII assertion encoding problem; ASCII assertion correction produced38/0, with the earlier run retained under `browser/first`. The PHPUnit wrapper later failed to decode PowerShell's UTF16 output; the actual final PHPUnit run passed, and its result was read with the correct encoding.
++
++## Data, audit and limits
++
++No table, relationship or migration changes; both existing schemas had15 applied migrations before this amendment. The existing encrypted-array `sap_data_sources.credentials` adds optional boolean `verify_tls` (absent=true); it is hidden from serialization and remains encrypted. Existing relationships remain:
++
++```mermaid
++erDiagram
++    companies ||--o{ sap_data_sources : owns
++    sap_data_sources ||--o{ sap_sync_runs : scopes
++    sap_sync_runs ||--o{ sap_snapshots : produces
++```
++
++`source.tls_policy_changed` signs source/version/status/changed_fields metadata only; connection success/failure uses the existing signed events. The real successful test is connectivity evidence only. Disabling certificate/hostname authentication is an explicit per-source Testing choice; HTTPS still encrypts transport. It does not independently authenticate endpoint identity, verify financial balances, produce a completed business snapshot, or authorize Production. Other historical claims that SAP Testing was unavailable are superseded only for this actual metadata connection. Business snapshot validation, workers/UAT and the existing phase/CR gates remain separate.
++
++## Manual and rollback
++
++Refresh SAP → choose SMA Testing → **Test Koneksi** to see the stored successful result. To change the preference, select **Verifikasi sertifikat TLS**, save, then run **Test Connection**; changing a setting intentionally clears the old test. No username/password re-entry is needed for TLS. See the manual for registration, credential replacement and source isolation.
++
++Restore verification using the audited frontend preference and retest after trusting the SAP CA. For code rollback, inspect intervening work and reverse only this amendment's owned deltas using `source-before.zip` / `source.diff`; do not restore encrypted credentials, reset source versions, delete audit/history, reset a database or overwrite shared work. This amendment does not advance a business phase or deploy Production. Local review is ready; no further SAP operation is queued.

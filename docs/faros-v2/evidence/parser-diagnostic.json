@@ -1,0 +1,69 @@
+{
+    "captured_at_utc": "2026-11-18T14:26:22+00:00",
+    "date_frozen_in_this_process_only": "2026-11-18",
+    "synthetic_only": true,
+    "cases": [
+        {
+            "input_records": 1000,
+            "invalid_dates": 0,
+            "mode": "manual",
+            "returned_records": 1000,
+            "rows_with_errors": 0,
+            "source_validation": true,
+            "observation": "Parser-only success; not import/approval/reconciliation pipeline proof."
+        },
+        {
+            "input_records": 1000,
+            "invalid_dates": 0,
+            "mode": "auto",
+            "returned_records": 1000,
+            "rows_with_errors": 0,
+            "source_validation": true,
+            "observation": "Parser-only success; not import/approval/reconciliation pipeline proof."
+        },
+        {
+            "input_records": 1000,
+            "invalid_dates": 10,
+            "mode": "manual",
+            "returned_records": 1000,
+            "rows_with_errors": 10,
+            "source_validation": false,
+            "observation": "Manual normalization retains invalid rows but no durable per-row disposition ledger is exercised."
+        },
+        {
+            "input_records": 1000,
+            "invalid_dates": 10,
+            "mode": "auto",
+            "safe_error_code": "PARSER_DATE_AMBIGUOUS",
+            "observation": "Whole parse aborts; no accepted/rejected/duplicate/unresolved ledger returned."
+        },
+        {
+            "probe": "existing_candidate_score_only",
+            "candidate_date": "2026-10-08",
+            "result": {
+                "score": 70,
+                "reasons": [
+                    "Nominal sama",
+                    "Referensi sama"
+                ],
+                "meaning": "Skor aturan kandidat, bukan probabilitas atau approval"
+            },
+            "observation": "Existing scorer does not enforce the proposed +/-7-day search window; eligibility must be separate."
+        },
+        {
+            "probe": "existing_candidate_score_only",
+            "candidate_date": "2026-10-09",
+            "result": {
+                "score": 70,
+                "reasons": [
+                    "Nominal sama",
+                    "Referensi sama"
+                ],
+                "meaning": "Skor aturan kandidat, bukan probabilitas atau approval"
+            },
+            "observation": "Existing scorer does not enforce the proposed +/-7-day search window; eligibility must be separate."
+        }
+    ],
+    "db_queries": 0,
+    "pipeline_tested": false
+}

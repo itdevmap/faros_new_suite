@@ -1,0 +1,65 @@
+{
+  "scope": "Synthetic Testing only; no live SAP calls",
+  "requested": {
+    "transactions": 15000,
+    "companies": 13,
+    "accounts": 60,
+    "independent_users": 10
+  },
+  "checks": [],
+  "samples": [],
+  "screenshots": [],
+  "qa_retired": true,
+  "latency": [
+    {
+      "phase": "before_matching",
+      "endpoint": "center",
+      "requests": 0,
+      "p50_seconds": null,
+      "p95_seconds": null,
+      "max_seconds": null
+    },
+    {
+      "phase": "before_matching",
+      "endpoint": "matching",
+      "requests": 0,
+      "p50_seconds": null,
+      "p95_seconds": null,
+      "max_seconds": null
+    },
+    {
+      "phase": "before_matching",
+      "endpoint": "task_filter",
+      "requests": 0,
+      "p50_seconds": null,
+      "p95_seconds": null,
+      "max_seconds": null
+    },
+    {
+      "phase": "after_matching",
+      "endpoint": "center",
+      "requests": 0,
+      "p50_seconds": null,
+      "p95_seconds": null,
+      "max_seconds": null
+    },
+    {
+      "phase": "after_matching",
+      "endpoint": "matching",
+      "requests": 0,
+      "p50_seconds": null,
+      "p95_seconds": null,
+      "max_seconds": null
+    },
+    {
+      "phase": "after_matching",
+      "endpoint": "task_filter",
+      "requests": 0,
+      "p50_seconds": null,
+      "p95_seconds": null,
+      "max_seconds": null
+    }
+  ],
+  "failure": "RuntimeError: Owned PHP check failed: DomainException at StatementWorkflow.php:197",
+  "processes_stopped": true
+}
