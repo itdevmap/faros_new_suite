@@ -1,6 +1,6 @@
 @php
 $c=$consolidation; $t=$c['totals'];
-$fmt=function($v){if($v===null)return 'Belum tersedia';$p=explode('.',(string)$v);return preg_replace('/\B(?=(\d{3})+(?!\d))/','.', $p[0]).(isset($p[1])&&trim($p[1],'0')!==''?','.rtrim($p[1],'0'):'');};
+$fmt=fn($v)=>app(\App\Support\OperationalDashboard::class)->amount($v,2);
 $money=fn($v)=>$v===null?'Belum tersedia':$c['currency'].' '.$fmt($v);
 $labels=['VALID'=>'Lengkap','PARTIAL'=>'Parsial','MISSING'=>'Belum tersedia','REVIEW_REQUIRED'=>'Perlu review'];
 $pct=fn($v)=>$v===null?'—':str_replace('.',',',$v).'%';

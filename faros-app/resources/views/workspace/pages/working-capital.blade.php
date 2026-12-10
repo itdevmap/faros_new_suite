@@ -6,7 +6,7 @@
 @include('workspace.pages.weekly.overview')
 @else
 @php
-$fmt = function($v){if($v===null)return 'Belum tersedia';$parts=explode('.',(string)$v);return preg_replace('/\B(?=(\d{3})+(?!\d))/','.', $parts[0]).(isset($parts[1])&&trim($parts[1],'0')!==''?','.rtrim($parts[1],'0'):'');};
+$fmt = fn($v)=>app(\App\Support\OperationalDashboard::class)->amount($v,2);
 $first = $analysis['group'][0]??[];
 $budget = $copy?->payload['data']??null;
 $defaultWeek = $copy?->week_start??\Carbon\CarbonImmutable::parse($cutoff)->addDay()->toDateString();

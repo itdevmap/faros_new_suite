@@ -2,7 +2,7 @@
 @section('title','Working Capital — Perencanaan Kas Mingguan')
 @section('content')
 @php
-$money=fn($v)=>app(\App\Support\OperationalDashboard::class)->money($v,$currency);
+$money=fn($v)=>app(\App\Support\OperationalDashboard::class)->money($v,$currency,2);
 $end=\Carbon\CarbonImmutable::parse($week)->addDays(6)->toDateString();
 $focus=$account?($forecasts[$account->id]??null):null;
 $query=['module'=>'working-capital','mode'=>'operational','environment'=>$environment,'currency'=>$currency,'company'=>$selection,'company_ids'=>$selection==='custom'?$selected:null,'bank_account_id'=>$account?->id,'cutoff'=>$cutoff,'week_start'=>$week];

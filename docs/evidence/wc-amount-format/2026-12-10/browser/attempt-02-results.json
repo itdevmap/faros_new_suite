@@ -1,0 +1,356 @@
+{
+  "scope": "Owned synthetic Testing only; normal browser login; synthetic baselines and explicit QA draft edits; no SAP requests or operational finance changes",
+  "checks": [
+    {
+      "name": "exact_js_rounding_and_big_values",
+      "passed": true
+    },
+    {
+      "name": "localized_parser_normalizes_without_rounding",
+      "passed": true
+    },
+    {
+      "name": "invalid_negative_ambiguous_group_and_excess_precision_rejected",
+      "passed": true
+    },
+    {
+      "name": "ap_amount_and_reserve_are_grouped_with_two_digits",
+      "passed": true
+    },
+    {
+      "name": "rounded_display_serializes_original_precision",
+      "passed": true
+    },
+    {
+      "name": "focus_reveals_source_precision",
+      "passed": false
+    }
+  ],
+  "screenshots": [],
+  "requests": [
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "POST",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium-dashboard.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "POST",
+      "path": "/context/source"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-page.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/dashboard"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium-dashboard.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/reconciliation-v2.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/working-capital"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/reconciliation-v2.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/wc-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/wc-operations.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/weekly-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    }
+  ],
+  "focus_debug": {
+    "value": "12,35",
+    "raw": "12.3456",
+    "edited": "0",
+    "focused": true,
+    "inert": false
+  },
+  "layout_failure": "[]",
+  "qa_retired": true,
+  "javascript_errors": [],
+  "failure": "RuntimeError: Check failed: focus_reveals_source_precision",
+  "processes_stopped": true
+}

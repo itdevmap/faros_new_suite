@@ -99,14 +99,30 @@ class OperationalDashboard
             'companies' => $analysis ? count($analysis['companies']) : null];
     }
 
-    public function money(?string $value, string $currency): string
+    public function money(?string $value, string $currency, ?int $decimals = null): string
     {
         if ($value === null) {
             return 'Belum tersedia';
         }
-        [$whole, $fraction] = explode('.', Decimal::of($value));
-        $fraction = rtrim($fraction, '0');
 
-        return ($currency === 'IDR' ? 'Rp ' : $currency.' ').preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $whole).($fraction !== '' ? ','.$fraction : '');
+        return ($currency === 'IDR' ? 'Rp ' : $currency.' ').$this->amount($value, $decimals);
+    }
+
+    /** Presentation rounding only; retain the canonical DECIMAL(20,4) source value. */
+    public function amount(?string $value, ?int $decimals = null): string
+    {
+        if ($value === null) {
+            return 'Belum tersedia';
+        }
+        $exact = Decimal::of($value);
+        if ($decimals !== null) {
+            $exact = bcround($exact, $decimals, \RoundingMode::HalfAwayFromZero);
+        }
+        [$whole, $fraction] = array_pad(explode('.', $exact), 2, '');
+        if ($decimals === null) {
+            $fraction = rtrim($fraction, '0');
+        }
+
+        return preg_replace('/\B(?=(\d{3})+(?!\d))/', '.', $whole).($fraction !== '' ? ','.$fraction : '');
     }
 }

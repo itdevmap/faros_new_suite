@@ -46,14 +46,36 @@ class WeeklyInvoiceCatalog
         $q=$class::where($module.'_analysis_run_id',$c['run']->id)->where('family',$module==='ar'?'Invoices':'PurchaseInvoices');
         app(ArPortfolioView::class)->join($q,app(ArPortfolioView::class)->index([$c['run']]),$table);
         $q->where('portfolio_open','>','0')->where('portfolio_state','!=','CANCELED');
-        if(!empty($filters['search']))$q->whereJsonContains('search_tokens',$c['engine']->searchHash($filters['search']));
         if(!empty($filters['match_status']))$q->where($table.'.matching_status',$filters['match_status']);
         if(($filters['open_status']??null)==='partial')$q->whereColumn('portfolio_open','<','portfolio_total');
         if(($filters['open_status']??null)==='full')$q->whereColumn('portfolio_open','=','portfolio_total');
         if(!empty($filters['due_from']))$q->where('portfolio_due','>=',$filters['due_from']);
         if(!empty($filters['due_to']))$q->where('portfolio_due','<=',$filters['due_to']);
+        $search=trim((string)($filters['search']??''));
+        if($search!==''){
+            // Existing HMAC tokens support whole words only. Search authenticated encrypted
+            // documents in bounded batches; never persist a plaintext name/reference index.
+            // Apply every scope/filter first and search before server-side pagination.
+            $matches=[];
+            (clone $q)->select($table.'.*')->chunkById(250,function($batch)use(&$matches,$c,$search){
+                foreach($batch as $row){
+                    $document=$c['engine']->document($row);
+                    if($this->matchesSearch($document,$search))$matches[]=$row->id;
+                }
+            },$table.'.id','id');
+            $q->whereIn($table.'.id',$matches);
+        }
         $rows=$q->orderBy('portfolio_due')->orderBy('source_key')->paginate(15,[$table.'.*'],'invoice_page',(int)($filters['invoice_page']??1))->withQueryString();
         $items=[];foreach($rows as $r)$items[]=$this->item($actor,$a,$module,$r->id);
         return ['rows'=>$rows,'items'=>$items,'run_id'=>$c['run']->id,'snapshot_cutoff'=>$c['run']->cutoff,'captured_at'=>$c['snapshot']->captured_at];
+    }
+    public function matchesSearch(array $document,string $search):bool
+    {
+        $needle=trim($search);
+        if($needle==='')return true;
+        foreach([$document['doc_num']??'', $document['card_name']??$document['partner']??'', $document['card_code']??'', ...($document['references']??[])] as $value){
+            if(mb_stripos((string)$value,$needle)!==false)return true;
+        }
+        return false;
     }
 }

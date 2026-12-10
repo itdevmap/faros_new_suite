@@ -26,6 +26,16 @@ class WeeklyWorkspaceTest extends TestCase
     protected function tearDown():void {C::setTestNow();parent::tearDown();}
     private function input(array $changes=[]):array {return array_replace(['bank_account_id'=>$this->account->id,'cutoff'=>'2026-11-02','week_start'=>'2026-11-09','base_id'=>null,'confirmed'=>true,'request_key'=>(string)Str::uuid(),'reason'=>'Synthetic weekly planning','minimum_cash'=>'10000','selections'=>[$this->line],'expenses'=>[['category'=>'salary','description'=>'Synthetic non AP payroll','amount'=>'25000.1250','date'=>'2026-11-10','priority'=>'High','non_ap'=>true]]],$changes);}
     private function approveWeekly(CashWorkflow $w):CashSnapshot {$s=app(WeeklyPlanning::class);$s->transition($this->maker,$w->id,'submit',1);$s->transition($this->reviewer,$w->id,'review',2);$s->transition($this->approver,$w->id,'approve',3);return CashSnapshot::where('cash_workflow_id',$w->id)->sole();}
+    public function test_weekly_invoice_and_cutoff_amounts_use_two_decimals_without_financial_writes():void
+    {
+        $before=CashWorkflow::count();$this->actingAs($this->maker);
+        foreach(['Rencana AR'=>'Rp 200.000,00','Rencana AP'=>'Rp 300.000,00','Saldo Cut-off'=>'Rp 900.000,00'] as $tab=>$expected){
+            $response=$this->get('/workspace/working-capital?'.http_build_query(['mode'=>'operational','company'=>$this->company->id,'tab'=>$tab,'cutoff'=>'2026-11-02','week_start'=>'2026-11-09','bank_account_id'=>$this->account->id]));
+            $response->assertOk()->assertSee($expected);
+            if($tab!=='Saldo Cut-off')$response->assertSee('data-wc-amount',false);
+        }
+        $this->assertSame($before,CashWorkflow::count());Http::assertNothingSent();
+    }
     public function test_partial_native_ar_ap_and_expenses_are_durable_revisions_and_exact_forecast():void
     {
         $s=app(WeeklyPlanning::class);$i=$this->input();$w=$s->save($this->maker,'weekly_plan',$i);$this->assertSame($w->id,$s->save($this->maker,'weekly_plan',$i)->id);$f=$s->forecast($this->maker,$w);
