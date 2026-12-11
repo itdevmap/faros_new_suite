@@ -53,7 +53,7 @@ class GlobalSourceContext
     {
         $ids = $this->companyIds($user);
         $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get(['id', 'company_code']);
-        $sources = SapDataSource::withoutGlobalScope('workspace_source')->whereIn('company_id', $ids)->where('is_active', true)->where('environment', 'Testing')->orderBy('id')->get(['id', 'company_id', 'company_db', 'environment', 'version', 'last_test_at']);
+        $sources = SapDataSource::withoutGlobalScope('workspace_source')->whereIn('company_id', $ids)->where('is_active', true)->whereIn('environment', app(\App\Services\Sap\SapPolicy::class)->environments())->orderBy('id')->get(['id', 'company_id', 'company_db', 'environment', 'version', 'last_test_at']);
 
         return compact('companies', 'sources');
     }
@@ -80,7 +80,7 @@ class GlobalSourceContext
         if (! preg_match('/^sap:([1-9][0-9]*)$/D', $choice, $match)) {
             throw new DomainException('CONTEXT_NOT_ALLOWED');
         }
-        $source = SapDataSource::whereKey($match[1])->whereIn('company_id', $ids)->where('is_active', true)->where('environment', 'Testing')->first();
+        $source = SapDataSource::whereKey($match[1])->whereIn('company_id', $ids)->where('is_active', true)->whereIn('environment', app(\App\Services\Sap\SapPolicy::class)->environments())->first();
         if (! $source || $company !== null && $source->company_id !== $company) {
             throw new DomainException('CONTEXT_NOT_ALLOWED');
         }

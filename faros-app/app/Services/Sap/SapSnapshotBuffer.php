@@ -56,7 +56,17 @@ class SapSnapshotBuffer
             throw new DomainException('SAP_BUFFER_SEALED');
         }
         $json = json_encode($row, JSON_THROW_ON_ERROR);
-        $line = Crypt::encryptString(json_encode(['object' => $this->object, 'row' => $row], JSON_THROW_ON_ERROR))."\n";
+        $payload = json_encode(['object' => $this->object, 'row' => $row], JSON_THROW_ON_ERROR);
+        if (strlen($payload) > 20 * 1024 * 1024) {
+            throw new DomainException('SAP_BUFFER_ROW_LIMIT');
+        }
+        // Compress before encryption; ciphertext itself cannot be compressed. Only
+        // this ephemeral spool changes; canonical hashes and published rows do not.
+        $compressed = gzdeflate($payload, 3);
+        if ($compressed === false) {
+            throw new DomainException('SAP_BUFFER_UNAVAILABLE');
+        }
+        $line = Crypt::encryptString($compressed)."\n";
         $this->bytes += strlen($line);
         if ($this->bytes > config('sap.max_buffer_bytes', 256 * 1024 * 1024)) {
             throw new DomainException('SAP_BUFFER_LIMIT');
@@ -94,7 +104,11 @@ class SapSnapshotBuffer
         $this->digest();
         rewind($this->stream);
         while (($line = fgets($this->stream)) !== false) {
-            yield json_decode(Crypt::decryptString(trim($line)), true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+            $payload = @gzinflate(Crypt::decryptString(trim($line)), 20 * 1024 * 1024);
+            if ($payload === false) {
+                throw new DomainException('SAP_BUFFER_CORRUPT');
+            }
+            yield json_decode($payload, true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
         }
         if (! feof($this->stream)) {
             throw new DomainException('SAP_BUFFER_UNAVAILABLE');

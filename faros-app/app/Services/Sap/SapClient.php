@@ -57,9 +57,7 @@ class SapClient
         if (! $source->is_active || ! $source->credentials || ! Company::whereKey($source->company_id)->where('is_active', true)->exists()) {
             throw new DomainException('SAP_CREDENTIALS_NOT_CONFIGURED');
         }
-        if ($source->environment !== 'Testing') {
-            throw new DomainException('SAP_PRODUCTION_NOT_ENABLED');
-        }
+        app(SapPolicy::class)->assertEnvironment($source->environment);
         $this->cookies = [];
         try {
             $login = $this->send($source, 'POST', 'Login', ['CompanyDB' => $source->company_db, 'UserName' => $source->credentials['username'], 'Password' => $source->credentials['password']]);
@@ -96,9 +94,10 @@ class SapClient
         if (! is_bool($verify)) {
             throw new DomainException('SAP_TLS_POLICY_INVALID');
         }
-        if (! $verify && $source->environment !== 'Testing') {
+        if (! $verify && ! $policy->allowsUnverifiedTls($source->environment)) {
             throw new DomainException('SAP_TLS_TESTING_ONLY');
         }
+        $policy->assertEnvironment($source->environment);
         if ($verify) {
             $verify = config('sap.ca_file') ?: true;
             if ($verify !== true && (! is_string($verify) || ! is_file($verify))) {

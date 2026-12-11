@@ -1,0 +1,158 @@
+{
+    "at": "2026-12-11T07:09:04+00:00",
+    "environment": "local",
+    "scanner": {
+        "ready": true,
+        "reason_code": null,
+        "engine": "1.5.5",
+        "signature_version": "28208",
+        "definitions_at": "2026-12-11T13:28:04+00:00"
+    },
+    "worker": {
+        "running": true,
+        "queues": [
+            "intake",
+            "parsing"
+        ]
+    },
+    "scanner_binary": "C:/Users/ghear/Documents/BUSINESS CONTROL/PROJECT/faros_new_suite/.runtime/clamav/clamav-1.5.5/clamav-1.5.5.win.x64/clamscan.exe",
+    "scanner_database": "C:/Users/ghear/Documents/BUSINESS CONTROL/PROJECT/faros_new_suite/.runtime/clamav/database",
+    "documents": [
+        {
+            "id": "90a5e2a8-edb3-4c44-a464-62ba166653bf",
+            "actor_id": 4,
+            "company_id": 1,
+            "bank_account_id": 4,
+            "environment": "Production",
+            "format": "csv",
+            "status": "quarantined",
+            "scan_status": "scanning",
+            "checksum": "625d1f0cf1c996bbf3b644cc63595c80108e5dcea37caaf3cbd18bb88d7d4242",
+            "version": 1,
+            "error_code": null,
+            "scan_started_at": "2026-12-11T07:08:48.000000Z",
+            "scan_finished_at": null,
+            "parser_runs": [],
+            "original_file_exists": true,
+            "original_checksum_valid": true,
+            "statements": [],
+            "audit": [
+                {
+                    "action": "import.received",
+                    "authenticated": true
+                },
+                {
+                    "action": "import.origin_recorded",
+                    "authenticated": true
+                },
+                {
+                    "action": "import.scan_started",
+                    "authenticated": true
+                }
+            ],
+            "presentation": {
+                "security_state": "SCANNING",
+                "security_label": "Sedang diperiksa",
+                "queue_status": "Diproses worker",
+                "uploaded_at": "11 Dec 2026 14:04:22",
+                "scan_started_at": "11 Dec 2026 14:08:48",
+                "scan_finished_at": null,
+                "reason_code": null,
+                "error_message": "",
+                "retry_ready": false,
+                "poll": true,
+                "worker_running": true,
+                "parser_status": null,
+                "parser_message": ""
+            }
+        },
+        {
+            "id": "fc2ce206-897e-4abf-a365-4733644ada3d",
+            "actor_id": 4,
+            "company_id": 1,
+            "bank_account_id": 3,
+            "environment": "Production",
+            "format": "csv",
+            "status": "ready",
+            "scan_status": "clean",
+            "checksum": "8914d05f9cff6989e38dac6a7c4b60a150c249aeb60ebdc23d8ad408007b83ff",
+            "version": 2,
+            "error_code": null,
+            "scan_started_at": "2026-12-11T07:08:23.000000Z",
+            "scan_finished_at": "2026-12-11T07:08:47.000000Z",
+            "parser_runs": [
+                {
+                    "id": "bfc427d6-5d9d-40dd-a16c-4d196eb4af93",
+                    "status": "queued",
+                    "error_code": null,
+                    "created_at": "2026-12-11T07:08:48.000000Z",
+                    "updated_at": "2026-12-11T07:08:48.000000Z"
+                }
+            ],
+            "original_file_exists": true,
+            "original_checksum_valid": true,
+            "statements": [],
+            "audit": [
+                {
+                    "action": "import.received",
+                    "authenticated": true
+                },
+                {
+                    "action": "import.origin_recorded",
+                    "authenticated": true
+                },
+                {
+                    "action": "import.scan_started",
+                    "authenticated": true
+                },
+                {
+                    "action": "import.scanned",
+                    "authenticated": true
+                },
+                {
+                    "action": "parse.queued",
+                    "authenticated": true
+                }
+            ],
+            "presentation": {
+                "security_state": "CLEAN",
+                "security_label": "Bersih",
+                "queue_status": "Selesai / dihentikan",
+                "uploaded_at": "11 Dec 2026 14:03:36",
+                "scan_started_at": "11 Dec 2026 14:08:23",
+                "scan_finished_at": "11 Dec 2026 14:08:47",
+                "reason_code": null,
+                "error_message": "",
+                "retry_ready": false,
+                "poll": false,
+                "worker_running": true,
+                "parser_status": "queued",
+                "parser_message": "",
+                "parsing_percent": 0,
+                "processed": 0,
+                "total": null,
+                "unit": "baris",
+                "validation_percent": 0,
+                "checks_passed": 0,
+                "checks_total": 13,
+                "validation_state": "Belum dinilai",
+                "submission_state": "Belum diajukan",
+                "poll_submission": false
+            }
+        }
+    ],
+    "queue_counts": [
+        {
+            "queue": "intake",
+            "count": 1
+        },
+        {
+            "queue": "parsing",
+            "count": 1
+        },
+        {
+            "queue": "reconciliation_batches",
+            "count": 16
+        }
+    ]
+}

@@ -23,10 +23,13 @@ class StatementParsing
     {
         $i = StatementImport::findOrFail($id);
         app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $i->company_id);
-        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,amount_locale,columns,sheet,pdf_mode,order'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80']])->validate();
+        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80']])->validate();
         $mapping = array_merge(['delimiter' => 'comma', 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'sheet' => 1, 'pdf_mode' => 'auto', 'order' => 'ascending', 'columns' => []], $d['mapping'] ?? []);
         $mapping['mode'] = $d['mapping']['mode'] ?? ($i->format === 'csv' && empty($d['mapping']) ? 'auto' : 'manual');
         $mapping['sheet'] = (int) $mapping['sheet'];
+        if (($mapping['date_order'] ?? 'auto') === 'auto') {
+            unset($mapping['date_order']); // Preserve normalized mapping identity of earlier requests.
+        }
         ksort($mapping['columns']);
         ksort($mapping);
 
@@ -52,9 +55,12 @@ class StatementParsing
             if (StatementParseRun::where('statement_import_id', $id)->whereIn('status', ['queued', 'running'])->exists()) {
                 throw new DomainException('PARSER_ALREADY_PENDING');
             }
-            $parserVersion = config('v2.inventory') && in_array($i->format, ['csv', 'xlsx'], true) ? 'faros-inventory-v2.2' : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.1' : 'faros-parser-v1');
+            $parserVersion = config('v2.inventory') && in_array($i->format, ['csv', 'xlsx'], true) ? ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-inventory-v2.3' : 'faros-inventory-v2.2') : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.3' : 'faros-parser-v1');
             $run = StatementParseRun::create(['id' => (string) Str::uuid(), 'statement_import_id' => $id, 'actor_id' => $actor->id, 'source_checksum' => $source->checksum, 'idempotency_key' => $key, 'mapping' => $mapping, 'status' => 'queued', 'parser_version' => $parserVersion]);
             app(AuditTrailService::class)->append('statements', 'parse.queued', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['status' => 'queued', 'checksum' => $source->checksum]);
+            if (isset($mapping['date_order']) && $mapping['mode'] === 'auto') {
+                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR))]);
+            }
             ParseStatement::dispatch($run->id)->onQueue('parsing')->afterCommit();
 
             return $run;

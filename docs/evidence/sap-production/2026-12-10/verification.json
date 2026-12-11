@@ -1,0 +1,89 @@
+{
+  "recorded_at": "2026-12-10T14:58:47.316102+00:00",
+  "authorization": [
+    "User: aktifkan production",
+    "User: gunakan sertifikat TLS non aktif"
+  ],
+  "scope": "Existing read-only Production SAP integration locally; no full project deployment",
+  "tests": {
+    "unique_passed": 44,
+    "assertions": 596,
+    "provenance": [
+      {
+        "file": "sap-tests-final.txt",
+        "tests": 41,
+        "assertions": 511
+      },
+      {
+        "file": "context-regression.txt",
+        "tests": 3,
+        "assertions": 85
+      }
+    ]
+  },
+  "browser": {
+    "passed": 23,
+    "failed": 0,
+    "javascript_errors": 0,
+    "qa_retired": true,
+    "own_browser_server_stopped": true,
+    "screenshots_visually_inspected": true
+  },
+  "actual": {
+    "source2_active": true,
+    "version": 4,
+    "tls_verification": false,
+    "metadata_connection": "successful real endpoint",
+    "metadata_entity_count": 12,
+    "testing_source_unchanged": true,
+    "finance_counts_unchanged": true,
+    "production_snapshots": 0,
+    "transaction_sync_started": false,
+    "sap_managed_worker_running": true,
+    "relevant_audit_events_authenticated": 8,
+    "web_login_status": 200
+  },
+  "limitations": [
+    "No selected period/actual transaction sync",
+    "Source2 local currency mapping absent",
+    "Source2 Production bank master mapping absent",
+    "TLS certificate identity not verified per explicit user opt-out",
+    "No financial UAT,13company coverage,load/full-project Production certification"
+  ],
+  "migration": {
+    "existing_ran": 33,
+    "added": 0,
+    "executed": 0
+  },
+  "files_sha256": {
+    "faros-app/config/sap.php": "aa91a9ab02c680273f80e090dbe1dd41ccb6386ced2175be8dd7b24310b14c93",
+    "faros-app/.env.example": "44766b9f2e45697679f4f63d09580fdabe86af778d521c1243951ad2c2188850",
+    "faros-app/app/Services/Sap/SapPolicy.php": "c1d88cd9d9dcfeaaf272be1fac08f83ddba039640bd17004ef0bc68e93900300",
+    "faros-app/app/Services/Sap/SapRegistry.php": "29903917501f978a35d2ff0d92946816efa3ddfe64b06b93ba8c849b4c94fba6",
+    "faros-app/app/Services/Sap/SapClient.php": "77727b6c9f8e988cdf3843bb3b63a44dd66113459c31efd456fa4c53bc778230",
+    "faros-app/app/Services/Sap/SapSync.php": "57a8a1a0b807f23898342f7b9f1ad6af53e4c7ae4a51b03056b54a60329d8c38",
+    "faros-app/app/Services/Sap/SapMetadata.php": "144e00498ccaa52f52c13cfdc48416d5ba44ad5aec4628a8c5c061182a69c1c0",
+    "faros-app/app/Services/GlobalSourceContext.php": "a1b6b661f7f2854cc593d7616380b0a0d1b3c72fc1d96b5f28525c70c941ddab",
+    "faros-app/resources/views/workspace/pages/sap.blade.php": "e0062232e2d8c7616c39157ffa630de74dbd5835623244d3c52e0143869811d0",
+    "faros-app/tests/Feature/SapProductionTest.php": "cd0526b15d2f9a03d030e264db4060ccabfa79a1c38f6b882d47b8c2ccce61f4",
+    "scripts/qa-sap-production.php": "e3c09e955b97abde8271ea33596b1188d0cbe9b31f84bb91814d7a9e770ddb88",
+    "scripts/sap-production-browser.py": "73d80099022ebdb76d63a0a14cba0ff0e4e45042a7f1b718204d75226f8ddfde",
+    "scripts/sap-source-picker-browser.py": "1b223a9423e08faa8b09c52b051cc409db49d8f297f1ec0cad27f57590fdc241",
+    "docs/reviews/SAP_PRODUCTION_20261210.md": "eaed50733af7d5e65b0a1e90f5a3ccd26b7215b9ded6fbdf10d567c3731e4d26",
+    "docs/guides/SAP_PRODUCTION_READ_ONLY.md": "7bde9e0755ac3bad6987a81109dd286dc5a8c606f9b9c0dc4c6bdab877f82cea"
+  },
+  "evidence_sha256": {
+    "sap-tests-final.txt": "d3b52c10ef19b650b07d1622465273b8fb4a362bb220e7fb7dc6beef12b7d2f3",
+    "context-regression.txt": "9163f244043d91c353bc601d9e76fd9b9cedf846ab29fec21c3a5f6f1f7e6bd8",
+    "syntax-checks.json": "aea7032c58f506d84198db55885904f633e0b023c0606d5058e5c88958459a54",
+    "migration-status.txt": "e34f58da2580c5bbce783efd180f5873be7400e873d345d9bf52062350bb68c8",
+    "actual-activation.json": "ecfb6c3265b8450dabf2730dc2832e93312c678d006a386f471ee0980231c1ef",
+    "actual-tls-connection.json": "a4087d188857613b3f30c2709dcfc2e9cd6378d8e9346a20269ea01608a47ac5",
+    "actual-final.json": "be64ce831c79fb511c80de0ce31f1ba84cf2d07d2567804cca75663acaf0c2c3",
+    "worker-start.json": "6d43b4cda0ceba4023d6e39e3679d3c4e2a9005c928c659780d536ebd303a0eb",
+    "browser/results.json": "688e46e10c0735139595abb0ab24c512627bb8d2f44b9dab57385b517eb60af3",
+    "browser/production-enabled-desktop.png": "4206a26f2aa9cf1bd266995016b17a80b89741b353d8e4e3d9191de335dde7d8",
+    "browser/production-enabled-mobile.png": "30953ef0abe21030b2cfac9f2f50e419bfd08fca6c3af638e42eb46ebca6f8f6",
+    "preimages/manifest.json": "7397cd0a2023280e0efd691450b768b1737ee79c9ed5ba54aa2329e28bee3e38"
+  }
+}

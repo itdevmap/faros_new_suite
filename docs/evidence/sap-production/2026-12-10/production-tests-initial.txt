@@ -1,0 +1,62 @@
+
+  ..⨯....⨯⨯
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\SapProductionTest > production sync publishes isolated snapshot and re…  ValidationException   
+  The request key field is required.
+
+  at vendor\laravel\framework\src\Illuminate\Validation\Validator.php:611
+    607▕      */
+    608▕     public function validate()
+    609▕     {
+    610▕         if ($this->fails()) {
+  ➜ 611▕             throw is_string($this->exception) ? new $this->exception($this) : $this->exception;
+    612▕         }
+    613▕ 
+    614▕         return $this->validated();
+    615▕     }
+
+  1   vendor\laravel\framework\src\Illuminate\Validation\Validator.php:611
+  2   app\Services\Sap\SapSync.php:26
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\SapProductionTest > cutoff duplicate and source version checks still prevent publication       
+  Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'failed'
++'completed'
+
+  at tests\Feature\SapProductionTest.php:196
+    192▕                 if ($kind === 'changed') app(SapRegistry::class)->credentials($this->admin, $this->production->id, 'qa', 'synthetic-new-contract');
+    193▕                 return Http::response(['value' => $kind === 'duplicate' ? [$row, $row] : [$row]]);
+    194▕             });
+    195▕             $run = $this->enqueue(); app(SapSync::class)->execute($run->id);
+  ➜ 196▕             $this->assertSame('failed', $run->fresh()->status);
+    197▕             $this->assertSame(['outside' => 'SAP_RECORD_OUTSIDE_WINDOW', 'duplicate' => 'SAP_DUPLICATE_OR_INVALID_KEY', 'changed' => 'SAP_SOURCE_CHANGED'][$kind], $run->fresh()->error_code);
+    198▕             $this->assertFalse(SapSnapshot::where('sap_sync_run_id', $run->id)->exists());
+    199▕         }
+    200▕     }
+
+  1   tests\Feature\SapProductionTest.php:196
+
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\SapProductionTest > inactive untested and unauthorized production remain rejected              
+  Expected response status code [403] but received 302.
+Failed asserting that 302 is identical to 403.
+
+  at tests\Feature\SapProductionTest.php:209
+    205▕         app(SapRegistry::class)->active($this->admin, $this->production->id, true);
+    206▕         $this->rejected('SAP_SOURCE_NOT_READY', fn () => $this->enqueue());
+    207▕         $this->actingAs($this->operator)->post('/sap/sources/'.$this->production->id.'/active', ['is_active' => 1])->assertForbidden();
+    208▕         $outsider = User::factory()->create();
+  ➜ 209▕         $this->actingAs($outsider)->post('/context/source', ['source_choice' => 'sap:'.$this->production->id])->assertForbidden();
+    210▕         Http::assertNothingSent();
+    211▕     }
+    212▕ }
+    213▕
+
+
+  Tests:    3 failed, 6 passed (127 assertions)
+  Duration: 4.39s
+

@@ -1,0 +1,21 @@
+
+   ErrorException 
+
+  file_get_contents(): Read of 8192 bytes failed with errno=13 Permission denied
+
+  at faros-app\app\Services\Intake\IntakeRuntime.php:35
+     31?         if ($free) {
+     32?             flock($handle, LOCK_UN);
+     33?         }
+     34?         fclose($handle);
+  ?  35?         $data = is_file($path.'.json') ? json_decode(file_get_contents($path.'.json'), true) : [];
+     36?         $fresh = time() - ($data['heartbeat'] ?? 0) < 30 || ($data['busy_until'] ?? 0) > time();
+     37? 
+     38?         return ['running' => ! $free && $fresh, 'queues' => ['intake', 'parsing']];
+     39?     }
+
+  1   faros-app\app\Services\Intake\IntakeRuntime.php:35
+
+  2   faros-app\app\Services\Intake\IntakeRuntime.php:50
+      App\Services\Intake\IntakeRuntime::worker()
+

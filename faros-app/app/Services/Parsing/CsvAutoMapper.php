@@ -75,6 +75,16 @@ class CsvAutoMapper
         [$delimiter,$header,$columns] = $candidates[0];
         $source = app(SourceExtractor::class)->extract($path, 'csv', ['delimiter' => $delimiter], $progress);
         $grid = $source['grid'];
+        $text = $source['text'];
+        foreach ($grid as $record) {
+            if ($meta = app(CsvRecordKind::class)->equalsMetadata($record['cells'])) {
+                $text .= "\n".$meta['label'].': '.$meta['value'];
+            }
+        }
+        $dateFormat = match ($mapping['date_order'] ?? 'auto') {
+            'dmy' => 'd/m/Y', 'mdy' => 'm/d/Y', 'ymd' => 'Y-m-d',
+            'auto' => null, default => throw new DomainException('PARSER_DATE_AMBIGUOUS')
+        };
         $originalHeaders = $grid[$header]['cells'];
         $transactions = [];
         foreach (array_slice($grid, $header + 1) as $row) {
@@ -93,17 +103,18 @@ class CsvAutoMapper
         if (! $transactions) {
             throw new DomainException('PARSER_MAPPING_REQUIRED');
         }
-        $period = $this->period($source['text']);
-        $rawDates = array_map(fn ($r) => trim($r['cells'][$columns['date']] ?? ''), $transactions);
+        $period = $this->period($text, $dateFormat);
+        // Excel's text marker is removed only from an otherwise complete date, never references or narratives.
+        $rawDates = array_map(fn ($r) => preg_replace("/^'(?=(?:\\d{2}[\\/-]\\d{2}[\\/-]\\d{4}|\\d{4}-\\d{2}-\\d{2})$)/", '', trim($r['cells'][$columns['date']] ?? '')), $transactions);
         try {
-            $dates = $this->dates($rawDates, $period);
+            $dates = $this->dates($rawDates, $period, $dateFormat);
         } catch (DomainException $e) {
             if (! $inventory) {
                 throw $e;
             }
-            $dates = array_map(function ($value) use ($period) {
+            $dates = array_map(function ($value) use ($period, $dateFormat) {
                 try {
-                    return $this->dates([$value], $period)[0];
+                    return $this->dates([$value], $period, $dateFormat)[0];
                 } catch (DomainException) {
                     return $value;
                 }
@@ -188,7 +199,7 @@ class CsvAutoMapper
         }
         $order = $orderedDates === $asc ? 'ascending' : 'descending';
         // Metadata conversion is grounded solely in explicit source labels, never account defaults.
-        $text = preg_replace_callback('/^\s*(?:(?:(?:Tipe|Kode)\s+)?Mata Uang|Currency)\s*:\s*(Rp|[A-Z]{3})\s*$/mi', fn ($m) => 'Currency: '.(strcasecmp($m[1], 'Rp') === 0 ? 'IDR' : strtoupper($m[1])), $source['text']);
+        $text = preg_replace_callback('/^\s*(?:(?:(?:Tipe|Kode)\s+)?Mata Uang|Currency)\s*:\s*(Rp|[A-Z]{3})\s*$/mi', fn ($m) => 'Currency: '.(strcasecmp($m[1], 'Rp') === 0 ? 'IDR' : strtoupper($m[1])), $text);
         if ($period) {
             $text .= "\nPeriod Start: ".$period[0]."\nPeriod End: ".$period[1];
         }
@@ -197,7 +208,7 @@ class CsvAutoMapper
 
         return ['source' => $source, 'source_records' => $grid, 'mapping' => array_merge($mapping, ['columns' => [], 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'order' => $order]),
             'metadata_mapping' => ['date_format' => 'Y-m-d', 'amount_locale' => $locale],
-            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
+            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'date_order' => $mapping['date_order'] ?? 'auto', 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
     }
 
     private function direction(string $value): string
@@ -224,7 +235,7 @@ class CsvAutoMapper
         return array_key_first($valid);
     }
 
-    private function period(string $text): ?array
+    private function period(string $text, ?string $dateFormat = null): ?array
     {
         preg_match_all('/^\s*(?:#\s*)?Periode\s*:\s*(\d{2}\/\d{2}\/\d{4})\s*-\s*(\d{2}\/\d{2}\/\d{4})\s*$/mi', $text, $matches, PREG_SET_ORDER);
         if (! $matches) {
@@ -243,7 +254,7 @@ class CsvAutoMapper
         $ranges = [];
         foreach ($matches as $m) {
             $possible = [];
-            foreach (['d/m/Y', 'm/d/Y'] as $format) {
+            foreach ($dateFormat ? [$dateFormat] : ['d/m/Y', 'm/d/Y'] as $format) {
                 try {
                     $a = $this->date($m[1], $format);
                     $b = $this->date($m[2], $format);
@@ -279,10 +290,10 @@ class CsvAutoMapper
         }
     }
 
-    private function dates(array $values, ?array $period): array
+    private function dates(array $values, ?array $period, ?string $dateFormat = null): array
     {
         $valid = [];
-        foreach (['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y'] as $format) {
+        foreach ($dateFormat ? [$dateFormat] : ['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y'] as $format) {
             try {
                 $dates = array_map(fn ($s) => $this->date($s, $format), $values);
                 if ($period && array_filter($dates, fn ($d) => $d < $period[0] || $d > $period[1])) {
@@ -300,7 +311,7 @@ class CsvAutoMapper
                 }
                 $possibilities = [];
                 for ($year = (int) substr($period[0], 0, 4); $year <= (int) substr($period[1], 0, 4); $year++) {
-                    foreach (['d/m/Y', 'm/d/Y'] as $format) {
+                    foreach ($dateFormat ? [$dateFormat] : ['d/m/Y', 'm/d/Y'] as $format) {
                         try {
                             $date = $this->date($s.'/'.$year, $format);
                             if ($date >= $period[0] && $date <= $period[1]) {

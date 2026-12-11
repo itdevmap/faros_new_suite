@@ -1,0 +1,23 @@
+
+  ..................⨯...........
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\SapTlsTestingTest > production opt out and nonboolean stored preferences fail closed           
+  Failed asserting that an array contains 'SAP_PRODUCTION_NOT_ENABLED'.
+
+  at tests\Feature\SapTlsTestingTest.php:127
+    123▕             try {
+    124▕                 app(SapClient::class)->send($s, 'GET', '$metadata');
+    125▕                 $this->fail('Invalid/Production TLS opt-out must not send a request.');
+    126▕             } catch (DomainException $e) {
+  ➜ 127▕                 $this->assertContains($e->getMessage(), ['SAP_TLS_TESTING_ONLY', 'SAP_TLS_POLICY_INVALID']);
+    128▕             }
+    129▕         }
+    130▕         Http::assertNothingSent();
+    131▕     }
+
+  1   tests\Feature\SapTlsTestingTest.php:127
+
+
+  Tests:    1 failed, 29 passed (318 assertions)
+  Duration: 24.10s
+

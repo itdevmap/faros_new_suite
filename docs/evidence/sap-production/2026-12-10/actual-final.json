@@ -1,0 +1,85 @@
+{
+    "recorded_at": "2026-12-10T14:54:04+00:00",
+    "source2": {
+        "id": 2,
+        "company_id": 1,
+        "environment": "Production",
+        "is_active": true,
+        "version": 4,
+        "last_test_at": "2026-12-10T14:49:30.000000Z"
+    },
+    "tls_verification": false,
+    "production_enabled": true,
+    "production_tls_opt_out_enabled": true,
+    "sap_worker": {
+        "running": true,
+        "queues": [
+            "sap"
+        ]
+    },
+    "finance_counts_before": {
+        "sap_snapshots": 8,
+        "sap_sync_runs": 13,
+        "reconciliation_cases": 5,
+        "reconciliation_snapshots": 5,
+        "cash_workflows": 7,
+        "bank_transactions": 259,
+        "ar_analysis_runs": 12,
+        "ap_analysis_runs": 6
+    },
+    "finance_counts_after": {
+        "sap_snapshots": 8,
+        "sap_sync_runs": 13,
+        "reconciliation_cases": 5,
+        "reconciliation_snapshots": 5,
+        "cash_workflows": 7,
+        "bank_transactions": 259,
+        "ar_analysis_runs": 12,
+        "ap_analysis_runs": 6
+    },
+    "finance_counts_unchanged": true,
+    "production_snapshots": 0,
+    "audit_checks": [
+        {
+            "id": "c8081651-1c2c-4ac0-9069-bb72a0e5a651",
+            "action": "source.production_support_enabled",
+            "authenticated": true
+        },
+        {
+            "id": "095f6ee4-c155-4819-806d-d6ede13706c9",
+            "action": "source.metadata_verified",
+            "authenticated": true
+        },
+        {
+            "id": "1a9c7ce3-4349-405d-93c0-c69f061f2266",
+            "action": "source.connection_tested",
+            "authenticated": true
+        },
+        {
+            "id": "8b3ad588-1191-4cc6-8cf5-eae043ff5e7d",
+            "action": "source.tls_policy_changed",
+            "authenticated": true
+        },
+        {
+            "id": "145d8f02-3f1d-4768-803f-6be29ea1010d",
+            "action": "source.connection_failed",
+            "authenticated": true
+        },
+        {
+            "id": "44645670-01ea-40dd-8c98-e2faaccd62f9",
+            "action": "source.active_changed",
+            "authenticated": true
+        },
+        {
+            "id": "d3b26db7-cecd-4668-a63d-2df6aa913605",
+            "action": "source.credentials_rotated",
+            "authenticated": true
+        },
+        {
+            "id": "546b102a-bab3-4b43-9900-84d0c6c7bdd2",
+            "action": "source.registered",
+            "authenticated": true
+        }
+    ],
+    "engineering_audit": "c8081651-1c2c-4ac0-9069-bb72a0e5a651"
+}

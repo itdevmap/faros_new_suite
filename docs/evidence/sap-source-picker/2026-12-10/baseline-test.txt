@@ -1,0 +1,23 @@
+
+  ⨯
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\SapConfigurationSourcePickerTest > explicit production configuration selection survives tab…   
+  Failed asserting that 10132 is identical to 10133.
+
+  at tests\Feature\SapConfigurationSourcePickerTest.php:50
+     46▕         $version = $this->production->version;
+     47▕         $counts = [DB::table('sap_sync_runs')->count(), DB::table('sap_snapshots')->count(), DB::table('cash_workflows')->count()];
+     48▕         foreach (['Data Source', 'Test Koneksi', 'Sync Periode', 'Riwayat'] as $tab) {
+     49▕             $response = $this->get('/workspace/sap?'.http_build_query(['tab' => $tab, 'source_id' => $this->production->id]))->assertOk();
+  ➜  50▕             $this->assertSame($this->production->id, $response->viewData('selected')->id);
+     51▕             $response->assertSee('Koneksi dan sinkronisasi Production belum diaktifkan.')->assertSessionHas(GlobalSourceContext::KEY, $context)->assertDontSee('synthetic-picker-contract');
+     52▕         }
+     53▕         $this->assertSame($version, $this->production->fresh()->version);
+     54▕         $this->assertFalse($this->production->fresh()->is_active);
+
+  1   tests\Feature\SapConfigurationSourcePickerTest.php:50
+
+
+  Tests:    1 failed (4 assertions)
+  Duration: 79.66s
+

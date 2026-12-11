@@ -1,0 +1,31 @@
+<?php
+
+return [
+    // Explicit deployment switch; each Production source still needs activation and testing.
+    'production_enabled' => env('FAROS_SAP_PRODUCTION_ENABLED', false),
+    'production_tls_opt_out_enabled' => env('FAROS_SAP_PRODUCTION_TLS_OPT_OUT_ENABLED', false),
+    'holding_clearing_accounts' => json_decode(env('FAROS_SAP_HOLDING_CLEARING_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+    // Optional exact host:port => DNS overrides; otherwise resolve the frontend URL.
+    'endpoints' => json_decode(env('FAROS_SAP_ENDPOINTS_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+    'ca_file' => env('FAROS_SAP_CA_FILE'),
+    'local_currencies' => json_decode(env('FAROS_SAP_LOCAL_CURRENCIES_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+    'page_size' => 20,
+    'max_buffer_bytes' => 256 * 1024 * 1024,
+    'max_pages' => 500,
+    'max_records' => 10000,
+    'groups' => ['JournalEntries' => ['JournalEntries'], 'Payments' => ['IncomingPayments', 'VendorPayments'], 'A/R' => ['Invoices', 'CreditNotes'], 'A/P' => ['PurchaseInvoices', 'PurchaseCreditNotes'], 'COA' => ['ChartOfAccounts'], 'Down Payments' => ['DownPayments', 'PurchaseDownPayments'], 'Deposits' => ['Deposits']],
+    'objects' => [
+        'JournalEntries' => ['key' => 'JdtNum', 'date' => 'ReferenceDate'],
+        'IncomingPayments' => ['key' => 'DocEntry', 'date' => 'DocDate'],
+        'VendorPayments' => ['key' => 'DocEntry', 'date' => 'DocDate'],
+        'Invoices' => ['key' => 'DocEntry', 'date' => 'DocDate'],
+        'CreditNotes' => ['key' => 'DocEntry', 'date' => 'DocDate'],
+        'PurchaseInvoices' => ['key' => 'DocEntry', 'date' => 'DocDate'],
+        'PurchaseCreditNotes' => ['key' => 'DocEntry', 'date' => 'DocDate'],
+        'DownPayments' => ['key' => 'DocEntry', 'date' => 'DocDate'],
+        'PurchaseDownPayments' => ['key' => 'DocEntry', 'date' => 'DocDate'],
+        'Deposits' => ['key' => 'AbsEntry', 'date' => 'DepositDate'],
+        'InternalReconciliations' => ['key' => 'ReconNum', 'date' => 'ReconDate'],
+        'ChartOfAccounts' => ['key' => 'Code', 'date' => null],
+    ],
+];

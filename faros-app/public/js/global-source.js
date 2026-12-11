@@ -34,7 +34,9 @@ export function mount(root) {
     if (context.sourceMode !== 'operational') return;
     // Keep existing module forms functional, but their namespace follows the global picker.
     root.querySelectorAll('form').forEach(form => {
-        if (form === picker) return;
+        // This GET picker inspects authorized SAP configuration; it does not apply
+        // an operational source. Preserve its explicit choice and native interaction.
+        if (form === picker || form.matches('form.sap-source-picker[method="get"]')) return;
         const fixed = {environment: context.sourceEnvironment};
         if (context.sourceCompany) Object.assign(fixed, {company_id: context.sourceCompany, company: context.sourceCompany});
         if (context.sourceId) Object.assign(fixed, {source_id: context.sourceId, sap_data_source_id: context.sourceId});

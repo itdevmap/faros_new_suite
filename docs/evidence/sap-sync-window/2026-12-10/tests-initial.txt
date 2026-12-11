@@ -1,0 +1,32 @@
+
+  ...........⨯.
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  
+   FAILED  Tests\Feature\SapProductionTest > oversized http sync has specific recovery message without queue or snap…   
+  Failed asserting that two arrays are identical.
+--- Expected
++++ Actual
+@@ @@
+ Array &0 [
+-    0 => 305,
+-    1 => 305,
++    0 => 0,
++    1 => 0,
+ ]
+
+  at tests\Feature\SapProductionTest.php:265
+    261▕         $this->post('/sap/sources/'.$this->production->id.'/sync', ['_source_revision' => $context['revision'], 'period_start' => '2024-01-01', 'period_end' => '2026-11-01', 'objects' => ['Invoices'], 'request_key' => (string) Str::uuid()])
+    262▕             ->assertRedirect()->assertSessionHas('control_error', \App\Support\OperationMessage::forCode('SAP_WINDOW_TOO_LARGE'));
+    263▕         $this->assertStringContainsString('366 hari', session('control_error'));
+    264▕         $this->assertStringContainsString('belum masuk antrean', session('control_error'));
+  ➜ 265▕         $this->assertSame($before, [SapSyncRun::count(), SapSnapshot::count()]);
+    266▕         Queue::assertNotPushed(\App\Jobs\SyncSapPeriod::class);
+    267▕         Http::assertSentCount(3); // Only preceding metadata readiness test, no sync HTTP.
+    268▕         $this->get('/workspace/sap?tab=Sync%20Periode&source_id='.$this->production->id)->assertOk()->assertSee('data-sap-period-limit', false)->assertSee('Maksimal 366 hari');
+    269▕         $this->assertDatabaseHas('audit_events', ['action' => 'operation.rejected', 'actor_id' => $this->operator->id]);
+
+  1   tests\Feature\SapProductionTest.php:265
+
+
+  Tests:    1 failed, 12 passed (209 assertions)
+  Duration: 8.97s
+

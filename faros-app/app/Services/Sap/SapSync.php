@@ -69,7 +69,8 @@ class SapSync
 
                 return $old;
             }
-            if (! $s->is_active || ! $s->credentials || ! $s->last_test_at || $s->environment !== 'Testing') {
+            app(SapPolicy::class)->assertEnvironment($s->environment);
+            if (! $s->is_active || ! $s->credentials || ! $s->last_test_at) {
                 throw new DomainException('SAP_SOURCE_NOT_READY');
             }
             if (SapSyncRun::where('sap_data_source_id', $s->id)->whereIn('status', ['queued', 'running'])->exists()) {
@@ -190,6 +191,7 @@ class SapSync
 
     private function sameSource(SapSyncRun $r, SapDataSource $s): void
     {
+        app(SapPolicy::class)->assertEnvironment($s->environment);
         if (! $s->is_active || $s->version !== $r->source_version || $s->company_id !== $r->company_id || $s->environment !== $r->environment || $s->company_db !== $r->company_db) {
             throw new DomainException('SAP_SOURCE_CHANGED');
         }

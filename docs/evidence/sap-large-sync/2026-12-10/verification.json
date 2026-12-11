@@ -1,0 +1,85 @@
+{
+  "recorded_at": "2026-12-10T16:03:45.802106+00:00",
+  "actual_error": "SAP_BUFFER_LIMIT",
+  "fix": "Compress temporary rows before encryption; canonical hash and persistent format preserved; bounded deployment pagination settings",
+  "tests": {
+    "unique_passed": 48,
+    "assertions": 579,
+    "main": {
+      "passed": 34,
+      "assertions": 428
+    },
+    "related": {
+      "passed": 14,
+      "assertions": 151
+    }
+  },
+  "actual": {
+    "source_id": 2,
+    "environment": "Production",
+    "period": [
+      "2025-01-01",
+      "2025-12-31"
+    ],
+    "retry_run_id": "1228747b-f64c-4e8a-88c9-9002840f29ac",
+    "snapshot_id": "6bc82a09-4426-4626-9063-930ad8109bed",
+    "status": "completed",
+    "records": 35641,
+    "objects_completed": 11,
+    "canonical_hash_valid": true,
+    "all_row_hashes_namespaces_valid": true,
+    "old_snapshots_unchanged": true,
+    "testing_source_unchanged": true,
+    "finance_counts_unchanged": true,
+    "original_failed_run_retained": true,
+    "audit_events_authenticated": 5,
+    "streaming_verifier_additional_peak_bytes": 8388608
+  },
+  "browser": {
+    "actual_completed_checks": 6,
+    "javascript_errors": 0,
+    "desktop_mobile_visually_inspected": true,
+    "own_browser_stopped": true
+  },
+  "no_sap_business_write": true,
+  "schema_migration_change": false,
+  "limitations": [
+    "Single Windows runtime;17m18s observed, not SLA/Linux timeout certification",
+    "Source2 bank master/local currency setup still required",
+    "Sync evidence is not financial reconciliation/approval/UAT",
+    "Bounded spool/response/row/record/page/memory guards remain"
+  ],
+  "files_sha256": {
+    "faros-app/app/Services/Sap/SapSnapshotBuffer.php": "2731dedcceb73b788e2b27ba0d2fd68fef17f32c1abc92147d519aa0ebde707e",
+    "faros-app/config/sap.php": "59d6edad0638a4cd87407655b224ef7b83fa8378241e4deb4e673f23ee6b4226",
+    "faros-app/.env.example": "63b69de0f13c6f5138bbcd79d3af43e1644251b411315ea3d2ecdead3ae4aca5",
+    "faros-app/app/Support/OperationMessage.php": "9da39c8e8dcc9bc87b529192d9eebf4158920690e056c059285e1acfaff2639a",
+    "faros-app/tests/Unit/SapCompressedBufferTest.php": "728107c5ccc29a95fdeeab5a14a924b0e24337047f915d4b701785877d4a7ae3",
+    "faros-app/tests/Feature/SapProductionTest.php": "87ac5dee22430e0717b832d64f8d55fd6404159ce67428f288f2b984da422371",
+    "faros-app/tests/Feature/SapBankGlTest.php": "bde9a1fceb697ef944f914d2572858a302dbaac3b93d01b0b6e8a4c19d3f1678",
+    "scripts/sap-large-sync-ui.py": "f4541060eeb863e23c96c32ab22bcb919064360cebf88327df1be5538b191190",
+    "scripts/sap-large-sync-verify.php": "d67fb5bbcc897a9cfd8220206848033f827120a630fc353fc078e6a8beb00bef",
+    "docs/reviews/SAP_LARGE_SYNC_20261210.md": "84d1bc9f2a81e312a7c8b3594d765937bf91bc8b6d6411a5f86eb06dad572a7e",
+    "docs/guides/SAP_PRODUCTION_READ_ONLY.md": "89ec1a128b9756c50dc29487f0ceda0f093b34ea30b823b945b48ce594cc7456"
+  },
+  "evidence_sha256": {
+    "tests.txt": "e6ed8d38c9dd9337f3c6295f05477d66f48cde2b840d65f0b6dcc5141c611b83",
+    "related-tests.txt": "f12e8fbe036104bb3ec5ff204295ef164d86353b6dd6d22bbeabc78222f04bd4",
+    "related-tests-initial.txt": "250bdcf95659003fb1e191588051fb9630826abe79cc528f5d2b3b5726cb9fe0",
+    "syntax.json": "de3ccbdc66b68564fa6b7377df24442134ac3aa03d15a9edf3c783fc9c234141",
+    "baseline.json": "bf5e577741057ff1e5a0786a04abb976a0ccb32a8b5205e7b593a44caaf9db25",
+    "retry-request.json": "bd39af6806d764ff364f64874500b59b13f7239be91be7a6537ece8973a9ca21",
+    "actual-completion.json": "c2affd82018c2b5bef60a90a0cc3c0ab902d028f0001121f06d95c6211658ed5",
+    "progress.json": "3a4b2e75a394f5d262e389d66c9e6803c4a867d26a022032b8a70aad2e00a1b7",
+    "worker-reload.json": "6b2b15a0d462848055aff95e52d4b767b3dd3bfa63d49d2a59f62239d4559c04",
+    "worker-resources.json": "d15209ed5b4b74248cd0d18c8753ff515b818f22f7319875ac87937d59e99ab3",
+    "worker-resources-final.json": "35e9ee7dfd6615c34863981a4c2a6f90de0933db381a2319a1be5f1067a00f57",
+    "worker.stdout.log": "1bb8cb9ca78b2654703afb6510cbc0fbeb7f29396b81290cd0c94af9581cf6a6",
+    "browser/running-results.json": "efcba80c574079f0139742fecc71bd4944f7f27ea0680b9af764abc080adcbd2",
+    "browser/completed-results.json": "6624868aca0096d9e4981f639fafc9d0162e86d0cc966c205abd8041cf9657e4",
+    "browser/completed-desktop.png": "375bea25386cc26fb82225d20897a3f99260f09e1efb2f062bd59fb6a5a91db0",
+    "browser/completed-mobile.png": "a0495fe55160f8b5257f34dd7e040eb9a5316efa800664c2ef3a782278a99c58",
+    "preimages/manifest.json": "c2254c662c66dc9a33f4a0a4bd7b4e76c39c842e565e767d2b92d3373aab8db6",
+    "owned.patch": "c2b4a19c70668cf1dd594eebe1f358597c9476b68b69e19eef3a40d7970c3877"
+  }
+}

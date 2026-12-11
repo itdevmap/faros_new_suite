@@ -1,0 +1,153 @@
+<?php
+
+namespace App\Services\Parsing;
+
+use App\Jobs\ParseStatement;
+use App\Models\BankAccount;
+use App\Models\BankStatement;
+use App\Models\StatementImport;
+use App\Models\StatementParseRun;
+use App\Models\User;
+use App\Services\AccessControl;
+use App\Services\AuditTrailService;
+use App\Services\Intake\StatementIntake;
+use DomainException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+
+class StatementParsing
+{
+    public function request(User $actor, string $id, array $input): StatementParseRun
+    {
+        $i = StatementImport::findOrFail($id);
+        app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $i->company_id);
+        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,amount_locale,columns,sheet,pdf_mode,order'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80']])->validate();
+        $mapping = array_merge(['delimiter' => 'comma', 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'sheet' => 1, 'pdf_mode' => 'auto', 'order' => 'ascending', 'columns' => []], $d['mapping'] ?? []);
+        $mapping['mode'] = $d['mapping']['mode'] ?? ($i->format === 'csv' && empty($d['mapping']) ? 'auto' : 'manual');
+        $mapping['sheet'] = (int) $mapping['sheet'];
+        ksort($mapping['columns']);
+        ksort($mapping);
+
+        return DB::transaction(function () use ($actor, $id, $d, $mapping, $i) {
+            app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $i->company_id);
+            $source = StatementImport::whereKey($id)->lockForUpdate()->firstOrFail();
+            $key = hash('sha256', $d['request_key']);
+            if ($old = StatementParseRun::where('statement_import_id', $id)->where('idempotency_key', $key)->first()) {
+                $oldMapping = $old->mapping;
+                $oldMapping['mode'] ??= 'manual';
+                ksort($oldMapping['columns']);
+                ksort($oldMapping);
+                if ($oldMapping !== $mapping) {
+                    throw new DomainException('PARSER_IDEMPOTENCY_CONFLICT');
+                }
+
+                return $old;
+            }
+            $this->ready($source);
+            if (BankStatement::where('approved_import_id', $id)->exists()) {
+                throw new DomainException('PARSER_APPROVED_SOURCE_LOCKED');
+            }
+            if (StatementParseRun::where('statement_import_id', $id)->whereIn('status', ['queued', 'running'])->exists()) {
+                throw new DomainException('PARSER_ALREADY_PENDING');
+            }
+            $parserVersion = config('v2.inventory') && in_array($i->format, ['csv', 'xlsx'], true) ? 'faros-inventory-v2.2' : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.1' : 'faros-parser-v1');
+            $run = StatementParseRun::create(['id' => (string) Str::uuid(), 'statement_import_id' => $id, 'actor_id' => $actor->id, 'source_checksum' => $source->checksum, 'idempotency_key' => $key, 'mapping' => $mapping, 'status' => 'queued', 'parser_version' => $parserVersion]);
+            app(AuditTrailService::class)->append('statements', 'parse.queued', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['status' => 'queued', 'checksum' => $source->checksum]);
+            ParseStatement::dispatch($run->id)->onQueue('parsing')->afterCommit();
+
+            return $run;
+        }, 3);
+    }
+
+    public function ready(StatementImport $source): BankAccount
+    {
+        if ($source->scan_status !== 'clean' || $source->status !== 'ready' || $source->scan_checksum !== $source->checksum) {
+            throw new DomainException('PARSER_SOURCE_NOT_CLEAN');
+        }
+        app(StatementIntake::class)->assertCleanEvidence($source);
+        $a = BankAccount::whereKey($source->bank_account_id)->where('company_id', $source->company_id)->where('environment', $source->environment)->where('is_active', true)->firstOrFail();
+        app(StatementIntake::class)->privatePath($source);
+
+        return $a;
+    }
+
+    public function execute(string $id): void
+    {
+        $run = DB::transaction(function () use ($id) {
+            $r = StatementParseRun::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($r->status !== 'queued') {
+                return null;
+            }$r->update(['status' => 'running', 'started_at' => now('UTC')]);
+            $source = StatementImport::findOrFail($r->statement_import_id);
+            app(AuditTrailService::class)->append('statements', 'parse.started', 'statement_parse_run', $id, $r->actor_id, $source->company_id, after: ['status' => 'running']);
+
+            return $r;
+        }, 3);
+        if (! $run) {
+            return;
+        }
+        try {
+            $actor = User::findOrFail($run->actor_id);
+            $source = StatementImport::findOrFail($run->statement_import_id);
+            app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $source->company_id);
+            $a = $this->ready($source);
+            if ($source->checksum !== $run->source_checksum) {
+                throw new DomainException('PARSER_SOURCE_CHANGED');
+            }
+            $parseMapping = $run->mapping;
+            $parseMapping['inventory_errors'] = config('v2.inventory') === true && in_array($source->format, ['csv', 'xlsx'], true);
+            $result = app(StatementParser::class)->parse(app(StatementIntake::class)->privatePath($source), $source->format, $parseMapping, function ($done, $total, ?array $rows = null) use ($run, $actor, $source) {
+                app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $source->company_id);
+                if ($done < 0 || $done > $total || $total > config('parsing.max_pages')) {
+                    throw new DomainException('PARSER_PROGRESS_INVALID');
+                }
+                StatementParseRun::whereKey($run->id)->where('status', 'running')->update(['pages_done' => $done, 'pages_total' => $total]);
+                if ($rows || $source->format === 'pdf') {
+                    app(ParsingProgress::class)->record($run->id, $rows['done'] ?? $done, $rows['total'] ?? $total, $rows ? 'baris' : 'halaman');
+                }
+            });
+            $validation = app(StatementValidation::class)->check($a, $result, $result['rows']);
+            DB::transaction(function () use ($run, $source, $actor, $result, $validation) {
+                app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $source->company_id);
+                $i = StatementImport::whereKey($source->id)->lockForUpdate()->firstOrFail();
+                $account = $this->ready($i);
+                if (BankStatement::where('approved_import_id', $i->id)->exists()) {
+                    throw new DomainException('PARSER_APPROVED_SOURCE_LOCKED');
+                }
+                $current = StatementParseRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+                if ($current->status !== 'running') {
+                    throw new DomainException('PARSER_RUN_CHANGED');
+                }
+                foreach (BankStatement::where('statement_import_id', $i->id)->whereNotIn('status', ['approved', 'superseded'])->lockForUpdate()->get() as $old) {
+                    $old->update(['status' => 'superseded', 'version' => $old->version + 1]);
+                    app(AuditTrailService::class)->append('statements', 'statement.superseded', 'bank_statement', $old->id, $actor->id, $old->company_id, after: ['version' => $old->version, 'status' => 'superseded']);
+                }
+                $m = $result['metadata'];
+                $hash = hash('sha256', json_encode($result, JSON_THROW_ON_ERROR));
+                $statement = BankStatement::create(['id' => (string) Str::uuid(), 'statement_parse_run_id' => $run->id, 'statement_import_id' => $i->id, 'company_id' => $i->company_id, 'bank_account_id' => $account->id, 'environment' => $i->environment, 'source_checksum' => $i->checksum, 'period_start' => $m['period_start'], 'period_end' => $m['period_end'], 'currency_code' => $m['currency'], 'opening_balance' => $m['opening'], 'closing_balance' => $m['closing'], 'normalized_rows' => $result['rows'], 'source_checks' => $validation['checks'], 'evidence_status' => $validation['validated'] ? 'validated_source' : 'incomplete', 'maker_id' => $actor->id, 'status' => 'draft', 'version' => 1]);
+                $current->update(['status' => 'completed', 'engine' => $result['engine'], 'result' => $result, 'result_hash' => $hash, 'pages_done' => $result['pages'], 'pages_total' => $result['pages'], 'completed_at' => now('UTC')]);
+                app(RowInventory::class)->persist($current, $i, $result);
+                if ($result['auto_mapping'] ?? null) {
+                    app(AuditTrailService::class)->append('statements', 'parse.mapping_detected', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_AUTO_V2', 'changed_fields' => $result['auto_mapping']['fields'], 'counts' => ['header_row' => $result['auto_mapping']['header_row'], 'rows' => count($result['rows'])], 'checksum' => $i->checksum]);
+                }
+                app(AuditTrailService::class)->append('statements', 'parse.completed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['checksum' => $hash, 'status' => 'completed', 'entity_ids' => [$statement->id], 'counts' => ['pages' => $result['pages'], 'rows' => count($result['rows'])]]);
+            }, 3);
+        } catch (\Throwable $e) {
+            $this->failed($id, $e instanceof DomainException && preg_match('/^(PARSER|DECIMAL|INTAKE)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'PARSER_PROCESS_FAILED');
+        }
+    }
+
+    public function failed(string $id, string $reason = 'PARSER_WORKER_FAILED'): void
+    {
+        DB::transaction(function () use ($id, $reason) {
+            $r = StatementParseRun::whereKey($id)->lockForUpdate()->first();
+            if (! $r || in_array($r->status, ['completed', 'failed'], true)) {
+                return;
+            }$r->update(['status' => 'failed', 'error_code' => $reason, 'completed_at' => now('UTC')]);
+            $i = StatementImport::findOrFail($r->statement_import_id);
+            app(AuditTrailService::class)->append('statements', 'parse.failed', 'statement_parse_run', $id, $r->actor_id, $i->company_id, after: ['status' => 'failed', 'reason_code' => $reason]);
+        }, 3);
+    }
+}

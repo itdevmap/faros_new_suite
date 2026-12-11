@@ -6,6 +6,28 @@ use DomainException;
 
 class SapPolicy
 {
+    public function environments(): array
+    {
+        return config('sap.production_enabled') === true ? ['Testing', 'Production'] : ['Testing'];
+    }
+
+    public function environmentEnabled(string $environment): bool
+    {
+        return in_array($environment, $this->environments(), true);
+    }
+
+    public function allowsUnverifiedTls(string $environment): bool
+    {
+        return $environment === 'Testing' || ($environment === 'Production' && $this->environmentEnabled($environment) && config('sap.production_tls_opt_out_enabled') === true);
+    }
+
+    public function assertEnvironment(string $environment): void
+    {
+        if (! $this->environmentEnabled($environment)) {
+            throw new DomainException($environment === 'Production' ? 'SAP_PRODUCTION_NOT_ENABLED' : 'SAP_ENVIRONMENT_INVALID');
+        }
+    }
+
     public function address(string $base): array
     {
         $u = parse_url($base);

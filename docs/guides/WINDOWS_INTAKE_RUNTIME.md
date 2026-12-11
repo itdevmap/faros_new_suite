@@ -1,3 +1,16 @@
+# Pemulihan 11 Desember 2026 — scan dan parser adalah tahap berbeda
+
+Jika Riwayat menampilkan `INTAKE_SCANNER_DEFINITIONS_STALE` dan `Worker berhenti`, perbarui definisi resmi lalu jalankan launcher dari root proyek:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\SETUP_FAROS_CLAMAV.ps1 -Environment Local
+powershell -NoProfile -ExecutionPolicy Bypass -File .\START_FAROS_APP.ps1
+```
+
+Gunakan `Local` untuk web lokal yang membaca `.env`, termasuk ketika sumber bisnis yang dipilih adalah Production. `php artisan serve` sendiri tidak menjalankan worker. Jangan menonaktifkan antivirus atau menaikkan batas usia definisi untuk meloloskan dokumen. Pending job yang masih ada akan diproses oleh worker; jangan upload ulang atau retry semua queue. Retry scan hanya untuk attempt gagal melalui aksi berwenang setelah scanner sehat.
+
+Scan Bersih belum menjamin parsing/validasi berhasil. Parsing 100% dapat berarti seluruh baris sudah diinventarisasi, sementara baris invalid tetap menahan validasi. Periode ambigu, identitas rekening, currency, saldo awal/akhir dan persamaan saldo harus tetap diperiksa. Detail hasil pemulihan dua CSV Production dan kendala format tersisa: [INTAKE_RECOVERY_20261211.md](../reviews/INTAKE_RECOVERY_20261211.md). Tidak ada approval otomatis dari pemulihan ini.
+
 # Update18November2026 — SAP worker memory
 
 Follow [SAP_SYNC_MEMORY_RECOVERY.md](SAP_SYNC_MEMORY_RECOVERY.md) for SAP512M worker startup and new-request retry. Earlier plain worker command below is superseded for SAP. Scanner/intake settings unchanged. Actual SAP retry not yet verified.

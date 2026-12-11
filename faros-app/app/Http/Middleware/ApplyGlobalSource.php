@@ -81,7 +81,9 @@ class ApplyGlobalSource
                 return redirect()->route('context.index');
             }
         }
-        if ($module === 'sap' && $context['source_id']) {
+        // SAP configuration can inspect another authorized source without switching
+        // the global financial context. The controller still validates/authorizes it.
+        if ($module === 'sap' && $context['source_id'] && ! $request->filled('source_id')) {
             $request->query->set('source_id', $context['source_id']);
         }
 

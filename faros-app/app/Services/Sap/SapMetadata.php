@@ -83,7 +83,8 @@ class SapMetadata
         return DB::transaction(function () use ($actor, $source, $definitions, $metadataHash, $hash) {
             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
             $current = SapDataSource::whereKey($source->id)->lockForUpdate()->firstOrFail();
-            if (! $current->is_active || $current->version !== $source->version || $current->environment !== 'Testing') {
+            app(SapPolicy::class)->assertEnvironment($current->environment);
+            if (! $current->is_active || $current->version !== $source->version || $current->environment !== $source->environment || $current->company_id !== $source->company_id || $current->company_db !== $source->company_db) {
                 throw new DomainException('SAP_METADATA_SOURCE_CHANGED');
             }
             if ($old = SapMetadataContract::where('sap_data_source_id', $source->id)->where('source_version', $source->version)->where('metadata_hash', $metadataHash)->first()) {

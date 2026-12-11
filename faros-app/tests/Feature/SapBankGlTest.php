@@ -226,7 +226,7 @@ class SapBankGlTest extends TestCase
     {
         config(['sap.local_currencies.'.$this->source->id => 'IDR']);
         $account = new BankAccount(['gl_account' => '_SYS_BANK1', 'currency_code' => 'IDR']);
-        $e = ['source' => $this->source, 'objects' => ['ChartOfAccounts' => [$this->row()], 'JournalEntries' => [['JdtNum' => 1, 'ReferenceDate' => '2026-10-30', 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => '_SYS_BANK1', 'Debit' => '100', 'Credit' => '0']]]]]];
+        $e = ['snapshot' => new \App\Models\SapSnapshot(['period_start' => '2026-10-01', 'period_end' => '2026-10-31']), 'source' => $this->source, 'objects' => ['ChartOfAccounts' => [$this->row()], 'JournalEntries' => [['JdtNum' => 1, 'ReferenceDate' => '2026-10-30', 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => '_SYS_BANK1', 'Debit' => '100', 'Credit' => '0']]]]]];
         $bank = app(BankReconciliation::class);
         $this->assertSame('100.0000', $bank->lines($e, $account, '2026-10-31')['1:0']['amount']);
         $e['objects']['ChartOfAccounts'][0]['AcctCurrency'] = '##';

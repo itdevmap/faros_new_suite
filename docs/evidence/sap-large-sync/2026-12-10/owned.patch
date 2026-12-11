@@ -1,0 +1,111 @@
+--- a/faros-app/app/Services/Sap/SapSnapshotBuffer.php
++++ b/faros-app/app/Services/Sap/SapSnapshotBuffer.php
+@@ -56,7 +56,17 @@
+             throw new DomainException('SAP_BUFFER_SEALED');
+         }
+         $json = json_encode($row, JSON_THROW_ON_ERROR);
+-        $line = Crypt::encryptString(json_encode(['object' => $this->object, 'row' => $row], JSON_THROW_ON_ERROR))."\n";
++        $payload = json_encode(['object' => $this->object, 'row' => $row], JSON_THROW_ON_ERROR);
++        if (strlen($payload) > 20 * 1024 * 1024) {
++            throw new DomainException('SAP_BUFFER_ROW_LIMIT');
++        }
++        // Compress before encryption; ciphertext itself cannot be compressed. Only
++        // this ephemeral spool changes; canonical hashes and published rows do not.
++        $compressed = gzdeflate($payload, 3);
++        if ($compressed === false) {
++            throw new DomainException('SAP_BUFFER_UNAVAILABLE');
++        }
++        $line = Crypt::encryptString($compressed)."\n";
+         $this->bytes += strlen($line);
+         if ($this->bytes > config('sap.max_buffer_bytes', 256 * 1024 * 1024)) {
+             throw new DomainException('SAP_BUFFER_LIMIT');
+@@ -94,7 +104,11 @@
+         $this->digest();
+         rewind($this->stream);
+         while (($line = fgets($this->stream)) !== false) {
+-            yield json_decode(Crypt::decryptString(trim($line)), true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
++            $payload = @gzinflate(Crypt::decryptString(trim($line)), 20 * 1024 * 1024);
++            if ($payload === false) {
++                throw new DomainException('SAP_BUFFER_CORRUPT');
++            }
++            yield json_decode($payload, true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+         }
+         if (! feof($this->stream)) {
+             throw new DomainException('SAP_BUFFER_UNAVAILABLE');
+--- a/faros-app/config/sap.php
++++ b/faros-app/config/sap.php
+@@ -9,10 +9,10 @@
+     'endpoints' => json_decode(env('FAROS_SAP_ENDPOINTS_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+     'ca_file' => env('FAROS_SAP_CA_FILE'),
+     'local_currencies' => json_decode(env('FAROS_SAP_LOCAL_CURRENCIES_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+-    'page_size' => 20,
++    'page_size' => max(1, min(100, (int) env('FAROS_SAP_PAGE_SIZE', 20))),
+     'max_buffer_bytes' => 256 * 1024 * 1024,
+-    'max_pages' => 500,
+-    'max_records' => 10000,
++    'max_pages' => max(1, min(5000, (int) env('FAROS_SAP_MAX_PAGES', 500))),
++    'max_records' => max(1, min(250000, (int) env('FAROS_SAP_MAX_RECORDS', 10000))),
+     'groups' => ['JournalEntries' => ['JournalEntries'], 'Payments' => ['IncomingPayments', 'VendorPayments'], 'A/R' => ['Invoices', 'CreditNotes'], 'A/P' => ['PurchaseInvoices', 'PurchaseCreditNotes'], 'COA' => ['ChartOfAccounts'], 'Down Payments' => ['DownPayments', 'PurchaseDownPayments'], 'Deposits' => ['Deposits']],
+     'objects' => [
+         'JournalEntries' => ['key' => 'JdtNum', 'date' => 'ReferenceDate'],
+--- a/faros-app/.env.example
++++ b/faros-app/.env.example
+@@ -43,3 +43,8 @@
+ # Enable read-only Production SAP only after explicit operator authorization.
+ FAROS_SAP_PRODUCTION_ENABLED=false
+ FAROS_SAP_PRODUCTION_TLS_OPT_OUT_ENABLED=false
++
++# Bounded read-only pagination defaults; spool remains encrypted and capped.
++FAROS_SAP_PAGE_SIZE=20
++FAROS_SAP_MAX_RECORDS=10000
++FAROS_SAP_MAX_PAGES=500
+--- a/faros-app/app/Support/OperationMessage.php
++++ b/faros-app/app/Support/OperationMessage.php
+@@ -61,7 +61,10 @@
+             'INTAKE_SOURCE_NOT_ACTIVE' => 'Aktifkan perusahaan dan sumber yang sesuai sebelum mengaktifkan rekening.',
+             'INTAKE_ACTIVE_GL_DUPLICATE' => 'Akun GL ini sudah dipetakan ke rekening aktif lain dalam sumber yang sama.',
+             'SAP_WORKER_MEMORY_EXHAUSTED', 'SAP_MEMORY_BUDGET', 'SAP_RESPONSE_LIMIT' => 'Respons SAP terlalu besar untuk diproses aman. Gunakan worker SAP dengan memori memadai atau periode lebih pendek; data belum diterbitkan sebagai snapshot.',
+-            'SAP_BUFFER_LIMIT', 'SAP_BUFFER_UNAVAILABLE' => 'Penampungan sementara sinkronisasi tidak cukup. Periksa kapasitas dan izin folder sementara server; tidak ada snapshot parsial yang diterbitkan.',
++            'SAP_BUFFER_LIMIT' => 'Data sinkronisasi melampaui batas penampungan sementara. Gunakan periode atau kelompok dokumen yang lebih kecil; tidak ada snapshot parsial yang diterbitkan.',
++            'SAP_BUFFER_UNAVAILABLE' => 'Penampungan sementara belum dapat ditulis. Periksa ruang disk dan izin folder sementara server; tidak ada snapshot parsial yang diterbitkan.',
++            'SAP_BUFFER_ROW_LIMIT', 'SAP_BUFFER_CORRUPT' => 'Baris penampungan sinkronisasi tidak valid atau terlalu besar. Snapshot parsial tidak diterbitkan; periksa sumber dan ulangi proses.',
++            'SAP_RECORD_LIMIT', 'SAP_PAGE_LIMIT' => 'Jumlah data SAP melampaui batas aman per objek. Gunakan periode lebih pendek atau minta administrator menyesuaikan batas sinkronisasi; tidak ada snapshot parsial yang diterbitkan.',
+             'INTAKE_SCANNER_DATABASE_UNAVAILABLE','INTAKE_SCANNER_UNAVAILABLE' => 'ClamAV atau database antivirus belum siap. Dokumen tetap dikarantina; hubungi Admin.',
+             'INTAKE_SCANNER_DEFINITIONS_STALE' => 'Database antivirus kedaluwarsa. Admin perlu menjalankan pembaruan FreshClam sebelum retry.',
+             'INTAKE_SCANNER_VERSION_UNSUPPORTED' => 'Versi scanner perlu diperbarui ke rilis yang didukung sebelum pemeriksaan.',
+--- a/faros-app/tests/Feature/SapProductionTest.php
++++ b/faros-app/tests/Feature/SapProductionTest.php
+@@ -280,4 +280,22 @@
+         Queue::assertPushed(\App\Jobs\SyncSapPeriod::class, 1);
+         Http::assertSentCount(3);
+     }
++
++    public function test_large_sync_configuration_still_enforces_record_and_page_limits_atomically(): void
++    {
++        $this->ready();
++        config(['sap.max_records' => 1]);
++        $this->fake(fn () => Http::response(['value' => [['DocEntry' => 1, 'DocDate' => '2026-11-01'], ['DocEntry' => 2, 'DocDate' => '2026-11-01']]]));
++        $run = $this->enqueue(); app(SapSync::class)->execute($run->id);
++        $this->assertSame('SAP_RECORD_LIMIT', $run->fresh()->error_code);
++        $this->assertFalse(SapSnapshot::where('sap_sync_run_id', $run->id)->exists());
++        config(['sap.max_records' => 100000, 'sap.max_pages' => 1, 'sap.page_size' => 100]);
++        $this->fake(function ($r) {
++            $this->assertSame('odata.maxpagesize=100', $r->header('Prefer')[0]);
++            return Http::response(['value' => [['DocEntry' => 1, 'DocDate' => '2026-11-01']], '@odata.nextLink' => 'Invoices?$skip=1']);
++        });
++        $run = $this->enqueue(); app(SapSync::class)->execute($run->id);
++        $this->assertSame('SAP_PAGE_LIMIT', $run->fresh()->error_code);
++        $this->assertFalse(SapSnapshot::where('sap_sync_run_id', $run->id)->exists());
++    }
+ }
+--- a/faros-app/tests/Feature/SapBankGlTest.php
++++ b/faros-app/tests/Feature/SapBankGlTest.php
+@@ -226,7 +226,7 @@
+     {
+         config(['sap.local_currencies.'.$this->source->id => 'IDR']);
+         $account = new BankAccount(['gl_account' => '_SYS_BANK1', 'currency_code' => 'IDR']);
+-        $e = ['source' => $this->source, 'objects' => ['ChartOfAccounts' => [$this->row()], 'JournalEntries' => [['JdtNum' => 1, 'ReferenceDate' => '2026-10-30', 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => '_SYS_BANK1', 'Debit' => '100', 'Credit' => '0']]]]]];
++        $e = ['snapshot' => new \App\Models\SapSnapshot(['period_start' => '2026-10-01', 'period_end' => '2026-10-31']), 'source' => $this->source, 'objects' => ['ChartOfAccounts' => [$this->row()], 'JournalEntries' => [['JdtNum' => 1, 'ReferenceDate' => '2026-10-30', 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => '_SYS_BANK1', 'Debit' => '100', 'Credit' => '0']]]]]];
+         $bank = app(BankReconciliation::class);
+         $this->assertSame('100.0000', $bank->lines($e, $account, '2026-10-31')['1:0']['amount']);
+         $e['objects']['ChartOfAccounts'][0]['AcctCurrency'] = '##';

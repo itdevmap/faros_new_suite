@@ -1,3 +1,7 @@
+<!-- SAP_PRODUCTION_ENABLED_20261210 -->
+10 December 2026: explicit user instruction enables read-only SAP Production integration locally, superseding older Testing-only integration notes. SMA source2 active/version4; actual metadata connection and12-entity inspection succeeded. User explicitly requested TLS verification off; separate default-off server opt-out plus audited per-source false, not global certificate bypass. Source1 Testing unchanged. No actual transaction sync/financial approval/full-project Production certification. See docs/reviews/SAP_PRODUCTION_20261210.md and docs/guides/SAP_PRODUCTION_READ_ONLY.md. Existing phase/module work continues; no other business phase/public deployment opened.
+<!-- /SAP_PRODUCTION_ENABLED_20261210 -->
+
 # SAP BUSINESS ONE SERVICE LAYER — CONNECTION SETUP
 
 ## Configuration UI

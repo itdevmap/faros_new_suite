@@ -64,7 +64,7 @@ class SapRegistry
         DB::transaction(function () use ($actor, $id, $verify) {
             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
             $s = SapDataSource::whereKey($id)->lockForUpdate()->firstOrFail();
-            if (! $verify && $s->environment !== 'Testing') {
+            if (! $verify && ! app(SapPolicy::class)->allowsUnverifiedTls($s->environment)) {
                 throw new DomainException('SAP_TLS_TESTING_ONLY');
             }
             $credentials = $s->credentials;
@@ -76,7 +76,7 @@ class SapRegistry
             }
             $credentials['verify_tls'] = $verify;
             $s->update(['credentials' => $credentials, 'version' => $s->version + 1, 'last_test_at' => null]);
-            app(AuditTrailService::class)->append('sap', 'source.tls_policy_changed', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['version' => $s->version, 'status' => $verify ? 'tls_verified' : 'tls_unverified_testing', 'changed_fields' => ['verify_tls']]);
+            app(AuditTrailService::class)->append('sap', 'source.tls_policy_changed', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['version' => $s->version, 'status' => $verify ? 'tls_verified' : ($s->environment === 'Testing' ? 'tls_unverified_testing' : 'tls_unverified_production'), 'changed_fields' => ['verify_tls']]);
         }, 3);
     }
 
@@ -86,8 +86,20 @@ class SapRegistry
         DB::transaction(function () use ($actor, $id, $active) {
             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
             $s = SapDataSource::whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($active && $s->environment !== 'Testing') {
-                throw new DomainException('SAP_PRODUCTION_NOT_ENABLED');
+            if ($active) {
+                app(SapPolicy::class)->assertEnvironment($s->environment);
+                if ($s->environment === 'Production') {
+                    if (! isset($s->credentials['username'], $s->credentials['password'])) {
+                        throw new DomainException('SAP_CREDENTIALS_NOT_CONFIGURED');
+                    }
+                    $verify = $s->credentials['verify_tls'] ?? true;
+                    if (! is_bool($verify)) {
+                        throw new DomainException('SAP_TLS_POLICY_INVALID');
+                    }
+                    if (! $verify && ! app(SapPolicy::class)->allowsUnverifiedTls($s->environment)) {
+                        throw new DomainException('SAP_TLS_TESTING_ONLY');
+                    }
+                }
             }
             $s->update(['is_active' => $active, 'version' => $s->version + 1, 'last_test_at' => null]);
             app(AuditTrailService::class)->append('sap', 'source.active_changed', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['is_active' => $active, 'version' => $s->version]);
