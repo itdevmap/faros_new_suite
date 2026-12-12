@@ -78,6 +78,24 @@ class ApSourceAutomationTest extends TestCase
         $credit=array_values(array_filter($i['source_links'],fn($x)=>$x['family']==='PurchaseCreditNotes'));
         $this->assertTrue($credit[0]['settlement_verified']);$this->assertSame('100000.0000',$credit[0]['applied_amount']);
     }
+
+    public function test_closed_cancellation_document_is_reviewed_as_a_cancellation(): void
+    {
+        $objects = $this->standard();
+        $objects['VendorPayments'] = [];
+        unset($objects['PurchaseInvoices'][0]['Cancelled']);
+        $objects['PurchaseInvoices'][0]['CancelStatus'] = 'csCancellation';
+        $objects['JournalEntries'][3]['JournalEntryLines'][0]['Credit'] = '0';
+        $objects['JournalEntries'][3]['JournalEntryLines'][0]['Debit'] = '200000';
+        $invoice = $this->calculate($objects)['documents'][0];
+
+        $this->assertSame('CANCELED', $invoice['sap_status']);
+        $this->assertSame('NEEDS_REVIEW', $invoice['matching_status']);
+        $this->assertTrue($invoice['sap_cancellation_document']);
+        $this->assertSame('0.0000', $invoice['portfolio']['open']);
+        $this->assertNull($invoice['open_amount']);
+        $this->assertNotContains('DOCUMENT_CONTROL_TOTAL_CONFLICT', $invoice['reasons']);
+    }
     public function test_manual_je_requires_native_internal_reconciliation_not_similap_amount():void {
         $o=$this->apParityUnresolved($this->standard());$r=$this->calculate($o);$this->assertSame('WAITING_SOURCE',$r['documents'][0]['matching_status']);$this->assertSame('SYSTEM',$r['documents'][0]['review_owner']);
         $o['JournalEntries'][array_key_last($o['JournalEntries'])]['JournalEntryLines'][0]['Debit']='100000';$o['JournalEntries'][array_key_last($o['JournalEntries'])]['JournalEntryLines'][1]['Credit']='100000';

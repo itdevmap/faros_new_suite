@@ -23,6 +23,8 @@ class SapSnapshotBuffer
 
     private int $count = 0;
 
+    private ?array $coaRowHashes = null;
+
     public int $journalCount = 0;
 
     public ?string $firstFetchedJournalDate = null;
@@ -48,6 +50,9 @@ class SapSnapshotBuffer
         hash_update($this->hash, json_encode($object, JSON_THROW_ON_ERROR).':[');
         $this->object = $object;
         $this->hasRow = false;
+        if ($object === 'ChartOfAccounts') {
+            $this->coaRowHashes = [];
+        }
     }
 
     public function append(array $row): void
@@ -77,6 +82,11 @@ class SapSnapshotBuffer
         hash_update($this->hash, ($this->hasRow ? ',' : '').$json);
         $this->hasRow = true;
         $this->count++;
+        if ($this->object === 'ChartOfAccounts') {
+            $metadata = array_intersect_key($row, array_flip(SapCoaAccount::METADATA));
+            ksort($metadata);
+            $this->coaRowHashes[] = hash('sha256', json_encode($metadata, JSON_THROW_ON_ERROR));
+        }
         if ($this->object === 'JournalEntries') {
             $date = substr($row['ReferenceDate'], 0, 10);
             $this->journalCount++;
@@ -87,6 +97,11 @@ class SapSnapshotBuffer
     public function count(): int
     {
         return $this->count;
+    }
+
+    public function coaRowHashes(): ?array
+    {
+        return $this->coaRowHashes;
     }
 
     public function digest(): string

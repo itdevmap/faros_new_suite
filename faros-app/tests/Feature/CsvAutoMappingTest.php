@@ -13,7 +13,7 @@ class CsvAutoMappingTest extends TestCase
     {
         $path = tempnam(sys_get_temp_dir(), 'faros-csv-qa-');
         try {
-            file_put_contents($path, $text ?? file_get_contents(resource_path('fixtures/parsing/statement-bca-layout-synthetic.csv')));
+            file_put_contents($path, $text ?? file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-bca-layout-synthetic.csv')));
 
             return app(StatementParser::class)->parse($path, 'csv', ['mode' => 'auto'], fn () => null);
         } finally {
@@ -94,7 +94,7 @@ class CsvAutoMappingTest extends TestCase
 
     public function test_currency_aliases_are_source_based_and_foreign_unit_is_not_overridden(): void
     {
-        $fixture = file_get_contents(resource_path('fixtures/parsing/statement-bca-layout-synthetic.csv'));
+        $fixture = file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-bca-layout-synthetic.csv'));
         foreach (['Kode Mata Uang : Rp', 'Tipe Mata Uang : Rp', 'Mata Uang : IDR'] as $label) {
             $this->assertSame('IDR', $this->parse(str_replace('Kode Mata Uang : Rp', $label, $fixture))['metadata']['currency']);
         }
@@ -114,4 +114,27 @@ class CsvAutoMappingTest extends TestCase
         $this->expectExceptionMessage('PARSER_DATE_AMBIGUOUS');
         $this->parse("Periode: 01/02/2026 - 03/02/2026\nDate,Debit,Credit,Balance\n02/02,1,0,99\n");
     }
+
+    public function test_partial_leap_day_is_resolved_from_a_cross_year_period(): void
+    {
+        $result = $this->parse("Period Start: 2023-12-01\nPeriod End: 2024-03-01\nDate,Debit,Credit,Balance\n29/02,1,0,99\n");
+        $this->assertSame('2024-02-29', $result['rows'][0]['date']);
+        $this->assertSame('99.0000', $result['rows'][0]['balance']);
+    }
+
+    public function test_reversed_period_is_a_business_error(): void
+    {
+        $this->expectExceptionMessage('PARSER_DATE_AMBIGUOUS');
+        $this->parse("Period Start: 2026-11-15\nPeriod End: 2026-11-01\nDate,Debit,Credit,Balance\n02/11,1,0,99\n");
+    }
+
+    public function test_explicit_test_document_marker_is_rejected_even_in_the_qa_partition(): void
+    {
+        $fixture = file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-bca-layout-synthetic.csv'));
+        $result = $this->parse(str_replace('FAROS QA STATEMENT', 'FAROS SYNTHETIC TEST ONLY', $fixture));
+        $checks = app(StatementValidation::class)->check($this->account(), $result, $result['rows'])['checks'];
+
+        $this->assertFalse($checks['source_environment']);
+    }
+
 }

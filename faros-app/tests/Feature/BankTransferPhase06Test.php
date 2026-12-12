@@ -48,7 +48,7 @@ class BankTransferPhase06Test extends TestCase
             config(['sap.local_currencies.'.$this->source->id => 'IDR']);
         }
         $account = app(StatementIntake::class)->account($this->admin, ['company_id' => $this->company->id, 'sap_data_source_id' => $this->source->id, 'environment' => 'Testing', 'bank_code' => 'QA_SECOND', 'account_number' => 'QA00005678', 'currency_code' => 'IDR', 'gl_account' => 'BANK_SECOND']);
-        $bytes = "#FAROS SYNTHETIC STATEMENT - TEST ONLY\n#Account: QA00005678\n#Currency: IDR\n#Period Start: 2026-11-01\n#Period End: 2026-11-02\n#Opening Balance: 500000\n#Closing Balance: 300000\ndate,reference,description,debit,credit,balance\n2026-11-01,TRANSFER02,TEST TRANSFER,200000,0,300000\n";
+        $bytes = "#FAROS QA STATEMENT\n#Account: QA00005678\n#Currency: IDR\n#Period Start: 2026-11-01\n#Period End: 2026-11-02\n#Opening Balance: 500000\n#Closing Balance: 300000\ndate,reference,description,debit,credit,balance\n2026-11-01,TRANSFER02,TEST TRANSFER,200000,0,300000\n";
         $path = tempnam(sys_get_temp_dir(), 'faros-transfer-');
         file_put_contents($path, $bytes);
         try {

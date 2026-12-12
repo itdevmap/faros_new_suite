@@ -11,8 +11,8 @@ $workspaceUrl=fn($module)=>route('workspace.show',['module'=>$module,...($detail
 @endphp
 <div data-canonical-page="dashboard" data-page-contract="faros.dashboard.v3.1" data-live-dashboard data-management-reports>
 <section class="v3-page-header" data-geometry="header">
-    <button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="chart" :size="36"/></button>
-    <div><h1>Dashboard Keuangan <span>FAROS</span></h1><p>Ringkasan Bank, AR, AP, Working Capital, dan status tutup buku.</p><span class="v3-simulation-label">{{ $meta['label'] }} <span>· {{ $meta['provenance'] }}</span></span></div>
+    <span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="chart" :size="36"/></span>
+    <div class="v3-heading-copy"><h1>Dashboard Keuangan <span>FAROS</span></h1><x-ui.workspace-heading-info><p>Ringkasan Bank, AR, AP, Working Capital, dan status tutup buku.</p><span class="v3-simulation-label">{{ $meta['label'] }} <span>· {{ $meta['provenance'] }}</span></span></x-ui.workspace-heading-info></div>
     <img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true">
     <button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data FAROS" title="Muat ulang; bukan sinkronisasi SAP"><x-ui.icon name="sync" :size="18"/></button>
 </section>

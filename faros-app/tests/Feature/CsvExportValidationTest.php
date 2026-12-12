@@ -41,7 +41,8 @@ class CsvExportValidationTest extends TestCase
         $this->assertSame('QA00001234',$r['metadata']['account']);
         $this->assertSame('1000.0000',$r['metadata']['opening']);
         $this->assertSame('1500.0000',$r['metadata']['closing']);
-        $this->assertTrue(app(StatementValidation::class)->check($this->account(),$r,$r['rows'])['validated']);
+        $validation = app(StatementValidation::class)->check($this->account(), $r, $r['rows']);
+        $this->assertSame(['source_environment'], array_keys(array_filter($validation['checks'], fn ($passed) => ! $passed)));
     }
 
     public function test_missing_period_stays_unknown_despite_valid_dates_and_balance_equation():void
@@ -60,7 +61,7 @@ class CsvExportValidationTest extends TestCase
 
     public function test_confirmed_date_order_resolves_short_period_without_changing_amount_or_other_checks():void
     {
-        $csv=str_replace(['01/11/2026 - 16/11/2026','02/11','13/11'],['01/12/2026 - 10/12/2026','02/12','09/12'],file_get_contents(resource_path('fixtures/parsing/statement-bca-layout-synthetic.csv')));
+        $csv=str_replace(['01/11/2026 - 16/11/2026','02/11','13/11'],['01/12/2026 - 10/12/2026','02/12','09/12'],file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-bca-layout-synthetic.csv')));
         $r=$this->parse($csv,['date_order'=>'dmy']);
         $this->assertSame('2026-12-01',$r['metadata']['period_start']);
         $this->assertSame('2026-12-10',$r['metadata']['period_end']);

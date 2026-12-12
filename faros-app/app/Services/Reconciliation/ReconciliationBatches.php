@@ -22,7 +22,7 @@ class ReconciliationBatches {
         $items=array_map(fn($i)=>['id'=>$i['id'],'version'=>(int)$i['version']],$d['items']);
         $cases=ReconciliationCase::whereIn('id',array_column($items,'id'))->orderBy('id')->get();
         if($cases->count()!==count($items)||$cases->pluck('sap_data_source_id')->unique()->count()!==1||$cases->pluck('module')->unique()->count()!==1||!in_array($cases->first()->module,['bank','ar','ap'],true)){throw new DomainException('RECON_BATCH_SCOPE');}
-        $first=$cases->first();if($first->environment!=='Testing'){throw new DomainException('RECON_BATCH_SCOPE');}$permission=$this->permission($first->module,$d['action']);
+        $first=$cases->first();if($first->environment!==config('faros.data_partition')){throw new DomainException('RECON_BATCH_SCOPE');}$permission=$this->permission($first->module,$d['action']);
         app(AccessControl::class)->authorize($actor,$permission,$first->company_id);
         return DB::transaction(function()use($actor,$d,$items,$cases,$first,$permission){
             app(AccessControl::class)->lockForMutation($actor,$permission,$first->company_id);
@@ -71,7 +71,9 @@ class ReconciliationBatches {
         }
     }
     public function execute(string $id): void {
-        $b=ReconciliationBatch::findOrFail($id);$p=$this->verify($b);
+        $b=ReconciliationBatch::findOrFail($id);
+        if ($b->environment !== config('faros.data_partition')) { return; }
+        $p=$this->verify($b);
         if($b->status==='completed'){return;}
         foreach($p['items'] as $expected){
             app(ReconciliationRuntime::class)->heartbeat();

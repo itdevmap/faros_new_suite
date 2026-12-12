@@ -16,7 +16,7 @@ use App\Services\AccessControl;
 use App\Services\ApprovalGuard;
 use App\Services\ApprovalPolicy;
 use App\Services\AuditTrailService;
-use App\Services\TestingWorkflowAccess;
+use App\Services\WorkflowIndependence;
 use App\Support\Decimal;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -103,7 +103,7 @@ class StatementWorkflow
     {
         $this->mutation($actor, $id, 'bank.statement.review', 'review', function ($s) use ($actor, $version) {
             $this->version($s, $version);
-            if ($s->status !== 'submitted' || app(TestingWorkflowAccess::class)->overlaps($actor, $s->environment, $s->company_id, [$s->maker_id])) {
+            if ($s->status !== 'submitted' || app(WorkflowIndependence::class)->overlaps($actor, [$s->maker_id])) {
                 throw new DomainException('STATEMENT_INDEPENDENT_REVIEW_REQUIRED');
             }$this->verified($s);
             $s->update(['status' => 'reviewed', 'reviewer_id' => $actor->id, 'reviewed_at' => now('UTC'), 'version' => $s->version + 1]);
@@ -115,7 +115,7 @@ class StatementWorkflow
     {
         $this->mutation($actor, $id, 'bank.statement.review', 'return', function ($s) use ($actor, $version) {
             $this->version($s, $version);
-            if (! in_array($s->status, ['submitted', 'reviewed'], true) || app(TestingWorkflowAccess::class)->overlaps($actor, $s->environment, $s->company_id, [$s->maker_id])) {
+            if (! in_array($s->status, ['submitted', 'reviewed'], true) || app(WorkflowIndependence::class)->overlaps($actor, [$s->maker_id])) {
                 throw new DomainException('STATEMENT_INDEPENDENT_REVIEW_REQUIRED');
             }$s->update(['status' => 'changes_requested', 'version' => $s->version + 1, 'reviewer_id' => null, 'reviewed_at' => null]);
             $this->event($s, $actor, 'changes_requested');
@@ -133,7 +133,7 @@ class StatementWorkflow
                 throw new DomainException('STATEMENT_ALREADY_APPROVED');
             }
             $this->version($s, $version);
-            if ($s->status !== 'reviewed' || ! $s->reviewer_id || app(TestingWorkflowAccess::class)->overlaps($actor, $s->environment, $s->company_id, [$s->maker_id, $s->reviewer_id])) {
+            if ($s->status !== 'reviewed' || ! $s->reviewer_id || app(WorkflowIndependence::class)->overlaps($actor, [$s->maker_id, $s->reviewer_id])) {
                 throw new DomainException('STATEMENT_INDEPENDENT_APPROVAL_REQUIRED');
             }
             $review = StatementApproval::where('bank_statement_id', $s->id)->where('action', 'reviewed')->where('version', $s->version)->where('actor_id', $s->reviewer_id)->first();
@@ -240,7 +240,6 @@ class StatementWorkflow
 
     private function event(BankStatement $s, User $actor, string $action): void
     {
-        app(TestingWorkflowAccess::class)->record($actor, $s->environment, $s->company_id, $s->id, $action, $action === 'approved' ? [$s->maker_id, $s->reviewer_id] : (in_array($action, ['reviewed', 'changes_requested', 'approved'], true) ? [$s->maker_id] : []), $s->version);
         $event = StatementApproval::create(['id' => (string) Str::uuid(), 'bank_statement_id' => $s->id, 'actor_id' => $actor->id, 'action' => $action, 'version' => $s->version, 'source_checksum' => $s->source_checksum, 'occurred_at' => now('UTC')]);
         app(AuditTrailService::class)->append('statements', 'statement.'.$action, 'statement_approval', $event->id, $actor->id, $s->company_id, after: ['version' => $s->version, 'status' => $s->status, 'checksum' => $s->source_checksum, 'entity_ids' => [$s->id]]);
     }

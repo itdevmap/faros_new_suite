@@ -1,0 +1,18 @@
+> **Arsip historis.** Lihat [indeks dokumentasi aktif](../../README.md) untuk kondisi implementasi terkini.
+
+# Ringkasan konsolidasi saldo bank
+
+Buka **Working Capital & Budget Mingguan → Ringkasan**. Default adalah semua perusahaan aktif yang boleh Anda akses, dalam environment sumber global. Jumlah perusahaan dan rekening mengikuti master yang benar-benar dikonfigurasi, termasuk perusahaan yang belum memiliki saldo.
+
+1. Pilih perusahaan, rekening, tanggal cut-off dan currency. Perusahaan/currency menerapkan filter dan mereset rekening secara otomatis; untuk tanggal/rekening, klik **Terapkan**. Seluruh KPI, tabel, komposisi dan insight mengikuti hasil GET yang sama.
+2. **Saldo Konsolidasi** adalah saldo bank berbukti pada cut-off. Jika belum semua rekening lengkap, angka adalah subtotal dengan label parsial; saldo yang belum tersedia tidak dianggap nol. Rekening Aktif menunjukkan master yang terhubung, bukan hanya rekening yang sudah memiliki saldo valid.
+3. Klik nama perusahaan atau Top 3 untuk membuka detail rekening. Periksa saldo awal, kredit/debit sampai tanggal saldo, saldo akhir, masking rekening, CompanyDB, periode statement dan referensi snapshot/import. Bagian ini tidak menyatakan SAP GL sudah cocok. **Buka riwayat sumber rekening koran** menggunakan pemilihan sumber existing, lalu membuka riwayat statement perusahaan tersebut.
+4. Tindak lanjuti **Rekening Belum Lengkap**: menunggu statement, tanggal belum mencakup cut-off, master tidak valid, konflik duplikasi, atau bukti perlu review. Saldo terakhir dari periode sebelumnya adalah saldo sementara dan tidak masuk saldo cut-off yang terverifikasi.
+5. **Reserve** berasal dari minimum cash pada budget approved untuk cut-off dan minggu berikutnya yang sesuai. Draft, reserve kosong dan reserve periode lain tidak dipakai. Dana Bebas hanya dihitung jika saldo bank dan reserve valid. Reserve nol harus ditetapkan dan disetujui secara eksplisit. Budget Mingguan tetap menggunakan aturan cut-off Minggu existing; memilih cut-off harian tidak membuat reserve baru.
+6. Komposisi dan kontribusi mengikuti subtotal bank yang sama dengan tabel. Currency dipisahkan. Jika ada saldo negatif atau denominator nol/tidak tersedia, tabel tetap menunjukkan nilainya dan donut tidak membuat persentase yang menyesatkan.
+7. Perbandingan minggu lalu hanya muncul jika kedua periode lengkap. Kecukupan dana AP minggu depan hanya muncul jika saldo, reserve dan rencana AP approved seluruh scope valid. Piutang jatuh tempo, budget AP, atau usulan funding bukan otomatis kas diterima/keluar.
+8. Delapan tab lain tetap menggunakan alur existing dan sumber global tersimpan. Kembali ke Ringkasan membuka konsolidasi seluruh perusahaan berhak akses, mempertahankan cut-off/currency melalui tautan Ringkasan dari tab operasional. Ringkasan tidak mengubah sesi sumber global secara otomatis.
+
+Data berasal dari MySQL FAROS dan dokumen bank yang sudah divalidasi; membuka halaman tidak melakukan sinkronisasi SAP. Tidak ada perubahan dokumen SAP, pembuatan budget/approval, atau transfer uang dari pembacaan Ringkasan. Angka di gambar desain tidak dipakai sebagai data aktual.
+
+Contoh bukti lokal saat verifikasi 22 November 2026: 3 perusahaan aktif berhak akses, 2 rekening SMA. Pada cut-off 31 Oktober hanya satu rekening memiliki saldo terverifikasi Rp64.154.337,38; satu rekening belum memiliki statement, dua perusahaan lain belum memiliki rekening dalam filter. Pada 15 November bukti Oktober hanya saldo sementara. Belum ada reserve/budget approved, sehingga dana bebas dan kecukupan AP belum tersedia. Ini data tersimpan Testing, bukan saldo SAP live atau sertifikasi konsolidasi semua perusahaan grup.

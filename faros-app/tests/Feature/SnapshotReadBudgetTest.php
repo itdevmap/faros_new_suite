@@ -77,7 +77,13 @@ class SnapshotReadBudgetTest extends TestCase
 
     public function test_newer_capture_of_older_period_does_not_hide_current_bank_transactions(): void
     {
-        $newer = $this->snapshot($this->objects);
+        $this->travelTo(\Carbon\CarbonImmutable::parse($this->sap->captured_at, 'UTC'));
+        try {
+            $newer = $this->snapshot($this->objects);
+        } finally {
+            $this->travelBack();
+        }
+        $this->assertSame($this->sap->captured_at, $newer->captured_at);
         $this->snapshot(['ChartOfAccounts' => $this->objects['ChartOfAccounts'], 'JournalEntries' => []], '2026-09-01', '2026-09-30');
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
         $this->get('/workspace/bank')->assertOk()->assertViewHas('snapshot', fn ($s) => $s->id === $newer->id)

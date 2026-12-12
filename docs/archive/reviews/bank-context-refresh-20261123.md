@@ -1,0 +1,47 @@
+> **Arsip historis.** Lihat [indeks dokumentasi aktif](../../README.md) untuk kondisi implementasi terkini.
+
+# Bank matching context refresh — 23 November2026
+
+Scope before coding: Rekonsiliasi Bank/Matching, selected snapshot/cutoff and existing automatic POST/poll. Related impact: automation publication/idempotency, current state integrity and approved allocations. No Dashboard/AR/AP/WC engine change. Read startup/canonical docs, Bank Workbench Automation and Display Loading architecture. Phase09 unchanged; migration status33Ran from current session, no new migration. Git unavailable, retain preimages/hashes/contextual diff.
+
+Root cause: bank current state is shared across contexts. The selected November18 snapshot has an older completed automation run, while a newer October31 run replaced unresolved current recommendations. Workbench marks stale but needRequest ignores that drift if an old matching policy link already exists. Repeating the previous deterministic automation key also returns that old run. Actual worker running, queues empty; this is not missing worker. The screenshot's false coverage belongs to the old October1–31 run, not newly evaluated selected November18 snapshot.
+
+Ownership: BankMatchingWorkbench.php trigger only; BankMatchingAutomation.php request idempotency key only; regression tests in BankWorkbenchAutomationTest.php; own guide/status/evidence. Preserve financial matching engine, approval/ref exceptions, original snapshots and final states.
+
+Acceptance: switch A→B→A refreshes nonfinal current recommendations for A; repeated requests for A reuse the same run, pending account run remains unique; finalized/held/returned/rejected decisions do not trigger repeated refresh. Correct selected-source coverage is evaluated by unchanged engine. No manual CLEAN/coverage/matched flags; no SAP request/write. Focused tests on context refresh/idempotency, actual readonly before/after and scoped existing runtime refresh only after tests.
+
+Rollback only owned hunks after hash comparison. Never restore/delete immutable financial history, alter source records or reverse approvals. No DB/ERD changes. Actual refresh may create audited recommendations and original authorized workflow actions only through existing automation; signed approved allocations must remain immutable.
+
+## Implemented and tested
+
+Runtime files changed only:
+- `faros-app/app/Services/Reconciliation/BankMatchingWorkbench.php`: authenticated stale reviewable rows now trigger the existing auto-request flow even when a matching completed run already exists. FINALIZED/ON_HOLD/RETURNED/REJECTED rows do not trigger repeated refresh.
+- `faros-app/app/Services/Reconciliation/BankMatchingAutomation.php`: deterministic request identity includes the maximum generation for another snapshot/cutoff on the same account. It remains constant during processing and repeated requests, but changes after another context supersedes the recommendations. Existing pending-account, permission, source-integrity, rule, reference, unique-exact and approval checks stay authoritative.
+
+19 focused BankWorkbenchAutomationTest cases/144 assertions PASS (240.01s). New A→B→A test checks refreshed results, repeated request IDs, settled auto-request state, correct coverage and no new financial cases for review-only candidates. New finalized-decision test and original negatives cover protected approved allocations, duplicate/pending run, hold, human return, revoked rights, cross-company/Production, source changes, ambiguity and reference requirements. No unrelated module sweep. PHP syntax checks pass.
+
+Managed reconciliation worker cooperatively stopped after idle work and replaced9612→26268 with the same local/database queue configuration,512M process memory and original queues. Exact process and runtime owner checked; no duplicate, force-kill or SAP/intake/web restart. Original PowerShell policy blocked direct helper execution; process-only `-ExecutionPolicy Bypass` invoked the owned reload helper, without changing machine/user policy. Worker receipt/logs saved here. Original startup/runtime mechanisms preserved.
+
+Actual selected scope is company1/source1/Testing/account1/snapshota34a0cf2/cutoff18November. Before refresh: selected transaction d6c1e5a4 has old October run SEARCH_WINDOW_INCOMPLETE, stale=true; fixed trigger need_request=true. Original automation requested new run1fe5da92 through existing policy and queue, not direct state or coverage edits. Read-only progress evidence retained separately. Source/finance/security fingerprints captured before the refresh; signed original rows must be retained even if unchanged authorized policy creates new matches.
+
+Relation unchanged: chosen context → authenticated stale-state detection → idempotent guarded POST/publication → original queued matching engine → original approval constraints → immutable candidates/current state → existing browser poll/refresh. No schema/ERD migration, SAP write, source edits or new role grants.
+
+Scope extension before small related UI edit: a high-score eligible candidate can still be ambiguous. Existing badge calls rank1 eligible “Pilihan sistem” even without unique selection. Restrict that label to the actual selected economic key of a MATCHED result; otherwise retain “Teratas”. Own only that condition in bank-workbench.blade.php, preserve styling/business rules. Add assertion to the existing ambiguity regression; no new manual/approval action introduced.
+
+## Final retained-data result
+
+Run1fe5da92 completed259/259 at15:43:02UTC/22:43:02WIB; full evaluation6m24s in background, then existing display warm10s and three finalize batches completed by22:43:14. This is actual progress, not an immediate-response/SLA claim. Final workbench read:stale=false,needRequest=false,automation=completed,search_coverage_complete=true. No rerun loop.
+
+The selected Rp110000 transaction is AMBIGUOUS/MULTIPLE_EXACT_CANDIDATES:VendorPayments261000016(Oct1,90points) and261000063(Oct8,81points) both have exact residual amount and satisfy hard requirements. The original engine therefore leaves human selection/review necessary. “Gunakan di draft manual” now renders in actual Blade; high score alone does not select/approve either document. Ambiguous rank1 badge remains Teratas; Pilihan sistem now requires an actually selected MATCHED economic key.
+
+All original13table fingerprints preserved. Counts unchanged:259bank transactions,223allocations,5cases/5reconciliation snapshots,11AR/5APruns,7SAPsnapshots,2existing user cash_workflows. No new financial case/approval/allocation resulted from this run, no role/source/statement edits, no SAP request/write. New immutable matching run/results/candidates/state audit are expected. Worker26268 remains active; web/SAP/intake preserved. Existing failed SAP jobs were not replayed.
+
+Automated unique latest result is 19cases/147assertions PASS. Base19/144 run plus final ambiguity test1/9 replaces its earlier assertion set; do not add overlapping cases. Raw XML/logs and tests-summary.json retain provenance. Native financial approval/permission/security negatives preserved. No business UAT checklist update.
+
+Screenshot:candidate-actual-blade.png is the real selected candidate component produced by current Blade from actual local reads, rendered statically at680px with existing CSS. Button present and coverage Terpenuhi visually inspected. Not an authenticated interactive browser or pixel-perfect full viewport claim. Scripts/financial submission removed, private descriptions redacted; screenshot-provenance.json records limits. Initial preview harness lacked the middleware errors bag; fixed in helper only. Early component crops were clipped/unstyled; corrected by extracting actual article with existing CSS. These tooling attempts are not application or browser PASS claims.
+
+User steps:reload Matching once (Ctrl+F5),retain SMA Testing/account5454/snapshota34/cutoff18Nov,select the Oct1 Rp110000 transaction. Open Alasan & hubungan dokumen to confirm coverage. Compare original payment evidence for the two candidates; use Gunakan di draft manual on the verified document,inspect allocation/remaining difference,then use original save/review/approval flow. No repeat CSV upload or SAP sync required for this context-refresh defect. Source/window genuinely incomplete still blocks; never manually set coverage or approve a score.
+
+Changed application files:two services above and the one badge condition in resources/views/workspace/pages/bank-workbench.blade.php; one extended feature-test file. Helpers and documentation are scoped in manifest. No schema or financial-engine/business-policy change. Rollback owned source hunks only; never delete the fresh matching/approval/audit history. Known limit:background evaluation latency still about6minutes for this retained snapshot; independent performance optimization was not mixed into this corrective task.
+
+Final test provenance correction: ambiguity-final.xml was a passing rerun before the new badge assertion landed in the intended method (the first edit had matched an adjacent assertion). The assertion was moved into the ambiguity test and ambiguity-verified.xml now records1case/9assertions PASS, replacing6assertions from that case in tests.xml. Deduplicated final19cases/147assertions is authoritative. No failing application case hidden. Screenshot preview corrections affect helpers only; final capture is the actual current component with its CSS and no scripts.

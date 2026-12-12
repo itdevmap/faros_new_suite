@@ -104,7 +104,7 @@ class MultiBankAccountAuditTest extends TestCase
         $accounts = $this->accounts();
         $response = $this->actingAs($this->operator)->get('/workspace/statements?mode=operational&tab=Upload%20Manual&company_id='.$this->company->id);
         $response->assertOk()->assertViewHas('uploadAccounts', fn ($rows) => $rows->pluck('id')->values()->all() === array_column($accounts, 'id'));
-        $response->assertSee('<option value="">Pilih rekening sesuai company grant</option>', false);
+        $response->assertSee('<option value="">Pilih rekening bank</option>', false);
         foreach ($accounts as $account) {
             $response->assertDontSee($account->account_number);
         }
@@ -117,7 +117,8 @@ class MultiBankAccountAuditTest extends TestCase
         $this->actingAs($this->admin)->get('/workspace/statements?mode=operational&tab=Upload%20Manual&company_id='.$this->company->id)
             ->assertOk()->assertViewHas('accounts', fn ($rows) => $rows->count() === 5)
             ->assertViewHas('uploadAccounts', fn ($rows) => $rows->isEmpty())
-            ->assertSee('Admin konfigurasi tidak otomatis memiliki hak upload.');
+            ->assertSee('Tidak ada rekening aktif yang dapat diunggah pada sumber dan akses ini.')
+            ->assertSee('type="submit" disabled>Upload &amp; Periksa', false);
     }
 
     public function test_inactive_account_is_removed_from_upload_options_without_deleting_master(): void

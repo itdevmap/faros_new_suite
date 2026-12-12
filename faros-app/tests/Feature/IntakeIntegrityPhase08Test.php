@@ -25,7 +25,7 @@ class IntakeIntegrityPhase08Test extends TestCase
     public function test_raw_clean_flags_without_authenticated_scanner_evidence_cannot_download_or_parse(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'faros-forged-scan-');
-        file_put_contents($path, str_replace('REF01', 'REF_NEW', file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'))));
+        file_put_contents($path, str_replace('REF01', 'REF_NEW', file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'))));
         try {
             $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, $path, 'synthetic.csv');
         } finally {

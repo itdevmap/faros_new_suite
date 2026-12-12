@@ -34,15 +34,15 @@ export function mountBankWorkbench(root) {
             const data = await request(url, {headers: {Accept: 'application/json'}});
             if (!current()) return;
             if (data.status === 'failed') { show(data.error_message || 'Pencarian gagal. Periksa bukti sebelum mencoba lagi.', true); return; }
-            if (data.status === 'completed' && waitOnly && !['queued', 'approving'].includes(data.automation.status)) { stopped = true; root.querySelector('[data-refresh-preview]')?.click(); return; }
-            if (data.automation.status === 'blocked') { show('Approval otomatis tertahan. Bukti, izin, hold, atau kebijakan perlu diperiksa.', true); return; }
+            if (data.status === 'completed' && waitOnly && !['queued', 'preparing_review'].includes(data.automation.status)) { stopped = true; root.querySelector('[data-refresh-preview]')?.click(); return; }
+            if (data.automation.status === 'blocked') { show('Persiapan review otomatis tertahan. Bukti, izin, hold, atau kebijakan perlu diperiksa.', true); return; }
             if (data.status === 'completed' && data.automation.status === 'completed') {
                 show('Pemeriksaan sistem selesai. Memuat status terbaru…');
                 stopped = true;
                 root.querySelector('[data-refresh-preview]')?.click();
                 return;
             }
-            show(data.status === 'completed' ? 'Kecocokan selesai. Memeriksa approval otomatis dan menerbitkan bukti FAROS…' : `Sistem mencari pasangan SAP: ${data.processed}/${data.total || '…'} transaksi.`);
+            show(data.status === 'completed' ? 'Kecocokan selesai. Menyiapkan hasil untuk review FAROS…' : `Sistem mencari pasangan SAP: ${data.processed}/${data.total || '…'} transaksi.`);
             timer = setTimeout(() => poll(url, waitOnly), 3000);
         } catch (error) { if (current()) show(error.message || 'Status otomatis belum dapat dibaca. Coba lagi.', true); }
     }
@@ -59,7 +59,7 @@ export function mountBankWorkbench(root) {
     }
     retry.addEventListener('click', () => { clearTimeout(timer); if (controller.signal.aborted) { location.reload(); return; } void start(true); });
     if (page.dataset.autoNeedRequest === '1') void start();
-    else if (['queued', 'approving'].includes(page.dataset.autoState) && page.dataset.autoRun) void poll(page.dataset.autoRun);
-    else if (page.dataset.autoState === 'blocked') show('Approval otomatis tertahan. Periksa bukti, izin, hold, atau kebijakan sebelum mencoba lagi.', true);
+    else if (['queued', 'preparing_review'].includes(page.dataset.autoState) && page.dataset.autoRun) void poll(page.dataset.autoRun);
+    else if (page.dataset.autoState === 'blocked') show('Persiapan review otomatis tertahan. Periksa bukti, izin, hold, atau kebijakan sebelum mencoba lagi.', true);
     window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); controller.abort(); }, {once: true});
 }

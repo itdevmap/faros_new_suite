@@ -23,7 +23,7 @@ class SmartBankMatchingV2Test extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['v2.matching' => true]);
+        config(['v2.matching' => true, 'v2.matching_workbench' => false]);
         $this->financeFixture();
         $this->objects['JournalEntries'][1] += ['OriginalJournal' => 'ttReceipt', 'Original' => 20, 'UseAutoStorno' => 'tNO', 'StornoDate' => null];
         $this->objects['JournalEntries'][2] += ['OriginalJournal' => 'ttVendorPayment', 'Original' => 30, 'UseAutoStorno' => 'tNO', 'StornoDate' => null];
@@ -241,7 +241,7 @@ class SmartBankMatchingV2Test extends TestCase
         $before=$center->data($this->maker,$filter);$this->assertSame(2,$before['metrics']['total_transactions']);$this->assertSame(2,$before['metrics']['not_processed']);
         $path=tempnam(sys_get_temp_dir(),'faros-statement-');
         try{
-            $csv=file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'));
+            $csv=file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'));
             $csv=str_replace(['2026-11-01','2026-11-02','REF01','REF02','Opening Balance: 1000000','Closing Balance: 900000',',1200000',',900000'],['2026-11-03','2026-11-04','REF03','REF04','Opening Balance: 900000','Closing Balance: 800000',',1100000',',800000'],$csv);file_put_contents($path,$csv);
             $import=app(\App\Services\Intake\StatementIntake::class)->upload($this->maker,$this->account->id,$path,'next-statement.csv');
             app(\App\Services\Intake\StatementIntake::class)->scan($import->id);

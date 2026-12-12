@@ -3,6 +3,7 @@
 namespace App\Services\Sap;
 
 use App\Jobs\SyncSapPeriod;
+use App\Jobs\DiscoverSapAccounts;
 use App\Models\SapDataSource;
 use App\Models\SapSnapshot;
 use App\Models\SapSnapshotRow;
@@ -19,6 +20,8 @@ use Throwable;
 
 class SapSync
 {
+    public const COA_DISCOVERY = ['coa_bank_discovery' => 'bank', 'coa_card_discovery' => 'card'];
+
     public function request(User $actor, int $sourceId, array $input): SapSyncRun
     {
         $s = SapDataSource::findOrFail($sourceId);
@@ -36,7 +39,11 @@ class SapSync
         }
         sort($data['objects']);
         $mode=$input['coverage_mode']??'period';
-        if(!in_array($mode,['period','ar_open_items','ap_open_items'],true))throw new DomainException('SAP_AR_COVERAGE_INVALID');
+        $discoveryKind = is_string($mode) ? (self::COA_DISCOVERY[$mode] ?? null) : null;
+        if(!in_array($mode,['period','ar_open_items','ap_open_items'],true) && $discoveryKind === null)throw new DomainException('SAP_AR_COVERAGE_INVALID');
+        if ($discoveryKind !== null && $data['objects'] !== ['ChartOfAccounts']) {
+            throw new DomainException('SAP_COA_SCOPE_INVALID');
+        }
         $data['coverage_mode']=$mode;$data['requested_start']=null;
         if($mode==='ar_open_items'){
             app(AccessControl::class)->authorize($actor,'ar.reconcile',$s->company_id);
@@ -55,12 +62,15 @@ class SapSync
         }
 
         $companyId=$s->company_id;
-        return DB::transaction(function () use ($actor, $sourceId, $data,$companyId) {
+        return DB::transaction(function () use ($actor, $sourceId, $data,$companyId, $discoveryKind) {
             app(AccessControl::class)->lockForMutation($actor, 'sap.sync.execute', $companyId);
             if($data['coverage_mode']==='ar_open_items')app(AccessControl::class)->lockForMutation($actor,'ar.reconcile',$companyId);
             if($data['coverage_mode']==='ap_open_items')app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$companyId);
             $s = SapDataSource::whereKey($sourceId)->lockForUpdate()->firstOrFail();
             if($s->company_id!==$companyId)throw new DomainException('SAP_SOURCE_CHANGED');
+            if ($discoveryKind !== null) {
+                app(SapAccountDiscovery::class)->authorizeSource($actor, $s, $discoveryKind, lock: true);
+            }
             $key = hash('sha256', $data['request_key']);
             if ($old = SapSyncRun::where('sap_data_source_id', $s->id)->where('idempotency_key', $key)->first()) {
                 if ($old->coverage_mode!==$data['coverage_mode'] || $old->requested_start!==$data['requested_start'] || $old->period_start !== $data['period_start'] || $old->period_end !== $data['period_end'] || $old->object_types !== $data['objects'] || ($old->reconciliation_ids ?? []) !== $data['reconciliation_ids']) {
@@ -89,7 +99,7 @@ class SapSync
     {
         $run = DB::transaction(function () use ($id) {
             $r = SapSyncRun::whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($r->status !== 'queued') {
+            if ($r->environment !== config('faros.data_partition') || $r->status !== 'queued') {
                 return null;
             }
             $r->update(['status' => 'running', 'started_at' => now('UTC')]);
@@ -143,6 +153,10 @@ class SapSync
                 if ($r->status !== 'running') {
                     throw new DomainException('SAP_RUN_CHANGED');
                 }
+                $discovery = app(SapAccountDiscovery::class);
+                if (($coaRows = $buffer->coaRowHashes()) !== null) {
+                    $coverage['coa_discovery_hash'] = $discovery->publicationFingerprint($coaRows);
+                }
                 $snapshot = SapSnapshot::create(['id' => (string) Str::uuid(), 'sap_sync_run_id' => $r->id, 'sap_data_source_id' => $s->id, 'company_id' => $s->company_id, 'environment' => $s->environment, 'company_db' => $s->company_db, 'period_start' => $r->period_start, 'period_end' => $r->period_end, 'captured_at' => now('UTC'), 'coverage' => $coverage, 'content_hash' => $buffer->digest()]);
                 foreach ($buffer->rows() as $item) {
                     $object = $item['object'];
@@ -154,20 +168,33 @@ class SapSync
                 app(AuditTrailService::class)->append('sap', 'sync.completed', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => $snapshot->content_hash, 'counts' => ['records' => $r->fetched_count], 'status' => 'completed', 'source_id' => $s->id]);
                 // MySQL JSON normalizes object-key order. Authenticate the persisted representation.
                 app(AuditTrailService::class)->append('sap', 'sync.coverage', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => hash('sha256', json_encode($snapshot->fresh()->coverage, JSON_THROW_ON_ERROR))]);
-                DB::afterCommit(function () use ($actor, $snapshot) {
-                    try {
-                        $types=\App\Models\SapSyncRun::findOrFail($snapshot->sap_sync_run_id)->object_types;
-                        $c=$snapshot->coverage??[];
-                        $needsOpening=!(($c['journal_collection_checked']??false)===true && (($c['first_journal_date']??null)===null || $snapshot->period_start<=$c['first_journal_date']));
-                        if ($needsOpening && !array_diff(['JournalEntries','ChartOfAccounts'],$types) && app(AccessControl::class)->allows($actor,'bank.match.view',$snapshot->company_id) && \App\Models\BankAccount::where('sap_data_source_id',$snapshot->sap_data_source_id)->where('company_id',$snapshot->company_id)->where('environment',$snapshot->environment)->where('is_active',true)->whereNotNull('gl_account')->where('gl_account','!=','')->exists()) {
-                            app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->request($actor,$snapshot->id);
-                        }
-                    } catch (\Throwable) { app(AuditTrailService::class)->append('bank','bank.gl_opening_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'SAP_BANK_GL_PREPARATION_DEFERRED']); }
+                $discoveryKind = self::COA_DISCOVERY[$r->coverage_mode] ?? null;
+                $discover = $coaRows !== null && $discovery->markForDiscovery($actor, $current, $snapshot, $discoveryKind);
+                DB::afterCommit(function () use ($actor, $snapshot, $discover, $discoveryKind) {
+                    if ($discoveryKind === null) {
+                        try {
+                            $types=\App\Models\SapSyncRun::findOrFail($snapshot->sap_sync_run_id)->object_types;
+                            $c=$snapshot->coverage??[];
+                            $needsOpening=!(($c['journal_collection_checked']??false)===true && (($c['first_journal_date']??null)===null || $snapshot->period_start<=$c['first_journal_date']));
+                            if ($needsOpening && !array_diff(['JournalEntries','ChartOfAccounts'],$types) && app(AccessControl::class)->allows($actor,'bank.match.view',$snapshot->company_id) && \App\Models\BankAccount::where('sap_data_source_id',$snapshot->sap_data_source_id)->where('company_id',$snapshot->company_id)->where('environment',$snapshot->environment)->where('is_active',true)->whereNotNull('gl_account')->where('gl_account','!=','')->exists()) {
+                                app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->request($actor,$snapshot->id);
+                            }
+                        } catch (\Throwable) { app(AuditTrailService::class)->append('bank','bank.gl_opening_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'SAP_BANK_GL_PREPARATION_DEFERRED']); }
 
-                    try { app(\App\Services\Reconciliation\ApAutomation::class)->afterSync($actor, $snapshot); }
-                    catch (\Throwable) { app(AuditTrailService::class)->append('ap','ap.automation_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'AP_AUTOMATION_DEFERRED']); }
-                    try { app(\App\Services\Reconciliation\ArAutomation::class)->afterSync($actor, $snapshot); }
-                    catch (\Throwable) { app(AuditTrailService::class)->append('ar','ar.automation_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'AR_AUTOMATION_DEFERRED']); }
+                        try { app(\App\Services\Reconciliation\ApAutomation::class)->afterSync($actor, $snapshot); }
+                        catch (\Throwable) { app(AuditTrailService::class)->append('ap','ap.automation_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'AP_AUTOMATION_DEFERRED']); }
+                        try { app(\App\Services\Reconciliation\ArAutomation::class)->afterSync($actor, $snapshot); }
+                        catch (\Throwable) { app(AuditTrailService::class)->append('ar','ar.automation_deferred','sap_snapshot',$snapshot->id,$actor->id,$snapshot->company_id,after:['reason_code'=>'AR_AUTOMATION_DEFERRED']); }
+                    }
+
+                    if ($discover) {
+                        try {
+                            DiscoverSapAccounts::dispatch($snapshot->id)->onQueue('sap');
+                        } catch (Throwable) {
+                            app(AuditTrailService::class)->append('master_data', 'sap_discovery.failed', 'sap_data_source', $snapshot->sap_data_source_id, $actor->id, $snapshot->company_id,
+                                after: ['reason_code' => 'DISCOVERY_QUEUE_FAILED', 'entity_ids' => [$snapshot->id], 'counts' => ['failed' => 1]]);
+                        }
+                    }
                 });
             }, 3);
         } catch (Throwable $e) {
@@ -181,7 +208,7 @@ class SapSync
     {
         DB::transaction(function () use ($id, $reason) {
             $r = SapSyncRun::whereKey($id)->lockForUpdate()->first();
-            if (! $r || in_array($r->status, ['completed', 'failed'], true)) {
+            if (! $r || $r->environment !== config('faros.data_partition') || in_array($r->status, ['completed', 'failed'], true)) {
                 return;
             }
             $r->update(['status' => 'failed', 'error_code' => $reason, 'completed_at' => now('UTC')]);
@@ -205,8 +232,19 @@ class SapSync
     private function checkCoverageRequest(SapSyncRun $run,User $actor):void
     {
         if($run->coverage_mode==='period')return;
-        if(!in_array($run->coverage_mode,['ar_open_items','ap_open_items'],true))throw new DomainException('SAP_AR_COVERAGE_INVALID');
-        app(AccessControl::class)->authorize($actor,$run->coverage_mode==='ap_open_items'?'ap.reconcile':'ar.reconcile',$run->company_id);
+        $kind = self::COA_DISCOVERY[$run->coverage_mode] ?? null;
+        if ($kind !== null) {
+            $access = app(AccessControl::class);
+            $access->authorize($actor, 'sap.sync.execute', $run->company_id);
+            $source = SapDataSource::findOrFail($run->sap_data_source_id);
+            app(SapAccountDiscovery::class)->authorizeSource($actor, $source, $kind);
+            if ($run->object_types !== ['ChartOfAccounts']) {
+                throw new DomainException('SAP_COA_SCOPE_INVALID');
+            }
+        } else {
+            if(!in_array($run->coverage_mode,['ar_open_items','ap_open_items'],true))throw new DomainException('SAP_AR_COVERAGE_INVALID');
+            app(AccessControl::class)->authorize($actor,$run->coverage_mode==='ap_open_items'?'ap.reconcile':'ar.reconcile',$run->company_id);
+        }
         $event=\App\Models\AuditEvent::where('action','sync.queued')->where('entity_id',$run->id)->first();
         if(!$event||$event->actor_id!==$run->actor_id||$event->company_id!==$run->company_id||($event->after_data['checksum']??null)!==$this->requestHash($run)||!app(AuditTrailService::class)->authenticate($event->id))throw new DomainException('SAP_AR_COVERAGE_INVALID');
     }

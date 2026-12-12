@@ -6,9 +6,13 @@ use DomainException;
 
 class SapPolicy
 {
+    public const LOCAL_CURRENCY_ACTION = 'SBOBobService_GetLocalCurrency';
+
     public function environments(): array
     {
-        return config('sap.production_enabled') === true ? ['Testing', 'Production'] : ['Testing'];
+        $partition = config('faros.data_partition');
+
+        return $partition === 'Production' && config('sap.production_enabled') !== true ? [] : [$partition];
     }
 
     public function environmentEnabled(string $environment): bool
@@ -18,13 +22,20 @@ class SapPolicy
 
     public function allowsUnverifiedTls(string $environment): bool
     {
-        return $environment === 'Testing' || ($environment === 'Production' && $this->environmentEnabled($environment) && config('sap.production_tls_opt_out_enabled') === true);
+        return $this->environmentEnabled($environment)
+            && ($environment === 'Testing' || config('sap.production_tls_opt_out_enabled') === true);
     }
 
     public function assertEnvironment(string $environment): void
     {
+        if (! in_array($environment, ['Testing', 'Production'], true)) {
+            throw new DomainException('SAP_ENVIRONMENT_INVALID');
+        }
+        if ($environment !== config('faros.data_partition')) {
+            throw new DomainException('SAP_SOURCE_OUTSIDE_RUNTIME');
+        }
         if (! $this->environmentEnabled($environment)) {
-            throw new DomainException($environment === 'Production' ? 'SAP_PRODUCTION_NOT_ENABLED' : 'SAP_ENVIRONMENT_INVALID');
+            throw new DomainException('SAP_PRODUCTION_NOT_ENABLED');
         }
     }
 
@@ -95,8 +106,8 @@ class SapPolicy
 
     public function request(string $method, string $resource): void
     {
-        $ok = $method === 'POST' && in_array($resource, ['Login', 'Logout'], true)
-            || $method === 'GET' && ($resource === '$metadata' || ($resource !== 'InternalReconciliations' && array_key_exists($resource, config('sap.objects'))) || $method === 'GET' && preg_match('/^InternalReconciliations\([1-9][0-9]{0,9}\)$/D', $resource));
+        $ok = $method === 'POST' && in_array($resource, ['Login', 'Logout', self::LOCAL_CURRENCY_ACTION], true)
+            || $method === 'GET' && (in_array($resource, ['$metadata', 'BusinessPartners'], true) || ($resource !== 'InternalReconciliations' && array_key_exists($resource, config('sap.objects'))) || preg_match('/^InternalReconciliations\([1-9][0-9]{0,9}\)$/D', $resource));
         if (! $ok) {
             throw new DomainException('SAP_BUSINESS_WRITE_OR_PATH_FORBIDDEN');
         }

@@ -3,11 +3,11 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 Artisan::command('faros:v2:initialize-current {--company=}', function () {
     $company=$this->option('company');
-    if(!app()->environment(['local','testing'])||!ctype_digit((string)$company)||!$company){$this->error('Explicit local/Testing company required.');return 1;}
+    if(!ctype_digit((string)$company)||!$company){$this->error('Explicit company required.');return 1;}
     $company=(int)$company;\App\Models\Company::whereKey($company)->where('is_active',true)->firstOrFail();
-    if(\App\Models\BankAllocation::whereIn('bank_transaction_id',\App\Models\BankTransaction::select('id')->where('company_id',$company)->where('environment','Testing'))->exists()){$this->error('Historical allocations require independent verified initialization.');return 1;}
-    $accounts=\App\Models\BankAccount::where('company_id',$company)->where('environment','Testing')->where('is_active',true)->pluck('id');
-    $query=\App\Models\BankTransaction::where('company_id',$company)->where('environment','Testing')->whereIn('bank_account_id',$accounts)->whereNotIn('id',\App\Models\BankMatchCurrent::select('bank_transaction_id'));
+    if(\App\Models\BankAllocation::whereIn('bank_transaction_id',\App\Models\BankTransaction::select('id')->where('company_id',$company)->where('environment', config('faros.data_partition')))->exists()){$this->error('Historical allocations require independent verified initialization.');return 1;}
+    $accounts=\App\Models\BankAccount::where('company_id',$company)->where('environment', config('faros.data_partition'))->where('is_active',true)->pluck('id');
+    $query=\App\Models\BankTransaction::where('company_id',$company)->where('environment', config('faros.data_partition'))->whereIn('bank_account_id',$accounts)->whereNotIn('id',\App\Models\BankMatchCurrent::select('bank_transaction_id'));
     if((clone $query)->count()>100000){$this->error('Initialization scope too large.');return 1;}$count=0;
     foreach($query->orderBy('id')->cursor() as $tx){
         \Illuminate\Support\Facades\DB::transaction(function()use($tx,&$count){$a=\App\Models\BankAccount::findOrFail($tx->bank_account_id);if($a->sap_data_source_id){$s=\App\Models\SapDataSource::whereKey($a->sap_data_source_id)->lockForUpdate()->firstOrFail();if($s->company_id!==$a->company_id||$s->environment!==$a->environment){throw new \DomainException('BANK_MATCH_NAMESPACE_OR_CUTOFF');}}\App\Models\BankAccount::whereKey($a->id)->lockForUpdate()->firstOrFail();if(!\App\Models\BankMatchCurrent::whereKey($tx->id)->exists()){app(\App\Services\Reconciliation\BankMatchingState::class)->save(null,$tx);$count++;}},3);
@@ -27,7 +27,6 @@ Artisan::command('faros:reconciliation:recover-stale', function () {
     $this->info('Stale runs marked failed/interrupted; reservations and completed item evidence retained.');return 0;
 });
 Artisan::command('faros:reconciliation:resume-batch {batch}', function () {
-    if(!app()->environment(['local','testing'])){$this->error('Pilot local/Testing only.');return 1;}
     $id=$this->argument('batch');$batch=\App\Models\ReconciliationBatch::findOrFail($id);app(\App\Services\Reconciliation\ReconciliationBatches::class)->verify($batch);
     if($batch->status!=='interrupted'){$this->error('Only an interrupted batch can be resumed.');return 1;}
     app(\App\Services\AuditTrailService::class)->append('reconciliation','recon.batch_resume_requested','reconciliation_batch',$id,$batch->actor_id,$batch->company_id,after:['checksum'=>$batch->content_hash,'reason_code'=>'OWNED_QUEUE_RECOVERY']);

@@ -23,6 +23,7 @@ Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
 });
+Route::get('/gmail/callback', [GmailController::class, 'callback'])->middleware(['active', 'throttle:20,1'])->name('gmail.callback');
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/context', [GlobalSourceController::class, 'index'])->name('context.index');
     Route::post('/context/source', [GlobalSourceController::class, 'update'])->name('context.update');
@@ -35,6 +36,18 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/management/reports/{report}', [ManagementReportController::class, 'show'])->whereUuid('report')->name('management.show');
     Route::get('/management/reports/{report}/export', [ManagementReportController::class, 'export'])->whereUuid('report')->name('management.export');
     Route::get('/dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
+    Route::post('/master-data/bank/{bank?}', [\App\Http\Controllers\MasterDataController::class, 'bank'])->whereNumber('bank')->name('master.bank');
+    Route::post('/master-data/bank/{bank}/status', [\App\Http\Controllers\MasterDataController::class, 'bankStatus'])->whereNumber('bank')->name('master.bank.status');
+    Route::post('/master-data/rekening/{account}', [\App\Http\Controllers\MasterDataController::class, 'link'])->whereNumber('account')->name('master.rekening.link');
+    Route::post('/master-data/kartu/{card?}', [\App\Http\Controllers\MasterDataController::class, 'card'])->whereNumber('card')->name('master.card');
+    Route::post('/master-data/coa-discovery', \App\Http\Controllers\AccountDiscoveryController::class)->middleware('throttle:10,1')->name('master.discovery');
+    Route::get('/master-data/coa-discovery/{run}', [\App\Http\Controllers\AccountDiscoveryController::class, 'status'])->middleware('throttle:30,1')->whereUuid('run')->name('master.discovery.status');
+    Route::post('/credit-card-documents/mailbox/{mailbox}', [\App\Http\Controllers\CreditCardDocumentController::class, 'mailbox'])->whereUuid('mailbox')->name('card-document.mailbox');
+    Route::post('/credit-card-documents/upload', [\App\Http\Controllers\CreditCardDocumentController::class, 'upload'])->name('card-document.upload');
+    Route::get('/credit-card-documents/{document}/status', [\App\Http\Controllers\CreditCardDocumentController::class, 'status'])
+        ->whereUuid('document')->middleware('throttle:120,1')->name('card-document.status');
+    Route::post('/credit-card-documents/{document}/{action}', [\App\Http\Controllers\CreditCardDocumentController::class, 'transition'])
+        ->whereUuid('document')->whereIn('action', ['parse', 'correct', 'submit', 'review', 'return', 'approve'])->name('card-document.transition');
     Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
     Route::get('/workspace/{module}/inventory/{run}', [ParsingController::class, 'inventory'])->whereIn('module', ['statements'])->whereUuid('run')->name('parsing.inventory');
     Route::post('/capital/ar-plans', [WorkingCapitalController::class, 'submitArPlan'])->name('capital.ar-plan');
@@ -50,6 +63,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/holding/cases', [HoldingReconciliationController::class, 'create'])->name('holding.create');
     Route::post('/holding/cases/{case}/{action}', [HoldingReconciliationController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'approve'])->name('holding.transition');
     Route::post('/documents/{module}/cases', [DocumentReconciliationController::class, 'create'])->whereIn('module', ['ar', 'ap'])->name('documents.create');
+    Route::post('/documents/{module}/down-payment-lookup/{document}', \App\Http\Controllers\DownPaymentLookupController::class)
+        ->whereIn('module', ['ar', 'ap'])->whereUuid('document')->middleware('throttle:8,1')->name('documents.down-payment-lookup');
     Route::post('/documents/ar/analysis', [\App\Http\Controllers\ArWorkspaceController::class,'analyze'])->name('ar.analysis');
     Route::post('/documents/ar/source-refresh/{source}', [\App\Http\Controllers\ArWorkspaceController::class,'refreshSource'])->whereNumber('source')->name('ar.source.refresh');
     Route::get('/documents/ar/activity/{event}', [\App\Http\Controllers\ArWorkspaceController::class,'activity'])->whereUuid('event')->name('ar.activity');
@@ -75,6 +90,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/bank/workspace-summary', [BankReconciliationController::class, 'summary'])->name('bank.workspace.summary');
     Route::post('/bank/allocation-documents/search', [BankReconciliationController::class, 'allocationDocuments'])->name('bank.allocation.documents.search');
     Route::post('/bank/cases', [BankReconciliationController::class, 'create'])->name('bank.create');
+    Route::post('/bank/handoffs', [BankReconciliationController::class, 'handoff'])->name('bank.handoff');
     Route::post('/bank/matching-runs', [BankMatchingController::class, 'store'])->name('bank.matching.store');
     Route::post('/bank/automation/request', [BankMatchingController::class, 'automatic'])->name('bank.automation.request');
     Route::post('/bank/reference-exception', [BankMatchingController::class, 'referenceException'])->name('bank.reference-exception');
@@ -89,7 +105,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/bank/rule-versions/{rule}/publish', [BankMatchingController::class, 'rulePublish'])->whereUuid('rule')->name('bank.rules.publish');
     Route::post('/bank/tasks/{task}/{action}', [BankMatchingController::class, 'task'])->whereUuid('task')->whereIn('action', ['claim', 'assign', 'review', 'hold', 'escalate', 'reopen'])->name('bank.tasks.change');
     Route::post('/intake/accounts/{account}/expectations', [BankMatchingController::class, 'expectation'])->whereNumber('account')->name('bank.expectations');
-    Route::post('/bank/cases/{case}/{action}', [BankReconciliationController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'reject', 'approve'])->name('bank.transition');
+    Route::post('/bank/cases/{case}/{action}', [BankReconciliationController::class, 'transition'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'reject', 'approve', 'withdraw'])->name('bank.transition');
     Route::prefix('parsing')->name('parsing.')->group(function () {
         Route::post('/imports/{import}/request', [ParsingController::class, 'requestParse'])->whereUuid('import')->name('request');
         Route::get('/runs/{run}', [ParsingController::class, 'status'])->whereUuid('run')->name('status');
@@ -107,18 +123,22 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/accounts', [IntakeController::class, 'account'])->name('account');
         Route::post('/accounts/{account}/active', [IntakeController::class, 'accountActive'])->whereNumber('account')->name('account.active');
         Route::post('/imports', [IntakeController::class, 'upload'])->name('upload');
+        Route::post('/documents', [IntakeController::class, 'uploadDocument'])->name('document.upload');
         Route::post('/imports/{import}/scan', [IntakeController::class, 'retry'])->whereUuid('import')->name('retry');
         Route::get('/imports/{import}/download', [IntakeController::class, 'download'])->whereUuid('import')->name('download');
         Route::get('/imports/{import}/status', [IntakeController::class, 'status'])->whereUuid('import')->name('status');
     });
     Route::prefix('gmail')->name('gmail.')->group(function () {
-        Route::post('/connections', [GmailController::class, 'create'])->name('create');
-        Route::post('/connections/{connection}/authorize', [GmailController::class, 'authorizeConnection'])->whereUuid('connection')->name('authorize');
-        Route::post('/connections/{connection}/disconnect', [GmailController::class, 'disconnect'])->whereUuid('connection')->name('disconnect');
-        Route::post('/connections/{connection}/fetch', [GmailController::class, 'fetch'])->whereUuid('connection')->name('fetch');
-        Route::post('/connections/{connection}/schedule', [GmailController::class, 'schedule'])->whereUuid('connection')->name('schedule');
-        Route::get('/callback', [GmailController::class, 'callback'])->name('callback');
-        Route::get('/runs/{run}', [GmailController::class, 'status'])->whereUuid('run')->name('status');
+        Route::middleware('throttle:20,1')->group(function () {
+            Route::post('/connections', [GmailController::class, 'create'])->name('create');
+            Route::post('/connections/{connection}/filters', [GmailController::class, 'filters'])->whereUuid('connection')->name('filters');
+            Route::post('/connections/{connection}/authorize', [GmailController::class, 'authorizeConnection'])->whereUuid('connection')->name('authorize');
+            Route::post('/connections/{connection}/disconnect', [GmailController::class, 'disconnect'])->whereUuid('connection')->name('disconnect');
+            Route::post('/connections/{connection}/fetch', [GmailController::class, 'fetch'])->whereUuid('connection')->name('fetch');
+            Route::post('/connections/{connection}/sync', [GmailController::class, 'sync'])->whereUuid('connection')->name('sync');
+            Route::post('/connections/{connection}/schedule', [GmailController::class, 'schedule'])->whereUuid('connection')->name('schedule');
+        });
+        Route::get('/runs/{run}', [GmailController::class, 'status'])->whereUuid('run')->middleware('throttle:180,1')->name('status');
     });
     Route::prefix('sap')->name('sap.')->group(function () {
         Route::post('/sources', [SapController::class, 'create'])->name('create');
@@ -126,6 +146,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/sources/{source}/credentials', [SapController::class, 'credentials'])->whereNumber('source')->name('credentials');
         Route::post('/sources/{source}/tls', [SapController::class, 'tls'])->whereNumber('source')->name('tls');
         Route::post('/sources/{source}/test', [SapController::class, 'test'])->whereNumber('source')->name('test');
+        Route::post('/business-partner', [SapController::class, 'partner'])->middleware('throttle:12,1')->name('partner');
+        Route::get('/business-partner', fn () => redirect()->route('workspace.show', ['module' => 'sap', 'tab' => 'Data Source']));
         Route::post('/sources/{source}/sync', [SapController::class, 'sync'])->whereNumber('source')->name('sync');
         Route::get('/runs/{run}', [SapController::class, 'status'])->whereUuid('run')->name('status');
     });
@@ -136,7 +158,6 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/users/{user}/roles', [AdministrationController::class, 'assignRole'])->whereNumber('user')->name('users.roles');
         Route::post('/users/{user}/active', [AdministrationController::class, 'active'])->whereNumber('user')->name('users.active');
         Route::post('/roles', [AdministrationController::class, 'createRole'])->name('roles.create');
-        Route::post('/roles/{role}/testing-mode', [AdministrationController::class, 'testingMode'])->whereNumber('role')->name('roles.testing-mode');
         Route::post('/roles/{role}/metadata', [AdministrationController::class, 'roleMetadata'])->whereNumber('role')->name('roles.metadata');
         Route::post('/roles/{role}/permissions', [AdministrationController::class, 'rolePermissions'])->whereNumber('role')->name('roles.permissions');
         Route::post('/roles/{role}/active', [AdministrationController::class, 'roleActive'])->whereNumber('role')->name('roles.active');

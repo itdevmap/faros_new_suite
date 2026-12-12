@@ -88,12 +88,12 @@ class GlobalSourceTest extends TestCase
     {
         $this->actingAs($this->maker)->get('/dashboard')->assertOk()->assertSee('Sumber global')->assertSee('Terapkan Global');
         $context = $this->choose();
-        $this->get('/context')->assertOk()->assertSee('Sumber operasional aktif')->assertSee($this->source->company_db);
+        $this->get('/context')->assertOk()->assertSee('Sumber aktif')->assertSee($this->source->company_db);
         foreach (['statements', 'bank', 'ar', 'ap', 'working-capital'] as $module) {
-            $this->get('/workspace/'.$module)->assertOk()->assertDontSee('Fixture lokal (SIMULASI)</option>')->assertSee('data-source-id="'.$this->source->id.'"', false)->assertSee('/css/workspace-parity.css', false)->assertSee($module==='bank'?'data-bank-summary':'data-operational-kpis', false)->assertSee('data-ui-style="shared-v3"', false);
+            $this->get('/workspace/'.$module)->assertOk()->assertDontSee('Fixture lokal (SIMULASI)</option>')->assertSee('data-source-id="'.$this->source->id.'"', false)->assertSee('/css/workspace-parity.css', false)->assertSee('data-canonical-page="'.$module.'"', false)->assertSee('data-ui-style="shared-v3"', false);
             $this->assertSame($context['revision'], session(GlobalSourceContext::KEY)['revision']);
         }
-        $this->get('/dashboard')->assertOk()->assertSee('data-operational-kpis', false)->assertDontSee('SIM-BANK-1');
+        $this->get('/dashboard')->assertOk()->assertSee('data-canonical-page="bank"', false)->assertDontSee('SIM-BANK-1');
         $this->get('/workspace/administration')->assertOk();
         $this->get('/workspace/bank')->assertOk();
         foreach (['bank', 'ar', 'ap', 'working_capital', 'consolidated', 'audit_closing'] as $kind) {
@@ -105,7 +105,7 @@ class GlobalSourceTest extends TestCase
     public function test_query_scope_excludes_other_source_in_same_company_and_old_mode_query_cannot_bypass(): void
     {
         $this->choose();
-        $this->get('/workspace/statements?mode=preview&tab=Upload%20Manual')->assertOk()->assertSee('Upload Rekening Koran')->assertDontSee('Unggah &amp; Proses — belum tersedia');
+        $this->get('/workspace/statements?mode=preview&tab=Upload%20Manual')->assertOk()->assertSee('Upload Dokumen')->assertSee('name="bank_account_id"', false)->assertDontSee('Pilih sumber operasional untuk mengunggah dokumen.');
         $this->assertSame([$this->account->id], BankAccount::pluck('id')->all());
         $this->assertSame([$this->sap->id], SapSnapshot::pluck('id')->all());
         $this->assertGreaterThan(1, BankAccount::withoutGlobalScope('workspace_source')->where('company_id', $this->company->id)->count());
@@ -115,10 +115,21 @@ class GlobalSourceTest extends TestCase
         $this->assertSame(0, SapSnapshot::count());
     }
 
+    public function test_sap_configuration_can_open_a_different_permitted_source_without_changing_global_scope(): void
+    {
+        $context = $this->choose();
+
+        $this->get('/workspace/sap?tab=Riwayat')->assertOk()->assertViewHas('selected', fn ($source) => $source->is($this->source));
+        $this->get('/workspace/sap?tab=Riwayat&source_id='.$this->second->id)->assertOk()
+            ->assertViewHas('selected', fn ($source) => $source->is($this->second))->assertSessionHas(GlobalSourceContext::KEY, $context);
+        $this->get('/workspace/ar?source_id='.$this->second->id)->assertConflict();
+        Http::assertNothingSent();
+    }
+
     public function test_configuration_admin_can_choose_source_without_becoming_finance_operator(): void
     {
         $this->actingAs($this->admin)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect('/context');
-        $this->get('/dashboard')->assertRedirect('/context');
+        $this->get('/dashboard')->assertOk()->assertSee('Bukti belum tersedia');
         $this->get('/context')->assertOk()->assertSee('Hak konfigurasi tidak otomatis');
         $this->get('/workspace/statements?tab=Upload%20Manual')->assertOk();
         $this->get('/workspace/ar')->assertForbidden()->assertSee('Hak akses modul diperlukan')->assertSee('Terapkan Global')->assertDontSee('ar-preview-data');
@@ -170,14 +181,14 @@ class GlobalSourceTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_simulation_is_explicit_and_never_opens_live_report_or_mutation(): void
+    public function test_removed_mode_cannot_replace_current_source_or_mutate(): void
     {
-        $this->choose();
-        $this->post('/context/source', ['source_choice' => 'preview'])->assertRedirect('/dashboard');
-        $this->get('/workspace/statements')->assertOk()->assertSee('SIMULASI LOKAL');
-        $this->get('/reports')->assertOk()->assertSee('data-canonical-page="reports"',false)->assertSee('SIMULASI LOKAL');
-        $this->post('/bank/cases', [])->assertStatus(409);
-        $this->assertNull(session(GlobalSourceContext::KEY)['source_id']);
+        $current = $this->choose();
+        $this->post('/context/source', ['source_choice' => 'preview'])->assertRedirect('/context')->assertSessionHas('control_error');
+        $this->get('/workspace/statements?mode=preview')->assertOk()->assertDontSee('SIMULASI LOKAL');
+        $this->get('/reports?mode=preview')->assertOk()->assertSee('data-canonical-page="reports"', false)->assertDontSee('SIMULASI LOKAL');
+        $this->post('/bank/cases', ['mode' => 'preview', '_source_revision' => $current['revision']])->assertConflict();
+        $this->assertSame($current['source_id'], session(GlobalSourceContext::KEY)['source_id']);
         Http::assertNothingSent();
     }
 

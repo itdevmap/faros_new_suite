@@ -18,6 +18,7 @@
         <nav>
             <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" @if(request()->routeIs('dashboard')) aria-current="page" @endif href="{{ route('dashboard') }}"><span aria-hidden="true">▦</span>Dashboard</a>
             @foreach(config('faros.modules') as $key => $item)
+            @continue($key === 'master-data')
                 @if($key !== 'administration' || app(\App\Http\Controllers\AdministrationController::class)->allowedTabs(auth()->user()))
                 @if($key === 'sap') <div class="nav-label settings-label">PENGATURAN</div> @endif
                 <a class="nav-link {{ request()->route('module') === $key ? 'active' : '' }}" @if(request()->route('module') === $key) aria-current="page" @endif href="{{ route('workspace.show', $key) }}"><span aria-hidden="true">{{ ['statements'=>'▤','bank'=>'⇄','ar'=>'↙','ap'=>'↗','working-capital'=>'▥','sap'=>'↻','administration'=>'⚙'][$key] }}</span>{{ $item['label'] }}</a>

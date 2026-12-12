@@ -10,6 +10,8 @@ use Illuminate\Support\Facades\Cache;
 
 class IntakeRuntime
 {
+    public const QUEUES = ['intake', 'parsing', 'email'];
+
     public function path(): string
     {
         $dir = storage_path('app/private/runtime');
@@ -35,7 +37,7 @@ class IntakeRuntime
         $data = is_file($path.'.json') ? json_decode(file_get_contents($path.'.json'), true) : [];
         $fresh = time() - ($data['heartbeat'] ?? 0) < 30 || ($data['busy_until'] ?? 0) > time();
 
-        return ['running' => ! $free && $fresh, 'queues' => ['intake', 'parsing']];
+        return ['running' => ! $free && $fresh, 'queues' => self::QUEUES];
     }
 
     public function scanner(): array

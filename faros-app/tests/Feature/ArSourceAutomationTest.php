@@ -78,6 +78,55 @@ class ArSourceAutomationTest extends TestCase
         $credit=array_values(array_filter($i['source_links'],fn($x)=>$x['family']==='CreditNotes'));
         $this->assertTrue($credit[0]['settlement_verified']);$this->assertSame('100000.0000',$credit[0]['applied_amount']);
     }
+
+    public function test_closed_cancellation_document_is_reviewed_as_a_cancellation(): void
+    {
+        $objects = $this->standard();
+        $objects['IncomingPayments'] = [];
+        unset($objects['Invoices'][0]['Cancelled']);
+        $objects['Invoices'][0]['CancelStatus'] = 'csCancellation';
+        $objects['JournalEntries'][3]['JournalEntryLines'][0]['Debit'] = '0';
+        $objects['JournalEntries'][3]['JournalEntryLines'][0]['Credit'] = '200000';
+        $invoice = $this->calculate($objects)['documents'][0];
+
+        $this->assertSame('CANCELED', $invoice['sap_status']);
+        $this->assertSame('NEEDS_REVIEW', $invoice['matching_status']);
+        $this->assertTrue($invoice['sap_cancellation_document']);
+        $this->assertSame('0.0000', $invoice['portfolio']['open']);
+        $this->assertNull($invoice['open_amount']);
+        $this->assertNotContains('DOCUMENT_CONTROL_TOTAL_CONFLICT', $invoice['reasons']);
+    }
+
+    public function test_bank_charge_clears_receivable_only_when_the_receipt_journal_proves_it(): void
+    {
+        $objects = $this->standard();
+        $objects['Invoices'][0]['PaidToDate'] = '200000';
+        $objects['IncomingPayments'][0]['DocType'] = 'rCustomer';
+        $objects['IncomingPayments'][0]['CashSum'] = '0';
+        $objects['IncomingPayments'][0]['TransferSum'] = '199500';
+        $objects['IncomingPayments'][0]['TransferAccount'] = 'BANK_GL';
+        $objects['IncomingPayments'][0]['BankChargeAmount'] = '500';
+        $objects['JournalEntries'][1]['JournalEntryLines'][0]['Debit'] = '199500';
+        $objects['JournalEntries'][1]['JournalEntryLines'][0]['ShortName'] = 'BANK_GL';
+        $objects['JournalEntries'][1]['JournalEntryLines'][] = [
+            'Line_ID' => 2, 'AccountCode' => 'BANK_FEE', 'ShortName' => 'BANK_FEE', 'Debit' => '500', 'Credit' => '0',
+        ];
+        [$invoice, $payment] = $this->calculate($objects)['documents'];
+        $this->assertSame('MATCHED', $invoice['matching_status']);
+        $this->assertSame('0.0000', $invoice['open_amount']);
+        $this->assertSame('200000.0000', $invoice['applied_amount']);
+        $this->assertSame('MATCHED', $payment['matching_status']);
+        $this->assertSame('199500.0000', $payment['document_total']);
+        $this->assertSame('500.0000', $payment['bank_charge_amount']);
+        $this->assertSame('0.0000', $payment['unapplied_amount']);
+
+        $objects['JournalEntries'][1]['JournalEntryLines'][2]['Debit'] = '499';
+        $invoice = $this->calculate($objects)['documents'][0];
+        $this->assertSame('DISCREPANCY', $invoice['matching_status']);
+        $this->assertSame('0.0000', $invoice['portfolio']['open']);
+        $this->assertContains('SETTLEMENT_PAYMENT_CAPACITY', $invoice['reasons']);
+        $this->assertNull($invoice['open_amount']);
+    }
     public function test_manual_je_requires_native_internal_reconciliation_not_similar_amount():void {
         $o=$this->unresolvedAr($this->standard());$r=$this->calculate($o);$this->assertSame('WAITING_SOURCE',$r['documents'][0]['matching_status']);$this->assertSame('SYSTEM',$r['documents'][0]['review_owner']);
         $o['JournalEntries'][array_key_last($o['JournalEntries'])]['JournalEntryLines'][0]['Credit']='100000';$o['JournalEntries'][array_key_last($o['JournalEntries'])]['JournalEntryLines'][1]['Debit']='100000';

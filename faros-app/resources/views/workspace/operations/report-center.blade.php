@@ -3,7 +3,7 @@
 @section('content')
 <link rel="stylesheet" href="{{ asset('css/report-center.css') }}">
 <section data-report-center>
-<header class="v3-page-header control-heading"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="chart" :size="36"/></button><div><h1>Laporan — Report Center</h1><p>Laporan keuangan, bukti rekonsiliasi, dan kesiapan closing dalam satu workspace.</p><span class="control-data-label">DATA OPERASIONAL FAROS · sesuai scope akses · SAP read-only</span></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt=""></header>
+<header class="v3-page-header control-heading"><span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="chart" :size="36"/></span><div class="v3-heading-copy"><h1>Laporan — Report Center</h1><x-ui.workspace-heading-info><p>Laporan keuangan, bukti rekonsiliasi, dan kesiapan closing dalam satu workspace.</p><span class="control-data-label">DATA OPERASIONAL FAROS · sesuai scope akses · SAP read-only</span></x-ui.workspace-heading-info></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt=""></header>
 <nav class="control-tabs" aria-label="Jenis laporan">@foreach($tabs as $key=>$label)@php $context=array_intersect_key($input,array_flip(['company_ids','environment','currency','cutoff'])); if($key==='working_capital' && \Carbon\CarbonImmutable::parse($input['cutoff'])->dayOfWeekIso!==7){unset($context['cutoff']);} if($key!=='working_capital'){$context+=array_intersect_key($input,array_flip(['period_start','source_id','ar_control','ap_control']));} @endphp
 <a href="{{ route('reports.index',$context+['kind'=>$key]) }}" data-premium-nav @if($key===$kind) aria-current="page" @endif><x-ui.icon name="{{ $key==='bank'?'bank':($key==='audit_closing'?'shield':'chart') }}" :size="20"/>{{ $label }}</a>@endforeach</nav>
 @foreach(['status','report_error'] as $message)@if(session($message))<div class="control-feedback {{ $message==='status'?'':'error' }}" role="{{ $message==='status'?'status':'alert' }}">{{ session($message) }}</div>@endif @endforeach
@@ -12,7 +12,7 @@
 <form method="get" action="{{ route('reports.index') }}" class="control-card rc-filters" data-pending-form>
 <input type="hidden" name="kind" value="{{ $kind }}">
 <label>Perusahaan<select name="company_ids[]" multiple size="2" required>@foreach($companies as $company)<option value="{{ $company->id }}" @selected(in_array($company->id,$input['company_ids']))>{{ $company->company_code }}</option>@endforeach</select></label>
-<label>Environment<select name="environment">@foreach(['Testing','Production'] as $env)<option @selected($input['environment']===$env)>{{ $env }}</option>@endforeach</select></label>
+
 @if($kind!=='working_capital')<label>Sumber SAP<select name="source_id"><option value="">Semua sumber berizin</option>@foreach($sources as $source)<option value="{{ $source->id }}" @selected(($input['source_id']??'')==$source->id)>{{ $source->company_db }} · #{{ $source->company_id }}</option>@endforeach</select></label><label>Periode mulai<input type="date" name="period_start" value="{{ $input['period_start'] }}" required></label>@endif
 <label>Cut-off{{ $kind==='working_capital'?' (Minggu)':' / periode akhir' }}<input type="date" name="cutoff" value="{{ $input['cutoff'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
 <label>Currency<input name="currency" value="{{ $input['currency'] }}" pattern="[A-Z]{3}" maxlength="3" required></label>

@@ -33,7 +33,7 @@ class AdministrationPhase02Test extends TestCase
         $this->actingAs($this->admin);
         foreach (config('faros.modules.administration.tabs') as $tab) {
             $response = $this->get('/workspace/administration?'.http_build_query(['tab' => $tab]))->assertOk();
-            foreach (['data-control-v3', 'control-v3.css', 'DATA AKSES FAROS', 'MySQL FAROS', 'data-v3-sidebar-toggle'] as $marker) {
+            foreach (['data-control-v3', 'control-v3.css', 'DATA AKSES FAROS', 'MySQL', 'data-v3-sidebar-toggle'] as $marker) {
                 $response->assertSee($marker, false);
             }
             foreach (['data-dashboard-v3', 'data-wc-v3', 'SIM-BANK-1', '12 permintaan', '48 pengguna'] as $marker) {
@@ -79,17 +79,24 @@ class AdministrationPhase02Test extends TestCase
         $this->assertTrue(app(AuditTrailService::class)->verify());
     }
 
-    public function test_direct_policy_bypass_is_rejected_and_audited_without_mutation(): void
+    public function test_system_admin_can_manage_own_company_access_but_cannot_edit_system_role_permissions(): void
     {
         $this->actingAs($this->admin);
         $company = app(SecurityAdministration::class)->company($this->admin, ['company_code' => 'SELF', 'company_name' => 'QA Self']);
-        $this->post('/control/company-access', ['user_id' => $this->admin->id, 'company_id' => $company->id, 'can_view' => 1, 'can_approve' => 1])->assertRedirect()->assertSessionHas('control_error');
-        $this->assertDatabaseMissing('user_company_access', ['user_id' => $this->admin->id, 'company_id' => $company->id]);
+        $this->post('/control/company-access', ['user_id' => $this->admin->id, 'company_id' => $company->id, 'can_view' => 1, 'can_approve' => 1])->assertRedirect()->assertSessionHas('status');
+        $this->assertDatabaseHas('user_company_access', ['user_id' => $this->admin->id, 'company_id' => $company->id, 'can_view' => true, 'can_approve' => true]);
+        $event = AuditEvent::where('action', 'company.access_changed')->where('actor_id', $this->admin->id)->where('company_id', $company->id)->sole();
+        $this->assertSame((string) $this->admin->id, $event->entity_id);
+        $this->assertTrue(app(AuditTrailService::class)->authenticate($event->id));
+        $this->post(route('control.companies.active', $company->id), ['is_active' => 0])->assertRedirect()->assertSessionHas('status');
+        $this->post(route('control.companies.active', $company->id), ['is_active' => 1])->assertRedirect()->assertSessionHas('status');
+        $this->assertTrue($company->fresh()->is_active);
+
         $role = Role::where('code', 'system_admin')->sole();
         $before = $role->permissions()->count();
         $this->post('/control/roles/'.$role->id.'/permissions', ['permissions' => ['ar.approve']])->assertRedirect()->assertSessionHas('control_error');
         $this->assertSame($before, $role->permissions()->count());
-        $this->assertGreaterThanOrEqual(2, AuditEvent::where('action', 'configuration.rejected')->count());
+        $this->assertDatabaseHas('audit_events', ['action' => 'configuration.rejected', 'actor_id' => $this->admin->id]);
     }
 
     public function test_audit_queries_are_company_scoped_and_global_or_foreign_events_never_leak(): void

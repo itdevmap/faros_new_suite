@@ -22,7 +22,7 @@ class CashConsolidationTest extends TestCase
         C::setTestNow('2026-11-09 10:00:00 Asia/Jakarta');
         $this->financeFixture();
         $this->sap = $this->snapshot($this->objects, '2026-10-31', '2026-11-08');
-        $csv = str_replace('#Period End: 2026-11-02', '#Period End: 2026-11-08', file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));
+        $csv = str_replace('#Period End: 2026-11-02', '#Period End: 2026-11-08', file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));
         $this->cashStatement($csv);
         Http::fake(); // No transport at all is expected during Ringkasan reads.
     }
@@ -47,7 +47,7 @@ class CashConsolidationTest extends TestCase
     {
         $a = new BankAccount;
         $a->forceFill(array_replace(['company_id' => $this->company->id, 'sap_data_source_id' => $this->source->id,
-            'environment' => 'Testing', 'bank_code' => 'QA_EXTRA', 'account_number' => 'SYNTHETIC5678',
+            'environment' => 'Testing', 'bank_code' => 'QA_EXTRA', 'account_number' => 'QA70005678',
             'last_four' => '5678', 'account_hash' => hash('sha256', random_bytes(20)), 'currency_code' => 'IDR',
             'gl_account' => 'EXTRA_GL', 'is_active' => true, 'version' => 1], $changes))->save();
         return $a;
@@ -79,7 +79,7 @@ class CashConsolidationTest extends TestCase
     {
         $other = $this->extraAccount();
         $original = $this->account; $this->account = $other;
-        $csv = str_replace(['QA00001234', '#Period End: 2026-11-02'], ['SYNTHETIC5678', '#Period End: 2026-11-08'], file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));
+        $csv = str_replace(['QA00001234', '#Period End: 2026-11-02'], ['QA70005678', '#Period End: 2026-11-08'], file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));
         $this->cashStatement($csv); $this->account = $original;
         $r = $this->read();
         $this->assertSame(2, $r['totals']['active_accounts']);
@@ -145,7 +145,7 @@ class CashConsolidationTest extends TestCase
         $other = $this->extraAccount(); $original = $this->account;
         foreach ([$original, $other] as $i => $a) {
             $this->account = $a; $credit = $i ? '300000' : '0'; $debit = $i ? '0' : '300000'; $close = $i ? '1200000' : '600000';
-            $this->cashStatement("#FAROS SYNTHETIC STATEMENT - TEST ONLY\n#Account: ".$a->account_number."\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-09\n#Opening Balance: 900000\n#Closing Balance: ".$close."\nDate,Reference,Description,Debit,Credit,Balance\n2026-11-09,QA_TRANSFER,TEST TRANSFER,".$debit.','.$credit.','.$close."\n");
+            $this->cashStatement("#FAROS QA STATEMENT\n#Account: ".$a->account_number."\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-09\n#Opening Balance: 900000\n#Closing Balance: ".$close."\nDate,Reference,Description,Debit,Credit,Balance\n2026-11-09,QA_TRANSFER,TEST TRANSFER,".$debit.','.$credit.','.$close."\n");
         }
         $this->account = $original; $r = $this->read(['cutoff' => '2026-11-09']);
         $this->assertSame('1800000.0000', $r['totals']['balance']);
@@ -280,16 +280,16 @@ class CashConsolidationTest extends TestCase
     public function test_verified_zero_and_negative_bank_balances_are_preserved_without_misleading_donut(): void
     {
         $a = $this->extraAccount(); $original = $this->account; $this->account = $a;
-        $this->cashStatement("#FAROS SYNTHETIC STATEMENT - TEST ONLY\n#Account: SYNTHETIC5678\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-09\n#Opening Balance: 0\n#Closing Balance: 0\n#No Transactions: true\nDate,Reference,Description,Debit,Credit,Balance\n");
+        $this->cashStatement("#FAROS QA STATEMENT\n#Account: QA70005678\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-09\n#Opening Balance: 0\n#Closing Balance: 0\n#No Transactions: true\nDate,Reference,Description,Debit,Credit,Balance\n");
         $this->account = $original;
         $zero = $this->read(['cutoff' => '2026-11-09', 'bank_account_id' => $a->id]);
         $this->assertSame('0.0000', $zero['totals']['balance']);
         $this->assertSame('VALID', $zero['totals']['status']);
         $this->assertFalse($zero['chart']['available']);
         $this->assertNull($zero['companies'][0]['contribution']);
-        $negativeAccount = $this->extraAccount(['gl_account' => 'NEGATIVE_GL', 'last_four' => '9999', 'account_number' => 'SYNTHETIC9999']);
+        $negativeAccount = $this->extraAccount(['gl_account' => 'NEGATIVE_GL', 'last_four' => '9999', 'account_number' => 'QA70009999']);
         $this->account = $negativeAccount;
-        $this->cashStatement("#FAROS SYNTHETIC STATEMENT - TEST ONLY\n#Account: SYNTHETIC9999\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-09\n#Opening Balance: -100\n#Closing Balance: -100\n#No Transactions: true\nDate,Reference,Description,Debit,Credit,Balance\n");
+        $this->cashStatement("#FAROS QA STATEMENT\n#Account: QA70009999\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-09\n#Opening Balance: -100\n#Closing Balance: -100\n#No Transactions: true\nDate,Reference,Description,Debit,Credit,Balance\n");
         $this->account = $original;
         $negative = $this->read(['cutoff' => '2026-11-09', 'bank_account_id' => $negativeAccount->id]);
         $this->assertSame('-100.0000', $negative['totals']['balance']);

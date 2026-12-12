@@ -13,7 +13,7 @@
 <label>Perusahaan<select name="company_id" required>@foreach($companies as $company)<option value="{{ $company->id }}" @selected($policyEditing&&$policyEditing->company_id===$company->id)>{{ $company->company_code }}</option>@endforeach</select></label>
 <label>Code policy<input name="code" pattern="[a-z][a-z0-9_]{2,63}" maxlength="64" value="{{ $policyEditing->code??'' }}" required @readonly($policyEditing)></label>
 <label>Jenis transaksi<select name="transaction_type">@foreach(\App\Services\ApprovalPolicy::TYPES as $type)<option @selected($policyEditing&&$policyEditing->transaction_type===$type)>{{ $type }}</option>@endforeach</select></label>
-<label>Environment<select name="environment">@foreach(['Testing','Production'] as $env)<option @selected($policyEditing&&$policyEditing->environment===$env)>{{ $env }}</option>@endforeach</select></label>
+
 <label>Currency<input name="currency_code" pattern="[A-Z]{3}" value="{{ $policyEditing->currency_code??'IDR' }}" maxlength="3" required></label>
 <label>Minimum nominal (inklusif)<input name="min_amount" value="0.0000" required inputmode="decimal"></label><label>Maksimum nominal (eksklusif; kosong = tanpa batas)<input name="max_amount" inputmode="decimal"></label>
 @foreach(['preparer'=>'Preparer','reviewer'=>'Reviewer','approver'=>'Approver'] as $stage=>$label)<label>{{ $label }} — role wajib<select name="{{ $stage }}_role_id" required><option value="">Pilih role aktif</option>@foreach($policyRoles as $role)<option value="{{ $role->id }}">{{ $role->label }}</option>@endforeach</select></label>@endforeach

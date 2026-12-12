@@ -21,7 +21,7 @@ s=s[:a]+r'''
     wait('!!document.querySelector("[data-operations-v3][data-ready=true]")')
     value('[data-ops-upload] select[name=bank_account_id]',str(fixture['account_id']))
     node=cdp.call('DOM.getDocument')['root']['nodeId'];fileNode=cdp.call('DOM.querySelector',{'nodeId':node,'selector':'[data-ops-upload] input[type=file]'})['nodeId']
-    cdp.call('DOM.setFileInputFiles',{'nodeId':fileNode,'files':[str(APP/'resources/fixtures/parsing/statement-scan.pdf')]})
+    cdp.call('DOM.setFileInputFiles',{'nodeId':fileNode,'files':[str(APP/'tests/Fixtures/bank-documents/parsing/statement-scan.pdf')]})
     click('[data-ops-upload] button[type=submit]')
     wait('!!document.querySelector("[data-upload-feedback] a") && !document.querySelector("[data-ops-upload] button").disabled')
     info=php("$i=App\\Models\\StatementImport::where('bank_account_id',"+str(fixture['account_id'])+")->sole();echo json_encode(['id'=>$i->id,'status'=>$i->status]);")
@@ -29,7 +29,7 @@ s=s[:a]+r'''
     # This binding exists only in this isolated QA CLI, checks exact known fixture bytes,
     # records its synthetic contract, and never changes runtime scanner configuration.
     stage='explicit isolated scanner contract fixture'
-    php("if(!app()->environment('testing')||config('database.connections.mysql.database')!=='faros_phase01_testing')exit(1);$i=App\\Models\\StatementImport::findOrFail('"+info['id']+"');if($i->checksum!==hash_file('sha256',resource_path('fixtures/parsing/statement-scan.pdf')))exit(2);app()->instance(App\\Services\\Intake\\MalwareScanner::class,new class extends App\\Services\\Intake\\MalwareScanner {public function scan(string $path):string{if(hash_file('sha256',$path)!==hash_file('sha256',resource_path('fixtures/parsing/statement-scan.pdf')))throw new DomainException('QA_FIXTURE_MISMATCH');return 'clean';}});app(App\\Services\\AuditTrailService::class)->append('qa','qa.scanner_contract','statement_import',$i->id,$i->actor_id,$i->company_id,after:['reason_code'=>'SYNTHETIC_TEST_ONLY','checksum'=>$i->checksum]);app(App\\Services\\Intake\\StatementIntake::class)->scan($i->id);echo json_encode(true);")
+    php("if(!app()->environment('testing')||config('database.connections.mysql.database')!=='faros_phase01_testing')exit(1);$i=App\\Models\\StatementImport::findOrFail('"+info['id']+"');if($i->checksum!==hash_file('sha256',base_path('tests/Fixtures/bank-documents/parsing/statement-scan.pdf')))exit(2);app()->instance(App\\Services\\Intake\\MalwareScanner::class,new class extends App\\Services\\Intake\\MalwareScanner {public function scan(string $path):string{if(hash_file('sha256',$path)!==hash_file('sha256',base_path('tests/Fixtures/bank-documents/parsing/statement-scan.pdf')))throw new DomainException('QA_FIXTURE_MISMATCH');return 'clean';}});app(App\\Services\\AuditTrailService::class)->append('qa','qa.scanner_contract','statement_import',$i->id,$i->actor_id,$i->company_id,after:['reason_code'=>'SYNTHETIC_TEST_ONLY','checksum'=>$i->checksum]);app(App\\Services\\Intake\\StatementIntake::class)->scan($i->id);echo json_encode(true);")
     source_url=URL+'/workspace/statements?mode=operational&tab=PDF%20OCR%20Review&environment=Testing&import_id='+info['id']
     cdp.call('Page.navigate',{'url':source_url})
     wait('!!document.querySelector("[data-operations-v3][data-ready=true]") && document.querySelector("[data-private-pdf-image]")?.naturalWidth>0')

@@ -57,7 +57,7 @@ class WorkingCapitalIntegrityPhase09Test extends TestCase
         $this->cashApprove(app(CashWorkflowService::class)->create($this->maker, 'budget', $this->cashInput()));
         CarbonImmutable::setTestNow('2026-11-16 10:00:00 Asia/Jakarta');
         $this->sap = $this->snapshot($this->objects, '2026-10-31', '2026-11-15');
-        $this->cashStatement("#FAROS SYNTHETIC STATEMENT - TEST ONLY\n#Account: QA00001234\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-15\n#Opening Balance: 900000\n#Closing Balance: 900000\n#No Transactions: true\nDate,Reference,Description,Debit,Credit,Balance\n");
+        $this->cashStatement("#FAROS QA STATEMENT\n#Account: QA00001234\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-15\n#Opening Balance: 900000\n#Closing Balance: 900000\n#No Transactions: true\nDate,Reference,Description,Debit,Credit,Balance\n");
         $svc = app(CashReportService::class);
         $r = $svc->calculate($svc->parameters($this->maker, $this->cashParameters(['as_of' => '2026-11-16', 'weeks' => 1])));
         $a = $r['rows'][0]['actual'];
@@ -70,7 +70,18 @@ class WorkingCapitalIntegrityPhase09Test extends TestCase
 
     public function test_duplicate_bank_gl_mapping_cannot_double_group_cash(): void
     {
-        app(StatementIntake::class)->account($this->admin, ['company_id' => $this->company->id, 'sap_data_source_id' => $this->source->id, 'environment' => 'Testing', 'bank_code' => 'QA_COPY', 'account_number' => 'QA99999999', 'currency_code' => 'IDR', 'gl_account' => 'BANK_GL']);
+        $data = ['company_id' => $this->company->id, 'sap_data_source_id' => $this->source->id, 'environment' => 'Testing',
+            'bank_code' => 'QA_COPY', 'account_number' => 'QA99999999', 'currency_code' => 'IDR', 'gl_account' => 'BANK_GL'];
+        try {
+            app(StatementIntake::class)->account($this->admin, $data);
+            $this->fail('Intake allowed a second active account for the same GL.');
+        } catch (DomainException $error) {
+            $this->assertSame('INTAKE_ACTIVE_GL_DUPLICATE', $error->getMessage());
+        }
+        $legacy = $this->account->replicate()->forceFill($data + [
+            'last_four' => '9999', 'account_hash' => StatementIntake::accountHash($data),
+        ]);
+        $legacy->save();
         $cut = app(CashEvidence::class)->cutoff($this->account->id, '2026-11-08');
         $this->assertSame('INVALID_MASTER', $cut['quality']);
         $this->assertNull($cut['balance']);

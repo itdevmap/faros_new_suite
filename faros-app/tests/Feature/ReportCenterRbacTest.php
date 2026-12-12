@@ -151,7 +151,7 @@ class ReportCenterRbacTest extends TestCase
         app(ReportCenter::class)->calculate($this->reader, 'bank', array_replace($this->input(), ['company_ids' => range(1, 1000)]));
     }
 
-    public function test_real_private_xlsx_pdf_and_print_export_preserve_unknown_and_scope(): void
+    public function test_real_private_xlsx_and_print_export_preserve_unknown_and_scope(): void
     {
         $user = $this->userWith([...app(ReportRegistry::class)->rights('bank', 'export'), 'reports.capture']);
         $r = app(ReportCenter::class)->capture($user, 'bank', $this->input(), (string) Str::uuid());
@@ -159,12 +159,20 @@ class ReportCenterRbacTest extends TestCase
         $xlsx = $this->get(route('reports.export', [$r->id, 'xlsx']))->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $this->assertStringStartsWith('PK', $xlsx->getContent());
         $this->assertStringContainsString('no-store', $xlsx->headers->get('Cache-Control'));
+        $this->get(route('reports.export', [$r->id, 'print']))->assertOk()->assertSee('Belum ada data pada scope ini')->assertSee('Payload SHA256');
+        $this->assertDatabaseHas('audit_events', ['action' => 'report_center.exported', 'entity_id' => $r->id]);
+    }
+
+    public function test_real_private_pdf_export_preserves_scope(): void
+    {
+        $user = $this->userWith([...app(ReportRegistry::class)->rights('bank', 'export'), 'reports.capture']);
+        $r = app(ReportCenter::class)->capture($user, 'bank', $this->input(), (string) Str::uuid());
+        $this->actingAs($user);
         $pdf = $this->get(route('reports.export', [$r->id, 'pdf']))->assertOk()->getContent();
         $this->assertStringStartsWith('%PDF-', $pdf);
         $text = (new Parser)->parseContent($pdf)->getText();
         $this->assertStringContainsString('FAROS', $text);
         $this->assertStringContainsString('IDR', $text);
-        $this->get(route('reports.export', [$r->id, 'print']))->assertOk()->assertSee('Belum ada data pada scope ini')->assertSee('Payload SHA256');
         $this->assertDatabaseHas('audit_events', ['action' => 'report_center.exported', 'entity_id' => $r->id]);
     }
 

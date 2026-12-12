@@ -57,7 +57,7 @@ class IntakePhase04Test extends TestCase
 
     private function upload(): StatementImport
     {
-        return app(StatementIntake::class)->upload($this->operator, $this->account->id, resource_path('fixtures/statements/statement-synthetic.csv'), 'synthetic.csv');
+        return app(StatementIntake::class)->upload($this->operator, $this->account->id, base_path('tests/Fixtures/bank-documents/statements/statement-synthetic.csv'), 'synthetic.csv');
     }
 
     public function test_account_identity_encrypted_masked_and_namespace_duplicate_enforced(): void
@@ -71,8 +71,8 @@ class IntakePhase04Test extends TestCase
         } catch (DomainException $e) {
             $this->assertSame('INTAKE_ACCOUNT_EXISTS', $e->getMessage());
         }
-        $other = app(StatementIntake::class)->account($this->admin, ['company_id' => $this->account->company_id, 'environment' => 'Production', 'bank_code' => 'QA_BANK', 'account_number' => '987654321012', 'currency_code' => 'IDR']);
-        $this->assertNotSame($this->account->id, $other->id);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(StatementIntake::class)->account($this->admin, ['company_id' => $this->account->company_id, 'environment' => 'Production', 'bank_code' => 'QA_BANK', 'account_number' => '987654321012', 'currency_code' => 'IDR']);
     }
 
     public function test_upload_private_checksum_provenance_and_duplicate_is_idempotent(): void
@@ -85,7 +85,7 @@ class IntakePhase04Test extends TestCase
         $this->assertCount(1, Storage::disk('statements')->allFiles());
         $this->assertSame(1, DB::table('statement_origins')->where('statement_import_id', $i->id)->count());
         $this->assertStringNotContainsString('synthetic.csv', DB::table('statement_imports')->where('id', $i->id)->value('original_filename'));
-        $this->assertSame(hash_file('sha256', resource_path('fixtures/statements/statement-synthetic.csv')), $i->checksum);
+        $this->assertSame(hash_file('sha256', base_path('tests/Fixtures/bank-documents/statements/statement-synthetic.csv')), $i->checksum);
         $this->assertTrue(app(AuditTrailService::class)->verify());
     }
 
@@ -153,7 +153,7 @@ class IntakePhase04Test extends TestCase
     {
         $validator = app(FileValidator::class);
         foreach (['csv', 'xlsx', 'pdf'] as $ext) {
-            $this->assertSame($ext, $validator->inspect(resource_path('fixtures/statements/statement-synthetic.'.$ext), 'file.'.$ext));
+            $this->assertSame($ext, $validator->inspect(base_path('tests/Fixtures/bank-documents/statements/statement-synthetic.'.$ext), 'file.'.$ext));
         }
         foreach ([['evil.exe', 'MZ,executable'], ['evil.csv', "\xff,\0bad"], ['evil.pdf', '%PDF-1.4 /JavaScript evil %%EOF'], ['evil.pdf', '%PDF-1.4 /Encrypt x %%EOF'], ['evil.xlsx', 'not-a-zip']] as [$name,$body]) {
             $f = UploadedFile::fake()->createWithContent($name, $body);
@@ -211,7 +211,7 @@ class IntakePhase04Test extends TestCase
 
     public function test_json_upload_status_and_admin_configuration_do_not_expose_private_fields(): void
     {
-        $file = UploadedFile::fake()->createWithContent('statement.csv', file_get_contents(resource_path('fixtures/statements/statement-synthetic.csv')));
+        $file = UploadedFile::fake()->createWithContent('statement.csv', file_get_contents(base_path('tests/Fixtures/bank-documents/statements/statement-synthetic.csv')));
         $response = $this->actingAs($this->operator)->postJson('/intake/imports', ['bank_account_id' => $this->account->id, 'file' => $file])->assertCreated()->assertJson(['status' => 'quarantined', 'scan_status' => 'pending', 'duplicate' => false]);
         $id = $response->json('id');
         $this->get('/intake/imports/'.$id.'/status')->assertOk()->assertJsonMissingPath('private_path')->assertJsonMissingPath('original_filename');
@@ -219,18 +219,14 @@ class IntakePhase04Test extends TestCase
         $this->actingAs($this->admin)->get('/workspace/statements?mode=operational&tab=Riwayat')->assertOk()->assertDontSee(substr($id, 0, 8));
     }
 
-    public function test_operational_tabs_empty_production_guards_and_accepted_preview_is_preserved(): void
+    public function test_operational_tabs_show_empty_data_without_preview_fallback(): void
     {
-        foreach (config('faros.modules.statements.tabs') as $tab) {
-            $this->actingAs($this->admin)->get('/workspace/statements?'.http_build_query(['mode' => 'operational', 'tab' => $tab]))->assertOk()->assertSee('data-operations-v3', false)->assertSee('DATA OPERASIONAL FAROS')->assertDontSee('@include(')->assertDontSee('@endif');
+        $this->actingAs($this->operator);
+        foreach (['Email Inbox', 'Upload Manual', 'PDF OCR Review', 'Spreadsheet Mapping', 'Review & Approval', 'Riwayat'] as $tab) {
+            $this->get('/workspace/statements?'.http_build_query(['tab' => $tab, 'mode' => 'preview']))
+                ->assertOk()->assertSee('DATA OPERASIONAL FAROS')->assertDontSee('SIMULASI LOKAL');
         }
-        $this->get('/workspace/statements')->assertOk()->assertSee('data-canonical-page="statements"', false)->assertSee('SIMULASI LOKAL');
-        $u = User::factory()->create();
-        $this->actingAs($u)->get('/workspace/statements?mode=operational')->assertForbidden();
-        $this->app['env'] = 'production';
-        $this->get('/workspace/statements')->assertForbidden()->assertDontSee('SIM-BANK-1');
-        $this->get('/workspace/bank?mode=operational')->assertForbidden()->assertDontSee('bank-preview-data');
-        Http::assertNothingSent();
+        $this->get('/workspace/statements?environment=Production')->assertConflict();
     }
 
     public function test_raw_sql_cannot_rewrite_source_provenance_or_remove_history(): void
@@ -265,14 +261,12 @@ class IntakePhase04Test extends TestCase
         $this->assertSame($i->checksum, $i->fresh()->checksum);
     }
 
-    public function test_operational_environment_filter_never_mixes_testing_and_production(): void
+    public function test_operational_list_ignores_retired_mode_and_refuses_another_partition(): void
     {
-        $i = $this->upload();
-        $this->actingAs($this->operator)->get('/workspace/statements?mode=operational&tab=Riwayat&environment=Testing')->assertOk()->assertSee(substr($i->id, 0, 8));
-        $this->get('/workspace/statements?mode=operational&tab=Riwayat&environment=Production')->assertOk()->assertDontSee(substr($i->id, 0, 8));
-        $this->app['env'] = 'production';
-        $this->get('/workspace/statements?tab=Riwayat')->assertOk()->assertDontSee('statement-preview-data')->assertDontSee(substr($i->id, 0, 8));
-        $this->get('/workspace/statements?environment=Unknown')->assertSessionHasErrors('environment');
+        $import = $this->upload();
+        $this->actingAs($this->operator)->get('/workspace/statements?tab=Riwayat&mode=preview')->assertOk()
+            ->assertSee(substr($import->id, 0, 8))->assertDontSee('SIMULASI LOKAL');
+        $this->get('/workspace/statements?tab=Riwayat&environment=Production')->assertConflict();
     }
 
     public function test_audit_failure_rolls_back_import_and_removes_only_its_generated_private_file(): void

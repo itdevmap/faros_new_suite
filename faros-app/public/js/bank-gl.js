@@ -10,26 +10,34 @@ export function mount(root) {
         const status = form.querySelector('[data-gl-status]');
         const save = form.querySelector('[data-bank-save]');
         const details = form.closest('details');
+        const optional = form.hasAttribute('data-gl-optional');
+        let currentScope = null, selected = gl.value;
         let rows = [], request = null, generation = 0;
         function reset(message) {
             rows = []; search.value = ''; search.disabled = true;
-            gl.replaceChildren(new Option(message, '')); gl.disabled = true;
-            gl.removeAttribute('aria-busy'); gl.required = !!source.value;
+            gl.replaceChildren(new Option(optional ? 'Tanpa GL' : message, ''));
+            if (optional && source.value && selected) gl.add(new Option(selected, selected, true, true));
+            gl.disabled = !optional;
+            gl.removeAttribute('aria-busy'); gl.required = !optional && !!source.value;
             status.textContent = message;
-            save.disabled = !!source.value;
+            save.disabled = !optional && !!source.value;
         }
         function render() {
-            const previous = gl.value, term = search.value.trim().toLocaleLowerCase();
-            gl.replaceChildren(new Option('Pilih Bank GL dari SAP', ''));
+            const previous = gl.value || selected, term = search.value.trim().toLocaleLowerCase();
+            gl.replaceChildren(new Option(optional ? 'Tanpa GL' : 'Pilih Bank GL dari SAP', ''));
             rows.filter(row => (row.code + ' ' + row.display_code + ' ' + row.name).toLocaleLowerCase().includes(term)).forEach(row => {
                 gl.add(new Option(row.display_code + ' · ' + row.name + ' · ' + (row.currency === '##' ? 'Semua mata uang' : row.currency), row.code));
             });
             if ([...gl.options].some(option => option.value === previous)) gl.value = previous;
-            save.disabled = !!source.value && !gl.value;
+            if (optional && previous && !gl.value) gl.add(new Option(previous, previous, true, true));
+            save.disabled = !optional && !!source.value && !gl.value;
         }
         async function load() {
             const current = ++generation;
             request?.abort();
+            const nextScope = [company.value, environment.value, source.value, currency.value].join('|');
+            if (currentScope !== null && currentScope !== nextScope) selected = '';
+            currentScope = nextScope;
             if (details && !details.open) {
                 request = null;
                 reset('Buka formulir untuk mengambil Bank GL dari SAP.');
@@ -46,6 +54,7 @@ export function mount(root) {
             try {
                 const body = new FormData();
                 for (const name of ['_token', 'company_id', 'environment', 'sap_data_source_id', 'currency_code']) body.set(name, form.elements[name].value);
+                if (optional) body.set('account_kind', 'card');
                 const response = await fetch(form.dataset.glUrl, {method: 'POST', body, headers: {Accept: 'application/json'}, cache: 'no-store', signal: request.signal});
                 const data = await response.json();
                 if (current !== generation || !root.isConnected) return;
@@ -55,7 +64,7 @@ export function mount(root) {
                     throw error;
                 }
                 rows = data.accounts;
-                render(); gl.disabled = rows.length === 0; search.disabled = rows.length === 0;
+                render(); gl.disabled = !optional && rows.length === 0; search.disabled = rows.length === 0;
                 status.textContent = rows.length ? rows.length + ' Bank GL terbaca dari SAP. Pilih akun yang sesuai; akan diperiksa ulang saat menyimpan.' : 'Tidak ada Bank GL yang memenuhi filter. Periksa penanda Cash Account, akun posting, pembekuan dan mata uang di SAP.';
             } catch (error) {
                 if (error.name !== 'AbortError' && current === generation && root.isConnected) reset(error.userMessage || 'Koneksi gagal. Gunakan Ambil Ulang Bank GL.');
@@ -70,7 +79,7 @@ export function mount(root) {
                 if (!option.disabled) matches.push(option);
             });
             if (!matches.some(option => option.value === source.value)) source.value = '';
-            if (!source.value && matches.length === 1) source.value = matches[0].value;
+            if (!optional && !source.value && matches.length === 1) source.value = matches[0].value;
             load();
         }
         company.addEventListener('change', scope);
@@ -79,10 +88,10 @@ export function mount(root) {
         currency.addEventListener('change', () => { currency.value = currency.value.trim().toUpperCase(); load(); });
         reload.addEventListener('click', load);
         search.addEventListener('input', render);
-        gl.addEventListener('change', () => { save.disabled = !!source.value && !gl.value; });
+        gl.addEventListener('change', () => { selected = gl.value; save.disabled = !optional && !!source.value && !gl.value; });
         details?.addEventListener('toggle', () => { if (details.open && !rows.length && !request) load(); });
         form.addEventListener('submit', event => {
-            if (source.value && (gl.disabled || !gl.value)) { event.preventDefault(); status.textContent = 'Pilih Bank GL dari SAP sebelum menyimpan.'; }
+            if (!optional && source.value && (gl.disabled || !gl.value)) { event.preventDefault(); status.textContent = 'Pilih Bank GL dari SAP sebelum menyimpan.'; }
         });
         scope();
     });

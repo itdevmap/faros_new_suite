@@ -1,29 +1,41 @@
 @extends('layouts.dashboard-v3')
-@section('title','Rekening Koran — Data Operasional')
+@section('title', $definition['tab_labels'][$tab] ?? $definition['label'])
 @section('content')
 <div data-canonical-page="statements" data-page-contract="faros.statements.v3.1">
-<section class="v3-page-header ops-heading"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="statement" :size="34"/></button><div><h1>Rekening Koran</h1><p>Upload privat, Gmail OAuth, pemeriksaan dokumen dan jejak asal.</p><span class="control-data-label">{{ $statementPage['label'] }} <span>· {{ $statementPage['note'] }}</span></span></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data operasional"><x-ui.icon name="sync" :size="18"/></button></section>
+<section class="v3-page-header ops-heading">
+    <span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="statement" :size="34"/></span>
+    <div class="v3-heading-copy">
+        <h1>{{ $definition['label'] }}</h1>
+        <x-ui.workspace-heading-info>
+            <p>Upload privat, Gmail OAuth, pemeriksaan dokumen dan jejak asal.</p>
+            <span class="control-data-label">{{ $statementPage['label'] }} <span>· {{ $statementPage['note'] }}</span></span>
+        </x-ui.workspace-heading-info>
+    </div>
+    <img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true">
+    <button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data operasional"><x-ui.icon name="sync" :size="18"/></button>
+</section>
 <x-ui.operational-kpis :items="[
- ['title'=>'Email Terhubung','value'=>$connections->where('is_active',true)->count().' mailbox','icon'=>'statement','note'=>'Mailbox aktif dalam sumber terpilih'],
+ ['title'=>'Email Terhubung','value'=>($activeGmailCount ?? 0).' mailbox','icon'=>'statement','note'=>'Mailbox aktif dalam sumber terpilih'],
  ['title'=>'Berkas Masuk','value'=>$imports->total().' berkas','icon'=>'search','tone'=>'amber','note'=>'Total sesuai filter dan hak akses'],
  ['title'=>'Rekening Bank','value'=>(isset($accountPage)?$accountPage->total():$accounts->count()).' rekening','icon'=>'layers','note'=>'Rekening dalam sumber terpilih'],
  ['title'=>'Statement Approved','value'=>($selectedStatement?->status==='approved'?'Disetujui':($selectedStatement?'Belum disetujui':'Belum dipilih')),'icon'=>'check','note'=>'Status dokumen terpilih; bukan jumlah global']
 ]"/>
-<nav class="control-tabs ops-tabs" aria-label="Rekening Koran">@foreach($definition['tabs'] as $name)<a data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$name,'environment'=>$environment]) }}" @if($tab===$name) aria-current="page" @endif><x-ui.workspace-tab-icon :name="$name"/><span>{{ $name }}</span></a>@endforeach</nav>
+@include('workspace.pages.statement-tabs')
 @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
 @if(session('control_error'))<p class="control-feedback error" role="alert">{{ session('control_error') }}</p>@endif
 @if($errors->any())<div class="control-feedback error" role="alert">Belum disimpan.<ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
-<p class="ops-note">Dokumen baru masuk karantina sampai scanner malware berhasil. Siap diparsing belum berarti disetujui atau matched dengan SAP.</p>
+@if($tab !== 'Upload Manual')
+    <p class="ops-note">Dokumen baru masuk karantina sampai scanner malware berhasil. Siap diparsing belum berarti disetujui atau matched dengan SAP.</p>
+@endif
 @if($tab==='Upload Manual')
-<div class="ops-grid"><x-ui.card title="Upload Rekening Koran" icon="statement"><form method="post" action="{{ route('intake.upload') }}" enctype="multipart/form-data" data-ops-upload>@csrf<label class="ops-field">Akun bank<select name="bank_account_id" required><option value="">Pilih rekening sesuai company grant</option>@foreach($uploadAccounts as $a)<option value="{{ $a->id }}">{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} · ••••{{ $a->last_four }} · {{ $a->currency_code }} · {{ $a->environment }}</option>@endforeach</select></label>@if($uploadAccountLimitReached??false)<p class="ops-note" role="status">Lebih dari 500 rekening dapat diupload. Pilih perusahaan pada Sumber Global untuk mempersempit daftar.</p>@endif<label class="ops-drop"><x-statements-icon name="upload" :size="45"/><strong>Pilih rekening koran</strong><span>Pilih PDF, CSV, atau XLSX</span><input name="file" type="file" accept=".pdf,.csv,.xlsx" required><small>Maksimal 10 MB. Format diperiksa di server; file aktif/berbahaya ditolak.</small></label><button class="control-button control-primary" type="submit" @disabled($uploadAccounts->isEmpty())>Upload & Periksa</button><div data-upload-progress hidden role="status"><progress max="100" value="0"></progress><span></span></div><p data-upload-feedback role="status" class="ops-note"></p></form>@if($uploadAccounts->isEmpty())<p class="ops-empty">Upload memerlukan role yang berhak dan company view grant. Admin konfigurasi tidak otomatis memiliki hak upload.</p>@endif</x-ui.card>
-@include('workspace.pages.bank-master')</div>
+@include('workspace.pages.statement-upload-form')
 @elseif($tab==='Email Inbox')
+@if($operational)
+@include('workspace.pages.gmail-inbox-messages')
+@include('workspace.pages.gmail-connections')
+@endif
 @include('workspace.pages.statement-inbox')
-<details id="mailbox-settings" class="canonical-settings"><summary>Pengaturan mailbox & riwayat pengambilan</summary>
-<div class="ops-grid"><x-ui.card title="Gmail OAuth — Read-only" icon="shield"><p class="ops-note">{{ app(\App\Services\Gmail\GmailOAuth::class)->configured()?'Konfigurasi OAuth tersedia. Hubungkan mailbox melalui consent Google.':'OAuth belum dikonfigurasi. Admin perlu menyiapkan client Google dan redirect URI pada server.' }}</p>@forelse($connections as $c)<section class="ops-mailbox"><h3>Mailbox #{{ substr($c->id,0,8) }} · rekening #{{ $c->bank_account_id }}</h3><span class="control-pill {{ $c->is_active?'yes':'' }}">{{ $c->is_active?'Terhubung readonly':'Belum terhubung' }}</span><p class="control-caption">{{ $c->environment }} · Jadwal {{ $c->schedule_enabled?'aktif':'nonaktif' }} · Terakhir fetch {{ $c->last_fetch_at?->timezone('Asia/Jakarta')->format('d M Y H:i') ?? 'belum ada' }}</p>@if($emailAdmin)<div class="control-actions"><form method="post" action="{{ route('gmail.authorize',$c->id) }}" data-pending-form>@csrf<button type="submit" class="control-button" @disabled(!app(\App\Services\Gmail\GmailOAuth::class)->configured()) data-pending-label="Membuka Google…">Hubungkan / Consent Ulang</button></form><form method="post" action="{{ route('gmail.disconnect',$c->id) }}" data-pending-form>@csrf<button type="submit" class="control-button" @disabled(!$c->is_active) data-pending-label="Memutuskan…">Putuskan Lokal</button></form></div>@endif @if(in_array($c->company_id,$uploadIds,true))<form method="post" action="{{ route('gmail.fetch',$c->id) }}" data-pending-form class="control-form">@csrf<input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><label>Dari<input type="date" name="period_start" required max="{{ now()->toDateString() }}"></label><label>Sampai<input type="date" name="period_end" required max="{{ now()->toDateString() }}"></label><button type="submit" class="control-button control-primary" @disabled(!$c->is_active) data-pending-label="Mengantrekan…">Ambil Lampiran</button></form><form method="post" action="{{ route('gmail.schedule',$c->id) }}" data-pending-form>@csrf<input type="hidden" name="enabled" value="{{ $c->schedule_enabled?0:1 }}"><button type="submit" class="control-button" @disabled(!$c->is_active) data-pending-label="Menyimpan…">{{ $c->schedule_enabled?'Nonaktifkan':'Aktifkan' }} Jadwal Per Jam</button></form>@endif</section>@empty<p class="ops-empty">Belum ada mailbox Gmail terdaftar. Tidak ada email atau lampiran contoh di mode operasional.</p>@endforelse</x-ui.card>
-<x-ui.card title="Pengaturan Mailbox" icon="users">@if($emailAdmin)<form method="post" action="{{ route('gmail.create') }}" data-pending-form class="control-form">@csrf<label>Akun bank<select name="bank_account_id" required><option value="">Pilih rekening nyata</option>@foreach($accounts->where('is_active',true) as $a)<option value="{{ $a->id }}">#{{ $a->id }} · {{ $a->bank_code }} · ••••{{ $a->last_four }} · {{ $a->environment }}</option>@endforeach</select></label><label>Alamat mailbox Gmail<input name="mailbox_address" type="email" required autocomplete="off"></label><label class="ops-wide">Pengirim bank yang diizinkan<textarea name="allowed_senders" rows="3" required placeholder="Satu alamat email per baris"></textarea></label><button type="submit" class="control-button control-primary" @disabled($accounts->isEmpty()) data-pending-label="Mendaftarkan…">Daftarkan Mailbox</button></form>@else<p class="ops-empty">Konfigurasi memerlukan permission admin.email.</p>@endif<p class="ops-note">FAROS hanya membaca pesan/lampiran. Pengirim dan autentikasi email diperiksa; isi rekening tetap perlu validasi independen. Tidak ada kirim, hapus, atau tandai-baca email.</p></x-ui.card></div>
-</details>
 @elseif(in_array($tab,['PDF OCR Review','Spreadsheet Mapping','Review & Approval'],true))
 @include('workspace.operations.statement-review')
 @else

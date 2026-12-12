@@ -18,9 +18,12 @@
 @if(app(\App\Services\AccessControl::class)->allows(auth()->user(),'admin.roles'))<form method="post" action="{{ route('bank.reference-exception') }}" data-pending-form>@csrf<input type="hidden" name="enabled" value="0"><input type="hidden" name="_source_revision" value="{{ request()->attributes->get('faros.context')['revision']??'' }}"><button type="submit" class="control-button" data-pending-label="Memulihkan validasi…">Aktifkan kembali validasi referensi</button></form>@endif</div>
 @endif
 <section class="wb-card wb-list" aria-labelledby="wb-list-title">
+    @if($glKey ?? null)
+    <div class="control-feedback" role="status">Kandidat mutasi bank untuk GL {{ $glKey }}. <a class="control-link" href="{{ request()->fullUrlWithQuery(['gl_key' => null, 'bank_transaction_id' => null, 'page' => null]) }}">Semua mutasi</a></div>
+    @endif
     <header class="wb-card-header"><div><h2 id="wb-list-title"><x-ui.icon name="bank" :size="24"/> Daftar Mutasi Bank</h2><p>{{ number_format($transactions->total(),0,',','.') }} transaksi · {{ $environment }}</p></div>@if(app(\App\Services\AccessControl::class)->allows(auth()->user(),'bank.statement.view',$account->company_id))<a class="control-button" data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Upload Manual']) }}">Import Mutasi</a>@endif</header>
     <form method="get" class="wb-search"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Matching"><input type="hidden" name="account_id" value="{{ $account->id }}"><input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><label><span class="sr-only">Cari ID transaksi bank</span><input name="q" value="{{ request('q') }}" maxlength="64" placeholder="Cari ID transaksi bank"></label><label><span class="sr-only">Filter status matching</span><select name="matching_status" aria-label="Filter status matching"><option value="">Semua status</option>@foreach(['MATCHED'=>'Matched','UNMATCHED'=>'Unmatched','NEEDS_REVIEW'=>'Perlu Review','PARTIAL_MATCH'=>'Sebagian','ON_HOLD'=>'Ditahan'] as $key=>$text)<option value="{{ $key }}" @selected(request('matching_status')===$key)>{{ $text }}</option>@endforeach</select></label><button type="submit" class="control-button">Terapkan</button></form>
-    <div class="wb-chips"><span>{{ $account->bank_code }} · ••••{{ $account->last_four }}</span><span>Sampai {{ \Carbon\Carbon::parse($cutoff)->translatedFormat('d M Y') }}</span><span>{{ $workbench['automatic']?'Matching & approval otomatis':'Bukti & approval sesuai hak akses' }}</span></div>
+    <div class="wb-chips"><span>{{ $account->bank_code }} · ••••{{ $account->last_four }}</span><span>Sampai {{ \Carbon\Carbon::parse($cutoff)->translatedFormat('d M Y') }}</span><span>{{ $workbench['automatic']?'Matching & persiapan review otomatis':'Bukti & approval sesuai hak akses' }}</span></div>
     @include('workspace.pages.bank-filters')
     <div class="control-scroll wb-table-wrap"><table data-bank-transactions><thead><tr><th>Tanggal</th><th>Deskripsi Mutasi</th><th>Nominal</th><th>Status</th></tr></thead><tbody>
     @forelse($transactions as $tx)
@@ -29,9 +32,9 @@
             <td>{{ \Carbon\Carbon::parse($tx->transaction_date)->translatedFormat('d M Y') }}<small>{{ $tx->reference?:'Tanpa referensi' }}</small></td>
             <td><a data-premium-nav class="control-link wb-transaction-link" href="{{ request()->fullUrlWithQuery(['bank_transaction_id'=>$tx->id,'candidate_page'=>null,'case_id'=>null]) }}">{{ $tx->description?:'Mutasi bank' }}</a></td>
             <td class="{{ \App\Support\Decimal::cmp($tx->credit_amount,$tx->debit_amount)>=0?'wb-positive':'wb-negative' }}">{{ $tx->currency_code }} {{ app(\App\Support\OperationalDashboard::class)->money(\App\Support\Decimal::sub($tx->credit_amount,$tx->debit_amount),'') }}</td>
-            <td><span class="wb-status {{ $label['tone'] }}">{{ $label['label'] }}</span>@if($label['workflow']==='FINALIZED')<small>{{ $label['automatic_approved']?'Disetujui otomatis':'Disetujui FAROS' }}</small>@elseif($label['stale'])<small>Perlu perbarui bukti</small>@endif</td>
+            <td><span class="wb-status {{ $label['tone'] }}">{{ $label['label'] }}</span>@if($label['workflow']==='FINALIZED')<small>{{ $label['automatic_proposal']?'Usulan sistem · Disetujui FAROS':'Disetujui FAROS' }}</small>@elseif($label['stale'])<small>Perlu perbarui bukti</small>@endif</td>
         </tr>
-    @empty<tr><td colspan="4" class="ops-empty">Tidak ada mutasi dalam filter ini.</td></tr>@endforelse
+    @empty<tr><td colspan="4" class="ops-empty">{{ ($glKey ?? null) ? 'Belum ada kandidat tersimpan untuk baris GL ini.' : 'Tidak ada mutasi dalam filter ini.' }}</td></tr>@endforelse
     </tbody></table></div>
     <footer class="wb-list-footer"><span>{{ $transactions->firstItem()??0 }}–{{ $transactions->lastItem()??0 }} dari {{ $transactions->total() }}</span>{{ $transactions->links() }}<form method="get">@foreach(request()->except('per_page','page','bank_transaction_id') as $key=>$value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach<label><span class="sr-only">Baris per halaman</span><select name="per_page" aria-label="Baris per halaman">@foreach([15,25,50] as $size)<option value="{{ $size }}" @selected((int)request('per_page',15)===$size)>{{ $size }}/halaman</option>@endforeach</select></label><button class="control-button">Terapkan</button></form></footer>
 </section>
@@ -42,16 +45,58 @@
     </div></header>
     <div class="wb-progress" data-auto-progress role="status" aria-live="polite" hidden><span class="premium-spinner" aria-hidden="true"></span><span data-auto-message>Memeriksa status pencocokan sistem…</span><button type="button" class="control-button" data-auto-retry hidden>Coba lagi</button></div>
     @if($selected)
+    @if($linked = ($workbench['linkedCase'] ?? null))
+        <a class="control-link" href="{{ route('workspace.show', ['module'=>$linked->module, 'mode'=>'operational', 'tab'=>config('v2.'.$linked->module.'_workspace')?'Approval':'Alokasi', 'case_id'=>$linked->id, 'source_id'=>$linked->sap_data_source_id, 'cutoff'=>$linked->cutoff, 'currency'=>$linked->currency_code]) }}">Lihat proses {{ strtoupper($linked->module) }}</a>
+        @include('workspace.pages.payment-posting-status', ['postingCase' => $linked])
+    @endif
+    @if((!$linked || $linked->status === 'rejected') && $wbLabel['code'] === 'UNMATCHED' && ($workbench['resultPayload']['reason_code'] ?? null) === 'NO_RELIABLE_CANDIDATE' && !$wbLabel['stale'] && ($abilities['create'] ?? false))
+        @php($targetModule = \App\Support\Decimal::cmp($selected->credit_amount, $selected->debit_amount) > 0 ? 'ar' : 'ap')
+        @if(app(\App\Services\AccessControl::class)->allows(auth()->user(), $targetModule.'.reconcile', $account->company_id))
+        <form method="post" action="{{ route('bank.handoff') }}" data-pending-form>
+            @csrf
+            <input type="hidden" name="bank_transaction_id" value="{{ $selected->id }}">
+            <input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}">
+            <input type="hidden" name="cutoff" value="{{ $cutoff }}">
+            <input type="hidden" name="module" value="{{ $targetModule }}">
+            <input type="hidden" name="_source_revision" value="{{ request()->attributes->get('faros.context')['revision'] ?? '' }}">
+            <button class="control-button" type="submit">Proses Rekon {{ strtoupper($targetModule) }}</button>
+        </form>
+        @endif
+    @endif
     <div class="wb-detail-hero"><x-ui.icon name="sync" :size="26"/><div><h3>{{ $selected->description?:'Mutasi bank' }}</h3><small>{{ $account->bank_code }} · ••••{{ $account->last_four }}</small></div><strong class="{{ \App\Support\Decimal::cmp($selected->credit_amount,$selected->debit_amount)>=0?'wb-positive':'wb-negative' }}">{{ $selected->currency_code }} {{ app(\App\Support\OperationalDashboard::class)->money(\App\Support\Decimal::sub($selected->credit_amount,$selected->debit_amount),'') }}</strong></div>
     <dl class="wb-facts"><div><dt>Tanggal Mutasi</dt><dd>{{ \Carbon\Carbon::parse($selected->transaction_date)->translatedFormat('d M Y') }}</dd></div><div><dt>Bank</dt><dd>{{ $account->bank_code }} · ••••{{ $account->last_four }}</dd></div><div><dt>No. Referensi</dt><dd>{{ $selected->reference?:'Tidak tersedia' }}</dd></div><div><dt>Jenis</dt><dd>{{ \App\Support\Decimal::cmp($selected->credit_amount,$selected->debit_amount)>=0?'Dana masuk':'Dana keluar' }}</dd></div></dl>
     @if($wbLabel['stale'])<p class="control-feedback" role="status">Rekomendasi tersimpan memakai konteks sumber, snapshot, cut-off, atau kebijakan referensi berbeda. Sistem perlu memperbarui pencarian sebelum hasil ini dipakai.</p>@endif
     @if($workbench['resultPayload'])<p class="wb-reason">{{ \App\Support\OperationMessage::forCode($workbench['resultPayload']['reason_code']) }}@if($wbState?->workflow_status==='FINALIZED') · Approval FAROS selesai.@elseif($wbState?->matching_status==='MATCHED') · Alokasi dicadangkan; approval tetap memeriksa seluruh bukti.@endif</p>@endif
+    @if($workbench['acceptAllowed'] || $workbench['dismissAllowed'])
+        <div class="control-actions">
+            @if($workbench['acceptAllowed'])
+                <form method="post" action="{{ route('bank.matching.accept') }}" data-pending-form>
+                    @include('workspace.pages.v2.source-fields')
+                    <input type="hidden" name="result_ids[]" value="{{ $workbench['result']->id }}">
+                    <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                    <button class="control-button control-primary" type="submit">Terima Saran ke Draft</button>
+                </form>
+            @endif
+            @if($workbench['dismissAllowed'])
+                <form method="post" action="{{ route('bank.matching.dismiss', $workbench['result']->id) }}" data-pending-form>
+                    @include('workspace.pages.v2.source-fields')
+                    <input type="hidden" name="version" value="{{ $wbState->version }}">
+                    <button class="control-button" type="submit">Tolak Saran / Lepas Cadangan</button>
+                </form>
+            @endif
+        </div>
+    @endif
     <div class="wb-recommendation-evidence"><section class="wb-box"><header><h3><x-ui.icon name="search" :size="19"/> Rekomendasi Kandidat SAP ({{ $workbench['candidates']->total() }})</h3>@if(!request()->boolean('all_candidates')&&$workbench['candidates']->total()>3)<a data-premium-nav class="control-link" href="{{ request()->fullUrlWithQuery(['all_candidates'=>1,'candidate_page'=>null]) }}">Lihat semua →</a>@endif</header>
         @forelse($workbench['candidates'] as $candidate)
             @php($p=$candidate->payload)
             <article class="wb-recommendation {{ $candidate->rank===1?'top':'' }}" data-recommendation="{{ $candidate->id }}"><div class="wb-doc-icon"><x-ui.icon name="statement" :size="21"/></div><div class="wb-doc-copy"><strong>{{ $p['document_type'] }} #{{ $p['doc_num']??$p['doc_entry'] }}</strong><small>{{ $p['date'] }} · {{ $p['currency'] }} {{ app(\App\Support\OperationalDashboard::class)->money($p['amount'],'') }}</small><small>JE {{ $p['journal_key'] }} · {{ $p['business_partner']?:'Partner belum terbukti' }}</small></div><div class="wb-doc-score">@if($candidate->rank===1)<span class="wb-status {{ ($workbench['resultPayload']['matching_status']??null)==='MATCHED'&&($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key?'green':'amber' }}">{{ ($workbench['resultPayload']['matching_status']??null)==='MATCHED'&&($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key?'Pilihan sistem':'Teratas' }}</span>@endif<strong title="Skor aturan; bukan probabilitas atau approval">{{ $p['confidence']['score'] }}/100</strong></div>
                 @if($wbCanPrepareDraft)<button type="button" class="control-button wb-use" data-use-bank-candidate data-bank-id="{{ $selected->id }}" data-gl-key="{{ $p['key'] }}" data-amount="{{ $p['suggested_amount'] }}" @disabled($wbLabel['stale']||isset($p['group_allocations'])||\App\Support\Decimal::cmp($p['suggested_amount'],'0')<=0)>Gunakan di draft manual</button>
                 @if($wbLabel['stale'])<p class="wb-footnote" style="grid-column:1/-1" role="status">Menunggu pencarian ulang selesai. Kandidat ini belum dapat digunakan karena bukti periode terpilih belum diperbarui.</p>@endif
+                @endif
+                @php($classification = match ($p['cash_classification'] ?? null) { 'bank_fee' => 'Biaya bank', 'interest_income' => 'Pendapatan bunga', 'interest_expense' => 'Beban bunga', 'refund_in', 'refund_out' => 'Refund', 'account_payment' => 'Pembayaran tipe Account', 'customer_payment_on_account' => 'Pembayaran customer belum teralokasi', 'vendor_payment_on_account' => 'Pembayaran vendor belum teralokasi', default => null })
+                @if($classification && ! isset($p['group_allocations']))<small>{{ $classification }}</small>@endif
+                @if($card = ($workbench['cardEvidence'][$candidate->id] ?? null))
+                <a class="control-link" href="{{ route('workspace.show', ['module'=>'statements', 'tab'=>'Kartu Kredit', 'mode'=>'operational', 'document'=>$card['statement_id']]) }}">Bukti pembayaran kartu ••••{{ $card['last_four'] }}</a>
                 @endif
                 @include('workspace.pages.bank-score-breakdown')
                 <details class="wb-explain"><summary>Alasan & hubungan dokumen</summary><dl>@foreach($p['hard_constraints'] as $constraint=>$pass)<div><dt>{{ str_replace('_',' ',$constraint) }}</dt><dd class="{{ $pass?'wb-positive':'wb-negative' }}">{{ $constraint==='strong_reference'&&($p['reference_verification']['waived']??false)?'Pengecualian sementara':($pass?'Terpenuhi':'Belum terpenuhi') }}</dd></div>@endforeach</dl><p>Referensi SAP: {{ implode(' · ',$p['references']??[])?:'Tidak tersedia' }}</p>@foreach($p['document_links']??[] as $link)<p>Invoice #{{ $link['DocEntry']??'?' }} · {{ $link['InvoiceType']??'Tipe belum tersedia' }} · {{ $link['SumApplied']??'Nilai belum tersedia' }}</p>@endforeach</details>

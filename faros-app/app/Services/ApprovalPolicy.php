@@ -7,6 +7,7 @@ use App\Models\BankAccount;
 use App\Models\BankStatement;
 use App\Models\CashWorkflow;
 use App\Models\Company;
+use App\Models\CreditCardStatement;
 use App\Models\Permission;
 use App\Models\ReconciliationCase;
 use App\Models\Role;
@@ -24,12 +25,12 @@ use Illuminate\Validation\Rule;
 /** Additional authority restrictions only. The owner's evidence/SoD/capacity guards always run. */
 class ApprovalPolicy
 {
-    public const TYPES = ['statement', 'bank', 'ar', 'ap', 'ap_hold', 'budget', 'classification', 'funding', 'funding_realized', 'funding_cancel'];
+    public const TYPES = ['statement', 'credit_card_statement', 'bank', 'ar', 'ap', 'ap_hold', 'budget', 'classification', 'funding', 'funding_realized', 'funding_cancel'];
 
     public function permission(string $type, string $stage): string
     {
         $base = match ($type) {
-            'statement' => 'bank.statement', 'bank' => 'bank.match','ar' => 'ar','ap','ap_hold' => 'ap',
+            'statement' => 'bank.statement', 'credit_card_statement' => 'credit_card.statement', 'bank' => 'bank.match','ar' => 'ar','ap','ap_hold' => 'ap',
             'funding','funding_realized','funding_cancel' => 'working_capital', 'budget','classification' => 'working_capital',
             default => throw new DomainException('APPROVAL_TYPE_INVALID'),
         };
@@ -37,7 +38,7 @@ class ApprovalPolicy
             'reviewer' => 'review',
             'approver' => in_array($type, ['funding', 'funding_realized', 'funding_cancel'], true) ? 'funding.approve' : 'approve',
             'preparer' => match ($type) {
-                'statement' => 'upload','bank' => 'create','ar','ap','ap_hold' => 'reconcile','budget' => 'plan','funding' => 'request_funding',default => 'classify'
+                'statement', 'credit_card_statement' => 'upload','bank' => 'create','ar','ap','ap_hold' => 'reconcile','budget' => 'plan','funding' => 'request_funding',default => 'classify'
             },
             default => throw new DomainException('APPROVAL_STAGE_INVALID'),
         };
@@ -200,6 +201,14 @@ class ApprovalPolicy
 
             return ['field' => 'bank_statement_id', 'id' => $subject->id, 'type' => 'statement', 'companies' => [$subject->company_id], 'environment' => $subject->environment, 'currency_code' => $subject->currency_code, 'amount' => $amount, 'maker_id' => $subject->maker_id, 'hash' => null, 'created_action' => 'statement.submitted'];
         }
+        if ($subject instanceof CreditCardStatement) {
+            return [
+                'field' => 'credit_card_statement_id', 'id' => $subject->id, 'type' => 'credit_card_statement',
+                'companies' => [$subject->company_id], 'environment' => $subject->environment, 'currency_code' => $subject->currency_code,
+                'amount' => $subject->statement_balance === null ? null : D::abs($subject->statement_balance),
+                'maker_id' => $subject->maker_id, 'hash' => $subject->source_checksum, 'created_action' => 'card.submitted',
+            ];
+        }
         $p = $subject->payload;
         if ($subject instanceof CashWorkflow) {
             $data = $p['data'];
@@ -221,6 +230,11 @@ class ApprovalPolicy
 
     private function namespaceFor(Model $subject): array
     {
+        if ($subject instanceof CreditCardStatement) {
+            return ['company_id' => $subject->company_id, 'source_id' => $subject->sap_data_source_id,
+                'environment' => $subject->environment, 'company_db' => $subject->company_db,
+                'credit_card_account_id' => $subject->credit_card_account_id, 'cutoff' => $subject->period_end];
+        }
         if ($subject instanceof BankStatement) {
             $account = BankAccount::findOrFail($subject->bank_account_id);
             $source = $account->sap_data_source_id === null ? null : SapDataSource::findOrFail($account->sap_data_source_id);
@@ -311,13 +325,10 @@ class ApprovalPolicy
                 throw new DomainException('APPROVAL_AUTHORITY_UNCOVERED');
             }
             $step = collect($policy['steps'])->firstWhere('stage', $stage);
-            if (! $step || (! $actor->roles()->where('roles.id', $step['role_id'])->where('roles.is_active', true)->exists() && ! app(TestingWorkflowAccess::class)->allows($actor, $c['environment'], $company))) {
+            if (! $step || ! $actor->roles()->where('roles.id', $step['role_id'])->where('roles.is_active', true)->exists()) {
                 throw new DomainException('APPROVAL_REQUIRED_ROLE_MISSING');
             }
             app(AccessControl::class)->lockForMutation($actor, $step['permission_code'], $company);
-            if (! $actor->roles()->where('roles.id', $step['role_id'])->where('roles.is_active', true)->exists()) {
-                app(AuditTrailService::class)->append('security', 'testing.workflow_role_exception_used', 'workflow', $subject->id, $actor->id, $company, after: ['environment' => 'Testing', 'status' => $stage, 'permission_codes' => [$step['permission_code']]]);
-            }
         }
     }
 }

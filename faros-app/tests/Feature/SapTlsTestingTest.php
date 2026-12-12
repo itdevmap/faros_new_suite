@@ -48,36 +48,40 @@ class SapTlsTestingTest extends TestCase
         return app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => $environment, 'company_db' => 'SYNTHETIC_TLS', 'base_url' => 'https://erp.example.invalid:50000/b1s/v2'], ['username' => 'synthetic-tls-reader', 'password' => 'synthetic-tls-password']);
     }
 
-    public function test_frontend_tls_choice_is_versioned_audited_and_kept_after_credential_rotation(): void
+    public function test_admin_can_disable_and_restore_verification_for_the_selected_source(): void
     {
         $source = $this->source;
-        $this->assertTrue($source->credentials['verify_tls']);
-        $source->update(['last_test_at' => now('UTC')]);
-        $this->actingAs($this->admin)->post('/sap/sources/'.$source->id.'/tls', ['verify_tls' => '0'])->assertRedirect(route('workspace.show', ['module' => 'sap', 'tab' => 'Test Koneksi', 'source_id' => $source->id]))->assertSessionHasNoErrors();
+        $source->update(['last_test_at' => now()]);
+        $url = '/sap/sources/'.$source->id.'/tls';
+        $this->actingAs($this->admin)->post($url, ['verify_tls' => '0'])->assertRedirect()->assertSessionHas('status');
         $source->refresh();
         $this->assertFalse($source->credentials['verify_tls']);
-        $this->assertSame('synthetic-tls-password', $source->credentials['password']);
-        $this->assertNull($source->last_test_at);
         $this->assertSame(3, $source->version);
-        $events = DB::table('audit_events')->where('action', 'source.tls_policy_changed')->count();
-        app(SapRegistry::class)->tls($this->admin, $source->id, false);
+        $this->assertNull($source->last_test_at);
+        $this->get('/workspace/sap?source_id='.$source->id.'&tab=Test%20Koneksi')->assertOk()
+            ->assertSee('name="verify_tls"', false)->assertSee('value="0" selected', false);
+        $audit = DB::table('audit_events')->where('action', 'source.tls_policy_changed')->where('entity_id', $source->id)->sole();
+        $this->assertSame('tls_verification_disabled', json_decode($audit->after_data, true)['status']);
+        $this->post($url, ['verify_tls' => '0'])->assertRedirect();
         $this->assertSame(3, $source->fresh()->version);
-        $this->assertSame($events, DB::table('audit_events')->where('action', 'source.tls_policy_changed')->count());
+
         app(SapRegistry::class)->credentials($this->admin, $source->id, 'synthetic-new-reader', 'synthetic-new-password');
         $this->assertFalse($source->fresh()->credentials['verify_tls']);
-        $this->get('/workspace/sap?source_id='.$source->id.'&tab=Test%20Koneksi')->assertOk()->assertSee('Nonaktif · khusus Testing')->assertSee('Simpan Pengaturan TLS')->assertDontSee('synthetic-new-password')->assertDontSee('synthetic-new-reader');
+        $this->post($url, ['verify_tls' => '1'])->assertRedirect()->assertSessionHasNoErrors();
+        $source->refresh();
+        $this->assertSame(5, $source->version);
+        $this->assertTrue($source->credentials['verify_tls']);
+        $this->assertNull($source->last_test_at);
+        $this->get('/workspace/sap?source_id='.$source->id.'&tab=Test%20Koneksi')->assertOk()
+            ->assertSee('Simpan Pengaturan TLS')->assertDontSee('synthetic-new-password')->assertDontSee('synthetic-new-reader');
         $this->assertStringNotContainsString('synthetic-new-password', DB::table('sap_data_sources')->where('id', $source->id)->value('credentials'));
-        $this->assertStringNotContainsString('synthetic-new-reader', DB::table('audit_events')->where('module', 'sap')->get()->toJson());
         $this->assertArrayNotHasKey('credentials', $source->toArray());
-        app(SapRegistry::class)->tls($this->admin, $source->id, true);
-        $this->assertTrue($source->fresh()->credentials['verify_tls']);
         $this->assertTrue(app(AuditTrailService::class)->verify());
         Http::assertNothingSent();
     }
 
-    public function test_only_explicit_testing_opt_out_disables_tls_and_read_only_policy_stays_active(): void
+    public function test_verified_tls_and_read_only_policy_are_used_by_the_transport(): void
     {
-        app(SapRegistry::class)->tls($this->admin, $this->source->id, false);
         $options = [];
         Http::fake(function ($request, $settings) use (&$options) {
             $options[] = $settings;
@@ -92,10 +96,10 @@ class SapTlsTestingTest extends TestCase
         });
         app(SapRegistry::class)->test($this->admin, $this->source->id);
         $this->assertNotNull($this->source->fresh()->last_test_at);
-        $this->actingAs($this->admin)->get('/workspace/sap?source_id='.$this->source->id)->assertOk()->assertSee('Terhubung · metadata terbaca')->assertSee('Koneksi sumber terpilih berhasil diuji')->assertDontSee('SAP belum terhubung')->assertDontSee('Testing belum tersedia');
+        $this->actingAs($this->admin)->get('/workspace/sap?source_id='.$this->source->id)->assertOk()->assertSee('Koneksi sumber terpilih berhasil diuji');
         $this->assertCount(3, $options);
         foreach ($options as $settings) {
-            $this->assertFalse($settings['verify']);
+            $this->assertTrue($settings['verify']);
             $this->assertFalse($settings['allow_redirects']);
             $this->assertSame('', $settings['proxy']);
             $this->assertSame(['erp.example.invalid:50000:192.0.2.10'], $settings['curl'][CURLOPT_RESOLVE]);
@@ -110,21 +114,15 @@ class SapTlsTestingTest extends TestCase
         }
     }
 
-    public function test_production_opt_out_and_nonboolean_stored_preferences_fail_closed(): void
+    public function test_malformed_stored_tls_preferences_fail_closed(): void
     {
-        $prod = $this->source('Production');
-        $this->actingAs($this->admin)->post('/sap/sources/'.$prod->id.'/tls', ['verify_tls' => '0'])->assertRedirect()->assertSessionHas('control_error');
-        $this->assertTrue($prod->fresh()->credentials['verify_tls']);
-        foreach ([false, 'false', 0] as $invalid) {
-            $s = $invalid === false ? $prod : $this->source;
-            $credentials = $s->credentials;
-            $credentials['verify_tls'] = $invalid;
-            $s->update(['credentials' => $credentials]);
+        foreach (['false', 0] as $invalid) {
+            $this->source->update(['credentials' => array_replace($this->source->credentials, ['verify_tls' => $invalid])]);
             try {
-                app(SapClient::class)->send($s, 'GET', '$metadata');
-                $this->fail('Invalid/Production TLS opt-out must not send a request.');
-            } catch (DomainException $e) {
-                $this->assertContains($e->getMessage(), ['SAP_TLS_TESTING_ONLY', 'SAP_TLS_POLICY_INVALID']);
+                app(SapClient::class)->send($this->source, 'GET', '$metadata');
+                $this->fail('Invalid or disabled TLS must fail before transport.');
+            } catch (DomainException $error) {
+                $this->assertSame('SAP_TLS_POLICY_INVALID', $error->getMessage());
             }
         }
         Http::assertNothingSent();

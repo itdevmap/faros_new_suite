@@ -43,7 +43,37 @@ class SapAdditionalEvidenceV2Test extends TestCase
         $this->assertTrue(app(\App\Services\Reconciliation\DocumentExposure::class)->hasDrawnAdvance(['DocTotal'=>'0','DownPaymentsToDraw'=>[['DocEntry'=>702,'GrossAmountToDraw'=>'200']]]));
         $this->assertSame(0,\App\Models\BankAllocation::where('sap_data_source_id',$this->source->id)->count());
         Http::assertSent(fn($request)=>str_contains($request->url(),'Deposits')&&$request->method()==='GET');
-        Http::assertNotSent(fn($request)=>!in_array($request->method(),['GET','POST'],true)||$request->method()==='POST'&&!preg_match('~/([Ll]ogin|[Ll]ogout)$~',parse_url($request->url(),PHP_URL_PATH)));
+        $allowedPosts = ['login', 'logout', strtolower(SapPolicy::LOCAL_CURRENCY_ACTION)];
+        Http::assertNotSent(fn ($request) => $request->method() !== 'GET'
+            && ($request->method() !== 'POST' || !in_array(strtolower(basename(parse_url($request->url(), PHP_URL_PATH))), $allowedPosts, true)));
+    }
+
+    public function test_oversized_page_is_read_again_at_the_same_cursor_with_a_smaller_size(): void
+    {
+        $this->financeFixture();
+        config(['sap.page_size' => 20]);
+        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::preventStrayRequests();
+        $calls = [];
+        Http::fake(function ($request) use (&$calls) {
+            parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);
+            $calls[] = [$request->header('Prefer')[0], $query['$skip'] ?? null];
+            if (count($calls) === 1) {
+                throw new DomainException('SAP_RESPONSE_LIMIT');
+            }
+            if (count($calls) === 2) {
+                return Http::response([
+                    'value' => [['DocEntry' => 701, 'DocDate' => '2026-11-01']],
+                    '@odata.nextLink' => 'PurchaseDownPayments?%24skip=1',
+                ]);
+            }
+
+            return Http::response(['value' => [['DocEntry' => 702, 'DocDate' => '2026-11-01']]]);
+        });
+        $pages = app(SapClient::class)->apSelection($this->source, 'PurchaseDownPayments', '2026-11-02', 'identity', [701, 702]);
+
+        $this->assertSame([701, 702], array_column(array_merge(...iterator_to_array($pages)), 'DocEntry'));
+        $this->assertSame([['odata.maxpagesize=20', null], ['odata.maxpagesize=10', null], ['odata.maxpagesize=10', '1']], $calls);
     }
 
     public function test_deposit_uses_its_verified_date_and_rejects_out_of_window_rows(): void

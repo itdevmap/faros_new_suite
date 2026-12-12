@@ -7,6 +7,8 @@ use App\Models\SapDataSource;
 use App\Models\SapSyncRun;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
+use App\Services\Sap\SapClient;
+use App\Services\Sap\SapLocalCurrency;
 use App\Services\Sap\SapRegistry;
 use App\Services\Sap\SapSync;
 use App\Support\OperationMessage;
@@ -26,23 +28,75 @@ class SapController extends Controller
             $access->authorize($request->user(), 'sap.view');
         }
         $filters = $request->validate(['source_id' => ['nullable', 'integer', 'min:1']]);
-        $query = SapDataSource::query()->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids));
+        $query = SapDataSource::query()->where('environment', config('faros.data_partition'))->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids));
         $sources = (clone $query)->orderBy('company_id')->limit(100)->get();
         $selected = ! empty($filters['source_id']) ? (clone $query)->whereKey($filters['source_id'])->firstOrFail() : $sources->first();
-        $runs = SapSyncRun::query()->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids))->when($selected, fn ($q) => $q->where('sap_data_source_id', $selected->id))->orderByDesc('created_at')->paginate(5)->withQueryString();
+        $runs = SapSyncRun::query()->where('environment', config('faros.data_partition'))->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids))->when($selected, fn ($q) => $q->where('sap_data_source_id', $selected->id))->orderByDesc('created_at')->paginate(5)->withQueryString();
         $companies = Company::where('is_active', true)->when(! $manage, fn ($q) => $q->whereIn('id', $ids))->orderBy('company_code')->limit(100)->get();
+        $context = $request->attributes->get('faros.context');
+        $withinContext = $selected && ($context['company_id'] ?? $selected->company_id) === $selected->company_id
+            && ($context['source_id'] ?? $selected->id) === $selected->id;
         $canSync = $selected && $access->allows($request->user(), 'sap.sync.execute', $selected->company_id);
+        $canReadPartner = $withinContext && $selected->last_test_at && $selected->is_active && in_array($selected->company_id, $ids, true);
+        $lookup = $request->session()->get('sap.partner_lookup');
+        $partner = $partnerLookup = null;
+        if ($tab === 'Data Source' && $canReadPartner
+            && ($lookup['source_id'] ?? null) === $selected->id
+            && ($lookup['source_version'] ?? null) === $selected->version) {
+            $partner = $lookup['partner'];
+            $partnerLookup = $lookup['status'];
+        }
+        if ($tab === 'Data Source' && $request->isMethod('POST')) {
+            abort_unless($canReadPartner, 403);
+            $code = $request->validateWithBag('sapPartner', [
+                'source_id' => ['required', 'integer', 'min:1'],
+                'partner_code' => ['required', 'string', 'max:128', 'not_regex:/[\x00-\x1F\x7F]/'],
+            ])['partner_code'];
+            try {
+                $partner = app(SapClient::class)->session($selected, fn (SapClient $client) => $client->businessPartner($selected, $code));
+                $partnerLookup = $partner ? 'FOUND' : 'EMPTY';
+            } catch (DomainException) {
+                $partnerLookup = 'FAILED';
+            }
+            $access->authorize($request->user(), 'sap.view', $selected->company_id);
+            abort_unless(SapDataSource::whereKey($selected->id)->where('version', $selected->version)->where('is_active', true)->exists(), 409);
+            app(AuditTrailService::class)->append('sap', 'business_partner.read', 'sap_data_source', $selected->id, $request->user()->id, $selected->company_id, after: ['status' => $partnerLookup]);
+
+            return redirect()->route('workspace.show', ['module' => 'sap', 'tab' => 'Data Source', 'source_id' => $selected->id], 303)
+                ->with('sap.partner_lookup', [
+                    'source_id' => $selected->id,
+                    'source_version' => $selected->version,
+                    'partner' => $partner,
+                    'status' => $partnerLookup,
+                ]);
+        }
+        $localCurrency = $currencyIssue = null;
+        $currencyVerified = false;
+        if ($selected) {
+            try {
+                $resolver = app(SapLocalCurrency::class);
+                $localCurrency = $resolver->resolve($selected);
+                $currencyVerified = $resolver->verified($selected) !== null;
+            } catch (DomainException $e) {
+                $currencyIssue = OperationMessage::forCode($e->getMessage());
+            }
+        }
         $module = 'sap';
         $preview = ['company' => $selected ? $companies->firstWhere('id', $selected->company_id)?->company_code ?? 'Sesuai scope' : 'Belum dipilih', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_sap_configuration'];
 
-        return view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync'));
+        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function partner(Request $request)
+    {
+        return $this->page($request, config('faros.modules.sap'), 'Data Source');
     }
 
     public function create(Request $r)
     {
         $credentials = $this->credentialInput($r);
 
-        return $this->change($r, 'Data Source', fn () => app(SapRegistry::class)->create($r->user(), $r->only('company_id', 'environment', 'company_db', 'base_url'), $credentials), 'Source dan kredensial tersimpan terenkripsi. Lanjutkan ke Test Koneksi.');
+        return $this->change($r, 'Data Source', fn () => app(SapRegistry::class)->create($r->user(), $r->only('company_id', 'company_db', 'base_url') + ['environment' => config('faros.data_partition')], $credentials), 'Source dan kredensial tersimpan terenkripsi. Lanjutkan ke Test Koneksi.');
     }
 
     public function credentials(Request $r, int $source)
@@ -112,7 +166,7 @@ class SapController extends Controller
         if (! $access->allows($r->user(), 'sap.connection.manage') && ! $ids) {
             $access->authorize($r->user(), 'sap.view');
         }
-        $row = SapSyncRun::query()->when(! $access->allows($r->user(), 'sap.connection.manage'), fn ($q) => $q->whereIn('company_id', $ids))->findOrFail($run);
+        $row = SapSyncRun::query()->where('environment', config('faros.data_partition'))->when(! $access->allows($r->user(), 'sap.connection.manage'), fn ($q) => $q->whereIn('company_id', $ids))->findOrFail($run);
 
         return response()->json(['id' => $row->id, 'status' => $row->status, 'fetched_count' => $row->fetched_count, 'completed_objects' => $row->completed_objects, 'total_objects' => count($row->object_types), 'error_code' => $row->error_code, 'error_message' => $row->error_code ? OperationMessage::forCode($row->error_code) : null]);
     }

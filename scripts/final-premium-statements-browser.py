@@ -151,7 +151,7 @@ try:
     check('no_synthetic_payload',cdp.js("!document.querySelector('#statement-preview-data') && document.body.innerText.includes('DATA OPERASIONAL FAROS')"))
     value('[data-ops-upload] select[name=bank_account_id]',str(fixture['account_id']))
     node=cdp.call('DOM.getDocument')['root']['nodeId'];fileNode=cdp.call('DOM.querySelector',{'nodeId':node,'selector':'[data-ops-upload] input[type=file]'})['nodeId']
-    cdp.call('DOM.setFileInputFiles',{'nodeId':fileNode,'files':[str(APP/'resources/fixtures/statements/statement-synthetic.csv')]})
+    cdp.call('DOM.setFileInputFiles',{'nodeId':fileNode,'files':[str(APP/'tests/Fixtures/bank-documents/statements/statement-synthetic.csv')]})
     # Hold XHR at transport boundary to exercise truthful pending/single-flight before actual upload.
     cdp.js("window.__send=XMLHttpRequest.prototype.send;window.__uploadSends=0;XMLHttpRequest.prototype.send=function(...args){window.__uploadSends++;window.__releaseUpload=()=>window.__send.apply(this,args)};true")
     click('[data-ops-upload] button[type=submit]')

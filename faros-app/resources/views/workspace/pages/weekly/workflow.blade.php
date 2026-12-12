@@ -3,7 +3,7 @@ $workflowService=app(\App\Services\WorkingCapital\WeeklyPlanning::class);
 $ownKind=in_array($case->kind,\App\Services\WorkingCapital\WeeklyPlanning::KINDS,true);
 $rights=app(\App\Services\AccessControl::class);$members=$case->payload['data']['company_ids'];
 $can=fn($p)=>!array_filter($members,fn($id)=>!$rights->allows(auth()->user(),$p,$id));
-$overlap=fn($actors)=>app(\App\Services\TestingWorkflowAccess::class)->overlaps(auth()->user(),$case->environment,$case->company_id,$actors,$members);
+$overlap=fn($actors)=>app(\App\Services\WorkflowIndependence::class)->overlaps(auth()->user(), $actors);
 @endphp
 @if($ownKind)<section class="wcw-panel" data-weekly-workflow="{{ $case->id }}"><h3>Review & Approval — {{ $case->kind }}</h3><p>#{{ substr($case->id,0,8) }} · revisi {{ $case->revision }} · versi {{ $case->version }} · <strong>{{ $case->status }}</strong> · {{ $case->week_start }}</p><div class="wcw-toolbar">
 @foreach(['submit'=>'Ajukan Review','review'=>'Review SPV','approve'=>'Setujui Rencana','return'=>'Kembalikan dengan Catatan','withdraw'=>'Tarik Draft'] as $action=>$label)

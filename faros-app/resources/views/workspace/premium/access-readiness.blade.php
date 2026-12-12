@@ -5,6 +5,6 @@
 @php($effectiveCodes=app(\App\Services\AccessControl::class)->permissionCodes($inspectedUser))
 <h3>{{ $inspectedUser->name }} · {{ $inspectedUser->is_active?'Aktif':'Nonaktif' }}</h3><div class="control-scroll"><table><thead><tr><th>Laporan</th><th>Scope aktif</th><th>Yang perlu dilengkapi</th></tr></thead><tbody>
 @foreach(\App\Services\Reporting\ReportRegistry::KINDS as $reportKind=>$label)@php($allowedIds=app(\App\Services\Reporting\ReportRegistry::class)->companyIds($inspectedUser,$reportKind))@php($missing=array_diff(app(\App\Services\Reporting\ReportRegistry::class)->rights($reportKind),$effectiveCodes))<tr><th>{{ $label }}</th><td>{{ count($allowedIds) }} perusahaan</td><td>{{ $missing?implode(', ',$missing):($allowedIds?'Akses baca lengkap pada scope ini.':'Periksa Company Access dan perusahaan aktif.') }}</td></tr>@endforeach
-</tbody></table></div><p class="control-caption">Berikan grant hanya kepada akun/perusahaan yang berwenang. Setiap penambahan hak diri sendiri harus dilakukan Admin independen. Tidak ada tombol bypass.</p>
+</tbody></table></div><p class="control-caption">System Admin dapat mengatur akses perusahaan untuk akunnya sendiri. Perubahan akses tercatat di Audit Trail.</p>
 @endif
 </x-ui.card>

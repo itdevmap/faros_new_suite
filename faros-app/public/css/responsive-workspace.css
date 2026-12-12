@@ -1,0 +1,246 @@
+@media screen {
+    #premium-shell .v3-main {
+        min-inline-size: 0;
+        overflow-wrap: anywhere;
+    }
+
+    #premium-shell .v3-main :is(img, video, canvas, iframe, input, select, textarea, progress) {
+        max-inline-size: 100%;
+    }
+
+    #premium-shell .v3-main pre {
+        white-space: pre-wrap;
+    }
+
+    #premium-shell .v3-main table {
+        inline-size: 100%;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        table-layout: fixed;
+        white-space: normal;
+    }
+
+    #premium-shell .v3-main table :is(caption, th, td),
+    #premium-shell .v3-main table :is(.ar-status, .wb-status, .v3-badge, .control-button, button, a,
+        input, select, textarea, fieldset, form, label) {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .responsive-cell-label {
+        display: none;
+    }
+
+    #premium-shell table[data-table-stacked] {
+        position: relative;
+        display: block;
+        text-align: start;
+    }
+
+    #premium-shell table[data-table-stacked] > colgroup {
+        display: none;
+    }
+
+    #premium-shell table[data-table-stacked] > thead:not([data-table-controls]),
+    #premium-shell table[data-table-stacked] > thead[data-table-controls] th:not([data-table-heading-control]) {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    #premium-shell table[data-table-stacked] > :is(thead[data-table-controls], tbody, tfoot) {
+        display: block;
+    }
+
+    #premium-shell table[data-table-stacked] > thead[data-table-controls] > tr {
+        display: flex;
+        flex-wrap: wrap;
+    }
+
+    #premium-shell table[data-table-stacked] > :is(tbody, tfoot) > tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+        padding: 5px;
+        margin-block: 4px;
+        border: 1px solid var(--v3-border, #d5e9df);
+        border-radius: 8px;
+    }
+
+    #premium-shell .v3-main table[data-table-stacked] > :is(tbody, tfoot) > tr > :is(th, td) {
+        display: block;
+        min-width: 0;
+        width: auto;
+        max-width: 100%;
+        padding: 5px 6px;
+        border: 0;
+        text-align: start;
+    }
+
+    #premium-shell table[data-table-stacked] [data-table-full-row] {
+        grid-column: 1 / -1;
+    }
+
+    #premium-shell table[data-table-stacked] .responsive-cell-label:not(:empty) {
+        display: block;
+        margin-bottom: 2px;
+        color: var(--color-muted, #5d776c);
+        font-weight: 600;
+    }
+
+    #premium-shell .v3-main :is(.control-tabs, .bank-workspace-tabs, .statement-tabs, .st-tabs,
+        .matching-detail-tabs, .ar-tabs, .ar-status-tabs, .ap-tabs, .bk-tabs, .wc-tabs,
+        .wcw-inner-tabs, .cc-tabs, .sap-tabs, .module-tabs, .ar-page-links) {
+        flex-wrap: wrap;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        overflow-x: visible;
+    }
+
+    #premium-shell .v3-main :is(.control-tabs, .bank-workspace-tabs, .statement-tabs, .st-tabs,
+        .matching-detail-tabs, .ar-tabs, .ar-status-tabs, .ap-tabs, .bk-tabs, .wc-tabs,
+        .wcw-inner-tabs, .cc-tabs, .sap-tabs, .module-tabs) > :is(a, button) {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        white-space: normal;
+        text-align: center;
+    }
+
+    #premium-shell .v3-main :is(.control-actions, .ar-detail-buttons, .ar-pagination, .ar-progress-body) {
+        flex-wrap: wrap;
+    }
+
+    #premium-shell .v3-main :is(.control-actions, .ar-detail-buttons) > :is(a, button) {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        white-space: normal;
+    }
+
+    #premium-shell .ar-v2-workspace .ar-work-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(250px, 28%);
+        height: auto;
+        align-items: start;
+    }
+
+    #premium-shell .ar-work-grid > .ar-filters {
+        grid-column: 1 / -1;
+        height: auto;
+        max-height: none;
+    }
+
+    #premium-shell .ar-work-grid > .ar-invoice-list,
+    #premium-shell .ar-work-grid > .ar-detail {
+        grid-column: auto;
+        grid-row: auto;
+        margin-inline: 0;
+        min-width: 0;
+    }
+
+    #premium-shell .ar-v2-workspace .ar-invoice-list {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+        height: auto;
+        max-height: none;
+    }
+
+    #premium-shell .ar-invoice-list > .ar-table-scroll {
+        flex: 0 1 auto;
+        max-height: min(60vh, 550px);
+        overflow-y: auto;
+    }
+
+    #premium-shell .ar-invoice-list > .ar-status-tabs {
+        flex-shrink: 0;
+        overflow: visible;
+    }
+
+    #premium-shell .ar-v2-workspace .ar-kpi strong {
+        white-space: normal;
+    }
+
+    #premium-shell .ar-work-grid > .ar-filters form[id] {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+        align-items: start;
+        gap: 6px 10px;
+    }
+
+    #premium-shell .ar-work-grid > .ar-filters form[id] > label {
+        margin: 4px 0;
+        min-width: 0;
+    }
+
+    @container (max-width: 1319px) {
+        #premium-shell .ar-work-grid > .ar-filters form[id] > label:not(.ar-date-filter) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    #premium-shell .ar-work-grid > .ar-filters form[id] > details {
+        grid-column: 1 / -1;
+    }
+
+    #premium-shell .ar-work-grid > .ar-filters form[id] > button {
+        grid-column: 1 / -1;
+        width: fit-content;
+    }
+
+    #premium-shell .ar-v2-workspace .ar-row-actions[open] > div {
+        position: static;
+        max-width: 100%;
+    }
+
+    #premium-shell .ar-v2-workspace .ar-reference-table:not([data-table-stacked]) .ar-row-actions[open] > div {
+        position: absolute;
+        width: min(240px, calc(100% - 16px));
+    }
+
+    #premium-shell [data-cash-operations] .cash-chart {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 95px), 1fr));
+    }
+
+    #premium-shell [data-cash-operations] .cash-chart > div {
+        min-width: 0;
+        text-align: center;
+    }
+
+    @container (min-width: 1320px) {
+        #premium-shell .ar-v2-workspace .ar-work-grid {
+            grid-template-columns: minmax(180px, 15%) minmax(0, 1fr) minmax(285px, 24%);
+        }
+
+        #premium-shell .ar-work-grid > .ar-filters {
+            grid-column: auto;
+            max-height: min(68vh, 560px);
+        }
+
+        #premium-shell .ar-work-grid > .ar-filters form[id] {
+            display: block;
+        }
+    }
+
+    @container (max-width: 765px) {
+        #premium-shell .ar-v2-workspace .ar-work-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+
+        #premium-shell .ar-v2-workspace .ar-work-grid > .ar-detail {
+            height: auto;
+            max-height: none;
+        }
+    }
+}
+
+@media print {
+    .responsive-cell-label {
+        display: none;
+    }
+}

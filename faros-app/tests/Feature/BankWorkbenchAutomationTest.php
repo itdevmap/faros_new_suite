@@ -4,7 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\{BankAllocation, BankMatchCurrent, BankMatchResult, ReconciliationCase, ReconciliationSnapshot, ReconciliationTask};
 use App\Services\Reconciliation\{BankMatchingAutomation, ReconciliationTasks, SmartBankMatching};
-use App\Services\{SecurityAdministration, TestingWorkflowAccess};
+use App\Services\SecurityAdministration;
 use DomainException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +19,7 @@ class BankWorkbenchAutomationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['v2.matching'=>true,'v2.matching_workbench'=>true,'v2.command_center'=>true,'v2.automatic_approval'=>false]);
+        config(['v2.matching'=>true,'v2.matching_workbench'=>true,'v2.command_center'=>true,'v2.automatic_matching'=>false]);
         $this->financeFixture();
         foreach ([1,2] as $i) { $this->objects['JournalEntries'][$i] += ['OriginalJournal'=>$i===1?'ttReceipt':'ttVendorPayment','Original'=>$i===1?20:30,'UseAutoStorno'=>'tNO','StornoDate'=>null]; }
         $this->objects['IncomingPayments'][0] += ['TransferAccount'=>'BANK_GL','TransferSum'=>'200000','DocNum'=>200];
@@ -28,7 +28,7 @@ class BankWorkbenchAutomationTest extends TestCase
         $role = app(SecurityAdministration::class)->role($this->admin,['code'=>'qa_wb_'.Str::lower(Str::random(8)),'label'=>'Synthetic bank automation authority','permissions'=>array_keys(config('security.permissions'))]);
         DB::table('user_roles')->insert(['user_id'=>$this->maker->id,'role_id'=>$role->id]);
         app(SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,true,true);
-        config(['v2.automatic_approval'=>true]);
+        config(['v2.automatic_matching'=>true]);
     }
 
     private function runAutomation(?string $cap = null)
@@ -83,6 +83,10 @@ class BankWorkbenchAutomationTest extends TestCase
         $first = $this->runAutomation();
         $automation = app(BankMatchingAutomation::class);
         $automation->finalize($first->id);
+        $case = ReconciliationCase::where('company_id', $this->company->id)->sole();
+        $workflow = app(\App\Services\Reconciliation\ReconciliationWorkflow::class);
+        $workflow->transition($this->reviewer, $case->id, 'review', $case->version);
+        $workflow->transition($this->approver, $case->id, 'approve', $case->fresh()->version);
         $before = BankAllocation::where('sap_data_source_id', $this->source->id)->count();
         $other = $automation->request($this->maker, $this->account->id, $this->sap->id, '2026-11-01');
         app(SmartBankMatching::class)->execute($other->id);
@@ -92,20 +96,21 @@ class BankWorkbenchAutomationTest extends TestCase
         $this->assertSame(2, BankMatchCurrent::where('bank_account_id', $this->account->id)->where('workflow_status', 'FINALIZED')->count());
     }
 
-    public function test_exact_unique_automatically_creates_approved_snapshot_and_is_idempotent(): void
+    public function test_exact_unique_submits_once_for_independent_review_without_publication(): void
     {
         $run = $this->runAutomation();
         $a = app(BankMatchingAutomation::class);
         $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
         $a->finalize($run->id);
         $case = ReconciliationCase::where('company_id',$this->company->id)->sole();
-        $this->assertSame('approved',$case->status);
-        $this->assertSame(2,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
-        $this->assertSame(1,ReconciliationSnapshot::where('sap_data_source_id',$this->source->id)->count());
+        $this->assertSame('submitted',$case->status);
+        $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
+        $this->assertSame(0,ReconciliationSnapshot::where('sap_data_source_id',$this->source->id)->count());
         $this->assertSame('completed',$a->state($run->id)['status']);
         $a->finalize($run->id);
-        $this->assertSame(2,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
-        $this->assertSame(2,BankMatchCurrent::where('bank_account_id',$this->account->id)->where('workflow_status','FINALIZED')->count());
+        $this->assertSame(1, ReconciliationCase::where('company_id', $this->company->id)->count());
+        $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
+        $this->assertSame(0,BankMatchCurrent::where('bank_account_id',$this->account->id)->where('workflow_status','FINALIZED')->count());
         $this->assertSame($run->id,$a->request($this->maker,$this->account->id,$this->sap->id,'2026-11-02')->id);
     }
 
@@ -116,7 +121,7 @@ class BankWorkbenchAutomationTest extends TestCase
         $run=$this->runAutomation();app(BankMatchingAutomation::class)->finalize($run->id);
         $this->assertSame('NEEDS_REVIEW',BankMatchCurrent::findOrFail($this->tx[0]->id)->matching_status);
         $this->assertSame(0,BankAllocation::where('bank_transaction_id',$this->tx[0]->id)->count());
-        $this->assertSame(1,BankAllocation::where('bank_transaction_id',$this->tx[1]->id)->count());
+        $this->assertSame(0,BankAllocation::where('bank_transaction_id',$this->tx[1]->id)->count());
     }
 
     public function test_ambiguous_exact_candidates_are_never_automatically_approved(): void
@@ -147,9 +152,10 @@ class BankWorkbenchAutomationTest extends TestCase
 
     public function test_revoked_stage_authority_cannot_be_replaced_by_a_saved_directive(): void
     {
-        $run=$this->runAutomation();$role=\App\Models\Role::where('code','like','qa_wb_%')->whereHas('users',fn($q)=>$q->where('users.id',$this->maker->id))->sole();
-        app(TestingWorkflowAccess::class)->configure($this->maker,$role->id,false);
-        $this->expectExceptionMessage('BANK_AUTOMATION_STAGE_AUTHORITY');app(BankMatchingAutomation::class)->finalize($run->id);
+        $run = $this->runAutomation();
+        app(SecurityAdministration::class)->grantCompany($this->admin, $this->maker->id, $this->company->id, false, false);
+        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
+        app(BankMatchingAutomation::class)->finalize($run->id);
     }
 
     public function test_maximum_is_applied_per_transaction_and_unlimited_policy_has_no_company_allowlist(): void
@@ -161,11 +167,11 @@ class BankWorkbenchAutomationTest extends TestCase
         $this->assertArrayNotHasKey('source_ids',$a->policy()['definition']);
     }
 
-    public function test_unauthorized_or_production_stage_context_is_not_auto_approved(): void
+    public function test_authority_depends_on_company_scope_and_grants(): void
     {
-        $this->runAutomation();$this->app['env']='production';
-        $this->assertFalse(app(BankMatchingAutomation::class)->available($this->source->id));
-        $this->app['env']='testing';app(SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,true,false);
+        $this->runAutomation();
+        $this->assertTrue(app(BankMatchingAutomation::class)->available($this->source->id));
+        app(SecurityAdministration::class)->grantCompany($this->admin, $this->maker->id, $this->company->id, false, false);
         $this->assertFalse(app(BankMatchingAutomation::class)->available($this->source->id));
     }
 
@@ -220,10 +226,18 @@ class BankWorkbenchAutomationTest extends TestCase
 
     public function test_publication_queues_matching_without_opening_the_workbench(): void
     {
+        $this->travelTo(\Carbon\CarbonImmutable::parse($this->sap->captured_at, 'UTC'));
+        try {
+            $latest = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
+        } finally {
+            $this->travelBack();
+        }
+        $this->assertSame($this->sap->captured_at, $latest->captured_at);
         $a=app(BankMatchingAutomation::class);$a->configure($this->maker,true);
         (new \App\Jobs\ProcessBankAutomationPublication($this->source->id,$this->account->id))->handle();
         $run=\App\Models\BankMatchingRun::where('bank_account_id',$this->account->id)->sole();
         $this->assertSame('queued',$run->status);
+        $this->assertSame($latest->id, $run->sap_snapshot_id);
         $this->assertSame($this->maker->id,$run->actor_id);
         $this->assertSame('queued',$a->state($run->id)['status']);
         \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\MatchBankAccount::class);

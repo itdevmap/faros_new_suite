@@ -5,10 +5,18 @@
 
 .wcw-comparison{width:140px;display:grid;gap:5px}.wcw-comparison i,.wcw-comparison b{display:block;height:7px;min-width:0;background:#09884d;border-radius:4px}.wcw-comparison b{background:#8ddfb0}.wcw-stepper{counter-reset:step;gap:24px!important}.wcw-stepper li{display:grid;justify-items:center;gap:4px}.wcw-stepper li:before{counter-increment:step;content:counter(step);display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid #bedacb;background:#f5faf7}.wcw-stepper li.active:before{background:#128c4b;color:white;border-color:#128c4b}.wcw>.wcw-filters{margin-block:14px}.wcw .wcw-heading{padding-bottom:12px}.wcw .wcw-panel h2{font-size:20px}
 
-.wcw{gap:10px}.wcw>.wcw-feedback:empty{display:none}.wcw>.ops-heading,.wcw>.ops-tabs,.wcw>[data-operational-kpis]{margin:0}.wcw>.wcw-filters{margin:0;padding:8px}.wcw>.control-caption{margin:0;font-size:10px}.wcw>.ops-heading{height:98px}.wcw .wcw-panel{padding:15px}.wcw .wcw-heading .wcw-stepper{margin:0}.wcw .wcw-plan-meta{margin-bottom:10px}@media(max-width:850px){.wcw>.ops-heading{height:auto;min-height:125px}.wcw .wcw-stepper{gap:10px!important}}
+.wcw{gap:10px}.wcw>.wcw-feedback:empty{display:none}.wcw>.ops-heading,.wcw>.ops-tabs,.wcw>[data-operational-kpis]{margin:0}.wcw>.wcw-filters{margin:0;padding:8px}.wcw>.control-caption{margin:0;font-size:10px}.wcw .wcw-panel{padding:15px}.wcw .wcw-heading .wcw-stepper{margin:0}.wcw .wcw-plan-meta{margin-bottom:10px}@media(max-width:850px){.wcw .wcw-stepper{gap:10px!important}}
+.wcw>.ops-tabs>a{flex:1 0 auto;gap:7px;padding-inline:10px}
 
 .wcw [data-weekly-invoice][data-invalid]{background:#fff0e8;outline:1px solid #c65c35;outline-offset:-1px}
 
 .wcw-funding-grid>*{min-width:0}.wcw-funding-grid form{grid-template-columns:minmax(0,1fr)}@media(max-width:1250px){.wcw-funding-grid{grid-template-columns:minmax(0,1fr)}.wcw-funding-grid>aside{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:850px){.wcw-funding-grid>aside{grid-template-columns:minmax(0,1fr)}}
 
 .wcw-budget-grid>*,.wcw-columns>*,.wcw-funding-grid>*{min-width:0;max-width:100%}.wcw form,.wcw-inner-tabs{min-width:0;max-width:100%}@media(max-width:850px){.wcw-budget-grid,.wcw-columns{grid-template-columns:minmax(0,1fr)}}
+
+@media (max-width: 360px) {
+    .wcw-columns, .wcw-stack { grid-template-columns: minmax(0, 1fr); }
+    .wcw-panel { min-width: 0; }
+    .wcw-panel dl { grid-template-columns: minmax(0, 1fr) auto; }
+    .wcw-panel .control-link { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+}

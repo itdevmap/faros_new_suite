@@ -11,6 +11,7 @@ use App\Models\SapSyncRun;
 use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
+use App\Services\Sap\SapLocalCurrency;
 use App\Services\Sap\SapPolicy;
 use App\Services\Sap\SapRegistry;
 use App\Services\Sap\SapSync;
@@ -92,6 +93,67 @@ class SapPhase03Test extends TestCase
         return app(SapSync::class)->request($this->operator, $this->source->id, $extra + ['period_start' => '2026-11-01', 'period_end' => '2026-11-15', 'objects' => ['Invoices'], 'request_key' => (string) Str::uuid()]);
     }
 
+    public function test_registry_reads_and_audits_the_company_currency_from_sap(): void
+    {
+        Http::fake([
+            '*/Login' => Http::response(['SessionId' => 'synthetic-sap-session']),
+            '*/'.SapPolicy::LOCAL_CURRENCY_ACTION => Http::response('IDR', 200, ['Content-Type' => 'text/plain']),
+            '*/Logout' => Http::response('', 204),
+        ]);
+
+        $this->assertSame('IDR', app(SapRegistry::class)->readLocalCurrency($this->admin, $this->source));
+        $this->assertDatabaseHas('audit_events', ['action' => 'source.local_currency_read', 'entity_id' => (string) $this->source->id]);
+        Http::assertSent(fn ($request) => $request->method() === 'POST'
+            && str_ends_with($request->url(), '/'.SapPolicy::LOCAL_CURRENCY_ACTION) && $request->data() === []);
+        Http::assertSentCount(3);
+    }
+
+    public function test_connection_persists_verified_local_currency_for_a_new_source_without_environment_configuration(): void
+    {
+        config(['sap.local_currencies.'.$this->source->id => null]);
+        $resolver = app(SapLocalCurrency::class);
+        $this->assertNull($resolver->resolve($this->source));
+        $this->fake(fn ($request) => str_ends_with($request->url(), '/'.SapPolicy::LOCAL_CURRENCY_ACTION)
+            ? Http::response(['value' => 'USD'])
+            : Http::response([], 404));
+
+        app(SapRegistry::class)->test($this->admin, $this->source->id);
+
+        $this->assertSame('USD', $resolver->resolve($this->source->fresh()));
+        $this->assertSame('USD', $resolver->resolve($this->source->id));
+        $this->assertNull(config('sap.local_currencies.'.$this->source->id));
+        $this->assertNotNull($this->source->fresh()->last_test_at);
+        $this->assertDatabaseHas('audit_events', ['action' => 'source.local_currency_read', 'entity_id' => (string) $this->source->id]);
+        Http::assertSentCount(4);
+    }
+
+    public function test_unavailable_local_currency_leaves_sync_possible_but_blocks_analysis(): void
+    {
+        config(['sap.local_currencies.'.$this->source->id => null]);
+        $this->fake(fn ($request) => str_ends_with($request->url(), '/'.SapPolicy::LOCAL_CURRENCY_ACTION)
+            ? Http::response([], 404)
+            : Http::response(['value' => []]));
+        app(SapRegistry::class)->test($this->admin, $this->source->id);
+        $this->assertNotNull($this->source->fresh()->last_test_at);
+        $this->assertNull(app(SapLocalCurrency::class)->resolve($this->source->fresh()));
+
+        $sync = $this->request();
+        app(SapSync::class)->execute($sync->id);
+        $snapshot = SapSnapshot::where('sap_sync_run_id', $sync->id)->sole();
+        $this->role($this->operator, 'accounting_staff');
+        foreach ([\App\Services\Reconciliation\ArAnalysis::class, \App\Services\Reconciliation\ApAnalysis::class] as $class) {
+            try {
+                app($class)->request($this->operator, ['sap_snapshot_id' => $snapshot->id, 'cutoff' => '2026-11-15',
+                    'currency' => 'IDR', 'request_key' => (string) Str::uuid()]);
+                $this->fail('Analysis was queued without a local currency.');
+            } catch (DomainException $e) {
+                $this->assertSame('SAP_LOCAL_CURRENCY_REQUIRED', $e->getMessage());
+            }
+        }
+        Queue::assertNotPushed(\App\Jobs\AnalyzeReceivables::class);
+        Queue::assertNotPushed(\App\Jobs\AnalyzePayables::class);
+    }
+
     public function test_exact_read_only_policy_rejects_all_business_writes_and_nested_auth_bypasses(): void
     {
         $policy = app(SapPolicy::class);
@@ -158,7 +220,7 @@ class SapPhase03Test extends TestCase
         $this->assertStringNotContainsString('password', $audit);
         foreach (Http::recorded() as [$request,$response]) {
             if ($request->method() === 'POST') {
-                $this->assertTrue(str_ends_with($request->url(), '/Login') || str_ends_with($request->url(), '/Logout'));
+                $this->assertContains(basename(parse_url($request->url(), PHP_URL_PATH)), ['Login', 'Logout', SapPolicy::LOCAL_CURRENCY_ACTION]);
             }
         }
     }
@@ -289,21 +351,23 @@ class SapPhase03Test extends TestCase
         $this->actingAs($this->admin)->post('/sap/sources/'.$this->source->id.'/sync', [])->assertForbidden();
     }
 
-    public function test_production_and_missing_test_credentials_remain_unusable(): void
+    public function test_unverified_credentials_and_sources_outside_the_partition_are_refused(): void
     {
         try {
             $this->request();
-            $this->fail();
-        } catch (DomainException $e) {
-            $this->assertSame('SAP_SOURCE_NOT_READY', $e->getMessage());
+            $this->fail('An unverified source was accepted.');
+        } catch (DomainException $error) {
+            $this->assertSame('SAP_SOURCE_NOT_READY', $error->getMessage());
         }
-        $prod = app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => 'Production', 'company_db' => 'UNIT_TEST_A', 'base_url' => $this->source->base_url, 'credential_reference' => 'QA_SAP_PROD']);
-        $this->assertFalse($prod->is_active);
+        $foreign = SapDataSource::create([
+            'company_id' => $this->company->id, 'environment' => 'Production', 'company_db' => 'UNIT_TEST_A',
+            'base_url' => $this->source->base_url, 'credential_reference' => 'QA_SAP_PROD', 'is_active' => false,
+        ]);
         try {
-            app(SapRegistry::class)->active($this->admin, $prod->id, true);
-            $this->fail();
-        } catch (DomainException $e) {
-            $this->assertSame('SAP_PRODUCTION_NOT_ENABLED', $e->getMessage());
+            app(SapRegistry::class)->active($this->admin, $foreign->id, true);
+            $this->fail('A source outside the selected partition was activated.');
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+            $this->assertFalse($foreign->fresh()->is_active);
         }
         Http::assertNothingSent();
     }

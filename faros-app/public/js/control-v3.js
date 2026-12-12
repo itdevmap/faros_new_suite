@@ -1,8 +1,51 @@
 /* Administration UI: all writes are authenticated CSRF forms handled by server policies. */
 import { mountShell } from './v3-shell.js';
+
+function mountCoaControls(root) {
+    const form = root.querySelector('[data-coa-source-form]');
+    if (form) {
+        const source = form.elements.source_id;
+        const refresh = form.querySelector('button[data-coa-refresh]');
+        const update = () => { refresh.disabled = source.selectedOptions[0]?.dataset.coaCanRefresh !== '1'; };
+        source.addEventListener('change', update);
+        update();
+    }
+    root.querySelector('[data-coa-open-card]')?.showModal();
+
+    const status = root.querySelector('[data-coa-status-url]');
+    if (!status) return;
+    const poll = async () => {
+        if (!status.isConnected) return;
+        try {
+            const response = await fetch(status.dataset.coaStatusUrl, {
+                headers: { Accept: 'application/json' }, cache: 'no-store',
+            });
+            if (response.status === 403 || response.status === 404 || response.redirected) return;
+            if (response.ok) {
+                const result = await response.json();
+                if (status.isConnected && ['completed', 'failed'].includes(result.status)) {
+                    window.location.reload();
+                    return;
+                }
+            }
+        } catch {
+            // The page still offers a manual status refresh.
+        }
+        if (status.isConnected) window.setTimeout(poll, 5000);
+    };
+    window.setTimeout(poll, 3000);
+}
+
 export async function mount(root){
     if(root.dataset.ready)return;root.dataset.ready='loading';
     mountShell(root);
+    mountCoaControls(root);
+    root.querySelector('[data-permission-search]')?.addEventListener('input', event => {
+        const term = event.target.value.trim().toLowerCase();
+        root.querySelectorAll('[data-permission-row]').forEach(row => {
+            row.style.display = row.textContent.toLowerCase().includes(term) ? '' : 'none';
+        });
+    });
     root.addEventListener('submit', event=>{
         const form=event.target;if(!form.matches('[data-review-change]'))return;
         const changes=[];
@@ -16,7 +59,7 @@ export async function mount(root){
         if(button.hasAttribute('data-control-close'))button.closest('dialog').close();
     });
     try{
-        if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js')).mount(root);
+        if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js?v=3')).mount(root);
         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);

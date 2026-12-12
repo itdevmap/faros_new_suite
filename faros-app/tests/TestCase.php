@@ -16,6 +16,9 @@ abstract class TestCase extends BaseTestCase
             $app->configurationIsCached(),
         );
 
+        // Historical test fixtures occupy the isolated QA partition only.
+        $app['config']->set('faros.data_partition', 'Testing');
+
         return $app;
     }
 }

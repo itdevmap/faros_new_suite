@@ -2,28 +2,83 @@
 import {mount as mountGlobalSource} from './global-source.js';
 export function mountShell(root) {
     mountGlobalSource(root);
-    const $=s=>root.querySelector(s), sidebar=$('#v3-sidebar'), trigger=$('[data-v3-sidebar-toggle]');
-    function sync(){
-        const mobile=matchMedia('(max-width:760px)').matches;
-        if(!mobile){root.classList.remove('v3-mobile-open');$('[data-v3-sidebar-scrim]').hidden=true;}
-        sidebar.inert=mobile&&!root.classList.contains('v3-mobile-open');
-        trigger.setAttribute('aria-expanded',String(mobile?root.classList.contains('v3-mobile-open'):!root.classList.contains('v3-collapsed')));
+    const $ = selector => root.querySelector(selector);
+    const sidebar = $('#v3-sidebar');
+    const trigger = $('[data-v3-sidebar-toggle]');
+    const scrim = $('[data-v3-sidebar-scrim]');
+    const contextTrigger = $('[data-v3-context-toggle]');
+    const contextPanel = $('#v3-context-panel');
+    const profileTrigger = $('[data-v3-profile-toggle]');
+    const profileMenu = $('#v3-profile-menu');
+    const mobile = matchMedia('(max-width: 760px)');
+    const compact = matchMedia('(max-width: 1200px)');
+    const sidebarPreference = 'faros.workspace.sidebarCollapsed';
+    root.classList.toggle('v3-collapsed', sessionStorage.getItem(sidebarPreference) === 'true');
+
+    function setContext(open, focus = false) {
+        if (!contextPanel || !contextTrigger) return;
+        contextPanel.classList.toggle('is-open', open);
+        contextTrigger.setAttribute('aria-expanded', String(open));
+        if (open) contextPanel.querySelector('select')?.focus();
+        else if (focus) contextTrigger.focus();
     }
-    function closeMobile(){root.classList.remove('v3-mobile-open');$('[data-v3-sidebar-scrim]').hidden=true;sync();trigger.focus();}
-    function closeProfile(focus=false){$('#v3-profile-menu').hidden=true;$('[data-v3-profile-toggle]').setAttribute('aria-expanded','false');if(focus)$('[data-v3-profile-toggle]').focus();}
-    root.addEventListener('click',event=>{
-        const button=event.target.closest('button,a');if(!button)return;
-        if(button.matches('[data-v3-profile-toggle]')){const menu=$('#v3-profile-menu');menu.hidden=!menu.hidden;button.setAttribute('aria-expanded',String(!menu.hidden));}
-        else if(!button.closest('#v3-profile-menu'))closeProfile();
-        if(button.matches('[data-v3-sidebar-toggle]')){
-            if(matchMedia('(max-width:760px)').matches){root.classList.toggle('v3-mobile-open');$('[data-v3-sidebar-scrim]').hidden=!root.classList.contains('v3-mobile-open');sync();if(!sidebar.inert)root.querySelector('.v3-nav').focus();}
-            else{root.classList.toggle('v3-collapsed');sync();trigger.setAttribute('aria-label',root.classList.contains('v3-collapsed')?'Perluas navigasi':'Ciutkan navigasi');}
+
+    function setProfile(open, focus = false) {
+        profileMenu.hidden = !open;
+        profileTrigger.setAttribute('aria-expanded', String(open));
+        if (focus) profileTrigger.focus();
+    }
+
+    function sync() {
+        if (!mobile.matches) root.classList.remove('v3-mobile-open');
+        const open = root.classList.contains('v3-mobile-open');
+        const expanded = mobile.matches ? open : !root.classList.contains('v3-collapsed');
+        scrim.hidden = !open;
+        sidebar.inert = mobile.matches && !open;
+        trigger.setAttribute('aria-expanded', String(expanded));
+        const label = expanded ? (mobile.matches ? 'Tutup navigasi' : 'Ciutkan navigasi') : 'Buka navigasi';
+        trigger.setAttribute('aria-label', label);
+        trigger.title = label;
+        if (!compact.matches) setContext(false);
+    }
+
+    function closeMobile() {
+        root.classList.remove('v3-mobile-open');
+        sync();
+        trigger.focus();
+    }
+
+    root.addEventListener('click', event => {
+        if (contextPanel && !event.target.closest('#v3-context-panel, [data-v3-context-toggle]')) setContext(false);
+        if (!event.target.closest('#v3-profile-menu, [data-v3-profile-toggle]')) setProfile(false);
+        const button = event.target.closest('button,a');
+        if (!button) return;
+        if (button === contextTrigger) setContext(!contextPanel.classList.contains('is-open'));
+        if (button === profileTrigger) setProfile(profileMenu.hidden);
+        if (button === trigger) {
+            if (mobile.matches) {
+                root.classList.toggle('v3-mobile-open');
+                sync();
+                if (!sidebar.inert) (sidebar.querySelector('[aria-current="page"]') || sidebar.querySelector('.v3-nav'))?.focus();
+            } else {
+                sessionStorage.setItem(sidebarPreference, String(root.classList.toggle('v3-collapsed')));
+                sync();
+            }
         }
-        if(button.matches('[data-v3-sidebar-scrim]'))closeMobile();
+        if (button === scrim) closeMobile();
         if(button.matches('[data-v3-reference-toggle]')){event.preventDefault();const info=$('#v3-reference-info');info.hidden=!info.hidden;if(!info.hidden)info.scrollIntoView({block:'nearest'});}
         if(button.matches('[data-open-mailbox]')){event.preventDefault();const settings=$('#mailbox-settings');if(settings){settings.open=true;settings.scrollIntoView({block:'start',behavior:'smooth'});settings.querySelector('summary')?.focus();}}
     });
-    root.addEventListener('keydown',event=>{if(event.key==='Escape'){if(!$('#v3-profile-menu').hidden)closeProfile(true);if(root.classList.contains('v3-mobile-open'))closeMobile();}});
+    root.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        const headingInfo = root.querySelector('.v3-heading-info[open]');
+        if (contextPanel?.classList.contains('is-open')) setContext(false, true);
+        else if (!profileMenu.hidden) setProfile(false, true);
+        else if (headingInfo) {
+            headingInfo.open = false;
+            headingInfo.querySelector('summary').focus();
+        } else if (root.classList.contains('v3-mobile-open')) closeMobile();
+    });
     const search=$('[data-menu-search]');
     if(search)search.addEventListener('input',()=>{
         const query=search.value.trim().toLocaleLowerCase('id-ID');let visible=0;

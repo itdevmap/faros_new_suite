@@ -3,7 +3,7 @@ namespace App\Services\WorkingCapital;
 
 use App\Models\{ArAnalysisRun,ApAnalysisRun,ArDocumentResult,ApDocumentResult,AuditEvent,BankAccount,SapDataSource,SapSnapshot,User};
 use App\Services\AccessControl;
-use App\Services\Reconciliation\{ArAnalysis,ApAnalysis,ArPortfolioView};
+use App\Services\Reconciliation\{ArAnalysis,ApAnalysis,ArPortfolioView,ArReconciliation,ApSourceSettlement};
 use App\Support\Decimal as D;
 use DomainException;
 
@@ -17,10 +17,18 @@ class WeeklyInvoiceCatalog
         app(AccessControl::class)->authorize($actor,$module.'.view',$a->company_id);
         $key=$actor->id.':'.$a->id.':'.$module;
         if(isset($this->contexts[$key]))return $this->contexts[$key];
-        $source=SapDataSource::findOrFail($a->sap_data_source_id);
-        $snapshot=SapSnapshot::select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id','sap_snapshots.id')->where('action','sync.completed')->orderByDesc('sequence')->limit(1),'publication_sequence')
+        if ($a->sap_data_source_id === null) {
+            throw new DomainException('WEEKLY_ACCOUNT_SAP_UNMAPPED');
+        }
+        $source = SapDataSource::whereKey($a->sap_data_source_id)->where('company_id', $a->company_id)
+            ->where('environment', $a->environment)->where('is_active', true)->first();
+        if (! $source) {
+            throw new DomainException('WEEKLY_SOURCE_MISSING');
+        }
+        $objects = app($module === 'ar' ? ArReconciliation::class : ApSourceSettlement::class)->requiredObjects();
+        $snapshot=SapSnapshot::withRequiredObjects($objects)->inPublicationOrder()
             ->where('company_id',$a->company_id)->where('sap_data_source_id',$source->id)->where('environment',$a->environment)->where('company_db',$source->company_db)
-            ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
+            ->first();
         if(!$snapshot||!$snapshot->publication_sequence)throw new DomainException('WEEKLY_SOURCE_MISSING');
         $class=$module==='ar'?ArAnalysisRun::class:ApAnalysisRun::class;$table=$module.'_analysis_runs';
         $run=$class::select($table.'.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$table.'.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')

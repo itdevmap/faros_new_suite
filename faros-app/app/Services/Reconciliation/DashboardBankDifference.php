@@ -2,7 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
-use App\Models\{AuditEvent, BankAccount, SapDataSource, SapSnapshot, User};
+use App\Models\{BankAccount, SapDataSource, SapSnapshot, User};
 use App\Services\{AccessControl, AuditTrailService};
 use App\Support\Decimal;
 use DomainException;
@@ -42,9 +42,7 @@ class DashboardBankDifference
                 $snapshot = SapSnapshot::where('sap_data_source_id', $source->id)->where('company_id', $source->company_id)
                     ->where('environment', $f['environment'])->where('company_db', $source->company_db)
                     ->where('period_start', '<=', $f['cutoff'])->where('period_end', '>=', $f['cutoff'])
-                    ->select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id', 'sap_snapshots.id')
-                        ->where('action', 'sync.completed')->orderByDesc('sequence')->limit(1), 'publication_sequence')
-                    ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
+                    ->withRequiredObjects(['ChartOfAccounts', 'JournalEntries'])->inPublicationOrder()->first();
                 if (!$snapshot) { $failed = true; continue; }
                 try {
                     $overview = app(BankBalanceOverview::class)->read($actor, $snapshot->id, $f['cutoff'], $f['cutoff']);

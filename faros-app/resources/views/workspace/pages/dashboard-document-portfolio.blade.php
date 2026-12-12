@@ -17,7 +17,11 @@ $docNoun=$docModule==='ar'?'Piutang':'Utang';
 <a data-premium-nav href="{{ $docLink(['tab'=>'Daftar Invoice','due_state'=>'DUE_SOON']) }}"><span>Jatuh tempo 7 hari berikutnya</span><strong>{{ $docMoney($p['scope_complete']?$p['due_soon']:null) }}</strong><small>{{ $p['due_soon_count'] }} invoice{{ $p['unknown']||$p['unknown_due']?' · saldo diketahui saja':'' }}</small></a>
 </div>
 <p class="dashboard-document-note">Saldo SAP saat snapshot {{ implode(', ',$p['as_of'])?:'belum terverifikasi' }} · {{ $p['documents'] }} invoice · {{ $p['verified_sources'] }}/{{ $p['expected_sources'] }} sumber terverifikasi.</p>
-@if(!$p['scope_complete'])<p class="dashboard-document-warning" role="status">{{ in_array('EXTRACTION_DATES_DIFFER',$p['issues'],true)?'Tanggal snapshot antar sumber berbeda; pilih satu sumber untuk total yang sebanding.':'Analisis pada sumber, mata uang atau cut-off terpilih belum lengkap. Buka modul terkait untuk status analisis.' }}</p>@endif
+@if(!$p['scope_complete'])<p class="dashboard-document-warning" role="status">{{ match (true) {
+    in_array('SAP_LOCAL_CURRENCY_REQUIRED', $p['issues'], true) => \App\Support\OperationMessage::forCode('SAP_LOCAL_CURRENCY_REQUIRED'),
+    in_array('EXTRACTION_DATES_DIFFER', $p['issues'], true) => 'Tanggal snapshot antar sumber berbeda. Pilih satu sumber untuk total yang sebanding.',
+    default => 'Analisis pada sumber, mata uang atau cut-off terpilih belum lengkap. Buka modul terkait untuk status analisis.',
+} }}</p>@endif
 <details class="dashboard-document-details"><summary>Aging, status pencocokan &amp; cakupan bukti</summary>
 <div class="dashboard-document-aging">@foreach(['not_due'=>'Belum jatuh tempo','0_30'=>'0–30 hari','31_60'=>'31–60 hari','61_90'=>'61–90 hari','90_plus'=>'>90 hari'] as $bucket=>$name)<a data-premium-nav href="{{ $docLink(['tab'=>$docModule==='ar'?'AR Aging':'AP Aging','aging_bucket'=>$bucket]) }}"><span>{{ $name }}</span><strong>{{ $docMoney($p['scope_complete']?$p['aging'][$bucket]:null) }}</strong></a>@endforeach</div>
 <p>{{ $p['done'] }} Matched · {{ $p['partial_matches'] }} Partial Match · {{ $p['review'] }} Perlu Review · {{ $p['waiting'] }} Menunggu Data SAP · {{ $p['unmatched']+$p['discrepancy'] }} Unmatched/Selisih.</p>

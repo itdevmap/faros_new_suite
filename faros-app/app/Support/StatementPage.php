@@ -2,12 +2,40 @@
 
 namespace App\Support;
 
-use Illuminate\Pagination\LengthAwarePaginator;
+use App\Models\User;
+use App\Services\AccessControl;
+use App\Services\Intake\CreditCardDocuments;
+use Illuminate\Http\Request;
 
 /** Normalizes presentation only; no fixture can become a financial document. */
 class StatementPage
 {
     public const VIEW = 'workspace.pages.statements';
+
+    public static function tab(string $tab): string
+    {
+        return config('faros.modules.statements.tab_aliases', [])[$tab] ?? $tab;
+    }
+
+
+    public static function tabsFor(User $user, array $definition): array
+    {
+        $canViewCards = app(AccessControl::class)->companyIds($user, CreditCardDocuments::VIEW);
+
+        return array_values(array_filter($definition['tabs'], fn ($tab) => $tab !== $definition['credit_card_tab'] || $canViewCards));
+    }
+
+    public static function uploadType(Request $request, array $definition, string $tab): string
+    {
+        if ($tab !== 'Upload Manual') {
+            return 'bank_statement';
+        }
+        $type = $request->query('document_type', 'bank_statement');
+        abort_unless(in_array($type, ['bank_statement', 'credit_card_statement'], true), 404);
+        abort_if($type === 'credit_card_statement' && ! in_array($definition['credit_card_tab'], $definition['tabs'], true), 403);
+
+        return $type;
+    }
 
     public function operational(array $data): array
     {
@@ -20,25 +48,4 @@ class StatementPage
         return $data;
     }
 
-    public function fixture(array $definition, string $tab, ?array $preview, ?array $intake): array
-    {
-        $empty = fn ($per = 15) => new LengthAwarePaginator([], 0, $per, 1, ['path' => request()->url(), 'query' => request()->query()]);
-        $messages = [];
-        foreach ($intake['messages'] ?? [] as $m) {
-            $messages[] = ['id' => $m['id'], 'sender' => $m['sender'], 'subject' => $m['subject'], 'received' => $m['received_date'].' '.$m['received_time'], 'status' => $m['status'].' · contoh', 'format' => implode('/', array_unique(array_column($m['attachments'], 'format'))), 'url' => route('workspace.show', ['module' => 'statements', 'tab' => 'PDF OCR Review'])];
-        }
-        $filter = validator(request()->only('q', 'origin', 'status'), [
-            'q' => ['nullable', 'string', 'max:36', 'regex:/^[A-Za-z0-9-]*$/D'],
-            'origin' => ['nullable', 'in:gmail,manual'], 'status' => ['nullable', 'in:quarantined,ready,rejected'],
-        ])->validate();
-        $messages = array_values(array_filter($messages, fn ($m) =>
-            (empty($filter['q']) || str_starts_with(strtolower($m['id']), strtolower($filter['q'])))
-            && ($filter['origin'] ?? '') !== 'manual'
-            && (empty($filter['status']) || $filter['status'] === (str_starts_with($m['status'], 'Imported') ? 'ready' : 'quarantined'))
-        ));
-        $document = $messages ? ($intake['documents']['DOC1'] ?? null) : null;
-
-        return ['module' => 'statements', 'definition' => $definition, 'tab' => $tab, 'preview' => $preview, 'operational' => false, 'manage' => false, 'emailAdmin' => false, 'companies' => collect(), 'accounts' => collect(), 'imports' => $empty(), 'connections' => collect(), 'fetchRuns' => collect(), 'sources' => collect(), 'filters' => [], 'uploadAccounts' => collect(), 'uploadIds' => [], 'environment' => 'Testing', 'parseDocuments' => collect(), 'selectedImport' => null, 'selectedStatement' => null, 'parseRuns' => collect(), 'selectedEvidence' => null, 'parseError' => null, 'canParse' => false, 'canCorrect' => false, 'actionAbilities' => [], 'parsedRows' => $empty(20), 'pdfPage' => 1,
-            'statementPage' => ['schema' => 'faros.statements.v3.1', 'label' => 'SIMULASI LOKAL', 'note' => 'Contoh presentasi, bukan email/OCR/scan atau approval riil', 'messages' => $messages, 'document' => $document, 'example_rows' => $document['rows'] ?? [], 'description' => 'Contoh inbox dan ekstraksi lokal. Tidak ada dokumen finansial atau proses operasional dari fixture.']];
-    }
 }

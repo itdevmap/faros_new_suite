@@ -65,7 +65,7 @@ class ParsingHttpPhase05Test extends TestCase
 
     private function source(string $format = 'csv', bool $clean = true): StatementImport
     {
-        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, resource_path('fixtures/parsing/statement-valid.'.$format), 'statement.'.$format);
+        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-valid.'.$format), 'statement.'.$format);
         if ($clean) {
             app(StatementIntake::class)->scan($i->id);
         }
@@ -147,7 +147,8 @@ class ParsingHttpPhase05Test extends TestCase
         $s = $this->parsed();
         auth()->logout();
         $this->get($this->page($s))->assertRedirect('/login');
-        $this->actingAs($this->maker)->get(str_replace('environment=Testing', 'environment=Production', $this->page($s)))->assertNotFound()->assertDontSee('TEST RECEIPT');
+        $this->actingAs($this->maker)->get(str_replace('environment=Testing', 'environment=Production', $this->page($s)))->assertConflict()->assertDontSee('TEST RECEIPT');
+        config(['faros.data_partition' => 'Production']);
         $this->app['env'] = 'production';
         $this->get('/workspace/statements?tab=Review%20%26%20Approval')->assertOk()->assertDontSee('TEST RECEIPT')->assertDontSee('statement-preview-data');
         $this->maker->update(['is_active' => false]);
@@ -156,7 +157,7 @@ class ParsingHttpPhase05Test extends TestCase
 
     public function test_auto_csv_http_produces_reviewable_draft_without_approval_or_ledger_rows(): void
     {
-        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, resource_path('fixtures/parsing/statement-bca-layout-synthetic.csv'), 'synthetic.csv');
+        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-bca-layout-synthetic.csv'), 'synthetic.csv');
         app(StatementIntake::class)->scan($i->id);
         $key = (string) Str::uuid();
         $this->actingAs($this->maker)->post('/parsing/imports/'.$i->id.'/request', ['request_key' => $key, 'mapping' => ['mode' => 'auto']])->assertRedirect()->assertSessionHas('status');

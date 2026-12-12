@@ -1,0 +1,17 @@
+class,case,status,assertions,seconds,source,run
+Tests\Feature\IntakeScanRuntimeTest,test_stopped_worker_keeps_pending_and_parser_refuses_quarantine,pass,4,0.589454,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\IntakeScanRuntimeTest,test_unavailable_retry_requires_repair_and_exposes_safe_state,pass,6,0.158275,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\IntakeScanRuntimeTest,test_timeout_retains_original_and_repaired_retry_dispatches_parser_once,pass,10,0.220437,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\IntakeScanRuntimeTest,test_duplicate_inflight_and_late_attempt_cannot_overwrite_clean_evidence,pass,4,0.116815,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\IntakeScanRuntimeTest,test_infected_job_never_queues_parser_or_allows_download,pass,4,1.508184,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\IntakeScanRuntimeTest,test_real_database_duplicate_dispatch_has_one_scan_job,pass,1,0.125935,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\IntakeScanRuntimeTest,test_real_clamav_clean_pdf_xlsx_csv,pass,7,89.708494,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\IntakeScanRuntimeTest,test_real_clamav_eicar_if_host_antivirus_permits_fixture,skipped,0,0.272123,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\IntakeScanRuntimeTest,test_real_clamav_process_timeout_is_fail_closed,pass,1,2.194644,faros-app/tests/Feature/IntakeScanRuntimeTest.php,faros-stabilization-scanner-final.xml
+Tests\Feature\ParserPhase05Test,test_real_csv_xlsx_and_digital_pdf_extract_same_exact_financial_rows,pass,27,0.035926,faros-app/tests/Feature/ParserPhase05Test.php,faros-stabilization-scanner-final.xml
+Tests\Feature\ParserPhase05Test,test_actual_windows_scanned_pdf_ocr_preserves_pages_geometry_and_unknown_confidence,pass,11,5.401995,faros-app/tests/Feature/ParserPhase05Test.php,faros-stabilization-scanner-final.xml
+Tests\Feature\ParserPhase05Test,test_missing_ocr_never_fabricates_text_or_success,pass,1,0.018307,faros-app/tests/Feature/ParserPhase05Test.php,faros-stabilization-scanner-final.xml
+Tests\Feature\ParserPhase05Test,test_source_identity_period_currency_and_unknown_opening_are_not_zero_or_verified,pass,10,0.019034,faros-app/tests/Feature/ParserPhase05Test.php,faros-stabilization-scanner-final.xml
+Tests\Feature\ParserPhase05Test,test_running_balance_dual_amount_ambiguous_duplicate_and_partial_source_rejected,pass,5,0.0175,faros-app/tests/Feature/ParserPhase05Test.php,faros-stabilization-scanner-final.xml
+Tests\Feature\ParserPhase05Test,test_csv_explicit_locale_mapping_and_invalid_headers_or_limit_are_truthful,pass,4,0.020392,faros-app/tests/Feature/ParserPhase05Test.php,faros-stabilization-scanner-final.xml
+Tests\Feature\ParserPhase05Test,test_xlsx_formula_and_external_xml_entities_never_evaluated,pass,1,0.05235,faros-app/tests/Feature/ParserPhase05Test.php,faros-stabilization-scanner-final.xml

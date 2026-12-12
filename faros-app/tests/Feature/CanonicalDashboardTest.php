@@ -2,59 +2,29 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
 use App\Support\DashboardPage;
 use App\Support\OperationalDashboard;
-use App\Support\PremiumPreview;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Illuminate\Http\Client\Factory;
-use Illuminate\Support\Facades\Http;
-use Tests\Support\ReconciliationFixture;
 use Tests\TestCase;
 
 class CanonicalDashboardTest extends TestCase
 {
-    use DatabaseTransactions, ReconciliationFixture;
+    use DatabaseTransactions;
 
-    protected function setUp(): void
+    public function test_empty_and_scoped_operational_dashboards_keep_one_contract(): void
     {
-        parent::setUp();
-        $this->financeFixture();
-        $this->give($this->maker, 'finance_accounting_manager');
-        Http::swap(new Factory);
-        Http::preventStrayRequests();
-    }
-
-    public function test_fixture_and_operational_sources_share_page_contract_and_structural_panels(): void
-    {
-        $this->actingAs($this->maker);
-        foreach (['preview', 'faros:Testing', 'sap:'.$this->source->id] as $choice) {
-            $this->post('/context/source', ['source_choice' => $choice, 'context_company_id' => $choice === 'preview' ? '' : $this->company->id])->assertRedirect();
-            $r = $this->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)->assertSee('data-canonical-page="dashboard"', false);
-            foreach (['header', 'kpis', 'middle', 'chart', 'progress', 'bottom', 'budget', 'closing', 'alerts', 'activity'] as $panel) {
-                $r->assertSee('data-geometry="'.$panel.'"', false);
-            }
-            $r->assertSee('v3-finance-dashboard')->assertSee('data-live-chart-mode', false)->assertDontSee('data-dashboard-module', false);
-            if ($choice !== 'preview') {
-                $r->assertDontSee('Riwayat ilustratif · Upload rekening koran')->assertDontSee('SIM-BANK-1');
-            }
+        $actor = User::factory()->create();
+        $this->actingAs($actor);
+        $view = $this->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)->viewData('dashboardPage');
+        $this->post('/context/source', ['source_choice' => 'faros'])->assertRedirect('/context');
+        $next = $this->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)->viewData('dashboardPage');
+        $this->assertSame(array_keys($view), array_keys($next));
+        $this->assertSame(array_keys($view['metrics']), array_keys($next['metrics']));
+        foreach (['bank_difference', 'ar', 'ap', 'cash_balance'] as $metric) {
+            $this->assertNull($next['metrics'][$metric]);
         }
-        Http::assertNothingSent();
-    }
-
-    public function test_missing_fixture_remains_canonical_empty_state_without_legacy_fallback(): void
-    {
-        $this->mock(PremiumPreview::class)->shouldReceive('data')->andReturn(null);
-        $this->actingAs($this->maker)->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)->assertSee('Belum tersedia')->assertDontSee('SIM-BANK-1');
-    }
-
-    public function test_same_contract_shape_and_future_fixture_actual_remains_unknown(): void
-    {
-        $provider = app(DashboardPage::class);
-        $fixture = $provider->fixture(app(PremiumPreview::class)->data());
-        $live = $provider->operational(app(OperationalDashboard::class)->present(null, []), ['environment' => 'Testing', 'currency' => 'IDR', 'cutoff' => '2026-11-17', 'period_start' => '2026-11-01']);
-        $this->assertSame(array_keys($fixture), array_keys($live));
-        $this->assertSame(array_keys($fixture['meta']), array_keys($live['meta']));
-        $this->assertNull($fixture['metrics']['weeks'][1]['actual_cash']);
-        $this->assertNull($live['metrics']['bank_difference']);
+        $this->assertSame([], $next['metrics']['weeks']);
+        $this->assertInstanceOf(OperationalDashboard::class, app(OperationalDashboard::class));
     }
 }

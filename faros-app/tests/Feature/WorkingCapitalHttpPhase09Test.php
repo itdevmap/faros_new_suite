@@ -39,7 +39,7 @@ class WorkingCapitalHttpPhase09Test extends TestCase
         return '/workspace/working-capital?'.http_build_query(array_replace(['legacy_workflow'=>1,'mode' => 'operational', 'company' => (string) $this->company->id, 'cutoff' => '2026-11-08', 'as_of' => '2026-11-09', 'weeks' => 2], $changes));
     }
 
-    public function test_nine_operational_tabs_real_scope_and_empty_states_preserve_preview(): void
+    public function test_nine_operational_tabs_use_real_scope_and_empty_states(): void
     {
         $this->actingAs($this->maker);
         $before = CashWorkflow::count();
@@ -47,7 +47,7 @@ class WorkingCapitalHttpPhase09Test extends TestCase
             $this->get($this->url(['tab' => $tab]))->assertOk()->assertSee('data-cash-operations', false)->assertSee($tab)->assertDontSee('wc-preview-data')->assertSee('Belum tersedia');
         }
         $this->assertSame($before, CashWorkflow::count());
-        $this->get('/workspace/working-capital')->assertOk()->assertSee('data-canonical-page="working-capital"',false)->assertDontSee('wc-preview-data')->assertSee('SIMULASI LOKAL');
+        $this->get('/workspace/working-capital')->assertOk()->assertSee('data-canonical-page="working-capital"',false)->assertDontSee('wc-preview-data')->assertDontSee('SIMULASI LOKAL');
         $this->get($this->url(['tab' => 'unknown']))->assertNotFound();
         $this->get($this->url(['company' => '999999']))->assertNotFound();
         $this->get($this->url(['bank_account_id' => 999999]))->assertNotFound();

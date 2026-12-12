@@ -12,10 +12,10 @@ class MailboxConnection extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['tokens', 'allowed_senders', 'mailbox_address'];
+    protected $hidden = ['tokens', 'allowed_senders', 'mailbox_address', 'subject_filter', 'history_id'];
 
     protected function casts(): array
     {
-        return ['mailbox_address' => 'encrypted', 'tokens' => 'encrypted:array', 'allowed_senders' => 'encrypted:array', 'is_active' => 'boolean', 'schedule_enabled' => 'boolean', 'last_fetch_at' => 'datetime'];
+        return ['mailbox_address' => 'encrypted', 'tokens' => 'encrypted:array', 'allowed_senders' => 'encrypted:array', 'subject_filter' => 'encrypted', 'is_active' => 'boolean', 'schedule_enabled' => 'boolean', 'last_fetch_at' => 'datetime', 'last_attempt_at' => 'datetime'];
     }
 }

@@ -10,7 +10,7 @@ $freshKey = fn()=>(string)\Illuminate\Support\Str::uuid();
 $wcActions=['submit'=>'Ajukan Review','review'=>'Review Bukti','return'=>'Kembalikan','approve'=>'Setujui FAROS'];
 @endphp
 <div data-cash-operations>
-<section class="v3-page-header ops-heading"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="chart" :size="34"/></button><div><h1>Working Capital & Budget Mingguan</h1><p>Budget, rencana, realisasi dan funding dalam satu ruang kerja.</p><span class="control-data-label">OPERASIONAL FAROS · {{ $environment }} · {{ $currency }}</span></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang"><x-ui.icon name="sync" :size="18"/></button></section>
+<section class="v3-page-header ops-heading"><span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="chart" :size="34"/></span><div class="v3-heading-copy"><h1>Working Capital & Budget Mingguan</h1><x-ui.workspace-heading-info><p>Budget, rencana, realisasi dan funding dalam satu ruang kerja.</p><span class="control-data-label">OPERASIONAL FAROS · {{ $environment }} · {{ $currency }}</span></x-ui.workspace-heading-info></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang"><x-ui.icon name="sync" :size="18"/></button></section>
 <x-ui.operational-kpis :items="[
  ['title'=>'Saldo awal dalam scope','value'=>$fmt($first['opening']??null),'icon'=>'bank','note'=>$currency.' · minggu pertama'],
  ['title'=>'Budget AR · baseline','value'=>$fmt($first['budget_ar']??null),'icon'=>'users','note'=>$currency.' · baseline anggaran'],
@@ -25,7 +25,7 @@ $wcActions=['submit'=>'Ajukan Review','review'=>'Review Bukti','return'=>'Kembal
 <input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="{{ $tab }}">
 @foreach($input['company_ids'] as $id)<input type="hidden" name="company_ids[]" value="{{ $id }}">@endforeach
 <label>Perusahaan<select name="company">@if($selection==='custom')<option value="custom" selected>Scope terpilih ({{ count($input['company_ids']) }} perusahaan)</option>@endif<option value="all" @selected($selection==='all')>Semua perusahaan berhak akses</option>@foreach($companies as $company)<option value="{{ $company->id }}" @selected($selection===(string)$company->id)>{{ $company->company_code }}</option>@endforeach</select></label>
-<label>Environment<select name="environment">@foreach(['Testing','Production'] as $env)<option @selected($environment===$env)>{{ $env }}</option>@endforeach</select></label>
+
 <label>Currency<input name="currency" value="{{ $currency }}" pattern="[A-Z]{3}" maxlength="3" required></label>
 <label>Bank<select name="bank_account_id"><option value="">Semua rekening dalam scope</option>@foreach($accounts as $a)<option value="{{ $a->id }}" @selected(($input['bank_account_id']??null)===$a->id)>#{{ $a->company_id }} · {{ $a->bank_code }} · •{{ $a->last_four }}</option>@endforeach</select></label>
 <label>Cut-off (Minggu)<input type="date" name="cutoff" value="{{ $cutoff }}" required></label><label>Actual as-of<input type="date" name="as_of" value="{{ $asOf }}" required></label><label>Jumlah minggu<input type="number" name="weeks" min="1" max="13" value="{{ $weeks }}" required></label>

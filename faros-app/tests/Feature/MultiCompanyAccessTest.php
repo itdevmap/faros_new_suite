@@ -61,10 +61,26 @@ class MultiCompanyAccessTest extends TestCase
         $this->post('/control/company-access',$this->input())->assertRedirect()->assertSessionHas('control_error');$this->assertSame(0,$this->grants());$this->assertSame($before,AuditEvent::where('action','company.access_changed')->count());
         $e=AuditEvent::where('action','configuration.rejected')->where('actor_id',$this->admin->id)->latest('sequence')->firstOrFail();$this->assertTrue(app(AuditTrailService::class)->authenticate($e->id));
     }
-    public function test_bulk_does_not_allow_self_scope_escalation():void
+    public function test_system_admin_can_grant_own_access_to_multiple_companies(): void
     {
-        $this->post('/control/company-access',$this->input(['user_id'=>$this->admin->id]))->assertRedirect()->assertSessionHas('control_error');
-        $this->assertSame(0,DB::table('user_company_access')->where('user_id',$this->admin->id)->count());
+        $this->post('/control/company-access', $this->input(['user_id' => $this->admin->id, 'can_approve' => 1]))
+            ->assertRedirect()->assertSessionHas('status');
+
+        foreach (array_slice($this->companies, 0, 2) as $company) {
+            $this->assertDatabaseHas('user_company_access', ['user_id' => $this->admin->id, 'company_id' => $company->id, 'can_view' => true, 'can_approve' => true]);
+        }
+        $this->assertDatabaseMissing('user_company_access', ['user_id' => $this->admin->id, 'company_id' => $this->companies[2]->id]);
+    }
+
+    public function test_delegated_access_admin_cannot_expand_own_company_grants(): void
+    {
+        $service = app(SecurityAdministration::class);
+        $role = $service->role($this->admin, ['code' => 'qa_company_access_admin', 'label' => 'QA Company Access Admin', 'permissions' => ['admin.access']]);
+        $service->assignRole($this->admin, $this->target->id, $role->id, true);
+
+        $this->actingAs($this->target)->post('/control/company-access', $this->input())
+            ->assertRedirect()->assertSessionHas('control_error', 'Tidak boleh memperluas akses perusahaan sendiri; gunakan Admin independen.');
+        $this->assertSame(0, $this->grants());
     }
     public function test_approval_needs_view_and_financial_permission_for_every_selected_company():void
     {

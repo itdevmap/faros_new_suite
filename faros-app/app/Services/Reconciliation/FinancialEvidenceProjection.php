@@ -32,7 +32,7 @@ class FinancialEvidenceProjection
             }
             return $result;
         }
-        $result = $this->only($row, 'DocEntry DocNum DocDate DocDueDate UpdateDate DocCurrency CardCode CardName DocumentStatus CancelStatus Cancelled PaidToDate PaidToDateFC NumAtCard ControlAccount TransNum DocTotal DocTotalFc WTApplied DocumentLines DownPaymentsToDraw DownPaymentAmount DownPaymentAmountFC DownPaymentAmountSC NumberOfInstallments DocumentInstallments');
+        $result = $this->only($row, 'DocEntry DocNum DocDate DocDueDate UpdateDate DocCurrency CardCode CardName DocumentStatus CancelStatus Cancelled PaidToDate PaidToDateFC NumAtCard ControlAccount TransNum DocTotal DocTotalFc WTApplied DocumentLines DownPaymentType DownPaymentsToDraw DownPaymentAmount DownPaymentAmountFC DownPaymentAmountSC NumberOfInstallments DocumentInstallments');
         if(is_array($result['DocumentInstallments']??null)){$result['DocumentInstallments']=array_map(fn($line)=>is_array($line)?$this->only($line,'InstallmentId DueDate Total TotalFC PaidToDate PaidToDateFC'): $line,$result['DocumentInstallments']);}
         if (is_array($result['DocumentLines'] ?? null)) {
             $result['DocumentLines'] = array_map(fn ($line) => is_array($line) ? $this->only($line, 'BaseType BaseEntry') : $line, $result['DocumentLines']);

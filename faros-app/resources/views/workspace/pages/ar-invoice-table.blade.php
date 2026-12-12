@@ -1,9 +1,10 @@
-<div class="ar-table-scroll"><table data-ar-invoices class="ar-reference-table"><colgroup><col style="width:3%"><col style="width:11%"><col style="width:13%"><col style="width:9%"><col style="width:9%"><col style="width:13%"><col style="width:12%"><col style="width:10%"><col style="width:11%"><col style="width:6%"><col style="width:3%"></colgroup><thead><tr><th aria-label="Pilih dokumen"><span class="ar-checkbox"></span></th><th>No {{ $tab==='Incoming Payments'?'Payment':'Invoice' }}</th><th>Customer</th><th>Tanggal</th><th>Jatuh Tempo</th><th>Nilai {{ $tab==='Incoming Payments'?'Payment':'Invoice' }}</th><th>{{ $tab==='Incoming Payments'?'Belum Dialokasi':'Outstanding' }}</th><th>Status</th><th>Payment Terkait</th><th>Skor</th><th>Aksi</th></tr></thead><tbody>
+<div class="ar-table-scroll"><table data-ar-invoices class="ar-reference-table"><colgroup><col style="width:3%"><col style="width:11%"><col style="width:13%"><col style="width:8%"><col style="width:8%"><col style="width:11%"><col style="width:11%"><col style="width:10%"><col style="width:14%"><col style="width:6%"><col style="width:5%"></colgroup><thead><tr><th aria-label="Pilih dokumen"><span class="ar-checkbox"></span></th><th>No {{ $tab==='Incoming Payments'?'Payment':'Invoice' }}</th><th>Customer</th><th>Tanggal</th><th>Jatuh Tempo</th><th>Nilai {{ $tab==='Incoming Payments'?'Payment':'Invoice' }}</th><th>{{ $tab==='Incoming Payments'?'Belum Dialokasi':'Outstanding' }}</th><th>Status</th><th>Payment Terkait</th><th>Skor</th><th>Aksi</th></tr></thead><tbody>
 @forelse($rows as $row)
 @php($p=$rowData[$row->id])
+@php($documentRun = $runsById->get($row->ar_analysis_run_id))
 <tr class="{{ $selected?->id===$row->id?'ar-selected':'' }}">
 <td><a data-premium-nav href="{{ $link(['selected'=>$row->id]) }}" aria-label="Pilih dokumen {{ $p['doc_num'] }}"><span class="ar-checkbox">{{ $selected?->id===$row->id?'✓':'' }}</span></a></td>
-<td><a data-premium-nav href="{{ $link(['selected'=>$row->id]) }}"><strong>{{ $p['doc_num'] }}</strong></a></td>
+<td>@include('workspace.pages.invoice-document-number')</td>
 <td><span data-ar-private>{{ $p['card_name'] }}</span></td>
 <td>{{ \Carbon\CarbonImmutable::parse($p['posting_date'])->format('d M Y') }}</td>
 <td>{{ $displayDue($p)?\Carbon\CarbonImmutable::parse($displayDue($p))->format('d M Y'):'Belum terbukti' }}</td>

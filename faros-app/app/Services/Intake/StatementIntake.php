@@ -30,7 +30,11 @@ class StatementIntake
         if (isset($input['account_number']) && is_string($input['account_number'])) {
             $input['account_number'] = strtoupper($input['account_number']);
         }
-        $d = Validator::make($input, ['company_id' => ['required', 'integer', Rule::exists('companies', 'id')->where('is_active', true)], 'environment' => ['required', Rule::in(['Testing', 'Production'])], 'bank_code' => ['required', 'regex:/^[A-Z0-9_-]{2,32}$/D'], 'account_number' => ['required', 'regex:/^[A-Za-z0-9]{4,34}$/D'], 'currency_code' => ['required', 'regex:/^[A-Z]{3}$/D'], 'gl_account' => ['nullable', 'regex:/^[A-Za-z0-9_.-]{1,64}$/D'], 'sap_data_source_id' => ['nullable', 'integer', 'exists:sap_data_sources,id']])->validate();
+        if (! empty($input['bank_id'])) {
+            $bankId = Validator::make($input, ['bank_id' => ['required', 'integer', 'min:1']])->validate()['bank_id'];
+            $input['bank_code'] = \App\Models\Bank::where('is_active', true)->findOrFail($bankId)->code;
+        }
+        $d = Validator::make($input, ['company_id' => ['required', 'integer', Rule::exists('companies', 'id')->where('is_active', true)], 'environment' => ['required', Rule::in([config('faros.data_partition')])], 'bank_id' => ['nullable', 'integer', 'min:1'], 'bank_code' => ['required', 'regex:/^[A-Z0-9_-]{2,32}$/D'], 'account_number' => ['required', 'regex:/^[A-Za-z0-9]{4,34}$/D'], 'currency_code' => ['required', 'regex:/^[A-Z]{3}$/D'], 'gl_account' => ['nullable', 'regex:/^[A-Za-z0-9_.-]{1,64}$/D'], 'sap_data_source_id' => ['nullable', 'integer', 'exists:sap_data_sources,id']])->validate();
         if (! empty($d['sap_data_source_id']) && ! SapDataSource::whereKey($d['sap_data_source_id'])->where('company_id', $d['company_id'])->where('environment', $d['environment'])->exists()) {
             throw new DomainException('INTAKE_SOURCE_NAMESPACE_MISMATCH');
         }
@@ -42,22 +46,55 @@ class StatementIntake
 
         return DB::transaction(function () use ($actor, $d, $verifiedSource) {
             app(AccessControl::class)->lockForMutation($actor, 'admin.companies');
+            \App\Models\Company::whereKey($d['company_id'])->where('is_active', true)->lockForUpdate()->firstOrFail();
+            if (isset($d['bank_id'])) {
+                $bank = \App\Models\Bank::where('is_active', true)->lockForUpdate()->findOrFail($d['bank_id']);
+                if ($d['bank_code'] !== $bank->code) {
+                    throw new DomainException('INTAKE_BANK_CHANGED');
+                }
+            }
             if ($verifiedSource) {
                 app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
                 app(SapBankGl::class)->assertCurrent($actor, $verifiedSource);
             }
-            $hash = hash_hmac('sha256', $d['company_id'].'|'.$d['environment'].'|'.$d['bank_code'].'|'.$d['account_number'], config('intake.account_hash_key'));
-            if (BankAccount::where('company_id', $d['company_id'])->where('environment', $d['environment'])->where('account_hash', $hash)->exists()) {
+            $hash = self::accountHash($d);
+            $accounts = BankAccount::withoutGlobalScope('workspace_source')->where('company_id', $d['company_id'])->where('environment', $d['environment']);
+            if ((clone $accounts)->where('account_hash', $hash)->lockForUpdate()->first(['id'])) {
                 throw new DomainException('INTAKE_ACCOUNT_EXISTS');
             }
-            $a = BankAccount::create($d + ['account_hash' => $hash, 'last_four' => substr($d['account_number'], -4), 'is_active' => true]);
-            if ($verifiedSource) {
-                app(AuditTrailService::class)->append('intake', 'bank_gl.validated', 'bank_account', $a->id, $actor->id, $a->company_id, after: ['source_id' => $verifiedSource->id, 'version' => $verifiedSource->version, 'changed_fields' => ['gl_account']]);
-            }
-            app(AuditTrailService::class)->append('intake', 'bank_account.registered', 'bank_account', $a->id, $actor->id, $a->company_id, after: ['environment' => $a->environment, 'version' => 1]);
-
-            return $a;
+            return $this->registerVerifiedAccount($actor, $d, $verifiedSource);
         }, 3);
+    }
+
+    public static function accountHash(#[\SensitiveParameter] array $data): string
+    {
+        return hash_hmac('sha256', $data['company_id'].'|'.$data['environment'].'|'.$data['bank_code'].'|'.strtoupper($data['account_number']), config('intake.account_hash_key'));
+    }
+
+    /** Writes an already authorized, validated identity inside the caller's locked transaction. */
+    public function registerVerifiedAccount(User $actor, #[\SensitiveParameter] array $data, ?SapDataSource $source, ?string $snapshotId = null): BankAccount
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Bank registration requires a transaction.');
+        }
+        if ($source) {
+            app(SapBankGl::class)->assertUnclaimed($source, $data['gl_account']);
+        }
+        $account = BankAccount::create($data + [
+            'account_hash' => self::accountHash($data), 'last_four' => substr($data['account_number'], -4),
+            'is_active' => true,
+        ] + ($snapshotId ? ['discovered_from_sap' => true] : []));
+        $audit = app(AuditTrailService::class);
+        if ($source) {
+            $audit->append('intake', 'bank_gl.validated', 'bank_account', $account->id, $actor->id, $account->company_id, after: [
+                'source_id' => $source->id, 'version' => $source->version, 'changed_fields' => ['gl_account'],
+            ] + ($snapshotId ? ['entity_ids' => [$snapshotId]] : []));
+        }
+        $audit->append('intake', 'bank_account.registered', 'bank_account', $account->id, $actor->id, $account->company_id, after: [
+            'environment' => $account->environment, 'version' => 1,
+        ]);
+
+        return $account;
     }
 
     public function accountActive(User $actor, int $accountId, bool $active, bool $expected): BankAccount
@@ -76,8 +113,8 @@ class StatementIntake
             if ($active && (! $company->is_active || ($source && (! $source->is_active || $source->company_id !== $bank->company_id || $source->environment !== $bank->environment)))) {
                 throw new DomainException('INTAKE_SOURCE_NOT_ACTIVE');
             }
-            if ($active && $source && $bank->gl_account && BankAccount::where('company_id', $bank->company_id)->where('environment', $bank->environment)->where('sap_data_source_id', $source->id)->where('gl_account', $bank->gl_account)->where('is_active', true)->where('id', '<>', $bank->id)->exists()) {
-                throw new DomainException('INTAKE_ACTIVE_GL_DUPLICATE');
+            if ($active && $source && $bank->gl_account) {
+                app(SapBankGl::class)->assertUnclaimed($source, $bank->gl_account, $bank);
             }
             if ($bank->is_active !== $active) {
                 $before = ['is_active' => $bank->is_active];
@@ -89,7 +126,7 @@ class StatementIntake
         }, 3);
     }
 
-    public function upload(User $actor, int $accountId, #[\SensitiveParameter] string $path, #[\SensitiveParameter] string $filename, ?MailboxConnection $mailbox = null, ?string $message = null, ?string $attachment = null): StatementImport
+    public function upload(User $actor, int $accountId, #[\SensitiveParameter] string $path, #[\SensitiveParameter] string $filename, ?MailboxConnection $mailbox = null, ?string $message = null, ?string $attachment = null, ?int $anchorVersion = null): StatementImport
     {
         $account = BankAccount::findOrFail($accountId);
         app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $account->company_id);
@@ -97,12 +134,15 @@ class StatementIntake
         $checksum = hash_file('sha256', $path);
         $ownedPath = null;
         try {
-            return DB::transaction(function () use ($actor, $account, $path, $filename, $mailbox, $message, $attachment, $format, $checksum, &$ownedPath) {
+            return DB::transaction(function () use ($actor, $account, $path, $filename, $mailbox, $message, $attachment, $anchorVersion, $format, $checksum, &$ownedPath) {
                 app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $account->company_id);
                 $a = BankAccount::whereKey($account->id)->where('is_active', true)->lockForUpdate()->firstOrFail();
+                if ($a->bank_id && ! \App\Models\Bank::whereKey($a->bank_id)->where('is_active', true)->exists()) {
+                    throw new DomainException('INTAKE_BANK_INACTIVE');
+                }
                 if ($mailbox) {
                     $m = MailboxConnection::whereKey($mailbox->id)->lockForUpdate()->firstOrFail();
-                    if (! $m->is_active || $m->version !== $mailbox->version || $m->company_id !== $a->company_id || $m->environment !== $a->environment || $m->bank_account_id !== $a->id) {
+                    if (! $m->is_active || $m->version !== $mailbox->version || $m->company_id !== $a->company_id || $m->environment !== $a->environment || $m->bank_account_id !== $a->id || $m->credit_card_account_id !== null || ($anchorVersion !== null && $a->version !== $anchorVersion)) {
                         throw new DomainException('INTAKE_MAILBOX_CHANGED');
                     }
                 }
@@ -115,11 +155,15 @@ class StatementIntake
                 }
                 $id = (string) Str::uuid();
                 $ownedPath = 'statements/'.$a->company_id.'/'.$id.'.'.$format;
-                Storage::disk('statements')->put($ownedPath, file_get_contents($path));
+                if (! Storage::disk('statements')->put($ownedPath, file_get_contents($path))) {
+                    throw new DomainException('INTAKE_STORAGE_FAILED');
+                }
                 $import = StatementImport::create(['id' => $id, 'company_id' => $a->company_id, 'bank_account_id' => $a->id, 'actor_id' => $actor->id, 'mailbox_connection_id' => $mailbox?->id, 'environment' => $a->environment, 'source' => $mailbox ? 'gmail' : 'manual', 'source_message_hash' => $message ? hash('sha256', $message) : null, 'source_attachment_hash' => $attachment ? hash('sha256', $attachment) : null, 'original_filename' => mb_substr(basename(str_replace('\\', '/', $filename)), 0, 255), 'format' => $format, 'size_bytes' => filesize($path), 'checksum' => $checksum, 'private_path' => $ownedPath, 'status' => 'quarantined', 'scan_status' => 'pending']);
                 app(AuditTrailService::class)->append('intake', 'import.received', 'statement_import', $id, $actor->id, $a->company_id, after: ['checksum' => $checksum, 'environment' => $a->environment, 'status' => 'quarantined']);
                 $this->origin($import, $actor, $mailbox, $message, $attachment);
-                ScanStatement::dispatch($id)->onQueue('intake')->afterCommit();
+                $job = ScanStatement::dispatch($id)->onQueue('intake');
+                $mailbox ? $job->onConnection('database')->beforeCommit() : $job->afterCommit();
+                unset($job);
 
                 return $import;
             }, 1);
@@ -167,7 +211,7 @@ class StatementIntake
         $attempt = (string) Str::uuid();
         $i = DB::transaction(function () use ($id, $attempt) {
             $r = StatementImport::whereKey($id)->lockForUpdate()->firstOrFail();
-            if (in_array($r->scan_status, ['clean', 'infected'], true)) {
+            if ($r->environment !== config('faros.data_partition') || in_array($r->scan_status, ['clean', 'infected'], true)) {
                 return null;
             }
             if ($r->scan_status === 'scanning' && $r->scan_started_at?->gt(now('UTC')->subSeconds(config('intake.scan_lease_seconds')))) {
@@ -209,7 +253,7 @@ class StatementIntake
     {
         DB::transaction(function () use ($id, $reason, $attempt) {
             $r = StatementImport::whereKey($id)->lockForUpdate()->first();
-            if (! $r || in_array($r->scan_status, ['clean', 'infected'], true) || ($attempt !== null && $r->scan_attempt_id !== $attempt)) {
+            if (! $r || $r->environment !== config('faros.data_partition') || in_array($r->scan_status, ['clean', 'infected'], true) || ($attempt !== null && $r->scan_attempt_id !== $attempt)) {
                 return;
             }
             // A failed duplicate queue delivery must not clobber another live scan attempt.

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Role;
-use App\Services\Reporting\ReportCenter;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +14,7 @@ class CanonicalConfigurationTest extends TestCase
 {
     use DatabaseTransactions, ReconciliationFixture;
 
-    public function test_configuration_and_report_roots_are_source_independent_and_simulation_never_calculates(): void
+    public function test_configuration_and_report_routes_reject_retired_mode_and_use_authorized_sources(): void
     {
         $this->financeFixture();
         DB::table('user_roles')->insert(['user_id'=>$this->maker->id,'role_id'=>Role::where('code','system_admin')->value('id')]);
@@ -24,13 +23,12 @@ class CanonicalConfigurationTest extends TestCase
         DB::table('user_roles')->insert(['user_id'=>$this->maker->id,'role_id'=>$role->id]);
         Http::swap(new Factory);Http::preventStrayRequests();
         $this->actingAs($this->maker);
-        $this->post('/context/source',['source_choice'=>'preview'])->assertRedirect();
-        $center=$this->partialMock(ReportCenter::class);$center->shouldNotReceive('calculate');$center->shouldNotReceive('open');$center->shouldNotReceive('capture');
+        $this->post('/context/source',['source_choice'=>'preview'])->assertRedirect('/context')->assertSessionHas('control_error');
         foreach(['bank','ar','ap','working_capital','consolidated','audit_closing'] as $kind){
-            $this->get('/reports?kind='.$kind)->assertOk()->assertViewIs('workspace.pages.report-center')->assertSee('data-canonical-page="reports"',false)->assertViewHas('analysis',null)->assertViewHas('canCapture',false)->assertViewHas('canExport',false);
+            $this->get('/reports?kind='.$kind)->assertOk()->assertViewIs('workspace.pages.report-center')->assertSee('data-canonical-page="reports"',false)->assertDontSee('SIMULASI LOKAL');
         }
-        $this->post('/reports',['kind'=>'bank'])->assertStatus(409);
-        foreach(['preview','sap:'.$this->source->id] as $choice){
+        $this->post('/reports',['kind'=>'bank','mode'=>'preview'])->assertConflict();
+        foreach(['faros','sap:'.$this->source->id] as $choice){
             $this->post('/context/source',['source_choice'=>$choice])->assertRedirect();
             foreach(['sap','administration'] as $module){foreach(config('faros.modules.'.$module.'.tabs') as $tab){
                 $this->get('/workspace/'.$module.'?'.http_build_query(['tab'=>$tab]))->assertOk()->assertViewIs('workspace.pages.'.$module)->assertSee('data-canonical-page="'.$module.'"',false)->assertSee('data-control-v3',false)->assertDontSee('data-dashboard-module',false);

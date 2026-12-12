@@ -29,7 +29,7 @@ class CashConsolidation
         $ids = $selection === 'all' ? $allowed : ($selection === 'custom' ? array_map('intval', $d['company_ids'] ?? []) : [(int) $selection]);
         abort_unless($ids && ! array_diff($ids, $allowed), 404);
         sort($ids);
-        $environment = $d['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
+        $environment = $d['environment'] ?? (config('faros.data_partition'));
         $currency = $d['currency'] ?? 'IDR';
         $cutoff = $d['cutoff'] ?? C::now('Asia/Jakarta')->startOfWeek()->subDay()->toDateString();
         $previousDate = C::parse($cutoff)->subWeek()->toDateString();
@@ -37,6 +37,9 @@ class CashConsolidation
         $options = Company::whereIn('id', $allowed)->where('is_active', true)->orderBy('company_code')->get();
         $accountOptions = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('company_id')->orderBy('id')->limit(1001)->get();
         if ($accountOptions->count() > 1000) { throw new DomainException('CASH_ACCOUNT_LIMIT'); }
+        $mappingKey = fn (BankAccount $account) => $account->company_id.':'.$account->sap_data_source_id.':'.strtolower($account->gl_account);
+        $mappingCounts = $accountOptions->filter(fn (BankAccount $account) => $account->sap_data_source_id && $account->gl_account)
+            ->countBy($mappingKey);
         $currencies = $accountOptions->pluck('currency_code')->push($currency)->unique()->sort()->values()->all();
         $accounts = $accountOptions->where('currency_code', $currency)->values();
         if (! empty($d['bank_account_id'])) {
@@ -64,12 +67,15 @@ class CashConsolidation
         $proofs = []; $details = [];
         foreach ($accounts as $a) {
             $source = $sources->get($a->sap_data_source_id);
-            $masterValid = $source && $source->is_active && $source->company_id === $a->company_id && $source->environment === $a->environment && $source->company_db && $a->gl_account;
+            $duplicateGl = $a->gl_account && $mappingCounts->get($mappingKey($a), 0) > 1;
+            $masterValid = $source && $source->is_active && $source->company_id === $a->company_id && $source->environment === $a->environment && $source->company_db && $a->gl_account && ! $duplicateGl;
             $base = ['account_id' => $a->id, 'company_id' => $a->company_id, 'bank' => $a->bank_code,
                 'masked_account' => '••••'.($a->last_four ?: '????'), 'currency' => $a->currency_code,
                 'source_id' => $a->sap_data_source_id, 'company_db' => $source?->company_db, 'master_valid' => (bool) $masterValid];
             $current = $masterValid ? $this->position($a, $byAccount->get($a->id, collect()), $originals, $cutoff, $proofs)
-                : $this->missing('REVIEW_REQUIRED', 'Validasi master gagal', 'Mapping perusahaan, sumber, environment atau COA belum valid.');
+                : $this->missing('REVIEW_REQUIRED', 'Validasi master gagal', $duplicateGl
+                    ? 'GL yang sama dipakai oleh beberapa rekening aktif pada sumber ini.'
+                    : 'Mapping perusahaan, sumber, environment atau COA belum valid.');
             $previous = $masterValid ? $this->position($a, $byAccount->get($a->id, collect()), $originals, $previousDate, $proofs) : $this->missing();
             $reserve = null; $ap = null; $budgetId = null; $budgetReason = 'Reserve dan rencana AP approved belum tersedia.';
             $budget = $weeklyBudgets->firstWhere('bank_account_id',$a->id) ?? $budgets->get($a->id, collect())->first();

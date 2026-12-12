@@ -9,44 +9,86 @@ use App\Models\MailFetchRun;
 use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
-use App\Services\Intake\StatementIntake;
+use App\Services\Intake\CreditCardDocuments;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Throwable;
 
 class GmailFetch
 {
-    public function request(User $actor, string $id, array $input): MailFetchRun
+    public static function uploadPermission(MailboxConnection $connection): string
+    {
+        return $connection->credit_card_account_id ? CreditCardDocuments::UPLOAD : 'bank.statement.upload';
+    }
+
+    private function documentType(MailboxConnection $connection): string
+    {
+        return $connection->credit_card_account_id ? 'credit_card_statement' : 'bank_statement';
+    }
+
+    public function requestSync(User $actor, string $id, array $input, bool $scheduled = false): MailFetchRun
+    {
+        $today = CarbonImmutable::today('Asia/Jakarta');
+
+        return $this->request($actor, $id, [
+            'period_start' => $today->subDays(config('gmail.initial_sync_days') - 1)->toDateString(),
+            'period_end' => $today->toDateString(),
+            'request_key' => $input['request_key'] ?? null,
+        ], true, $scheduled);
+    }
+
+    public function request(User $actor, string $id, array $input, bool $checkpoint = false, bool $scheduled = false): MailFetchRun
     {
         $c = MailboxConnection::findOrFail($id);
-        app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $c->company_id);
-        $d = Validator::make($input, ['period_start' => ['required', 'date_format:Y-m-d'], 'period_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:period_start', 'before_or_equal:today'], 'request_key' => ['required', 'uuid']])->validate();
+        app(AccessControl::class)->authorize($actor, self::uploadPermission($c), $c->company_id);
+        $today = CarbonImmutable::today($checkpoint ? 'Asia/Jakarta' : config('app.timezone'))->toDateString();
+        $d = Validator::make($input, ['period_start' => ['required', 'date_format:Y-m-d'], 'period_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:period_start', 'before_or_equal:'.$today], 'request_key' => ['required', 'uuid']])->validate();
         if (strtotime($d['period_end']) - strtotime($d['period_start']) > 31 * 86400) {
             throw new DomainException('GMAIL_WINDOW_TOO_LARGE');
         }
 
-        return DB::transaction(function () use ($actor, $id, $d) {
+        return DB::transaction(function () use ($actor, $id, $d, $checkpoint, $scheduled) {
             $c = MailboxConnection::whereKey($id)->lockForUpdate()->firstOrFail();
-            app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $c->company_id);
+            app(AccessControl::class)->lockForMutation($actor, self::uploadPermission($c), $c->company_id);
+            if ($scheduled && (! config('gmail.sync_enabled') || ! $c->schedule_enabled || $c->actor_id !== $actor->id
+                || $c->last_attempt_at?->greaterThan(now('UTC')->subMinutes(config('gmail.sync_interval_minutes'))))) {
+                throw new DomainException('GMAIL_SCHEDULE_NOT_DUE');
+            }
             $key = hash('sha256', $d['request_key']);
             if ($old = MailFetchRun::where('mailbox_connection_id', $id)->where('idempotency_key', $key)->first()) {
-                if ($old->period_start !== $d['period_start'] || $old->period_end !== $d['period_end']) {
+                if ($old->checkpoint_sync !== $checkpoint || (! $checkpoint && ($old->period_start !== $d['period_start'] || $old->period_end !== $d['period_end'])) || $old->document_type !== $this->documentType($c)) {
                     throw new DomainException('GMAIL_IDEMPOTENCY_CONFLICT');
                 }
 
-return $old;
+                return $old;
             }
-            if (! $c->is_active || ! $c->tokens || ! BankAccount::whereKey($c->bank_account_id)->where('is_active', true)->where('company_id', $c->company_id)->where('environment', $c->environment)->exists()) {
+
+            $anchor = BankAccount::whereKey($c->bank_account_id)->where('is_active', true)->where('company_id', $c->company_id)->where('environment', $c->environment)->first();
+            if ($c->environment !== config('faros.data_partition') || ! $c->is_active || ! $c->tokens || ! $anchor) {
                 throw new DomainException('GMAIL_CONNECTION_NOT_READY');
             }
             if (MailFetchRun::where('mailbox_connection_id', $id)->whereIn('status', ['queued', 'running'])->exists()) {
                 throw new DomainException('GMAIL_FETCH_ALREADY_PENDING');
             }
-            $run = MailFetchRun::create(['id' => (string) Str::uuid(), 'mailbox_connection_id' => $id, 'company_id' => $c->company_id, 'actor_id' => $actor->id, 'environment' => $c->environment, 'connection_version' => $c->version, 'period_start' => $d['period_start'], 'period_end' => $d['period_end'], 'idempotency_key' => $key, 'status' => 'queued']);
+            $queueDatabase = config('queue.connections.database.connection') ?: DB::getDefaultConnection();
+            if ($queueDatabase !== DB::getDefaultConnection() || config('queue.connections.database.retry_after') <= config('gmail.job_timeout')) {
+                throw new DomainException('GMAIL_QUEUE_NOT_READY');
+            }
+            $run = MailFetchRun::create([
+                'document_type' => $this->documentType($c), 'id' => (string) Str::uuid(), 'mailbox_connection_id' => $id,
+                'company_id' => $c->company_id, 'actor_id' => $actor->id, 'environment' => $c->environment,
+                'connection_version' => $c->version, 'anchor_version' => $anchor->version,
+                'period_start' => $d['period_start'], 'period_end' => $d['period_end'], 'checkpoint_sync' => $checkpoint,
+                'idempotency_key' => $key, 'status' => 'queued',
+            ]);
+            if ($checkpoint) {
+                $c->update(['last_attempt_at' => now('UTC')]);
+            }
             app(AuditTrailService::class)->append('gmail', 'fetch.queued', 'mail_fetch_run', $run->id, $actor->id, $c->company_id, after: ['status' => 'queued']);
-            FetchGmail::dispatch($run->id)->onQueue('email')->afterCommit();
+            FetchGmail::dispatch($run->id, $scheduled)->onConnection('database')->onQueue('email')->beforeCommit();
 
             return $run;
         }, 3);
@@ -55,25 +97,33 @@ return $old;
     public function schedule(User $actor, string $id, bool $enabled): void
     {
         $c = MailboxConnection::findOrFail($id);
-        app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $c->company_id);
-        DB::transaction(function () use ($actor, $id, $enabled, $c) {
-            app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $c->company_id);
+        app(AccessControl::class)->authorize($actor, self::uploadPermission($c), $c->company_id);
+        DB::transaction(function () use ($actor, $id, $enabled) {
             $row = MailboxConnection::whereKey($id)->lockForUpdate()->firstOrFail();
+            app(AccessControl::class)->lockForMutation($actor, self::uploadPermission($row), $row->company_id);
             if ($enabled && (! $row->is_active || ! $row->tokens)) {
                 throw new DomainException('GMAIL_CONNECTION_NOT_READY');
-            }$row->update(['schedule_enabled' => $enabled, 'actor_id' => $actor->id, 'version' => $row->version + 1]);
+            }
+            $row->update(['schedule_enabled' => $enabled, 'actor_id' => $actor->id, 'version' => $row->version + 1]);
             app(AuditTrailService::class)->append('gmail', 'mailbox.schedule_changed', 'mailbox_connection', $id, $actor->id, $row->company_id, after: ['is_active' => $enabled, 'version' => $row->version]);
         }, 3);
     }
 
-    public function execute(string $id): void
+    public function execute(string $id, bool $retry = false, bool $scheduled = false, bool $recover = false): void
     {
-        $run = DB::transaction(function () use ($id) {
+        $run = DB::transaction(function () use ($id, $recover) {
             $r = MailFetchRun::whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($r->status !== 'queued') {
+            if ($r->environment !== config('faros.data_partition')) {
                 return null;
-            }$r->update(['status' => 'running', 'started_at' => now('UTC')]);
-            app(AuditTrailService::class)->append('gmail', 'fetch.started', 'mail_fetch_run', $id, $r->actor_id, $r->company_id, after: ['status' => 'running']);
+            }
+            $stale = $recover && $r->status === 'running'
+                && $r->started_at?->lessThanOrEqualTo(now('UTC')->subSeconds(config('queue.connections.database.retry_after')))
+                && $r->updated_at?->lessThanOrEqualTo(now('UTC')->subSeconds(config('gmail.job_timeout')));
+            if ($r->status !== 'queued' && ! $stale) {
+                return null;
+            }
+            $r->update(['status' => 'running', 'started_at' => now('UTC')]);
+            app(AuditTrailService::class)->append('gmail', $stale ? 'fetch.resumed' : 'fetch.started', 'mail_fetch_run', $id, $r->actor_id, $r->company_id, after: ['status' => 'running']);
 
             return $r;
         }, 3);
@@ -82,177 +132,122 @@ return $old;
         }
         try {
             $actor = User::findOrFail($run->actor_id);
-            app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $run->company_id);
             $c = MailboxConnection::findOrFail($run->mailbox_connection_id);
-            $this->sameConnection($run, $c);
-            $api = app(GmailApi::class);
-            $processed = $imported = $skipped = 0;
-            $token = null;
-            $seen = [];
-            $start = CarbonImmutable::parse($run->period_start, 'Asia/Jakarta')->startOfDay()->timestamp;
-            $end = CarbonImmutable::parse($run->period_end, 'Asia/Jakarta')->addDay()->startOfDay()->timestamp;
-            do {
-                $query = ['maxResults' => 50, 'q' => 'has:attachment after:'.($start - 1).' before:'.$end.' {'.implode(' ', array_map(fn ($s) => 'from:'.$s, $c->allowed_senders)).'}'];
-                if ($token) {
-                    $query['pageToken'] = $token;
+            $deadline = hrtime(true) + (config('gmail.job_timeout') - 15) * 1_000_000_000;
+            $authorize = function () use ($actor, $run, $c, $scheduled, $deadline) {
+                if (hrtime(true) > $deadline) {
+                    throw new DomainException('GMAIL_JOB_BUDGET_EXCEEDED');
                 }
-                $list = $api->get($c, 'messages', $query);
-                if (! is_array($list['messages'] ?? [])) {
-                    throw new DomainException('GMAIL_RESPONSE_INVALID');
-                }
-                foreach ($list['messages'] ?? [] as $entry) {
-                    if (++$processed > config('gmail.max_messages')) {
-                        throw new DomainException('GMAIL_MESSAGE_LIMIT');
-                    }
-                    $messageId = $this->identifier($entry['id'] ?? '');
-                    $message = $api->get($c, 'messages/'.$messageId, ['format' => 'full']);
-                    if (($message['id'] ?? '') !== $messageId) {
-                        throw new DomainException('GMAIL_MESSAGE_ID_MISMATCH');
-                    }
-                    $received = (int) floor(((int) ($message['internalDate'] ?? 0)) / 1000);
-                    if ($received < $start || $received >= $end || ! $this->trustedSender($c, $message['payload']['headers'] ?? [])) {
-                        $skipped++;
-                        $this->progress($run, $processed, $imported, $skipped);
-
-                        continue;
-                    }
-                    $parts = $this->attachments($message['payload'] ?? []);
-                    foreach ($parts as $part) {
-                        $body = $part['body'] ?? [];
-                        $attachment = isset($body['attachmentId']) ? $this->identifier($body['attachmentId']) : 'inline_'.$this->identifier($part['partId'] ?? '0');
-                        if (isset($body['attachmentId'])) {
-                            $body = $api->get($c, 'messages/'.$messageId.'/attachments/'.$attachment);
-                        }
-                        $data = $body['data'] ?? '';
-                        if (! is_string($data) || strlen($data) > ceil(config('intake.max_bytes') * 4 / 3) + 4 || ! preg_match('/^[A-Za-z0-9_=-]*$/D', $data)) {
-                            throw new DomainException('GMAIL_ATTACHMENT_INVALID');
-                        }
-                        $bytes = base64_decode(strtr($data, '-_', '+/'), true);
-                        if ($bytes === false || strlen($bytes) > config('intake.max_bytes')) {
-                            throw new DomainException('GMAIL_ATTACHMENT_INVALID');
-                        }
-                        $tempDir = storage_path('app/private/intake-temp');
-                        if (! is_dir($tempDir)) {
-                            mkdir($tempDir, 0700, true);
-                        }$path = tempnam($tempDir, 'gmail-');
-                        try {
-                            file_put_contents($path, $bytes);
-                            $this->sameConnection($run, $c->fresh());
-                            app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $run->company_id);
-                            $document = app(StatementIntake::class)->upload($actor, $c->bank_account_id, $path, $part['filename'], $c, $messageId, $attachment);
-                            $document->wasRecentlyCreated ? $imported++ : $skipped++;
-                        } finally {
-                            if (is_file($path)) {
-                                unlink($path);
-                            }
-                        }
-                    }
-                    $this->progress($run, $processed, $imported, $skipped);
-                }
-                $token = $list['nextPageToken'] ?? null;
-                if ($token !== null && (! is_string($token) || strlen($token) > 1024 || isset($seen[$token]))) {
-                    throw new DomainException('GMAIL_PAGINATION_INVALID');
-                }
-                if ($token) {
-                    $seen[$token] = true;
-                }
-                if ($token && ($processed >= config('gmail.max_messages') || count($seen) > 10)) {
-                    throw new DomainException('GMAIL_MESSAGE_LIMIT');
-                }
-            } while ($token);
-            DB::transaction(function () use ($run, $actor, $c) {
-                app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $run->company_id);
-                $current = MailboxConnection::whereKey($c->id)->lockForUpdate()->firstOrFail();
-                $this->sameConnection($run, $current);
-                $r = MailFetchRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
-                if ($r->status !== 'running') {
+                if (($scheduled && ! config('gmail.sync_enabled')) || ! MailFetchRun::whereKey($run->id)->where('status', 'running')->where('started_at', $run->started_at)->exists()) {
                     throw new DomainException('GMAIL_RUN_CHANGED');
-                }$r->update(['status' => 'completed', 'completed_at' => now('UTC')]);
-                $current->update(['last_fetch_at' => now('UTC')]);
-                app(AuditTrailService::class)->append('gmail', 'fetch.completed', 'mail_fetch_run', $run->id, $actor->id, $run->company_id, after: ['status' => 'completed', 'counts' => ['messages' => $r->processed_count, 'imports' => $r->imported_count, 'skipped' => $r->skipped_count]]);
-            }, 3);
-        } catch (\Throwable $e) {
-            $this->failed($id, $e instanceof DomainException && preg_match('/^(GMAIL|INTAKE)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'GMAIL_FETCH_FAILED');
+                }
+                $this->sameConnection($run, $c->fresh());
+                app(AccessControl::class)->authorize($actor, self::uploadPermission($c), $run->company_id);
+            };
+            $authorize();
+            $this->pull($run, $c, $actor, $authorize);
+        } catch (Throwable $error) {
+            $code = $error instanceof DomainException && preg_match('/^(GMAIL|INTAKE)_[A-Z0-9_]+$/D', $error->getMessage())
+                ? $error->getMessage() : 'GMAIL_FETCH_FAILED';
+            $transient = in_array($code, [
+                'GMAIL_TRANSPORT_FAILED', 'GMAIL_TOKEN_TRANSPORT_FAILED', 'GMAIL_RATE_LIMITED', 'GMAIL_STORAGE_UNAVAILABLE', 'GMAIL_JOB_BUDGET_EXCEEDED',
+                'INTAKE_SCAN_TIMEOUT', 'INTAKE_SCAN_FAILED', 'INTAKE_SCAN_FILE_UNREADABLE', 'INTAKE_STORAGE_FAILED',
+            ], true);
+            if ($retry && $transient) {
+                $this->recordFailure($id, $code, true, $run->getRawOriginal('started_at'));
+                throw new DomainException($code);
+            }
+            $this->recordFailure($id, $code, false, $run->getRawOriginal('started_at'));
         }
     }
 
-    private function progress(MailFetchRun $r, int $processed, int $imported, int $skipped): void
+    private function pull(MailFetchRun $run, MailboxConnection $c, User $actor, callable $authorize): void
     {
-        MailFetchRun::whereKey($r->id)->where('status', 'running')->update(['processed_count' => $processed, 'imported_count' => $imported, 'skipped_count' => $skipped]);
-    }
+        $history = app(GmailHistory::class);
+        $intake = app(GmailMessageIntake::class);
+        $visited = [];
+        $skipped = 0;
+        $process = function (string $id, string $start, string $end) use ($run, $c, $actor, $authorize, $intake, &$visited, &$skipped) {
+            if (isset($visited[$id])) {
+                return;
+            }
+            $visited[$id] = true;
+            if (count($visited) > config('gmail.max_messages')) {
+                throw new DomainException('GMAIL_MESSAGE_LIMIT');
+            }
+            $skipped += $intake->process($run, $c, $actor, $id, $start, $end, $authorize);
+            MailFetchRun::whereKey($run->id)->where('status', 'running')->where('started_at', $run->started_at)->update([
+                'processed_count' => count($visited), 'skipped_count' => $skipped,
+            ]);
+        };
 
-    private function identifier(mixed $id): string
-    {
-        if (! is_string($id) || ! preg_match('/^[A-Za-z0-9_-]{1,256}$/D', $id)) {
-            throw new DomainException('GMAIL_IDENTIFIER_INVALID');
+        $checkpoint = [];
+        if ($run->checkpoint_sync) {
+            $checkpoint = $history->sync($c, $process);
+        } else {
+            $history->search($c, $run->period_start, $run->period_end, $process);
         }
 
-return $id;
+        $authorize();
+        DB::transaction(function () use ($run, $actor, $c, $checkpoint) {
+            $current = MailboxConnection::whereKey($c->id)->lockForUpdate()->firstOrFail();
+            app(AccessControl::class)->lockForMutation($actor, self::uploadPermission($current), $run->company_id);
+            $this->sameConnection($run, $current);
+            $r = MailFetchRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if ($r->status !== 'running' || ! $r->started_at?->equalTo($run->started_at)) {
+                throw new DomainException('GMAIL_RUN_CHANGED');
+            }
+            $r->update(['status' => 'completed', 'error_code' => null, 'completed_at' => now('UTC')]);
+            $current->update($checkpoint + ['last_fetch_at' => now('UTC'), 'last_error' => null]);
+            app(AuditTrailService::class)->append('gmail', 'fetch.completed', 'mail_fetch_run', $run->id, $actor->id, $run->company_id, after: [
+                'status' => 'completed', 'counts' => ['messages' => $r->processed_count, 'imports' => $r->imported_count, 'skipped' => $r->skipped_count],
+            ]);
+        }, 3);
     }
 
-    private function sameConnection(MailFetchRun $r, MailboxConnection $c): void
+    private function sameConnection(MailFetchRun $run, MailboxConnection $c): void
     {
-        if (! $c->is_active || $c->version !== $r->connection_version || $c->company_id !== $r->company_id || $c->environment !== $r->environment) {
+        $anchor = BankAccount::find($c->bank_account_id);
+        if ($run->environment !== config('faros.data_partition') || ! $c->is_active || ! $anchor?->is_active || $anchor->company_id !== $run->company_id
+            || $anchor->environment !== $run->environment || ($run->anchor_version !== null && $anchor->version !== $run->anchor_version)
+            || $c->version !== $run->connection_version || $c->company_id !== $run->company_id
+            || $c->environment !== $run->environment || $run->document_type !== $this->documentType($c)) {
             throw new DomainException('GMAIL_CONNECTION_CHANGED');
         }
     }
 
-    private function trustedSender(MailboxConnection $c, #[\SensitiveParameter] array $headers): bool
-    {
-        $from = [];
-        $auth = [];
-        foreach ($headers as $h) {
-            if (strcasecmp($h['name'] ?? '', 'From') === 0) {
-                $from[] = $h['value'] ?? '';
-            }if (strcasecmp($h['name'] ?? '', 'Authentication-Results') === 0) {
-                $auth[] = $h['value'] ?? '';
-            }
-        }
-        if (count($from) !== 1 || ! $auth || ! preg_match('/^mx\.google\.com\s*;/i', trim($auth[0])) || ! preg_match('/\bdkim=pass\b/i', $auth[0]) || ! preg_match('/\bdmarc=pass\b/i', $auth[0])) {
-            return false;
-        }
-        $from = trim($from[0]);
-        if (preg_match('/<([^<>]+)>$/D', $from, $m)) {
-            $from = $m[1];
-        }
-
-        return filter_var($from, FILTER_VALIDATE_EMAIL) && in_array(mb_strtolower($from), $c->allowed_senders, true);
-    }
-
-    private function attachments(#[\SensitiveParameter] array $part, int $depth = 0): array
-    {
-        if ($depth > 10) {
-            throw new DomainException('GMAIL_MIME_LIMIT');
-        }$out = [];
-        if (! empty($part['filename'])) {
-            if (! is_string($part['filename']) || strlen($part['filename']) > 255) {
-                throw new DomainException('GMAIL_ATTACHMENT_INVALID');
-            }
-            if (in_array(strtolower(pathinfo($part['filename'], PATHINFO_EXTENSION)), ['csv', 'pdf', 'xlsx'], true)) {
-                $out[] = $part;
-            }
-        }
-        if (count($part['parts'] ?? []) > 100) {
-            throw new DomainException('GMAIL_MIME_LIMIT');
-        }
-        foreach ($part['parts'] ?? [] as $child) {
-            $out = array_merge($out, $this->attachments($child, $depth + 1));
-            if (count($out) > config('gmail.max_attachments')) {
-                throw new DomainException('GMAIL_ATTACHMENT_LIMIT');
-            }
-        }
-
-        return $out;
-    }
-
     public function failed(string $id, string $reason = 'GMAIL_WORKER_FAILED'): void
     {
-        DB::transaction(function () use ($id, $reason) {
-            $r = MailFetchRun::whereKey($id)->lockForUpdate()->first();
-            if (! $r || in_array($r->status,['completed', 'failed'],true)) {
+        $this->recordFailure($id, $reason, false);
+    }
+
+    private function recordFailure(string $id, string $reason, bool $retry, ?string $startedAt = null): void
+    {
+        DB::transaction(function () use ($id, $reason, $retry, $startedAt) {
+            $mailboxId = MailFetchRun::whereKey($id)->value('mailbox_connection_id');
+            if (! $mailboxId) {
                 return;
-            }$r->update(['status' => 'failed', 'error_code' => $reason, 'completed_at' => now('UTC')]);
-            app(AuditTrailService::class)->append('gmail','fetch.failed','mail_fetch_run',$id,$r->actor_id,$r->company_id,after: ['status' => 'failed', 'reason_code' => $reason, 'counts' => ['imports' => $r->imported_count]]);
+            }
+            $mailbox = MailboxConnection::whereKey($mailboxId)->lockForUpdate()->firstOrFail();
+            $r = MailFetchRun::whereKey($id)->lockForUpdate()->firstOrFail();
+            if ($mailbox->environment !== config('faros.data_partition') || in_array($r->status, ['completed', 'failed'], true) || ($startedAt !== null && $r->getRawOriginal('started_at') !== $startedAt)) {
+                return;
+            }
+            if ($reason === 'GMAIL_WORKER_STALE' && $r->updated_at->greaterThanOrEqualTo(now('UTC')->subMinutes($r->status === 'queued' ? 30 : 16))) {
+                return;
+            }
+            $status = $retry ? 'queued' : 'failed';
+            $r->update(['status' => $status, 'error_code' => $reason, 'completed_at' => $retry ? null : now('UTC')]);
+            if ($mailbox->version === $r->connection_version) {
+                $changes = ['last_error' => $reason];
+                if (in_array($reason, ['GMAIL_REAUTHORIZE_REQUIRED', 'GMAIL_TOKEN_SCOPE_INVALID'], true)) {
+                    $changes += ['is_active' => false, 'schedule_enabled' => false, 'tokens' => null, 'version' => $mailbox->version + 1];
+                }
+                $mailbox->update($changes);
+            }
+            app(AuditTrailService::class)->append('gmail', $retry ? 'fetch.retry_pending' : 'fetch.failed', 'mail_fetch_run', $id, $r->actor_id, $r->company_id, after: [
+                'status' => $status, 'reason_code' => $reason, 'counts' => ['imports' => $r->imported_count],
+            ]);
         }, 3);
     }
 }

@@ -24,13 +24,14 @@ class GlobalSourceContext
         'SapMetadataContract' => 'direct',
         'BankMatchingRun' => 'direct', 'BankMatchResult' => 'direct', 'BankMatchCurrent' => 'direct', 'BankAllocationReservation' => 'direct',
         'ReconciliationTask' => 'direct', 'StatementExpectationRule' => 'direct',
+        'CreditCardAccount' => 'direct', 'CreditCardStatement' => 'direct',
         'BankAccount' => 'direct', 'SapSnapshot' => 'direct', 'SapSyncRun' => 'direct',
-        'ReconciliationCase' => 'direct', 'ReconciliationSnapshot' => 'direct',
+        'ReconciliationCase' => 'direct', 'ReconciliationSnapshot' => 'direct', 'FarosPaymentIntent' => 'direct',
         'CashWorkflow' => 'direct', 'CashSnapshot' => 'direct', 'ArSettlement' => 'direct', 'ApSettlement' => 'direct',
         'StatementImport' => 'account', 'BankStatement' => 'account', 'BankTransaction' => 'account',
         'StatementImportRow' => 'direct', 'ReconciliationBatch' => 'direct',
         'ApprovedStatementSnapshot' => 'account', 'MailboxConnection' => 'account',
-        'MailFetchRun' => 'mail',
+        'MailFetchRun' => 'mail', 'GmailInboxMessage' => 'direct',
         'ManagementReport' => 'member_company_ids', 'CashReport' => 'company_ids',
     ];
 
@@ -41,7 +42,7 @@ class GlobalSourceContext
             return Company::where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
         }
         $codes = $access->permissionCodes($user);
-        $eligible = array_filter($codes, fn ($code) => preg_match('/^(bank\.|ar\.|ap\.|working_capital\.|reports\.|sap\.)/', $code) && (str_ends_with($code, '.view') || str_starts_with($code, 'sap.sync')));
+        $eligible = array_filter($codes, fn ($code) => preg_match('/^(bank\.|credit_card\.|ar\.|ap\.|working_capital\.|reports\.|sap\.)/', $code) && (str_ends_with($code, '.view') || str_starts_with($code, 'sap.sync')));
         if (! $eligible) {
             return [];
         }
@@ -60,21 +61,12 @@ class GlobalSourceContext
 
     public function select(User $user, string $choice, ?int $company): array
     {
-        $context = ['actor_id' => $user->id, 'revision' => (string) Str::uuid(), 'mode' => 'operational', 'company_id' => $company, 'source_id' => null, 'environment' => app()->environment('production') ? 'Production' : 'Testing'];
-        if ($choice === 'preview') {
-            if (! app()->environment(['local', 'testing'])) {
-                throw new DomainException('CONTEXT_PREVIEW_DISABLED');
-            }
-
-            return array_replace($context, ['mode' => 'preview', 'company_id' => null]);
-        }
+        $context = ['actor_id' => $user->id, 'revision' => (string) Str::uuid(), 'mode' => 'operational', 'company_id' => $company, 'source_id' => null, 'environment' => config('faros.data_partition')];
         $ids = $this->companyIds($user);
         if (! $ids || $company !== null && ! in_array($company, $ids, true)) {
             throw new DomainException('CONTEXT_NOT_ALLOWED');
         }
-        if (preg_match('/^faros:(Testing|Production)$/D', $choice, $match)) {
-            $context['environment'] = $match[1];
-
+        if ($choice === 'faros' || $choice === 'faros:'.$context['environment']) {
             return $context;
         }
         if (! preg_match('/^sap:([1-9][0-9]*)$/D', $choice, $match)) {
@@ -97,7 +89,10 @@ class GlobalSourceContext
         if (($stored['actor_id'] ?? null) !== $request->user()->id) {
             throw new DomainException('CONTEXT_STALE');
         }
-        $choice = $stored['mode'] === 'preview' ? 'preview' : (! empty($stored['source_id']) ? 'sap:'.$stored['source_id'] : 'faros:'.$stored['environment']);
+        if (($stored['mode'] ?? null) !== 'operational' || ($stored['environment'] ?? null) !== config('faros.data_partition')) {
+            throw new DomainException('CONTEXT_STALE');
+        }
+        $choice = empty($stored['source_id']) ? 'faros' : 'sap:'.$stored['source_id'];
         $fresh = $this->select($request->user(), $choice, $stored['company_id']);
         if (($stored['source_version'] ?? null) !== ($fresh['source_version'] ?? null)) {
             throw new DomainException('CONTEXT_STALE');
@@ -114,22 +109,22 @@ class GlobalSourceContext
     public function scope(Builder $query, string $kind): void
     {
         $context = $this->current();
-        if (! $context || $context['mode'] !== 'operational' || ! request()->attributes->get('faros.scope_financial')) {
+        if (! request()->attributes->get('faros.scope_financial')) {
             return;
         }
         $table = $query->getModel()->getTable();
-        $query->where($table.'.environment', $context['environment']);
+        $query->where($table.'.environment', config('faros.data_partition'));
         if (in_array($kind, ['member_company_ids', 'company_ids'], true)) {
-            if ($context['company_id']) {
+            if ($context['company_id'] ?? null) {
                 $query->whereRaw('JSON_CONTAINS(?, '.$table.'.'.$kind.')', [json_encode([$context['company_id']])]);
             }
 
             return;
         }
-        if ($context['company_id']) {
+        if ($context['company_id'] ?? null) {
             $query->where($table.'.company_id', $context['company_id']);
         }
-        if ($context['source_id']) {
+        if ($context['source_id'] ?? null) {
             if ($kind === 'source') {
                 $query->where($table.'.id', $context['source_id']);
             } elseif ($kind === 'direct') {

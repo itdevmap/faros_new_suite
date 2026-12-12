@@ -48,11 +48,6 @@ Artisan::command('faros:user:create', function () {
 })->purpose('Provision an account with a hidden password prompt; no financial permissions granted.');
 
 Artisan::command('faros:security:install', function () {
-    if (! app()->environment(['local', 'testing'])) {
-        $this->error('Local/testing installation only; production deployment requires its own reviewed runbook.');
-
-        return 1;
-    }
     app(SecurityCatalog::class)->install();
     $this->info('Permission and role metadata installed; no company/user/financial data seeded.');
 
@@ -60,7 +55,7 @@ Artisan::command('faros:security:install', function () {
 });
 
 Artisan::command('faros:security:bootstrap {--user-id=}', function () {
-    if (! app()->environment(['local', 'testing']) || ! ctype_digit((string) $this->option('user-id'))) {
+    if (! ctype_digit((string) $this->option('user-id'))) {
         $this->error('An explicit existing active user-id and local/testing environment are required.');
 
         return 1;
@@ -93,15 +88,24 @@ Artisan::command('faros:sap:credentials {source} {--actor-id=}', function () {
     $this->info('Credentials stored encrypted; connection must be tested again.');
 });
 Artisan::command('faros:sap:recover-stale', function () {
-    SapSyncRun::whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(SapSync::class)->failed($id, 'SAP_WORKER_STALE'));
+    SapSyncRun::where('environment', config('faros.data_partition'))->whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(SapSync::class)->failed($id, 'SAP_WORKER_STALE'));
     $this->info('Stale runs marked failed; retry with a new period request key.');
 });
 Schedule::command('faros:sap:recover-stale')->everyFiveMinutes()->withoutOverlapping();
 
 Artisan::command('faros:gmail:enqueue', function () {
-    MailboxConnection::where('is_active', true)->where('schedule_enabled', true)->get()->each(function ($c) {
+    if (! config('gmail.sync_enabled')) {
+        $this->info('Gmail automatic sync is disabled.');
+
+        return;
+    }
+    $due = now('UTC')->subMinutes(config('gmail.sync_interval_minutes'));
+    MailboxConnection::where('environment', config('faros.data_partition'))->where('is_active', true)->where('schedule_enabled', true)
+        ->where(fn ($q) => $q->whereNull('last_attempt_at')->orWhere('last_attempt_at', '<=', $due))
+        ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('mail_fetch_runs')->whereColumn('mailbox_connection_id', 'mailbox_connections.id')->whereIn('status', ['queued', 'running']))
+        ->lazyById(100)->each(function ($c) {
         try {
-            app(GmailFetch::class)->request(User::findOrFail($c->actor_id), $c->id, ['period_start' => now('Asia/Jakarta')->subDays(7)->toDateString(), 'period_end' => now('Asia/Jakarta')->toDateString(), 'request_key' => (string) Str::uuid()]);
+            app(GmailFetch::class)->requestSync(User::findOrFail($c->actor_id), $c->id, ['request_key' => (string) Str::uuid()], true);
         } catch (Throwable) {
             app(AuditTrailService::class)->append('gmail', 'schedule.skipped', 'mailbox_connection', $c->id, $c->actor_id, $c->company_id, after: ['reason_code' => 'GMAIL_SCHEDULE_NOT_READY']);
         }
@@ -109,16 +113,19 @@ Artisan::command('faros:gmail:enqueue', function () {
     $this->info('Enabled authorized mailboxes queued; no email sent or modified.');
 });
 Artisan::command('faros:intake:recover-stale', function () {
-    MailFetchRun::whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(GmailFetch::class)->failed($id, 'GMAIL_WORKER_STALE'));
-    StatementImport::where('scan_status', 'pending')->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(StatementIntake::class)->scanFailed($id, 'INTAKE_WORKER_STALE'));
-    StatementImport::where('scan_status', 'scanning')->where('scan_started_at', '<', now('UTC')->subSeconds(config('intake.scan_lease_seconds')))->pluck('id')->each(fn ($id) => app(StatementIntake::class)->scanFailed($id, 'INTAKE_WORKER_STALE'));
+    MailFetchRun::where('environment', config('faros.data_partition'))->where(fn ($q) => $q
+        ->where(fn ($stale) => $stale->where('status', 'queued')->where('updated_at', '<', now()->subMinutes(30)))
+        ->orWhere(fn ($stale) => $stale->where('status', 'running')->where('updated_at', '<', now()->subMinutes(16))))
+        ->pluck('id')->each(fn ($id) => app(GmailFetch::class)->failed($id, 'GMAIL_WORKER_STALE'));
+    StatementImport::where('environment', config('faros.data_partition'))->where('scan_status', 'pending')->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(StatementIntake::class)->scanFailed($id, 'INTAKE_WORKER_STALE'));
+    StatementImport::where('environment', config('faros.data_partition'))->where('scan_status', 'scanning')->where('scan_started_at', '<', now('UTC')->subSeconds(config('intake.scan_lease_seconds')))->pluck('id')->each(fn ($id) => app(StatementIntake::class)->scanFailed($id, 'INTAKE_WORKER_STALE'));
     $this->info('Stale runs quarantined/failed with audit; no evidence deleted.');
 });
-Schedule::command('faros:gmail:enqueue')->hourly()->withoutOverlapping();
+Schedule::command('faros:gmail:enqueue')->everyMinute()->when(fn () => config('gmail.sync_enabled'))->withoutOverlapping(10);
 Schedule::command('faros:intake:recover-stale')->everyFiveMinutes()->withoutOverlapping();
 
 Artisan::command('faros:parsing:recover-stale', function () {
-    StatementParseRun::whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(StatementParsing::class)->failed($id, 'PARSER_WORKER_STALE'));
+    StatementParseRun::whereIn('statement_import_id', StatementImport::select('id')->where('environment', config('faros.data_partition')))->whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(StatementParsing::class)->failed($id, 'PARSER_WORKER_STALE'));
     $this->info('Stale parser runs marked failed; immutable source/approved versions retained.');
 });
 Schedule::command('faros:parsing:recover-stale')->everyFiveMinutes()->withoutOverlapping();
@@ -127,3 +134,55 @@ require __DIR__.'/intake-runtime.php';
 
 require __DIR__.'/reconciliation-runtime.php';
 require __DIR__.'/sap-runtime.php';
+
+Artisan::command('faros:test-seed {action : create, list, status, cleanup, reset or refresh} {--batch=} {--dry-run} {--variant=closed}', function () {
+    $runtime = app(\App\Services\Uat\UatRuntime::class);
+    $runtime->guard();
+    $service = app(\App\Services\Uat\UatBatchSeeder::class);
+    $cleanup = app(\App\Services\Uat\UatBatchCleanup::class);
+    $action = $this->argument('action');
+    if ($action === 'create') {
+        return $this->call('db:seed', ['--class' => \Database\Seeders\FarosEndToEndTestingSeeder::class]);
+    }
+    if ($action === 'list') {
+        $this->table(['Batch', 'State', 'Cutoff'], \App\Models\FarosUatBatch::latest()->get()
+            ->map(fn ($batch) => [$batch->code, $batch->state, $batch->cutoff->toDateString()])->all());
+
+        return 0;
+    }
+    $batch = \App\Models\FarosUatBatch::where('code', $this->option('batch'))->firstOrFail();
+    if ($action === 'status' || (in_array($action, ['cleanup', 'reset'], true) && $this->option('dry-run'))) {
+        $this->line(json_encode($cleanup->plan($batch), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+        if ($action === 'status') {
+            $this->table(['Process', 'State', 'Count'], collect([
+                ['statement_imports', 'scan_status'], ['sap_sync_runs', 'status'], ['bank_matching_runs', 'status'],
+                ['ar_analysis_runs', 'status'], ['ap_analysis_runs', 'status'], ['reconciliation_cases', 'status'],
+            ])->flatMap(fn ($item) => \Illuminate\Support\Facades\DB::table($item[0])->where('company_id', $batch->company_id)
+                ->selectRaw($item[1].', count(*) as total')->groupBy($item[1])->get()
+                ->map(fn ($row) => [$item[0], $row->{$item[1]}, $row->total]))->all());
+        }
+
+        return 0;
+    }
+    if ($action === 'refresh') {
+        $service->refresh($batch, $this->option('variant'));
+        $this->info('Synthetic SAP refresh processed. Inspect status and the existing workspace.');
+
+        return 0;
+    }
+    if (! in_array($action, ['cleanup', 'reset'], true)) {
+        $this->error('Unknown FAROS test-seed action.');
+
+        return 1;
+    }
+    $runtime->exclusive(function () use ($cleanup, $batch, $action, $service) {
+        $this->line(json_encode($cleanup->cleanup($batch), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+        if ($action === 'reset') {
+            $fresh = $service->createInitial();
+            $this->info("Reset created {$fresh->code}.");
+            $this->line('Private login details: '.$service->loginPath($fresh));
+        }
+    });
+
+    return 0;
+})->purpose('Manage synthetic FAROS business data on the existing isolated E2E database');

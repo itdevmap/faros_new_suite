@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AuthEvent;
 use App\Models\User;
 use App\Services\AuthEventRecorder;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
@@ -43,6 +44,54 @@ class AuthenticationTest extends TestCase
         foreach (['/dashboard', '/workspace/bank', '/workspace/working-capital', '/workspace/administration'] as $path) {
             $this->get($path)->assertRedirect('/login');
         }
+    }
+
+    public function test_expired_login_form_opens_a_fresh_form_and_accepts_a_new_login(): void
+    {
+        $this->enforceCsrf();
+        $user = $this->user();
+        $this->post('/login', [
+            '_token' => 'stale-token', 'email' => $user->email, 'password' => self::PASSWORD,
+        ])->assertStatus(303)->assertRedirect('/login?expired=1')
+            ->assertSessionMissing('_old_input.password');
+        $this->assertGuest();
+        $this->assertDatabaseMissing('auth_events', ['action' => 'login.succeeded', 'user_id' => $user->id]);
+
+        $this->get('/login?expired=1')->assertOk()->assertHeader('Cache-Control', 'no-store, private')
+            ->assertSee('Sesi login berakhir. Silakan masuk kembali.');
+        $this->post('/login', [
+            '_token' => session()->token(), 'email' => $user->email, 'password' => self::PASSWORD,
+        ])->assertRedirect('/dashboard');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_expired_workspace_session_signals_login_for_ajax_get_and_post(): void
+    {
+        $this->enforceCsrf();
+        $this->getJson('/workspace/ar')->assertUnauthorized()->assertHeader('X-Faros-Session-Expired', '1');
+        $this->postJson('/context/source', ['_token' => 'stale-token'])
+            ->assertStatus(419)->assertHeader('X-Faros-Session-Expired', '1');
+    }
+
+    public function test_stale_form_from_an_active_session_requires_refresh_without_logging_out(): void
+    {
+        $this->enforceCsrf();
+        $user = $this->user();
+        $this->actingAs($user)->postJson('/logout', ['_token' => 'stale-token'])
+            ->assertStatus(419)->assertHeaderMissing('X-Faros-Session-Expired')
+            ->assertJsonPath('message', 'Sesi formulir telah berakhir. Muat ulang halaman sebelum melanjutkan.');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    private function enforceCsrf(): void
+    {
+        $this->app->instance(PreventRequestForgery::class, new class($this->app, $this->app['encrypter']) extends PreventRequestForgery
+        {
+            protected function runningUnitTests()
+            {
+                return false;
+            }
+        });
     }
 
     public function test_active_user_can_login_with_normalized_email_and_hashed_password(): void

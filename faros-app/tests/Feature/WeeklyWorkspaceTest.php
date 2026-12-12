@@ -59,6 +59,25 @@ class WeeklyWorkspaceTest extends TestCase
         foreach(['Saldo Cut-off','Budget Mingguan','Rencana AR','Rencana AP','Forecast','Funding Holding','Budget vs Actual'] as $tab)$this->get('/workspace/working-capital?'.http_build_query(['mode'=>'operational','company'=>$this->company->id,'tab'=>$tab,'cutoff'=>'2026-11-02','week_start'=>'2026-11-09','bank_account_id'=>$this->account->id]))->assertOk()->assertSee('data-weekly-workspace',false);
         $this->assertSame($before,CashWorkflow::count());Http::assertNothingSent();
     }
+
+    public function test_unmapped_account_shows_scoped_empty_state_on_both_invoice_tabs(): void
+    {
+        $this->account->update(['sap_data_source_id' => null]);
+        $viewer = \App\Models\User::factory()->create();
+        $role = \App\Models\Role::create(['code' => 'weekly_invoice_reader', 'label' => 'Synthetic invoice reader', 'is_active' => true]);
+        $role->permissions()->attach(\App\Models\Permission::whereIn('code', ['working_capital.view', 'ar.view', 'ap.view'])->pluck('id'));
+        $viewer->roles()->attach($role);
+        DB::table('user_company_access')->insert(['user_id' => $viewer->id, 'company_id' => $this->company->id, 'can_view' => true, 'can_approve' => false]);
+        $masterUrl = route('workspace.show', ['module' => 'master-data', 'tab' => 'Rekening Bank']);
+        foreach (['Rencana AR', 'Rencana AP'] as $tab) {
+            $path = '/workspace/working-capital?'.http_build_query(['mode' => 'operational', 'tab' => $tab, 'company' => $this->company->id, 'bank_account_id' => $this->account->id]);
+            $this->actingAs($this->maker)->get($path)->assertOk()->assertSee('Rekening belum terhubung ke sumber SAP.')->assertSee('href="'.$masterUrl.'"', false)->assertViewHas('catalog', null)->assertViewHas('editable', false);
+            $this->actingAs($viewer)->get($path)->assertOk()->assertSee('Rekening belum terhubung ke sumber SAP.')->assertDontSee('href="'.$masterUrl.'"', false);
+        }
+        DB::table('user_company_access')->where('user_id', $viewer->id)->update(['can_view' => false]);
+        $this->get($path)->assertForbidden();
+        Http::assertNothingSent();
+    }
     public function test_independent_review_approval_freezes_plan_and_stale_edits_cannot_overwrite_it():void
     {
         $service=app(WeeklyPlanning::class);$w=$service->save($this->maker,'weekly_plan',$this->input());
@@ -141,7 +160,7 @@ class WeeklyWorkspaceTest extends TestCase
         $accounts=[$this->account];$companies=[$this->company->id];
         for($i=1;$i<13;$i++){$company=app(\App\Services\SecurityAdministration::class)->company($this->admin,['company_code'=>'QA_WEEKLY_'.$i.'_'.strtoupper(Str::random(6)),'company_name'=>'Synthetic weekly scale']);app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$company->id,true,false);$source=$this->source->replicate();$source->company_id=$company->id;$source->company_db='SYNTHETIC_SCALE_'.$company->id;$source->credential_reference='SYNTHETIC_SCALE_'.$company->id;$source->credentials=null;$source->save();$companies[]=$company->id;for($j=0;$j<5;$j++){$bank=$this->account->replicate();$bank->company_id=$company->id;$bank->sap_data_source_id=$source->id;$bank->gl_account='SYNTHETIC_BANK_'.$j;$bank->bank_code='SYNTHETIC_BANK_'.$j;$bank->account_number='QASCALE'.$i.$j;$bank->last_four=substr($bank->account_number,-4);$bank->account_hash=hash_hmac('sha256',$bank->account_number,config('intake.account_hash_key'));$bank->save();$accounts[]=$bank;}}
         $partial=$accounts[1];foreach([$this->reviewer,$this->approver] as $actor)app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$actor->id,$partial->company_id,true,$actor->id===$this->approver->id);
-        $originalAccount=$this->account;$this->account=$partial;$csv=str_replace(['QA00001234','#Period End: 2026-11-02','#Closing Balance: 900000'],[$partial->account_number,'#Period End: 2026-11-01','#Closing Balance: 1200000'],file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));$csv=preg_replace('/^2026-11-02,REF02.*\R?/m','',$csv);$this->cashStatement($csv);$this->account=$originalAccount;
+        $originalAccount=$this->account;$this->account=$partial;$csv=str_replace(['QA00001234','#Period End: 2026-11-02','#Closing Balance: 900000'],[$partial->account_number,'#Period End: 2026-11-01','#Closing Balance: 1200000'],file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));$csv=preg_replace('/^2026-11-02,REF02.*\R?/m','',$csv);$this->cashStatement($csv);$this->account=$originalAccount;
         $url='/workspace/working-capital?'.http_build_query(['mode'=>'operational','tab'=>'Saldo Cut-off','company'=>'all','cutoff'=>'2026-11-02','week_start'=>'2026-11-09']);$r=$this->actingAs($this->maker)->get($url);$r->assertOk();$this->assertCount(61,$r->viewData('accounts'));$this->assertCount(13,$r->viewData('companies'));$this->assertSame(1,$r->viewData('totals')['valid']);$this->assertNull($r->viewData('totals')['opening']);$this->assertSame('900000.0000',$r->viewData('totals')['opening_subtotal']);$this->assertSame('PARTIAL',$r->viewData('positions')[$accounts[1]->id]['status']);$this->assertSame('1200000.0000',$r->viewData('positions')[$accounts[1]->id]['candidate']);$this->assertSame('MISSING',$r->viewData('positions')[$accounts[2]->id]['status']);$this->assertGreaterThan(3,$r->viewData('accounts')->pluck('bank_code')->unique()->count());
         $position=app(WeeklyPlanning::class)->balance($this->maker,$this->account->id,'2026-11-03');$this->assertNull($position['balance']);$this->assertNotNull($position['candidate']);
         $this->get($url.'&company=999999')->assertForbidden();$this->get($url.'&company='.$this->company->id.'&bank_account_id='.$accounts[1]->id)->assertNotFound();Http::assertNothingSent();
@@ -149,7 +168,7 @@ class WeeklyWorkspaceTest extends TestCase
 
     public function test_native_ar_ap_actual_document_links_and_outside_week_timing_are_preserved():void
     {
-        $csv=str_replace('#Period Start: 2026-11-01','#Period Start: 2026-10-31',file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));$this->cashStatement($csv);
+        $csv=str_replace('#Period Start: 2026-11-01','#Period Start: 2026-10-31',file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));$this->cashStatement($csv);
         $bank=app(\App\Services\Reconciliation\ReconciliationWorkflow::class)->createBank($this->maker,$this->bankInput());$this->approvedCase($bank);$service=app(WeeklyPlanning::class);
         $ar=$this->line;$ar['date']='2026-11-02';$ap=app(WeeklyInvoiceCatalog::class)->page($this->maker,$this->account,'ap',[])['items'][0];$apLine=['module'=>'ap','id'=>$ap['id'],'run_id'=>$ap['run_id'],'amount'=>'300000','date'=>'2026-11-02','probability'=>100,'priority'=>'High'];
         $plan=$service->save($this->maker,'weekly_plan',$this->input(['cutoff'=>'2026-10-31','week_start'=>'2026-11-02','selections'=>[$ar,$apLine],'expenses'=>[]]));$baseline=$this->approveWeekly($plan);
@@ -170,7 +189,7 @@ class WeeklyWorkspaceTest extends TestCase
     {
         C::setTestNow('2026-11-08 12:00:00 Asia/Jakarta');$o=$this->apObjects();foreach(['Invoices','PurchaseInvoices'] as $family){$o[$family][0]['DocumentStatus']='bost_Open';$o[$family][0]['PaidToDate']='0';unset($o[$family][0]['UpdateDate']);}$this->sap=$this->snapshot($o,'2026-10-20','2026-11-08');
         foreach([ArAnalysis::class,ApAnalysis::class] as $class){$engine=app($class);$run=$engine->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-08','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);$engine->execute($run->id);}
-        $this->cashStatement(str_replace('#Period End: 2026-11-02','#Period End: 2026-11-08',file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'))));
+        $this->cashStatement(str_replace('#Period End: 2026-11-02','#Period End: 2026-11-08',file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'))));
         $bank=app(\App\Services\Reconciliation\ReconciliationWorkflow::class)->createBank($this->maker,$this->bankInput());$this->approvedCase($bank);$ap=app(WeeklyInvoiceCatalog::class)->page($this->maker,$this->account,'ap',[])['items'][0];$line=['module'=>'ap','id'=>$ap['id'],'run_id'=>$ap['run_id'],'date'=>'2026-11-03','amount'=>'300000','probability'=>100,'priority'=>'Normal'];$service=app(WeeklyPlanning::class);$plan=$service->save($this->maker,'weekly_plan',$this->input(['cutoff'=>'2026-11-01','week_start'=>'2026-11-02','selections'=>[$line],'expenses'=>[]]));$baseline=$this->approveWeekly($plan);
         $tx=collect($this->tx)->first(fn($t)=>$t->transaction_date==='2026-11-02');$selected=$baseline->payload['input']['data']['selections'][0];$actual=$service->save($this->maker,'weekly_actual',$this->input(['cutoff'=>'2026-11-01','week_start'=>'2026-11-02','selections'=>[],'expenses'=>[],'plan_snapshot_id'=>$baseline->id,'transaction_id'=>$tx->id,'line_key'=>'ap|'.$selected['invoice_key'],'amount'=>'300000']));$this->approveWeekly($actual);
         C::setTestNow('2026-11-09 12:00:00 Asia/Jakarta');$result=app(\App\Services\WorkingCapital\WeeklyActual::class)->read($this->maker,$baseline);$this->assertTrue($result['complete']);$this->assertSame('300000.0000',$result['actual']['ap']);$this->assertSame('0.0000',$result['variance']['ap']);$this->assertSame('100.0000',$result['accuracy']['ap']);$this->assertSame('900000.0000',$result['gl_closing']);$this->assertSame(7,$result['covered_days']);$this->assertCount(1,$result['timing']);$this->assertSame(-1,$result['timing'][0]['days']);$this->assertSame('DATE_VARIANCE',$result['timing'][0]['state']);

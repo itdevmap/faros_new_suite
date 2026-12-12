@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BankAccount;
 use App\Models\BankStatement;
 use App\Models\Company;
+use App\Models\GmailInboxMessage;
 use App\Models\MailboxConnection;
 use App\Models\MailFetchRun;
 use App\Models\SapDataSource;
@@ -12,11 +13,12 @@ use App\Models\StatementImport;
 use App\Models\StatementParseRun;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
+use App\Services\Intake\CreditCardDocuments;
 use App\Services\Intake\IntakeRuntime;
 use App\Services\Intake\StatementIntake;
 use App\Services\Parsing\StatementEvidence;
 use App\Services\Sap\SapBankGl;
-use App\Services\TestingWorkflowAccess;
+use App\Services\WorkflowIndependence;
 use App\Support\OperationMessage;
 use App\Support\StatementPage;
 use DomainException;
@@ -30,15 +32,20 @@ class IntakeController extends Controller
     {
         $access = app(AccessControl::class);
         $ids = $access->companyIds($r->user(), 'bank.statement.view');
+        $cardViewIds = $tab === 'Email Inbox' ? $access->companyIds($r->user(), CreditCardDocuments::VIEW) : [];
         $manage = $access->allows($r->user(), 'admin.companies');
         $emailAdmin = $access->allows($r->user(), 'admin.email');
-        if (! $ids && ! $manage && ! $emailAdmin) {
+        $cardUploadPage = $tab === 'Upload Manual' && in_array($definition['credit_card_tab'], $definition['tabs'], true);
+        if (! $ids && ! $cardViewIds && ! $manage && ! $emailAdmin && ! $cardUploadPage) {
             $access->authorize($r->user(), 'bank.statement.view');
         }
-        $filters = $r->validate(['import_id' => ['nullable', 'uuid'], 'statement_id' => ['nullable', 'uuid'], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'pdf_page' => ['nullable', 'integer', 'min:1', 'max:50'], 'environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'company_id' => ['nullable', 'integer', 'min:1'], 'account_id' => ['nullable', 'integer', 'min:1'], 'status' => ['nullable', Rule::in(['quarantined', 'ready', 'rejected'])]]);
-        $environment = $filters['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
+        $filters = $r->validate(['import_id' => ['nullable', 'uuid'], 'statement_id' => ['nullable', 'uuid'], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'pdf_page' => ['nullable', 'integer', 'min:1', 'max:50'], 'environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'company_id' => ['nullable', 'integer', 'min:1'], 'account_id' => ['nullable', 'integer', 'min:1'], 'status' => ['nullable', Rule::in(['quarantined', 'ready', 'rejected'])]]);
+        $environment = $filters['environment'] ?? (config('faros.data_partition'));
+        if ($tab === 'Upload Manual') {
+            $environment = MasterDataController::environment();
+        }
         $companies = Company::where('is_active', true)->when(! $manage && ! $emailAdmin, fn ($q) => $q->whereIn('id', $ids))->orderBy('company_code')->limit(100)->get();
-        if (! empty($filters['company_id']) && ! $manage && ! $emailAdmin) {
+        if (! empty($filters['company_id']) && ! $manage && ! $emailAdmin && ! in_array((int) $filters['company_id'], $cardViewIds, true)) {
             $access->authorize($r->user(), 'bank.statement.view', (int) $filters['company_id']);
         }
         $accountQuery = BankAccount::where('environment', $environment)->when(! $manage && ! $emailAdmin, fn ($q) => $q->whereIn('company_id', $ids))->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->orderBy('id');
@@ -52,12 +59,32 @@ class IntakeController extends Controller
         }
         $search = $r->validate(['q' => ['nullable', 'string', 'max:36', 'regex:/^[A-Za-z0-9-]*$/D'], 'origin' => ['nullable', Rule::in(['gmail', 'manual'])]]);
         $imports = StatementImport::where('environment', $environment)->whereIn('company_id', $ids)->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->when($filters['account_id'] ?? null, fn ($q, $id) => $q->where('bank_account_id', $id))->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))->when($search['q'] ?? null, fn ($q, $prefix) => $q->where('id', 'like', $prefix.'%'))->when($search['origin'] ?? null, fn ($q, $origin) => $q->where('source', $origin))->latest()->paginate(15)->withQueryString();
-        $connections = MailboxConnection::where('environment', $environment)->when(! $emailAdmin, fn ($q) => $q->whereIn('company_id', $ids))->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->latest()->limit(100)->get();
-        $fetchRuns = MailFetchRun::where('environment', $environment)->whereIn('company_id', $ids)->latest()->limit(10)->get();
+        $connectionQuery = MailboxConnection::where('environment', $environment)
+            ->when(! $emailAdmin, fn ($q) => $q->where(fn ($scope) => $scope
+                ->where(fn ($bank) => $bank->whereNull('credit_card_account_id')->whereIn('company_id', $ids))
+                ->orWhere(fn ($card) => $card->whereNotNull('credit_card_account_id')->whereIn('company_id', $cardViewIds))))
+            ->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id));
+        $activeGmailCount = (clone $connectionQuery)->where('is_active', true)->count();
+        $connections = $tab === 'Email Inbox' ? $connectionQuery->latest()->limit(100)->get() : collect();
+        $gmailScope = fn ($query) => $query->where('environment', $environment)
+            ->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))
+            ->where(fn ($q) => $q->where(fn ($bank) => $bank->where('document_type', 'bank_statement')->whereIn('company_id', $ids))
+                ->orWhere(fn ($card) => $card->where('document_type', 'credit_card_statement')->whereIn('company_id', $cardViewIds)));
+        $fetchRuns = $tab === 'Email Inbox' ? $gmailScope(MailFetchRun::query())->latest()->limit(10)->get() : collect();
+        $inboxMessages = $tab === 'Email Inbox' ? $gmailScope(GmailInboxMessage::query())
+            ->when($filters['account_id'] ?? null, fn ($q, $id) => $q->whereHas('mailbox', fn ($mailbox) => $mailbox->where('bank_account_id', $id)))
+            ->with([
+                'mailbox:id,mailbox_address',
+                'attachments.bankImport' => fn ($q) => $q->whereIn('company_id', $ids),
+                'attachments.cardDocument' => fn ($q) => $q->whereIn('company_id', $cardViewIds),
+            ])->latest('received_at')->orderByDesc('id')->paginate(15, ['*'], 'gmail_page')->withQueryString() : null;
+        $cardUploadIds = $tab === 'Email Inbox' ? $access->companyIds($r->user(), CreditCardDocuments::UPLOAD) : [];
         $sources = $manage ? SapDataSource::where('is_active', true)->orderBy('id')->limit(100)->get() : collect();
+        $uploadType = StatementPage::uploadType($r, $definition, $tab);
+        $uploadCards = $cardUploadPage ? CreditCardDocumentController::uploadCards($r->user(), $environment, $filters['company_id'] ?? null) : collect();
         $uploadIds = $access->companyIds($r->user(), 'bank.statement.upload');
         // Apply financial grants before the bounded selector catalog, independently of admin masters.
-        $uploadAccounts = BankAccount::where('environment', $environment)->whereIn('company_id', $uploadIds)->where('is_active', true)->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->orderBy('bank_code')->orderBy('id')->limit(501)->get();
+        $uploadAccounts = BankAccount::where('environment', $environment)->whereIn('company_id', array_intersect($ids, $uploadIds))->where('is_active', true)->where(fn ($q) => $q->whereNull('bank_id')->orWhereHas('bank', fn ($bank) => $bank->where('is_active', true)))->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->orderBy('bank_code')->orderBy('id')->limit(501)->get();
         $uploadAccountLimitReached = $uploadAccounts->count() > 500;
         $uploadAccounts = $uploadAccounts->take(500);
         foreach ($imports->getCollection()->groupBy('company_id') as $companyId => $visible) {
@@ -94,7 +121,7 @@ class IntakeController extends Controller
             $canPrepare = $selectedStatement && $selectedEvidence && $selectedStatement->maker_id === $r->user()->id && in_array($selectedStatement->status, ['draft', 'changes_requested'], true) && $canParse;
             $canCorrect = $canPrepare && in_array($selectedEvidence['result']['engine'] ?? '', ['pdf_text', 'windows_ocr'], true);
             $valid = $selectedEvidence['validation']['validated'] ?? false;
-            $actionAbilities = ['submit' => $canPrepare && $valid, 'review' => $selectedStatement && $valid && $selectedStatement->status === 'submitted' && ! app(TestingWorkflowAccess::class)->overlaps($r->user(), $selectedStatement->environment, $selectedStatement->company_id, [$selectedStatement->maker_id]) && $access->allows($r->user(), 'bank.statement.review', $selectedStatement->company_id), 'return' => $selectedStatement && in_array($selectedStatement->status, ['submitted', 'reviewed'], true) && ! app(TestingWorkflowAccess::class)->overlaps($r->user(), $selectedStatement->environment, $selectedStatement->company_id, [$selectedStatement->maker_id]) && $access->allows($r->user(), 'bank.statement.review', $selectedStatement->company_id), 'approve' => $selectedStatement && $valid && $selectedStatement->status === 'reviewed' && ! app(TestingWorkflowAccess::class)->overlaps($r->user(), $selectedStatement->environment, $selectedStatement->company_id, [$selectedStatement->maker_id]) && ! app(TestingWorkflowAccess::class)->overlaps($r->user(), $selectedStatement->environment, $selectedStatement->company_id, [$selectedStatement->reviewer_id]) && $access->allows($r->user(), 'bank.statement.approve', $selectedStatement->company_id)];
+            $actionAbilities = ['submit' => $canPrepare && $valid, 'review' => $selectedStatement && $valid && $selectedStatement->status === 'submitted' && ! app(WorkflowIndependence::class)->overlaps($r->user(), [$selectedStatement->maker_id]) && $access->allows($r->user(), 'bank.statement.review', $selectedStatement->company_id), 'return' => $selectedStatement && in_array($selectedStatement->status, ['submitted', 'reviewed'], true) && ! app(WorkflowIndependence::class)->overlaps($r->user(), [$selectedStatement->maker_id]) && $access->allows($r->user(), 'bank.statement.review', $selectedStatement->company_id), 'approve' => $selectedStatement && $valid && $selectedStatement->status === 'reviewed' && ! app(WorkflowIndependence::class)->overlaps($r->user(), [$selectedStatement->maker_id]) && ! app(WorkflowIndependence::class)->overlaps($r->user(), [$selectedStatement->reviewer_id]) && $access->allows($r->user(), 'bank.statement.approve', $selectedStatement->company_id)];
             $page = (int) ($filters['rows_page'] ?? 1);
             $allRows = $selectedEvidence['rows'] ?? [];
             $parsedRows = new LengthAwarePaginator(array_slice($allRows, ($page - 1) * 20, 20, true), count($allRows), 20, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'rows_page']);
@@ -104,18 +131,31 @@ class IntakeController extends Controller
         $module = 'statements';
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_statement_intake'];
 
-        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage')));
+        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'activeGmailCount', 'fetchRuns', 'inboxMessages', 'cardUploadIds', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'uploadType', 'uploadCards', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage')));
     }
 
     public function account(Request $r)
     {
-        return $this->change($r, fn () => app(StatementIntake::class)->account($r->user(), $r->only('company_id', 'environment', 'bank_code', 'account_number', 'currency_code', 'gl_account', 'sap_data_source_id')));
+        if ($r->boolean('from_master_data')) {
+            app(AccessControl::class)->authorize($r->user(), 'admin.companies');
+            $sourceId = $r->attributes->get('faros.context')['source_id'] ?? null;
+            $r->validate([
+                'bank_id' => ['required', 'integer', 'min:1'],
+                'environment' => ['required', Rule::in([MasterDataController::environment()])],
+                'sap_data_source_id' => $sourceId ? ['required', 'integer', Rule::in([$sourceId])] : ['nullable', 'integer'],
+            ]);
+        }
+
+        return $this->change($r, fn () => app(StatementIntake::class)->account($r->user(), $r->only('company_id', 'environment', 'bank_id', 'bank_code', 'account_number', 'currency_code', 'gl_account', 'sap_data_source_id')));
     }
 
     public function accountActive(Request $r, int $account)
     {
         app(AccessControl::class)->authorize($r->user(), 'admin.companies');
         $d = $r->validate(['is_active' => ['required', 'boolean'], 'expected_active' => ['required', 'boolean']]);
+        if ($r->boolean('from_master_data')) {
+            BankAccount::where('environment', MasterDataController::environment())->findOrFail($account);
+        }
 
         return $this->change($r, fn () => app(StatementIntake::class)->accountActive($r->user(), $account, (bool) $d['is_active'], (bool) $d['expected_active']));
     }
@@ -124,9 +164,13 @@ class IntakeController extends Controller
     {
         app(AccessControl::class)->authorize($r->user(), 'admin.companies');
         app(AccessControl::class)->authorize($r->user(), 'sap.connection.manage');
-        $d = $r->validate(['company_id' => ['required', 'integer', 'min:1'], 'environment' => ['required', Rule::in(['Testing', 'Production'])], 'sap_data_source_id' => ['required', 'integer', 'min:1'], 'currency_code' => ['required', 'regex:/^[A-Z]{3}$/D']]);
+        $d = $r->validate(['company_id' => ['required', 'integer', 'min:1'], 'environment' => ['required', Rule::in([config('faros.data_partition')])], 'sap_data_source_id' => ['required', 'integer', 'min:1'], 'currency_code' => ['required', 'regex:/^[A-Z]{3}$/D']]);
+        $kind = $r->validate(['account_kind' => ['sometimes', Rule::in(['bank', 'card'])]])['account_kind'] ?? 'bank';
+        if ($kind === 'card') {
+            app(AccessControl::class)->authorize($r->user(), 'credit_card.master.manage', (int) $d['company_id']);
+        }
         try {
-            $data = app(SapBankGl::class)->catalog($r->user(), (int) $d['company_id'], $d['environment'], (int) $d['sap_data_source_id'], $d['currency_code']);
+            $data = app(SapBankGl::class)->catalog($r->user(), (int) $d['company_id'], $d['environment'], (int) $d['sap_data_source_id'], $d['currency_code'], $kind);
 
             return response()->json($data)->header('Cache-Control', 'no-store, private');
         } catch (DomainException $error) {
@@ -136,12 +180,30 @@ class IntakeController extends Controller
         }
     }
 
+    public function uploadDocument(Request $request, CreditCardDocumentController $cards, CreditCardDocuments $documents)
+    {
+        $data = $request->validate(['document_type' => ['required', Rule::in(['bank_statement', 'credit_card_statement'])]]);
+        if ($data['document_type'] === 'credit_card_statement') {
+            $request->validate(['bank_account_id' => ['prohibited']]);
+
+            return $cards->upload($request, $documents);
+        }
+
+        $request->validate(['card_id' => ['prohibited']]);
+
+        return $this->upload($request);
+    }
+
     public function upload(Request $r)
     {
         if (! app(AccessControl::class)->companyIds($r->user(), 'bank.statement.upload')) {
             app(AccessControl::class)->authorize($r->user(), 'bank.statement.upload');
         }
-        $d = $r->validate(['bank_account_id' => ['required', 'integer', 'exists:bank_accounts,id'], 'file' => ['required', 'file', 'max:10240']]);
+        $d = $r->validate(['document_type' => ['sometimes', Rule::in(['bank_statement'])], 'bank_account_id' => ['required', 'integer', 'exists:bank_accounts,id'], 'file' => ['required', 'file', 'max:10240']]);
+        if ($r->routeIs('intake.document.upload')) {
+            $account = BankAccount::where('environment', MasterDataController::environment())->findOrFail($d['bank_account_id']);
+            app(AccessControl::class)->authorize($r->user(), 'bank.statement.view', $account->company_id);
+        }
         try {
             $file = $r->file('file');
             $i = app(StatementIntake::class)->upload($r->user(), (int) $d['bank_account_id'], $file->getRealPath(), $file->getClientOriginalName());
@@ -212,6 +274,9 @@ class IntakeController extends Controller
 
     private function back()
     {
+        if (request()->boolean('from_master_data')) {
+            return redirect()->route('workspace.show', ['module' => 'master-data', 'tab' => 'Rekening Bank']);
+        }
         return redirect()->route('workspace.show', ['module' => 'statements', 'mode' => 'operational', 'tab' => 'Upload Manual']);
     }
 

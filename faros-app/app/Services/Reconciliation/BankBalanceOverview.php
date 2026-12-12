@@ -24,6 +24,7 @@ class BankBalanceOverview
             $accounts = BankAccount::where('company_id', $snapshot->company_id)
                 ->where('sap_data_source_id', $snapshot->sap_data_source_id)
                 ->where('environment', $snapshot->environment)->where('is_active', true)->orderBy('id')->get();
+            $mappingCounts = $accounts->pluck('gl_account')->filter()->map(fn ($code) => strtolower($code))->countBy();
             $statements = ApprovedStatementSnapshot::whereIn('bank_account_id', $accounts->modelKeys())
                 ->where('company_id', $snapshot->company_id)->where('environment', $snapshot->environment)
                 ->where('period_end', $balanceDate)->orderByDesc('approved_at')->orderBy('id')->get()->groupBy('bank_account_id');
@@ -38,7 +39,8 @@ class BankBalanceOverview
                     'coa' => $account->gl_account, 'bank_balance' => null, 'gl_balance' => null,
                     'bank_status' => 'Belum ada rekening koran approved pada tanggal ini',
                     'gl_status' => $account->gl_account ? 'Riwayat jurnal / saldo awal GL belum lengkap' : 'COA belum dipetakan',
-                    'shared_coa' => false, 'difference' => null, 'pending' => false];
+                    'shared_coa' => $account->gl_account && $mappingCounts->get(strtolower($account->gl_account), 0) > 1,
+                    'difference' => null, 'pending' => false];
                 $statement = ($statements[$account->id] ?? collect())->firstWhere('currency_code', $currency);
                 if ($statement) {
                     try {
@@ -79,9 +81,7 @@ class BankBalanceOverview
             }
             $result = [];
             foreach ($groups as $currency => $rows) {
-                $frequency = array_count_values(array_filter(array_column($rows, 'coa')));
                 foreach ($rows as &$row) {
-                    $row['shared_coa'] = ($frequency[$row['coa'] ?? ''] ?? 0) > 1;
                     if (! $row['shared_coa'] && $row['bank_balance'] !== null && $row['gl_balance'] !== null) {
                         $row['difference'] = D::sub($row['bank_balance'], $row['gl_balance']);
                     }

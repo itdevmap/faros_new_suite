@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 class ApProposals {
     public const CLAIM=['id','company_id','sap_data_source_id','environment','company_db','currency_code','reconciliation_case_id','ap_analysis_run_id','payment_key','invoice_key','mode','card_hash','amount','state','version'];
     public function create(User $actor,array $input):ReconciliationCase {
-        $d=Validator::make($input,['run_id'=>'required|uuid','mode'=>'required|in:SOURCE_ATTRIBUTION,UNAPPLIED_PROPOSAL','request_key'=>'required|uuid','lines'=>'required|array|min:1|max:100','lines.*.invoice_key'=>'required|string|max:128','lines.*.payment_key'=>'required|string|max:128','lines.*.amount'=>'required|string|max:32'])->validate();
+        $d=Validator::make($input,['run_id'=>'required|uuid','mode'=>'required|in:SOURCE_ATTRIBUTION,UNAPPLIED_PROPOSAL','request_key'=>'required|uuid','handoff_id'=>'sometimes|required|uuid','lines'=>'required|array|min:1|max:100','lines.*.invoice_key'=>'required|string|max:128','lines.*.payment_key'=>'required|string|max:128','lines.*.amount'=>'required|string|max:32'])->validate();
         $run=ApAnalysisRun::findOrFail($d['run_id']);app(AccessControl::class)->authorize($actor,'ap.reconcile',$run->company_id);
         return DB::transaction(function()use($actor,$d,$run){
             app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();app(ApAnalysis::class)->verify($actor,$run);
@@ -19,7 +19,7 @@ class ApProposals {
             if($old=ReconciliationCase::where('maker_id',$actor->id)->where('module','ap')->where('request_key',$key)->first()){app(ReconciliationWorkflow::class)->integrity($old);if(($old->payload['request_hash']??null)!==$requestHash){throw new DomainException('AP_IDEMPOTENCY_CONFLICT');}return $old;}
             $p=$this->resolve($run,$d['lines'],$d['mode']);$p['request_hash']=$requestHash;$p['namespace']=['module'=>'ap','company_id'=>$run->company_id,'sap_data_source_id'=>$run->sap_data_source_id,'environment'=>$run->environment,'company_db'=>$run->company_db,'sap_snapshot_id'=>$run->sap_snapshot_id,'bank_account_id'=>null,'cutoff'=>$run->cutoff,'currency_code'=>$run->currency_code,'maker_id'=>$actor->id];
             $c=ReconciliationCase::create($p['namespace']+['id'=>(string)Str::uuid(),'payload'=>$p,'content_hash'=>app(SnapshotEvidence::class)->hash($p),'request_key'=>$key,'status'=>'draft','version'=>1]);
-            app(AuditTrailService::class)->append('reconciliation','recon.created','reconciliation_case',$c->id,$actor->id,$c->company_id,after:['checksum'=>$c->content_hash,'status'=>'draft','version'=>1]);app(ApprovalPolicy::class)->bind($c,$actor);$this->claims($actor,$c,'RESERVED');return $c;
+            app(AuditTrailService::class)->append('reconciliation','recon.created','reconciliation_case',$c->id,$actor->id,$c->company_id,after:['checksum'=>$c->content_hash,'status'=>'draft','version'=>1]);app(ApprovalPolicy::class)->bind($c,$actor);$this->claims($actor,$c,'RESERVED');if(isset($d['handoff_id'])){app(BankDocumentHandoff::class)->link($actor,$d['handoff_id'],$c);}return $c;
         },3);
     }
     public function verifyClaim(ApAllocationClaim $c):void {

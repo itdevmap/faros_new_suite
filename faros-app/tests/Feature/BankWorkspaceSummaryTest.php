@@ -137,7 +137,7 @@ class BankWorkspaceSummaryTest extends TestCase
     private function priorStatement(string $movement): void
     {
         $opening=\App\Support\Decimal::sub('1000000',$movement);$path=storage_path('app/private/runtime/qa-summary-test-'.Str::uuid().'.csv');
-        file_put_contents($path,"#FAROS SYNTHETIC STATEMENT - TEST ONLY\n#Account: QA00001234\n#Currency: IDR\n#Period Start: 2026-10-30\n#Period End: 2026-10-31\n#Opening Balance: $opening\n#Closing Balance: 1000000\nDate,Reference,Description,Debit,Credit,Balance\n2026-10-31,PRIOR,PRIOR TEST RECEIPT,0,$movement,1000000\n");
+        file_put_contents($path,"#FAROS QA STATEMENT\n#Account: QA00001234\n#Currency: IDR\n#Period Start: 2026-10-30\n#Period End: 2026-10-31\n#Opening Balance: $opening\n#Closing Balance: 1000000\nDate,Reference,Description,Debit,Credit,Balance\n2026-10-31,PRIOR,PRIOR TEST RECEIPT,0,$movement,1000000\n");
         try {
             $i=app(\App\Services\Intake\StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic-prior.csv');app(\App\Services\Intake\StatementIntake::class)->scan($i->id);
             $run=app(\App\Services\Parsing\StatementParsing::class)->request($this->maker,$i->id,['request_key'=>(string)Str::uuid()]);app(\App\Services\Parsing\StatementParsing::class)->execute($run->id);

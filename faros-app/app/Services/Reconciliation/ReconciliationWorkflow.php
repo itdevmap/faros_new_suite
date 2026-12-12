@@ -13,7 +13,7 @@ use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\ApprovalPolicy;
 use App\Services\AuditTrailService;
-use App\Services\TestingWorkflowAccess;
+use App\Services\WorkflowIndependence;
 use App\Support\Decimal;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -36,6 +36,10 @@ class ReconciliationWorkflow
         $engine = $this->documentEngine($module);
         $d = Validator::make($input, ['sap_snapshot_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'currency' => ['required', 'regex:/^[A-Z]{3}$/D'], 'control_account' => ['required', 'string', 'max:64'], 'card_code' => ['nullable', 'string', 'max:64'], 'request_key' => ['required', 'uuid']])->validate();
         $d['card_code'] = $d['card_code'] ?? null;
+        $handoffId = Validator::make($input, ['handoff_id' => 'nullable|uuid'])->validate()['handoff_id'] ?? null;
+        if ($handoffId) {
+            $d['handoff_id'] = $handoffId;
+        }
         $snapshot = SapSnapshot::findOrFail($d['sap_snapshot_id']);
         app(AccessControl::class)->authorize($actor, $module.'.reconcile', $snapshot->company_id);
         $request = $d;
@@ -60,6 +64,9 @@ class ReconciliationWorkflow
             $case = ReconciliationCase::create($p['namespace'] + ['id' => (string) Str::uuid(), 'payload' => $p, 'content_hash' => app(SnapshotEvidence::class)->hash($p), 'request_key' => $key, 'status' => 'draft', 'version' => 1]);
             $this->event($case, $actor, 'created');
             app(ApprovalPolicy::class)->bind($case, $actor);
+            if (isset($d['handoff_id'])) {
+                app(BankDocumentHandoff::class)->link($actor, $d['handoff_id'], $case);
+            }
 
             return $case;
         }, 3);
@@ -169,13 +176,58 @@ class ReconciliationWorkflow
         }, 3);
     }
 
+    public function createBankReversal(User $actor, string $originalSnapshotId, string $reason, string $requestKey): ReconciliationCase
+    {
+        $data = Validator::make(['snapshot' => $originalSnapshotId, 'reason' => trim($reason), 'key' => $requestKey], [
+            'snapshot' => 'required|uuid', 'reason' => 'required|string|min:5|max:500', 'key' => 'required|uuid',
+        ])->validate();
+        $original = ReconciliationSnapshot::where('module', 'bank')->findOrFail($data['snapshot']);
+        app(AccessControl::class)->authorize($actor, 'bank.match.create', $original->company_id);
+        $key = hash('sha256', $data['key']);
+        $requestHash = app(SnapshotEvidence::class)->hash(['snapshot' => $original->id, 'reason' => $data['reason']]);
+
+        return $this->creation($actor, function () use ($actor, $original, $data, $key, $requestHash) {
+            $this->locks($actor, 'bank.match.create', [$original->company_id]);
+            SapDataSource::whereKey($original->sap_data_source_id)->lockForUpdate()->firstOrFail();
+            $originalCase = ReconciliationCase::findOrFail($original->reconciliation_case_id);
+            BankAccount::whereKey($originalCase->bank_account_id)->lockForUpdate()->firstOrFail();
+            $old = ReconciliationCase::where('maker_id', $actor->id)->where('module', 'bank')->where('request_key', $key)->first();
+            if ($old) {
+                $this->integrity($old);
+                if (($old->payload['request_hash'] ?? null) !== $requestHash) {
+                    throw new DomainException('RECON_IDEMPOTENCY_CONFLICT');
+                }
+
+                return $old;
+            }
+            $payload = app(BankAllocationReversal::class)->prepare($original, $data['reason']);
+            $namespace = $originalCase->only(['module', 'company_id', 'sap_data_source_id', 'environment', 'company_db',
+                'sap_snapshot_id', 'bank_account_id', 'cutoff', 'currency_code']);
+            $namespace['maker_id'] = $actor->id;
+            $payload += ['request_hash' => $requestHash, 'namespace' => $namespace];
+            $case = ReconciliationCase::create($namespace + ['id' => (string) Str::uuid(), 'payload' => $payload,
+                'content_hash' => app(SnapshotEvidence::class)->hash($payload), 'request_key' => $key, 'status' => 'draft', 'version' => 1]);
+            $this->event($case, $actor, 'created');
+            app(ApprovalPolicy::class)->bind($case, $actor);
+
+            return $case;
+        }, 3);
+    }
+
     public function transition(User $actor, string $id, string $action, int $version): ?ReconciliationSnapshot
     {
-        if (! in_array($action, ['submit', 'review', 'return', 'reject', 'approve'], true)) {
+        if (! in_array($action, ['submit', 'review', 'return', 'reject', 'approve', 'withdraw'], true)) {
             throw new DomainException('RECON_ACTION_INVALID');
         }
         $initial = ReconciliationCase::findOrFail($id);
-        $permission = $this->permission($initial->module, in_array($action,['return','reject'],true) ? 'review' : $action);
+        if ($action === 'withdraw' && ($initial->module !== 'bank' || ($initial->payload['kind'] ?? null) !== 'matching')) {
+            throw new DomainException('RECON_ACTION_INVALID');
+        }
+        $permission = $this->permission($initial->module, match ($action) {
+            'return', 'reject' => 'review',
+            'withdraw' => 'create',
+            default => $action,
+        });
         if ($initial->module === 'ap_hold') {
             $this->holdingReadAccess($actor, $initial->payload['holding_company_id']);
         }
@@ -188,6 +240,11 @@ class ReconciliationWorkflow
                 $this->locks($actor, $permission, $companies);
                 $c = ReconciliationCase::whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->integrity($c);
+                $reversal = $c->module === 'bank' && ($c->payload['kind'] ?? null) === 'reversal';
+                if ($reversal && in_array($action, ['review', 'return', 'reject', 'approve'], true)
+                    && ($actor->id === $c->maker_id || ($action === 'approve' && $actor->id === $c->reviewer_id))) {
+                    throw new DomainException('RECON_INDEPENDENCE_REQUIRED');
+                }
                 if ($c->module === 'ap_hold') {
                     $this->holdingReadAccess($actor, $c->payload['holding_company_id']);
                 }
@@ -201,8 +258,22 @@ class ReconciliationWorkflow
                     throw new DomainException('RECON_STALE_VERSION');
                 }
                 if($c->status==='rejected'){throw new DomainException('RECON_TERMINAL_CASE');}
+                if ($action === 'withdraw') {
+                    if ($c->maker_id !== $actor->id || ! in_array($c->status, ['draft', 'changes_requested'], true)) {
+                        throw new DomainException('RECON_MAKER_DRAFT_REQUIRED');
+                    }
+                    $this->resourceLocks($c);
+                    $c->update(['status' => 'rejected', 'reviewer_id' => null, 'version' => $c->version + 1]);
+                    if (app(BankReservations::class)->required($c->sap_data_source_id)) {
+                        app(BankReservations::class)->releaseCase($actor, $c);
+                        app(BankReservations::class)->workflow($actor, $c);
+                    }
+                    $this->event($c, $actor, 'withdrawn');
+
+                    return null;
+                }
                 if($action==='reject'){
-                    if(!in_array($c->status,['submitted','reviewed'],true)||app(TestingWorkflowAccess::class)->overlaps($actor,$c->environment,$c->company_id,[$c->maker_id],$companies)){throw new DomainException('RECON_INDEPENDENCE_REQUIRED');}
+                    if(!in_array($c->status,['submitted','reviewed'],true)||app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id])){throw new DomainException('RECON_INDEPENDENCE_REQUIRED');}
                     app(ApprovalPolicy::class)->enforce($c,$actor,'reviewer');$this->resourceLocks($c);
                     $c->update(['status'=>'rejected','reviewer_id'=>$actor->id,'version'=>$c->version+1]);
                     if($c->module==='bank'&&app(BankReservations::class)->required($c->sap_data_source_id)){app(BankReservations::class)->releaseCase($actor,$c);app(BankReservations::class)->workflow($actor,$c);}
@@ -212,7 +283,7 @@ class ReconciliationWorkflow
                     return null;
                 }
                 if ($action === 'return') {
-                    if (! in_array($c->status, ['submitted', 'reviewed'], true) || app(TestingWorkflowAccess::class)->overlaps($actor, $c->environment, $c->company_id, [$c->maker_id], $companies)) {
+                    if (! in_array($c->status, ['submitted', 'reviewed'], true) || app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id])) {
                         throw new DomainException('RECON_INDEPENDENCE_REQUIRED');
                     }$c->update(['status' => 'changes_requested', 'reviewer_id' => null, 'version' => $c->version + 1]);
                     if ($c->module === 'bank' && app(BankReservations::class)->required($c->sap_data_source_id)) {
@@ -229,10 +300,10 @@ class ReconciliationWorkflow
                 if ($action === 'submit' && ($c->maker_id !== $actor->id || ! in_array($c->status, ['draft', 'changes_requested'], true))) {
                     throw new DomainException('RECON_MAKER_DRAFT_REQUIRED');
                 }
-                if ($action === 'review' && ($c->status !== 'submitted' || app(TestingWorkflowAccess::class)->overlaps($actor, $c->environment, $c->company_id, [$c->maker_id], $companies))) {
+                if ($action === 'review' && ($c->status !== 'submitted' || app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id]))) {
                     throw new DomainException('RECON_INDEPENDENCE_REQUIRED');
                 }
-                if ($action === 'approve' && ($c->status !== 'reviewed' || app(TestingWorkflowAccess::class)->overlaps($actor, $c->environment, $c->company_id, [$c->maker_id, $c->reviewer_id], $companies))) {
+                if ($action === 'approve' && ($c->status !== 'reviewed' || app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id, $c->reviewer_id]))) {
                     throw new DomainException('RECON_INDEPENDENCE_REQUIRED');
                 }
                 app(ApprovalPolicy::class)->enforce($c, $actor, match ($action) {
@@ -244,13 +315,13 @@ class ReconciliationWorkflow
                     app(ReconciliationTasks::class)->assertNotHeld(($c->payload['kind']??null)==='transfer'?array_column($c->payload['legs'],'id'):array_column($c->payload['allocations'] ?? [], 'bank_transaction_id'));
                 }
                 $fresh = $this->revalidate($c);
-                if ($c->module === 'bank') { app(BankReferenceException::class)->assertCase($c); }
+                if ($c->module === 'bank' && ! $reversal) { app(BankReferenceException::class)->assertCase($c); }
                 if (! hash_equals($c->content_hash, app(SnapshotEvidence::class)->hash($fresh))) {
                     throw new DomainException('RECON_EVIDENCE_CHANGED');
                 }
                 if(($c->payload['kind']??null)==='ar_allocation'){app(ArProposals::class)->claims($actor,$c,'RESERVED');}
                 if(($c->payload['kind']??null)==='ap_allocation'){app(ApProposals::class)->claims($actor,$c,'RESERVED');}
-                if ($c->module === 'bank' && app(BankReservations::class)->required($c->sap_data_source_id)) {
+                if ($c->module === 'bank' && ! $reversal && app(BankReservations::class)->required($c->sap_data_source_id)) {
                     app(BankReservations::class)->case($actor, $c, $fresh);
                 }
                 if ($action !== 'approve') {
@@ -283,11 +354,11 @@ class ReconciliationWorkflow
                     throw new DomainException('RECON_AUDIT_INVALID');
                 }
                 $s = ReconciliationSnapshot::create(['id' => (string) Str::uuid(), 'reconciliation_case_id' => $c->id, 'module' => $c->module, 'company_id' => $c->company_id, 'sap_data_source_id' => $c->sap_data_source_id, 'environment' => $c->environment, 'company_db' => $c->company_db, 'sap_snapshot_id' => $c->sap_snapshot_id, 'cutoff' => $c->cutoff, 'currency_code' => $c->currency_code, 'request_version' => $version, 'version' => $version + 1, 'payload' => $fresh, 'content_hash' => $c->content_hash, 'maker_id' => $c->maker_id, 'reviewer_id' => $c->reviewer_id, 'approver_id' => $actor->id, 'approved_at' => now('UTC')]);
-                if ($c->module === 'bank') {
+                if ($c->module === 'bank' && ! $reversal) {
                     app(BankReconciliation::class)->publish($s);
                 } elseif ($c->module === 'ap_hold') {
                     app(HoldingReconciliation::class)->publish($s);
-                } else {
+                } elseif (! $reversal) {
                     $this->documentEngine($c->module)->publish($s);
                 }
                 $c->update(['status' => 'approved', 'approver_id' => $actor->id, 'version' => $version + 1]);
@@ -295,7 +366,9 @@ class ReconciliationWorkflow
                 if(($c->payload['kind']??null)==='ar_allocation'){app(ArProposals::class)->claims($actor,$c,'APPROVED_ATTRIBUTION');}
                 if(($c->payload['kind']??null)==='ap_allocation'){app(ApProposals::class)->claims($actor,$c,'APPROVED_ATTRIBUTION');}
                 app(AuditTrailService::class)->append('reconciliation', 'recon.snapshot_completed', 'reconciliation_snapshot', $s->id, $actor->id, $c->company_id, after: ['checksum' => $s->content_hash, 'version' => $s->version, 'status' => 'approved']);
-                if ($c->module === 'bank' && app(BankReservations::class)->required($c->sap_data_source_id)) {
+                if ($reversal) {
+                    app(BankAllocationReversal::class)->publish($actor, $s);
+                } elseif ($c->module === 'bank' && app(BankReservations::class)->required($c->sap_data_source_id)) {
                     app(BankReservations::class)->finalize($actor, $c, $s);
                 }
 
@@ -325,7 +398,7 @@ class ReconciliationWorkflow
             }
         }
         $hash = app(SnapshotEvidence::class)->hash($c->payload);
-        $events = AuditEvent::where('entity_id', $c->id)->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.returned', 'recon.rejected', 'recon.approved'])->orderByDesc('sequence')->first();
+        $events = AuditEvent::where('entity_id', $c->id)->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.returned', 'recon.rejected', 'recon.withdrawn', 'recon.approved'])->orderByDesc('sequence')->first();
         if (! hash_equals($c->content_hash, $hash) || ! $events || ($events->after_data['checksum'] ?? null) !== $hash || ($events->after_data['version'] ?? null) !== $c->version || ($events->after_data['status'] ?? null) !== $c->status || ! app(AuditTrailService::class)->authenticate($events->id)) {
             throw new DomainException('RECON_CASE_INTEGRITY');
         }
@@ -334,6 +407,12 @@ class ReconciliationWorkflow
     private function revalidate(ReconciliationCase $c): array
     {
         $p = $c->payload;
+        if ($c->module === 'bank' && ($p['kind'] ?? null) === 'reversal') {
+            $original = ReconciliationSnapshot::findOrFail($p['original_snapshot_id']);
+
+            return app(BankAllocationReversal::class)->prepare($original, $p['reason'])
+                + ['request_hash' => $p['request_hash'], 'namespace' => $p['namespace']];
+        }
         if($c->module==='ar'&&($p['kind']??null)==='ar_allocation'){
             $fresh=app(ArProposals::class)->revalidate($c);$fresh['request_hash']=$p['request_hash'];$fresh['namespace']=$p['namespace'];return $fresh;
         }
@@ -390,7 +469,6 @@ class ReconciliationWorkflow
 
     private function event(ReconciliationCase $c, User $actor, string $action): void
     {
-        app(TestingWorkflowAccess::class)->record($actor, $c->environment, $c->company_id, $c->id, $action, $action === 'approved' ? [$c->maker_id, $c->reviewer_id] : (in_array($action, ['reviewed', 'returned', 'rejected', 'approved'], true) ? [$c->maker_id] : []), $c->version);
         app(AuditTrailService::class)->append('reconciliation', 'recon.'.$action, 'reconciliation_case', $c->id, $actor->id, $c->company_id, after: ['checksum' => $c->content_hash, 'version' => $c->version, 'status' => $c->status, 'environment' => $c->environment, 'company_db' => $c->company_db]);
     }
 

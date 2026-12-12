@@ -55,14 +55,15 @@ class BankAccountStatusTest extends TestCase
         $this->assertSame(0, AuditEvent::where('action', 'bank_account.status_changed')->where('entity_id', (string) $this->account->id)->count());
     }
 
-    public function test_global_preview_and_wrong_environment_or_revision_are_denied(): void
+    public function test_retired_mode_wrong_partition_and_stale_revision_are_denied(): void
     {
-        $this->actingAs($this->admin)->post('/context/source', ['source_choice' => 'preview']);
-        $this->post($this->endpoint(), ['is_active' => 0, 'expected_active' => 1])->assertStatus(409);
-        $this->post('/context/source', ['source_choice' => 'faros:Production']);
+        $this->actingAs($this->admin)->post('/context/source', ['source_choice' => 'preview'])->assertRedirect('/context')->assertSessionHas('control_error');
+        $input = ['is_active' => 0, 'expected_active' => 1];
+        $this->post($this->endpoint(), $input + ['mode' => 'preview'])->assertConflict();
+        $this->post('/context/source', ['source_choice' => 'faros'])->assertRedirect('/context');
+        $this->post($this->endpoint(), $input + ['_source_revision' => 'stale'])->assertConflict();
         $revision = session('faros.global_source')['revision'];
-        $this->post($this->endpoint(), ['is_active' => 0, 'expected_active' => 1, '_source_revision' => 'stale'])->assertStatus(409);
-        $this->post($this->endpoint(), ['is_active' => 0, 'expected_active' => 1, '_source_revision' => $revision])->assertNotFound();
+        $this->post($this->endpoint(), $input + ['environment' => 'Production', '_source_revision' => $revision])->assertConflict();
         $this->assertTrue(BankAccount::withoutGlobalScopes()->findOrFail($this->account->id)->is_active);
     }
 

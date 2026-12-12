@@ -47,11 +47,11 @@ trait WorkingCapitalFixture
         $this->objects['PurchaseInvoices'][] = $ap;
         $this->objects['JournalEntries'][] = ['JdtNum' => 101, 'ReferenceDate' => '2026-10-31', 'OriginalJournal' => 'ttAPInvoice', 'Original' => 101, 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => 'AP_GL', 'ShortName' => 'TEST_VENDOR', 'Debit' => '0', 'Credit' => '100000'], ['Line_ID' => 1, 'AccountCode' => 'EXPENSE', 'Debit' => '100000', 'Credit' => '0']]];
         $this->sap = $this->snapshot($this->objects, '2026-10-31', $this->cashCutoff);
-        $csv = file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'));
+        $csv = file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'));
         $this->cashStatement(str_replace('#Period End: 2026-11-02', '#Period End: 2026-11-08', $csv));
         if ($this->cashCutoff > '2026-11-08') {
             $this->cashStatement(str_replace('#Period End: 2026-11-02', '#Period End: '.$this->cashCutoff, $csv));
-            $this->cashStatement("#FAROS SYNTHETIC STATEMENT - TEST ONLY\n#Account: QA00001234\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: ".$this->cashCutoff."\n#Opening Balance: 900000\n#Closing Balance: 900000\n#No Transactions: true\nDate,Reference,Description,Debit,Credit,Balance\n");
+            $this->cashStatement("#FAROS QA STATEMENT\n#Account: QA00001234\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: ".$this->cashCutoff."\n#Opening Balance: 900000\n#Closing Balance: 900000\n#No Transactions: true\nDate,Reference,Description,Debit,Credit,Balance\n");
         }
         $first = preg_replace('/^2026-11-02.*\R?/m', '', $csv);
         $this->cashStatement(str_replace(['#Period End: 2026-11-02', '#Closing Balance: 900000'], ['#Period End: 2026-11-01', '#Closing Balance: 1200000'], $first));
@@ -129,7 +129,7 @@ trait WorkingCapitalFixture
         config(['sap.local_currencies.'.$this->source->id => 'IDR']);
         $this->account = app(StatementIntake::class)->account($this->admin, ['company_id' => $this->company->id, 'sap_data_source_id' => $this->source->id, 'environment' => 'Testing', 'bank_code' => 'WC_PEER', 'account_number' => 'QA00005678', 'currency_code' => 'IDR', 'gl_account' => 'BANK_GL']);
         $this->sap = $this->snapshot($this->objects, '2026-10-31', $this->cashCutoff);
-        $this->cashStatement(str_replace(['QA00001234', '#Period End: 2026-11-02'], ['QA00005678', '#Period End: '.$this->cashCutoff], file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'))));
+        $this->cashStatement(str_replace(['QA00001234', '#Period End: 2026-11-02'], ['QA00005678', '#Period End: '.$this->cashCutoff], file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'))));
         $peer = $this->account;
         [$this->company,$this->source,$this->account,$this->sap] = $original;
 
@@ -152,7 +152,7 @@ trait WorkingCapitalFixture
             $this->sap = $this->snapshot($o, '2026-10-31', '2026-11-10');
             $number = $i === 0 ? 'QA00001234' : 'QA00005678';
             $balance = $i === 0 ? '600000' : '1200000';
-            $this->cashStatement("#FAROS SYNTHETIC STATEMENT - TEST ONLY\n#Account: ".$number."\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-10\n#Opening Balance: 900000\n#Closing Balance: ".$balance."\nDate,Reference,Description,Debit,Credit,Balance\n2026-11-10,FUND_TRANSFER,TEST FUND TRANSFER,".$credit.','.$debit.','.$balance."\n");
+            $this->cashStatement("#FAROS QA STATEMENT\n#Account: ".$number."\n#Currency: IDR\n#Period Start: 2026-11-09\n#Period End: 2026-11-10\n#Opening Balance: 900000\n#Closing Balance: ".$balance."\nDate,Reference,Description,Debit,Credit,Balance\n2026-11-10,FUND_TRANSFER,TEST FUND TRANSFER,".$credit.','.$debit.','.$balance."\n");
             $tx = BankTransaction::where('bank_account_id', $account->id)->where('transaction_date', '2026-11-10')->sole();
             $ids[] = $tx->id;
             $this->approvedCase(app(ReconciliationWorkflow::class)->createBank($this->maker, ['kind' => 'matching', 'bank_account_id' => $account->id, 'sap_snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-10', 'request_key' => (string) Str::uuid(), 'allocations' => [['bank_transaction_id' => $tx->id, 'gl_key' => '400:0', 'amount' => $amount]]]));

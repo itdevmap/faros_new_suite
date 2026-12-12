@@ -17,7 +17,7 @@ class StatementValidation
             'currency' => $m['currency'] !== null && $m['currency'] === $account->currency_code,
             'period' => $m['period_start'] !== null && $m['period_end'] !== null && $m['period_start'] <= $m['period_end'] && $m['period_end'] <= now('Asia/Jakarta')->toDateString() && (strtotime($m['period_end']) - strtotime($m['period_start'])) <= 366 * 86400,
             'opening' => $m['opening'] !== null, 'closing' => $m['closing'] !== null,
-            'source_headers' => ! $m['ambiguous'], 'source_environment' => ! $m['synthetic'] || $account->environment === 'Testing',
+            'source_headers' => ! $m['ambiguous'], 'source_environment' => ! $m['synthetic'],
             'all_rows_read' => empty($result['unparsed']) && (count($rows) > 0 || $m['no_transactions']),
             'pages_complete' => $result['pages'] > 0, 'row_values' => true, 'running_balance' => true, 'closing_equation' => false, 'unique_transactions' => true,
         ];

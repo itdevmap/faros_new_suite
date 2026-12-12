@@ -85,8 +85,12 @@ class StatementParsing
             $r = StatementParseRun::whereKey($id)->lockForUpdate()->firstOrFail();
             if ($r->status !== 'queued') {
                 return null;
-            }$r->update(['status' => 'running', 'started_at' => now('UTC')]);
+            }
             $source = StatementImport::findOrFail($r->statement_import_id);
+            if ($source->environment !== config('faros.data_partition')) {
+                return null;
+            }
+            $r->update(['status' => 'running', 'started_at' => now('UTC')]);
             app(AuditTrailService::class)->append('statements', 'parse.started', 'statement_parse_run', $id, $r->actor_id, $source->company_id, after: ['status' => 'running']);
 
             return $r;
@@ -151,8 +155,12 @@ class StatementParsing
             $r = StatementParseRun::whereKey($id)->lockForUpdate()->first();
             if (! $r || in_array($r->status, ['completed', 'failed'], true)) {
                 return;
-            }$r->update(['status' => 'failed', 'error_code' => $reason, 'completed_at' => now('UTC')]);
+            }
             $i = StatementImport::findOrFail($r->statement_import_id);
+            if ($i->environment !== config('faros.data_partition')) {
+                return;
+            }
+            $r->update(['status' => 'failed', 'error_code' => $reason, 'completed_at' => now('UTC')]);
             app(AuditTrailService::class)->append('statements', 'parse.failed', 'statement_parse_run', $id, $r->actor_id, $i->company_id, after: ['status' => 'failed', 'reason_code' => $reason]);
         }, 3);
     }

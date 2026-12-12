@@ -84,6 +84,7 @@ class BankMultipleAllocationTest extends TestCase
 
     public function test_catalog_is_scoped_searchable_paginated_and_does_not_publish_finance(): void
     {
+        config(['v2.bank_async_display' => false]);
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
         $url = '/bank/allocation-documents?'.http_build_query(['account_id' => $this->account->id, 'snapshot_id' => $this->sap->id, 'bank_transaction_id' => $this->tx[0]->id, 'cutoff' => '2026-11-02', 'type' => 'AR']);
         $this->getJson($url)->assertOk()->assertJsonPath('total', 2)->assertJsonPath('bank_remaining', '200000.0000')->assertJsonPath('rows.0.type', 'AR');

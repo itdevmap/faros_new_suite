@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class SapSnapshot extends Model
@@ -15,6 +16,41 @@ class SapSnapshot extends Model
     protected $guarded = [];
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
+
+    public function scopeWithPublicationSequence(Builder $query): Builder
+    {
+        return $query->select('sap_snapshots.*')->selectSub(
+            AuditEvent::select('sequence')->whereColumn('entity_id', 'sap_snapshots.id')
+                ->where('action', 'sync.completed')->orderByDesc('sequence')->limit(1),
+            'publication_sequence',
+        );
+    }
+
+    public function scopeWithRequiredObjects(Builder $query, array $objects): Builder
+    {
+        $runs = SapSyncRun::select('sap_sync_runs.id')->where('sap_sync_runs.status', 'completed')
+            ->whereExists(SapDataSource::select('sap_data_sources.id')->whereColumn('sap_data_sources.id', 'sap_sync_runs.sap_data_source_id')
+                ->whereColumn('sap_data_sources.company_id', 'sap_sync_runs.company_id')
+                ->whereColumn('sap_data_sources.environment', 'sap_sync_runs.environment')
+                ->whereColumn('sap_data_sources.company_db', 'sap_sync_runs.company_db')->where('sap_data_sources.is_active', true));
+        foreach (['sap_data_source_id', 'company_id', 'environment', 'company_db', 'period_start', 'period_end'] as $field) {
+            $runs->whereColumn('sap_sync_runs.'.$field, 'sap_snapshots.'.$field);
+        }
+        foreach ($objects as $object) {
+            $runs->whereJsonContains('sap_sync_runs.object_types', $object);
+        }
+
+        return $query->whereIn('sap_snapshots.sap_sync_run_id', $runs);
+    }
+
+    public function scopeInPublicationOrder(Builder $query): Builder
+    {
+        return $query->withPublicationSequence()
+            ->orderByDesc('sap_snapshots.period_end')
+            ->orderByDesc('publication_sequence')
+            ->orderByDesc('sap_snapshots.captured_at')
+            ->orderByDesc('sap_snapshots.id');
+    }
 
     protected function casts(): array
     {

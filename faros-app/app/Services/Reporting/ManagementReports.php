@@ -17,7 +17,7 @@ use App\Services\AccessControl;
 use App\Services\AuditTrailService;
 use App\Services\Reconciliation\ReconciliationWorkflow;
 use App\Services\Reconciliation\SnapshotEvidence;
-use App\Services\TestingWorkflowAccess;
+use App\Services\WorkflowIndependence;
 use App\Services\WorkingCapital\CashEvidence;
 use App\Support\Decimal as D;
 use Carbon\CarbonImmutable as C;
@@ -139,9 +139,11 @@ class ManagementReports
             }
             $b += ['company_id' => $a->company_id, 'currency' => $a->currency_code, 'source_id' => $a->sap_data_source_id];
             $bankSource = $sources->firstWhere('id', $a->sap_data_source_id);
-            if (! $bankSource || $bankSource->company_id !== $a->company_id) {
+            if (($bankSource && $bankSource->company_id !== $a->company_id)
+                || (! $bankSource && $b['quality'] !== 'INVALID_MASTER')) {
                 throw new DomainException('REPORT_BANK_NAMESPACE_INVALID');
-            }$b['company_db'] = $bankSource->company_db;
+            }
+            $b['company_db'] = $bankSource?->company_db;
             $b['source_hash'] = isset($b['sap_snapshot_id']) ? SapSnapshot::find($b['sap_snapshot_id'])?->content_hash : null;
             $b['period_covered'] = false;
             $b['receipts'] = $b['payments'] = null;
@@ -194,7 +196,8 @@ class ManagementReports
             foreach (array_intersect(['ar', 'ap'], $modules) as $module) {
                 $d = ['company_id' => $source->company_id, 'source_id' => $source->id, 'company_db' => $source->company_db, 'module' => $module, 'control' => $p[$module.'_control'], 'complete' => false, 'reason' => 'CONTROL_NOT_SELECTED', 'snapshot_id' => null, 'review_id' => null, 'open_amount' => null, 'difference' => null, 'documents' => null, 'unknown' => null, 'aging' => null];
                 if ($d['control']) {
-                    $latest = app(CashEvidence::class)->latestSource($source->id, $p['cutoff'], $p['cutoff']);
+                    $required = app(ReconciliationWorkflow::class)->documentEngine($module)->requiredObjects();
+                    $latest = app(CashEvidence::class)->latestSource($source->id, $p['cutoff'], $p['cutoff'], $required);
                     $d['snapshot_id'] = $latest?->id;
                     $d['source_hash'] = $latest?->content_hash;
                     $d['reason'] = 'APPROVED_WHOLE_CONTROL_REVIEW_MISSING';
@@ -335,7 +338,7 @@ class ManagementReports
                 throw new DomainException('REPORT_REVIEW_INTEGRITY');
             }
         }
-        if ($c->status !== 'approved' || (count(array_unique([$s->maker_id, $s->reviewer_id, $s->approver_id])) !== 3 && ! app(TestingWorkflowAccess::class)->recordedApproval($s->environment, $s->company_id, $c->id, $s->version, $s->maker_id, $s->reviewer_id, $s->approver_id)) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
+        if ($c->status !== 'approved' || (count(array_unique([$s->maker_id, $s->reviewer_id, $s->approver_id])) !== 3 && ! app(WorkflowIndependence::class)->recordedApproval($s->environment, $s->company_id, $c->id, $s->version, $s->maker_id, $s->reviewer_id, $s->approver_id)) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
             throw new DomainException('REPORT_REVIEW_INTEGRITY');
         }
         app(CashEvidence::class)->event('recon.snapshot_completed', $s->id, $s->content_hash);

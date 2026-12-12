@@ -7,7 +7,7 @@ import zipfile
 from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'faros-app/resources/fixtures/statements'
+OUT = ROOT / 'faros-app/tests/Fixtures/bank-documents/statements'
 OUT.mkdir(parents=True, exist_ok=True)
 columns = ['Txn Date', 'Reference', 'Narration', 'Withdrawal', 'Deposit', 'Balance']
 rows = [
@@ -48,7 +48,7 @@ data = {
     'structured':{'columns':columns,'sheets':[{'id':'transaksi','name':'Transaksi','rows':rows},{'id':'biaya','name':'Biaya (contoh terpisah)','rows':[rows[2]]}]},
     'history':[{'file':'BCA_Oktober.pdf','format':'PDF','status':'Validated (ilustrasi)','period':'Oktober 2026'},{'file':'MDR_Oktober.xlsx','format':'XLSX','status':'Review (ilustrasi)','period':'Oktober 2026'}],
 }
-(ROOT / 'faros-app/resources/data/statement-preview.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
+(ROOT / 'faros-app/tests/Fixtures/ui/statement-preview.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf8')
 csv_buffer = io.StringIO(newline='')
 writer = csv.writer(csv_buffer);writer.writerow(columns);writer.writerows(rows)
 (OUT / 'statement-synthetic.csv').write_bytes(csv_buffer.getvalue().encode('utf8'))

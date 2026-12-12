@@ -37,18 +37,27 @@ class SapConfigurationSourcePickerTest extends TestCase
 
     private function source(string $environment, string $db, ?Company $company = null): SapDataSource
     {
-        return app(SapRegistry::class)->create($this->admin, ['company_id' => ($company ?? $this->company)->id, 'environment' => $environment, 'company_db' => $db, 'base_url' => 'https://erp.example.invalid:50000/b1s/v2'], ['username' => 'synthetic-reader', 'password' => 'synthetic-picker-contract']);
+        $partition = config('faros.data_partition');
+        config(['faros.data_partition' => $environment]);
+        try {
+            $source = app(SapRegistry::class)->create($this->admin, ['company_id' => ($company ?? $this->company)->id, 'environment' => $environment, 'company_db' => $db, 'base_url' => 'https://erp.example.invalid:50000/b1s/v2'], ['username' => 'synthetic-reader', 'password' => 'synthetic-picker-contract']);
+            if ($environment === 'Production') {
+                app(SapRegistry::class)->active($this->admin, $source->id, false);
+            }
+            return $source->refresh();
+        } finally {
+            config(['faros.data_partition' => $partition]);
+        }
     }
 
-    public function test_explicit_production_configuration_selection_survives_tabs_without_changing_global_scope(): void
+    public function test_legacy_partition_configuration_is_hidden_across_tabs(): void
     {
         $context = session(GlobalSourceContext::KEY);
         $version = $this->production->version;
         $counts = [DB::table('sap_sync_runs')->count(), DB::table('sap_snapshots')->count(), DB::table('cash_workflows')->count()];
         foreach (['Data Source', 'Test Koneksi', 'Sync Periode', 'Riwayat'] as $tab) {
-            $response = $this->get('/workspace/sap?'.http_build_query(['tab' => $tab, 'source_id' => $this->production->id]))->assertOk();
-            $this->assertSame($this->production->id, $response->viewData('selected')->id);
-            $response->assertSee('Koneksi dan sinkronisasi Production belum diaktifkan.')->assertSessionHas(GlobalSourceContext::KEY, $context)->assertDontSee('synthetic-picker-contract');
+            $this->get('/workspace/sap?'.http_build_query(['tab' => $tab, 'source_id' => $this->production->id]))
+                ->assertNotFound()->assertSessionHas(GlobalSourceContext::KEY, $context)->assertDontSee('synthetic-picker-contract');
         }
         $this->assertSame($version, $this->production->fresh()->version);
         $this->assertFalse($this->production->fresh()->is_active);
@@ -78,10 +87,10 @@ class SapConfigurationSourcePickerTest extends TestCase
     public function test_foreign_and_unprivileged_configuration_reads_stay_denied(): void
     {
         $foreign = app(SecurityAdministration::class)->company($this->admin, ['company_code' => 'PICKER_OTHER', 'company_name' => 'Synthetic foreign source']);
-        $source = $this->source('Production', 'PICKER_FOREIGN', $foreign);
+        $source = $this->source('Testing', 'PICKER_FOREIGN', $foreign);
         $context = app(GlobalSourceContext::class)->select($this->operator, 'sap:'.$this->testing->id, $this->company->id);
         $this->actingAs($this->operator)->withSession([GlobalSourceContext::KEY => $context])->get('/workspace/sap?source_id='.$source->id)->assertNotFound();
-        $this->get('/workspace/sap?source_id='.$this->production->id)->assertOk();
+        $this->get('/workspace/sap?source_id='.$this->testing->id)->assertOk();
         $this->actingAs(User::factory()->create())->withSession([GlobalSourceContext::KEY => null, 'faros.context_invalid' => false])->get('/workspace/sap?source_id='.$source->id)->assertForbidden();
         Http::assertNothingSent();
     }
@@ -92,7 +101,7 @@ class SapConfigurationSourcePickerTest extends TestCase
         $this->get('/workspace/ar?source_id='.$this->production->id)->assertStatus(409);
         $this->get('/workspace/statements?environment=Production')->assertStatus(409);
         $this->post('/capital/weekly/save/weekly_plan', [])->assertStatus(409);
-        $this->post('/sap/sources/'.$this->production->id.'/active', ['is_active' => 1])->assertRedirect()->assertSessionHas('control_error');
+        $this->post('/sap/sources/'.$this->production->id.'/active', ['is_active' => 1])->assertNotFound();
         $this->assertFalse($this->production->fresh()->is_active);
         $clone = clone $this->production;
         $clone->is_active = true; // In-memory only: production still cannot reach transport.
@@ -100,7 +109,7 @@ class SapConfigurationSourcePickerTest extends TestCase
             app(SapClient::class)->session($clone, fn () => $this->fail('Production request executed'));
             $this->fail('Production connection was enabled');
         } catch (\DomainException $e) {
-            $this->assertSame('SAP_PRODUCTION_NOT_ENABLED', $e->getMessage());
+            $this->assertSame('SAP_SOURCE_OUTSIDE_RUNTIME', $e->getMessage());
         }
         $this->assertSame($context, session(GlobalSourceContext::KEY));
         Http::assertNothingSent();

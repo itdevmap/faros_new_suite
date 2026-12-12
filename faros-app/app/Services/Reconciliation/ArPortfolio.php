@@ -9,17 +9,17 @@ class ArPortfolio
 {
     public const BUCKETS=['not_due','0_30','31_60','61_90','90_plus','unknown'];
 
-    public function invoice(array $invoice,string $currency,?string $local,string $asOf):array
+    public function invoice(array $invoice,string $currency,?string $local,string $asOf,bool $verifiedDraw=false):array
     {
         $p=['as_of'=>$asOf,'basis'=>'SAP_EXTRACT_INVOICE_BALANCE','total'=>null,'paid'=>null,'open'=>null,'due_date'=>$this->date($invoice['DocDueDate']??null),'days_overdue'=>null,'state'=>'UNKNOWN','reasons'=>[], 'aging'=>array_fill_keys(self::BUCKETS,'0.0000'),'buckets'=>[], 'overdue'=>'0.0000','due_today'=>'0.0000','due_soon'=>'0.0000','not_due'=>'0.0000','weekly_due'=>array_fill(0,4,'0.0000'),'installments'=>[]];
-        if(($invoice['Cancelled']??null)==='tYES'||in_array($invoice['CancelStatus']??null,['csYes','csCancellation'],true)){$p['state']='CANCELED';$p['open']='0.0000';return $p;}
+        if(app(DocumentExposure::class)->isCanceled($invoice)){$p['state']='CANCELED';$p['open']='0.0000';return $p;}
         try{
             if(!$local||!preg_match('/^[A-Z]{3}$/D',$local))throw new DomainException('AR_PORTFOLIO_LOCAL_CURRENCY_UNKNOWN');
             if(($invoice['DocCurrency']??null)!==$currency)throw new DomainException('AR_PORTFOLIO_CURRENCY');
             if(($invoice['Cancelled']??null)!=='tNO'&&($invoice['CancelStatus']??null)!=='csNo')throw new DomainException('AR_PORTFOLIO_CANCELLATION_UNKNOWN');
             $p['total']=D::of($invoice[$currency===$local?'DocTotal':'DocTotalFc']??null,'sap',false);
             $p['paid']=D::of($invoice[$currency===$local?'PaidToDate':'PaidToDateFC']??null,'sap',false);
-            if(app(DocumentExposure::class)->hasDrawnAdvance($invoice))throw new DomainException('AR_PORTFOLIO_DP_CONTRACT');
+            if(!$verifiedDraw&&app(DocumentExposure::class)->hasDrawnAdvance($invoice))throw new DomainException('AR_PORTFOLIO_DP_CONTRACT');
             if(D::cmp($p['paid'],$p['total'])>0)throw new DomainException('AR_PORTFOLIO_PAID_OVER_TOTAL');
             $p['open']=D::sub($p['total'],$p['paid']);
             if(D::cmp($p['open'],'0')===0){$p['state']='SETTLED';return $p;}

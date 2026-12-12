@@ -25,7 +25,7 @@ class DashboardOperationalControlsTest extends TestCase
     public function test_native_period_submit_returns_the_operational_overview_for_every_available_provider(): void
     {
         $this->actingAs($this->maker);
-        foreach (['faros:Testing', 'sap:'.$this->source->id, 'faros:Production'] as $choice) {
+        foreach (['faros', 'sap:'.$this->source->id] as $choice) {
             $this->post('/context/source', ['source_choice' => $choice, 'context_company_id' => $this->company->id])->assertRedirect();
             $response = $this->get('/dashboard?'.http_build_query([
                 'mode' => 'operational', 'period_start' => '2026-10-01', 'cutoff' => '2026-10-31',
@@ -36,7 +36,7 @@ class DashboardOperationalControlsTest extends TestCase
             $this->assertSame('2026-10-01', $input['period_start']);
             $this->assertSame('2026-10-31', $input['cutoff']);
             $this->assertSame([$this->company->id], $input['company_ids']);
-            $this->assertSame($choice === 'faros:Production' ? 'Production' : 'Testing', $input['environment']);
+            $this->assertSame(config('faros.data_partition'), $input['environment']);
             $this->assertStringNotContainsString('<fieldset disabled', $response->getContent());
         }
         Http::assertNothingSent();
@@ -50,7 +50,7 @@ class DashboardOperationalControlsTest extends TestCase
         // Check the returned bag and its rendering independently. Browser QA
         // covers session flash across real HTTP redirect requests.
         $messages = session('errors')->getBag('default')->getMessages();
-        $data = $this->get('/dashboard?mode=operational')->assertOk()->assertViewIs(DashboardPage::VIEW)->viewData('dashboardPage');
+        $data = $this->get('/dashboard?monitoring=0')->assertOk()->assertViewIs(DashboardPage::VIEW)->viewData('dashboardPage');
         $this->withViewErrors($messages)->view(DashboardPage::VIEW, [
             'dashboardPage' => $data, 'dashboardWorkspace' => true, 'operational' => true,
             'preview' => ['company' => 'Synthetic QA'], 'error' => null, 'analysis' => null,
@@ -59,14 +59,14 @@ class DashboardOperationalControlsTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_period_form_cannot_change_global_environment_or_company_and_fixture_stays_readonly(): void
+    public function test_period_form_cannot_change_global_environment_or_company(): void
     {
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
         $this->get('/dashboard?mode=operational&environment=Production')->assertStatus(409);
         $this->get('/dashboard?mode=operational&company_ids[]=999999999')->assertStatus(409);
-        $this->post('/context/source', ['source_choice' => 'preview']);
-        $this->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)
-            ->assertSee('<fieldset disabled', false)->assertSee('Periode ilustrasi terkunci');
+        $this->post('/context/source', ['source_choice' => 'preview'])->assertRedirect('/context')->assertSessionHas('control_error');
+        $this->get('/dashboard?monitoring=0')->assertOk()->assertViewIs(DashboardPage::VIEW)
+            ->assertDontSee('Periode ilustrasi terkunci')->assertSee('data-source-id="'.$this->source->id.'"', false);
         Http::assertNothingSent();
     }
 

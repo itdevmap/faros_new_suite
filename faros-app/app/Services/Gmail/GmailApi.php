@@ -18,11 +18,16 @@ class GmailApi
             throw new DomainException('GMAIL_TOKEN_TRANSPORT_FAILED');
         }
         if (! $r->successful()) {
-            throw new DomainException('GMAIL_TOKEN_REJECTED');
+            throw new DomainException(match (true) {
+                $r->json('error') === 'invalid_grant' && ($data['grant_type'] ?? '') === 'refresh_token' => 'GMAIL_REAUTHORIZE_REQUIRED',
+                $r->status() === 429 => 'GMAIL_RATE_LIMITED',
+                $r->serverError() => 'GMAIL_TRANSPORT_FAILED',
+                default => 'GMAIL_TOKEN_REJECTED',
+            });
         }
         $d = $r->json();
-        $scope = explode(' ', trim($d['scope'] ?? (($data['grant_type'] ?? '') === 'refresh_token' ? config('gmail.scope') : '')));
-        if (! is_array($d) || ! is_string($d['access_token'] ?? null) || ! $d['access_token'] || ($d['token_type'] ?? '') !== 'Bearer' || array_diff($scope, [config('gmail.scope')]) || ! in_array(config('gmail.scope'), $scope, true) || ! is_numeric($d['expires_in'] ?? null) || $d['expires_in'] < 1 || $d['expires_in'] > 86400) {
+        $scope = $d['scope'] ?? (($data['grant_type'] ?? '') === 'refresh_token' ? config('gmail.scope') : null);
+        if (! is_array($d) || ! is_string($d['access_token'] ?? null) || ! $d['access_token'] || ($d['token_type'] ?? '') !== 'Bearer' || ! is_string($scope) || trim($scope) !== config('gmail.scope') || ! is_numeric($d['expires_in'] ?? null) || $d['expires_in'] < 1 || $d['expires_in'] > 86400 || (isset($d['refresh_token']) && ! is_string($d['refresh_token']))) {
             throw new DomainException('GMAIL_TOKEN_SCOPE_INVALID');
         }
 
@@ -32,6 +37,18 @@ class GmailApi
     public function profile(#[\SensitiveParameter] string $token): array
     {
         return $this->getWithToken($token, 'profile');
+    }
+
+    public function revoke(#[\SensitiveParameter] string $token): bool
+    {
+        try {
+            $response = Http::asForm()->timeout(10)->connectTimeout(5)->withoutRedirecting()
+                ->post('https://oauth2.googleapis.com/revoke', ['token' => $token]);
+
+            return $response->successful() || $response->json('error') === 'invalid_token';
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     public function get(MailboxConnection $connection, string $resource, array $query = []): array
@@ -67,7 +84,7 @@ class GmailApi
         if (in_array($resource, ['messages/send', 'messages/trash', 'messages/untrash', 'messages/modify', 'messages/batchModify', 'messages/batchDelete', 'messages/import', 'messages/insert'], true)) {
             throw new DomainException('GMAIL_RESOURCE_FORBIDDEN');
         }
-        if (! preg_match('~^(?:profile|messages|messages/[A-Za-z0-9_-]{1,256}(?:/attachments/[A-Za-z0-9_-]{1,256})?)$~D', $resource)) {
+        if (! preg_match('~^(?:profile|history|messages|messages/[A-Za-z0-9_-]{1,256}(?:/attachments/[A-Za-z0-9_-]{1,256})?)$~D', $resource)) {
             throw new DomainException('GMAIL_RESOURCE_FORBIDDEN');
         }
         for ($attempt = 1; $attempt <= 3; $attempt++) {
@@ -86,10 +103,21 @@ class GmailApi
                     throw new DomainException('GMAIL_RESPONSE_INVALID');
                 }
 
-return $data;
+                return $data;
             }
-            if (! in_array($r->status(), [429, 502, 503, 504], true) || $attempt === 3) {
-                throw new DomainException($r->status() === 401 ? 'GMAIL_REAUTHORIZE_REQUIRED' : 'GMAIL_HTTP_FAILED');
+            $reason = $r->json('error.errors.0.reason');
+            $rateLimited = $r->status() === 429 || ($r->status() === 403 && in_array($reason, ['rateLimitExceeded', 'userRateLimitExceeded', 'quotaExceeded'], true));
+            if ($rateLimited) {
+                throw new DomainException('GMAIL_RATE_LIMITED');
+            }
+            if (! $r->serverError() || $attempt === 3) {
+                throw new DomainException(match (true) {
+                    $r->status() === 401 || ($r->status() === 403 && in_array($reason, ['insufficientPermissions', 'insufficientAuthenticationScopes'], true)) => 'GMAIL_REAUTHORIZE_REQUIRED',
+                    $r->status() === 404 && $resource === 'history' => 'GMAIL_HISTORY_EXPIRED',
+                    $r->status() === 404 && str_starts_with($resource, 'messages/') => 'GMAIL_MESSAGE_GONE',
+                    $r->serverError() => 'GMAIL_TRANSPORT_FAILED',
+                    default => 'GMAIL_HTTP_FAILED',
+                });
             }
             usleep($attempt * 100000);
         }

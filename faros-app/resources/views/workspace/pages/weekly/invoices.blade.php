@@ -3,7 +3,8 @@ $module=$tab==='Rencana AR'?'ar':'ap';
 @endphp
 <div id="weekly-invoice-results" data-weekly-invoice-results data-account="{{ $account->id }}" data-run="{{ $catalog['run_id']??'' }}" data-module="{{ $module }}" data-search="{{ $f['search']??'' }}">
 <div class="wcw-toolbar"><a class="control-button" href="{{ request()->fullUrlWithQuery(['selected_only'=>null,'invoice_page'=>null]) }}">Daftar Invoice {{ strtoupper($module) }}</a><a class="control-button" href="{{ request()->fullUrlWithQuery(['selected_only'=>1,'invoice_page'=>null]) }}">{{ strtoupper($module) }} Terpilih ({{ count(array_filter($draft['selections'],fn($l)=>$l['module']===$module)) }})</a><span>Rekening {{ $account->bank_code }} •{{ $account->last_four }}</span></div>
-@if($catalogError)<p class="control-error">{{ $catalogError }}</p><a class="control-button" data-premium-nav href="{{ route('workspace.show',['module'=>$module,'mode'=>'operational']) }}">Periksa analisis {{ strtoupper($module) }}</a>@endif
+@if($catalogError)<p class="control-error">{{ $catalogError }}</p>@endif
+@if($catalogAction)<a class="control-button" data-premium-nav href="{{ $catalogAction['url'] }}">{{ $catalogAction['label'] }}</a>@endif
 @if($catalog)<p class="control-caption">Snapshot dokumen sampai {{ $catalog['snapshot_cutoff'] }} · diambil {{ $catalog['captured_at'] }} · {{ $currency }}. Outstanding merupakan saldo invoice pada snapshot, bukan penerimaan/pembayaran masa depan.</p>@endif
 @php
 $selectedLines=collect($draft['selections'])->where('module',$module)->values();

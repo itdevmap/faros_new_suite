@@ -1,0 +1,82 @@
+{
+  "browser": "Chrome/158.0.8127.108",
+  "pages": [
+    {
+      "profile": "bank_statement",
+      "page": "/workspace/statements?tab=Upload+Manual&mode=operational",
+      "tab": "Upload Manual",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/workspace/statements",
+      "active": [
+        "Upload Manual"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "credit_card_statement",
+      "page": "/workspace/statements?tab=Upload+Manual&mode=operational",
+      "tab": "Upload Manual",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/workspace/statements",
+      "active": [
+        "Upload Manual"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "setelah worker",
+      "page": "/workspace/statements?mode=operational&tab=Riwayat&account_id=223",
+      "tab": "Riwayat",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/workspace/statements",
+      "active": [
+        "Riwayat"
+      ],
+      "overflow": false,
+      "error_code": null
+    }
+  ],
+  "checks": [
+    {
+      "label": "Login native dan dashboard",
+      "pass": true
+    },
+    {
+      "label": "bank_statement mengunggah fixture melalui form native",
+      "pass": true
+    },
+    {
+      "label": "credit_card_statement mengunggah fixture melalui form native",
+      "pass": false,
+      "feedback": "Pemindaian kartu melewati batas waktu. Unggah kembali setelah scanner siap."
+    },
+    {
+      "label": "Worker database menuntaskan antrean unggah browser",
+      "pass": true
+    },
+    {
+      "label": "Bank clean dan parsing selesai tanpa publikasi otomatis bank transaction",
+      "pass": true,
+      "document_state": {
+        "bank": "clean",
+        "parse": "completed",
+        "card": null,
+        "bank_transactions": 0
+      }
+    },
+    {
+      "label": "Status bersih tampil di layar bank",
+      "pass": true
+    }
+  ],
+  "screenshots": [],
+  "qa_retired": true
+}

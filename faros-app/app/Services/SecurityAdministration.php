@@ -23,7 +23,8 @@ class SecurityAdministration
             if ($company->is_active === $active) {
                 return;
             }
-            if ($active && DB::table('user_company_access')->where('user_id', $actor->id)->where('company_id', $companyId)->where('can_view', true)->exists()) {
+            if ($active && ! $this->canManageOwnCompanyAccess($actor)
+                && DB::table('user_company_access')->where('user_id', $actor->id)->where('company_id', $companyId)->where('can_view', true)->exists()) {
                 throw new DomainException('Aktivasi memperluas scope sendiri; gunakan Admin independen.');
             }
             $before = $company->is_active;
@@ -118,12 +119,12 @@ class SecurityAdministration
     {
         app(AccessControl::class)->authorize($actor, 'admin.access');
         if ($approve && ! $view) {
-            throw new DomainException('Approval memerlukan akses view dan tidak boleh diberikan kepada diri sendiri.');
+            throw new DomainException('Scope approval memerlukan akses lihat.');
         }
         DB::transaction(function () use ($actor, $userId, $companyId, $view, $approve) {
             app(AccessControl::class)->lockForMutation($actor, 'admin.access');
             User::whereKey($userId)->lockForUpdate()->firstOrFail();
-            Company::whereKey($companyId)->where('is_active', true)->firstOrFail();
+            Company::whereKey($companyId)->where('is_active', true)->lockForUpdate()->firstOrFail();
             $query = DB::table('user_company_access')->where('user_id', $userId)->where('company_id', $companyId);
             $old = $query->first();
             $before = $old ? ['can_view' => (bool) $old->can_view, 'can_approve' => (bool) $old->can_approve] : null;
@@ -131,12 +132,18 @@ class SecurityAdministration
             if ($before === $after) {
                 return;
             }
-            if ($actor->id === $userId && ($view && ! ($old?->can_view) || $approve && ! ($old?->can_approve))) {
+            if ($actor->id === $userId && ($view && ! ($old?->can_view) || $approve && ! ($old?->can_approve))
+                && ! $this->canManageOwnCompanyAccess($actor)) {
                 throw new DomainException('Tidak boleh memperluas akses perusahaan sendiri; gunakan Admin independen.');
             }
             $query->updateOrInsert(['user_id' => $userId, 'company_id' => $companyId], $after + ['created_at' => $old?->created_at ?? now(), 'updated_at' => now()]);
             app(AuditTrailService::class)->append('security', 'company.access_changed', 'user', $userId, $actor->id, $companyId, $before, $after);
         }, 3);
+    }
+
+    private function canManageOwnCompanyAccess(User $actor): bool
+    {
+        return $actor->roles()->where('roles.code', 'system_admin')->where('roles.is_system', true)->where('roles.is_active', true)->exists();
     }
 
     public function role(User $actor, array $input): Role

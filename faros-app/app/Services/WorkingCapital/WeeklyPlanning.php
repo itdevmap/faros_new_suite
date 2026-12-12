@@ -2,7 +2,7 @@
 namespace App\Services\WorkingCapital;
 
 use App\Models\{BankAccount,ApprovedStatementSnapshot,CashWorkflow,CashSnapshot,SapDataSource,User};
-use App\Services\{AccessControl,ApprovalPolicy,AuditTrailService,TestingWorkflowAccess};
+use App\Services\{AccessControl,ApprovalPolicy,AuditTrailService,WorkflowIndependence};
 use App\Services\Reconciliation\SnapshotEvidence;
 use App\Support\Decimal as D;
 use Carbon\CarbonImmutable as C;
@@ -159,7 +159,7 @@ class WeeklyPlanning
             if($w->version!==$version)throw new DomainException('CASH_STALE_VERSION');if(in_array($w->kind,['holding_leg','weekly_actual'],true)?CashWorkflow::where('revision_of_id',$w->id)->exists():$this->current($w->bank_account_id,$w->week_start,$w->kind)?->id!==$w->id)throw new DomainException('CASH_REVISION_STALE');
             $expected=['submit'=>['draft'],'review'=>['submitted'],'approve'=>['reviewed'],'return'=>['submitted','reviewed'],'withdraw'=>['draft','changes_requested']];if(!in_array($w->status,$expected[$action],true))throw new DomainException('WEEKLY_STATUS_INVALID');
             if(in_array($action,['submit','withdraw'],true)&&$w->maker_id!==$u->id)throw new DomainException('CASH_MAKER_REQUIRED');
-            if(in_array($action,['review','return','approve'],true)&&app(TestingWorkflowAccess::class)->overlaps($u,$w->environment,$w->company_id,$action==='approve'?[$w->maker_id,$w->reviewer_id]:[$w->maker_id],$companies))throw new DomainException('CASH_SEPARATION_REQUIRED');
+            if(in_array($action,['review','return','approve'],true)&&app(WorkflowIndependence::class)->overlaps($u, $action==='approve'?[$w->maker_id,$w->reviewer_id]:[$w->maker_id]))throw new DomainException('CASH_SEPARATION_REQUIRED');
             if(in_array($action,['return','withdraw'],true)&&mb_strlen(trim($comment))<3)throw new DomainException('WEEKLY_REJECTION_COMMENT_REQUIRED');
             if($action!=='withdraw')app(ApprovalPolicy::class)->enforce($w,$u,$action==='submit'?'preparer':($action==='approve'?'approver':'reviewer'));
             if(!in_array($action,['return','withdraw'],true)){
@@ -173,7 +173,6 @@ class WeeklyPlanning
                 foreach([$w->maker_id=>'working_capital.'.match($w->kind){'holding_leg'=>'request_funding','weekly_actual'=>'classify',default=>'plan'},$w->reviewer_id=>'working_capital.review'] as $actor=>$right)$this->permissions(User::findOrFail($actor),$companies,$right,true);
             }
             $status=['submit'=>'submitted','review'=>'reviewed','approve'=>'approved','return'=>'changes_requested','withdraw'=>'withdrawn'][$action];$w->status=$status;$w->version++;if($action==='review')$w->reviewer_id=$u->id;if($action==='approve')$w->approver_id=$u->id;$w->save();
-            app(TestingWorkflowAccess::class)->record($u,$w->environment,$w->company_id,$w->id,$action,$action==='approve'?[$w->maker_id,$w->reviewer_id]:($action==='review'?[$w->maker_id]:[]),$w->version);
             app(AuditTrailService::class)->append('working_capital','cash.transitioned','cash_workflow',$w->id,$u->id,$w->company_id,after:['version'=>$w->version,'status'=>$status,'checksum'=>$w->content_hash,'description'=>trim($comment)===''?'Weekly planning '.$action:'Comment stored in signed separate event','reason_code'=>$action==='return'?'WEEKLY_CHANGES_REQUESTED':'WEEKLY_'.$action]);
             if(trim($comment)!=='')app(AuditTrailService::class)->append('working_capital','cash.weekly_comment','cash_workflow',$w->id,$u->id,$w->company_id,after:['checksum'=>hash('sha256',$comment),'version'=>$w->version,'description'=>\Illuminate\Support\Facades\Crypt::encryptString($comment)]);
             if($action==='approve'){

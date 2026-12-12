@@ -1,6 +1,7 @@
 <?php
 namespace App\Services\Reconciliation;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\{ArAnalysisRun,ApAnalysisRun,SapDataSource,SapSnapshot,AuditEvent,User};
 use App\Services\{AccessControl,AuditTrailService};
 use App\Support\Decimal as D;
@@ -33,7 +34,9 @@ class DashboardDocumentPortfolio
         $ids=array_map('intval',$input['company_ids']??[]);if(!$ids)return null;
         foreach($ids as $id){foreach(['ar.view','ap.view','reports.view'] as $right)if(!app(AccessControl::class)->allows($actor,$right,$id))return null;}
         $sources=SapDataSource::whereIn('company_id',$ids)->where('environment',$input['environment'])->where('is_active',true)->when($input['source_id']??null,fn($q,$id)=>$q->whereKey($id))->pluck('id');
-        return SapSnapshot::whereIn('sap_data_source_id',$sources)->max('period_end');
+        return collect([ArReconciliation::class, ApSourceSettlement::class])
+            ->map(fn ($engine) => SapSnapshot::whereIn('sap_data_source_id', $sources)
+                ->withRequiredObjects(app($engine)->requiredObjects())->max('period_end'))->filter()->min();
     }
 
     private function empty(string $module):array
@@ -50,7 +53,14 @@ class DashboardDocumentPortfolio
         if(!$sources->count()||array_diff($f['company_ids'],$sources->pluck('company_id')->all()))$out['issues'][]='SOURCE_MISSING';
         $runClass=$module==='ar'?ArAnalysisRun::class:ApAnalysisRun::class;$service=app($module==='ar'?ArAnalysis::class:ApAnalysis::class);$family=$module==='ar'?'Invoices':'PurchaseInvoices';$table=$module.'_document_results';$runColumn=$module.'_analysis_run_id';$unclassified=0;
         foreach($sources as $source){
-            $snapshot=SapSnapshot::where('sap_data_source_id',$source->id)->where('period_start','<=',$f['cutoff'])->where('period_end','>=',$f['cutoff'])->select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id','sap_snapshots.id')->where('action','sync.completed')->orderByDesc('sequence')->limit(1),'publication_sequence')->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
+            if (app(SapLocalCurrency::class)->resolve($source) === null) {
+                $out['issues'][] = 'SAP_LOCAL_CURRENCY_REQUIRED';
+                continue;
+            }
+            $objects = app($module === 'ar' ? ArReconciliation::class : ApSourceSettlement::class)->requiredObjects();
+            $snapshot = SapSnapshot::where('sap_data_source_id', $source->id)
+                ->where('period_start', '<=', $f['cutoff'])->where('period_end', '>=', $f['cutoff'])
+                ->withRequiredObjects($objects)->inPublicationOrder()->first();
             if(!$snapshot){$out['issues'][]='SNAPSHOT_MISSING';continue;}
             $run=$runClass::where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])->select($module.'_analysis_runs.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$module.'_analysis_runs.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
             if(!$run||$run->status!=='completed'){$out['issues'][]=$run&&in_array($run->status,['queued','running'],true)?'ANALYSIS_PENDING':'ANALYSIS_MISSING';continue;}

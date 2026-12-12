@@ -73,7 +73,7 @@ class ParseProgressAutoSubmitTest extends TestCase
 
     private function source(string $format = 'csv', bool $clean = true): StatementImport
     {
-        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, resource_path('fixtures/parsing/statement-valid.'.$format), 'statement.'.$format);
+        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-valid.'.$format), 'statement.'.$format);
         if ($clean) {
             app(StatementIntake::class)->scan($i->id);
         }
@@ -164,7 +164,7 @@ class ParseProgressAutoSubmitTest extends TestCase
     {
         $path = tempnam(sys_get_temp_dir(), 'faros-incomplete-');
         try {
-            file_put_contents($path, str_replace('#Currency: IDR', '#No currency supplied', file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'))));
+            file_put_contents($path, str_replace('#Currency: IDR', '#No currency supplied', file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'))));
             $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, $path, 'synthetic.csv');
         } finally {
             unlink($path);

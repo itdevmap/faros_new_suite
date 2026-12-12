@@ -11,7 +11,7 @@ class AuditVisibilityPhase09Test extends TestCase
 {
     private function concurrentHead(): void
     {
-        $this->assertSame('faros_phase01_testing', config('database.connections.mysql.database'));
+        $this->assertSame(config('database.connections.mysql.database'), DB::selectOne('SELECT DATABASE() AS schema_name')->schema_name);
         config(['database.connections.cash_audit_probe' => config('database.connections.mysql')]);
         DB::setDefaultConnection('cash_audit_probe');
         try {

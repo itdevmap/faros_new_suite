@@ -6,7 +6,74 @@ import {mountBankDocuments} from './bank-multiple-allocation.js';
 import {mountBankWorkbench} from './bank-workbench.js';
 import {mountBankSummary} from './bank-summary-refresh.js';
 
+function mountStatementUpload(form) {
+    const type = form.elements.document_type;
+    const file = form.elements.file;
+    const button = form.querySelector('button[type=submit]');
+    const fields = [...form.querySelectorAll('[data-upload-kind]')];
+    const cardHelp = form.querySelector('[data-card-upload-help]');
+
+    const update = () => {
+        let canUpload = false;
+        for (const field of fields) {
+            const select = field.querySelector('select');
+            const active = field.dataset.uploadKind === type.value;
+            field.hidden = !active;
+            select.disabled = !active || form.dataset.operational !== '1' || select.options.length < 2;
+            canUpload ||= !select.disabled;
+        }
+        file.disabled = button.disabled = !canUpload;
+        if (cardHelp) cardHelp.hidden = type.value !== 'credit_card_statement';
+    };
+    type.addEventListener('change', () => {
+        file.value = '';
+        form.querySelector('[data-upload-feedback]').textContent = '';
+        update();
+    });
+    update();
+}
+
+function openGmailDetails(dialog) {
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    const abort = new AbortController();
+    let timer;
+    const pending = [...dialog.querySelectorAll('[data-gmail-document-status]')];
+    dialog.addEventListener('close', () => {
+        abort.abort();
+        clearTimeout(timer);
+    }, {once: true});
+
+    async function refresh() {
+        if (abort.signal.aborted || !dialog.isConnected || !pending.length) return;
+        const batch = pending.splice(0, 8);
+        await Promise.all(batch.map(async label => {
+            try {
+                const response = await fetch(label.dataset.gmailDocumentStatus, {
+                    headers: {Accept: 'application/json'},
+                    cache: 'no-store',
+                    signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]),
+                });
+                if (!response.ok) return;
+                const status = await response.json();
+                const parser = {queued: 'Parsing dalam antrean', running: 'Sedang diparsing', completed: 'Parsing selesai', failed: 'Parsing gagal'};
+                label.textContent = [status.status_label ?? status.security_label, parser[status.parser_status], status.error_message || status.parser_message]
+                    .filter(Boolean).join(' · ');
+                if (status.pending || status.poll || ['queued', 'running'].includes(status.parser_status)) pending.push(label);
+            } catch {
+                if (!abort.signal.aborted) pending.push(label);
+            }
+        }));
+        if (pending.length && !abort.signal.aborted) timer = setTimeout(refresh, 5000);
+    }
+    refresh();
+}
+
 export function mount(root){
+    root.querySelectorAll('[data-statement-upload]').forEach(mountStatementUpload);
+    root.querySelectorAll('[data-gmail-dialog]').forEach(button => {
+        button.addEventListener('click', () => openGmailDetails(root.querySelector('#'+CSS.escape(button.dataset.gmailDialog))));
+    });
     mountWeeklyWorkspace(root);
     mountBankGlOpening(root);
     mountBankSummary(root);
@@ -37,14 +104,19 @@ export function mount(root){
     });
     root.addEventListener('submit',event=>{
         const form=event.target.closest('[data-ops-upload]');if(!form)return;event.preventDefault();
-        if(form.dataset.submitting==='true')return;
+        if(form.dataset.submitting==='true' || form.dataset.operational==='0')return;
         const button=form.querySelector('button[type=submit]'),progress=form.querySelector('[data-upload-progress]'),bar=progress.querySelector('progress'),label=progress.querySelector('span'),feedback=form.querySelector('[data-upload-feedback]');
+        const payload = new FormData(form);
+        const type = form.elements.document_type;
+        if (type) type.disabled = true;
         form.dataset.submitting='true';button.disabled=true;button.setAttribute('aria-busy','true');progress.hidden=false;bar.value=0;label.textContent='Mengunggah…';feedback.textContent='';feedback.classList.remove('ops-form-error');
-        const xhr=new XMLHttpRequest();xhr.open('POST',form.action);xhr.setRequestHeader('Accept','application/json');xhr.timeout=120000;
+        const xhr=new XMLHttpRequest();xhr.open('POST',form.action);xhr.setRequestHeader('Accept','application/json');
+        const cardTimeout = /\.pdf$/i.test(form.elements.file?.files[0]?.name ?? '') ? form.dataset.cardPdfTimeout : form.dataset.cardUploadTimeout;
+        xhr.timeout = payload.get('document_type') === 'credit_card_statement' ? Number(cardTimeout) || 120000 : 120000;
         xhr.upload.onprogress=e=>{if(e.lengthComputable){bar.value=Math.round(e.loaded/e.total*100);label.textContent=bar.value+'% terkirim'+(e.loaded===e.total?' · menunggu validasi server…':'');}else{bar.removeAttribute('value');label.textContent='Mengunggah…';}};
-        const reset=()=>{form.dataset.submitting='false';button.disabled=false;button.removeAttribute('aria-busy');progress.hidden=true;};
-        xhr.onload=()=>{let data;try{data=JSON.parse(xhr.responseText);}catch{data={};}if(xhr.status>=200&&xhr.status<300&&data.url){feedback.textContent=data.duplicate?'Dokumen ini sudah diterima sebelumnya.':'Dokumen tersimpan di karantina. Pemeriksaan belum selesai.';const link=document.createElement('a');link.href=data.url;link.textContent='Lihat status dokumen';link.dataset.premiumNav='';link.className='control-link';feedback.append(' ',link);bar.value=100;label.textContent='Upload diterima server';}else{feedback.textContent=data.message||'Upload gagal. Periksa akses, ukuran, dan format; lalu coba lagi.';if(data.errors)feedback.textContent+=' '+Object.values(data.errors).flat().join(' ');feedback.classList.add('ops-form-error');}reset();};
-        xhr.onerror=xhr.ontimeout=()=>{feedback.textContent='Koneksi gagal atau waktu habis. Coba lagi; checksum mencegah dokumen ganda.';feedback.classList.add('ops-form-error');reset();};xhr.onabort=reset;xhr.send(new FormData(form));
+        const reset=()=>{form.dataset.submitting='false';button.disabled=false;button.removeAttribute('aria-busy');progress.hidden=true;if(type)type.disabled=false;};
+        xhr.onload=()=>{let data;try{data=JSON.parse(xhr.responseText);}catch{data={};}if(xhr.status>=200&&xhr.status<300&&data.url){feedback.textContent=data.message||(data.duplicate?'Dokumen ini sudah diterima sebelumnya.':'Dokumen tersimpan di karantina. Pemeriksaan belum selesai.');const link=document.createElement('a');link.href=data.url;link.textContent='Lihat status dokumen';link.dataset.premiumNav='';link.className='control-link';feedback.append(' ',link);bar.value=100;label.textContent='Upload diterima server';}else{feedback.textContent=data.message||'Upload gagal. Periksa akses, ukuran, dan format; lalu coba lagi.';if(data.errors)feedback.textContent+=' '+Object.values(data.errors).flat().join(' ');feedback.classList.add('ops-form-error');}reset();};
+        xhr.onerror=xhr.ontimeout=()=>{feedback.textContent='Koneksi gagal atau waktu habis. Coba lagi; checksum mencegah dokumen ganda.';feedback.classList.add('ops-form-error');reset();};xhr.onabort=reset;xhr.send(payload);
     });
     function updateParsing(row,d){
         if(d.parsing_percent===undefined)return;

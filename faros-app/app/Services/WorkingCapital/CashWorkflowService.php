@@ -13,7 +13,7 @@ use App\Services\AccessControl;
 use App\Services\ApprovalPolicy;
 use App\Services\AuditTrailService;
 use App\Services\Reconciliation\SnapshotEvidence;
-use App\Services\TestingWorkflowAccess;
+use App\Services\WorkflowIndependence;
 use App\Support\Decimal as D;
 use Carbon\CarbonImmutable as C;
 use DomainException;
@@ -461,13 +461,13 @@ class CashWorkflowService
                         throw new DomainException('CASH_MAKER_REQUIRED');
                     }$status = 'submitted';
                 } elseif ($action === 'review' || $action === 'return') {
-                    if (app(TestingWorkflowAccess::class)->overlaps($actor, $w->environment, $w->company_id, [$w->maker_id], $p['data']['company_ids']) || ! in_array($w->status, $action === 'review' ? ['submitted'] : ['submitted', 'reviewed'], true)) {
+                    if (app(WorkflowIndependence::class)->overlaps($actor, [$w->maker_id]) || ! in_array($w->status, $action === 'review' ? ['submitted'] : ['submitted', 'reviewed'], true)) {
                         throw new DomainException('CASH_SEPARATION_REQUIRED');
                     }
                     $w->reviewer_id = $action === 'review' ? $actor->id : null;
                     $status = $action === 'review' ? 'reviewed' : 'changes_requested';
                 } else {
-                    if ($w->status !== 'reviewed' || ! $w->reviewer_id || app(TestingWorkflowAccess::class)->overlaps($actor, $w->environment, $w->company_id, [$w->maker_id, $w->reviewer_id], $p['data']['company_ids'])) {
+                    if ($w->status !== 'reviewed' || ! $w->reviewer_id || app(WorkflowIndependence::class)->overlaps($actor, [$w->maker_id, $w->reviewer_id])) {
                         throw new DomainException('CASH_THIRD_APPROVER_REQUIRED');
                     }
                     foreach ($p['data']['company_ids'] as $company) {
@@ -483,7 +483,6 @@ class CashWorkflowService
                     throw new DomainException('CASH_AUDIT_INTEGRITY');
                 }
                 $result = $this->validate($actor, $w->payload, $w, $action === 'approve');
-                app(TestingWorkflowAccess::class)->record($actor, $w->environment, $w->company_id, $w->id, $action, $action === 'approve' ? [$w->maker_id, $w->reviewer_id] : (in_array($action, ['review', 'return'], true) ? [$w->maker_id] : []), $w->version + 1);
                 $w->status = $status;
                 $w->version++;
                 $w->save();

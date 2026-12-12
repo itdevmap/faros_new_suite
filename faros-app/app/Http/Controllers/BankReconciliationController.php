@@ -31,7 +31,7 @@ class BankReconciliationController extends Controller
         try {
             app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->request($r->user(),$snapshot->id);
             $message=['status'=>'Pengambilan saldo awal GL diantrekan. Worker SAP membaca riwayat; tidak ada posting ke SAP.'];
-        } catch (DomainException $e) { $message=['control_error'=>'Saldo GL belum dapat diproses. Pastikan worker SAP aktif dan koneksi Testing tersedia.']; }
+        } catch (DomainException $e) { $message=['control_error'=>'Saldo GL belum dapat diproses. Pastikan worker SAP aktif dan koneksi SAP tersedia.']; }
         return redirect()->route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$account->environment,'account_id'=>$account->id,'snapshot_id'=>$snapshot->id,'cutoff'=>$snapshot->period_end])->with($message);
     }
 
@@ -117,15 +117,21 @@ class BankReconciliationController extends Controller
         if (! $ids) {
             $access->authorize($r->user(), 'bank.match.view');
         }
-        $f = $r->validate(['environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
-        $environment = $f['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
+        $f = $r->validate(['environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
+        $environment = $f['environment'] ?? (config('faros.data_partition'));
         $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('id')->limit(100)->get();
         $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
         if (isset($f['account_id']) && ! $account) {
             abort(404);
         }
-        $snapshots = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)->where('company_id', $account->company_id)->where('environment', $environment)->orderByDesc('period_end')->orderByDesc('captured_at')->limit(100)->get() : collect();
-        $snapshot = isset($f['snapshot_id']) ? $snapshots->firstWhere('id', $f['snapshot_id']) : $snapshots->first();
+        $snapshotScope = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)
+            ->where('company_id', $account->company_id)->where('environment', $environment) : null;
+        $snapshots = $snapshotScope?->clone()->withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])
+            ->inPublicationOrder()->limit(100)->get() ?? collect();
+        $snapshot = isset($f['snapshot_id']) ? $snapshotScope?->findOrFail($f['snapshot_id']) : $snapshots->first();
+        if ($snapshot && ! $snapshots->contains('id', $snapshot->id)) {
+            $snapshots->prepend($snapshot);
+        }
         $bankPeriodAlternative = null;
         $bankPeriodDefaulted = false;
         if ($tab === 'Matching' && $account) {
@@ -159,6 +165,12 @@ class BankReconciliationController extends Controller
             if ($status === 'UNMATCHED') { $transactionQuery->where(fn ($q) => $q->whereIn('id', $matching)->orWhereNotIn('id', \App\Models\BankMatchCurrent::select('bank_transaction_id'))); }
             else { $transactionQuery->whereIn('id', $matching); }
         }
+        $glKey = $r->validate(['gl_key' => ['nullable', 'regex:/^[0-9]{1,20}:[0-9]{1,10}$/D']])['gl_key'] ?? null;
+        $workbenchService = app(\App\Services\Reconciliation\BankMatchingWorkbench::class);
+        if ($glKey !== null) {
+            abort_unless($tab === 'Matching' && $account && $snapshot && config('v2.matching_workbench') && config('v2.matching'), 404);
+            $transactionQuery->whereIn('id', $workbenchService->bankCandidatesForGl($account, $snapshot->id, $cutoff, $glKey));
+        }
         $transactions = (clone $transactionQuery)->orderBy('transaction_date')->orderBy('id')->paginate((int) ($f['per_page'] ?? 15))->withQueryString();
         $selected = isset($f['bank_transaction_id']) ? (clone $transactionQuery)->findOrFail($f['bank_transaction_id']) : $transactions->first();
         $engine = app(BankReconciliation::class);
@@ -175,7 +187,7 @@ class BankReconciliationController extends Controller
                     $evidence=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$cutoff);
                     $bankBalanceOverview=app(\App\Services\Reconciliation\BankBalanceOverview::class)->read($r->user(),$snapshot->id,$cutoff,$comparison['window'][1]??$cutoff);
                 } elseif (config('v2.matching_workbench') && config('v2.matching') && $tab === 'Matching') {
-                    $workbench = app(\App\Services\Reconciliation\BankMatchingWorkbench::class)->data($r->user(), $account, $snapshot->id, $cutoff, $transactions, $selected, $r->boolean('all_candidates'));
+                    $workbench = $workbenchService->data($r->user(), $account, $snapshot->id, $cutoff, $transactions, $selected, $r->boolean('all_candidates'), $glKey);
                     $evidence = $workbench['context'];
                 } else {
                 $projection = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($r->user(), $account->id, $snapshot->id, $cutoff);
@@ -235,7 +247,20 @@ class BankReconciliationController extends Controller
         $module = 'bank';
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
 
-        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlAnalysis', 'bankBalanceOverview', 'bankPeriodAlternative', 'bankPeriodDefaulted')));
+        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlAnalysis', 'bankBalanceOverview', 'bankPeriodAlternative', 'bankPeriodDefaulted', 'glKey')));
+    }
+
+    public function handoff(Request $r, \App\Services\Reconciliation\BankDocumentHandoff $handoffs)
+    {
+        $data = $r->validate(['bank_transaction_id' => 'required|uuid', 'module' => 'required|in:ar,ap',
+            'snapshot_id' => 'required|uuid', 'cutoff' => 'required|date_format:Y-m-d|before_or_equal:today']);
+        try {
+            $handoff = $handoffs->open($r->user(), $data['bank_transaction_id'], $data['module'], $data['snapshot_id'], $data['cutoff']);
+        } catch (DomainException $error) {
+            return back()->with('control_error', OperationMessage::forCode($error->getMessage()));
+        }
+
+        return redirect()->route('workspace.show', ['module' => $data['module'], 'mode' => 'operational', 'handoff_id' => $handoff->id]);
     }
 
     public function create(Request $r)
@@ -245,9 +270,16 @@ class BankReconciliationController extends Controller
             $input['allocations'] = array_values(array_filter($input['allocations'], fn ($a) => is_array($a) && ! empty($a['amount'])));
         }
         try {
-            $case = app(ReconciliationWorkflow::class)->createBank($r->user(), $input);
+            $workflow = app(ReconciliationWorkflow::class);
+            if (($input['kind'] ?? null) === 'reversal') {
+                $data = $r->validate(['original_snapshot_id' => 'required|uuid', 'reason' => 'required|string|min:5|max:500', 'request_key' => 'required|uuid']);
+                $case = $workflow->createBankReversal($r->user(), $data['original_snapshot_id'], $data['reason'], $data['request_key']);
+            } else {
+                $case = $workflow->createBank($r->user(), $input);
+            }
 
-            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'case_id' => $case->id, 'account_id' => $case->bank_account_id, 'snapshot_id' => $case->sap_snapshot_id, 'cutoff' => $case->cutoff, 'environment' => $case->environment])->with('status', 'Draft FAROS tersimpan. Belum matched sampai approval independen selesai.');
+            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'case_id' => $case->id, 'account_id' => $case->bank_account_id, 'snapshot_id' => $case->sap_snapshot_id, 'cutoff' => $case->cutoff, 'environment' => $case->environment])
+                ->with('status', ($case->payload['kind'] ?? null) === 'reversal' ? 'Draft pembalikan tersimpan. Kapasitas dilepas setelah approval independen.' : 'Draft FAROS tersimpan. Belum matched sampai approval independen selesai.');
         } catch (DomainException $e) {
             app(AuditTrailService::class)->append('bank', 'bank.operation_rejected', 'bank_reconciliation', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^(RECON|BANK|DECIMAL)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'BANK_POLICY_REJECTED']);
 
@@ -263,7 +295,9 @@ class BankReconciliationController extends Controller
         try {
             app(ReconciliationWorkflow::class)->transition($r->user(), $c->id, $action, (int) $d['version']);
 
-            return back()->with('status', 'Tindakan FAROS tersimpan. Status approval terpisah dari pelunasan AR/AP; tidak ada posting SAP.');
+            return back()->with('status', $action === 'withdraw'
+                ? 'Draft dibatalkan dan kapasitas yang dicadangkan dilepas.'
+                : 'Tindakan FAROS tersimpan.');
         } catch (DomainException $e) {
             return back()->with('control_error', OperationMessage::forCode($e->getMessage()));
         }

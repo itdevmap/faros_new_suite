@@ -1,0 +1,20 @@
+# FAROS New Suite
+
+FAROS membaca bukti bank dan SAP Business One untuk rekonsiliasi Bank, AR, dan AP. Aplikasi juga mengelola rekening koran, kartu kredit, inbox Gmail, Working Capital, laporan, master data, serta persetujuan dan audit.
+
+## Mulai
+
+Stack aplikasi adalah Laravel, Blade, PHP, MySQL 8, CSS dan JavaScript. Untuk checkout baru, ikuti [instalasi](docs/operations/installation.md). Pada Windows yang sudah dikonfigurasi, jalankan dari root FAROS.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\START_FAROS_APP.ps1
+```
+
+Buka `http://127.0.0.1:8871`. Launcher memakai konfigurasi privat aplikasi dan bind loopback. SAP digunakan untuk membaca dokumen bisnis. Simulasi payment IP/OP dibatasi ke QA.
+
+| Direktori | Isi |
+|---|---|
+| [faros-app](faros-app) | Source Laravel, Blade, database dan tes |
+| [docs](docs/README.md) | Panduan modul, arsitektur, operasi dan pengembangan |
+| [scripts](scripts) | Utilitas setup, pengujian dan evidence |
+| [docs/archive](docs/archive/readme.md) | Histori dan peta perpindahan dokumen |

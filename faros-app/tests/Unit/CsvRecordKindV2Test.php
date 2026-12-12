@@ -11,7 +11,7 @@ class CsvRecordKindV2Test extends TestCase {
         $this->assertTrue($kind->isContext(['Total Kredit:','1000'],0));
     }
     public function test_auto_parser_keeps_hash_references_when_date_is_not_first_column():void {
-        $csv=file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'));
+        $csv=file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'));
         $csv=str_replace('Date,Reference,','Reference,Date,',$csv);
         $csv=preg_replace('/^(2026-\d{2}-\d{2}),([^,\r\n]+)/m','#$2,$1',$csv);
         $path=tempnam(sys_get_temp_dir(),'faros-hash-');file_put_contents($path,$csv);

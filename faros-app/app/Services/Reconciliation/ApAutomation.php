@@ -1,6 +1,7 @@
 <?php
 namespace App\Services\Reconciliation;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\{ApAnalysisRun,SapDataSource,SapSnapshot,User};
 use App\Services\AccessControl;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,9 @@ class ApAutomation
     {
         if(!config('v2.ap_workspace') || !app(AccessControl::class)->allows($actor,'ap.reconcile',$snapshot->company_id)) return null;
         // Reusing an existing run needs no mutation lock. The reader independently checks freshness/integrity.
-        $current=SapDataSource::findOrFail($snapshot->sap_data_source_id);$engine=app(ApAnalysis::class);
+        $current=SapDataSource::findOrFail($snapshot->sap_data_source_id);
+        app(SapLocalCurrency::class)->required($current);
+        $engine=app(ApAnalysis::class);
         $hash=$engine->hash([$snapshot->id,$cutoff,$currency,$current->version,$engine->code()]);
         $existing=ApAnalysisRun::where('sap_data_source_id',$current->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$cutoff)->where('currency_code',$currency)->where('input_hash',$hash)->orderByDesc('created_at')->first();
         if($existing)return $existing;
@@ -29,7 +32,7 @@ class ApAutomation
 
     public function afterSync(User $actor, SapSnapshot $snapshot): void
     {
-        $currency=config('sap.local_currencies.'.$snapshot->sap_data_source_id);
+        $currency=app(SapLocalCurrency::class)->resolve($snapshot->sap_data_source_id);
         $run=\App\Models\SapSyncRun::find($snapshot->sap_sync_run_id);
         if(!is_string($currency)||!$run||array_diff(app(ApSourceSettlement::class)->requiredObjects(),$run->object_types??[]))return;
         $this->ensure($actor,$snapshot,$snapshot->period_end,$currency);

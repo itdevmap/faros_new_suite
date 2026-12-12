@@ -14,6 +14,19 @@ class SapClient
 {
     private array $cookies = [];
 
+    private ?float $lookupDeadline = null;
+
+    public function localCurrency(SapDataSource $source): string
+    {
+        $response = $this->send($source, 'POST', SapPolicy::LOCAL_CURRENCY_ACTION);
+        $currency = $response->json('value') ?? trim($response->body());
+        if (! is_string($currency) || ! preg_match('/^[A-Z]{3}$/D', $currency)) {
+            throw new DomainException('SAP_LOCAL_CURRENCY_UNAVAILABLE');
+        }
+
+        return $currency;
+    }
+
     public function lastJournalDate(SapDataSource $source): ?string
     {
         $d = $this->decode($this->send($source, 'GET', 'JournalEntries', ['$select'=>'JdtNum,ReferenceDate', '$orderby'=>'ReferenceDate desc,JdtNum desc', '$top'=>1]));
@@ -34,6 +47,34 @@ class SapClient
         return array_key_exists('Balance',$d['value'][0])?$d['value'][0]:null;
     }
 
+    public function businessPartner(SapDataSource $source, #[\SensitiveParameter] string $code): ?array
+    {
+        $data = $this->decode($this->send($source, 'GET', 'BusinessPartners', [
+            '$select' => 'CardCode,CardName,CardType',
+            '$filter' => "CardCode eq '".str_replace("'", "''", $code)."'",
+            '$top' => 2,
+        ]));
+        if (! isset($data['value']) || ! is_array($data['value']) || ! array_is_list($data['value'])
+            || count($data['value']) > 1 || isset($data['@odata.nextLink']) || isset($data['odata.nextLink'])) {
+            throw new DomainException('SAP_RESPONSE_INVALID');
+        }
+        if (! $data['value']) {
+            return null;
+        }
+        $row = $data['value'][0];
+        if (! is_array($row) || ($row['CardCode'] ?? null) !== $code || ! is_string($row['CardName'] ?? null)) {
+            throw new DomainException('SAP_RESPONSE_INVALID');
+        }
+        $type = match ($row['CardType'] ?? null) {
+            'C', 'cCustomer' => 'Pelanggan',
+            'S', 'cSupplier' => 'Vendor',
+            'L', 'cLid', 'cLead' => null,
+            default => throw new DomainException('SAP_RESPONSE_INVALID'),
+        };
+
+        return $type === null ? null : ['code' => $code, 'name' => $row['CardName'], 'type' => $type];
+    }
+
     public function firstJournalDate(SapDataSource $source): ?string
     {
         $d = $this->decode($this->send($source, 'GET', 'JournalEntries', ['$select' => 'JdtNum,ReferenceDate', '$orderby' => 'ReferenceDate asc,JdtNum asc', '$top' => 1]));
@@ -50,6 +91,17 @@ class SapClient
         }
 
         return $date;
+    }
+
+    public function lookupSession(SapDataSource $source, float $deadline, callable $operation): mixed
+    {
+        $previous = $this->lookupDeadline;
+        $this->lookupDeadline = $deadline;
+        try {
+            return $this->session($source, $operation);
+        } finally {
+            $this->lookupDeadline = $previous;
+        }
     }
 
     public function session(SapDataSource $source, callable $operation): mixed
@@ -85,9 +137,10 @@ class SapClient
         }
     }
 
-    public function send(SapDataSource $source, string $method, string $resource, #[\SensitiveParameter] array $data = []): Response
+    public function send(SapDataSource $source, string $method, string $resource, #[\SensitiveParameter] array $data = [], ?int $pageSize = null): Response
     {
         $policy = app(SapPolicy::class);
+        $policy->assertEnvironment($source->environment);
         $policy->request($method, $resource);
         $endpoint = $policy->endpoint($source->base_url);
         $verify = $source->credentials['verify_tls'] ?? true;
@@ -97,7 +150,6 @@ class SapClient
         if (! $verify && ! $policy->allowsUnverifiedTls($source->environment)) {
             throw new DomainException('SAP_TLS_TESTING_ONLY');
         }
-        $policy->assertEnvironment($source->environment);
         if ($verify) {
             $verify = config('sap.ca_file') ?: true;
             if ($verify !== true && (! is_string($verify) || ! is_file($verify))) {
@@ -119,10 +171,11 @@ class SapClient
             $addresses = array_map(fn ($ip) => str_contains($ip, ':') ? '['.$ip.']' : $ip, $endpoint['ips']);
             $options['curl'] = [CURLOPT_RESOLVE => [$endpoint['host'].':'.$endpoint['port'].':'.implode(',', $addresses)]];
         }
-        $tries = $method === 'GET' ? 3 : 1;
+        $tries = $method === 'GET' && $this->lookupDeadline === null ? 3 : 1;
         for ($attempt = 1; $attempt <= $tries; $attempt++) {
             try {
-                $request = Http::acceptJson()->connectTimeout(5)->timeout(30)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20)))]);
+                $timeout = $this->lookupTimeout($resource);
+                $request = Http::acceptJson()->connectTimeout(min(5, $timeout))->timeout($timeout)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, $pageSize ?? (int) config('sap.page_size', 20)))]);
                 $response = $method === 'GET' ? $request->get($source->base_url.'/'.$resource, $data) : $request->post($source->base_url.'/'.$resource, $data);
                 if ($response->successful()) {
                     return $response;
@@ -133,6 +186,7 @@ class SapClient
             } catch (DomainException $e) {
                 throw $e;
             } catch (Throwable $error) {
+                $this->lookupTimeout($resource);
                 $code = $this->transportCode($error);
                 if ($attempt === $tries || in_array($code, ['SAP_RESPONSE_LIMIT', 'SAP_TLS_CERTIFICATE_UNTRUSTED', 'SAP_CA_FILE_INVALID', 'SAP_TLS_HANDSHAKE_FAILED'], true)) {
                     throw new DomainException($code);
@@ -141,6 +195,20 @@ class SapClient
             usleep($attempt * 100000);
         }
         throw new DomainException('SAP_REQUEST_FAILED');
+    }
+
+    private function lookupTimeout(string $resource): float
+    {
+        if ($this->lookupDeadline === null) {
+            return 30;
+        }
+        $remaining = ($this->lookupDeadline - hrtime(true)) / 1_000_000_000;
+        $remaining -= $resource === 'Logout' ? 0 : 0.5;
+        if ($remaining < 0.1) {
+            throw new DomainException('SAP_LOOKUP_TIMEOUT');
+        }
+
+        return min($resource === 'Logout' ? 0.5 : 8, $remaining);
     }
 
     private function decode(Response $response): array
@@ -170,6 +238,21 @@ class SapClient
         }
 
         return DecimalJson::decode($json);
+    }
+
+    private function readPage(SapDataSource $source, string $object, array $query, int &$pageSize): array
+    {
+        while (true) {
+            try {
+                return $this->decode($this->send($source, 'GET', $object, $query, $pageSize));
+            } catch (DomainException $error) {
+                if ($pageSize <= 1 || !in_array($error->getMessage(), ['SAP_MEMORY_BUDGET', 'SAP_RESPONSE_LIMIT'], true)) {
+                    throw $error;
+                }
+                // Re-read the same cursor before accepting any rows from this page.
+                $pageSize = intdiv($pageSize, 2);
+            }
+        }
     }
 
     private function transportCode(#[\SensitiveParameter] Throwable $error): string
@@ -226,8 +309,9 @@ class SapClient
         }else{throw new DomainException('SAP_AR_SELECTION_INVALID');}
         $initial=['$orderby'=>$map['key'].' asc','$filter'=>$filter.' and '.$map['date']." le '".$end."'"];
         $query=$initial;$seen=[];
+        $pageSize = max(1, min(100, (int) config('sap.page_size', 20)));
         for($page=0;$page<config('sap.max_pages');$page++){
-            $data=$this->decode($this->send($source,'GET',$object,$query));
+            $data=$this->readPage($source,$object,$query,$pageSize);
             if(!isset($data['value'])||!is_array($data['value']))throw new DomainException('SAP_RESPONSE_INVALID');
             foreach($data['value'] as $row){
                 $key=(string)($row[$map['key']]??'');$date=substr($row[$map['date']]??'',0,10);$parsed=\DateTimeImmutable::createFromFormat('!Y-m-d',$date);
@@ -287,8 +371,9 @@ class SapClient
         $query = $initial;
         $seen = [];
         $count = 0;
+        $pageSize = max(1, min(100, (int) config('sap.page_size', 20)));
         for ($page = 0; $page < config('sap.max_pages'); $page++) {
-            $data = $this->decode($this->send($source, 'GET', $object, $query));
+            $data = $this->readPage($source, $object, $query, $pageSize);
             if (! is_array($data) || ! isset($data['value']) || ! is_array($data['value'])) {
                 throw new DomainException('SAP_RESPONSE_INVALID');
             }

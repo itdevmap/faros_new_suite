@@ -2,6 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\BankAccount;
 use App\Models\SapSnapshotRow;
 use App\Models\User;
@@ -34,7 +35,7 @@ class BankWorkspaceProjection
             'account' => $account->only(['id', 'company_id', 'sap_data_source_id', 'environment', 'currency_code', 'gl_account', 'version']),
             'snapshot' => $context['snapshot']->getAttributes(), 'run' => $context['run']->getAttributes(),
             'source_version' => $context['source']->version, 'cutoff' => $cutoff,
-            'rows' => hash_final($rowHash), 'local_currency' => config('sap.local_currencies.'.$account->sap_data_source_id),
+            'rows' => hash_final($rowHash), 'local_currency' => app(SapLocalCurrency::class)->resolve($context['source']),
             'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankReconciliation::class, BankAllocationDocuments::class]),
         ]);
         $cache = Cache::store('file');

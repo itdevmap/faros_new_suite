@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\BankAccount;
 use App\Models\BankMatchCandidate;
 use App\Models\BankMatchCurrent;
@@ -40,22 +41,28 @@ class BankMatchingController extends Controller
         $centerInput=$r->query();
         $portfolioDefault=null;
         if($dashboard&&!$r->filled('cutoff')&&!$r->filled('period_start')&&!$r->filled('period_end')&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
-            $scope=$r->validate(['company_id'=>'nullable|integer','source_id'=>'nullable|integer|min:1','environment'=>'nullable|in:Testing,Production']);
+            $scope=$r->validate(['company_id'=>'nullable|integer','source_id'=>'nullable|integer|min:1','environment'=>['nullable',\Illuminate\Validation\Rule::in([config('faros.data_partition')])]]);
             $ids=!empty($scope['company_id'])?[(int)$scope['company_id']]:$this->ids($r);
-            $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),['company_ids'=>$ids,'source_id'=>$scope['source_id']??null,'environment'=>$scope['environment']??(app()->environment('production')?'Production':'Testing')]);
+            $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),['company_ids'=>$ids,'source_id'=>$scope['source_id']??null,'environment'=>$scope['environment']??(config('faros.data_partition'))]);
             // Bank monitoring follows available approved statements. AR/AP has its own SAP as-of date.
             $portfolioDefault=$default;
         }
         if($dashboard&&$r->filled('cutoff')&&!$r->filled('period_end'))$centerInput['period_end']=$r->validate(['cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])['cutoff'];
-        try {$data = app(BankCommandCenter::class)->data($r->user(), $centerInput);}
-        catch(DomainException $e){return $this->blocked($e,$definition,$dashboard);}
+        try {$data = app(BankCommandCenter::class)->data($r->user(), $centerInput, $dashboard ? null : $tab);}
+        catch(DomainException $e){return $this->blocked($e,$definition,$dashboard,$tab);}
         $data += ['definition' => $definition, 'tab' => $tab, 'module' => 'bank', 'operational' => true, 'v2Workspace' => true, 'dashboardWorkspace' => $dashboard, 'preview' => ['company' => 'Sesuai hak akses', 'as_of' => $data['end']]];
         if ($dashboard) {
             $data['dashboardPage'] = ['input' => ['cutoff' => $data['end']]];
-            $portfolioInput=['company_ids'=>!empty($data['f']['company_id'])?[(int)$data['f']['company_id']]:$data['companyIds'],'environment'=>$data['environment'],'currency'=>$r->query('currency','IDR'),'cutoff'=>$r->query('cutoff',$portfolioDefault??$data['end']),'source_id'=>$r->query('source_id')];
+            $portfolioInput=['company_ids'=>!empty($data['f']['company_id'])?[(int)$data['f']['company_id']]:$data['companyIds'],'environment'=>$data['environment'],'currency'=>$r->query('currency', app(SapLocalCurrency::class)->resolve($r->attributes->get('faros.context')['source_id'] ?? null) ?? 'IDR'),'cutoff'=>$r->query('cutoff',$portfolioDefault??$data['end']),'source_id'=>$r->query('source_id')];
             $data['dashboardPortfolios']=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($r->user(),$portfolioInput);$data['portfolioInput']=$portfolioInput;
         }
-        return view('workspace.pages.bank-command-center', $data);
+        $view = match (true) {
+            $dashboard => 'workspace.pages.bank-command-center',
+            $tab === 'Selisih & Issue' => 'workspace.pages.bank-issues',
+            default => 'workspace.pages.bank-monitoring',
+        };
+
+        return view($view, $data);
     }
 
     public function workspace(Request $r, array $definition)
@@ -67,12 +74,14 @@ class BankMatchingController extends Controller
     {
         abort_unless(config('v2.matching'), 404);
         $ids = $this->ids($r);
-        $f = $r->validate(['account_id' => ['nullable', 'integer'], 'environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'PARTIAL_MATCH', 'UNMATCHED', 'DISCREPANCY', 'AMBIGUOUS', 'NEEDS_REVIEW', 'ON_HOLD'])], 'q' => ['nullable', 'string', 'max:64']]);
-        $environment = $f['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
+        $f = $r->validate(['account_id' => ['nullable', 'integer'], 'environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'PARTIAL_MATCH', 'UNMATCHED', 'DISCREPANCY', 'AMBIGUOUS', 'NEEDS_REVIEW', 'ON_HOLD'])], 'q' => ['nullable', 'string', 'max:64']]);
+        $environment = $f['environment'] ?? (config('faros.data_partition'));
         $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('bank_code')->orderBy('id')->get(['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'currency_code']);
         $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
         if (isset($f['account_id']) && ! $account) { abort(404); }
-        $snapshots = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)->where('company_id', $account->company_id)->where('environment', $environment)->orderByDesc('period_end')->orderByDesc('captured_at')->limit(200)->get(['id', 'company_id', 'sap_data_source_id', 'period_start', 'period_end', 'captured_at']) : collect();
+        $snapshots = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)
+            ->where('company_id', $account->company_id)->where('environment', $environment)
+            ->withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])->inPublicationOrder()->limit(200)->get() : collect();
         $explicitSnapshot=isset($f['snapshot_id'])?$snapshots->firstWhere('id',$f['snapshot_id']):null;
         if(isset($f['snapshot_id'])&&!$explicitSnapshot){abort(404);}
         $latestStatement=$account?\App\Models\ApprovedStatementSnapshot::where('bank_account_id',$account->id)->orderByDesc('period_end')->first(['period_start','period_end']):null;
@@ -117,7 +126,14 @@ class BankMatchingController extends Controller
         $tab = 'Matching';
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
         app(AuditTrailService::class)->append('bank', 'matching.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $transactions->count()], 'environment' => $environment]);
-        return view('workspace.pages.bank-matching-v2', compact('definition', 'f', 'environment', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'transactions', 'selected', 'states', 'selectedState', 'result', 'resultPayload', 'selectedTask', 'candidates', 'runs', 'case', 'cases', 'operational', 'v2Workspace', 'module', 'tab', 'preview', 'canDismiss','canManualReview','manualReviewProof'));
+        $summary = app(\App\Services\Reconciliation\BankWorkspaceSummary::class);
+        try {
+            $bankSummary = $summary->read($r->user(), $account, $snapshot, $cutoff);
+        } catch (DomainException) {
+            $bankSummary = $summary->empty();
+        }
+
+        return view('workspace.pages.bank-matching-v2', compact('definition', 'f', 'environment', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'transactions', 'selected', 'states', 'selectedState', 'result', 'resultPayload', 'selectedTask', 'candidates', 'runs', 'case', 'cases', 'operational', 'v2Workspace', 'module', 'tab', 'preview', 'canDismiss','canManualReview','manualReviewProof', 'bankSummary'));
     }
 
     public function store(Request $r)
@@ -264,10 +280,12 @@ class BankMatchingController extends Controller
         return back()->with('control_error', OperationMessage::forCode($code));
     }
 
-    private function blocked(DomainException $e,array $definition,bool $dashboard=false)
+    private function blocked(DomainException $e,array $definition,bool $dashboard=false, string $tab = 'Matching')
     {
         $error=OperationMessage::forCode(preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'BANK_MATCH_REFUSED');
         $operational=$v2Workspace=true;$dashboardWorkspace=$dashboard;$module='bank';$preview=['company'=>'Sesuai hak akses','as_of'=>now()->toDateString()];
-        return response()->view('workspace.pages.v2.blocked',compact('error','definition','operational','v2Workspace','dashboardWorkspace','module','preview'),409);
+        $view = $dashboard ? 'workspace.pages.v2.blocked' : 'workspace.pages.bank-blocked';
+
+        return response()->view($view, compact('error', 'definition', 'operational', 'v2Workspace', 'dashboardWorkspace', 'module', 'preview', 'tab'), 409);
     }
 }

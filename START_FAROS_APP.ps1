@@ -1,22 +1,27 @@
-param([ValidateRange(1024, 65535)][int]$Port = 8871, [ValidateSet('Local','Testing')][string]$Environment = 'Local')
+param([ValidateRange(1024, 65535)][int]$Port = 8871)
 $ErrorActionPreference = 'Stop'
 $taskApp = Join-Path $PSScriptRoot 'faros-app'
 if (-not (Get-Command php -ErrorAction SilentlyContinue)) { throw 'PHP 8.3+ diperlukan.' }
 if (-not (Test-Path -LiteralPath (Join-Path $taskApp 'vendor/autoload.php'))) { throw 'Jalankan composer install di faros-app terlebih dahulu.' }
-if (-not (Test-Path -LiteralPath (Join-Path $taskApp $(if($Environment -eq 'Testing'){'.env.testing'}else{'.env'})))) { throw 'Konfigurasi privat environment belum tersedia.' }
+if (-not (Test-Path -LiteralPath (Join-Path $taskApp '.env'))) { throw 'Konfigurasi privat environment belum tersedia.' }
 $taskPhp = (Get-Command php).Source
 $taskWorker = $null
 $taskReconciliationWorker = $null
 $taskSapWorker = $null
+$previousAppEnv = [Environment]::GetEnvironmentVariable('APP_ENV', 'Process')
+$previousAppDebug = [Environment]::GetEnvironmentVariable('APP_DEBUG', 'Process')
 Push-Location $taskApp
 try {
-    $taskEnv = '--env=' + $Environment.ToLowerInvariant()
+    if (Test-Path -LiteralPath (Join-Path $taskApp '.env.production')) { throw 'Pindahkan konfigurasi operasional ke .env secara terkontrol.' }
+    [Environment]::SetEnvironmentVariable('APP_ENV', 'production', 'Process')
+    [Environment]::SetEnvironmentVariable('APP_DEBUG', 'false', 'Process')
+    $taskEnv = '--env=production'
     if (!(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)) {
         & $taskPhp artisan faros:ui:warm $taskEnv
         if ($LASTEXITCODE -ne 0) { throw 'Prakompilasi tampilan belum berhasil.' }
     }
     $taskHealth = & $taskPhp artisan faros:intake:health --scanner-check --json $taskEnv
-    if ($LASTEXITCODE -ne 0) { throw 'Scanner/queue belum siap. Jalankan SETUP_FAROS_CLAMAV.ps1 untuk environment ini. File tetap karantina.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Scanner/queue belum siap. Jalankan SETUP_FAROS_CLAMAV.ps1. File tetap karantina.' }
     Write-Host $taskHealth
     $taskState = $taskHealth | ConvertFrom-Json
     $taskLogDir = Join-Path $taskApp 'storage\logs'
@@ -38,7 +43,7 @@ try {
         $taskSapTag = [Guid]::NewGuid().ToString('N').Substring(0,8)
         $taskSapWorker = Start-Process -FilePath $taskPhp -WorkingDirectory $taskApp -ArgumentList @('-d','memory_limit=512M','artisan','faros:sap:work',$taskEnv) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $taskLogDir ('sap-'+$taskSapTag+'.out.log')) -RedirectStandardError (Join-Path $taskLogDir ('sap-'+$taskSapTag+'.err.log'))
     }
-    Write-Host "FAROS Laravel lokal: http://127.0.0.1:$Port" -ForegroundColor Green
+    Write-Host "FAROS: http://127.0.0.1:$Port" -ForegroundColor Green
     Write-Host 'Worker terpisah: intake/parsing, rekonsiliasi V2, dan sinkronisasi SAP read-only.'
     if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
         Write-Host 'Port sudah aktif; server yang ada dipertahankan. Worker dijaga oleh lock per environment/database.'
@@ -64,5 +69,7 @@ try {
     if ($taskSapWorker) { $taskSapWorker.Refresh(); if (!$taskSapWorker.HasExited) { & $taskPhp artisan faros:sap:stop $taskEnv } }
     if ($taskWorker) { $taskWorker.Refresh(); if (!$taskWorker.HasExited) { Stop-Process -Id $taskWorker.Id } }
     if ($taskReconciliationWorker) { $taskReconciliationWorker.Refresh(); if (!$taskReconciliationWorker.HasExited) { Stop-Process -Id $taskReconciliationWorker.Id } }
+    [Environment]::SetEnvironmentVariable('APP_ENV', $previousAppEnv, 'Process')
+    [Environment]::SetEnvironmentVariable('APP_DEBUG', $previousAppDebug, 'Process')
     Pop-Location
 }

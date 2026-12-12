@@ -2,9 +2,12 @@
 
 use App\Http\Middleware\EnsureActiveUser;
 use App\Http\Middleware\RequestIdentifier;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -19,13 +22,35 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['active' => EnsureActiveUser::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['username', 'password']);
+        $exceptions->dontFlash(['username', 'password', 'account_number', 'card_name', 'last_four', 'card_correction', 'gl_account', 'mailbox_address', 'allowed_senders', 'subject_filter']);
         $exceptions->dontReport([\App\Exceptions\SessionBusy::class]);
         $exceptions->render(fn(\App\Exceptions\SessionBusy $exception,\Illuminate\Http\Request $request)=>app(\App\Support\BusyResponse::class)->render($request));
         $exceptions->render(fn(\Illuminate\Contracts\Cache\LockTimeoutException $exception,\Illuminate\Http\Request $request)=>app(\App\Support\BusyResponse::class)->render($request,false));
-        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $exception, \Illuminate\Http\Request $request) {
-            if ($request->user() && !$request->expectsJson() && in_array($exception->getStatusCode(), [403,404,405,409,419,422,423,429,500,503], true)) {
-                return response()->view('errors.premium', ['statusCode' => $exception->getStatusCode(), 'operational' => true, 'preview' => ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()]], $exception->getStatusCode(), $exception->getHeaders());
+        $exceptions->render(function (AuthenticationException $exception, Request $request) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Sesi login berakhir. Silakan masuk kembali.'], 401, [
+                    'Cache-Control' => 'private, no-store',
+                    'X-Faros-Session-Expired' => '1',
+                ]);
+            }
+        });
+        $exceptions->render(function (HttpExceptionInterface $exception, Request $request) {
+            $status = $exception->getStatusCode();
+            if ($status === 419) {
+                if (!$request->user()) {
+                    $headers = ['Cache-Control' => 'private, no-store', 'X-Faros-Session-Expired' => '1'];
+                    return $request->expectsJson()
+                        ? response()->json(['message' => 'Sesi login berakhir. Silakan masuk kembali.'], 419, $headers)
+                        : redirect()->route('login', ['expired' => 1], 303, $headers);
+                }
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => 'Sesi formulir telah berakhir. Muat ulang halaman sebelum melanjutkan.'], 419, [
+                        'Cache-Control' => 'private, no-store',
+                    ]);
+                }
+            }
+            if ($request->user() && !$request->expectsJson() && in_array($status, [403,404,405,409,419,422,423,429,500,503], true)) {
+                return response()->view('errors.premium', ['statusCode' => $status, 'operational' => true, 'preview' => ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()]], $status, $exception->getHeaders());
             }
         });
     })->create();

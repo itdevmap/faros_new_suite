@@ -121,7 +121,7 @@ class ReportCenterEvidenceCrTest extends TestCase
         $id = app(ApprovalPolicy::class)->draft($this->admin, ['company_id' => $this->company->id, 'code' => 'statement_authority', 'transaction_type' => 'statement', 'environment' => 'Testing', 'currency_code' => 'IDR', 'min_amount' => '0', 'preparer_role_id' => Role::where('code', 'finance_staff')->value('id'), 'reviewer_role_id' => Role::where('code', 'finance_supervisor')->value('id'), 'approver_role_id' => Role::where('code', 'finance_accounting_manager')->value('id')]);
         app(ApprovalPolicy::class)->publish($this->actor('system_admin'), [$id]);
         $before = BankTransaction::where('bank_account_id', $this->account->id)->count();
-        $csv = str_replace('#Period End: 2026-11-02', '#Period End: 2026-11-09', file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));
+        $csv = str_replace('#Period End: 2026-11-02', '#Period End: 2026-11-09', file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));
         $statement = $this->cashStatement($csv);
         $this->assertSame('approved', $statement->status);
         $this->assertDatabaseHas('approval_policy_bindings', ['bank_statement_id' => $statement->id, 'company_id' => $this->company->id]);

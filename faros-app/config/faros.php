@@ -1,15 +1,31 @@
 <?php
 
+use App\Services\Reconciliation\ApWorkspace;
+use App\Services\Reconciliation\ArWorkspace;
+
 return [
+    // Stored with signed financial evidence. Legacy partitions are retained as history.
+    'data_partition' => 'Production',
+    'e2e_uat' => env('FAROS_E2E_UAT', false),
     'phase' => 1,
     'display_timezone' => 'Asia/Jakarta',
+    'navigation' => [
+        'utama' => ['label' => 'Utama', 'items' => ['dashboard']],
+        'rekonsiliasi' => ['label' => 'Rekonsiliasi', 'items' => ['statements', 'bank', 'ar', 'ap']],
+        'analisis' => ['label' => 'Analisis Keuangan', 'items' => ['working-capital', 'reports']],
+        'integrasi' => ['label' => 'Konfigurasi & Integrasi', 'items' => ['sap']],
+        'administrasi' => ['label' => 'Administrasi & Master Data', 'items' => ['administration', 'master-data']],
+    ],
     'modules' => [
-        'statements' => ['label' => 'Rekening Koran', 'phase' => '04–05', 'tabs' => ['Email Inbox', 'Upload Manual', 'PDF OCR Review', 'Spreadsheet Mapping', 'Review & Approval', 'Riwayat']],
+        'statements' => ['label' => 'Dokumen Bank', 'phase' => '04–05', 'tabs' => ['Email Inbox', 'Kartu Kredit', 'Upload Manual', 'PDF OCR Review', 'Spreadsheet Mapping', 'Review & Approval', 'Riwayat'],
+            'credit_card_tab' => 'Kartu Kredit', 'tab_labels' => ['Email Inbox' => 'Inbox Masuk'],
+            'tab_aliases' => ['Inbox Masuk' => 'Email Inbox', 'Dokumen Kartu Kredit' => 'Kartu Kredit']],
         'bank' => ['label' => 'Rekonsiliasi Bank', 'phase' => '06', 'tabs' => ['Matching', 'Command Center', 'Transfer', 'Selisih & Issue', 'Bank-to-GL', 'Laporan']],
-        'ar' => ['label' => 'Rekonsiliasi AR', 'phase' => '07', 'tabs' => ['Invoice', 'Incoming Payment', 'Credit Memo', 'Alokasi', 'Aging & AR-to-GL']],
-        'ap' => ['label' => 'Rekonsiliasi AP', 'phase' => '08', 'tabs' => ['Tagihan', 'Outgoing Payment', 'Credit Memo', 'Alokasi', 'Aging & AP-to-GL']],
+        'ar' => ['label' => 'Rekonsiliasi AR', 'phase' => '07', 'tabs' => ArWorkspace::TABS],
+        'ap' => ['label' => 'Rekonsiliasi AP', 'phase' => '08', 'tabs' => ApWorkspace::TABS],
         'working-capital' => ['label' => 'Working Capital', 'phase' => '09', 'tabs' => ['Ringkasan', 'Saldo Cut-off', 'Budget Mingguan', 'Rencana AR', 'Rencana AP', 'Forecast', 'Funding Holding', 'Budget vs Actual', 'Laporan']],
         'sap' => ['label' => 'Koneksi SAP & Sync', 'phase' => '03', 'tabs' => ['Data Source', 'Test Koneksi', 'Sync Periode', 'Riwayat']],
         'administration' => ['label' => 'Administrasi', 'phase' => '02', 'tabs' => ['Roles', 'Pengguna', 'Menu Permissions', 'Action Permissions', 'Company Access', 'Approval Matrix', 'Audit Trail']],
+        'master-data' => ['label' => 'Master Data', 'icon' => 'database', 'tabs' => ['Bank', 'Rekening Bank', 'Kartu Kredit']],
     ],
 ];

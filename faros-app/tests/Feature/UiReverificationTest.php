@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Role;
+use App\Services\Reconciliation\ApWorkspace;
+use App\Services\Reconciliation\ArWorkspace;
 use App\Services\Reporting\ManagementReports;
 use App\Services\Sap\SapRegistry;
 use App\Support\ManagementPage;
@@ -33,17 +35,35 @@ class UiReverificationTest extends TestCase
         $this->actingAs($this->maker);
     }
 
-    public function test_every_available_environment_uses_same_runtime_view_for_all_module_tabs(): void
+    public function test_every_authorized_source_uses_the_same_workspace_for_all_module_tabs(): void
     {
         $second = app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => 'Testing', 'company_db' => 'SYNTHETIC_UI_SECOND', 'base_url' => 'https://erp.example.invalid:50000/b1s/v2'], ['username' => 'synthetic-reader', 'password' => 'synthetic-only']);
-        foreach (['preview', 'sap:'.$this->source->id, 'sap:'.$second->id, 'faros:Testing', 'faros:Production'] as $source) {
+        foreach (['faros', 'sap:'.$this->source->id, 'sap:'.$second->id] as $source) {
             $this->post('/context/source', ['source_choice' => $source])->assertRedirect();
-            $this->get('/dashboard')->assertOk()->assertViewIs('workspace.pages.dashboard');
+            $this->get('/dashboard?monitoring=0')->assertOk()->assertViewIs('workspace.pages.dashboard');
             foreach (config('faros.modules') as $module => $definition) {
-                foreach ($definition['tabs'] as $tab) {
-                    $view = in_array($module, ['ar', 'ap']) ? 'documents' : $module;
+                $tabs = match ($module) {
+                    'ar' => ArWorkspace::TABS,
+                    'ap' => ApWorkspace::TABS,
+                    default => $definition['tabs'],
+                };
+                foreach ($tabs as $tab) {
+                    $view = match (true) {
+                        $module === 'ar' => 'ar-workspace',
+                        $module === 'ap' => 'ap-workspace',
+                        $module === 'bank' && $tab === 'Command Center' => 'bank-monitoring',
+                        $module === 'bank' && $tab === 'Selisih & Issue' => 'bank-issues',
+                        $module === 'statements' && $tab === $definition['credit_card_tab'] => 'credit-card-documents',
+                        $module === 'working-capital' && ! in_array($tab, ['Ringkasan', 'Laporan'], true) => 'weekly-workspace',
+                        default => $module,
+                    };
                     $r = $this->get('/workspace/'.$module.'?'.http_build_query(['tab' => $tab]));
-                    $r->assertOk()->assertViewIs('workspace.pages.'.$view)->assertSee('data-canonical-page="'.$module.'"', false);
+                    $r->assertOk()->assertViewIs('workspace.pages.'.$view)->assertViewHas('tab', $tab)->assertDontSee('SIMULASI LOKAL');
+                    if (in_array($view, ['credit-card-documents', 'master-data'], true)) {
+                        $r->assertSee('aria-current="page"', false)->assertSee($tab);
+                    } else {
+                        $r->assertSee('data-canonical-page="'.$module.'"', false);
+                    }
                 }
             }
             foreach (['bank', 'ar', 'ap', 'working_capital', 'consolidated', 'audit_closing'] as $kind) {
@@ -54,36 +74,33 @@ class UiReverificationTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_management_detail_all_tabs_share_structure_and_fixture_never_reads_real_reports(): void
+    public function test_management_detail_all_tabs_share_structure_and_reject_retired_mode(): void
     {
-        foreach (['preview', 'faros:Testing', 'faros:Production'] as $source) {
+        foreach (['faros', 'sap:'.$this->source->id] as $source) {
             $this->post('/context/source', ['source_choice' => $source])->assertRedirect();
             foreach (ManagementReports::TABS as $tab) {
                 $r = $this->get('/dashboard?'.http_build_query(['details' => 1, 'tab' => $tab]));
                 $r->assertOk()->assertViewIs(ManagementPage::VIEW)->assertSee('data-management-frame', false)->assertSee('Simpan & Ekspor', false)->assertSee('data-canonical-page="management-report"', false);
-                if ($source === 'preview') {
-                    $r->assertViewHas('analysis', null)->assertViewHas('canExport', false)->assertSee('disabled', false);
-                }
+                $r->assertDontSee('SIMULASI LOKAL');
             }
         }
-        $this->post('/context/source', ['source_choice' => 'preview'])->assertRedirect();
-        $this->partialMock(ManagementReports::class)->shouldNotReceive('calculate')->shouldNotReceive('open')->shouldNotReceive('capture');
-        $this->get('/dashboard?details=1')->assertOk()->assertViewIs(ManagementPage::VIEW);
-        $this->post('/management/reports', [])->assertStatus(409);
+        $this->post('/context/source', ['source_choice' => 'preview'])->assertRedirect('/context')->assertSessionHas('control_error');
+        $this->get('/dashboard?details=1&mode=preview')->assertOk()->assertViewIs(ManagementPage::VIEW)->assertDontSee('SIMULASI LOKAL');
+        $this->post('/management/reports', ['mode' => 'preview'])->assertConflict();
         Http::assertNothingSent();
     }
 
     public function test_empty_sources_keep_payment_credit_parsing_and_wc_report_frames(): void
     {
-        foreach (['preview', 'faros:Production'] as $choice) {
+        foreach (['faros'] as $choice) {
             $this->post('/context/source', ['source_choice' => $choice])->assertRedirect();
             foreach (['ar', 'ap'] as $module) {
-                foreach ([$module === 'ar' ? 'Incoming Payment' : 'Outgoing Payment', 'Credit Memo'] as $tab) {
-                    $this->get('/workspace/'.$module.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee($tab === 'Credit Memo' ? 'Credit Memo' : 'Payment & Alokasi Invoice dari SAP');
+                foreach ([$module === 'ar' ? 'Incoming Payments' : 'Outgoing Payments'] as $tab) {
+                    $this->get('/workspace/'.$module.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee($tab)->assertDontSee('SIMULASI LOKAL');
                 }
             }
-            foreach (['ar' => 'Aging & AR-to-GL', 'ap' => 'Aging & AP-to-GL'] as $module => $tab) {
-                $this->get('/workspace/'.$module.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee('Aging pada Cut-off')->assertSee('Kelengkapan Bukti');
+            foreach (['ar' => 'AR Aging', 'ap' => 'AP Aging'] as $module => $tab) {
+                $this->get('/workspace/'.$module.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee($tab);
             }
             $this->get('/workspace/statements?tab=Spreadsheet%20Mapping')->assertOk()->assertSee('ops-parsed-table', false)->assertSee('Baris / Halaman');
             $r = $this->get('/reports?kind=working_capital')->assertOk();
@@ -96,9 +113,10 @@ class UiReverificationTest extends TestCase
 
     public function test_production_runtime_uses_canonical_production_pages_without_fixture_fallback(): void
     {
-        $this->post('/context/source', ['source_choice' => 'faros:Production'])->assertRedirect();
+        config(['faros.data_partition' => 'Production']);
+        $this->post('/context/source', ['source_choice' => 'faros'])->assertRedirect();
         $this->app['env'] = 'production';
-        $this->get('/dashboard')->assertOk()->assertViewIs('workspace.pages.dashboard')->assertDontSee('SIM-BANK-1');
+        $this->get('/dashboard?monitoring=0')->assertOk()->assertViewIs('workspace.pages.dashboard')->assertDontSee('SIM-BANK-1');
         $this->get('/dashboard?details=1')->assertOk()->assertViewIs(ManagementPage::VIEW)->assertDontSee('SIM-BANK-1');
         foreach (['statements', 'bank', 'ar', 'ap', 'working-capital'] as $module) {
             $this->get('/workspace/'.$module)->assertOk()->assertSee('data-canonical-page="'.$module.'"', false)->assertDontSee('SIM-BANK-1');

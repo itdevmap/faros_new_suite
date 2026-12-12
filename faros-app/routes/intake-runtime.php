@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 
 Artisan::command('faros:intake:health {--scanner-check} {--json}', function () {
-    $data = ['connection' => config('queue.default'), 'queues' => ['intake', 'parsing'],
+    $data = ['connection' => config('queue.default'), 'queues' => IntakeRuntime::QUEUES,
         'worker' => app(IntakeRuntime::class)->worker(), 'scanner' => app(ScannerHealth::class)->check(),
         'retry_after' => config('queue.connections.database.retry_after'), 'configuration_cached' => app()->configurationIsCached()];
     $this->line(json_encode($data, JSON_UNESCAPED_SLASHES));
@@ -47,7 +47,7 @@ Artisan::command('faros:intake:work {--once} {--stop-when-empty}', function () {
     try {
         $pulse();
 
-        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'intake,parsing', '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
+        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => implode(',', IntakeRuntime::QUEUES), '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
             '--once' => (bool) $this->option('once'), '--stop-when-empty' => (bool) $this->option('stop-when-empty')], $this->output);
     } finally {
         $pulse();

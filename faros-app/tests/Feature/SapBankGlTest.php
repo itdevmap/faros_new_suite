@@ -103,7 +103,9 @@ class SapBankGlTest extends TestCase
         $response->assertDontSee('synthetic-bank-secret')->assertDontSee('Balance');
         Http::assertSentCount(4);
         $this->assertTrue(app(AuditTrailService::class)->verify());
-        $this->get('/workspace/statements?mode=operational&tab=Upload%20Manual')->assertOk()->assertSee('Bank GL dari SAP')->assertSee('data-bank-account-form', false)->assertSee('pilih sumber')->assertDontSee('SAP belum terhubung');
+        $this->get('/workspace/statements?mode=operational&tab=Upload%20Manual')->assertOk()->assertDontSee('data-bank-account-form', false);
+        \App\Models\Bank::create(['code' => 'GL_QA', 'name' => 'Synthetic GL bank', 'is_active' => true]);
+        $this->get('/workspace/master-data?tab=Rekening%20Bank')->assertOk()->assertSee('Bank GL dari SAP')->assertSee('data-bank-account-form', false)->assertSee('Pilih sumber SAP terlebih dahulu');
     }
 
     public function test_saving_verifies_actual_internal_code_and_keeps_private_account_encrypted(): void
@@ -122,6 +124,30 @@ class SapBankGlTest extends TestCase
         $this->assertDatabaseHas('audit_events', ['action' => 'bank_gl.validated', 'entity_id' => (string) $account->id]);
         $this->assertTrue(app(AuditTrailService::class)->verify());
         Http::assertSentCount(3);
+    }
+
+    public function test_card_mapping_is_optional_and_checks_gl_currency_when_added(): void
+    {
+        DB::table('user_company_access')->insert(['user_id' => $this->admin->id, 'company_id' => $this->company->id, 'can_view' => true, 'can_approve' => false]);
+        $bank = \App\Models\Bank::create(['code' => 'CC_GL_QA', 'name' => 'Synthetic card GL', 'is_active' => true]);
+        $fields = ['company_id' => $this->company->id, 'bank_id' => $bank->id, 'card_name' => 'Synthetic card', 'last_four' => '0073', 'currency_code' => 'IDR', 'is_active' => true];
+        $this->actingAs($this->admin)->post(route('master.card'), $fields)->assertRedirect();
+        $card = \App\Models\CreditCardAccount::where('company_id', $this->company->id)->sole();
+        $this->assertNull($card->gl_account);
+        $this->assertNull($card->sap_data_source_id);
+        Http::assertNothingSent();
+
+        $this->fake([$this->row(['AcctCurrency' => 'USD'])]);
+        $url = route('master.card', [$card->id]);
+        $input = $fields + ['sap_data_source_id' => $this->source->id, 'gl_account' => '_SYS_BANK1', 'version' => $card->version];
+        $this->postJson($url, $input)->assertUnprocessable()->assertJsonValidationErrors('gl_account');
+        $this->assertNull($card->fresh()->gl_account);
+
+        $this->fake([$this->row()]);
+        $this->post($url, $input)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('_SYS_BANK1', $card->fresh()->gl_account);
+        $this->assertSame($this->source->id, $card->fresh()->sap_data_source_id);
+        $this->postJson($url, $input)->assertConflict();
     }
 
     public function test_title_noncash_frozen_wrong_currency_and_forged_codes_cannot_be_saved(): void
@@ -146,7 +172,7 @@ class SapBankGlTest extends TestCase
         }
         $other = app(SecurityAdministration::class)->company($this->admin, ['company_code' => 'OTHER_GL_QA', 'company_name' => 'Synthetic other company']);
         foreach ([['company_id' => $other->id], ['environment' => 'Production']] as $wrong) {
-            $this->actingAs($this->admin)->postJson('/intake/sap-bank-gl', array_replace($this->input(), $wrong))->assertUnprocessable();
+            $this->actingAs($this->admin)->postJson('/intake/sap-bank-gl', array_replace($this->input(), $wrong))->assertStatus(isset($wrong['environment']) ? 409 : 422);
         }
         $this->source->update(['is_active' => false]);
         $this->postJson('/intake/sap-bank-gl', $this->input())->assertUnprocessable();
@@ -228,6 +254,7 @@ class SapBankGlTest extends TestCase
         $account = new BankAccount(['gl_account' => '_SYS_BANK1', 'currency_code' => 'IDR']);
         $e = ['snapshot' => new \App\Models\SapSnapshot(['period_start' => '2026-10-01', 'period_end' => '2026-10-31']), 'source' => $this->source, 'objects' => ['ChartOfAccounts' => [$this->row()], 'JournalEntries' => [['JdtNum' => 1, 'ReferenceDate' => '2026-10-30', 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => '_SYS_BANK1', 'Debit' => '100', 'Credit' => '0']]]]]];
         $bank = app(BankReconciliation::class);
+        $e['snapshot'] = new \App\Models\SapSnapshot(['company_id' => $this->source->company_id, 'sap_data_source_id' => $this->source->id, 'company_db' => $this->source->company_db, 'environment' => $this->source->environment, 'period_start' => '2026-10-01', 'period_end' => '2026-10-31']);
         $this->assertSame('100.0000', $bank->lines($e, $account, '2026-10-31')['1:0']['amount']);
         $e['objects']['ChartOfAccounts'][0]['AcctCurrency'] = '##';
         $this->assertSame('100.0000', $bank->lines($e, $account, '2026-10-31')['1:0']['amount']);

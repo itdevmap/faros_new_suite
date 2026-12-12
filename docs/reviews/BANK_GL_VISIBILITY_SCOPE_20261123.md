@@ -1,15 +1,5 @@
-﻿# Bank Difference visibility scope —23November2026
+# Dokumentasi FAROS
 
-User authorized checking the actual display and fixing why it remains unavailable. Existing phase only; no new Production phase/gate. Startup five/AGENTS, Bank GL/summary architecture, period-filter and opening deliveries read. Git absent;33migration status inspected. No migration/schema change planned.
+Gunakan [indeks dokumentasi aktif](../README.md). Versi terdahulu tersedia di [arsip](../archive/reviews/bank-gl-visibility-scope-20261123.md).
 
-Actual authenticated normal-login browser: Bank-to-GL account1/cutoff31October returns200, no alert, bank=GL64154337.38 and difference0. Dashboard still suppresses it because OperationalDashboard.present requires complete WorkingCapital bank balance across all accounts. That gate also requires balanced GL and therefore cannot display a valid nonzero difference. User's Dashboard symptom is real; repeating only date advice did not resolve the display contract.
-
-Ownership before coding: new read-only DashboardBankDifference service reusing BankBalanceOverview; owned hunks in OperationalDashboard build, DashboardPage bank KPI metadata and canonical Dashboard Bank card link/badge only. New focused tests, own browser/diagnostic helpers/docs. Do not change Bank GL calculator, allocation/approval states, source, permissions, WC evidence, report capture/closing rules or unrelated menus. Exact selected cutoff/currency/company/source/environment; same-day paired balances only. Partial label mandatory when only some accounts have both balances. Full total stays unknown separately. Any nonzero paired difference must display, never imply verified/ready. No old-date silent fallback.
-
-Acceptance: actual31October Dashboard showsRp0, Parsial1/2 and exact-date Bank-to-GL drill;18November remainsunknown; native date change/refesh and390px render work. Missing/cross-source/revoked/duplicate-COA/currency/no-source inputs safe; no fabricated zero, no SAP HTTP, no finance mutation. Existing period/AR/AP flows remain. Audit uses sanitized count/status/date metadata only. Full signed current evidence still required; existing projection warming queue is display-only and may run on cache miss, no source sync.
-
-Rollback: restore only owned hunks after hash comparison using preimages/contextual diff; never revert independent source-context/WC/Bank GL/period-filter changes or signed history. No DB rollback.
-
-Relations unchanged: Dashboard -> permission/native namespace -> latest authenticated SAP snapshot -> existing BankBalanceOverview -> exact same-day approved bank+GL pairs -> nullable total / explicitly partial display -> existing Bank-to-GL route. Architecture dictionary unchanged, guide/report to be delivered with tests/screenshots and audit.
-
-Scope extension before edit: real native filter under simultaneous authenticated projection warming again hit original30-second PHP deadline. Add only ManagementReportController.page operational overview GET execution budget60seconds(PHPweb SAPI only), before calculate; CLI tests, captures, report-detail pages, approval/mutation paths and global PHP/server config unchanged. Existing request bounds, authentication, signed validation and loading remain. This is alongside batch optimization already delivered, not a bypass of evidence or performance claim. Native browser rerun must show200. Preimage controller retained. Residual latency under shared CPU is a documented limitation, no10-user SLA claimed.
+Path ini dipertahankan untuk tautan atau tooling lama.

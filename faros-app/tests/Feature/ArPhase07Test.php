@@ -7,6 +7,7 @@ use App\Models\ReconciliationSnapshot;
 use App\Services\AuditTrailService;
 use App\Services\Reconciliation\ArReconciliation;
 use App\Services\Reconciliation\ReconciliationWorkflow;
+use App\Services\Reconciliation\SnapshotEvidence;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
@@ -68,9 +69,13 @@ class ArPhase07Test extends TestCase
         $this->sap = $this->snapshot($this->unresolvedAr($this->arObjects()));
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
         $this->get('/workspace/ar?cutoff=2026-11-02')->assertOk()
-            ->assertSee('data-reconciliation-readiness', false)
-            ->assertSee('Analisis berhasil dibaca; bukti penyelesaian belum lengkap.')
-            ->assertViewHas('analysis', fn ($a) => $a['result'] === 'needs_evidence' && $a['summary']['open_amount'] === null);
+            ->assertSee('Periode, sumber')
+            ->assertViewHas('targets', fn ($targets) => ($targets[0]['snapshot']->id ?? null) === $this->sap->id);
+        $engine = app(ArReconciliation::class);
+        $evidence = app(SnapshotEvidence::class)->readFinancial($this->sap->id, $engine->requiredObjects(), '2026-11-02');
+        $analysis = $engine->previewVerified($evidence, '2026-11-02', 'IDR', 'AR_GL');
+        $this->assertSame('needs_evidence', $analysis['result']);
+        $this->assertNull($analysis['summary']['open_amount']);
     }
 
     public function test_default_currency_prefers_confirmed_local_currency_and_uses_its_control_accounts(): void
@@ -85,8 +90,11 @@ class ArPhase07Test extends TestCase
         $this->sap = $this->snapshot($o);
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
         $this->get('/workspace/ar')->assertOk()->assertViewHas('currency', 'IDR')
-            ->assertViewHas('control', 'AR_GL')->assertViewHas('controls', ['AR_GL'])
-            ->assertViewHas('error', null)->assertViewHas('analysis', fn ($a) => $a['summary']['documents'] === 1);
+            ->assertViewHas('targets', fn ($targets) => ($targets[0]['snapshot']->id ?? null) === $this->sap->id);
+        $engine = app(ArReconciliation::class);
+        $evidence = app(SnapshotEvidence::class)->readFinancial($this->sap->id, $engine->requiredObjects(), '2026-11-02');
+        $analysis = $engine->previewVerified($evidence, '2026-11-02', 'IDR', 'AR_GL');
+        $this->assertSame(1, $analysis['summary']['documents']);
     }
 
     public function test_partial_remainder_with_incomplete_ir_coverage_remains_null_not_verified_open(): void

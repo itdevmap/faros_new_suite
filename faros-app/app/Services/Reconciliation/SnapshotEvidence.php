@@ -7,10 +7,29 @@ use App\Models\SapDataSource;
 use App\Models\SapSnapshot;
 use App\Models\SapSnapshotRow;
 use App\Models\SapSyncRun;
+use App\Services\Sap\SapCoaAccount;
 use DomainException;
+use Illuminate\Support\Collection;
 
 class SnapshotEvidence
 {
+    public function documentSnapshots(Collection $sources, array $objects, ?string $cutoff, ?string $selectedId): Collection
+    {
+        $query = SapSnapshot::whereIn('sap_data_source_id', $sources->pluck('id'));
+        if ($selectedId !== null) {
+            $snapshot = $query->findOrFail($selectedId);
+            $source = $sources->firstWhere('id', $snapshot->sap_data_source_id);
+            abort_unless($source && $snapshot->company_id === $source->company_id
+                && $snapshot->environment === $source->environment && $snapshot->company_db === $source->company_db, 404);
+
+            return collect([$snapshot]);
+        }
+
+        return $query->withRequiredObjects($objects)->inPublicationOrder()
+            ->when($cutoff, fn ($query, $date) => $query->where('period_start', '<=', $date)->where('period_end', '>=', $date))
+            ->limit(500)->get();
+    }
+
     /** Fresh publication context for a display projection; never a substitute for readFinancial(). */
     public function publishedContext(string $id, array $objects, string $cutoff): array
     {
@@ -25,9 +44,7 @@ class SnapshotEvidence
         if (! $audit || ($audit->after_data['checksum'] ?? null) !== $s->content_hash || ! app(\App\Services\AuditTrailService::class)->authenticate($audit->id)) {
             throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
         }
-        if (SapSyncRun::where('sap_data_source_id', $source->id)->whereIn('status', ['queued', 'running'])->exists() || SapSnapshot::where('sap_data_source_id', $source->id)->where('period_start', $s->period_start)->where('period_end', $s->period_end)->where('captured_at', '>', $s->captured_at)->exists() || AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $audit->sequence)->whereIn('entity_id', SapSnapshot::select('id')->where('sap_data_source_id', $source->id)->where('period_start', '<=', $s->period_start)->where('period_end', '>=', $s->period_end))->exists()) {
-            throw new DomainException('RECON_SNAPSHOT_STALE');
-        }
+        $this->assertCurrent($s, $audit, $objects);
         $coverage = $s->coverage ?? [];
         $ca = AuditEvent::where('action', 'sync.coverage')->where('entity_id', $s->id)->first();
         if ($coverage && (! $ca || ($ca->after_data['checksum'] ?? null) !== $this->hash($coverage) || ! app(\App\Services\AuditTrailService::class)->authenticate($ca->id))) { throw new DomainException('RECON_COVERAGE_INTEGRITY'); }
@@ -40,7 +57,13 @@ class SnapshotEvidence
         return $this->read($id, $objects, $cutoff, $current, financial: true);
     }
 
-    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false): array
+    public function readCoaForDiscovery(string $id, string $cutoff): array
+    {
+        // The discovery service checks freshness against CoA-bearing runs for the selected source.
+        return $this->read($id, ['ChartOfAccounts'], $cutoff, current: false, financial: true, coaDiscovery: true);
+    }
+
+    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, bool $coaDiscovery = false): array
     {
         $s = SapSnapshot::findOrFail($id);
         $source = SapDataSource::findOrFail($s->sap_data_source_id);
@@ -48,7 +71,7 @@ class SnapshotEvidence
         if (! $source->is_active || $source->company_id !== $s->company_id || $source->environment !== $s->environment || $source->company_db !== $s->company_db || $run->status !== 'completed' || $run->source_version !== $source->version || $run->sap_data_source_id !== $source->id || $run->company_id !== $s->company_id || $run->environment !== $s->environment || $run->company_db !== $s->company_db || $run->period_start !== $s->period_start || $run->period_end !== $s->period_end || $cutoff < $s->period_start || $cutoff > $s->period_end) {
             throw new DomainException('RECON_SOURCE_OR_CUTOFF');
         }
-        if ($current && (SapSyncRun::where('sap_data_source_id', $source->id)->whereIn('status', ['queued', 'running'])->exists() || SapSnapshot::where('sap_data_source_id', $source->id)->where('period_start', $s->period_start)->where('period_end', $s->period_end)->where('captured_at', '>', $s->captured_at)->exists())) {
+        if ($current && $this->pendingPublication($s)) {
             throw new DomainException('RECON_SNAPSHOT_STALE');
         }
         $all = array_fill_keys($run->object_types, []);
@@ -75,7 +98,8 @@ class SnapshotEvidence
             throw new DomainException($largest * 32 > $available ? 'RECON_SNAPSHOT_MEMORY_BUDGET' : 'RECON_SNAPSHOT_INTEGRITY');
         }
         $hash = hash_init('sha256');
-        $projection = $financial ? app(FinancialEvidenceProjection::class) : null;
+        $projection = $financial && ! $coaDiscovery ? app(FinancialEvidenceProjection::class) : null;
+        $coaFields = $coaDiscovery ? array_flip(SapCoaAccount::METADATA) : [];
         $projectedBytes = 0;
         $orderedIndex = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'mysql'
             && \Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id');
@@ -103,7 +127,11 @@ class SnapshotEvidence
                 }
                 hash_update($hash, ($firstRow ? '' : ',').$json);
                 $firstRow = false;
-                $view = $financial ? $projection->row($object, $p) : $p;
+                if ($coaDiscovery && $object !== 'ChartOfAccounts') {
+                    unset($p, $json);
+                    continue;
+                }
+                $view = $coaDiscovery ? array_intersect_key($p, $coaFields) : ($projection?->row($object, $p) ?? $p);
                 if ($financial) {
                     $projectedBytes += strlen(json_encode($view, JSON_THROW_ON_ERROR));
                     if ($projectedBytes > (int) config('sap.snapshot_financial_max_bytes', 16 * 1024 * 1024)) {
@@ -120,9 +148,8 @@ class SnapshotEvidence
         if (! hash_equals($s->content_hash, hash_final($hash)) || ! $audit || ($audit->after_data['checksum'] ?? null) !== $s->content_hash || ! app(\App\Services\AuditTrailService::class)->authenticate($audit->id)) {
             throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
         }
-        // Signed sequence is monotonic even when legacy Eloquent timestamps shared a second.
-        if ($current && AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $audit->sequence)->whereIn('entity_id', SapSnapshot::select('id')->where('sap_data_source_id', $source->id)->where('period_start', '<=', $s->period_start)->where('period_end', '>=', $s->period_end))->exists()) {
-            throw new DomainException('RECON_SNAPSHOT_STALE');
+        if ($current) {
+            $this->assertCurrent($s, $audit, $objects);
         }
         $coverage = $s->coverage ?? [];
         $ca = AuditEvent::where('action', 'sync.coverage')->where('entity_id', $s->id)->first();
@@ -131,6 +158,28 @@ class SnapshotEvidence
         }
 
         return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'objects' => $all, 'coverage' => $coverage];
+    }
+
+    private function pendingPublication(SapSnapshot $snapshot): bool
+    {
+        return SapSyncRun::where('sap_data_source_id', $snapshot->sap_data_source_id)
+            ->whereIn('status', ['queued', 'running'])->exists();
+    }
+
+    private function assertCurrent(SapSnapshot $snapshot, AuditEvent $publication, array $objects): void
+    {
+        $sameScope = SapSnapshot::select('sap_snapshots.id')
+            ->where('sap_data_source_id', $snapshot->sap_data_source_id)
+            ->where('company_id', $snapshot->company_id)->where('environment', $snapshot->environment)
+            ->where('company_db', $snapshot->company_db)->withRequiredObjects($objects);
+
+        // A replacement must cover the same evidence domain and complete period.
+        $superseded = AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $publication->sequence)
+            ->whereIn('entity_id', $sameScope->where('period_start', '<=', $snapshot->period_start)
+                ->where('period_end', '>=', $snapshot->period_end))->exists();
+        if ($superseded || $this->pendingPublication($snapshot)) {
+            throw new DomainException('RECON_SNAPSHOT_STALE');
+        }
     }
 
     private function memoryLimit(): ?int

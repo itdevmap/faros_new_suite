@@ -242,7 +242,7 @@ class CsvAutoMapper
             if (preg_match('/^\s*#?\s*Period Start\s*:\s*(\d{4}-\d{2}-\d{2})\s*$/mi', $text, $a) && preg_match('/^\s*#?\s*Period End\s*:\s*(\d{4}-\d{2}-\d{2})\s*$/mi', $text, $b)) {
                 $start = $this->date($a[1], 'Y-m-d');
                 $end = $this->date($b[1], 'Y-m-d');
-                if ($start > $end || CarbonImmutable::parse($start)->diffInDays($end) > 366) {
+                if (! $this->validPeriod($start, $end)) {
                     throw new DomainException('PARSER_DATE_AMBIGUOUS');
                 }
 
@@ -258,7 +258,7 @@ class CsvAutoMapper
                 try {
                     $a = $this->date($m[1], $format);
                     $b = $this->date($m[2], $format);
-                    if ($a <= $b && CarbonImmutable::parse($a)->diffInDays($b) <= 366) {
+                    if ($this->validPeriod($a, $b)) {
                         $possible[json_encode([$a, $b])] = [$a, $b];
                     }
                 } catch (DomainException) {
@@ -274,6 +274,15 @@ class CsvAutoMapper
         }
 
         return $ranges[0];
+    }
+
+    private function validPeriod(string $start, string $end): bool
+    {
+        $utc = new \DateTimeZone('UTC');
+        $first = new \DateTimeImmutable($start, $utc);
+        $last = new \DateTimeImmutable($end, $utc);
+
+        return $first <= $last && $last <= $first->add(new \DateInterval('P366D'));
     }
 
     private function date(string $s, string $format): string

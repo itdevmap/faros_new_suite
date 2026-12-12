@@ -2,6 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\AuditEvent;
 use App\Models\BankAccount;
 use App\Models\BankAllocation;
@@ -50,7 +51,8 @@ class HoldingReconciliation
             throw new DomainException('HOLDING_BANK_NOT_FULLY_MATCHED');
         }
         $matching = [];
-        foreach (BankAllocation::where('bank_transaction_id', $tx->id)->pluck('reconciliation_snapshot_id')->unique()->sort() as $id) {
+        $allocations = app(BankAllocationReversal::class)->active(BankAllocation::where('bank_transaction_id', $tx->id)->get());
+        foreach ($allocations->pluck('reconciliation_snapshot_id')->unique()->sort() as $id) {
             $match = ReconciliationSnapshot::findOrFail($id);
             if ($match->cutoff > $s->cutoff) {
                 throw new DomainException('HOLDING_MATCH_AFTER_CUTOFF');
@@ -84,7 +86,7 @@ class HoldingReconciliation
         $control = $s->payload['control_account'];
         $ap = '0.0000';
         $offset = '0.0000';
-        $lc = config('sap.local_currencies.'.$s->sap_data_source_id);
+        $lc = app(SapLocalCurrency::class)->resolve($s->sap_data_source_id);
         foreach ($je['JournalEntryLines'] ?? [] as $line) {
             $value = app(ApReconciliation::class)->lineSigned($line, $s->currency_code, $lc);
             if (D::cmp($value, '0') === 0) {

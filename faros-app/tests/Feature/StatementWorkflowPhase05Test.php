@@ -81,7 +81,7 @@ class StatementWorkflowPhase05Test extends TestCase
 
     private function parse(string $extension = 'csv', ?string $content = null, array $mapping = []): BankStatement
     {
-        $path = resource_path('fixtures/parsing/statement-valid.'.$extension);
+        $path = base_path('tests/Fixtures/bank-documents/parsing/statement-valid.'.$extension);
         $temp = null;
         if ($content !== null) {
             $temp = tempnam(sys_get_temp_dir(), 'faros-source-');
@@ -188,7 +188,7 @@ class StatementWorkflowPhase05Test extends TestCase
     public function test_correction_replays_from_original_source_and_stale_submission_is_rejected(): void
     {
         $parser = app(StatementParser::class);
-        $read = $parser->parse(resource_path('fixtures/parsing/statement-valid.pdf'), 'pdf', [], fn () => null);
+        $read = $parser->parse(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.pdf'), 'pdf', [], fn () => null);
         $read['engine'] = 'windows_ocr';
         $read['rows'][1]['balance'] = '999000.0000';
         $read['text'] = str_replace('300000 0 900000', '300000 0 999000', $read['text']);
@@ -221,7 +221,7 @@ class StatementWorkflowPhase05Test extends TestCase
 
     public function test_missing_identity_or_opening_and_client_verified_flags_cannot_publish(): void
     {
-        $bytes = str_replace(['#Account: QA00001234\n', '#Opening Balance: 1000000\n'], ['', ''], file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));
+        $bytes = str_replace(['#Account: QA00001234\n', '#Opening Balance: 1000000\n'], ['', ''], file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));
         // Use actual newline replacement; metadata absence must remain null, never inferred from first balance.
         $bytes = preg_replace('/^#(?:Account|Opening Balance):.*\R/m', '', $bytes);
         $s = $this->parse(content: $bytes);
@@ -252,7 +252,7 @@ class StatementWorkflowPhase05Test extends TestCase
 
     public function test_structured_source_cannot_be_edited_to_force_a_valid_running_balance(): void
     {
-        $bytes = str_replace(',300000,0,900000', ',300000,0,999000', file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));
+        $bytes = str_replace(',300000,0,900000', ',300000,0,999000', file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));
         $s = $this->parse(content: $bytes);
         try {
             app(StatementWorkflow::class)->correct($this->maker, $s->id, $s->version, ['reason_code' => 'source_transcription', 'changes' => [['position' => 1, 'balance' => '900000.0000']]]);
@@ -276,7 +276,7 @@ class StatementWorkflowPhase05Test extends TestCase
     public function test_conflicting_overlap_is_rejected_atomically_with_prior_snapshot_unchanged(): void
     {
         $first = $this->approved($this->parse());
-        $bytes = str_replace(['Closing Balance: 900000', ',300000,0,900000'], ['Closing Balance: 899999', ',300001,0,899999'], file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));
+        $bytes = str_replace(['Closing Balance: 900000', ',300000,0,900000'], ['Closing Balance: 899999', ',300001,0,899999'], file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));
         $s = $this->reviewed($this->parse(content: $bytes));
         $version = $s->version;
         try {
@@ -294,7 +294,7 @@ class StatementWorkflowPhase05Test extends TestCase
 
     public function test_unscanned_hash_tamper_reparse_approved_and_pending_parser_fail_closed(): void
     {
-        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, resource_path('fixtures/parsing/statement-valid.csv'), 'statement.csv');
+        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'), 'statement.csv');
         try {
             app(StatementParsing::class)->request($this->maker, $i->id, ['request_key' => (string) Str::uuid()]);
             $this->fail();

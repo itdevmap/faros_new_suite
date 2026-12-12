@@ -2,7 +2,9 @@
 
 namespace App\Services\Sap;
 
+use App\Models\BankAccount;
 use App\Models\Company;
+use App\Models\CreditCardAccount;
 use App\Models\SapDataSource;
 use App\Models\User;
 use App\Services\AccessControl;
@@ -28,11 +30,11 @@ class SapBankGl
         return $source;
     }
 
-    public function catalog(User $actor, int $company, string $environment, int $id, string $currency): array
+    public function catalog(User $actor, int $company, string $environment, int $id, string $currency, string $kind = 'bank'): array
     {
         $source = $this->source($actor, $company, $environment, $id);
         try {
-            $rows = $this->read($source, $currency);
+            $rows = $this->read($source, $currency, kind: $kind);
             $this->assertCurrent($actor, $source);
             app(AuditTrailService::class)->append('intake', 'gl_catalog.loaded', 'sap_data_source', $id, $actor->id, $company, after: ['source_id' => $id, 'version' => $source->version, 'counts' => ['accounts' => count($rows)]]);
 
@@ -43,13 +45,13 @@ class SapBankGl
         }
     }
 
-    public function verify(User $actor, int $company, string $environment, int $id, string $currency, string $code): SapDataSource
+    public function verify(User $actor, int $company, string $environment, int $id, string $currency, string $code, string $kind = 'bank'): SapDataSource
     {
         $source = $this->source($actor, $company, $environment, $id);
         if (! preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $code)) {
             throw new DomainException('INTAKE_GL_INVALID');
         }
-        $rows = $this->read($source, $currency, $code);
+        $rows = $this->read($source, $currency, $code, $kind);
         if (count($rows) !== 1 || $rows[0]['code'] !== $code) {
             throw new DomainException('INTAKE_GL_INVALID');
         }
@@ -62,26 +64,49 @@ class SapBankGl
         $access = app(AccessControl::class);
         $access->authorize($actor, 'admin.companies');
         $access->authorize($actor, 'sap.connection.manage');
+        $this->assertSourceCurrent($expected);
+    }
+
+    public function assertSourceCurrent(SapDataSource $expected): void
+    {
         $locking = DB::transactionLevel() > 0;
         $company = Company::whereKey($expected->company_id)->when($locking, fn ($q) => $q->lockForUpdate())->first();
         $current = SapDataSource::whereKey($expected->id)->when($locking, fn ($q) => $q->lockForUpdate())->first();
-        if (! $current || ! $current->is_active || $current->version !== $expected->version || $current->company_id !== $expected->company_id || $current->environment !== $expected->environment || ! $company?->is_active) {
+        if (! $current || ! $current->is_active || $current->version !== $expected->version || $current->company_id !== $expected->company_id || $current->environment !== $expected->environment || $current->company_db !== $expected->company_db || ! $company?->is_active) {
             throw new DomainException('SAP_SOURCE_CHANGED');
         }
     }
 
-    private function read(SapDataSource $source, string $currency, ?string $code = null): array
+    /** Check the shared GL namespace while the caller holds the source lock. */
+    public function assertUnclaimed(SapDataSource $source, string $code, BankAccount|CreditCardAccount|null $account = null): void
+    {
+        $scope = [
+            'company_id' => $source->company_id, 'environment' => $source->environment,
+            'sap_data_source_id' => $source->id, 'gl_account' => $code, 'is_active' => true,
+        ];
+        foreach ([BankAccount::class, CreditCardAccount::class] as $model) {
+            $owner = $model::withoutGlobalScope('workspace_source')->where($scope)
+                ->when($account instanceof $model && $account->exists, fn ($query) => $query->whereKeyNot($account->id))
+                ->lockForUpdate()->first(['id']);
+            if ($owner) {
+                throw new DomainException('INTAKE_ACTIVE_GL_DUPLICATE');
+            }
+        }
+    }
+
+    private function read(SapDataSource $source, string $currency, ?string $code = null, string $kind = 'bank'): array
     {
         if (! preg_match('/^[A-Z]{3}$/D', $currency)) {
             throw new DomainException('INTAKE_GL_INVALID');
         }
 
-        return app(SapClient::class)->session($source, function (SapClient $client) use ($source, $currency, $code) {
-            $filter = "ActiveAccount eq 'tYES' and CashAccount eq 'tYES' and FrozenFor eq 'tNO'";
+        return app(SapClient::class)->session($source, function (SapClient $client) use ($source, $currency, $code, $kind) {
+            $card = $kind === 'card';
+            $filter = $card ? "ActiveAccount eq 'tYES' and FrozenFor eq 'tNO'" : "ActiveAccount eq 'tYES' and CashAccount eq 'tYES' and FrozenFor eq 'tNO'";
             if ($code !== null) {
                 $filter .= " and Code eq '".$code."'";
             }
-            $initial = ['$select' => self::FIELDS, '$filter' => $filter, '$orderby' => 'Code asc'];
+            $initial = ($card ? [] : ['$select' => self::FIELDS]) + ['$filter' => $filter, '$orderby' => 'Code asc'];
             $query = $initial;
             $result = $seen = [];
             for ($page = 0; $page < config('sap.max_pages'); $page++) {
@@ -97,10 +122,17 @@ class SapBankGl
                         throw new DomainException('SAP_DUPLICATE_OR_INVALID_KEY');
                     }
                     $seen[$row['Code']] = true;
-                    if (($row['ActiveAccount'] ?? null) !== 'tYES' || ($row['CashAccount'] ?? null) !== 'tYES' || ($row['FrozenFor'] ?? null) !== 'tNO' || ! in_array($row['AcctCurrency'], [$currency, '##'], true)) {
+                    if (! SapCoaAccount::eligible($row, $kind, legacyCash: $card) || ! in_array(SapCoaAccount::currency($row), [$currency, '##'], true)
+                        || ($card && preg_match('/\d(?:[-.]*\d){11}/', $row['Code']))) {
                         continue;
                     }
-                    $result[] = ['code' => $row['Code'], 'display_code' => is_string($row['FormatCode'] ?? null) && $row['FormatCode'] !== '' ? $row['FormatCode'] : $row['Code'], 'name' => mb_substr($row['Name'], 0, 255), 'currency' => $row['AcctCurrency']];
+                    $display = is_string($row['FormatCode'] ?? null) && $row['FormatCode'] !== '' ? $row['FormatCode'] : $row['Code'];
+                    $name = $row['Name'];
+                    if ($card) {
+                        $display = preg_replace('/\d(?:[ .-]*\d){11}/u', '••••', $display);
+                        $name = preg_replace('/\d(?:[ .-]*\d){4,}/u', '••••', $name);
+                    }
+                    $result[] = ['code' => $row['Code'], 'display_code' => $display, 'name' => mb_substr($name, 0, 255), 'currency' => $row['AcctCurrency']];
                 }
                 $next = $data['@odata.nextLink'] ?? $data['odata.nextLink'] ?? null;
                 if ($next === null) {

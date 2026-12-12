@@ -1,4 +1,4 @@
-"""Generate marked synthetic parser fixtures without changing accepted UI fixtures."""
+"""Generate QA documents for parser contract tests."""
 from pathlib import Path
 import subprocess
 import json
@@ -6,9 +6,9 @@ import zipfile
 from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / 'faros-app/resources/fixtures/parsing'
+OUT = ROOT / 'faros-app/tests/Fixtures/bank-documents/parsing'
 OUT.mkdir(parents=True, exist_ok=True)
-lines = ['FAROS SYNTHETIC STATEMENT - TEST ONLY', 'Account: QA00001234', 'Currency: IDR',
+lines = ['BANK STATEMENT', 'Account: QA00001234', 'Currency: IDR',
          'Period Start: 2026-11-01', 'Period End: 2026-11-02', 'Opening Balance: 1000000',
          'Closing Balance: 900000', '2026-11-01 REF01 TEST RECEIPT 0 200000 1200000',
          '2026-11-02 REF02 TEST PAYMENT 300000 0 900000']

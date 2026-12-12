@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\ApprovedStatementSnapshot;
 use App\Models\BankAllocation;
+use App\Models\ReconciliationCase;
 use App\Models\ReconciliationSnapshot;
 use App\Services\AuditTrailService;
+use App\Services\GlobalSourceContext;
 use App\Services\Reconciliation\BankReconciliation;
 use App\Services\Reconciliation\ReconciliationWorkflow;
 use App\Services\Reconciliation\SnapshotEvidence;
@@ -69,21 +71,19 @@ class BankPhase06Test extends TestCase
         $w->createBank($this->maker, $this->bankInput([['bank_transaction_id' => $this->tx[0]->id, 'gl_key' => '2:0', 'amount' => '0.0001']]));
     }
 
-    public function test_competing_reviewed_drafts_cannot_overspend_bank_or_gl_and_no_partial_commit(): void
+    public function test_competing_drafts_cannot_reserve_the_same_bank_or_gl_capacity(): void
     {
         $w = app(ReconciliationWorkflow::class);
         $a = $w->createBank($this->maker, $this->bankInput());
-        $b = $w->createBank($this->maker, $this->bankInput());
-        foreach ([$a, $b] as $c) {
-            $w->transition($this->maker, $c->id, 'submit', 1);
-            $w->transition($this->reviewer, $c->id, 'review', 2);
-        }$w->transition($this->approver, $a->id, 'approve', 3);
         try {
-            $w->transition($this->approver, $b->id, 'approve', 3);
-            $this->fail();
+            $w->createBank($this->maker, $this->bankInput());
+            $this->fail('Competing draft reserved the same cash capacity.');
         } catch (DomainException $e) {
-            $this->assertSame('BANK_CAPACITY_EXCEEDED', $e->getMessage());
-        }$this->assertSame('reviewed', $b->fresh()->status);
+            $this->assertSame('BANK_RESERVATION_CAPACITY', $e->getMessage());
+        }
+        $this->assertSame('draft', $a->fresh()->status);
+        $this->assertSame(1, ReconciliationCase::where('company_id', $this->company->id)->count());
+        $this->approvedCase($a);
         $this->assertSame(1, ReconciliationSnapshot::where('company_id', $this->company->id)->count());
         $this->assertSame(2, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
     }
@@ -159,6 +159,11 @@ class BankPhase06Test extends TestCase
         } catch (DomainException $e) {
             $this->assertSame('RECON_SNAPSHOT_STALE', $e->getMessage());
         }
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $this->post("/bank/cases/{$c->id}/withdraw", ['version' => $c->version,
+            '_source_revision' => session(GlobalSourceContext::KEY)['revision']])->assertRedirect();
+        $this->assertSame('rejected', $c->fresh()->status);
+        $this->assertDatabaseHas('audit_events', ['action' => 'recon.withdrawn', 'entity_id' => $c->id, 'actor_id' => $this->maker->id]);
         $this->sap = $new;
         $this->approvedCase($w->createBank($this->maker, $this->bankInput()));
         $this->sap = $this->snapshot();

@@ -61,7 +61,7 @@ class IntakeScanRuntimeTest extends TestCase
 
     private function upload(): StatementImport
     {
-        return app(StatementIntake::class)->upload($this->operator, $this->account->id, resource_path('fixtures/statements/statement-synthetic.csv'), 'synthetic.csv');
+        return app(StatementIntake::class)->upload($this->operator, $this->account->id, base_path('tests/Fixtures/bank-documents/statements/statement-synthetic.csv'), 'synthetic.csv');
     }
 
     public function test_stopped_worker_keeps_pending_and_parser_refuses_quarantine(): void
@@ -156,7 +156,7 @@ class IntakeScanRuntimeTest extends TestCase
         }
         $this->assertTrue(app(ScannerHealth::class)->check()['ready']);
         foreach (['pdf', 'xlsx', 'csv'] as $format) {
-            $i = app(StatementIntake::class)->upload($this->operator, $this->account->id, resource_path('fixtures/parsing/statement-valid.'.$format), 'normal.'.$format);
+            $i = app(StatementIntake::class)->upload($this->operator, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-valid.'.$format), 'normal.'.$format);
             (new ScanStatement($i->id))->handle();
             $this->assertSame('clean', $i->fresh()->scan_status, 'Real scan '.$format.' error: '.$i->fresh()->error_code);
             app(StatementIntake::class)->assertCleanEvidence($i->fresh());
@@ -175,12 +175,18 @@ class IntakeScanRuntimeTest extends TestCase
         }
         $this->assertSame('infected', app(MalwareScanner::class)->scan($eicar));
         // EICAR bytes themselves do not satisfy CSV delimiters: embed official harmless signature in a CSV container.
-        $csv = base_path('../.runtime/eicar-test.csv');
-        file_put_contents($csv, "description,reference\n".file_get_contents($eicar).",EICAR\n");
-        $i = app(StatementIntake::class)->upload($this->operator, $this->account->id, $csv, 'eicar-test.csv');
-        (new ScanStatement($i->id))->handle();
-        $this->assertSame('infected', $i->fresh()->scan_status);
-        $this->assertSame(0, StatementParseRun::where('statement_import_id', $i->id)->count());
+        $csv = tempnam(sys_get_temp_dir(), 'faros-scan-test-');
+        try {
+            file_put_contents($csv, "description,reference\n".file_get_contents($eicar).",EICAR\n");
+            $i = app(StatementIntake::class)->upload($this->operator, $this->account->id, $csv, 'eicar-test.csv');
+            (new ScanStatement($i->id))->handle();
+            $this->assertSame('infected', $i->fresh()->scan_status);
+            $this->assertSame(0, StatementParseRun::where('statement_import_id', $i->id)->count());
+        } finally {
+            if (is_file($csv)) {
+                unlink($csv);
+            }
+        }
     }
 
     public function test_real_clamav_process_timeout_is_fail_closed(): void
@@ -190,6 +196,6 @@ class IntakeScanRuntimeTest extends TestCase
         }
         config(['intake.scan_timeout' => 1]);
         $this->expectExceptionMessage('INTAKE_SCAN_TIMEOUT');
-        app(MalwareScanner::class)->scan(resource_path('fixtures/parsing/statement-valid.csv'));
+        app(MalwareScanner::class)->scan(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'));
     }
 }

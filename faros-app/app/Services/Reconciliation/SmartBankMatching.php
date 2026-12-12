@@ -39,7 +39,7 @@ class SmartBankMatching
             $source = SapDataSource::whereKey($a->sap_data_source_id)->lockForUpdate()->firstOrFail();
             $account = BankAccount::whereKey($a->id)->lockForUpdate()->firstOrFail();
             $snapshot = SapSnapshot::findOrFail($d['sap_snapshot_id']);
-            if (! $account->is_active || ! $source->is_active || $account->environment !== 'Testing' || $source->company_id !== $account->company_id || $source->environment !== $account->environment || $snapshot->sap_data_source_id !== $source->id || $snapshot->company_id !== $account->company_id || $snapshot->environment !== $account->environment || $snapshot->company_db !== $source->company_db || $d['cutoff'] < $snapshot->period_start || $d['cutoff'] > $snapshot->period_end) {
+            if (! $account->is_active || ! $source->is_active || $account->environment !== config('faros.data_partition') || $source->company_id !== $account->company_id || $source->environment !== $account->environment || $snapshot->sap_data_source_id !== $source->id || $snapshot->company_id !== $account->company_id || $snapshot->environment !== $account->environment || $snapshot->company_db !== $source->company_db || $d['cutoff'] < $snapshot->period_start || $d['cutoff'] > $snapshot->period_end) {
                 throw new DomainException('BANK_MATCH_NAMESPACE_OR_CUTOFF');
             }
             $key = hash('sha256', $d['request_key']);
@@ -107,7 +107,7 @@ class SmartBankMatching
         app(AccessControl::class)->lockForMutation($actor, 'bank.match.create', $run->company_id);
         $source = SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();
         $account = BankAccount::whereKey($run->bank_account_id)->lockForUpdate()->firstOrFail();
-        if (! $source->is_active || ! $account->is_active || $source->version !== $run->source_version || $source->company_id !== $run->company_id || $source->environment !== $run->environment || $source->company_db !== $run->company_db || $account->company_id !== $run->company_id || $account->sap_data_source_id !== $source->id || $account->environment !== $run->environment) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
+        if ($run->environment !== config('faros.data_partition') || ! $source->is_active || ! $account->is_active || $source->version !== $run->source_version || $source->company_id !== $run->company_id || $source->environment !== $run->environment || $source->company_db !== $run->company_db || $account->company_id !== $run->company_id || $account->sap_data_source_id !== $source->id || $account->environment !== $run->environment) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
         if(isset($run->policy['account_version'])&&($account->version!==$run->policy['account_version']||$account->gl_account!==$run->policy['account_gl']||$account->currency_code!==$run->policy['account_currency'])){throw new DomainException('BANK_MATCH_SOURCE_CHANGED');}
         if(\App\Models\SapSyncRun::where('sap_data_source_id',$source->id)->whereIn('status',['queued','running'])->exists()||\App\Models\AuditEvent::where('action','sync.completed')->where('sequence','>',$run->policy['source_snapshot_sequence'])->whereIn('entity_id',SapSnapshot::select('id')->where('sap_data_source_id',$source->id)->where('period_start','<=',$run->policy['period_start'])->where('period_end','>=',$run->policy['period_end']))->exists()){throw new DomainException('BANK_MATCH_SOURCE_CHANGED');}
         app(BankReferenceException::class)->assertCurrent($run->policy['reference_exception'] ?? null);
@@ -120,7 +120,7 @@ class SmartBankMatching
         try {
             $run = DB::transaction(function () use ($id) {
                 $run = BankMatchingRun::whereKey($id)->lockForUpdate()->firstOrFail();
-                if ($run->status !== 'queued') { return null; }
+                if ($run->environment !== config('faros.data_partition') || $run->status !== 'queued') { return null; }
                 $this->runIntegrity($run);
                 if(($run->policy['engine_version']??null)!==self::ENGINE){throw new DomainException('BANK_MATCH_ENGINE_CHANGED');}
                 $this->lockContext($run, User::findOrFail($run->actor_id));
@@ -250,7 +250,9 @@ class SmartBankMatching
         $change['reconciliation_case_id']=null;
         if($reason==='HUMAN_REJECTED_REVIEW'){$change['workflow_status']='REJECTED';$change['reconciliation_case_id']=$previous?->reconciliation_case_id;}
         if($reason==='FINAL_ALLOCATION_ALREADY_COMPLETE'){
-            $snapshot=\App\Models\ReconciliationSnapshot::whereIn('id',\App\Models\BankAllocation::select('reconciliation_snapshot_id')->where('bank_transaction_id',$tx->id))->orderByDesc('approved_at')->firstOrFail();
+            $rows = \App\Models\BankAllocation::where('bank_transaction_id', $tx->id)->get();
+            $active = app(BankAllocationReversal::class)->active($rows);
+            $snapshot=\App\Models\ReconciliationSnapshot::whereIn('id', $active->pluck('reconciliation_snapshot_id'))->orderByDesc('approved_at')->firstOrFail();
             $change=array_replace($change,['reconciliation_case_id'=>$snapshot->reconciliation_case_id,'reconciliation_snapshot_id'=>$snapshot->id]);$change['workflow_status']='FINALIZED';$change['match_origin']='LEGACY';
         }
         app(BankMatchingState::class)->save($actor, $tx, $change);
@@ -309,7 +311,7 @@ class SmartBankMatching
     {
         DB::transaction(function () use ($id, $code) {
             $run = BankMatchingRun::whereKey($id)->lockForUpdate()->first();
-            if (! $run || in_array($run->status, ['completed', 'failed'], true)) { return; }
+            if (! $run || $run->environment !== config('faros.data_partition') || in_array($run->status, ['completed', 'failed'], true)) { return; }
             $run->update(['status' => 'failed', 'error_code' => $code, 'completed_at' => now('UTC')]);
             app(AuditTrailService::class)->append('bank', 'matching.failed', 'bank_matching_run', $id, $run->actor_id, $run->company_id, after: ['reason_code' => $code, 'status' => 'failed', 'counts' => ['processed' => $run->processed, 'total' => $run->total]]);
         }, 3);
@@ -321,7 +323,7 @@ class SmartBankMatching
         app(AccessControl::class)->lockForMutation($actor, $permission, $run->company_id);
         $source = SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();
         $account = BankAccount::whereKey($run->bank_account_id)->lockForUpdate()->firstOrFail();
-        if (! $source->is_active || ! $account->is_active || $source->company_id !== $run->company_id || $source->environment !== $run->environment || $source->company_db !== $run->company_db || $account->company_id !== $run->company_id || $account->sap_data_source_id !== $source->id || $account->environment !== $run->environment) {
+        if ($run->environment !== config('faros.data_partition') || ! $source->is_active || ! $account->is_active || $source->company_id !== $run->company_id || $source->environment !== $run->environment || $source->company_db !== $run->company_db || $account->company_id !== $run->company_id || $account->sap_data_source_id !== $source->id || $account->environment !== $run->environment) {
             throw new DomainException('BANK_MATCH_SOURCE_CHANGED');
         }
     }

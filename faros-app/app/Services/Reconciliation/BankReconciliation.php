@@ -2,6 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\ApprovedStatementSnapshot;
 use App\Models\AuditEvent;
 use App\Models\BankAccount;
@@ -64,7 +65,7 @@ class BankReconciliation
                 if ($currency !== null && $currency !== '' && $currency !== $a->currency_code) {
                     throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
                 }
-                if (! $currency && (! isset($e['source']) || config('sap.local_currencies.'.$e['source']->id) !== $a->currency_code)) {
+                if (! $currency && (! isset($e['source']) || app(SapLocalCurrency::class)->resolve($e['source']) !== $a->currency_code)) {
                     throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
                 }
                 // For explicit foreign-currency lines use FC amounts; local-currency account uses LC amounts.
@@ -227,7 +228,8 @@ class BankReconciliation
             if (D::cmp($this->bankConsumed($id), $b['amount']) !== 0) {
                 throw new DomainException('BANK_TRANSFER_UNMATCHED_LEG');
             }
-            $snapshots = BankAllocation::where('bank_transaction_id', $id)->pluck('reconciliation_snapshot_id')->unique()->sort()->values()->all();
+            $snapshots = app(BankAllocationReversal::class)->active(BankAllocation::where('bank_transaction_id', $id)->get())
+                ->pluck('reconciliation_snapshot_id')->unique()->sort()->values()->all();
             foreach ($snapshots as $sid) {
                 $s = ReconciliationSnapshot::findOrFail($sid);
                 if ($s->cutoff > $cutoff || $s->module !== 'bank' || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($s->payload))) {
@@ -245,18 +247,21 @@ class BankReconciliation
 
     public function bankConsumed(string $id): string
     {
-        return $this->consumed(BankAllocation::where('bank_transaction_id', $id)->get());
+        return $this->consumed(app(BankAllocationReversal::class)->active(BankAllocation::where('bank_transaction_id', $id)->get()));
     }
 
     public function glConsumed(int $source, array $gl): string
     {
-        return $this->consumed(BankAllocation::where('sap_data_source_id', $source)->where('journal_key', $gl['journal_key'])->where('line_id', $gl['line_id'])->get());
+        $rows = BankAllocation::where('sap_data_source_id', $source)->where('journal_key', $gl['journal_key'])->where('line_id', $gl['line_id'])->get();
+
+        return $this->consumed(app(BankAllocationReversal::class)->active($rows));
     }
 
     /** Fresh read batch; authenticate every allocation, sharing only proofs within this call. */
     public function glConsumedBatch(int $source, array $lines): array
     {
-        $groups = BankAllocation::where('sap_data_source_id', $source)->whereIn('journal_key', array_unique(array_column($lines, 'journal_key')))->get()->groupBy(fn ($row) => $row->journal_key.':'.$row->line_id);
+        $rows = BankAllocation::where('sap_data_source_id', $source)->whereIn('journal_key', array_unique(array_column($lines, 'journal_key')))->get();
+        $groups = app(BankAllocationReversal::class)->active($rows)->groupBy(fn ($row) => $row->journal_key.':'.$row->line_id);
         $amounts = $proofs = [];
         foreach ($lines as $key => $line) { $amounts[$key] = $this->consumed($groups->get($line['journal_key'].':'.$line['line_id'], collect()), $proofs); }
         return $amounts;
@@ -265,7 +270,7 @@ class BankReconciliation
     public function bankConsumedBatch(iterable $ids): array
     {
         $ids = collect($ids)->unique()->values();
-        $groups = BankAllocation::whereIn('bank_transaction_id', $ids)->get()->groupBy('bank_transaction_id');
+        $groups = app(BankAllocationReversal::class)->active(BankAllocation::whereIn('bank_transaction_id', $ids)->get())->groupBy('bank_transaction_id');
         $amounts = $proofs = [];
         foreach ($ids as $id) { $amounts[$id] = $this->consumed($groups->get($id, collect()), $proofs); }
         return $amounts;

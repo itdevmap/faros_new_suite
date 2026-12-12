@@ -1,38 +1,5 @@
-# Bank workspace summary -read model and shared calculation
+# Dokumentasi FAROS
 
-No schema/migration/table change. A view-only array bankSummary is returned by BankReconciliationController for the canonical operational Bank page. Preview/absent/failed evidence renders unavailable without querying actual finance or inventing valid zeros. No policy, role, financial publisher, queue or SAP transport change.
+Gunakan [indeks dokumentasi aktif](../README.md). Versi terdahulu tersedia di [arsip](../archive/architecture/bank-summary-cards.md).
 
-```mermaid
-flowchart LR
-    U[Existing user company/source access] --> Q[Account + environment + snapshot start/cutoff transaction scope]
-    Q --> S[Current matching states verified in batches of250]
-    R[Authenticated matching run and reference-policy context] --> S
-    S --> C[Exclusive Matched / Review / Unmatched counts]
-    A[Approved statement and original scan/file proof] --> D[Shared original decimal comparison calculator]
-    P[Fresh authenticated SAP context + encrypted immutable GL display projection] --> D
-    D --> V[Movement difference / nullable historical closing / proven prior trend]
-    C --> H[Four summary cards]
-    V --> H
-    V --> L[Existing Bank-to-GL route with exact comparison period]
-```
-
-Status count read uses a consistent transaction, existing company authorization, account/source namespace and publishedContext, signed current-state HMAC/latest-event verification, immutable run integrity, source version and bound reference-policy freshness. Bounded250-row chunks omit candidate/result payloads. No aggregate trust cache. A busy comparison build returns an explicit retry/unavailable state while authenticated status totals remain available; it never becomes a false zero or an unhandled header500. Finalized matches retain approved historical classification across policy revisions; provisional stale results become review. Missing states count Unmatched; hold/partial/returned/rejected require review. Categories are disjoint, counts sum to query total; pending_approval/finalized are subsets of Matched. List status/search/page do not restrict the header query. Existing workbench filter semantics and Command Center action metrics remain unchanged.
-
-BankReconciliation.compare still obtains fresh readFinancial evidence for original comparison callers. Its existing decimal arithmetic and statement-window/hash/scan checks are extracted into private comparison(), with explicit approved-statement status required. displayComparison is view-only, authorizes via BankWorkspaceProjection.read, uses the same calculator and same statement proof, and refuses a comparison cutoff later than its authenticated projection. Financial workflows never use the display cache. Lines in the shared projection are filtered to statement end before summing. Existing source/row/code/currency/namespace-bound encrypted projection, expiry and invalidation remain intact. An encrypted daily sibling stores only exact signed totals per date, without payment/document/partner metadata. It shares the same context/code/row proof and original verified_at; projection_kind distinguishes full/daily and rejects ciphertext replay between the two. Warm comparison decrypts the small sibling, not the whole catalog. Financial workflows never consume either display cache. No plaintext data.
-
-| View field | Meaning |
-|---|---|
-| verified | State summaries were authenticated; false displays unavailable instead of zero |
-| counts.total / matched / review / unmatched | Integers for selected account/env/window, exclusive status partition |
-| counts.pending_approval / finalized | Subsets of matched; no automatic approval claim from a provisional match |
-| window | Snapshot start and selected cutoff for status counts |
-| difference.available | Valid original comparison exists for a fully covered approved statement |
-| difference.statement_id / currency | Account-scoped evidence ID and original currency |
-| comparison.bank_movement / gl_movement / movement_difference | Existing exact decimal values; closing-opening minus signed GL movement |
-| comparison.gl_closing / closing_difference / history_complete | Original nullable historical-balance proof, not inferred from movement |
-| comparison.window | Exact statement period; can end before selected global cutoff |
-| trend.direction / percent / previous_difference / window | Change in absolute movement difference across two verified contiguous, equal-shaped periods; null when missing or previous zero |
-
-GET audits reuse bank.workspace_viewed with visible and summary_total/matched/review/unmatched counts plus environment/account/company scope only. No search strings, PII, provider payload, password or token added. Tests exercise original capacity/approval/source negatives through focused related suites. No canonical UAT mutation; technical fixture pass is not business UAT.
-
-Rollback restores only owned source delta after comparing current hashes. Preserve all existing allocations, immutable snapshots, policy events, ongoing allocation editor changes and audit. No worker reload is needed for these view-only methods; original worker processes stay active. Cold GL projection build and explicit fresh Bank-to-GL reads can cost more than warm transaction switching; evidence distinguishes cold/concurrent from final isolated warm timings.
+Path ini dipertahankan untuk tautan atau tooling lama.

@@ -1,8 +1,4 @@
 /* Operational data/actions use the same V3 visual language as simulation. */
-.v3-operations .ops-heading,.v3-operations .control-heading{height:88px;gap:18px}
-.v3-operations .ops-heading h1,.v3-operations .control-heading h1{font-size:30px;letter-spacing:-.7px;line-height:1.2}
-.v3-operations .ops-heading p,.v3-operations .control-heading p{font-size:14px}
-.v3-operations .ops-heading .v3-page-symbol svg{width:36px;height:36px}
 .v3-operations .ops-heading .v3-skyline{width:40%;opacity:.35}
 .v3-operations .control-data-label{font-size:9px;line-height:1.4}
 .v3-operations .visual-kpis{margin:0 0 12px;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -28,13 +24,18 @@
 .v3-operations .ops-grid{gap:12px;margin:12px 0}
 .v3-operations .ops-drop{display:grid;justify-items:center;gap:10px;text-align:center;background:#effbf4;border-color:#91cfa7;border-radius:12px;padding:30px 16px}
 .v3-operations .ops-drop input{max-width:100%}
+.statement-upload-panel{margin-top:12px}
+.statement-upload-fields{display:grid;grid-template-columns:minmax(150px,1fr) minmax(0,2fr);gap:8px 16px}
+.statement-upload-fields .ops-field{min-width:0;margin:8px 0}
+.statement-upload-field-label{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px}
+.v3-operations .ops-drop.statement-upload-drop{grid-template-columns:auto minmax(0,1fr);justify-items:start;align-items:start;gap:12px;text-align:left;margin:10px 0 14px;padding:14px 16px;background:var(--v3-bg);border-color:var(--v3-border)}
+.statement-upload-drop input{margin:6px 0}
+.statement-upload-panel [hidden]{display:none}
+.statement-upload-panel [data-upload-feedback]:empty{display:none}
+@media(max-width:620px){.statement-upload-fields{grid-template-columns:1fr;gap:0}}
 .v3-operations .ops-note{line-height:1.6}
 @media(max-width:1200px){.v3-operations .visual-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.v3-operations .control-tabs a{flex:0 0 auto}}
 @media(max-width:760px){
- .v3-operations .ops-heading,.v3-operations .control-heading{height:106px;gap:12px}
- .v3-operations .ops-heading h1,.v3-operations .control-heading h1{font-size:24px}
- .v3-operations .ops-heading p,.v3-operations .control-heading p{font-size:12px;max-width:270px}
- .v3-operations .ops-heading .v3-page-symbol svg{width:29px;height:29px}
  .v3-operations .visual-kpis{gap:10px}
  .v3-operations .visual-kpis .v3-kpi{height:auto;min-height:124px}
  .v3-operations .visual-kpis .v3-kpi strong{font-size:18px}
@@ -47,3 +48,15 @@
 
 /* A global source already fixes namespace-only filter forms. */
 .v3-operations .control-filter:has(>label[hidden] select[name="environment"]):not(:has(>label:not([hidden]))){display:none}
+
+.v3-operations .statements-workspace-tabs{max-width:100%;overflow-x:auto}
+.v3-operations .statements-workspace-tabs>a{flex:1 0 max-content;min-width:max-content}
+@media(min-width:1201px) and (max-width:1500px){
+ .v3-operations .statements-workspace-tabs>a{padding-inline:9px}
+}
+
+@media (max-width: 360px) {
+    .v3-operations .ops-drop.statement-upload-drop { grid-template-columns: minmax(0, 1fr); }
+    .statement-upload-drop > div { min-width: 0; width: 100%; }
+    .statement-upload-drop input { width: 100%; min-width: 0; }
+}

@@ -5,7 +5,7 @@
 $fmt=function($v){if($v===null)return 'Belum tersedia';$parts=explode('.',(string)$v);return preg_replace('/\B(?=(\d{3})+(?!\d))/','.', $parts[0]).(isset($parts[1])&&trim($parts[1],'0')!==''?','.rtrim($parts[1],'0'):'');};
 @endphp
 <div class="management-reports" data-management-reports>
-<section class="v3-page-header ops-heading"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="chart" :size="32"/></button><div><h1>Dashboard Keuangan & Laporan</h1><p>Rekonsiliasi, exception dan kesiapan closing dalam cakupan bukti terpilih.</p><span class="control-data-label">OPERASIONAL FAROS · {{ $input['environment'] }} · {{ $input['currency'] }}</span></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"></section>
+<section class="v3-page-header ops-heading"><span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="chart" :size="32"/></span><div class="v3-heading-copy"><h1>Dashboard Keuangan & Laporan</h1><x-ui.workspace-heading-info><p>Rekonsiliasi, exception dan kesiapan closing dalam cakupan bukti terpilih.</p><span class="control-data-label">OPERASIONAL FAROS · {{ $input['environment'] }} · {{ $input['currency'] }}</span></x-ui.workspace-heading-info></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"></section>
 @php
 $visualReportKpis=[];
 foreach(['bank_balance'=>'Saldo bank terbukti','ar_open'=>'AR outstanding dalam scope','ap_open'=>'AP outstanding dalam scope'] as $key=>$label){
@@ -23,7 +23,7 @@ $visualReportKpis[]=['title'=>'Closing readiness sesuai scope','value'=>$analysi
 <form method="get" action="{{ route('dashboard') }}" class="management-filters" data-pending-form>
 <input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="{{ $tab }}">
 <label>Perusahaan dalam scope<select name="company_ids[]" multiple size="3" required>@foreach($companies as $company)<option value="{{ $company->id }}" @selected(in_array($company->id,$input['company_ids']))>{{ $company->company_code }}</option>@endforeach</select></label>
-<label>Environment<select name="environment">@foreach(['Testing','Production'] as $env)<option @selected($input['environment']===$env)>{{ $env }}</option>@endforeach</select></label>
+
 <label>Currency<input name="currency" value="{{ $input['currency'] }}" pattern="[A-Z]{3}" maxlength="3" required></label>
 <label>Dari tanggal<input type="date" name="period_start" value="{{ $input['period_start'] }}" required></label>
 <label>Cut-off<input type="date" name="cutoff" value="{{ $input['cutoff'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>

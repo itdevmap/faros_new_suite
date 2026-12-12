@@ -16,7 +16,7 @@ class SapBankOpeningCollector
     /** Balance is SAP CurrTotal (local currency only); never substitute it directly for historical closing. */
     private function nativeAnchor(SapClient $client, $source, array $balances): ?array
     {
-        $local=config('sap.local_currencies.'.$source->id);
+        $local=app(SapLocalCurrency::class)->resolve($source);
         foreach ($balances as $item) { if (!$local || $item['currency']!==$local) { return null; } }
         $rows=[];
         foreach ($balances as $item) {
@@ -71,7 +71,7 @@ class SapBankOpeningCollector
         try {
             $began = microtime(true); $cursor = $first;
             $identity = [$snapshot->id, $snapshot->content_hash, $source->id, $source->version, $source->company_id,
-                $source->environment, $source->company_db, $start, $end, config('sap.local_currencies.'.$source->id), array_keys($balances), $first, $native, $readEnd];
+                $source->environment, $source->company_db, $start, $end, app(SapLocalCurrency::class)->resolve($source), array_keys($balances), $first, $native, $readEnd];
             $prior = AuditEvent::where('action','bank.gl_opening_checkpoint')->where('entity_id',$snapshot->id)->orderByDesc('sequence')->first();
             if ($prior && app(AuditTrailService::class)->authenticate($prior->id)) {
                 $priorRun=$prior->after_data['entity_ids']['run_id']??''; $through=$prior->after_data['label']??'';
@@ -114,7 +114,7 @@ class SapBankOpeningCollector
                                 $lineIds[$lineId] = true;
                                 foreach ($balances as &$balance) {
                                     if (($line['AccountCode'] ?? null) !== $balance['coa']) { continue; }
-                                    $local = config('sap.local_currencies.'.$source->id);
+                                    $local = app(SapLocalCurrency::class)->resolve($source);
                                     if (! is_string($local) || $local === '') { throw new DomainException('SAP_BANK_GL_LOCAL_CURRENCY_REQUIRED'); }
                                     $fc = $balance['currency'] !== $local;
                                     if ($fc && ($line['FCCurrency'] ?? null) !== $balance['currency']) { throw new DomainException('SAP_BANK_GL_CURRENCY_UNPROVEN'); }
@@ -155,7 +155,7 @@ class SapBankOpeningCollector
             if (! Storage::disk('local')->put($archive, $tmp)) { throw new DomainException('SAP_BUFFER_UNAVAILABLE'); }
             return ['schema' => 1, 'company_id' => $source->company_id, 'source_id' => $source->id, 'source_version' => $source->version,
                 'environment' => $source->environment, 'company_db' => $source->company_db, 'snapshot_id' => $snapshot->id,
-                'local_currency' => config('sap.local_currencies.'.$source->id),
+                'local_currency' => app(SapLocalCurrency::class)->resolve($source),
                 'snapshot_hash' => $snapshot->content_hash, 'activity_start' => $start, 'cutoff' => $end,
                 'first_journal_date' => $firstJournal, 'collected_at' => gmdate('c'), 'balances' => $balances,
                 'basis'=>$native!==null?'native_local_coa_less_all_later_journals':'first_journal_through_cutoff', 'native_anchor'=>$native, 'latest_posting_date'=>$lastJournal,

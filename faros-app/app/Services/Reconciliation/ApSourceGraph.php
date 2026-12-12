@@ -12,7 +12,7 @@ class ApSourceGraph
             $i = $invoices[$target]; $key = (string)($source['DocEntry'] ?? $source['JdtNum'] ?? $source['ReconNum'] ?? '');
             $date ??= substr($source['DocDate'] ?? $source['ReferenceDate'] ?? $source['ReconDate'] ?? '', 0, 10);
             $checks = ['supplier'=>($source['CardCode'] ?? null)===$i['card_code'], 'currency'=>($source['DocCurrency'] ?? null)===$i['currency'], 'cutoff'=>$date!==''&&$date<=$cutoff, 'active'=>($source['Cancelled'] ?? null)==='tNO'];
-            $kind = ['VendorPayments'=>'payment','PurchaseCreditNotes'=>'credit','InternalReconciliations'=>'manual_ir'][$family] ?? null;
+            $kind = ['VendorPayments'=>'payment','PurchaseCreditNotes'=>'credit','PurchaseDownPayments'=>'down_payment','InternalReconciliations'=>'manual_ir'][$family] ?? null;
             if($family==='VendorPayments' && str_contains($basis,'AP Down Payment'))$kind=null;
             $apps = array_values(array_filter($i['applications'], fn($a)=>$kind && $a['kind']===$kind && ($family==='InternalReconciliations' ? str_starts_with($a['key'], 'ir:'.$key.':') : $a['source_key']===$key)));
             $edges[$target][$family.':'.$key.':'.$basis] = ['family'=>$family, 'source_key'=>$key, 'doc_num'=>(string)($source['DocNum'] ?? $key), 'date'=>$date, 'basis'=>$basis, 'checks'=>$checks, 'settlement_verified'=>(bool)$apps, 'applied_amount'=>$apps?\App\Support\Decimal::sum(array_column($apps,'amount')):null];

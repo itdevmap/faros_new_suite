@@ -4,7 +4,7 @@ namespace App\Services\Reconciliation;
 
 use App\Jobs\FinalizeBankMatchingRun;
 use App\Models\{AuditEvent, BankAccount, BankMatchCandidate, BankMatchCurrent, BankMatchResult, BankMatchingRun, BankTransaction, ReconciliationCase, SapDataSource, SapSnapshot, User};
-use App\Services\{AccessControl, AuditTrailService, TestingWorkflowAccess};
+use App\Services\{AccessControl, AuditTrailService};
 use App\Support\Decimal;
 use DomainException;
 use Illuminate\Support\Facades\{Cache, DB};
@@ -18,7 +18,6 @@ class BankMatchingAutomation
     public function configure(User $actor, bool $enabled, ?string $maximum = null): AuditEvent
     {
         app(AccessControl::class)->authorize($actor, 'admin.roles');
-        if (! app()->environment(['local', 'testing'])) { throw new DomainException('BANK_AUTOMATION_RUNTIME'); }
         if ($maximum !== null && Decimal::cmp($maximum = Decimal::of($maximum, 'plain', false), '0') <= 0) { throw new DomainException('BANK_AUTOMATION_LIMIT'); }
         return DB::transaction(function () use ($actor, $enabled, $maximum) {
             app(AccessControl::class)->lockForMutation($actor, 'admin.roles');
@@ -42,18 +41,16 @@ class BankMatchingAutomation
 
     private function executor(array $policy, SapDataSource $source): User
     {
-        if (! config('v2.automatic_approval') || ! config('v2.matching') || ! $policy['definition']['enabled']) { throw new DomainException('BANK_AUTOMATION_DISABLED'); }
+        if ($source->environment !== config('faros.data_partition') || ! config('v2.automatic_matching') || ! config('v2.matching') || ! $policy['definition']['enabled']) { throw new DomainException('BANK_AUTOMATION_DISABLED'); }
         $actor = User::findOrFail($policy['definition']['executor_id']);
-        foreach (['view', 'create', 'submit', 'review', 'approve'] as $stage) { app(AccessControl::class)->authorize($actor, 'bank.match.'.$stage, $source->company_id); }
-        // Do not silently change the established independence rule or grant a service account finance rights.
-        if (! app(TestingWorkflowAccess::class)->allows($actor, $source->environment, $source->company_id)) { throw new DomainException('BANK_AUTOMATION_STAGE_AUTHORITY'); }
+        foreach (['view', 'create', 'submit'] as $stage) { app(AccessControl::class)->authorize($actor, 'bank.match.'.$stage, $source->company_id); }
         return $actor;
     }
 
     public function available(int $sourceId): bool
     {
         $policy = $this->policy();
-        if (! $policy || ! $policy['definition']['enabled'] || ! config('v2.automatic_approval')) { return false; }
+        if (! $policy || ! $policy['definition']['enabled'] || ! config('v2.automatic_matching')) { return false; }
         try { $this->executor($policy, SapDataSource::findOrFail($sourceId)); return true; }
         catch (\Illuminate\Auth\Access\AuthorizationException|DomainException $e) { return false; }
     }
@@ -90,7 +87,7 @@ class BankMatchingAutomation
 
     public function afterMatching(string $runId): void
     {
-        if (config('v2.automatic_approval') && AuditEvent::where('action', 'matching.automation_requested')->where('entity_id', $runId)->exists() && BankMatchingRun::whereKey($runId)->where('status', 'completed')->exists()) {
+        if (config('v2.automatic_matching') && AuditEvent::where('action', 'matching.automation_requested')->where('entity_id', $runId)->exists() && BankMatchingRun::whereKey($runId)->where('status', 'completed')->exists()) {
             FinalizeBankMatchingRun::dispatch($runId, 0)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
         }
     }
@@ -136,21 +133,18 @@ class BankMatchingAutomation
                 $proof = AuditEvent::where('action', 'matching.automation_case')->where('entity_id', $case->id)->first();
                 if (! $proof) { app(AuditTrailService::class)->append('bank', 'matching.automation_case', 'reconciliation_case', $case->id, $actor->id, $case->company_id, after: ['checksum' => $case->content_hash, 'entity_ids' => ['run' => $runId, 'policy' => $policy['event']->id], 'reason_code' => app(BankReferenceException::class)->enabled($run->policy['reference_exception'] ?? null) ? 'UNIQUE_EXACT_REFERENCE_EXCEPTION' : 'VERIFIED_UNIQUE_EXACT_ONLY']); }
                 elseif (! app(AuditTrailService::class)->authenticate($proof->id) || ($proof->after_data['checksum'] ?? null) !== $case->content_hash || ($proof->after_data['entity_ids']['policy'] ?? null) !== $policy['event']->id) { throw new DomainException('BANK_AUTOMATION_POLICY_INTEGRITY'); }
-                foreach (['draft' => 'submit', 'submitted' => 'review', 'reviewed' => 'approve'] as $state => $action) {
-                    $case->refresh();
-                    if ($case->status !== $state) { continue; }
-                    DB::transaction(function () use ($run, $actor, $case, $action) {
+                if ($case->fresh()->status === 'draft') {
+                    DB::transaction(function () use ($run, $actor, $case) {
                         $this->boundPolicy($run);
                         app(SmartBankMatching::class)->lockCurrentContext($run, $actor);
                         app(ReconciliationTasks::class)->assertNotHeld(array_column($case->payload['allocations'], 'bank_transaction_id'));
-                        app(ReconciliationWorkflow::class)->transition($actor, $case->id, $action, $case->version);
+                        app(ReconciliationWorkflow::class)->transition($actor, $case->id, 'submit', $case->version);
                     }, 3);
                 }
-                if ($case->fresh()->status !== 'approved') { throw new DomainException('BANK_AUTOMATION_HUMAN_DECISION'); }
             }
             $next = $offset + $rows->count();
             $more = BankMatchResult::where('bank_matching_run_id', $runId)->count() > $next;
-            app(AuditTrailService::class)->append('bank', $more ? 'matching.automation_progress' : 'matching.automation_completed', 'bank_matching_run', $runId, $actor->id, $run->company_id, after: ['checksum' => $run->content_hash, 'counts' => ['processed' => $next, 'total' => $run->total], 'entity_ids' => ['policy' => $policy['event']->id], 'status' => $more ? 'approving' : 'completed']);
+            app(AuditTrailService::class)->append('bank', $more ? 'matching.automation_progress' : 'matching.automation_completed', 'bank_matching_run', $runId, $actor->id, $run->company_id, after: ['checksum' => $run->content_hash, 'counts' => ['processed' => $next, 'total' => $run->total], 'entity_ids' => ['policy' => $policy['event']->id], 'status' => $more ? 'preparing_review' : 'completed']);
             if ($more) { FinalizeBankMatchingRun::dispatch($runId, $next)->onQueue(config('v2.batch_queue', 'reconciliation_batches')); }
             else {
                 $queued=app(MatchingEvidence::class)->event('matching.queued',$runId,$run->content_hash);
@@ -178,12 +172,15 @@ class BankMatchingAutomation
 
     public function published(int $sourceId, ?int $accountId = null): void
     {
-        if (! config('v2.automatic_approval') || ! $this->available($sourceId)) { return; }
+        if (! config('v2.automatic_matching') || ! $this->available($sourceId)) { return; }
         $policy = $this->policy(); $actor = User::findOrFail($policy['definition']['executor_id']);
         foreach (BankAccount::where('sap_data_source_id', $sourceId)->where('is_active', true)->when($accountId, fn ($q) => $q->whereKey($accountId))->get() as $account) {
             $statement = \App\Models\ApprovedStatementSnapshot::where('bank_account_id', $account->id)->orderByDesc('period_end')->first();
             if (! $statement) { continue; }
-            $snapshot = SapSnapshot::where('sap_data_source_id', $sourceId)->where('period_start', '<=', $statement->period_start)->where('period_end', '>=', $statement->period_end)->orderByDesc('captured_at')->first();
+            $snapshot = SapSnapshot::withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])->inPublicationOrder()
+                ->where('sap_data_source_id', $sourceId)->where('company_id', $account->company_id)
+                ->where('environment', $account->environment)->where('period_start', '<=', $statement->period_start)
+                ->where('period_end', '>=', $statement->period_end)->first();
             if ($snapshot) {
                 try { $this->request($actor, $account->id, $snapshot->id, $statement->period_end); }
                 catch (DomainException|\Illuminate\Auth\Access\AuthorizationException $e) { app(AuditTrailService::class)->append('bank', 'matching.automation_publication_blocked', 'bank_account', $account->id, $actor->id, $account->company_id, after: ['reason_code' => 'AUTOMATION_SOURCE_NOT_READY']); }

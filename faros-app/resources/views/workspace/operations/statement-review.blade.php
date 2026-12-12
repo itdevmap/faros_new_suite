@@ -22,7 +22,7 @@
     @endif
     @if($parseRuns->first())<div data-progress-only @if(in_array($parseRuns->first()->status,['queued','running'])) data-ops-job="{{ route('parsing.status',$parseRuns->first()->id) }}" @endif>@include('workspace.operations.parse-progress',['progressRun'=>$parseRuns->first()])</div>@endif
     @if($selectedImport->format==='csv')
-    <p class="ops-note">Sistem mengenali kolom, pemisah, format tanggal/angka dan DB/CR dari dokumen. Periksa preview sebelum review; Jika parsing dan seluruh pemeriksaan wajib mencapai 100%, sistem mengajukan review otomatis. Approval keuangan tetap terpisah.</p>
+    <p class="ops-note">Sistem mengenali kolom, pemisah, format tanggal/angka dan DB/CR dari dokumen. Periksa preview sebelum review. @if(config('parsing.auto_submit_on_valid', true))Jika parsing dan pemeriksaan wajib mencapai 100%, sistem mengajukan review otomatis. @else Ajukan review setelah pemeriksaan wajib lulus. @endif Approval keuangan tetap melalui peran terpisah.</p>
     <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" data-pending-form>@csrf
         <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="mapping[mode]" value="auto">
         <label>Urutan tanggal CSV<select name="mapping[date_order]"><option value="auto">Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
@@ -56,9 +56,7 @@
         <form method="post" action="{{ route('statement.'.$action,$selectedStatement->id) }}" data-pending-form>@csrf<input type="hidden" name="version" value="{{ $selectedStatement->version }}"><button type="submit" class="control-button {{ $action==='approve'?'control-primary':'' }}" @disabled(!($actionAbilities[$action]??false)) data-pending-label="Memproses…">{{ $label }}</button></form>
         @endforeach
     </div>
-    @if(app(\App\Services\TestingWorkflowAccess::class)->allows(auth()->user(), $selectedStatement->environment, $selectedStatement->company_id))
-    <p class="control-caption" role="status">Mode uji satu akun aktif (Testing). Anda dapat Review Bukti, lalu Approve for Reconciliation tanpa berganti akun. Setiap tahap tetap diperiksa dan dicatat; ini tidak menulis ke SAP.</p>
-    @endif
+
     <p class="control-caption">Pemisahan maker, reviewer, dan approver berlaku kecuali mode uji satu akun diaktifkan untuk data Testing. Approval memerlukan bukti sumber valid dan versi terbaru. Ini bukan Bank Matched, pelunasan AR/AP, atau verified saldo cut-off Working Capital.</p>
     @elseif($selectedStatement)<p class="ops-empty">Integritas bukti belum dapat dipastikan. Tindakan finansial diblokir sampai sumber diperbaiki.</p>
     @else<p class="ops-empty">Hasil validasi akan muncul setelah parser selesai. Tidak ada angka atau status approval contoh.</p>@endif

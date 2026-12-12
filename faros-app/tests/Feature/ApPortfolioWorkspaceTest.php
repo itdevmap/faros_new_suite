@@ -10,7 +10,7 @@ use Tests\TestCase;
 class ApPortfolioWorkspaceTest extends TestCase
 {
     use DatabaseTransactions,ApParityFixture,ReconciliationFixture;
-    protected function setUp():void{parent::setUp();config(['v2.ap_workspace'=>true]);$this->financeFixture();}
+    protected function setUp():void{parent::setUp();$this->travelTo(\Carbon\CarbonImmutable::parse('2026-11-05 00:30:00','Asia/Jakarta'));config(['v2.ap_workspace'=>true]);$this->financeFixture();}
     private function analyze(array $o):ApAnalysisRun{
         $this->sap=$this->snapshot($o);$r=app(ApAnalysis::class)->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);app(ApAnalysis::class)->execute($r->id);return $r->fresh();
     }
@@ -35,7 +35,9 @@ class ApPortfolioWorkspaceTest extends TestCase
     }
     public function test_controller_defaults_to_snapshot_and_explicit_cutoff_preserves_historical_view():void{
         $this->analyze($this->objects());$url='/workspace/ap?'.http_build_query(['mode'=>'operational','source_id'=>$this->source->id,'cutoff'=>'2026-11-02']);
-        $this->actingAs($this->maker)->get($url)->assertOk()->assertSee('Utang Outstanding (SAP)')->assertSee('50.000')->assertSee('Analisis Outstanding, Aging')->assertSee('SAP saat snapshot');
+        $this->actingAs($this->maker)->get($url)->assertOk()->assertSee('Utang Outstanding (SAP)')->assertSee('50.000')->assertSee('Analisis Outstanding, Aging')->assertSee('SAP saat snapshot')
+            ->assertSee('Outstanding pada snapshot SAP')->assertSee('Saldo terverifikasi per cut-off')->assertSee('Tanggal ekstraksi SAP')
+            ->assertSee('0 invoice tanpa saldo snapshot SAP.')->assertSee('invoice belum memiliki saldo cut-off terverifikasi.');
         $this->get($url.'&balance_basis=cutoff')->assertOk()->assertSee('Utang Terbukti (Cut-off)')->assertSee('Belum tersedia');$this->get($url.'&balance_basis=forged')->assertSessionHasErrors('balance_basis');
     }
     public function test_closed_drawn_invoice_no_longer_suppresses_other_outstanding_and_overdue_kpis():void{

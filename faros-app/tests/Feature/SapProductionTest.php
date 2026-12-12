@@ -39,8 +39,11 @@ class SapProductionTest extends TestCase
         app(SecurityAdministration::class)->grantCompany($this->admin, $this->operator->id, $this->company->id, true, false);
         foreach (['Testing' => 'testing', 'Production' => 'production'] as $environment => $property) {
             // Identical CompanyDB/native keys across environments must remain isolated.
+            config(['faros.data_partition' => $environment]);
             $this->$property = app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => $environment, 'company_db' => 'SAME_NATIVE_DB', 'base_url' => 'https://erp.example.invalid:50000/b1s/v2'], ['username' => 'synthetic-reader', 'password' => 'synthetic-production-contract']);
         }
+        app(SapRegistry::class)->active($this->admin, $this->production->id, false);
+        $this->production->refresh();
     }
 
     private function rejected(string $code, callable $operation): void
@@ -61,6 +64,7 @@ class SapProductionTest extends TestCase
             $this->assertSame($verified, $options['verify']);
             if (str_ends_with($r->url(), '/Login')) return Http::response(['SessionId' => 'synthetic-production-session']);
             if (str_ends_with($r->url(), '/Logout')) return Http::response('', 204);
+            if (str_ends_with($r->url(), '/'.SapPolicy::LOCAL_CURRENCY_ACTION)) return Http::response(['value' => 'IDR']);
             if (str_ends_with($r->url(), '/$metadata')) return Http::response('<edmx:Edmx xmlns:edmx="http://docs.oasis-open.org/odata/ns/edmx"><edmx:DataServices><Schema xmlns="http://docs.oasis-open.org/odata/ns/edm" Namespace="QA"><EntityType Name="Document"><Property Name="DocEntry" Type="Edm.Int32"/></EntityType><EntityContainer Name="Container"><EntitySet Name="JournalEntries" EntityType="QA.Document"/><EntitySet Name="ChartOfAccounts" EntityType="QA.Document"/></EntityContainer></Schema></edmx:DataServices></edmx:Edmx>');
             return $business ? $business($r) : Http::response(['value' => [['DocEntry' => 1, 'DocDate' => '2026-11-01', 'DocTotal' => '125.2500']]]);
         });
@@ -83,7 +87,7 @@ class SapProductionTest extends TestCase
     {
         foreach ([false, 'true', 'false', 1, null] as $value) {
             config(['sap.production_enabled' => $value]);
-            $this->assertSame(['Testing'], app(SapPolicy::class)->environments());
+            $this->assertSame([], app(SapPolicy::class)->environments());
             $this->rejected('SAP_PRODUCTION_NOT_ENABLED', fn () => app(SapRegistry::class)->active($this->admin, $this->production->id, true));
             $clone = clone $this->production; $clone->is_active = true;
             $this->rejected('SAP_PRODUCTION_NOT_ENABLED', fn () => app(SapClient::class)->session($clone, fn () => null));
@@ -96,25 +100,28 @@ class SapProductionTest extends TestCase
     public function test_explicit_activation_and_verified_tls_connection_are_audited_without_financial_writes(): void
     {
         $this->assertFalse($this->production->is_active);
+        $version = $this->production->version;
         $counts = [DB::table('cash_workflows')->count(), DB::table('reconciliation_cases')->count(), SapSnapshot::count()];
         $this->ready();
         $this->assertTrue($this->production->is_active);
         $this->assertNotNull($this->production->last_test_at);
-        $this->assertSame(3, $this->production->version);
+        $this->assertSame($version + 1, $this->production->version);
         $this->assertSame($counts, [DB::table('cash_workflows')->count(), DB::table('reconciliation_cases')->count(), SapSnapshot::count()]);
         $this->assertDatabaseHas('audit_events', ['action' => 'source.active_changed', 'entity_id' => (string) $this->production->id]);
         $this->assertDatabaseHas('audit_events', ['action' => 'source.connection_tested', 'entity_id' => (string) $this->production->id]);
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
         Http::assertSent(fn ($r) => $r->method() === 'GET' && str_ends_with($r->url(), '/$metadata'));
     }
 
     public function test_production_sync_publishes_isolated_snapshot_and_replay_is_idempotent(): void
     {
         $this->ready();
+        config(['faros.data_partition' => 'Testing']);
         app(SapRegistry::class)->test($this->admin, $this->testing->id);
         $this->testing->refresh();
         $runs = [];
         foreach ([$this->testing, $this->production] as $s) {
+            config(['faros.data_partition' => $s->environment]);
             $key = (string) Str::uuid();
             $run = $this->enqueue($s, ['request_key' => $key]); $runs[] = $run;
             app(SapSync::class)->execute($run->id);
@@ -131,7 +138,7 @@ class SapProductionTest extends TestCase
             $this->assertSame(1, SapSnapshot::where('sap_sync_run_id', $run->id)->count());
         }
         $this->assertNotSame($runs[0]->id, $runs[1]->id);
-        Http::assertNotSent(fn ($r) => $r->method() !== 'GET' && !preg_match('~/b1s/v2/(Login|Logout)$~D', $r->url()));
+        Http::assertNotSent(fn ($r) => $r->method() !== 'GET' && !in_array(basename($r->url()), ['Login', 'Logout', SapPolicy::LOCAL_CURRENCY_ACTION], true));
     }
 
     public function test_metadata_contract_is_persisted_with_production_identity(): void
@@ -184,7 +191,7 @@ class SapProductionTest extends TestCase
         app(SapRegistry::class)->active($this->admin, $this->production->id, true);
         app(SapRegistry::class)->test($this->admin, $this->production->id);
         $this->assertNotNull($this->production->fresh()->last_test_at);
-        $response = $this->actingAs($this->admin)->get('/workspace/sap?source_id='.$this->production->id)->assertOk()->assertSee('sesuai pengaturan sumber');
+        $response = $this->actingAs($this->admin)->get('/workspace/sap?source_id='.$this->production->id)->assertOk()->assertSee('Simpan Pengaturan TLS');
         $doc = new \DOMDocument; @$doc->loadHTML($response->getContent()); $xpath = new \DOMXPath($doc);
         $this->assertSame(1, $xpath->query('//select[@id="sap-verify-tls"]/option[@value="0" and not(@disabled)]')->length);
         $run = $this->enqueue(); app(SapSync::class)->execute($run->id);
@@ -207,7 +214,11 @@ class SapProductionTest extends TestCase
         $response = $this->get('/workspace/sap?tab=Sync%20Periode&source_id='.$this->production->id)->assertOk();
         @$doc->loadHTML($response->getContent()); $xpath = new \DOMXPath($doc);
         $this->assertSame(1, $xpath->query('//form[contains(@class,"sap-sync-form")]/fieldset[not(@disabled)]')->length);
-        $this->post('/context/source', ['source_choice' => 'sap:'.$this->testing->id])->assertRedirect('/context');
+        $other = app(SapRegistry::class)->create($this->admin, [
+            'company_id' => $this->company->id, 'environment' => 'Production', 'company_db' => 'OTHER_NATIVE_DB',
+            'base_url' => 'https://erp.example.invalid:50000/b1s/v2',
+        ]);
+        $this->post('/context/source', ['source_choice' => 'sap:'.$other->id])->assertRedirect('/context');
         $response = $this->get('/workspace/sap?tab=Sync%20Periode&source_id='.$this->production->id)->assertOk()->assertSee('data-sap-global-mismatch', false);
         @$doc->loadHTML($response->getContent()); $xpath = new \DOMXPath($doc);
         $this->assertSame(1, $xpath->query('//form[contains(@class,"sap-sync-form")]/fieldset[@disabled]')->length);
@@ -264,7 +275,7 @@ class SapProductionTest extends TestCase
         $this->assertStringContainsString('belum masuk antrean', session('control_error'));
         $this->assertSame($before, [DB::table('sap_sync_runs')->count(), DB::table('sap_snapshots')->count()]);
         Queue::assertNotPushed(\App\Jobs\SyncSapPeriod::class);
-        Http::assertSentCount(3); // Only preceding metadata readiness test, no sync HTTP.
+        Http::assertSentCount(4); // Only the preceding connection test.
         $this->get('/workspace/sap?tab=Sync%20Periode&source_id='.$this->production->id)->assertOk()->assertSee('data-sap-period-limit', false)->assertSee('Maksimal 366 hari');
         $this->assertDatabaseHas('audit_events', ['action' => 'operation.rejected', 'actor_id' => $this->operator->id]);
     }
@@ -278,7 +289,7 @@ class SapProductionTest extends TestCase
         $this->assertSame('Production', $accepted->environment);
         $this->assertFalse(SapSnapshot::where('sap_sync_run_id', $accepted->id)->exists());
         Queue::assertPushed(\App\Jobs\SyncSapPeriod::class, 1);
-        Http::assertSentCount(3);
+        Http::assertSentCount(4);
     }
 
     public function test_large_sync_configuration_still_enforces_record_and_page_limits_atomically(): void

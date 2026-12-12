@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\Company;
 use App\Models\ManagementReport;
 use App\Services\AccessControl;
@@ -32,7 +33,15 @@ class ManagementReportController extends Controller
         $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
         $error = null;
         $analysis = null;
-        $input = array_replace(['company_ids' => $ids, 'environment' => app()->environment('production') ? 'Production' : 'Testing', 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
+        $input = array_replace(['company_ids' => $ids, 'environment' => config('faros.data_partition'), 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
+        $selectedSource = $r->attributes->get('faros.context')['source_id'] ?? null;
+        if (! $report && ! $r->filled('currency') && $selectedSource) {
+            $input['currency'] = app(SapLocalCurrency::class)->resolve((int) $selectedSource) ?? $input['currency'];
+        }
+        if (! $report && ! $r->filled('period_start') && $r->filled('cutoff')) {
+            $cutoff = $r->validate(['cutoff' => 'required|date_format:Y-m-d'])['cutoff'];
+            $input['period_start'] = CarbonImmutable::parse($cutoff)->startOfMonth()->toDateString();
+        }
         try {
             if ($report) {
                 $analysis = $svc->open($r->user(), $report);
@@ -81,9 +90,7 @@ class ManagementReportController extends Controller
             return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
         }
 
-        $managementPage = ['fixture' => false];
-
-        return view(\App\Support\ManagementPage::VIEW, compact('managementPage', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
+        return view(\App\Support\ManagementPage::VIEW, compact('tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
     }
 
     public function capture(Request $r)

@@ -10,6 +10,9 @@ class ScannerHealth
     public function options(): array
     {
         $database = config('intake.scanner_database');
+        if (PHP_OS_FAMILY === 'Windows' && is_string($database)) {
+            $database = str_replace('/', '\\', $database);
+        }
 
         return is_string($database) && $database !== '' ? ['--database='.$database] : [];
     }

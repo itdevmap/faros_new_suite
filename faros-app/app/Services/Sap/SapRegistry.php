@@ -21,7 +21,7 @@ class SapRegistry
         $input['credential_reference'] ??= 'SAP_'.strtoupper(str_replace('-', '', (string) Str::uuid()));
         $data = Validator::make($input, [
             'company_id' => ['required', 'integer', Rule::exists('companies', 'id')->where('is_active', true)],
-            'environment' => ['required', Rule::in(['Testing', 'Production'])],
+            'environment' => ['required', Rule::in([config('faros.data_partition')])],
             'company_db' => ['required', 'regex:/^[A-Za-z0-9_]{1,128}$/D', Rule::unique('sap_data_sources')->where('environment', $input['environment'] ?? '')],
             'base_url' => ['required', 'string', 'max:255'],
             'credential_reference' => ['required', 'regex:/^[A-Z][A-Z0-9_]{2,95}$/D', 'unique:sap_data_sources'],
@@ -31,7 +31,7 @@ class SapRegistry
         return DB::transaction(function () use ($actor, $data, $credentials) {
             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
             Company::whereKey($data['company_id'])->where('is_active', true)->lockForUpdate()->firstOrFail();
-            $source = SapDataSource::create($data + ['is_active' => $data['environment'] === 'Testing']);
+            $source = SapDataSource::create($data + ['is_active' => true]);
             app(AuditTrailService::class)->append('sap', 'source.registered', 'sap_data_source', $source->id, $actor->id, $source->company_id, after: ['environment' => $source->environment, 'company_db' => $source->company_db, 'version' => 1]);
 
             if ($credentials !== null) {
@@ -51,7 +51,7 @@ class SapRegistry
         }
         DB::transaction(function () use ($actor, $id, $username, $password) {
             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
-            $s = SapDataSource::whereKey($id)->lockForUpdate()->firstOrFail();
+            $s = SapDataSource::whereKey($id)->where('environment', config('faros.data_partition'))->lockForUpdate()->firstOrFail();
             $credentials = compact('username', 'password') + ['verify_tls' => $s->credentials['verify_tls'] ?? true];
             $s->update(['credentials' => $credentials, 'version' => $s->version + 1, 'last_test_at' => null]);
             app(AuditTrailService::class)->append('sap', 'source.credentials_rotated', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['version' => $s->version, 'changed_fields' => ['credentials']]);
@@ -63,7 +63,7 @@ class SapRegistry
         app(AccessControl::class)->authorize($actor, 'sap.connection.manage');
         DB::transaction(function () use ($actor, $id, $verify) {
             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
-            $s = SapDataSource::whereKey($id)->lockForUpdate()->firstOrFail();
+            $s = SapDataSource::whereKey($id)->where('environment', config('faros.data_partition'))->lockForUpdate()->firstOrFail();
             if (! $verify && ! app(SapPolicy::class)->allowsUnverifiedTls($s->environment)) {
                 throw new DomainException('SAP_TLS_TESTING_ONLY');
             }
@@ -76,7 +76,11 @@ class SapRegistry
             }
             $credentials['verify_tls'] = $verify;
             $s->update(['credentials' => $credentials, 'version' => $s->version + 1, 'last_test_at' => null]);
-            app(AuditTrailService::class)->append('sap', 'source.tls_policy_changed', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['version' => $s->version, 'status' => $verify ? 'tls_verified' : ($s->environment === 'Testing' ? 'tls_unverified_testing' : 'tls_unverified_production'), 'changed_fields' => ['verify_tls']]);
+            app(AuditTrailService::class)->append('sap', 'source.tls_policy_changed', 'sap_data_source', $id, $actor->id, $s->company_id, after: [
+                'version' => $s->version,
+                'status' => $verify ? 'tls_verification_enabled' : 'tls_verification_disabled',
+                'changed_fields' => ['verify_tls'],
+            ]);
         }, 3);
     }
 
@@ -85,21 +89,9 @@ class SapRegistry
         app(AccessControl::class)->authorize($actor, 'sap.connection.manage');
         DB::transaction(function () use ($actor, $id, $active) {
             app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
-            $s = SapDataSource::whereKey($id)->lockForUpdate()->firstOrFail();
+            $s = SapDataSource::whereKey($id)->where('environment', config('faros.data_partition'))->lockForUpdate()->firstOrFail();
             if ($active) {
                 app(SapPolicy::class)->assertEnvironment($s->environment);
-                if ($s->environment === 'Production') {
-                    if (! isset($s->credentials['username'], $s->credentials['password'])) {
-                        throw new DomainException('SAP_CREDENTIALS_NOT_CONFIGURED');
-                    }
-                    $verify = $s->credentials['verify_tls'] ?? true;
-                    if (! is_bool($verify)) {
-                        throw new DomainException('SAP_TLS_POLICY_INVALID');
-                    }
-                    if (! $verify && ! app(SapPolicy::class)->allowsUnverifiedTls($s->environment)) {
-                        throw new DomainException('SAP_TLS_TESTING_ONLY');
-                    }
-                }
             }
             $s->update(['is_active' => $active, 'version' => $s->version + 1, 'last_test_at' => null]);
             app(AuditTrailService::class)->append('sap', 'source.active_changed', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['is_active' => $active, 'version' => $s->version]);
@@ -111,17 +103,30 @@ class SapRegistry
         app(AccessControl::class)->authorize($actor, 'sap.connection.manage');
         $s = SapDataSource::findOrFail($id);
         try {
-            app(SapClient::class)->session($s, function (SapClient $client) use ($s) {
+            [$currency, $reason] = app(SapClient::class)->session($s, function (SapClient $client) use ($s): array {
                 $response = $client->send($s, 'GET', '$metadata');
                 if (! str_contains($response->body(), 'Edmx')) {
                     throw new DomainException('SAP_METADATA_INVALID');
                 }
+
+                try {
+                    return [$client->localCurrency($s), null];
+                } catch (DomainException $e) {
+                    return [null, $e->getMessage()];
+                }
             });
-            DB::transaction(function () use ($s, $actor) {
+            DB::transaction(function () use ($s, $actor, $currency, $reason) {
                 app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
                 $current = SapDataSource::whereKey($s->id)->lockForUpdate()->firstOrFail();
                 if ($current->version !== $s->version || ! $current->is_active || ! Company::whereKey($s->company_id)->where('is_active', true)->exists()) {
                     throw new DomainException('SAP_SOURCE_CHANGED');
+                }
+                if ($currency !== null) {
+                    $this->recordLocalCurrency($actor, $current, $currency);
+                } else {
+                    app(AuditTrailService::class)->append('sap', 'source.local_currency_unavailable', 'sap_data_source', $s->id, $actor->id, $s->company_id, after: [
+                        'version' => $s->version, 'reason_code' => $reason,
+                    ]);
                 }
                 $current->update(['last_test_at' => now('UTC')]);
                 app(AuditTrailService::class)->append('sap', 'source.connection_tested', 'sap_data_source', $s->id, $actor->id, $s->company_id, after: ['status' => 'metadata_read', 'version' => $s->version]);
@@ -130,5 +135,36 @@ class SapRegistry
             app(AuditTrailService::class)->append('sap', 'source.connection_failed', 'sap_data_source', $id, $actor->id, $s->company_id, after: ['reason_code' => $e->getMessage()]);
             throw $e;
         }
+    }
+
+    public function readLocalCurrency(User $actor, SapDataSource $source): string
+    {
+        app(AccessControl::class)->authorize($actor, 'sap.connection.manage');
+        $currency = app(SapClient::class)->session($source, fn (SapClient $client) => $client->localCurrency($source));
+
+        return DB::transaction(function () use ($actor, $source, $currency) {
+            app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
+            app(SapBankGl::class)->assertSourceCurrent($source);
+            $this->recordLocalCurrency($actor, $source, $currency);
+
+            return $currency;
+        }, 3);
+    }
+    private function recordLocalCurrency(User $actor, SapDataSource $source, string $currency): void
+    {
+        $resolver = app(SapLocalCurrency::class);
+        $resolver->forget($source);
+        $previous = $resolver->resolve($source);
+        if ($previous !== null && $previous !== $currency) {
+            throw new DomainException('SAP_LOCAL_CURRENCY_CONFLICT');
+        }
+        if ($resolver->verified($source) === $currency) {
+            return;
+        }
+
+        app(AuditTrailService::class)->append('sap', 'source.local_currency_read', 'sap_data_source', $source->id, $actor->id, $source->company_id, after: [
+            'version' => $source->version, 'label' => $currency,
+        ]);
+        $resolver->forget($source);
     }
 }

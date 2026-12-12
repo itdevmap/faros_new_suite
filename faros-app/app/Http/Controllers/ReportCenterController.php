@@ -40,10 +40,7 @@ class ReportCenterController extends Controller
         }
         $today = C::now('Asia/Jakarta');
         $cutoff = $kind === 'working_capital' ? $today->startOfWeek()->subDay()->toDateString() : $today->toDateString();
-        $input = $analysis['parameters'] ?? array_replace(['company_ids' => [$ids[0]], 'environment' => app()->environment('production') ? 'Production' : 'Testing', 'currency' => 'IDR', 'period_start' => $today->startOfMonth()->toDateString(), 'period_end' => $request->input('cutoff', $cutoff), 'cutoff' => $cutoff, 'sla_hours' => 48, 'source_id' => null, 'bank_account_id' => null, 'card_code' => null, 'status' => null, 'ar_control' => null, 'ap_control' => null, 'weeks' => 4, 'as_of' => $today->toDateString()], $request->only('company_ids', 'environment', 'currency', 'period_start', 'period_end', 'cutoff', 'sla_hours', 'source_id', 'bank_account_id', 'card_code', 'status', 'ar_control', 'ap_control', 'weeks', 'as_of'));
-        if (!$report && ($request->attributes->get('faros.context')['mode'] ?? null) === 'preview') {
-            return view(\App\Support\ReportPage::VIEW, app(\App\Support\ReportPage::class)->fixture($tabs, $kind, $input));
-        }
+        $input = $analysis['parameters'] ?? array_replace(['company_ids' => [$ids[0]], 'environment' => config('faros.data_partition'), 'currency' => 'IDR', 'period_start' => $today->startOfMonth()->toDateString(), 'period_end' => $request->input('cutoff', $cutoff), 'cutoff' => $cutoff, 'sla_hours' => 48, 'source_id' => null, 'bank_account_id' => null, 'card_code' => null, 'status' => null, 'ar_control' => null, 'ap_control' => null, 'weeks' => 4, 'as_of' => $today->toDateString()], $request->only('company_ids', 'environment', 'currency', 'period_start', 'period_end', 'cutoff', 'sla_hours', 'source_id', 'bank_account_id', 'card_code', 'status', 'ar_control', 'ap_control', 'weeks', 'as_of'));
         $error = null;
         try {
             $analysis ??= $center->calculate($request->user(), $kind, $input);

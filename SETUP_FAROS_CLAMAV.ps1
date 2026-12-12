@@ -1,4 +1,4 @@
-param([ValidateSet('Testing','Local')][string]$Environment = 'Testing')
+param([switch]$ForTesting)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $taskRoot = [IO.Path]::GetFullPath($PSScriptRoot)
@@ -29,9 +29,9 @@ $freshConfig = Join-Path $taskRuntime 'freshclam.conf'
 $dbConfigPath = $database.Replace('\','/')
 [IO.File]::WriteAllText($freshConfig, "DatabaseDirectory `"$dbConfigPath`"`nDatabaseMirror database.clamav.net`nChecks 12`n", [Text.UTF8Encoding]::new($false))
 Write-Host 'Updating official virus definitions (FreshClam verifies database signatures)...'
-& $updater[0].FullName "--config-file=$freshConfig"
+& $updater[0].FullName "--config-file=$freshConfig" "--datadir=$database"
 if ($LASTEXITCODE -ne 0) { throw 'Official definitions update failed. No ready/clean status is assumed; resolve FreshClam error and retry.' }
-$environmentFile = Join-Path $taskRoot ('faros-app\' + $(if($Environment -eq 'Testing'){'.env.testing'}else{'.env'}))
+$environmentFile = Join-Path $taskRoot ('faros-app\' + $(if($ForTesting){'.env.testing'}else{'.env'}))
 if (!(Test-Path -LiteralPath $environmentFile)) { throw 'Existing private environment file required; setup does not bootstrap credentials.' }
 $settings = @{
     FAROS_CLAMSCAN_BINARY = $scanner[0].FullName.Replace('\','/')
@@ -44,9 +44,18 @@ foreach ($key in $settings.Keys) {
     else { $content += "`n$line`n" }
 }
 [IO.File]::WriteAllText($environmentFile, $content, [Text.UTF8Encoding]::new($false))
+$taskEnvironment = if ($ForTesting) { 'testing' } else { 'production' }
+$previousAppEnv = [Environment]::GetEnvironmentVariable('APP_ENV', 'Process')
+$previousAppDebug = [Environment]::GetEnvironmentVariable('APP_DEBUG', 'Process')
 Push-Location (Join-Path $taskRoot 'faros-app')
 try {
-    & php artisan faros:intake:health --scanner-check --env=$($Environment.ToLowerInvariant())
+    [Environment]::SetEnvironmentVariable('APP_ENV', $taskEnvironment, 'Process')
+    [Environment]::SetEnvironmentVariable('APP_DEBUG', 'false', 'Process')
+    & php artisan faros:intake:health --scanner-check --env=$taskEnvironment
     if ($LASTEXITCODE -ne 0) { throw 'Scanner health not ready; check health result. No quarantine bypass.' }
-} finally { Pop-Location }
+} finally {
+    [Environment]::SetEnvironmentVariable('APP_ENV', $previousAppEnv, 'Process')
+    [Environment]::SetEnvironmentVariable('APP_DEBUG', $previousAppDebug, 'Process')
+    Pop-Location
+}
 Write-Host 'Scanner configured. Use START_FAROS_APP.ps1 for controlled web + intake/parsing worker.'

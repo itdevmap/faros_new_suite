@@ -2,6 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\{BankAccount, BankAllocation, BankTransaction, ReconciliationSnapshot, User};
 use App\Services\AccessControl;
 use App\Support\Decimal as D;
@@ -63,7 +64,7 @@ class BankAllocationDocuments
                     $child['unavailable'] = 'Invoice belum memiliki hubungan sumber, currency, BP dan tanggal yang sesuai.';
                 }
                 try {
-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? 'SumApplied' : 'AppliedFC';
+                    $field = app(SapLocalCurrency::class)->resolve($e['source'] ?? (object) ['id' => $account->sap_data_source_id]) === $account->currency_code ? 'SumApplied' : 'AppliedFC';
                     $child['amount'] = D::of($link[$field] ?? null, 'sap', false);
                     if (D::cmp($child['amount'], '0') <= 0) { $child['unavailable'] = 'Nominal aplikasi sumber tidak positif.'; }
                 } catch (DomainException) { $child['amount'] = null; $child['unavailable'] = 'Nominal aplikasi sumber belum terbukti.'; }
@@ -78,7 +79,7 @@ class BankAllocationDocuments
                 $line = ['key' => '', 'journal_key' => '', 'date' => substr($doc['DocDate'], 0, 10), 'amount' => '0.0000', 'signed' => '0.0000', 'currency' => $account->currency_code];
                 $row = $this->row($family, $type, (string) $id, $doc, $line, 'unlinked', $account);
                 try {
-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? 'DocTotal' : 'DocTotalFc';
+                    $field = app(SapLocalCurrency::class)->resolve($e['source'] ?? (object) ['id' => $account->sap_data_source_id]) === $account->currency_code ? 'DocTotal' : 'DocTotalFc';
                     $row['amount'] = D::of($doc[$field] ?? null, 'sap', false);
                 } catch (DomainException) { $row['amount'] = null; }
                 $row['unavailable'] = 'Belum ada baris GL rekening bank yang menghubungkan dokumen ini. Tidak dapat dijadikan alokasi kas.';
@@ -109,7 +110,8 @@ class BankAllocationDocuments
     {
         // Authenticate original published allocations before reading their document attribution.
         $glUsed = app(BankReconciliation::class)->glConsumedBatch($source, $lines);
-        $ids = BankAllocation::where('sap_data_source_id', $source)->whereIn('journal_key', array_unique(array_column($lines, 'journal_key')))->pluck('reconciliation_snapshot_id')->unique();
+        $rows = BankAllocation::where('sap_data_source_id', $source)->whereIn('journal_key', array_unique(array_column($lines, 'journal_key')))->get();
+        $ids = app(BankAllocationReversal::class)->active($rows)->pluck('reconciliation_snapshot_id')->unique();
         $used = [];
         foreach (ReconciliationSnapshot::whereIn('id', $ids)->get() as $s) {
             foreach ($s->payload['document_evidence'] ?? [] as $row) { $used[$row['id']] = D::add($used[$row['id']] ?? '0', $row['allocation']); }

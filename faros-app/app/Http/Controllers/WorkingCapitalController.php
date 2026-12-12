@@ -47,8 +47,8 @@ class WorkingCapitalController extends Controller
                 'financialPage' => ['schema' => 'faros.financial.v3.1', 'label' => 'DATA OPERASIONAL FAROS', 'note' => 'Bukti rekening koran lokal; bukan koneksi SAP live'],
             ]);
         }
-        $q = $r->validate(['company' => ['nullable', 'string', 'max:20'], 'company_ids' => ['nullable', 'array', 'min:1', 'max:100'], 'company_ids.*' => ['integer', 'distinct', 'min:1'], 'environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'currency' => ['nullable', 'regex:/^[A-Z]{3}$/D'], 'cutoff' => ['nullable', 'date_format:Y-m-d'], 'as_of' => ['nullable', 'date_format:Y-m-d'], 'weeks' => ['nullable', 'integer', 'min:1', 'max:13'], 'bank_account_id' => ['nullable', 'integer', 'min:1'], 'include_provisional' => ['nullable', 'boolean'], 'case_id' => ['nullable', 'uuid'], 'copy_id' => ['nullable', 'uuid'], 'report_id' => ['nullable', 'uuid']]);
-        $environment = $q['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
+        $q = $r->validate(['company' => ['nullable', 'string', 'max:20'], 'company_ids' => ['nullable', 'array', 'min:1', 'max:100'], 'company_ids.*' => ['integer', 'distinct', 'min:1'], 'environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'currency' => ['nullable', 'regex:/^[A-Z]{3}$/D'], 'cutoff' => ['nullable', 'date_format:Y-m-d'], 'as_of' => ['nullable', 'date_format:Y-m-d'], 'weeks' => ['nullable', 'integer', 'min:1', 'max:13'], 'bank_account_id' => ['nullable', 'integer', 'min:1'], 'include_provisional' => ['nullable', 'boolean'], 'case_id' => ['nullable', 'uuid'], 'copy_id' => ['nullable', 'uuid'], 'report_id' => ['nullable', 'uuid']]);
+        $environment = $q['environment'] ?? (config('faros.data_partition'));
         $currency = $q['currency'] ?? 'IDR';
         $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
         $selection = $q['company'] ?? (string) $companies->first()->id;

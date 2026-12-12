@@ -107,11 +107,12 @@ class CashEvidence
         return $e;
     }
 
-    public function latestSource(int $source, string $start, string $end): ?SapSnapshot
+    public function latestSource(int $source, string $start, string $end, array $objects = ['JournalEntries', 'ChartOfAccounts']): ?SapSnapshot
     {
         return SapSnapshot::query()->select('sap_snapshots.*')->join('audit_events as cash_sync', function ($join) {
             $join->on('cash_sync.entity_id', '=', 'sap_snapshots.id')->where('cash_sync.action', 'sync.completed');
-        })->where('sap_snapshots.sap_data_source_id', $source)->where('sap_snapshots.period_start', '<=', $start)->where('sap_snapshots.period_end', '>=', $end)->orderByDesc('cash_sync.sequence')->first();
+        })->where('sap_snapshots.sap_data_source_id', $source)->where('sap_snapshots.period_start', '<=', $start)
+            ->where('sap_snapshots.period_end', '>=', $end)->withRequiredObjects($objects)->orderByDesc('cash_sync.sequence')->first();
     }
 
     public function snapshot(CashSnapshot $s): array
@@ -195,7 +196,8 @@ class CashEvidence
         if (D::cmp($bank->bankConsumed($tx->id), $b['amount']) !== 0) {
             throw new DomainException('CASH_BANK_NOT_FULLY_MATCHED');
         }
-        $ids = BankAllocation::where('bank_transaction_id', $tx->id)->pluck('reconciliation_snapshot_id')->unique()->sort()->values()->all();
+        $rows = BankAllocation::where('bank_transaction_id', $tx->id)->get();
+        $ids = app(\App\Services\Reconciliation\BankAllocationReversal::class)->active($rows)->pluck('reconciliation_snapshot_id')->unique()->sort()->values()->all();
         foreach ($ids as $id) {
             $s = ReconciliationSnapshot::findOrFail($id);
             app(ReconciliationWorkflow::class)->integrity(ReconciliationCase::findOrFail($s->reconciliation_case_id));
@@ -252,7 +254,8 @@ class CashEvidence
                 catch (DomainException $e) { $out[$id] = ['match' => null, 'reason' => $e->getMessage()]; }
             }
         }
-        $allocations = BankAllocation::whereIn('bank_transaction_id', $transactions->keys())->get()->groupBy('bank_transaction_id');
+        $rows = BankAllocation::whereIn('bank_transaction_id', $transactions->keys())->get();
+        $allocations = app(\App\Services\Reconciliation\BankAllocationReversal::class)->active($rows)->groupBy('bank_transaction_id');
         $snapshots = $sources = $latestSources = $proofs = [];
         $readSource = function (string $id, string $asOf, bool $current) use (&$sources): array {
             // Financial projection rows do not depend on cutoff. Keep the original

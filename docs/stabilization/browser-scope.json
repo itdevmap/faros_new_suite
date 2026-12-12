@@ -1,0 +1,238 @@
+{
+  "browser": "Chrome/158.0.8127.108",
+  "pages": [
+    {
+      "profile": "tanpa SAP",
+      "page": "/workspace/working-capital?tab=Rencana+AR&mode=operational&company=183&bank_account_id=193",
+      "tab": "Rencana AR",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/workspace/working-capital",
+      "active": [
+        "Rencana AR",
+        "Rencana Penerimaan AR"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "tanpa SAP",
+      "page": "/workspace/working-capital?tab=Rencana+AP&mode=operational&company=183&bank_account_id=193",
+      "tab": "Rencana AP",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/workspace/working-capital",
+      "active": [
+        "Rencana AP",
+        "Rencana Pembayaran AP"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "tanpa izin laporan",
+      "page": "/reports",
+      "tab": null,
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 403,
+      "path": "/reports",
+      "active": [],
+      "overflow": false,
+      "error_code": "403"
+    },
+    {
+      "profile": "SAP sintetis tanpa snapshot",
+      "page": "/workspace/working-capital?tab=Rencana+AR&mode=operational&company=183&bank_account_id=193",
+      "tab": "Rencana AR",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/workspace/working-capital",
+      "active": [
+        "Rencana AR",
+        "Rencana Penerimaan AR"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "SAP sintetis tanpa snapshot",
+      "page": "/workspace/working-capital?tab=Rencana+AP&mode=operational&company=183&bank_account_id=193",
+      "tab": "Rencana AP",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/workspace/working-capital",
+      "active": [
+        "Rencana AP",
+        "Rencana Pembayaran AP"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "izin laporan",
+      "page": "/reports?kind=bank",
+      "tab": "bank",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/reports",
+      "active": [
+        "Laporan Bank"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "izin laporan",
+      "page": "/reports?kind=ar",
+      "tab": "ar",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/reports",
+      "active": [
+        "Laporan AR"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "izin laporan",
+      "page": "/reports?kind=ap",
+      "tab": "ap",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/reports",
+      "active": [
+        "Laporan AP"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "izin laporan",
+      "page": "/reports?kind=working_capital",
+      "tab": "working_capital",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/reports",
+      "active": [
+        "Laporan Working Capital"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "izin laporan",
+      "page": "/reports?kind=consolidated",
+      "tab": "consolidated",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/reports",
+      "active": [
+        "Laporan Konsolidasi"
+      ],
+      "overflow": false,
+      "error_code": null
+    },
+    {
+      "profile": "izin laporan",
+      "page": "/reports?kind=audit_closing",
+      "tab": "audit_closing",
+      "unexpected_path": false,
+      "js_errors": 0,
+      "status": 200,
+      "path": "/reports",
+      "active": [
+        "Audit & Closing"
+      ],
+      "overflow": false,
+      "error_code": null
+    }
+  ],
+  "checks": [
+    {
+      "label": "Login native dan dashboard",
+      "pass": true
+    },
+    {
+      "label": "Rencana AR memberi petunjuk untuk rekening tanpa SAP",
+      "pass": true
+    },
+    {
+      "label": "Rencana AR menjaga label tab di dalam batas tautan",
+      "pass": true
+    },
+    {
+      "label": "Rencana AR menahan perubahan ketika rekening belum dipetakan",
+      "pass": true
+    },
+    {
+      "label": "Rencana AP memberi petunjuk untuk rekening tanpa SAP",
+      "pass": true
+    },
+    {
+      "label": "Rencana AP menjaga label tab di dalam batas tautan",
+      "pass": true
+    },
+    {
+      "label": "Rencana AP menahan perubahan ketika rekening belum dipetakan",
+      "pass": true
+    },
+    {
+      "label": "Report Center menolak akses tanpa izin kategori",
+      "pass": true
+    },
+    {
+      "label": "Rencana AR rekening terpetakan menampilkan empty state",
+      "pass": true
+    },
+    {
+      "label": "Rencana AP rekening terpetakan menampilkan empty state",
+      "pass": true
+    },
+    {
+      "label": "Report Center dengan grant bank",
+      "pass": true
+    },
+    {
+      "label": "Report Center dengan grant ar",
+      "pass": true
+    },
+    {
+      "label": "Report Center dengan grant ap",
+      "pass": true
+    },
+    {
+      "label": "Report Center dengan grant working_capital",
+      "pass": true
+    },
+    {
+      "label": "Report Center dengan grant consolidated",
+      "pass": true
+    },
+    {
+      "label": "Report Center dengan grant audit_closing",
+      "pass": true
+    }
+  ],
+  "screenshots": [
+    {
+      "file": "working-capital-rencana-ar-1366.png",
+      "viewport": "1366 × 768"
+    },
+    {
+      "file": "working-capital-rencana-ap-1366.png",
+      "viewport": "1366 × 768"
+    }
+  ],
+  "qa_retired": true
+}

@@ -2,6 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Models\BankAccount;
 use App\Models\BankTransaction;
 use App\Support\Decimal as D;
@@ -14,6 +15,7 @@ class BankCandidateGraph
     public function index(array $e, BankAccount $account, string $cutoff): array
     {
         $lines = app(BankReconciliation::class)->lines($e, $account, $cutoff);
+        $localCurrency = app(SapLocalCurrency::class)->resolve($e['source'] ?? (object) ['id' => $account->sap_data_source_id]);
         $journals = collect($e['objects']['JournalEntries'])->keyBy(fn ($je) => (string) $je['JdtNum']);
         $documents = [];
         foreach (['IncomingPayments' => 'ttReceipt', 'VendorPayments' => 'ttVendorPayment'] as $family => $type) {
@@ -47,7 +49,7 @@ class BankCandidateGraph
                 $date = substr($payment['DocDate'] ?? '', 0, 10);
                 $matches = false;
                 try {
-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? $sumField : ($sumField ? $sumField.'FC' : null);
+                    $field = $localCurrency === $account->currency_code ? $sumField : ($sumField ? $sumField.'FC' : null);
                     $matches = $field !== null && D::cmp(D::of($payment[$field] ?? null, 'sap', false), $line['amount']) === 0;
                 } catch (DomainException) {
                     $matches = false;
@@ -58,9 +60,56 @@ class BankCandidateGraph
             } elseif (count($linked) > 1) {
                 $line['relationship_reasons'] = ['PAYMENT_JOURNAL_IDENTITY_AMBIGUOUS'];
             }
+            $line['counter_account'] = $line['relationship_proven'] ? $this->counterAccount($line, $je, $account, $localCurrency) : null;
+            $line['cash_classification'] = $line['relationship_proven'] ? $this->classification($line, $payment, $account) : null;
         }
         unset($line);
         return $lines;
+    }
+
+    private function counterAccount(array $line, array $journal, BankAccount $bank, ?string $localCurrency): ?string
+    {
+        $entries = $journal['JournalEntryLines'] ?? [];
+        if (count($entries) !== 2) {
+            return null;
+        }
+        $counter = collect($entries)->first(fn ($entry) => ($entry['AccountCode'] ?? null) !== $bank->gl_account);
+        if (! is_string($counter['AccountCode'] ?? null)) {
+            return null;
+        }
+        $foreign = $localCurrency !== $bank->currency_code;
+        if (($foreign && ($counter['FCCurrency'] ?? null) !== $bank->currency_code)
+            || (! $foreign && ! empty($counter['FCCurrency']) && $counter['FCCurrency'] !== $bank->currency_code)) {
+            return null;
+        }
+        try {
+            $signed = D::sub(D::of($counter[$foreign ? 'FCDebit' : 'Debit'] ?? null, 'sap', false),
+                D::of($counter[$foreign ? 'FCCredit' : 'Credit'] ?? null, 'sap', false));
+        } catch (DomainException) {
+            return null;
+        }
+
+        return D::cmp(D::add($line['signed'], $signed), '0') === 0 ? $counter['AccountCode'] : null;
+    }
+
+    private function classification(array $line, ?array $payment, BankAccount $bank): ?string
+    {
+        $category = config('sap.bank_counter_categories')[$bank->sap_data_source_id][$line['counter_account'] ?? ''] ?? null;
+        $sign = D::cmp($line['signed'], '0');
+        if (($sign === 1 && in_array($category, ['interest_income', 'refund_in'], true))
+            || ($sign === -1 && in_array($category, ['bank_fee', 'interest_expense', 'refund_out'], true))) {
+            return $category;
+        }
+        $type = $payment['DocType'] ?? null;
+        if ($type === 'rAccount') {
+            return 'account_payment';
+        }
+        if (in_array($type, ['rCustomer', 'rSupplier'], true) && ($payment['PaymentInvoices'] ?? null) === []
+            && ($payment['PaymentAccounts'] ?? null) === []) {
+            return $type === 'rCustomer' ? 'customer_payment_on_account' : 'vendor_payment_on_account';
+        }
+
+        return null;
     }
 
     public function evaluate(BankTransaction $tx, array $candidate, string $bankRemaining, string $glRemaining, string $cutoff, bool $coverageComplete, array $weights = [], ?array $referenceException = null): array

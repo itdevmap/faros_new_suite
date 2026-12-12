@@ -1,8 +1,8 @@
-@extends('layouts.dashboard-v3')
-@section('title','Smart Bank Matching')
-@section('content')
-<div data-v2-reconciliation data-canonical-page="bank" class="v2-reconciliation">
-@include('workspace.pages.v2.header')
+@extends('layouts.bank-workspace')
+
+@section('bank-content')
+<div data-v2-reconciliation class="v2-reconciliation">
+@include('workspace.pages.bank-summary')
 <form method="get" class="v2-filter-grid"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Matching">
 <label>Rekening<select name="account_id">@foreach($accounts as $a)<option value="{{ $a->id }}" @selected($account?->id===$a->id)>{{ $a->bank_code }} •{{ $a->last_four }} · {{ $a->currency_code }}</option>@endforeach</select></label><label>Snapshot SAP<select name="snapshot_id">@foreach($snapshots as $s)<option value="{{ $s->id }}" @selected($snapshot?->id===$s->id)>{{ $s->period_start }} — {{ $s->period_end }} · #{{ substr($s->id,0,8) }}</option>@endforeach</select></label><label>Dari<input type="date" name="period_start" value="{{ $start }}"></label><label>Cut-off<input type="date" name="cutoff" value="{{ $cutoff }}" max="{{ now()->toDateString() }}"></label><label>Referensi tepat / ID<input name="q" value="{{ $f['q']??'' }}" maxlength="64"></label><label>Status<select name="matching_status"><option value="">Semua</option>@foreach(['MATCHED','PARTIAL_MATCH','UNMATCHED','DISCREPANCY','AMBIGUOUS','NEEDS_REVIEW','ON_HOLD'] as $s)<option @selected(($f['matching_status']??'')===$s)>{{ $s }}</option>@endforeach</select></label><button class="control-button control-primary">Terapkan</button></form>
 <div class="control-actions">@if($account && $snapshot && app(\App\Services\AccessControl::class)->allows(auth()->user(),'bank.match.create',$account->company_id))<form method="post" action="{{ route('bank.matching.store') }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="bank_account_id" value="{{ $account->id }}"><input type="hidden" name="sap_snapshot_id" value="{{ $snapshot->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="control-button control-primary" data-pending-label="Mengantre…">Cari Kandidat ±7 Hari</button></form>@endif<a class="control-button" data-premium-nav href="{{ request()->fullUrlWithQuery(['legacy'=>1]) }}">Alokasi Manual / Grup</a></div>

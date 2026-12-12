@@ -1,36 +1,20 @@
-# AGENTS.md — WAJIB UNTUK SETIAP CODEX
+# Instruksi kerja FAROS
 
-FAROS adalah **proyek baru**, Laravel + MySQL 8, terhubung SAP Business One melalui Service Layer read-only untuk data bisnis. Kode existing proyek lain tidak otomatis menjadi sumber aplikasi ini.
+## Muat konteks sesuai tugas
 
-## START EVERY SESSION
-1. Baca `00_START_HERE/README.md`, `docs/CODEX_READ_FIRST.md`, `docs/CURRENT_PHASE.md`, `docs/DECISION_LOG.md`, `docs/HANDOVER_LOG.md`.
-2. Baca `docs/architecture/*` dan modul yang sedang ditugaskan.
-3. Periksa git status dan migrasi sebelum perubahan. **Jangan menimpa pekerjaan agen lain**.
-4. Tulis scope, file ownership, acceptance criteria, dan rollback sebelum coding.
-5. Setiap perubahan wajib audit trail, tests, manual guide, ERD/data dictionary bila tabel berubah.
-6. Hanya satu fase aktif; lewati gate berikut hanya setelah approval tertulis.
+1. Baca [indeks dokumentasi](docs/README.md) dan pilih halaman domain yang terdampak. Untuk lintas modul, mulai dari [arsitektur](docs/architecture/system-overview.md). Lihat [roadmap](docs/roadmap/index.md) bila tugas menyentuh gate fase. Buka arsip hanya untuk keputusan atau evidence yang diperlukan.
+2. Periksa status Git, migrasi dan jalur yang terdampak. Pertahankan pekerjaan yang sudah ada. Catat scope, file ownership, acceptance criteria dan rollback sebelum coding. Kerjakan satu fase aktif dan lewati gate berikut hanya dengan persetujuan tertulis.
+3. Uji menu yang berubah, menu terkait, dan kasus negatif yang relevan. Perluas cakupan bila dependensi, kegagalan atau risiko konkret mengharuskan. Catat scope, hasil aktual, evidence dan batasan pada handover.
 
-## DATA, SAP, SECURITY
-- NEVER write SAP business documents: no create/update/delete, no direct SAP HANA DML. Login/logout session exception sesuai Service Layer API.
-- SAP source isolation: `company_id`, `sap_data_source_id`, `environment`, `company_db`; do not mix Testing with Production.
-- Do not expose SAP credentials, tokens, customer PII in logs or prompts.
-- Do not put dummy data in production or assume simulation has been live-verified.
-- No real SAP posting even if user clicks `Reconcile`; this only affects FAROS state.
-- Approval is separate from verified external evidence and completed snapshot.
-- Never bypass negative tests for double counting, cutoff, approval, permissions.
-- Permission must be enforced in routes/services/queries, not just navigation.
+## Aturan teknis dan bisnis
 
-## UI RULES
-Odoo-inspired user journeys, not exact code/brand/UI copies. Related functions are grouped in tabs. Use loading states, skeletons, pagination, server-side filters, explainable confidence, accessible labels.
+- SAP Service Layer bersifat read-only untuk dokumen bisnis. Operasi session Login/Logout diperbolehkan. Jangan create, update, delete dokumen SAP atau melakukan DML langsung. Tindakan Reconcile menyimpan state FAROS. Pelihara pemisahan antara approval, evidence provider dan snapshot selesai.
+- Scope mengikuti `company_id`, `sap_data_source_id`, `environment`, dan `company_db` sesuai domain. Pisahkan QA, histori dan data operasional. Cegah data sintetis masuk Production. Laporkan fixture, mock, dan pemeriksaan live sesuai cakupannya.
+- Lindungi credential, token dan PII. Terapkan permission pada route, service dan query. Pertahankan uji negatif untuk double counting, cutoff, approval dan akses. Jangan gunakan kontrak proyek lain sebagai kebijakan FAROS.
+- Ikuti [design system FAROS V3](docs/ui-ux/design-system.md). Gunakan mint-green, tab yang dikelompokkan, loading state, pagination, filter server, confidence yang bisa dijelaskan dan label aksesibel. Pertahankan identitas FAROS. Untuk Working Capital, jaga Budget Mingguan, Budget vs Actual, Rencana AR/AP, Forecast dan Funding Holding sebagai fungsi berbeda, dengan cut-off dan approval yang terbukti. Saat mengubah desain terkait, baca [panduan](docs/modules/working-capital.md), [design review lama](docs/archive/architecture/weekly-budget-design.md), [aset desain](assets/ui) dan [fixture](faros-app/tests/Fixtures/design) yang relevan.
 
-## DELIVERABLE RULES
-Every phase ends with: changed files, migration impact, relationship diagram, tests with evidence, known limitations, user guide, screenshots, audit coverage, handover, and approval request. No fabricated pass claims.
+## Evidence dan handover
 
-## Standing user instruction — focused impact checks (2026-11-17)
-For every new request, identify the changed menu and directly related menus that may be affected. Test those flows and relevant security/business negatives thoroughly. Do not run unrelated modules or a full application sweep by default; expand only when a concrete dependency, failure, or unresolved risk warrants it. Record the impact scope and evidence in each handover.
+Pada akhir delivery fase, catat file berubah, dampak migrasi, audit trail, hasil tes, batasan, panduan pengguna, relasi/ERD dan data dictionary bila schema berubah, screenshot jika jalur visual terdampak, serta handover dan persetujuan gate yang relevan. Bedakan hasil yang benar-benar dijalankan dan pekerjaan yang masih terbuka. Perbarui dokumen domain melalui [panduan pengembangan](docs/development/development-guide.md).
 
-## 2026-11-16 canonical visual and budgeting requirement
-Use light mint-green `docs/UI_DESIGN_TOKENS.md` across every module. Working Capital must provide **Budget Mingguan**, Budget vs Actual, Rencana AR/AP, Forecast and Funding Holding distinctly, with verified cut-off and budget approvals. Review `docs/architecture/WEEKLY_BUDGET_DESIGN.md`, images 08/09 and fixture JSON before editing. Do not treat mockups or dummy data as actual SAP results.
-
-## Standing user instruction — persistent parallel UAT checklist (2026-11-17)
-When user says “checklist pengujian”, read `docs/testing/FAROS_UAT_CHECKLIST.json` (canonical) and `docs/guides/FAROS_UAT_END_TO_END.md`. Display current revision, functional counts, per-menu status, failed/blocked IDs and concrete next steps; link the full rendered `docs/testing/FAROS_UAT_CHECKLIST.md`. Preserve test continuity across conversations/accounts. Update only explicitly reported/tested IDs; store provenance/evidence and timestamp, increment revision, append history and regenerate Markdown. Read latest revision before editing, merge parallel results, never overwrite another tester's progress. UI acceptance/technical fixtures do not equal business UAT/live SAP pass. Same browser-session tabs share global source; separate sessions for parallel different scopes. This is documentation/status tracking, not authority to mutate finance, approve documents or open phases. Normal focused impact testing rule remains.
+Untuk “checklist pengujian”, ikuti [alur UAT dan provenance](docs/development/testing.md). Pertahankan revision, status per menu, ID gagal/terblokir, dan histori. Satu sesi browser berbagi global source. Gunakan sesi terpisah untuk scope berbeda. Pelaporan UAT tidak memberi kewenangan untuk mengubah finansial, membuat approval atau membuka fase baru.

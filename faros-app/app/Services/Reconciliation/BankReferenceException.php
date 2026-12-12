@@ -15,7 +15,6 @@ class BankReferenceException
     public function configure(User $actor, bool $enabled): array
     {
         app(AccessControl::class)->authorize($actor, 'admin.roles');
-        if (! app()->environment(['local', 'testing'])) { throw new DomainException('BANK_REFERENCE_EXCEPTION_RUNTIME'); }
         return DB::transaction(function () use ($actor, $enabled) {
             app(AccessControl::class)->lockForMutation($actor, 'admin.roles');
             $previous = $this->current(true);

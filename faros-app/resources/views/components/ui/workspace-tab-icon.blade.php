@@ -1,6 +1,8 @@
 @props(['name'])
 @php
 $tabIcon = match($name) {
+    'Bank', 'Rekening Bank' => 'bank',
+    'Kartu Kredit' => 'credit-card',
     'Email Inbox' => 'mail',
     'Upload Manual' => 'upload',
     'PDF OCR Review', 'Matching', 'Open Items', 'Invoice Terbuka' => 'search',

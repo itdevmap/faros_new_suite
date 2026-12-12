@@ -164,10 +164,10 @@ class ManagementReportsPhase10Test extends TestCase
         }
         $this->actingAs($this->admin)->get($url)->assertForbidden();
         $this->app['env'] = 'production';
-        $this->get('/dashboard')->assertForbidden()->assertDontSee('SIM-BANK-1');
+        $this->get('/dashboard')->assertOk()->assertDontSee('SIM-BANK-1');
         $this->app['env'] = 'testing';
         $this->actingAs($this->maker)->get($url.'&tab=invalid')->assertSessionHasErrors('tab');
-        $this->get('/dashboard?mode=wrong')->assertNotFound();
+        $this->get('/dashboard?mode=wrong')->assertOk()->assertDontSee('SIM-BANK-1');
     }
 
     public function test_capture_http_post_fresh_scope_and_success_redirect_has_no_financial_mutation(): void

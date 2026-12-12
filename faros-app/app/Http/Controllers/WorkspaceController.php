@@ -2,112 +2,77 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\ApPreview;
-use App\Support\ArPreview;
+use App\Services\AccessControl;
+use App\Services\Reconciliation\ApWorkspace;
+use App\Services\Reconciliation\ArWorkspace;
 use App\Support\DashboardPage;
-use App\Support\FinancialPage;
-use App\Support\PremiumPreview;
+use App\Support\OperationalDashboard;
 use App\Support\StatementPage;
-use App\Support\StatementPreview;
-use App\Support\WorkingCapitalPreview;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\View\View;
 
 class WorkspaceController extends Controller
 {
-    public function dashboard(Request $request, PremiumPreview $presentation): View|\Illuminate\Http\Response
+    public function dashboard(Request $request)
     {
-        $mode = $request->query('mode');
-        abort_unless($mode === null || in_array($mode, ['preview', 'operational'], true), 404);
-        if ($mode === 'operational' || app()->environment('production')) {
-            if (config('v2.command_center') && $request->query('monitoring') !== '0' && app(\App\Services\AccessControl::class)->companyIds($request->user(), 'bank.match.view')) {
-                return app(BankMatchingController::class)->center($request, config('faros.modules.bank'), 'Command Center', true);
-            }
-            return app(ManagementReportController::class)->page($request);
+        $access = app(AccessControl::class);
+        if (config('v2.command_center') && $request->query('monitoring') !== '0' && ! $request->boolean('details')
+            && ! $request->filled('tab') && ! $request->filled(['period_start', 'cutoff'])
+            && $access->companyIds($request->user(), 'bank.match.view')) {
+            return app(BankMatchingController::class)->center($request, config('faros.modules.bank'), 'Command Center', true);
         }
-        if ($request->boolean('details') || $request->filled('tab') && $request->query('tab') !== 'Ringkasan') {
-            $tab = $request->validate(['tab' => ['nullable', \Illuminate\Validation\Rule::in(\App\Services\Reporting\ManagementReports::TABS)]])['tab'] ?? 'Ringkasan';
+        if (! $access->companyIds($request->user(), 'reports.view') && ! $request->boolean('details')
+            && ! $request->anyFilled(['tab', 'cutoff', 'period_start'])) {
+            $today = now('Asia/Jakarta');
+            $input = ['environment' => config('faros.data_partition'), 'currency' => 'IDR',
+                'cutoff' => $today->toDateString(), 'period_start' => $today->startOfMonth()->toDateString()];
+            $dashboard = app(OperationalDashboard::class)->present(null, $input);
+            $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
+            $dashboardWorkspace = $operational = true;
+            $error = $analysis = null;
 
-            return view(\App\Support\ManagementPage::VIEW, app(\App\Support\ManagementPage::class)->fixture($tab));
+            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboardWorkspace', 'operational', 'error', 'analysis'));
         }
-        $preview = $presentation->data();
-        $dashboardPage = app(DashboardPage::class)->fixture($preview);
-        $dashboardWorkspace = true;
-        $error = null;
-        $analysis = null;
 
-        return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboardWorkspace', 'preview', 'error', 'analysis'));
-
+        return app(ManagementReportController::class)->page($request);
     }
 
-    public function show(Request $request, string $module, PremiumPreview $presentation, StatementPreview $statements, ArPreview $receivables, ApPreview $payables, WorkingCapitalPreview $capital): View|\Illuminate\Http\Response
+    public function show(Request $request, string $module): View|Response|RedirectResponse
     {
         $definition = config('faros.modules.'.$module);
         abort_unless(is_array($definition), 404);
-        $tab = $request->query('tab', $definition['tabs'][0]);
-        if($module==='ar'&&config('v2.ar_workspace')&&($request->query('mode')==='operational'||app()->environment('production'))){
-            $definition['tabs']=\App\Services\Reconciliation\ArWorkspace::TABS;
-            $tab=\App\Services\Reconciliation\ArWorkspace::ALIASES[$request->query('tab','Dashboard AR')]??$request->query('tab','Dashboard AR');
-        }
-        if($module==='ap'&&config('v2.ap_workspace')&&($request->query('mode')==='operational'||app()->environment('production'))){
-            $definition['tabs']=\App\Services\Reconciliation\ApWorkspace::TABS;
-            $tab=$request->filled('holding_case_id')?'Pembayaran Holding':(\App\Services\Reconciliation\ApWorkspace::ALIASES[$request->query('tab','Dashboard AP')]??$request->query('tab','Dashboard AP'));
-        }
-        if ($module === 'administration' && is_string($tab)) {
-            $tab = ['Roles & Permissions' => 'Roles', 'Approval Workflow' => 'Approval Matrix'][$tab] ?? $tab;
-        }
-        abort_unless(is_string($tab) && in_array($tab, $definition['tabs'], true), 404);
-
-        $mode = $request->query('mode');
-        abort_unless($mode === null || in_array($mode, ['preview', 'operational'], true), 404);
-        if ($mode === 'operational' && ! in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true)) {
-            abort(404);
-        }
-        if ($module === 'working-capital' && ($mode === 'operational' || app()->environment('production'))) {
-            return app(WorkingCapitalController::class)->page($request, $definition, $tab);
-        }
-        if($module==='ar'&&config('v2.ar_workspace')&&($mode==='operational'||app()->environment('production'))){return app(ArWorkspaceController::class)->page($request,$definition,$tab);}
-        if($module==='ap'&&config('v2.ap_workspace')&&($mode==='operational'||app()->environment('production'))){return app(ApWorkspaceController::class)->page($request,$definition,$tab);}
-        if (in_array($module, ['ar', 'ap'], true) && ($mode === 'operational' || app()->environment('production'))) {
-            return app(DocumentReconciliationController::class)->page($request, $definition, $tab, $module);
-        }
-        if ($module === 'bank' && ($mode === 'operational' || app()->environment('production'))) {
-            return app(BankReconciliationController::class)->page($request, $definition, $tab);
-        }
-        if ($module === 'statements' && ($mode === 'operational' || app()->environment('production'))) {
-            return app(IntakeController::class)->page($request, $definition, $tab);
-        }
-
-        if ($module === 'sap') {
-            return app(SapController::class)->page($request, $definition, $tab);
-        }
-
-        if ($module === 'administration') {
-            return app(AdministrationController::class)->page($request, $definition, $tab);
-        }
+        $tab = $request->query('tab');
+        abort_if($tab !== null && ! is_string($tab), 404);
 
         if ($module === 'statements') {
-            return view(StatementPage::VIEW, app(StatementPage::class)->fixture($definition, $tab, $presentation->data(), $statements->data()));
+            $tab = StatementPage::tab($tab ?? $definition['tabs'][0]);
+            $definition['tabs'] = StatementPage::tabsFor($request->user(), $definition);
+            abort_if($tab === $definition['credit_card_tab'] && ! in_array($tab, $definition['tabs'], true), 403);
+        } elseif ($module === 'ar') {
+            $tab = $tab === null ? $definition['tabs'][0] : (ArWorkspace::ALIASES[$tab] ?? $tab);
+        } elseif ($module === 'ap') {
+            $tab = $request->filled('holding_case_id') ? 'Pembayaran Holding'
+                : ($tab === null ? $definition['tabs'][0] : (ApWorkspace::ALIASES[$tab] ?? $tab));
+        } elseif ($module === 'administration') {
+            $tab = ['Roles & Permissions' => 'Roles', 'Approval Workflow' => 'Approval Matrix'][$tab ?? ''] ?? $tab;
         }
+        $tab ??= $definition['tabs'][0];
+        abort_unless(in_array($tab, $definition['tabs'], true), 404);
 
-        if ($module === 'bank') {
-            $provider = app(FinancialPage::class);
-
-            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
-        }
-
-        if (in_array($module, ['ar', 'ap'], true)) {
-            $provider = app(FinancialPage::class);
-
-            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
-        }
-
-        if ($module === 'working-capital') {
-            $provider = app(FinancialPage::class);
-
-            return view($provider->view($module), $provider->fixture($module, $definition, $tab, $presentation->data()));
-        }
-
-        abort(404);
+        return match ($module) {
+            'master-data' => app(MasterDataController::class)->page($request, $definition, $tab),
+            'statements' => $tab === $definition['credit_card_tab']
+                ? app(CreditCardDocumentController::class)->page($request, $definition, $tab)
+                : app(IntakeController::class)->page($request, $definition, $tab),
+            'bank' => app(BankReconciliationController::class)->page($request, $definition, $tab),
+            'ar' => app(ArWorkspaceController::class)->page($request, $definition, $tab),
+            'ap' => app(ApWorkspaceController::class)->page($request, $definition, $tab),
+            'working-capital' => app(WorkingCapitalController::class)->page($request, $definition, $tab),
+            'sap' => app(SapController::class)->page($request, $definition, $tab),
+            'administration' => app(AdministrationController::class)->page($request, $definition, $tab),
+            default => abort(404),
+        };
     }
 }

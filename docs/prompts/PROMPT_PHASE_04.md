@@ -1,7 +1,3 @@
-# CODEX EXECUTION — PHASE 04: Rekening Koran Intake & Email
+# Referensi fase FAROS
 
-Read `docs/prompts/MASTER_CODEX_PROMPT.md` and `docs/phases/PHASE_04.md`. Begin only if the prior phase has explicit user approval recorded and `docs/CURRENT_PHASE.md` authorizes this phase.
-
-Task: Manual PDF/CSV/XLSX, email inbox connectors, schedules, file provenance, upload validation.
-
-Before changing code, list existing files and analyze code/schema/dependencies; show file-change plan, UI image(s) and their relative paths, Odoo workflow references, risk boundaries, permission and audit requirements. Implement smallest working vertical slice with deterministic fixtures; run tests. Deliver updated routes, migrations, ERD, data dictionary, system flow, detailed user guide, audit history, performance/load state evidence, and handover. Do not move on without approval. SAP business writes forbidden. Do not falsify test results or real integration claims.
+Lihat [arsip fase](../archive/prompts/prompt-phase-04.md) dan [indeks dokumentasi aktif](../README.md). Path ini dipakai pemeriksaan paket historis.

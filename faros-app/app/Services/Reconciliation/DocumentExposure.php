@@ -6,6 +6,12 @@ use DomainException;
 
 /** Source DocTotal can be net of drawn advances. It is not automatically gross invoice exposure. */
 class DocumentExposure {
+    public function isCanceled(array $document): bool
+    {
+        return ($document['Cancelled'] ?? null) === 'tYES'
+            || in_array($document['CancelStatus'] ?? null, ['csYes', 'csCancellation'], true);
+    }
+
     public function hasDrawnAdvance(array $document): bool {
         if(!empty($document['DownPaymentsToDraw'])){return true;}
         foreach(['DownPaymentAmount','DownPaymentAmountFC','DownPaymentAmountSC'] as $field){

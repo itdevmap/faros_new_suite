@@ -2,7 +2,7 @@
 @section('title','Inventaris Baris Rekening Koran')
 @section('content')
 <div data-canonical-page="statements-inventory" data-page-contract="faros.inventory.v2.1">
-<section class="v3-page-header"><div><h1>Inventaris Baris Rekening Koran</h1><p>Setiap record tetap terlacak. Accepted belum berarti disetujui atau matched.</p></div></section>
+<section class="v3-page-header"><div class="v3-heading-copy"><h1>Inventaris Baris Rekening Koran</h1><x-ui.workspace-heading-info><p>Setiap record tetap terlacak. Accepted belum berarti disetujui atau matched.</p></x-ui.workspace-heading-info></div></section>
 <p><a class="control-link" data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Riwayat','import_id'=>$source->id,'environment'=>$environment]) }}">Kembali ke sumber & riwayat</a></p>
 <x-ui.operational-kpis :items="[
  ['title'=>'Teridentifikasi','value'=>$counts['identified'],'icon'=>'statement','note'=>'Record transaksi pada percobaan ini'],

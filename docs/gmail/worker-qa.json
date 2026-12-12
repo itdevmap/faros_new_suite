@@ -1,0 +1,99 @@
+{
+    "database":  "faros_stabilization_e2e_testing",
+    "php_int_size":  8,
+    "scanner":  {
+                    "ready":  true,
+                    "reason_code":  null,
+                    "engine":  "1.4.7",
+                    "signature_version":  "28206",
+                    "definitions_at":  "2026-12-09T13:24:59+00:00"
+                },
+    "workers":  [
+                    {
+                        "family":  "intake",
+                        "pending_before":  {
+                                               "email":  1,
+                                               "intake":  1
+                                           },
+                        "exit":  0,
+                        "pending_after":  [
+
+                                          ]
+                    },
+                    {
+                        "family":  "sap",
+                        "pending_before":  {
+                                               "sap":  1
+                                           },
+                        "exit":  0,
+                        "pending_after":  [
+
+                                          ]
+                    },
+                    {
+                        "family":  "reconciliation",
+                        "pending_before":  {
+                                               "bank_matching":  1,
+                                               "reconciliation_batches":  2
+                                           },
+                        "exit":  0,
+                        "pending_after":  [
+
+                                          ]
+                    },
+                    {
+                        "family":  "intake",
+                        "pending_before":  {
+                                               "email":  1
+                                           },
+                        "exit":  0,
+                        "pending_after":  [
+
+                                          ]
+                    },
+                    {
+                        "family":  "intake",
+                        "pending_before":  {
+                                               "parsing":  1
+                                           },
+                        "exit":  0,
+                        "pending_after":  [
+
+                                          ]
+                    }
+                ],
+    "create_denied":  true,
+    "documents":  {
+                      "bank_scan":  "clean",
+                      "bank_reason":  null,
+                      "bank_parse":  "completed",
+                      "bank_ui_security":  "CLEAN",
+                      "bank_ui_parser":  "completed",
+                      "card":  null,
+                      "email_mock":  "completed",
+                      "bank_review":  "approved"
+                  },
+    "sap_mock":  {
+                     "status":  "completed",
+                     "reason":  null
+                 },
+    "reconciliation":  {
+                           "bank":  "completed",
+                           "ar":  "completed",
+                           "ap":  "completed"
+                       },
+    "scheduler":  0,
+    "scheduled_email_jobs":  1,
+    "scheduled_email_status":  "completed",
+    "gmail_checkpoint":  {
+                             "history_id":  "105",
+                             "message":  "processed",
+                             "origin":  "gmail",
+                             "scanner":  "clean",
+                             "parser":  "completed",
+                             "workflow":  "submitted"
+                         },
+    "intentional_missing_parse_job_persisted":  true,
+    "audit_valid":  true,
+    "failed_jobs":  2
+}

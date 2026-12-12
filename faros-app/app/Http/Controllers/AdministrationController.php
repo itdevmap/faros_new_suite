@@ -10,7 +10,6 @@ use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
 use App\Services\SecurityAdministration;
-use App\Services\TestingWorkflowAccess;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
@@ -20,20 +19,6 @@ use Illuminate\View\View;
 
 class AdministrationController extends Controller
 {
-    public function testingMode(Request $request, int $role): RedirectResponse
-    {
-        app(AccessControl::class)->authorize($request->user(), 'admin.roles');
-        $d = $request->validate(['enabled' => ['required', 'boolean']]);
-        try {
-            app(TestingWorkflowAccess::class)->configure($request->user(), $role, (bool) $d['enabled']);
-        } catch (DomainException $e) {
-            app(AuditTrailService::class)->append('security', 'testing.workflow_configuration_denied', 'role', $role, $request->user()->id, after: ['reason_code' => 'TESTING_MODE_CONFIGURATION_REFUSED']);
-
-            return back()->with('control_error', $e->getMessage());
-        }
-
-        return back()->with('status', 'Pengaturan uji satu akun disimpan. Hanya berlaku pada data Testing; izin tindakan dan perusahaan tetap diperlukan.');
-    }
 
     public function allowedTabs(User $user): array
     {
@@ -103,7 +88,9 @@ class AdministrationController extends Controller
         $audit = $tab === 'Audit Trail' ? (clone $auditQuery)->orderByDesc('sequence')->paginate(20)->withQueryString() : null;
         $recentAudit = ($abilities['admin.audit'] || $auditIds) ? (clone $auditQuery)->orderByDesc('sequence')->limit(5)->get() : collect();
         $stats = ['users' => $abilities['admin.users'] ? User::where('is_active', true)->count() : null, 'roles' => $abilities['admin.roles'] ? Role::where('is_active', true)->count() : null, 'companies' => $abilities['admin.access'] || $abilities['admin.companies'] ? Company::where('is_active', true)->count() : null, 'audit' => $abilities['admin.audit'] || $auditIds ? (clone $auditQuery)->count() : null];
-        $permissions = $abilities['admin.roles'] ? Permission::orderBy('code')->get() : collect();
+        $permissions = $abilities['admin.roles']
+            ? Permission::whereIn('code', array_keys(config('security.permissions')))->orderBy('code')->get()
+            : collect();
         $policyIds = [];
         foreach (['bank.match.approve', 'ar.approve', 'ap.approve', 'working_capital.approve', 'working_capital.funding.approve'] as $code) {
             $policyIds = array_values(array_unique(array_merge($policyIds, $access->companyIds($user, $code))));

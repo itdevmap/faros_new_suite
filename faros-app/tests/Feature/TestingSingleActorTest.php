@@ -19,7 +19,6 @@ use App\Services\Parsing\StatementParsing;
 use App\Services\Parsing\StatementWorkflow;
 use App\Services\SecurityAdministration;
 use App\Services\SecurityCatalog;
-use App\Services\TestingWorkflowAccess;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -72,7 +71,7 @@ class TestingSingleActorTest extends TestCase
 
     private function source(string $format = 'csv', bool $clean = true): StatementImport
     {
-        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, resource_path('fixtures/parsing/statement-valid.'.$format), 'statement.'.$format);
+        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-valid.'.$format), 'statement.'.$format);
         if ($clean) {
             app(StatementIntake::class)->scan($i->id);
         }
@@ -111,46 +110,39 @@ class TestingSingleActorTest extends TestCase
         $role = app(SecurityAdministration::class)->role($this->admin, ['code' => 'single_actor_qa', 'label' => 'Synthetic single actor', 'permissions' => array_values(array_diff($codes, ['testing.workflow.single_actor']))]);
         DB::table('user_roles')->insert(['user_id' => $this->maker->id, 'role_id' => $role->id]);
         app(SecurityAdministration::class)->grantCompany($this->admin, $this->maker->id, $this->account->company_id, true, true);
-        app(TestingWorkflowAccess::class)->configure($this->maker, $role->id, true);
 
         return $role;
     }
 
-    public function test_single_account_http_review_then_approve_and_duplicate_is_idempotent(): void
+    public function test_review_and_approval_require_distinct_actors_and_replay_is_idempotent(): void
     {
-        $role = $this->enable();
+        $this->enable();
         $s = $this->parsed();
         $w = app(StatementWorkflow::class);
         $w->submit($this->maker, $s->id, $s->version);
-        $this->actingAs($this->maker)->get($this->page($s->refresh()))->assertOk()->assertSee('Mode uji satu akun aktif');
+        $this->actingAs($this->maker)->get($this->page($s->refresh()))->assertOk()->assertDontSee('Mode uji satu akun aktif');
         $this->post(route('statement.review', $s->id), ['version' => $s->version])->assertRedirect();
-        $this->assertSame('reviewed', $s->refresh()->status);
-        $v = $s->version;
-        $this->post(route('statement.approve', $s->id), ['version' => $v])->assertRedirect();
-        $this->assertSame('approved', $s->refresh()->status);
-        $snapshot = $w->approve($this->maker, $s->id, $v);
-        $this->assertSame($this->maker->id, $snapshot->maker_id);
-        $this->assertSame($this->maker->id, $snapshot->reviewer_id);
-        $this->assertSame($this->maker->id, $snapshot->approver_id);
+        $this->assertSame('submitted', $s->refresh()->status);
+        $w->review($this->reviewer, $s->id, $s->version);
+        $version = $s->refresh()->version;
+        $snapshot = $w->approve($this->approver, $s->id, $version);
+        $this->assertSame($this->reviewer->id, $snapshot->reviewer_id);
+        $this->assertSame($this->approver->id, $w->approve($this->approver, $s->id, $version)->approver_id);
         $this->assertSame(1, ApprovedStatementSnapshot::where('bank_statement_id', $s->id)->count());
-        $this->assertSame(2, AuditEvent::where('action', 'testing.workflow_exception_used')->where('entity_id', $s->id)->count());
         $this->assertTrue(app(AuditTrailService::class)->verify());
     }
 
-    public function test_setting_is_editable_on_own_role_via_admin_but_not_by_ordinary_user(): void
+    public function test_retired_single_actor_setting_is_unavailable_even_to_admin(): void
     {
         $role = $this->enable();
-        $this->actingAs($this->reviewer)->post(route('control.roles.testing-mode', $role->id), ['enabled' => false])->assertForbidden();
-        $this->actingAs($this->maker)->post(route('control.roles.testing-mode', $role->id), ['enabled' => false])->assertRedirect();
-        $this->assertFalse(app(TestingWorkflowAccess::class)->allows($this->maker, 'Testing', $this->account->company_id));
-        $this->post(route('control.roles.testing-mode', $role->id), ['enabled' => true])->assertRedirect();
-        $this->assertTrue(app(TestingWorkflowAccess::class)->allows($this->maker, 'Testing', $this->account->company_id));
+        $this->actingAs($this->admin)->post('/control/roles/'.$role->id.'/testing-mode', ['enabled' => true])->assertNotFound();
+        $this->actingAs($this->admin)->get('/workspace/administration?tab=Roles&role_id='.$role->id)
+            ->assertOk()->assertDontSee('Mode uji satu akun');
     }
 
     public function test_disabled_mode_preserves_maker_review_denial(): void
     {
         $role = $this->enable();
-        app(TestingWorkflowAccess::class)->configure($this->maker, $role->id, false);
         $s = $this->parsed();
         $w = app(StatementWorkflow::class);
         $w->submit($this->maker, $s->id, $s->version);
@@ -158,34 +150,31 @@ class TestingSingleActorTest extends TestCase
         $w->review($this->maker, $s->id, $s->refresh()->version);
     }
 
-    public function test_frozen_policy_roles_can_be_substituted_only_with_testing_permission(): void
-    {
-        $this->enable();
-        $policy = app(ApprovalPolicy::class);
-        $id = $policy->draft($this->admin, ['company_id' => $this->account->company_id, 'code' => 'single_actor_policy', 'transaction_type' => 'statement', 'environment' => 'Testing', 'currency_code' => 'IDR', 'min_amount' => '0', 'preparer_role_id' => Role::where('code', 'finance_staff')->value('id'), 'reviewer_role_id' => Role::where('code', 'accounting_supervisor')->value('id'), 'approver_role_id' => Role::where('code', 'finance_accounting_manager')->value('id')]);
-        $publisher = $this->user('system_admin');
-        $policy->publish($publisher, [$id]);
-        $s = $this->parsed();
-        $w = app(StatementWorkflow::class);
-        $w->submit($this->maker, $s->id, $s->version);
-        $w->review($this->maker, $s->id, $s->refresh()->version);
-        $snapshot = $w->approve($this->maker, $s->id, $s->refresh()->version);
-        $this->assertSame($this->maker->id, $snapshot->approver_id);
-        $this->assertSame(2, AuditEvent::where('action', 'testing.workflow_role_exception_used')->where('entity_id', $s->id)->count());
-    }
-
-    public function test_environment_scope_active_user_and_runtime_gates(): void
+    public function test_frozen_policy_requires_configured_roles_even_with_legacy_grant(): void
     {
         $role = $this->enable();
-        $a = app(TestingWorkflowAccess::class);
-        $cid = $this->account->company_id;
-        $this->assertFalse($a->allows($this->maker, 'Production', $cid));
-        $this->assertFalse($a->allows($this->maker, 'Testing', $cid + 100000));
-        $this->app->instance('env', 'production');
-        $this->assertFalse($a->allows($this->maker, 'Testing', $cid));
-        $this->app->instance('env', 'testing');
-        $this->maker->update(['is_active' => false]);
-        $this->assertFalse($a->allows($this->maker, 'Testing', $cid));
+        $legacy = Permission::firstOrCreate(['code' => 'testing.workflow.single_actor'], ['label' => 'Historical QA policy', 'is_global' => false]);
+        $role->permissions()->syncWithoutDetaching([$legacy->id]);
+        $policy = app(ApprovalPolicy::class);
+        $id = $policy->draft($this->admin, ['company_id' => $this->account->company_id, 'code' => 'single_actor_policy', 'transaction_type' => 'statement', 'environment' => 'Testing', 'currency_code' => 'IDR', 'min_amount' => '0', 'preparer_role_id' => Role::where('code', 'finance_staff')->value('id'), 'reviewer_role_id' => Role::where('code', 'accounting_supervisor')->value('id'), 'approver_role_id' => Role::where('code', 'finance_accounting_manager')->value('id')]);
+        $policy->publish($this->user('system_admin'), [$id]);
+        $s = $this->parsed();
+        $workflow = app(StatementWorkflow::class);
+        $workflow->submit($this->maker, $s->id, $s->version);
+        $workflow->review($this->reviewer, $s->id, $s->refresh()->version);
+        $this->expectException(\DomainException::class);
+        $workflow->approve($this->maker, $s->id, $s->refresh()->version);
+    }
+
+    public function test_historical_grant_does_not_change_current_independence(): void
+    {
+        $role = $this->enable();
+        $legacy = Permission::firstOrCreate(['code' => 'testing.workflow.single_actor'], ['label' => 'Historical QA policy', 'is_global' => false]);
+        $role->permissions()->syncWithoutDetaching([$legacy->id]);
+        $workflow = app(\App\Services\WorkflowIndependence::class);
+        $this->assertTrue($workflow->overlaps($this->maker, [$this->maker->id]));
+        $this->assertFalse($workflow->overlaps($this->maker, [$this->reviewer->id]));
+        $this->assertFalse($workflow->recordedApproval('Testing', $this->account->company_id, (string) Str::uuid(), 4, $this->maker->id, $this->maker->id, $this->maker->id));
     }
 
     public function test_stale_version_and_skipped_review_remain_blocked(): void
@@ -212,8 +201,7 @@ class TestingSingleActorTest extends TestCase
         $s = $this->parsed();
         $w = app(StatementWorkflow::class);
         $w->submit($this->maker, $s->id, $s->version);
-        $w->review($this->maker, $s->id, $s->refresh()->version);
-        app(TestingWorkflowAccess::class)->configure($this->maker, $role->id, false);
+        $w->review($this->reviewer, $s->id, $s->refresh()->version);
         $this->expectException(\DomainException::class);
         $w->approve($this->maker, $s->id, $s->refresh()->version);
     }
@@ -238,6 +226,6 @@ class TestingSingleActorTest extends TestCase
         $i = StatementImport::findOrFail($s->statement_import_id);
         Storage::disk('statements')->put($i->private_path,'tampered');
         $this->expectException(\DomainException::class);
-        $w->review($this->maker,$s->id,$s->refresh()->version);
+        $w->review($this->reviewer,$s->id,$s->refresh()->version);
     }
 }

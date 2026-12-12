@@ -9,6 +9,7 @@
 <section class="login-panel" aria-labelledby="login-title">
     <div class="login-card"><span class="eyebrow">SELAMAT DATANG</span><h2 id="login-title">Masuk ke FAROS</h2><p class="intro">Gunakan akun yang diberikan administrator Anda.</p>
         @if($errors->any())<div class="alert alert-error" role="alert">{{ $errors->first() }}</div>@endif
+        @if($sessionExpired ?? false)<div class="alert" role="status">Sesi login berakhir. Silakan masuk kembali.</div>@endif
         <form method="post" action="{{ route('login.store') }}" data-pending-form>
             @csrf
             <div class="form-field"><label for="email">Email</label><input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" required maxlength="254" autofocus @if($errors->has('email')) aria-invalid="true" @endif></div>

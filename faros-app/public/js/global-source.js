@@ -8,13 +8,12 @@ export function mount(root) {
         [...source.options].forEach(option => {
             option.disabled = option.hidden = !!option.dataset.company && !!company.value && option.dataset.company !== company.value;
         });
-        if (source.selectedOptions[0]?.disabled) source.value = 'faros:Testing';
+        if (source.selectedOptions[0]?.disabled) source.value = 'faros';
     }
     company.addEventListener('change', filterSources);
     source.addEventListener('change', () => {
         const option = source.selectedOptions[0];
         if (option?.dataset.company) company.value = option.dataset.company;
-        if (source.value === 'preview') company.value = '';
         filterSources();
     });
     picker.addEventListener('submit', event => {
@@ -31,13 +30,10 @@ export function mount(root) {
         if (!token) { token = document.createElement('input'); token.type = 'hidden'; token.name = '_source_revision'; form.append(token); }
         token.value = context.sourceRevision;
     }, true);
-    if (context.sourceMode !== 'operational') return;
     // Keep existing module forms functional, but their namespace follows the global picker.
     root.querySelectorAll('form').forEach(form => {
-        // This GET picker inspects authorized SAP configuration; it does not apply
-        // an operational source. Preserve its explicit choice and native interaction.
-        if (form === picker || form.matches('form.sap-source-picker[method="get"]')) return;
-        const fixed = {environment: context.sourceEnvironment};
+        if (form === picker || form.matches('.sap-source-picker')) return;
+        const fixed = {};
         if (context.sourceCompany) Object.assign(fixed, {company_id: context.sourceCompany, company: context.sourceCompany});
         if (context.sourceId) Object.assign(fixed, {source_id: context.sourceId, sap_data_source_id: context.sourceId});
         for (const [name, value] of Object.entries(fixed)) {

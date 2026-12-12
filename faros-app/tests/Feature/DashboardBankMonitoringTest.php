@@ -29,6 +29,20 @@ class DashboardBankMonitoringTest extends TestCase
         $this->assertSame(0,$m['received_documents']);$this->assertSame(1,$m['accounts_without_documents']);$this->assertSame(0,$m['total_transactions']);$this->assertSame(0,$m['auto_matched']);
         $this->actingAs($this->maker)->get('/dashboard?mode=operational&period_start=2026-10-01&period_end=2026-10-30')->assertOk()->assertSee('Lihat periode statement tersedia')->assertViewHas('end','2026-10-30');
     }
+
+    public function test_scoped_monitoring_defaults_to_the_sap_snapshot_window_without_a_statement(): void
+    {
+        $this->account->update(['is_active' => false]);
+
+        $data = $this->read();
+        $this->assertSame($this->sap->period_start, $data['start']);
+        $this->assertSame($this->sap->period_end, $data['end']);
+        $this->assertSame([$this->sap->id], $data['snapshots']->modelKeys());
+
+        $data = $this->read(['period_start' => '2026-10-01', 'period_end' => '2026-10-30']);
+        $this->assertSame('2026-10-30', $data['end']);
+        $this->assertTrue($data['snapshots']->isEmpty());
+    }
     public function test_second_account_without_statement_does_not_hide_first_accounts_received_document():void
     {
         $other=$this->account->replicate();$other->last_four='9876';$other->account_hash=hash('sha256','second-account');$other->save();

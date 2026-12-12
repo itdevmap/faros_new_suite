@@ -1,0 +1,79 @@
+.bank-workspace, .bank-workspace-content { min-width: 0; }
+.bank-workspace > .v3-page-header { margin-block: 0 6px; }
+.v3-dashboard .bank-workspace > .bank-workspace-tabs {
+    display: flex;
+    align-items: stretch;
+    flex-flow: row nowrap;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0 0 10px;
+    padding-inline: 0;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+}
+.v3-dashboard .bank-workspace > .bank-workspace-tabs > a {
+    display: flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    min-width: max-content;
+    padding: 5px 11px;
+    gap: 7px;
+    white-space: nowrap;
+}
+.bank-workspace-tabs svg { flex: none; }
+.bank-workspace-content .bank-summary-card { min-height: 0; }
+.bank-workspace-content .bank-summary-scope { margin-block-end: 10px; }
+.bank-workspace .bank-monitoring-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+    gap: 8px;
+    margin-block: 0 10px;
+}
+.bank-workspace .bank-monitoring-kpis .v2-kpi {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+}
+.bank-monitoring-kpis .v2-kpi a {
+    display: grid;
+    align-content: start;
+    gap: 3px;
+    padding: 8px 10px;
+    height: 100%;
+    color: inherit;
+}
+.bank-monitoring-kpis .v2-kpi strong { font-size: 22px; line-height: 1.15; overflow-wrap: anywhere; }
+.bank-monitoring-kpis .v2-kpi small, .bank-monitoring-kpis .v2-kpi span { white-space: normal; }
+.bank-monitoring-period { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-block: 4px 9px; }
+.bank-monitoring-progress { display: grid; min-width: 76px; gap: 3px; }
+.bank-monitoring-progress progress { width: 100%; max-width: 110px; accent-color: var(--v3-primary); }
+.bank-issue-detail {
+    width: min(38rem, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    padding: 14px;
+    border: 1px solid var(--v3-border);
+    border-radius: 10px;
+    color: var(--v3-text);
+    background: var(--v3-surface);
+    overflow: auto;
+}
+.bank-issue-detail::backdrop { background: #153e3255; }
+.bank-issue-detail > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.bank-issue-detail h3 { margin: 0; min-width: 0; white-space: normal; }
+.bank-issue-detail dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 12px; margin-block: 10px; }
+.bank-issue-detail dd { margin: 0; overflow-wrap: anywhere; }
+.bank-issue-detail .control-actions { margin-block: 6px; }
+.bank-issue-detail .control-actions select { max-width: 100%; }
+@media (min-width: 1101px) {
+    .bank-workspace .bank-legacy-matching {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    }
+}
+
+@media (max-width: 760px) {
+    .v3-dashboard .bank-workspace > .bank-workspace-tabs > a { flex-grow: 0; }
+    .bank-monitoring-period { gap: 5px; }
+}

@@ -3,8 +3,7 @@ $inboxRows = $selectedEvidence ? array_slice($selectedEvidence['rows'],0,5) : (!
 $inboxQuery = array_filter(['module'=>'statements','tab'=>'Review & Approval','import_id'=>$selectedImport?->id]);
 @endphp
 <div class="canonical-inbox-grid" data-canonical-workspace="statement-inbox">
-<x-ui.card title="Email Inbox & Dokumen Masuk" icon="statement">
-    <x-slot:action><a class="v3-text-button" href="#mailbox-settings" data-open-mailbox>Mailbox &amp; pengambilan</a></x-slot:action>
+<x-ui.card :title="$operational ? 'Dokumen Masuk' : 'Email Inbox & Dokumen Masuk'" icon="statement">
     <p class="control-caption">{{ $statementPage['description'] }}</p>
     <form method="get" class="canonical-inbox-filter" aria-label="Filter dokumen inbox">
         <input type="hidden" name="tab" value="Email Inbox">

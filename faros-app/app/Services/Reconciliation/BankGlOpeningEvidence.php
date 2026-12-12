@@ -2,6 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
+use App\Services\Sap\SapLocalCurrency;
 use App\Jobs\PrepareBankGlOpening;
 use App\Models\{AuditEvent, BankAccount, User};
 use App\Services\{AccessControl, AuditTrailService, Sap\SapBankOpeningCollector, Sap\SapClient};
@@ -62,7 +63,7 @@ class BankGlOpeningEvidence
     {
         app(AccessControl::class)->authorize($actor, 'bank.match.view', $e['snapshot']->company_id);
         app(AccessControl::class)->authorize($actor, 'sap.sync.execute', $e['snapshot']->company_id);
-        if ($e['source']->environment !== 'Testing') { throw new DomainException('SAP_PRODUCTION_NOT_ENABLED'); }
+        if ($e['source']->environment !== config('faros.data_partition')) { throw new DomainException('SAP_SOURCE_OUTSIDE_RUNTIME'); }
     }
 
     private function put(string $id, array $state): void
@@ -143,7 +144,7 @@ class BankGlOpeningEvidence
                 };
                 foreach (['company_id' => $s->company_id, 'source_id' => $s->sap_data_source_id, 'source_version' => $e['source']->version,
                     'environment' => $s->environment, 'company_db' => $s->company_db, 'snapshot_id' => $s->id, 'snapshot_hash' => $s->content_hash,
-                    'activity_start' => app(SapActivityWindow::class)->start($e), 'local_currency'=>config('sap.local_currencies.'.$s->sap_data_source_id), 'cutoff' => $s->period_end, 'period_verified' => true, 'archive' => $prefix.'/'.$archiveName] as $key => $value) {
+                    'activity_start' => app(SapActivityWindow::class)->start($e), 'local_currency'=>app(SapLocalCurrency::class)->resolve($e['source']), 'cutoff' => $s->period_end, 'period_verified' => true, 'archive' => $prefix.'/'.$archiveName] as $key => $value) {
                     if (($p[$key] ?? null) !== $value) { throw new DomainException('SAP_BANK_GL_PROOF_INVALID'); }
                 }
                 $file = Storage::disk('local')->path($p['archive']);

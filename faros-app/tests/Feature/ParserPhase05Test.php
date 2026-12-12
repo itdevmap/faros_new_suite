@@ -25,7 +25,7 @@ class ParserPhase05Test extends TestCase
         $fingerprints = [];
         foreach (['csv', 'xlsx', 'pdf'] as $ext) {
             $progress = [];
-            $result = app(StatementParser::class)->parse(resource_path('fixtures/parsing/statement-valid.'.$ext), $ext, [], function ($done, $total) use (&$progress) {
+            $result = app(StatementParser::class)->parse(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.'.$ext), $ext, [], function ($done, $total) use (&$progress) {
                 $progress[] = [$done, $total];
             });
             $quality = app(StatementValidation::class)->check($this->account(), $result, $result['rows']);
@@ -50,7 +50,7 @@ class ParserPhase05Test extends TestCase
             $this->markTestSkipped('Native Windows OCR capability belongs to Windows deployment.');
         }
         $progress = [];
-        $result = app(StatementParser::class)->parse(resource_path('fixtures/parsing/statement-scan.pdf'), 'pdf', [], function ($done, $total) use (&$progress) {
+        $result = app(StatementParser::class)->parse(base_path('tests/Fixtures/bank-documents/parsing/statement-scan.pdf'), 'pdf', [], function ($done, $total) use (&$progress) {
             $progress[] = [$done, $total];
         });
         $this->assertSame('windows_ocr', $result['engine']);
@@ -71,22 +71,27 @@ class ParserPhase05Test extends TestCase
     {
         config(['parsing.powershell' => 'C:/missing-ocr-engine.exe']);
         $this->expectException(DomainException::class);
-        app(NativeOcr::class)->extract(resource_path('fixtures/parsing/statement-scan.pdf'), fn () => null);
+        app(NativeOcr::class)->extract(base_path('tests/Fixtures/bank-documents/parsing/statement-scan.pdf'), fn () => null);
     }
 
     public function test_source_identity_period_currency_and_unknown_opening_are_not_zero_or_verified(): void
     {
         $p = app(StatementParser::class);
-        $r = $p->parse(resource_path('fixtures/parsing/statement-valid.csv'), 'csv', [], fn () => null);
+        $r = $p->parse(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'), 'csv', [], fn () => null);
         foreach (['account' => 'OTHER_ACCOUNT', 'currency' => 'USD', 'opening' => null, 'period_end' => '2026-10-31'] as $key => $value) {
             $copy = $r;
             $copy['metadata'][$key] = $value;
             $v = app(StatementValidation::class)->check($this->account(), $copy, $copy['rows']);
             $this->assertFalse($v['validated']);
         }
-        $production = $this->account();
-        $production->environment = 'Production';
-        $this->assertFalse(app(StatementValidation::class)->check($production, $r, $r['rows'])['validated']);
+        $marked = $r;
+        $marked['metadata']['synthetic'] = true;
+        foreach (['Production', 'Testing'] as $partition) {
+            $account = $this->account();
+            $account->environment = $partition;
+            $this->assertTrue(app(StatementValidation::class)->check($account, $r, $r['rows'])['validated']);
+            $this->assertFalse(app(StatementValidation::class)->check($account, $marked, $marked['rows'])['validated']);
+        }
         foreach (['2026-02-31', '2026-13-01', '26-11-01'] as $value) {
             try {
                 $p->date($value, 'Y-m-d');
@@ -101,7 +106,7 @@ class ParserPhase05Test extends TestCase
 
     public function test_running_balance_dual_amount_ambiguous_duplicate_and_partial_source_rejected(): void
     {
-        $r = app(StatementParser::class)->parse(resource_path('fixtures/parsing/statement-valid.csv'), 'csv', [], fn () => null);
+        $r = app(StatementParser::class)->parse(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'), 'csv', [], fn () => null);
         foreach (['balance', 'dual', 'duplicate', 'partial', 'currency'] as $kind) {
             $copy = $r;
             if ($kind === 'balance') {
@@ -135,7 +140,7 @@ class ParserPhase05Test extends TestCase
             }
             config(['parsing.max_rows' => 1]);
             $this->expectException(DomainException::class);
-            app(StatementParser::class)->parse(resource_path('fixtures/parsing/statement-valid.csv'), 'csv', [], fn () => null);
+            app(StatementParser::class)->parse(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'), 'csv', [], fn () => null);
         } finally {
             unlink($path);
         }
@@ -144,7 +149,7 @@ class ParserPhase05Test extends TestCase
     public function test_xlsx_formula_and_external_xml_entities_never_evaluated(): void
     {
         $path = tempnam(sys_get_temp_dir(), 'faros-formula-');
-        copy(resource_path('fixtures/parsing/statement-valid.xlsx'), $path);
+        copy(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.xlsx'), $path);
         $zip = new ZipArchive;
         $zip->open($path);
         $xml = $zip->getFromName('xl/worksheets/sheet1.xml');

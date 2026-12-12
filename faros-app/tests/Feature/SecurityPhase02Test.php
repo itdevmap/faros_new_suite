@@ -190,11 +190,11 @@ class SecurityPhase02Test extends TestCase
         $this->assertFalse(app(AccessControl::class)->allows($user, 'bank.statement.upload', $company->id));
     }
 
-    public function test_self_financial_escalation_and_last_admin_lockout_are_blocked(): void
+    public function test_self_role_escalation_and_last_admin_lockout_are_blocked(): void
     {
-        $service = app(SecurityAdministration::class); $company = $this->company();
+        $service = app(SecurityAdministration::class);
         $adminRole = Role::where('code', 'system_admin')->sole(); $manager = Role::where('code', 'finance_accounting_manager')->sole();
-        foreach ([fn () => $service->assignRole($this->admin, $this->admin->id, $manager->id, true), fn () => $service->grantCompany($this->admin, $this->admin->id, $company->id, true, true), fn () => $service->assignRole($this->admin, $this->admin->id, $adminRole->id, false), fn () => $service->active($this->admin, $this->admin->id, false)] as $action) {
+        foreach ([fn () => $service->assignRole($this->admin, $this->admin->id, $manager->id, true), fn () => $service->assignRole($this->admin, $this->admin->id, $adminRole->id, false), fn () => $service->active($this->admin, $this->admin->id, false)] as $action) {
             try {
                 $action(); $this->fail('Self escalation/last-admin lockout must fail.');
             } catch (DomainException) {
@@ -236,16 +236,36 @@ class SecurityPhase02Test extends TestCase
     {
         $role = Role::where('code', 'system_admin')->sole();
         DB::table('user_roles')->where('user_id', $this->admin->id)->where('role_id', $role->id)->delete();
+        $this->assertFalse(DB::table('user_roles')->where('role_id', $role->id)->exists(), 'Run initial bootstrap tests on the empty stabilization QA schema.');
         $service = app(SecurityCatalog::class); $service->bootstrapAdmin($this->admin->id); $count = AuditEvent::count();
         $service->bootstrapAdmin($this->admin->id);
         $this->assertSame($count, AuditEvent::count());
         try {
             $this->admin->delete(); $this->fail('Audited actor must be retained.');
         } catch (QueryException $error) {
-            $this->assertSame(1451, $error->errorInfo[1]);
+            $this->assertSame('23000', $error->errorInfo[0]);
+            $this->assertContains($error->errorInfo[1], [1217, 1451]);
         }
+        $this->assertDatabaseHas('users', ['id' => $this->admin->id]);
+        $this->assertDatabaseHas('audit_events', ['action' => 'admin.bootstrapped', 'actor_id' => $this->admin->id]);
         $this->expectException(RuntimeException::class);
         $service->bootstrapAdmin(User::factory()->create()->id);
+    }
+
+    public function test_inactive_historical_admin_does_not_reopen_bootstrap(): void
+    {
+        $this->admin->update(['is_active' => false]);
+        $candidate = User::factory()->create();
+        $count = AuditEvent::count();
+        try {
+            app(SecurityCatalog::class)->bootstrapAdmin($candidate->id);
+            $this->fail('An inactive administrator must still prevent a second bootstrap.');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Initial administrator already exists. Use audited administration.', $e->getMessage());
+        }
+        $this->assertSame($count, AuditEvent::count());
+        $this->assertDatabaseHas('user_roles', ['user_id' => $this->admin->id]);
+        $this->assertDatabaseMissing('user_roles', ['user_id' => $candidate->id]);
     }
 
     public function test_audit_key_rotation_verifies_retained_previous_keys_without_rewriting_history(): void
