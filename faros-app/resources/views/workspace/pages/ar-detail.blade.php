@@ -3,7 +3,7 @@
 @if($selectedData)
 @php($selectedWorkflow=$workflowByDocument[$selected->id]??['status'=>'NO_REVIEW','case_id'=>null])
 @php($selectedAutoRun=collect($runs)->firstWhere('id',$selected->ar_analysis_run_id))
-@php($selectedAutoState=$selectedAutoRun?app(\App\Services\Reconciliation\ArMatchedApproval::class)->state($selectedAutoRun):['status'=>'not_requested'])
+@php($selectedAutoState=$selectedAutoRun instanceof \App\Support\DocumentRunDisplay ? $selectedAutoRun->automatic_review : ($selectedAutoRun?app(\App\Services\Reconciliation\ArMatchedApproval::class)->state($selectedAutoRun):['status'=>'not_requested']))
 
 @include('workspace.pages.ar-detail-facts')
 @include('workspace.pages.document-reading-conflicts')

@@ -1,0 +1,54 @@
+{
+  "checked_at_utc": "2026-12-14T08:11:27.103171+00:00",
+  "passed": true,
+  "focused_tests": 4,
+  "assertions": 32,
+  "native_browser_checks": 317,
+  "viewport_widths": [
+    1672,
+    1366,
+    1024,
+    768,
+    390
+  ],
+  "cases": [
+    {
+      "class": "Tests\\Feature\\ArUiParityTest",
+      "name": "test_new_page_sizes_are_server_validated_and_configuration_admin_stays_forbidden",
+      "assertions": 5,
+      "evidence": "permission-test.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ArUiParityTest",
+      "name": "test_dashboard_pagination_does_not_change_source_totals_or_other_journey_page_size",
+      "assertions": 11,
+      "evidence": "ar-pagination-test.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApUiParityTest",
+      "name": "test_new_page_sizes_are_server_validated_and_configuration_admin_stays_forbidden",
+      "assertions": 5,
+      "evidence": "ap-parity-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ApUiParityTest",
+      "name": "test_dashboard_pagination_does_not_change_source_totals_or_other_journey_page_size",
+      "assertions": 11,
+      "evidence": "ap-parity-tests.xml"
+    }
+  ],
+  "screenshots_visually_inspected": [
+    "ar-1672.png",
+    "ap-1672.png",
+    "ar-390.png",
+    "ap-390.png"
+  ],
+  "limitations": [
+    "Static masked Blade/CSS browser checks; scripts removed; not authenticated business UAT.",
+    "Aging presentation branch reuses authenticated Dashboard data.",
+    "Initial read-only render attempts correctly stopped at canonical view audit append; final helper permits audit writes only."
+  ],
+  "schema_change": false,
+  "sap_http": 0,
+  "non_audit_render_writes": 0
+}

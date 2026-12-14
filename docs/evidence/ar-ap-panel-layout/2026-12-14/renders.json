@@ -1,0 +1,53 @@
+{
+    "provenance": "Current authorized SMA Production-labelled retained snapshot, masked actual Blade. Authenticated dashboard data reused for the Aging presentation branch. Static UI verification, not business UAT or live SAP.",
+    "non_audit_writes_blocked": true,
+    "database_writes": [
+        {
+            "verb": "insert",
+            "audit": true
+        },
+        {
+            "verb": "update",
+            "audit": true
+        },
+        {
+            "verb": "insert",
+            "audit": true
+        },
+        {
+            "verb": "update",
+            "audit": true
+        }
+    ],
+    "sap_http": 0,
+    "renders": [
+        {
+            "module": "ar",
+            "journey": "dashboard",
+            "seconds": 15.577,
+            "documents": 2910,
+            "new_layout": true
+        },
+        {
+            "module": "ar",
+            "journey": "aging",
+            "seconds": 1.705,
+            "documents": 2910,
+            "new_layout": true
+        },
+        {
+            "module": "ap",
+            "journey": "dashboard",
+            "seconds": 8.838,
+            "documents": 1265,
+            "new_layout": true
+        },
+        {
+            "module": "ap",
+            "journey": "aging",
+            "seconds": 0.528,
+            "documents": 1265,
+            "new_layout": true
+        }
+    ]
+}

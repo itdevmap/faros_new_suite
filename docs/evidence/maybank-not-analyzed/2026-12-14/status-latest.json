@@ -1,0 +1,55 @@
+{
+    "at_wib": "2026-12-14T17:30:44+07:00",
+    "account_id": 10,
+    "source_id": 3,
+    "environment": "Production",
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "supervisor": {
+        "running": true,
+        "locked": true,
+        "state": "running",
+        "failures": 0
+    },
+    "labels": {
+        "45103d31-25fa-47ef-bf56-dae4b13eaaf2": {
+            "code": "MATCHED",
+            "label": "Matched",
+            "tone": "green",
+            "stale": false,
+            "workflow": "READY_FOR_REVIEW",
+            "automatic_approved": false
+        }
+    },
+    "latest": {
+        "id": "2bb3c2c7-914d-4338-a56f-8924966cf578",
+        "status": "completed",
+        "total": 1,
+        "processed": 1,
+        "error_code": null,
+        "started_at": "2026-12-14T10:26:46.000000Z",
+        "completed_at": "2026-12-14T10:28:00.000000Z",
+        "cutoff": "2026-12-12"
+    },
+    "automatic_state": {
+        "status": "not_requested"
+    },
+    "need_request": true,
+    "results": [
+        {
+            "id": "293865a2-5822-4d35-9eda-5b3532c0c5fe",
+            "bank_matching_run_id": "2bb3c2c7-914d-4338-a56f-8924966cf578",
+            "bank_transaction_id": "45103d31-25fa-47ef-bf56-dae4b13eaaf2",
+            "matching_status": "MATCHED",
+            "reason_code": "UNIQUE_EXACT_PROVISIONAL",
+            "candidate_count": 2,
+            "authenticated": true
+        }
+    ],
+    "sap_http": 0
+}

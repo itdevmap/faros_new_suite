@@ -84,3 +84,45 @@
 
 /* Source-bound automatic AR review progress. */
 .ar-automation-status[data-ar-automatic-review]{display:grid;gap:6px;margin:10px 0;border:1px solid #badfc8;border-left:4px solid #158454;line-height:1.5;overflow-wrap:anywhere}.ar-automation-status[data-ar-automatic-review] strong{font-size:14px;color:#075340}.ar-automation-status[data-ar-automatic-review] small{font-size:11px}.ar-automation-status[data-ar-automatic-review="blocked"]{background:#fff9e9;border-color:#e7c56d}
+
+/* AR/AP panels: progress, aging, full-width filters, then invoice/detail 65:35. */
+.ar-v2-workspace.ar-panel-layout .ar-summary-row{grid-template-columns:minmax(0,1fr);height:auto;gap:12px;margin:0 0 12px}
+.ar-v2-workspace.ar-panel-layout .ar-summary-row>.ar-card{height:auto;min-height:117px;overflow:visible;padding:14px}
+.ar-v2-workspace.ar-panel-layout .ar-work-grid{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(0,1fr);height:auto;gap:12px;align-items:start;margin-top:12px}
+.ar-v2-workspace.ar-panel-layout .ar-work-grid>.ar-card{height:auto;max-height:none;padding:14px}
+.ar-v2-workspace.ar-panel-layout .ar-filters{grid-column:1/-1;overflow:visible}
+.ar-panel-layout .ar-filters form:first-of-type{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin:12px 0}
+.ar-panel-layout .ar-filters .ar-search-label{margin:0}
+.ar-panel-layout .ar-filters .ar-search-button{position:static;width:auto;height:auto;min-width:72px;padding:7px 14px;font-size:12px}
+.ar-panel-layout #ar-list-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px;align-items:end}
+.ar-panel-layout .ar-filters label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;margin:0;font-size:11px}
+.ar-panel-layout .ar-filters input:not([type=hidden]),.ar-panel-layout .ar-filters select{height:34px;font-size:12px;padding:7px 8px}
+.ar-panel-layout .ar-filters .ar-date-filter{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:6px}
+.ar-panel-layout .ar-filters .ar-date-filter>input:first-of-type{grid-column:1}
+.ar-panel-layout .ar-filters .ar-date-filter input{font-size:11px!important;padding:6px!important}
+.ar-panel-layout .ar-filters .ar-advanced-filters{grid-column:1/-1;margin:0}
+.ar-panel-layout .ar-filters .ar-advanced-filters[open]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 16px;padding:12px;border-radius:8px}
+.ar-panel-layout .ar-advanced-filters>summary{grid-column:1/-1;font-size:11px}
+.ar-panel-layout #ar-list-filters>.control-primary{grid-column:1/-1;justify-self:end;width:auto;min-width:144px;margin:0;padding:8px 16px;font-size:12px}
+.ar-v2-workspace.ar-panel-layout .ar-invoice-list{grid-column:1;grid-row:auto;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto;margin-left:0;overflow:hidden}
+.ar-panel-layout .ar-invoice-list>.ar-status-tabs{flex-wrap:wrap;gap:6px;padding:8px 0}
+.ar-panel-layout .ar-invoice-list>.ar-card-title,.ar-panel-layout .ar-invoice-list>.ar-status-tabs{grid-column:1/-1}
+.ar-v2-workspace.ar-panel-layout .ar-work-grid>.ar-detail{grid-column:2;grid-row:auto;min-width:0}
+@container(min-width:950px){
+ .ar-v2-workspace.ar-panel-layout .ar-work-grid>.ar-invoice-list,.ar-v2-workspace.ar-panel-layout .ar-work-grid>.ar-detail{height:560px;max-height:560px}
+ .ar-v2-workspace.ar-panel-layout .ar-detail{display:flex;flex-direction:column;overflow:hidden}
+ .ar-panel-layout .ar-detail-content{flex:1;min-height:0;overflow:auto}
+}
+@container(max-width:949px){
+ .ar-v2-workspace.ar-panel-layout .ar-work-grid{grid-template-columns:minmax(0,1fr)}
+ .ar-v2-workspace.ar-panel-layout .ar-work-grid>.ar-detail{grid-column:1;display:block}
+ .ar-panel-layout #ar-list-filters,.ar-panel-layout .ar-filters .ar-advanced-filters[open]{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ar-panel-layout .ar-invoice-list>.ar-table-scroll{max-height:540px}
+ .ar-v2-workspace.ar-panel-layout .ar-detail-facts{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@container(max-width:600px){
+ .ar-panel-layout #ar-list-filters,.ar-panel-layout .ar-filters .ar-advanced-filters[open]{grid-template-columns:minmax(0,1fr)}
+ .ar-v2-workspace.ar-panel-layout .ar-aging-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ar-v2-workspace.ar-panel-layout .ar-summary-row>.ar-card{min-height:0}
+ .ar-panel-layout #ar-list-filters>.control-primary{width:100%}
+}

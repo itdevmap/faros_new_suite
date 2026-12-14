@@ -18,6 +18,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(\App\Services\EvidencePayloadStore::class);
         $this->app->scoped(\App\Services\Reconciliation\ArMatchedReviewEvidence::class);
         $this->app->scoped(\App\Services\Reconciliation\BankDisplayReadScope::class);
         $this->app->bind(\App\Services\Reconciliation\BankGlOpeningEvidence::class,fn()=>app(\App\Services\Reconciliation\BankDisplayReadScope::class)->remember('opening-proof-reader',fn()=>new \App\Services\Reconciliation\BankGlOpeningEvidence));

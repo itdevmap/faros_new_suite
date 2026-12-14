@@ -60,6 +60,20 @@ class IntakeController extends Controller
         $uploadAccounts = BankAccount::where('environment', $environment)->whereIn('company_id', $uploadIds)->where('is_active', true)->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->orderBy('bank_code')->orderBy('id')->limit(501)->get();
         $uploadAccountLimitReached = $uploadAccounts->count() > 500;
         $uploadAccounts = $uploadAccounts->take(500);
+        $uploadAvailability = 'ready';
+        if ($uploadAccounts->isEmpty()) {
+            $hasUploadRole = in_array('bank.statement.upload', $access->permissionCodes($r->user()), true);
+            $uploadAvailability = ! $hasUploadRole ? 'permission_missing'
+                : (! $uploadIds || ! empty($filters['company_id']) && ! in_array((int) $filters['company_id'], $uploadIds, true) ? 'company_access_missing'
+                    : ((clone $accountQuery)->whereIn('company_id', $uploadIds)->exists() ? 'inactive_accounts' : 'no_accounts'));
+        }
+        if ($tab === 'Upload Manual') {
+            app(AuditTrailService::class)->append('intake', 'upload_accounts.viewed', 'bank_accounts', actorId: $r->user()->id, companyId: $companies->firstWhere('id', (int) ($filters['company_id'] ?? 0))?->id, after: [
+                'reason_code' => strtoupper($uploadAvailability), 'environment' => $environment,
+                'source_id' => app(\App\Services\GlobalSourceContext::class)->current()['source_id'] ?? null,
+                'counts' => ['visible' => $uploadAccounts->count()],
+            ]);
+        }
         foreach ($imports->getCollection()->groupBy('company_id') as $companyId => $visible) {
             app(AuditTrailService::class)->append('intake', 'imports.viewed', 'statement_imports', actorId: $r->user()->id, companyId: (int) $companyId, after: ['entity_ids' => $visible->pluck('id')->all(), 'counts' => ['visible' => $visible->count()]]);
         }
@@ -109,7 +123,7 @@ class IntakeController extends Controller
         $workflowHistory = $workflowData['imports'];
         $selectedWorkflow = $workflowData['selected'];
 
-        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('intakeWorker','canManageIntakeWorker','definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage', 'workflowHistory', 'selectedWorkflow')));
+        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('intakeWorker','canManageIntakeWorker','definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAvailability', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage', 'workflowHistory', 'selectedWorkflow')));
     }
 
     public function account(Request $r)

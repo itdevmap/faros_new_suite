@@ -46,6 +46,9 @@ class ManagedWorkerSupervisor
             while(!is_file($path.'.stop')){
                 $workerLock=fopen($path.'.lock','c+');$free=flock($workerLock,LOCK_EX|LOCK_NB);if($free)flock($workerLock,LOCK_UN);fclose($workerLock);
                 if(!$free){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
+                if(in_array($kind,['display','dashboard'],true)&&!app(HostCapacity::class)->mayStartReadWorker()){
+                    $pulse('waiting_memory');$this->pause(5000);continue;
+                }
                 try{
                     $child=$this->child($kind);$child->start();
                     do{$pulse('running');$this->pause(500);}while($child->isRunning());

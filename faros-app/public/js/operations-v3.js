@@ -9,8 +9,10 @@ import {mountBankSummary} from './bank-summary-refresh.js';
 import {mountReportDisplay} from './report-display.js';
 import {mountDashboardDisplay} from './dashboard-display.js';
 import {mountBankConsolidation} from './bank-consolidation.js';
+import {mountDocumentWorkspace} from './document-workspace-display.js';
 
 export function mount(root){
+    mountDocumentWorkspace(root);
     mountBankConsolidation(root);
     mountReportDisplay(root);
     mountDashboardDisplay(root);

@@ -97,7 +97,14 @@ class SnapshotEvidence
         $rowQuery = SapSnapshotRow::where('sap_snapshot_id', $s->id);
         // Read encrypted-size metadata once, rather than rereading large payload
         // pages for SUM, MAX and every object family before the authenticated scan.
-        $sizes = (clone $rowQuery)->selectRaw('object_type, SUM(OCTET_LENGTH(payload)) AS encrypted_bytes, MAX(OCTET_LENGTH(payload)) AS largest')->groupBy('object_type')->toBase()->get()->keyBy('object_type');
+        // A small reference is not a small decoded document. Preserve decoder
+        // and aggregate memory guards using the original plaintext size plus
+        // conservative ciphertext/JSON overhead for compressed versions.
+        $size="CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(evidence_payload_size.plain_bytes * 2 + 512,2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END";
+        $sizes=(clone $rowQuery)->leftJoin('evidence_payload_versions as evidence_payload_size',function($join){
+            $join->on('evidence_payload_size.id','=',\Illuminate\Support\Facades\DB::raw('SUBSTRING(sap_snapshot_rows.payload,12)'));
+        })->selectRaw("sap_snapshot_rows.object_type, SUM($size) AS encrypted_bytes, MAX($size) AS largest, MAX(CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(OCTET_LENGTH(evidence_payload_size.payload),2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END) AS stored_largest")
+            ->groupBy('sap_snapshot_rows.object_type')->toBase()->get()->keyBy('object_type');
         $encryptedBytes = (int) $sizes->sum('encrypted_bytes');
         // Encrypted input, decrypted arrays and canonical JSON coexist during integrity checks.
         // Refuse before PDO buffers a payload larger than the web process can hold.
@@ -137,7 +144,8 @@ class SnapshotEvidence
         foreach ($run->object_types as $object) {
             $objectLargest = (int) ($sizes->get($object)->largest ?? 0);
             // PDO buffers encrypted rows only; decrypt/JSON-check one row at a time.
-            $batch = max(1, min(100, intdiv(min(8 * 1024 * 1024, intdiv($available, 8)), max(1, $objectLargest * 2))));
+            $storedLargest=(int)($sizes->get($object)->stored_largest??$objectLargest);
+            $batch = max(1, min(100, intdiv(min(8 * 1024 * 1024, intdiv($available, 8)), max(1, $storedLargest * 2))));
             hash_update($hash, ($firstObject ? '' : ',').json_encode($object, JSON_THROW_ON_ERROR).':[');
             $firstObject = false;
             $firstRow = true;

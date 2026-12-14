@@ -23,7 +23,16 @@ class ApWorkspaceController extends Controller {
 
     public function page(Request $r,array $definition,string $tab){
         $this->enabled();$f=$this->filters($r);$f['balance_basis']??='snapshot';$search=null;if(!empty($f['search'])){$stored=$r->session()->get('ap.private_search.'.$f['search']);if($stored&&($stored['revision']??null)===($r->attributes->get('faros.context')['revision']??null)){$search=$stored['query'];}}
-        try{$data=app(ApWorkspace::class)->data($r->user(),$f,$tab,$search);}catch(DomainException $e){app(AuditTrailService::class)->append('ap','ap.operation_rejected','ap_workspace',actorId:$r->user()->id,after:['reason_code'=>'AP_READ_REFUSED']);abort(409,OperationMessage::forCode('AP_ANALYSIS_INTEGRITY'));}
+        try{
+            if(config('performance.prepared_workspaces')){
+                $f['_pagination']=$r->validate(['page'=>'nullable|integer|min:1|max:100000','tasks_page'=>'nullable|integer|min:1|max:100000','cases_page'=>'nullable|integer|min:1|max:100000']);
+                $display=app(\App\Services\Reconciliation\DocumentWorkspaceDisplay::class)->read('ap',$r->user(),$f,$tab,$search);
+                if($r->boolean('display_status'))return response(json_encode(['status'=>!empty($display['refreshing'])?'PREPARING':$display['status']],JSON_THROW_ON_ERROR),200,['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
+                if($display['status']!=='READY')return response()->view('workspace.pages.document-workspace-preparing',['definition'=>$definition,'module'=>'ap','operational'=>true,'preview'=>[],'display'=>$display,'tab'=>$tab])->header('Cache-Control','private, no-store');
+                $data=$display['data'];$data['documentDisplay']=array_intersect_key($display,array_flip(['status','at','refreshing','refresh_error']));
+                app(\App\Services\Reconciliation\DocumentWorkspaceAccessAudit::class)->record('ap',$r->user(),count($data['sources'])===1?$data['sources']->first()->company_id:null,$display['scope']);
+            }else{$data=app(ApWorkspace::class)->data($r->user(),$f,$tab,$search);}
+        }catch(DomainException $e){app(AuditTrailService::class)->append('ap','ap.operation_rejected','ap_workspace',actorId:$r->user()->id,after:['reason_code'=>'AP_READ_REFUSED']);abort(409,OperationMessage::forCode('AP_ANALYSIS_INTEGRITY'));}
         $data['sourceRefreshes']=\App\Models\SapSyncRun::whereIn('sap_data_source_id',$data['sources']->pluck('id'))->where('coverage_mode','ap_open_items')->whereIn('status',['queued','running'])->get(['id','sap_data_source_id','status','fetched_count']);
         $data['processing']=array_values(array_unique([...$data['processing'],...$data['sourceRefreshes']->pluck('id')->all()]));
         $case=null;if(!empty($f['case_id'])){$case=ReconciliationCase::where('module','ap')->whereIn('sap_data_source_id',$data['sources']->pluck('id'))->findOrFail($f['case_id']);app(ReconciliationWorkflow::class)->integrity($case);}

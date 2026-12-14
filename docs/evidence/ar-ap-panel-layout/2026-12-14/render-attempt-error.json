@@ -1,0 +1,101 @@
+{
+    "type": "Illuminate\\Database\\QueryException",
+    "frames": [
+        {
+            "file": "Connection.php",
+            "line": 820,
+            "class": "Illuminate\\Database\\Connection",
+            "function": "runQueryCallback"
+        },
+        {
+            "file": "Connection.php",
+            "line": 433,
+            "class": "Illuminate\\Database\\Connection",
+            "function": "run"
+        },
+        {
+            "file": "Builder.php",
+            "line": 3640,
+            "class": "Illuminate\\Database\\Connection",
+            "function": "select"
+        },
+        {
+            "file": "Builder.php",
+            "line": 3624,
+            "class": "Illuminate\\Database\\Query\\Builder",
+            "function": "runSelect"
+        },
+        {
+            "file": "BuildsQueries.php",
+            "line": 427,
+            "class": "Illuminate\\Database\\Query\\Builder",
+            "function": "get"
+        },
+        {
+            "file": "AuditTrailService.php",
+            "line": 28,
+            "class": "Illuminate\\Database\\Query\\Builder",
+            "function": "first"
+        },
+        {
+            "file": "ManagesTransactions.php",
+            "line": 35,
+            "class": "App\\Services\\AuditTrailService",
+            "function": "{closure:App\\Services\\AuditTrailService::append():22}"
+        },
+        {
+            "file": "DatabaseManager.php",
+            "line": 502,
+            "class": "Illuminate\\Database\\Connection",
+            "function": "transaction"
+        },
+        {
+            "file": "Facade.php",
+            "line": 364,
+            "class": "Illuminate\\Database\\DatabaseManager",
+            "function": "__call"
+        },
+        {
+            "file": "AuditTrailService.php",
+            "line": 22,
+            "class": "Illuminate\\Support\\Facades\\Facade",
+            "function": "__callStatic"
+        },
+        {
+            "file": "ArWorkspace.php",
+            "line": 71,
+            "class": "App\\Services\\AuditTrailService",
+            "function": "append"
+        },
+        {
+            "file": "ManagesTransactions.php",
+            "line": 35,
+            "class": "App\\Services\\Reconciliation\\ArWorkspace",
+            "function": "{closure:App\\Services\\Reconciliation\\ArWorkspace::data():13}"
+        },
+        {
+            "file": "DatabaseManager.php",
+            "line": 502,
+            "class": "Illuminate\\Database\\Connection",
+            "function": "transaction"
+        },
+        {
+            "file": "Facade.php",
+            "line": 364,
+            "class": "Illuminate\\Database\\DatabaseManager",
+            "function": "__call"
+        },
+        {
+            "file": "ArWorkspace.php",
+            "line": 13,
+            "class": "Illuminate\\Support\\Facades\\Facade",
+            "function": "__callStatic"
+        },
+        {
+            "file": "ar-ap-panel-render.php",
+            "line": 34,
+            "class": "App\\Services\\Reconciliation\\ArWorkspace",
+            "function": "data"
+        }
+    ]
+}
