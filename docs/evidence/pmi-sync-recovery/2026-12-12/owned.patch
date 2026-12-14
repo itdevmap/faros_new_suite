@@ -1,0 +1,218 @@
+--- a/faros-app/app/Services/Sap/SapClient.php
++++ b/faros-app/app/Services/Sap/SapClient.php
+@@ -85,7 +85,7 @@
+         }
+     }
+ 
+-    public function send(SapDataSource $source, string $method, string $resource, #[\SensitiveParameter] array $data = []): Response
++    public function send(SapDataSource $source, string $method, string $resource, #[\SensitiveParameter] array $data = [], ?int $pageSize = null): Response
+     {
+         $policy = app(SapPolicy::class);
+         $policy->request($method, $resource);
+@@ -122,7 +122,7 @@
+         $tries = $method === 'GET' ? 3 : 1;
+         for ($attempt = 1; $attempt <= $tries; $attempt++) {
+             try {
+-                $request = Http::acceptJson()->connectTimeout(5)->timeout(30)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20)))]);
++                $request = Http::acceptJson()->connectTimeout(5)->timeout(30)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20), $pageSize ?? 100))]);
+                 $response = $method === 'GET' ? $request->get($source->base_url.'/'.$resource, $data) : $request->post($source->base_url.'/'.$resource, $data);
+                 if ($response->successful()) {
+                     return $response;
+@@ -170,6 +170,30 @@
+         }
+ 
+         return DecimalJson::decode($json);
++    }
++
++    /** Retry only an unread oversized collection page, with the identical validated query. */
++    private function collectionPage(SapDataSource $source, string $object, array $query, int &$pageSize): array
++    {
++        while (true) {
++            $response = null;
++            try {
++                $response = $this->send($source, 'GET', $object, $query, $pageSize);
++
++                return $this->decode($response);
++            } catch (DomainException $error) {
++                if (! in_array($error->getMessage(), ['SAP_MEMORY_BUDGET', 'SAP_RESPONSE_LIMIT'], true) || $pageSize === 1) {
++                    throw $error;
++                }
++                // No rows/progress have been yielded yet. Keep the smaller size for this
++                // collection, letting SAP's validated nextLink determine the next offset.
++                $pageSize = max(1, intdiv($pageSize, 2));
++                unset($error);
++            } finally {
++                $response?->toPsrResponse()->getBody()->close();
++                unset($response);
++            }
++        }
+     }
+ 
+     private function transportCode(#[\SensitiveParameter] Throwable $error): string
+@@ -226,8 +250,9 @@
+         }else{throw new DomainException('SAP_AR_SELECTION_INVALID');}
+         $initial=['$orderby'=>$map['key'].' asc','$filter'=>$filter.' and '.$map['date']." le '".$end."'"];
+         $query=$initial;$seen=[];
++        $pageSize=max(1,min(100,(int)config('sap.page_size',20)));
+         for($page=0;$page<config('sap.max_pages');$page++){
+-            $data=$this->decode($this->send($source,'GET',$object,$query));
++            $data=$this->collectionPage($source,$object,$query,$pageSize);
+             if(!isset($data['value'])||!is_array($data['value']))throw new DomainException('SAP_RESPONSE_INVALID');
+             foreach($data['value'] as $row){
+                 $key=(string)($row[$map['key']]??'');$date=substr($row[$map['date']]??'',0,10);$parsed=\DateTimeImmutable::createFromFormat('!Y-m-d',$date);
+@@ -237,6 +262,7 @@
+                 $seen[$key]=true;if(count($seen)>config('sap.max_records'))throw new DomainException('SAP_RECORD_LIMIT');
+             }
+             $next=$data['@odata.nextLink']??$data['odata.nextLink']??null;yield $data['value'];
++            unset($data,$row);
+             if($next===null)return;if(!is_string($next))throw new DomainException('SAP_PAGINATION_INVALID');
+             $new=app(SapPolicy::class)->nextQuery($source->base_url,$object,$next,$initial,$query);
+             if($new===$query)throw new DomainException('SAP_PAGINATION_NOT_ADVANCING');$query=$new;
+@@ -287,8 +313,9 @@
+         $query = $initial;
+         $seen = [];
+         $count = 0;
++        $pageSize = max(1, min(100, (int) config('sap.page_size', 20)));
+         for ($page = 0; $page < config('sap.max_pages'); $page++) {
+-            $data = $this->decode($this->send($source, 'GET', $object, $query));
++            $data = $this->collectionPage($source, $object, $query, $pageSize);
+             if (! is_array($data) || ! isset($data['value']) || ! is_array($data['value'])) {
+                 throw new DomainException('SAP_RESPONSE_INVALID');
+             }
+--- a/faros-app/tests/Feature/SapProductionTest.php
++++ b/faros-app/tests/Feature/SapProductionTest.php
+@@ -91,6 +91,48 @@
+         }
+         $this->rejected('SAP_ENVIRONMENT_INVALID', fn () => app(SapPolicy::class)->assertEnvironment('Unknown'));
+         Http::assertNothingSent();
++    }
++
++    public function test_adaptive_retry_publishes_complete_snapshot_once_and_authenticates_audit(): void
++    {
++        $this->ready();
++        config(['sap.page_size'=>100]);
++        $run=$this->enqueue();$calls=0;
++        $this->fake(function($r)use(&$calls){
++            if(++$calls===1)throw new DomainException('SAP_MEMORY_BUDGET');
++            $this->assertSame('odata.maxpagesize=50',$r->header('Prefer')[0]);
++            $offset=str_contains(urldecode($r->url()),'$skip=1')?1:0;
++            return Http::response(['value'=>[['DocEntry'=>$offset+1,'DocDate'=>'2026-11-01','DocTotal'=>'0.0001']]]+
++                ($offset?[]:['@odata.nextLink'=>'Invoices?$skip=1']));
++        });
++        app(SapSync::class)->execute($run->id);
++        $this->assertSame('completed',$run->fresh()->status);
++        $this->assertSame(2,$run->fresh()->fetched_count);
++        $snapshot=SapSnapshot::where('sap_sync_run_id',$run->id)->sole();
++        $this->assertSame(2,SapSnapshotRow::where('sap_snapshot_id',$snapshot->id)->count());
++        app(SapSync::class)->execute($run->id);
++        $this->assertSame(1,SapSnapshot::where('sap_sync_run_id',$run->id)->count());
++        $this->assertTrue(app(\App\Services\AuditTrailService::class)->verify());
++        Http::assertNotSent(fn($r)=>$r->method()!=='GET'&&!in_array(basename(parse_url($r->url(),PHP_URL_PATH)),['Login','Logout'],true));
++    }
++
++    public function test_oversized_single_page_after_progress_fails_without_publishing_or_changing_previous_snapshot(): void
++    {
++        $this->ready();$previous=$this->enqueue();app(SapSync::class)->execute($previous->id);
++        $snapshot=SapSnapshot::where('sap_sync_run_id',$previous->id)->sole();$hash=$snapshot->content_hash;
++        $run=$this->enqueue();$calls=0;
++        $this->fake(function()use(&$calls){
++            if(++$calls>1)throw new DomainException('SAP_MEMORY_BUDGET');
++            return Http::response(['value'=>[['DocEntry'=>1,'DocDate'=>'2026-11-01']],'@odata.nextLink'=>'Invoices?$skip=1']);
++        });
++        app(SapSync::class)->execute($run->id);
++        $this->assertSame('failed',$run->fresh()->status);
++        $this->assertSame('SAP_MEMORY_BUDGET',$run->fresh()->error_code);
++        $this->assertSame(1,$run->fresh()->fetched_count);
++        $this->assertSame(0,SapSnapshot::where('sap_sync_run_id',$run->id)->count());
++        $this->assertSame($hash,$snapshot->fresh()->content_hash);
++        $this->assertDatabaseHas('audit_events',['entity_id'=>$run->id,'action'=>'sync.failed']);
++        $this->assertTrue(app(\App\Services\AuditTrailService::class)->verify());
+     }
+ 
+     public function test_explicit_activation_and_verified_tls_connection_are_audited_without_financial_writes(): void
+--- a/faros-app/app/Services/Sap/SapRuntime.php
++++ b/faros-app/app/Services/Sap/SapRuntime.php
+@@ -3,6 +3,33 @@
+ 
+ class SapRuntime
+ {
++    private int $lastPulse = 0;
++    private int $busySeconds = 0;
++
++    protected function timestamp(): int
++    {
++        return time();
++    }
++
++    /** Called only by the managed command after it acquires its exclusive lock. */
++    public function pulse(int $busySeconds = 0): void
++    {
++        $this->lastPulse = $this->timestamp();
++        $this->busySeconds = $busySeconds;
++        file_put_contents($this->path().'.json', json_encode([
++            'pid' => getmypid(), 'heartbeat' => $this->lastPulse,
++            'busy_until' => $busySeconds ? $this->lastPulse + $busySeconds : 0,
++        ]), LOCK_EX);
++    }
++
++    /** Real query activity renews a busy job; idle polling never renews it as busy. */
++    public function keepAlive(): void
++    {
++        if ($this->busySeconds > 0 && $this->timestamp() - $this->lastPulse >= 15) {
++            $this->pulse($this->busySeconds);
++        }
++    }
++
+     public function identity(): string
+     {
+         return hash('sha256', json_encode([
+--- a/faros-app/routes/sap-runtime.php
++++ b/faros-app/routes/sap-runtime.php
+@@ -1,5 +1,5 @@
+ <?php
+-use Illuminate\Support\Facades\{Artisan,Queue};
++use Illuminate\Support\Facades\{Artisan,DB,Queue};
+ use App\Services\Sap\SapRuntime;
+ 
+ Artisan::command('faros:sap:health',function(){
+@@ -13,7 +13,9 @@
+     if(config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){$this->error('Database queue with retry_after > 600 required.');return 1;}
+     $path=app(SapRuntime::class)->path();$lock=fopen($path.'.lock','c+');if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){$this->info('SAP worker already active.');return 0;}
+     if(is_file($path.'.stop'))unlink($path.'.stop');
+-    $pulse=static fn(int $busy=0)=>file_put_contents($path.'.json',json_encode(['pid'=>getmypid(),'heartbeat'=>time(),'busy_until'=>$busy?time()+$busy:0]),LOCK_EX);
++    $runtime=app(SapRuntime::class);
++    $pulse=static fn(int $busy=0)=>$runtime->pulse($busy);
++    DB::listen(static fn()=>$runtime->keepAlive());
+     Queue::looping(function()use($path,$pulse){$pulse();if(is_file($path.'.stop')){app('queue.worker')->shouldQuit=true;return false;}});
+     Queue::before(fn()=>$pulse(610));Queue::after(fn()=>$pulse());Queue::exceptionOccurred(fn()=>$pulse());
+     try{$pulse();return Artisan::call('queue:work',['connection'=>'database','--queue'=>'sap','--memory'=>384,'--sleep'=>2,'--tries'=>1,'--timeout'=>600,'--once'=>(bool)$this->option('once'),'--stop-when-empty'=>(bool)$this->option('stop-when-empty')],$this->output);}
+--- a/faros-app/config/sap.php
++++ b/faros-app/config/sap.php
+@@ -10,7 +10,8 @@
+     'ca_file' => env('FAROS_SAP_CA_FILE'),
+     'local_currencies' => json_decode(env('FAROS_SAP_LOCAL_CURRENCIES_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
+     'page_size' => max(1, min(100, (int) env('FAROS_SAP_PAGE_SIZE', 20))),
+-    'max_buffer_bytes' => 256 * 1024 * 1024,
++    // Encrypted temporary disk spool, independent of PHP/response memory limits.
++    'max_buffer_bytes' => max(16, min(1024, (int) env('FAROS_SAP_MAX_BUFFER_MIB', 256))) * 1024 * 1024,
+     'max_pages' => max(1, min(5000, (int) env('FAROS_SAP_MAX_PAGES', 500))),
+     'max_records' => max(1, min(250000, (int) env('FAROS_SAP_MAX_RECORDS', 10000))),
+     'groups' => ['JournalEntries' => ['JournalEntries'], 'Payments' => ['IncomingPayments', 'VendorPayments'], 'A/R' => ['Invoices', 'CreditNotes'], 'A/P' => ['PurchaseInvoices', 'PurchaseCreditNotes'], 'COA' => ['ChartOfAccounts'], 'Down Payments' => ['DownPayments', 'PurchaseDownPayments'], 'Deposits' => ['Deposits']],
+--- a/faros-app/.env.example
++++ b/faros-app/.env.example
+@@ -48,3 +48,4 @@
+ FAROS_SAP_PAGE_SIZE=20
+ FAROS_SAP_MAX_RECORDS=10000
+ FAROS_SAP_MAX_PAGES=500
++FAROS_SAP_MAX_BUFFER_MIB=256
+--- a/faros-app/app/Support/OperationMessage.php
++++ b/faros-app/app/Support/OperationMessage.php
+@@ -64,7 +64,7 @@
+             'INTAKE_SOURCE_NOT_ACTIVE' => 'Aktifkan perusahaan dan sumber yang sesuai sebelum mengaktifkan rekening.',
+             'INTAKE_ACTIVE_GL_DUPLICATE' => 'Akun GL ini sudah dipetakan ke rekening aktif lain dalam sumber yang sama.',
+             'SAP_WORKER_MEMORY_EXHAUSTED', 'SAP_MEMORY_BUDGET', 'SAP_RESPONSE_LIMIT' => 'Respons SAP terlalu besar untuk diproses aman. Gunakan worker SAP dengan memori memadai atau periode lebih pendek; data belum diterbitkan sebagai snapshot.',
+-            'SAP_BUFFER_LIMIT' => 'Data sinkronisasi melampaui batas penampungan sementara. Gunakan periode atau kelompok dokumen yang lebih kecil; tidak ada snapshot parsial yang diterbitkan.',
++            'SAP_BUFFER_LIMIT' => 'Data sinkronisasi melampaui kapasitas penampungan sementara. Hubungi administrator untuk menambah kapasitas atau gunakan periode lebih pendek; tidak ada snapshot parsial yang diterbitkan.',
+             'SAP_BUFFER_UNAVAILABLE' => 'Penampungan sementara belum dapat ditulis. Periksa ruang disk dan izin folder sementara server; tidak ada snapshot parsial yang diterbitkan.',
+             'SAP_BUFFER_ROW_LIMIT', 'SAP_BUFFER_CORRUPT' => 'Baris penampungan sinkronisasi tidak valid atau terlalu besar. Snapshot parsial tidak diterbitkan; periksa sumber dan ulangi proses.',
+             'SAP_RECORD_LIMIT', 'SAP_PAGE_LIMIT' => 'Jumlah data SAP melampaui batas aman per objek. Gunakan periode lebih pendek atau minta administrator menyesuaikan batas sinkronisasi; tidak ada snapshot parsial yang diterbitkan.',

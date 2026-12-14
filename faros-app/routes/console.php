@@ -93,7 +93,9 @@ Artisan::command('faros:sap:credentials {source} {--actor-id=}', function () {
     $this->info('Credentials stored encrypted; connection must be tested again.');
 });
 Artisan::command('faros:sap:recover-stale', function () {
-    SapSyncRun::whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(SapSync::class)->failed($id, 'SAP_WORKER_STALE'));
+    SapSyncRun::whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(function ($id) {
+        if(!app(\App\Services\ManagedJobLease::class)->hasPendingSync($id))app(SapSync::class)->failed($id, 'SAP_WORKER_STALE');
+    });
     $this->info('Stale runs marked failed; retry with a new period request key.');
 });
 Schedule::command('faros:sap:recover-stale')->everyFiveMinutes()->withoutOverlapping();
@@ -127,3 +129,4 @@ require __DIR__.'/intake-runtime.php';
 
 require __DIR__.'/reconciliation-runtime.php';
 require __DIR__.'/sap-runtime.php';
+require __DIR__.'/managed-runtime.php';

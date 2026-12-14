@@ -24,15 +24,15 @@ class ManagementReportController extends Controller
         if (! $ids) {
             app(AccessControl::class)->authorize($r->user(), 'reports.view');
         }$tab = $r->validate(['tab' => ['nullable', Rule::in(ManagementReports::TABS)], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'history_page' => ['nullable', 'integer', 'min:1', 'max:1000']])['tab'] ?? 'Ringkasan';
-        // Authenticate full source evidence even during a cold projection build.
-        // This budget belongs only to the read-only overview, never a finance POST.
-        if (PHP_SAPI !== 'cli' && $r->isMethod('GET') && !$report && $tab === 'Ringkasan' && !$r->boolean('details')) {
-            set_time_limit(60);
-        }
+        $dashboardDisplay = null;
         $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
         $error = null;
         $analysis = null;
         $input = array_replace(['company_ids' => $ids, 'environment' => app()->environment('production') ? 'Production' : 'Testing', 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
+        if ($r->filled('cutoff') && !$r->filled('period_start')) {
+            $date = $r->validate(['cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])['cutoff'];
+            $input['period_start'] = CarbonImmutable::parse($date)->startOfMonth()->toDateString();
+        }
         try {
             if ($report) {
                 $analysis = $svc->open($r->user(), $report);
@@ -45,7 +45,33 @@ class ManagementReportController extends Controller
                     $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),$input);
                     if($default){$input['cutoff']=$default;$input['period_start']=CarbonImmutable::parse($default)->startOfMonth()->toDateString();}
                 }
-                $analysis = $svc->calculate($r->user(), $input);
+                if ($tab === 'Ringkasan' && !$r->boolean('details') && config('v2.dashboard_async_display')) {
+                    $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('financial', $r->user(), $input);
+                    $analysis = $dashboardDisplay['data']['analysis'] ?? null;
+                    // A ready report may still contain a deferred Bank-to-GL component.
+                    // Refresh that cheap, authorized component on status GETs as well
+                    // as page reads; never repeat the complete report calculation.
+                    if (empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']) || !empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']['pending'])) {
+                        $difference = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($r->user(),array_replace($input,['balance_date_mode'=>'latest_available'])));
+                        $dashboardDisplay['bank_evidence']=$difference;
+                        if (!empty($dashboardDisplay['data'])) {
+                            $dashboardDisplay['data']['dashboard']['bank_difference_evidence']=$difference;
+                            $dashboardDisplay['data']['dashboard']['bank_difference']=$difference['value'];
+                        }
+                    }
+                    $bank=$dashboardDisplay['bank_evidence']??$dashboardDisplay['data']['dashboard']['bank_difference_evidence']??null;
+                    $dashboardDisplay['bank_pending']=!empty($bank['pending']);
+                    $dashboardDisplay['bank_revision']=$bank ? hash('sha256',json_encode($bank,JSON_THROW_ON_ERROR)) : null;
+                    $dashboardDisplay['document_revision']=hash('sha256',json_encode($dashboardDisplay['data']['dashboard']['document_portfolio']??[],JSON_THROW_ON_ERROR));
+                    if ($r->boolean('display_status')) {
+                        return response(json_encode(['status'=>$dashboardDisplay['status'],'prepared_at'=>$dashboardDisplay['prepared_at'] ?? null,
+                            'bank_pending'=>$dashboardDisplay['bank_pending'],'bank_revision'=>$dashboardDisplay['bank_revision'],
+                            'document_revision'=>$dashboardDisplay['document_revision']],JSON_THROW_ON_ERROR),200,
+                            ['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
+                    }
+                } else {
+                    $analysis = $svc->calculate($r->user(), $input);
+                }
             }
         } catch (DomainException $e) {
             $svc->rejected($r->user(), 'REPORT_CALCULATION_REFUSED');
@@ -74,11 +100,21 @@ class ManagementReportController extends Controller
 
         if (! $report && $tab === 'Ringkasan' && ! $r->boolean('details')) {
             $dashboardWorkspace = true;
-            $dashboard = app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
-
+            $dashboard = $dashboardDisplay['data']['dashboard'] ?? app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
+            if (isset($dashboardDisplay['bank_evidence'])) {
+                $dashboard['bank_difference_evidence']=$dashboardDisplay['bank_evidence'];
+                $dashboard['bank_difference']=$dashboardDisplay['bank_evidence']['value'];
+            }
+            if (!empty($dashboardDisplay['data']) && config('v2.matching')) {
+                try { $dashboard['progress'][0]=app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($r->user(),$input); }
+                catch (DomainException) {
+                    $dashboard['progress'][0]=app(OperationalDashboard::class)->present(null,$input)['progress'][0];
+                    $error='Bukti progres bank belum dapat diverifikasi. Periksa sumber dan status monitoring bank.';
+                }
+            }
             $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
 
-            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
+            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardDisplay', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
         }
 
         $managementPage = ['fixture' => false];

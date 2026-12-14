@@ -1,0 +1,101 @@
+{
+    "module": "ar",
+    "source_id": 2,
+    "snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+    "cutoff": "2026-12-12",
+    "source_version": 4,
+    "normal_projection_budget": 16777216,
+    "projection_bytes": {
+        "ChartOfAccounts": 170728,
+        "CreditNotes": 5346,
+        "Deposits": 2,
+        "DownPayments": 703,
+        "IncomingPayments": 4932955,
+        "Invoices": 2072677,
+        "JournalEntries": 4771195,
+        "PurchaseCreditNotes": 2,
+        "PurchaseDownPayments": 2,
+        "PurchaseInvoices": 2,
+        "VendorPayments": 2
+    },
+    "authenticated_read_seconds": 28.215,
+    "calculation_seconds": 29.305,
+    "peak_memory": 245366784,
+    "summary": {
+        "invoices": 2910,
+        "payments": 3625,
+        "controls": [
+            "1.1.2.11.12.02",
+            "100.112.101.01",
+            "1.1.2.11.12.03",
+            "1.1.2.12.12.06",
+            "1.1.2.12.12.01",
+            "1.1.2.12.12.03"
+        ],
+        "control_problems": [],
+        "excluded_invoices": 32,
+        "excluded_payments": 42,
+        "automatic_matches": 2252,
+        "automatic_amount": "8947198577.5300"
+    },
+    "rows": {
+        "Invoices": {
+            "count": 2910,
+            "matching_status": {
+                "MATCHED": 2252,
+                "WAITING_SOURCE": 537,
+                "DISCREPANCY": 89,
+                "EXCLUDED": 32
+            },
+            "sap_status": {
+                "CLOSED": 2624,
+                "CANCELED": 32,
+                "OPEN": 254
+            },
+            "portfolio_states": {
+                "SETTLED": 2624,
+                "CANCELED": 32,
+                "OVERDUE": 125,
+                "DUE_TODAY": 2,
+                "DUE_SOON": 17,
+                "NOT_YET_DUE": 110
+            },
+            "known_native_open": "2533420577.6700",
+            "known_native_overdue": "378000726.6600",
+            "reasons": {
+                "IR_COVERAGE_NOT_EXHAUSTIVE": 626,
+                "SETTLEMENT_PAYMENT_CAPACITY": 89,
+                "SAP_DOCUMENT_CANCELED": 32,
+                "SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED": 1
+            },
+            "null": {
+                "open_amount": 658,
+                "document_total": 33,
+                "due_date": 32
+            }
+        },
+        "IncomingPayments": {
+            "count": 3625,
+            "matching_status": {
+                "MATCHED": 2755,
+                "UNMATCHED": 396,
+                "WAITING_SOURCE": 403,
+                "EXCLUDED": 42,
+                "PARTIAL_MATCH": 29
+            },
+            "sap_status": {
+                "ACTIVE": 3583,
+                "CANCELED": 42
+            },
+            "null": {
+                "open_amount": 3625,
+                "due_date": 3625
+            },
+            "reasons": {
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 403,
+                "SAP_DOCUMENT_CANCELED": 42
+            }
+        }
+    },
+    "writes": []
+}

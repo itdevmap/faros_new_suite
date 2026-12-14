@@ -19,3 +19,8 @@ Jadwal empat minggu menunjukkan kewajiban menurut due date, bukan instruksi pemb
 Batas yang harus diperhatikan: saldo invoice yang tertangkap bukan otomatis saldo net buku besar seluruh supplier; historical cutoff/IR lengkap, DP pajak/bruto/neto, kredit multi-base dan FX kompleks perlu bukti yang memadai. Bandingkan dengan laporan resmi SAP AP Aging/GL pada tanggal dan mata uang sama sebelum menganggap rekonsiliasi perusahaan final. Perusahaan lain hanya tersedia setelah konfigurasi dan izin diberikan.
 
 Untuk operator teknis, pembanding laporan invoice resmi tersedia melalui `php scripts/ap-compare-sap-report.php <analysis-uuid> <report.json> <actor-id>`. Berkas JSON harus memakai namespace perusahaan/sumber/environment/CompanyDB, currency, as_of tanggal ekstraksi yang sama, basis SAP_OPEN_INVOICE_ROWS dan rows berisi DocEntry, ObjectType18 serta open positif. Hasil disimpan privat/terenkripsi dan diaudit. Total sama dengan identitas invoice berbeda tetap dinyatakan selisih; hasil SCOPED_MATCH tidak mengesahkan saldo buku besar seluruh supplier atau UAT bisnis. Laporan resmi belum tersedia, sehingga belum ada hasil pembandingan aktual yang diklaim.
+
+
+<!-- AR_AP_READING_REPAIR_20261213 -->
+14Desember2026: AR/AP memakai algoritma native yang sama untuk nilai, uang muka, cancel dan jatuh tempo. [Panduan terbaru](AR_AP_READING_AND_REVIEW.md), [laporan perbaikan](../reviews/AR_AP_READING_REPAIR_20261213.md). Saldo snapshot tidak membuktikan bruto/historis, withholding, IR atau approval. Cancel tetap terlihat dan dikecualikan dari pencocokan.
+<!-- /AR_AP_READING_REPAIR_20261213 -->

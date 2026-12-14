@@ -47,7 +47,7 @@ class RowInventory
             } elseif ($position === $header) {
                 $kind = 'HEADER';
                 $disposition = 'NON_TRANSACTION';
-            } elseif ($position < $header || ($n===null && app(CsvRecordKind::class)->isContext($cells))) {
+            } elseif ($position < $header || ($n===null && (app(CsvRecordKind::class)->isContext($cells) || in_array($record['verified_context'] ?? null, ['RECONCILED_TOTALS_FOOTER','EXCEL_REPORT_CONTEXT'], true)))) {
                 $kind = 'CONTEXT';
                 $disposition = 'NON_TRANSACTION';
             } elseif ($n !== null) {

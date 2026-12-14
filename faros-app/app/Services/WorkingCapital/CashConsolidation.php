@@ -66,7 +66,7 @@ class CashConsolidation
             $source = $sources->get($a->sap_data_source_id);
             $masterValid = $source && $source->is_active && $source->company_id === $a->company_id && $source->environment === $a->environment && $source->company_db && $a->gl_account;
             $base = ['account_id' => $a->id, 'company_id' => $a->company_id, 'bank' => $a->bank_code,
-                'masked_account' => '••••'.($a->last_four ?: '????'), 'currency' => $a->currency_code,
+                'masked_account' => '••••'.$a->last_six, 'currency' => $a->currency_code,
                 'source_id' => $a->sap_data_source_id, 'company_db' => $source?->company_db, 'master_valid' => (bool) $masterValid];
             $current = $masterValid ? $this->position($a, $byAccount->get($a->id, collect()), $originals, $cutoff, $proofs)
                 : $this->missing('REVIEW_REQUIRED', 'Validasi master gagal', 'Mapping perusahaan, sumber, environment atau COA belum valid.');

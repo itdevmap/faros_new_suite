@@ -13,7 +13,7 @@ class SourceExtractor
     public function extract(#[\SensitiveParameter] string $path, string $format, array $mapping, callable $progress): array
     {
         $result = match ($format) {
-            'csv' => $this->csv($path, $mapping, $progress),'xlsx' => $this->xlsx($path, $mapping, $progress),'pdf' => $this->pdf($path, $mapping, $progress),default => throw new DomainException('PARSER_FORMAT_UNSUPPORTED')
+            'xls' => app(LegacyExcelReader::class)->extract($path, $mapping, $progress), 'csv' => $this->csv($path, $mapping, $progress),'xlsx' => $this->xlsx($path, $mapping, $progress),'pdf' => $this->pdf($path, $mapping, $progress),default => throw new DomainException('PARSER_FORMAT_UNSUPPORTED')
         };
         if (strlen($result['text']) > config('parsing.max_text_bytes')) {
             throw new DomainException('PARSER_TEXT_LIMIT');
@@ -29,6 +29,8 @@ class SourceExtractor
         };
         $handle = fopen($path, 'rb');
         $rawHandle = fopen($path, 'rb');
+        // A UTF-8 BOM precedes CSV syntax; consume it before fgetcsv interprets quoted fields.
+        if (fread($handle, 3)!=="\xEF\xBB\xBF") rewind($handle);
         $grid = [];
         $text = [];
         $n = 0;

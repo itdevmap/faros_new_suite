@@ -1,0 +1,1111 @@
+--- a/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
++++ b/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
+@@ -14,8 +14,9 @@
+ class BankWorkspaceProjection
+ {
+     private const MAX_AGE = 900;
++    private const LAST_VERIFIED_RETENTION = 86400;
+ 
+-    public function read(User $actor, int $accountId, string $snapshotId, string $cutoff, bool $dailyOnly = false, bool $deferBuild = false, bool $partnerOnly = false, bool $documentsOnly = false, bool $linesOnly = false): array
++    public function read(User $actor, int $accountId, string $snapshotId, string $cutoff, bool $dailyOnly = false, bool $deferBuild = false, bool $partnerOnly = false, bool $documentsOnly = false, bool $linesOnly = false, ?string $expectedScope = null): array
+     {
+         $account = BankAccount::whereKey($accountId)->where('is_active', true)->firstOrFail();
+         app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
+@@ -34,19 +35,27 @@
+             'rows' => $rowHash, 'local_currency' => config('sap.local_currencies.'.$account->sap_data_source_id),
+             'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, BankDisplayReadScope::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankFinancialProjection::class, BankReconciliation::class, BankAllocationDocuments::class, BankBusinessPartnerEvidence::class]),
+         ]);
++        if ($expectedScope !== null && !hash_equals($scope, $expectedScope)) { throw new \DomainException('BANK_DISPLAY_SUPERSEDED'); }
+         $cache = Cache::store('file');
+         $key = 'faros:bank:workspace:'.$scope;
+         $suffix = $linesOnly ? ':lines' : ($documentsOnly ? ':documents' : ($partnerOnly ? ':partners' : ($dailyOnly ? ':daily' : '')));
+         $payload = $this->cached($key.$suffix, $scope);
++        $refreshing = false;
+         if (! $payload) {
+             if ($deferBuild) {
+                 if ($suffix !== '' && ($full = $this->cached($key, $scope))) {
+                     $payload = $linesOnly ? $this->linePayload($full) : ($documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full)));
+-                    $cache->put($key.$suffix, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), self::MAX_AGE);
++                    $cache->put($key.$suffix, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), $this->retention($suffix));
+                 } else {
+                     if (config('queue.default') === 'sync') { throw new \DomainException('BANK_PROJECTION_WORKER_REQUIRED'); }
+-                    \App\Jobs\WarmBankWorkspaceProjection::dispatch($actor->id, $accountId, $snapshotId, $cutoff, $scope, $suffix === '' ? 'full' : ltrim($suffix, ':'))->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
+-                    throw new \DomainException('BANK_PROJECTION_PENDING');
++                    \App\Jobs\WarmBankWorkspaceProjection::dispatch($actor->id, $accountId, $snapshotId, $cutoff, $scope, $suffix === '' ? 'full' : ltrim($suffix, ':'))->onQueue($suffix===':daily'?config('v2.dashboard_queue','reconciliation_dashboard'):config('v2.display_queue','reconciliation_display'))->afterCommit();
++                    app($suffix===':daily'?DashboardRuntime::class:DisplayRuntime::class)->ensure();
++                    // Last verified display only, never accepted by the synchronous
++                    // worker/financial readers. Current ACL/publication/entire row
++                    // digest/code scope above must still match before this lookup.
++                    $payload = $this->cached($key.$suffix, $scope, lastVerified: true);
++                    if (! $payload) { throw new \DomainException('BANK_PROJECTION_PENDING'); }
++                    $refreshing = true;
+                 }
+             }
+         }
+@@ -55,7 +64,7 @@
+                 if ($old = $this->cached($key.$suffix, $scope)) { return $old; }
+                 if ($suffix !== '' && ($full = $this->cached($key, $scope))) {
+                     $companion = $linesOnly ? $this->linePayload($full) : ($documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full)));
+-                    $cache->put($key.$suffix, Crypt::encryptString(json_encode($companion, JSON_THROW_ON_ERROR)), self::MAX_AGE);
++                    $cache->put($key.$suffix, Crypt::encryptString(json_encode($companion, JSON_THROW_ON_ERROR)), $this->retention($suffix));
+                     return $companion;
+                 }
+                 $evidence = app(SnapshotEvidence::class)->readBank($snapshotId, $account->id, $cutoff);
+@@ -66,7 +75,7 @@
+                 // Keep the same complete source authentication and scoped journal lines.
+                 if ($dailyOnly && ! $partnerOnly && ! $documentsOnly && ! $linesOnly) {
+                     $daily = $this->daily(['scope' => $scope, 'verified_at' => time(), 'lines' => $lines]);
+-                    $cache->put($key.':daily', Crypt::encryptString(json_encode($daily, JSON_THROW_ON_ERROR)), self::MAX_AGE);
++                    $cache->put($key.':daily', Crypt::encryptString(json_encode($daily, JSON_THROW_ON_ERROR)), self::LAST_VERIFIED_RETENTION);
+                     return $daily;
+                 }
+                 $payload = ['scope' => $scope, 'verified_at' => time(), 'projection_kind' => 'full',
+@@ -80,10 +89,10 @@
+                 }
+                 $linePayload = $this->linePayload($payload);
+                 $lineJson = json_encode($linePayload, JSON_THROW_ON_ERROR);
+-                if (strlen($lineJson) <= 8 * 1024 * 1024) { $cache->put($key.':lines', Crypt::encryptString($lineJson), self::MAX_AGE); }
++                if (strlen($lineJson) <= 8 * 1024 * 1024) { $cache->put($key.':lines', Crypt::encryptString($lineJson), self::LAST_VERIFIED_RETENTION); }
+                 $daily = $this->daily($payload);
+                 $dailyJson = json_encode($daily, JSON_THROW_ON_ERROR);
+-                if (strlen($dailyJson) <= 8 * 1024 * 1024) { $cache->put($key.':daily', Crypt::encryptString($dailyJson), self::MAX_AGE); }
++                if (strlen($dailyJson) <= 8 * 1024 * 1024) { $cache->put($key.':daily', Crypt::encryptString($dailyJson), self::LAST_VERIFIED_RETENTION); }
+                 $partners = $this->partnerPayload($payload);
+                 $partnerJson = json_encode($partners, JSON_THROW_ON_ERROR);
+                 if (strlen($partnerJson) <= 8 * 1024 * 1024) { $cache->put($key.':partners', Crypt::encryptString($partnerJson), self::MAX_AGE); }
+@@ -95,7 +104,7 @@
+             });
+         }
+ 
+-        return ['evidence' => $context, 'lines' => $payload['lines'], 'payments' => $payload['payments'], 'documents' => $payload['documents'], 'partners' => $payload['partners'] ?? [], 'prepared_at'=>gmdate('c',$payload['verified_at'])];
++        return ['evidence' => $context, 'lines' => $payload['lines'], 'payments' => $payload['payments'], 'documents' => $payload['documents'], 'partners' => $payload['partners'] ?? [], 'prepared_at'=>gmdate('c',$payload['verified_at']), 'refreshing' => $refreshing];
+     }
+ 
+     private function linePayload(array $full): array
+@@ -147,14 +156,21 @@
+         return ['scope' => $full['scope'], 'verified_at' => $full['verified_at'], 'projection_kind' => 'daily', 'lines' => $lines, 'payments' => [], 'documents' => []];
+     }
+ 
+-    private function cached(string $key, string $scope): ?array
++    private function retention(string $suffix): int
++    {
++        return in_array($suffix, [':daily', ':lines'], true) ? self::LAST_VERIFIED_RETENTION : self::MAX_AGE;
++    }
++
++    private function cached(string $key, string $scope, bool $lastVerified = false): ?array
+     {
+         $value = Cache::store('file')->get($key);
+         if (! is_string($value)) { return null; }
+         try {
+             $payload = json_decode(Crypt::decryptString($value), true, 512, JSON_THROW_ON_ERROR);
+             $kind = str_ends_with($key, ':lines') ? 'lines' : (str_ends_with($key, ':documents') ? 'documents' : (str_ends_with($key, ':partners') ? 'partners' : (str_ends_with($key, ':daily') ? 'daily' : 'full')));
+-            if (! is_array($payload) || ($payload['scope'] ?? null) !== $scope || ($payload['projection_kind'] ?? null) !== $kind || ! is_int($payload['verified_at'] ?? null) || $payload['verified_at'] > time() || time() - $payload['verified_at'] >= self::MAX_AGE || ! is_array($payload['lines'] ?? null) || ! is_array($payload['payments'] ?? null) || ($kind === 'partners' && !is_array($payload['partners'] ?? null))) { return null; }
++            if ($lastVerified && !in_array($kind, ['daily', 'lines'], true)) { return null; }
++            $maxAge = $lastVerified ? self::LAST_VERIFIED_RETENTION : self::MAX_AGE;
++            if (! is_array($payload) || ($payload['scope'] ?? null) !== $scope || ($payload['projection_kind'] ?? null) !== $kind || ! is_int($payload['verified_at'] ?? null) || $payload['verified_at'] > time() || time() - $payload['verified_at'] >= $maxAge || ! is_array($payload['lines'] ?? null) || ! is_array($payload['payments'] ?? null) || ($kind === 'partners' && !is_array($payload['partners'] ?? null))) { return null; }
+             if (array_key_exists('document_fields', $payload)) {
+                 $fields = $payload['document_fields'];
+                 if ($kind !== 'documents' || !is_array($fields) || !array_is_list($fields) || !$fields || count($fields) > 64 || count(array_filter($fields, 'is_string')) !== count($fields) || count(array_unique($fields)) !== count($fields) || !is_array($payload['documents'] ?? null)) { return null; }
+--- a/faros-app/app/Services/Reconciliation/BankWorkspaceSummary.php
++++ b/faros-app/app/Services/Reconciliation/BankWorkspaceSummary.php
+@@ -67,13 +67,14 @@
+             // read still queues its build; a warm account must not flash unavailable.
+             $difference = $a->id === $selected->id ? $selectedDifference
+                 : $this->difference($actor, $a, $snapshot, $cutoff, null, true, $activityStart, includeTrend: false);
+-            $pending = $pending || ($difference['reason_code'] ?? null) === 'BANK_PROJECTION_PENDING';
++            $pending = $pending || ($difference['reason_code'] ?? null) === 'BANK_PROJECTION_PENDING' || !empty($difference['comparison']['refreshing']);
+             $shared = ($frequency[$a->currency_code.'|'.$a->gl_account] ?? 0) > 1;
+             $window = $difference['comparison']['window'] ?? null;
+             $value = $difference['available'] ? $difference['comparison']['movement_difference'] : null;
+             $rows[] = ['account_id' => $a->id, 'bank' => $a->bank_code, 'last_six' => $a->last_six,
+                 'currency' => $a->currency_code, 'window' => $window, 'difference' => $value,
+                 'statement_id' => $difference['statement_id'] ?? null, 'shared_coa' => $shared,
++                'refreshing' => !empty($difference['comparison']['refreshing']), 'prepared_at' => $difference['comparison']['prepared_at'] ?? null,
+                 'reason' => $shared ? 'COA dipakai beberapa rekening; total tidak dijumlahkan' : ($difference['reason'] ?? null)];
+         }
+         $available = count(array_filter($rows, fn($r) => $r['difference'] !== null && ! $r['shared_coa']));
+--- a/faros-app/app/Services/Reconciliation/BankReconciliation.php
++++ b/faros-app/app/Services/Reconciliation/BankReconciliation.php
+@@ -335,7 +335,8 @@
+         $projection = app(BankWorkspaceProjection::class)->read($actor, $accountId, $snapshotId, $projectionCutoff, dailyOnly: true, deferBuild: $deferBuild);
+         $a = $this->account($accountId, $projection['evidence']);
+         $lines = array_filter($projection['lines'], fn ($line) => $line['date'] <= $cutoff);
+-        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff);
++        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff)
++            + ['refreshing' => $projection['refreshing'] ?? false, 'prepared_at' => $projection['prepared_at'] ?? null];
+     }
+ 
+     private function comparison(BankAccount $a, array $e, array $lines, string $statementSnapshotId, string $cutoff): array
+--- a/faros-app/app/Services/Reconciliation/BankBalanceOverview.php
++++ b/faros-app/app/Services/Reconciliation/BankBalanceOverview.php
+@@ -83,7 +83,8 @@
+                         try {
+                             // Other accounts never force a synchronous full-source rebuild on navigation.
+                             $p = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, dailyOnly: true, deferBuild: true);
+-                            $gl[$key] = ['balance' => D::add($opening??'0.0000', D::sum(array_column(array_filter($p['lines'], fn ($l) => $l['date'] <= $balanceDate), 'signed'))), 'status' => 'Saldo awal dan mutasi GL terverifikasi'];
++                            $gl[$key] = ['balance' => D::add($opening??'0.0000', D::sum(array_column(array_filter($p['lines'], fn ($l) => $l['date'] <= $balanceDate), 'signed'))),
++                                'status' => !empty($p['refreshing']) ? 'Hasil terakhir terverifikasi '.$p['prepared_at'].'; pemeriksaan ulang berjalan' : 'Saldo awal dan mutasi GL terverifikasi', 'refreshing' => !empty($p['refreshing'])];
+                         } catch (DomainException $e) {
+                             $gl[$key] = ['balance' => null, 'status' => match ($e->getMessage()) {
+                                 'BANK_PROJECTION_PENDING' => 'Menyiapkan saldo GL; muat ulang setelah worker selesai',
+@@ -94,7 +95,7 @@
+                     }
+                     $row['gl_balance'] = $gl[$key]['balance'];
+                     $row['gl_status'] = $gl[$key]['status'];
+-                    $row['pending'] = str_starts_with($row['gl_status'], 'Menyiapkan saldo GL');
++                    $row['pending'] = !empty($gl[$key]['refreshing']) || str_starts_with($row['gl_status'], 'Menyiapkan saldo GL');
+                 }
+                 $groups[$currency][] = $row;
+             }
+--- a/faros-app/app/Services/Reconciliation/BankGlAnalysis.php
++++ b/faros-app/app/Services/Reconciliation/BankGlAnalysis.php
+@@ -14,8 +14,8 @@
+     public function read(User $actor, BankAccount $account, string $snapshotId, string $cutoff, ?string $statementId=null, array $pages=[], bool $deferBuild=false): ?array
+     {
+         app(AccessControl::class)->authorize($actor,'bank.match.view',$account->company_id);
+-        $preparedAt=null;
+-        $analysis=DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,&$preparedAt){
++        $preparedAt=null;$refreshing=false;
++        $analysis=DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,&$preparedAt,&$refreshing){
+             $engine=app(BankReconciliation::class);
+             $context=app(SnapshotEvidence::class)->publishedContext($snapshotId,['JournalEntries','ChartOfAccounts'],$cutoff);
+             $engine->account($account->id,$context);
+@@ -26,6 +26,7 @@
+             $projection=app(BankWorkspaceProjection::class)->read($actor,$account->id,$snapshotId,$cutoff,deferBuild:$deferBuild,linesOnly:true);
+             $preparedAt=$projection['prepared_at']??null;
+             $comparison=$engine->displayComparison($actor,$account->id,$snapshotId,$statement->id,$statement->period_end,$cutoff,deferBuild:$deferBuild);
++            $refreshing=!empty($projection['refreshing'])||!empty($comparison['refreshing']);
+             $lines=array_filter($projection['lines'],fn($l)=>$l['date']>=$statement->period_start&&$l['date']<=$statement->period_end);
+             $tx=BankTransaction::where('company_id',$account->company_id)->where('bank_account_id',$account->id)->where('environment',$account->environment)->whereIn('id',DB::table('statement_transaction_links')->where('approved_statement_snapshot_id',$statement->id)->select('bank_transaction_id'))->orderBy('transaction_date')->orderBy('id')->get();
+             $proof=app(StatementEvidence::class)->check(\App\Models\BankStatement::findOrFail($statement->bank_statement_id));
+@@ -40,7 +41,7 @@
+             $matching=$this->matchingReasons($account,$context,$cutoff,array_column($bankAllocation['open'],'id'));
+             return ['statement_id'=>$statement->id,'cutoff'=>$cutoff,'currency'=>$account->currency_code,'comparison'=>$comparison,'movement'=>$movement,'offsets'=>$offsets,'matching_reasons'=>$matching['reasons'],'matching_constraints'=>$matching['constraints'],'daily'=>$this->page($daily,(int)($pages['day_page']??1)),'bank'=>$this->page($bankAllocation['open'],(int)($pages['bank_page']??1)),'gl'=>$this->page($glAllocation['open'],(int)($pages['gl_page']??1)),'bank_allocation'=>array_diff_key($bankAllocation,['open'=>true]),'gl_allocation'=>array_diff_key($glAllocation,['open'=>true]),'allocation_basis'=>'Current authenticated finalized FAROS allocations; not historical SAP reconciliation','net_zero_only'=>D::cmp($comparison['movement_difference'],'0')===0&&($bankAllocation['open_count']>0||$glAllocation['open_count']>0||!$comparison['history_complete'])];
+         },3);
+-        return $analysis===null?null:$analysis+['prepared_at'=>$preparedAt];
++        return $analysis===null?null:$analysis+['prepared_at'=>$preparedAt, 'refreshing'=>$refreshing];
+     }
+ 
+     /** Exact gross and daily movement. SAP bank-asset debit=in, credit=out. */
+--- a/faros-app/app/Services/Reconciliation/ReconciliationRuntime.php
++++ b/faros-app/app/Services/Reconciliation/ReconciliationRuntime.php
+@@ -11,7 +11,7 @@
+     public function worker():array {
+         $path=$this->path();$handle=fopen($path.'.lock','c+');if(!$handle){return ['running'=>false];}
+         $free=flock($handle,LOCK_EX|LOCK_NB);if($free){flock($handle,LOCK_UN);}fclose($handle);
+-        $data=is_file($path.'.json')?json_decode(file_get_contents($path.'.json'),true):[];
++        $data=is_file($path.'.json')?(json_decode(@file_get_contents($path.'.json')?:'{}',true)??[]):[];
+         $fresh=time()-($data['heartbeat']??0)<30||($data['busy_until']??0)>time();
+         return ['running'=>!$free&&$fresh,'queues'=>['bank_matching','reconciliation_batches']];
+     }
+--- a/faros-app/app/Services/Reconciliation/DashboardDocumentPortfolio.php
++++ b/faros-app/app/Services/Reconciliation/DashboardDocumentPortfolio.php
+@@ -11,6 +11,27 @@
+ /** Display-only bridge to existing authenticated AR/AP analysis. Never settlement/forecast evidence. */
+ class DashboardDocumentPortfolio
+ {
++    /** Worker preflight: start missing local indexes before the heavier cash report. */
++    public function preparationPending(User $actor,array $f):bool
++    {
++        $sources=SapDataSource::whereIn('company_id',$f['company_ids'])->where('environment',$f['environment'])->where('is_active',true)
++            ->when($f['source_id']??null,fn($q,$id)=>$q->whereKey($id))->limit(101)->get();
++        if($sources->count()>100)throw new DomainException('DASHBOARD_SOURCE_LIMIT');
++        foreach(['ar'=>ArAnalysisRun::class,'ap'=>ApAnalysisRun::class] as $module=>$class){
++            if(!config('v2.'.$module.'_workspace'))continue;
++            foreach($sources as $source){
++                if(!app(AccessControl::class)->allows($actor,$module.'.view',$source->company_id)||!app(AccessControl::class)->allows($actor,$module.'.reconcile',$source->company_id))continue;
++                $snapshot=SapSnapshot::where('sap_data_source_id',$source->id)->where('period_end','>=',$f['cutoff'])->where('period_start','<=',$f['cutoff'])
++                    ->select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id','sap_snapshots.id')->where('action','sync.completed')->orderByDesc('sequence')->limit(1),'publication_sequence')
++                    ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
++                if(!$snapshot)continue;
++                $run=$class::where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])
++                    ->select($module.'_analysis_runs.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$module.'_analysis_runs.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
++                if(!$run||in_array($run->status,['queued','running'],true)||$this->capacityRetry($module,$run)||$this->codeRetry($module,$run))return true;
++            }
++        }
++        return false;
++    }
+     public function read(User $actor,array $input,bool $prepare=false):array
+     {
+         $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])->validate();
+@@ -25,13 +46,13 @@
+                 return $pending;
+             }
+         }
+-        return DB::transaction(function()use($actor,$f){
++        return DB::transaction(function()use($actor,$f,$prepare){
+             $out=[];foreach(['ar','ap'] as $module){
+                 $out[$module]=$this->empty($module);
+                 if(!config('v2.'.$module.'_workspace'))continue;
+                 $out[$module]['enabled']=true;
+                 foreach($f['company_ids'] as $id){if(!app(AccessControl::class)->allows($actor,$module.'.view',$id)){$out[$module]['status']='NOT_AUTHORIZED';continue 2;}}
+-                $out[$module]=$this->module($actor,$f,$module);
++                $out[$module]=$this->module($actor,$f,$module,prepare:$prepare);
+             }
+             app(AuditTrailService::class)->append('reports','reports.document_portfolio_viewed','dashboard',actorId:$actor->id,after:['environment'=>$f['environment'],'counts'=>['ar_sources'=>$out['ar']['verified_sources'],'ap_sources'=>$out['ap']['verified_sources']]]);
+             return $out;
+@@ -48,10 +69,10 @@
+ 
+     private function empty(string $module):array
+     {
+-        return ['module'=>$module,'enabled'=>false,'status'=>'DISABLED','amount'=>null,'display_amount'=>null,'known_amount'=>'0.0000','overdue'=>null,'display_overdue'=>null,'known_overdue'=>'0.0000','due_soon'=>'0.0000','due_today'=>'0.0000','future'=>'0.0000','documents'=>0,'open_count'=>0,'unknown'=>0,'unknown_due'=>0,'overdue_count'=>0,'due_soon_count'=>0,'done'=>0,'partial_matches'=>0,'waiting'=>0,'review'=>0,'discrepancy'=>0,'unmatched'=>0,'strict_unknown'=>0,'aging'=>array_fill_keys(ArPortfolio::BUCKETS,'0.0000'),'as_of'=>[],'expected_sources'=>0,'verified_sources'=>0,'issues'=>[],'runs'=>[],'partial'=>false,'overdue_partial'=>false,'scope_complete'=>false];
++        return ['module'=>$module,'enabled'=>false,'status'=>'DISABLED','amount'=>null,'display_amount'=>null,'known_amount'=>'0.0000','overdue'=>null,'display_overdue'=>null,'known_overdue'=>'0.0000','due_soon'=>'0.0000','due_today'=>'0.0000','future'=>'0.0000','documents'=>0,'excluded'=>0,'open_count'=>0,'unknown'=>0,'unknown_due'=>0,'overdue_count'=>0,'due_soon_count'=>0,'done'=>0,'partial_matches'=>0,'waiting'=>0,'review'=>0,'discrepancy'=>0,'unmatched'=>0,'strict_unknown'=>0,'aging'=>array_fill_keys(ArPortfolio::BUCKETS,'0.0000'),'as_of'=>[],'expected_sources'=>0,'verified_sources'=>0,'issues'=>[],'runs'=>[],'partial'=>false,'overdue_partial'=>false,'scope_complete'=>false];
+     }
+ 
+-    private function module(User $actor,array $f,string $module):array
++    private function module(User $actor,array $f,string $module,bool $prepare=false):array
+     {
+         $out=$this->empty($module);$out['enabled']=true;
+         $sources=SapDataSource::whereIn('company_id',$f['company_ids'])->where('environment',$f['environment'])->where('is_active',true)->when($f['source_id']??null,fn($q,$id)=>$q->whereKey($id))->orderBy('id')->limit(101)->get();
+@@ -63,11 +84,29 @@
+             $snapshot=SapSnapshot::where('sap_data_source_id',$source->id)->where('period_start','<=',$f['cutoff'])->where('period_end','>=',$f['cutoff'])->select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id','sap_snapshots.id')->where('action','sync.completed')->orderByDesc('sequence')->limit(1),'publication_sequence')->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
+             if(!$snapshot){$out['issues'][]='SNAPSHOT_MISSING';continue;}
+             $run=$runClass::where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])->select($module.'_analysis_runs.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$module.'_analysis_runs.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
+-            if(!$run||$run->status!=='completed'){$out['issues'][]=$run&&in_array($run->status,['queued','running'],true)?'ANALYSIS_PENDING':'ANALYSIS_MISSING';continue;}
++            $capacityRetry=$run&&$this->capacityRetry($module,$run);
++            if((!$run||$capacityRetry||$this->codeRetry($module,$run))&&$prepare&&app(AccessControl::class)->allows($actor,$module.'.reconcile',$source->company_id)){
++                // Build the existing read-only analysis from the local mirror once;
++                // source synchronization alone does not create this signed index.
++                $key=\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,$module.'-dashboard-analysis|'.$snapshot->id.'|'.$source->version.'|'.$f['cutoff'].'|'.$f['currency'].'|'.$service->code().($capacityRetry?'|capacity-'.app('faros.dashboard.read_capacity'):''))->toString();
++                try{
++                    $run=$service->request($actor,['sap_snapshot_id'=>$snapshot->id,'cutoff'=>$f['cutoff'],'currency'=>$f['currency'],'request_key'=>$key],dispatch:false);
++                    if($run->wasRecentlyCreated){
++                        $job=$module==='ar'?\App\Jobs\AnalyzeReceivables::class:\App\Jobs\AnalyzePayables::class;
++                        $job::dispatch($run->id)->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
++                        app(DisplayRuntime::class)->ensure();
++                    }
++                }
++                catch(DomainException){$out['issues'][]='ANALYSIS_MISSING';continue;}
++            }
++            if($run&&$run->status==='queued'&&$prepare&&!$run->wasRecentlyCreated&&$run->created_at->lt(now()->subSeconds(30))&&app(AccessControl::class)->allows($actor,$module.'.reconcile',$source->company_id)){
++                if(!$this->recoverQueuedAnalysis($module,$run,$actor)){$out['issues'][]='ANALYSIS_QUEUE_RETRY_EXHAUSTED';continue;}
++            }
++            if(!$run||$run->status!=='completed'){$out['issues'][]=$run&&in_array($run->status,['queued','running'],true)?'ANALYSIS_PENDING':($run?->reason_code==='RECON_SNAPSHOT_MEMORY_BUDGET'?'ANALYSIS_CAPACITY_LIMIT':'ANALYSIS_MISSING');continue;}
+             try{$p=$service->verify($actor,$run);$index=app(ArPortfolioView::class)->index([$run]);$rows=DB::table($table)->where($runColumn,$run->id)->where('family',$family)->get(['id','matching_status','open_amount']);if($rows->count()!==count($index))throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');}
+             catch(DomainException){$out['issues'][]='ANALYSIS_UNVERIFIED';continue;}
+             $out['verified_sources']++;$out['as_of'][]=\Carbon\CarbonImmutable::parse($snapshot->captured_at,'UTC')->timezone('Asia/Jakarta')->toDateString();$out['runs'][]=['source_id'=>$source->id,'company_id'=>$source->company_id,'id'=>$run->id,'snapshot_id'=>$snapshot->id];$unclassified+=(int)($p['coverage']['unclassified_currency']['invoices']??0);
+-            foreach($rows as $row){$v=$index[$row->id]??null;if(!$v)throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');$out['documents']++;$out['as_of'][]=$v['as_of'];if($row->open_amount===null)$out['strict_unknown']++;
++            foreach($rows as $row){$v=$index[$row->id]??null;if(!$v)throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');$out['documents']++;$out['as_of'][]=$v['as_of'];if($row->open_amount===null)$out['strict_unknown']++;if($row->matching_status==='EXCLUDED'){$out['excluded']++;continue;}
+                 $key=match($row->matching_status){'MATCHED'=>'done','PARTIAL_MATCH'=>'partial_matches','WAITING_SOURCE'=>'waiting','NEEDS_REVIEW'=>'review','DISCREPANCY'=>'discrepancy',default=>'unmatched'};$out[$key]++;
+                 if($v['open']===null){$out['unknown']++;continue;}$out['known_amount']=D::add($out['known_amount'],$v['open']);if(D::cmp($v['open'],'0')<=0)continue;$out['open_count']++;
+                 foreach($v['aging'] as $bucket=>$amount)$out['aging'][$bucket]=D::add($out['aging'][$bucket],$amount);
+@@ -84,4 +123,48 @@
+         }
+         $out['status']=!$out['scope_complete']?'WAITING_SOURCE':($out['unknown']||$out['unknown_due']?'PARTIAL':'AVAILABLE');return $out;
+     }
++    private function capacityRetry(string $module,$run):bool
++    {
++        if(!$run||$run->status!=='failed'||!app()->bound('faros.dashboard.read_capacity'))return false;
++        if($run->reason_code==='RECON_SNAPSHOT_MEMORY_BUDGET')return true;
++        if($run->reason_code!==strtoupper($module).'_ANALYSIS_FAILED')return false;
++        // Older failed-delivery hooks could replace the typed reason. Only an
++        // authenticated original memory failure permits the one capacity revision.
++        $event=AuditEvent::where('action',$module.'.analysis_failed')->where('entity_id',$run->id)->where('after_data->reason_code','RECON_SNAPSHOT_MEMORY_BUDGET')->orderByDesc('sequence')->first();
++        return $event&&$event->company_id===$run->company_id&&app(AuditTrailService::class)->authenticate($event->id);
++    }
++    private function codeRetry(string $module,$run):bool
++    {
++        if(!$run||!in_array($run->status,['completed','failed'],true))return false;
++        $service=app($module==='ar'?ArAnalysis::class:ApAnalysis::class);
++        if(($run->payload['code']??null)===$service->code())return false;
++        // A verified historical index is preserved. Changed engine code gets a
++        // distinct deterministic request; corrupt indices are never repaired away.
++        try{
++            if($run->status==='completed'){$service->integrity($run,false);return true;}
++            if(!in_array($run->reason_code,[strtoupper($module).'_ANALYSIS_INTEGRITY',strtoupper($module).'_ANALYSIS_CODE_CHANGED'],true))return false;
++            $oldCode=$run->payload['code']??null;
++            if(!is_string($oldCode)||!preg_match('/^[a-f0-9]{64}$/D',$oldCode))return false;
++            if($run->input_hash!==$service->hash([$run->sap_snapshot_id,$run->cutoff,$run->currency_code,$run->source_version,$oldCode]))return false;
++            app(MatchingEvidence::class)->event($module.'.analysis_queued',$run->id,$run->input_hash);
++            return true;
++        }catch(DomainException){return false;}
++    }
++    private function recoverQueuedAnalysis(string $module,$run,User $actor):bool
++    {
++        $job=$module==='ar'?\App\Jobs\AnalyzeReceivables::class:\App\Jobs\AnalyzePayables::class;
++        $pending=fn()=>DB::table(config('queue.connections.database.table','jobs'))->where('payload->data->commandName',$job)->where('payload','like','%'.$run->id.'%')->exists();
++        if($pending())return true;
++        $key='faros:dashboard:analysis-recover:'.hash('sha256',json_encode([app()->environment(),config('database.connections.mysql.database'),$run->id]));
++        $cache=\Illuminate\Support\Facades\Cache::store('file');
++        if(!$cache->add($key,true,60))return true;
++        $retries=AuditEvent::where('action','reports.dashboard_analysis_requeued')->where('entity_id',$run->id)->count();
++        if($retries>=2)return false;
++        if($pending())return true;
++        app(AuditTrailService::class)->append('reports','reports.dashboard_analysis_requeued',$module.'_analysis_run',$run->id,
++            after:['reason_code'=>'QUEUE_DELIVERY_MISSING','entity_ids'=>['requested_by'=>$actor->id,'source_id'=>$run->sap_data_source_id],'counts'=>['retry'=>$retries+1]]);
++        $job::dispatch($run->id)->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
++        app(DisplayRuntime::class)->ensure();
++        return true;
++    }
+ }
+--- a/faros-app/app/Services/Reporting/DashboardDisplayProjection.php
++++ b/faros-app/app/Services/Reporting/DashboardDisplayProjection.php
+@@ -12,28 +12,75 @@
+ /** Encrypted, version-bound display prepared by the existing reconciliation worker. */
+ class DashboardDisplayProjection
+ {
+-    public function read(string $kind, User $actor, array $input, bool $prepare = false): array
++    public function read(string $kind, User $actor, array $input, bool $prepare = false, ?string $expectedScope = null): array
+     {
+-        if (!in_array($kind, ['portfolio', 'financial', 'bank_consolidation'], true)) { throw new DomainException('DASHBOARD_DISPLAY_KIND'); }
++        if (!in_array($kind, ['portfolio', 'financial', 'bank_consolidation','components'], true)) { throw new DomainException('DASHBOARD_DISPLAY_KIND'); }
+         $input['company_ids']=array_map('intval',$input['company_ids']);sort($input['company_ids']);
+         foreach(['source_id','sla_hours'] as $field){if(isset($input[$field]))$input[$field]=(int)$input[$field];}
+         $this->authorize($kind, $actor, $input);
+-        return DB::transaction(function () use ($kind, $actor, $input, $prepare) {
+-            $access = app(AccessControl::class);
+-            $rights = [];
+-            foreach (['reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view', 'working_capital.view', 'testing.workflow.single_actor'] as $right) { $rights[$right] = $access->companyIds($actor, $right); }
+-            $scope = app(\App\Services\Reconciliation\MatchingEvidence::class)->hash([$kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
+-                $actor->id, $input, $rights, now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
+-                app(DashboardDisplayVersion::class)->read($kind === 'bank_consolidation' ? 'financial' : $kind, $input)]);
++        if($prepare&&in_array($kind,['financial','components'],true)&&($kind==='components'||config('v2.ar_workspace')||config('v2.ap_workspace'))){
++            // Commit the native component-view audit before the expensive cash
++            // report transaction. Otherwise its global audit lock blocks pages.
++            $component=DB::transaction(function()use($kind,$actor,$input,$expectedScope){
++                $scope=$this->scope($kind,$actor,$input);
++                if($expectedScope!==null&&!hash_equals($scope,$expectedScope)){
++                    app(AuditTrailService::class)->append('reports','reports.dashboard_display_superseded','dashboard',after:['status'=>'financial','reason_code'=>'DASHBOARD_DISPLAY_SUPERSEDED','entity_ids'=>['requested_by'=>$actor->id]]);
++                    return ['status'=>'SUPERSEDED','data'=>null,'prepared_at'=>null];
++                }
++                $portfolios=app(DashboardDocumentPortfolio::class)->read($actor,$input,true);
++                $view=app(OperationalDashboard::class);$pending=false;
++                foreach($portfolios as $p)$pending=$pending||in_array('ANALYSIS_PENDING',$p['issues']??[],true);
++                $partial=['scope'=>$this->scope($kind,$actor,$input),'status'=>'READY',
++                    'data'=>['analysis'=>null,'dashboard'=>$view->withDocumentPortfolio($view->present(null,$input),$portfolios)],
++                    'prepared_at'=>gmdate('c'),'verified_at'=>time(),'pending_documents'=>$pending,'partial'=>true];
++                $this->storeComponents($actor,$input,$partial);
++                if($kind==='components')return array_replace($partial,['status'=>$pending?'PREPARING':'READY']);
++                if(!$pending)return null;
++                $key='faros:dashboard:display:'.$partial['scope'];$json=json_encode($partial,JSON_THROW_ON_ERROR);
++                if(strlen($json)>8*1024*1024)throw new DomainException('DASHBOARD_DISPLAY_SIZE');
++                Cache::store('file')->put($key,Crypt::encryptString($json),900);
++                Cache::store('file')->put($key.':last-verified',Crypt::encryptString($json),86400);
++                return array_replace($partial,['status'=>'PREPARING']);
++            },3);
++            if($component!==null)return $component;
++        }
++        return DB::transaction(function () use ($kind, $actor, $input, $prepare, $expectedScope) {
++            $scope=$this->scope($kind,$actor,$input);
++            if ($expectedScope !== null && !hash_equals($scope, $expectedScope)) {
++                app(AuditTrailService::class)->append('reports','reports.dashboard_display_superseded','dashboard',after:['status'=>$kind,'reason_code'=>'DASHBOARD_DISPLAY_SUPERSEDED','entity_ids'=>['requested_by'=>$actor->id]]);
++                return ['status'=>'SUPERSEDED','data'=>null,'prepared_at'=>null];
++            }
+             $key = 'faros:dashboard:display:'.$scope;
+             $cache = Cache::store('file');
+             if ($cached = $this->cached($key, $scope)) {
+-                if ($kind === 'financial' && $cached['status'] === 'READY') { app(ManagementReports::class)->scope($actor, $cached['data']['analysis']['access_company_ids']); }
++                if (!$prepare && $kind === 'financial' && $cached['status'] === 'FAILED'
++                    && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids']))) {
++                    return $last + ['refresh_error' => true];
++                }
++                if (!$prepare && $kind === 'financial' && $cached['status'] === 'FAILED'
++                    && ($partial = $this->componentDisplay($actor, $input, fullPending:false))) {
++                    return $partial + ['refresh_error' => true];
++                }
++                if ($kind === 'financial' && $cached['status'] === 'READY') { app(ManagementReports::class)->scope($actor, $cached['data']['analysis']['access_company_ids']??$input['company_ids']); }
++                if ($kind === 'financial' && !empty($cached['pending_documents'])) {
++                    $cached['status']='PREPARING';app(\App\Services\Reconciliation\DashboardRuntime::class)->ensure();
++                    app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
++                }
+                 return $cached;
+             }
+             if (!$prepare && ($kind === 'bank_consolidation' || config('v2.dashboard_async_display'))) {
+                 if (config('queue.default') === 'sync') { return ['status' => 'WORKER_REQUIRED', 'data' => null, 'prepared_at' => null]; }
+-                \App\Jobs\WarmDashboardDisplay::dispatch($actor->id, $kind, $input, $scope)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
++                \App\Jobs\WarmDashboardDisplay::dispatch($actor->id, $kind, $input, $scope)->onQueue($kind==='components'?config('v2.display_queue','reconciliation_display'):config('v2.dashboard_queue', 'reconciliation_dashboard'))->afterCommit();
++                app($kind==='components'?\App\Services\Reconciliation\DisplayRuntime::class:\App\Services\Reconciliation\DashboardRuntime::class)->ensure();
++                if ($kind === 'financial' && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids']))) {
++                    return $last;
++                }
++                if ($kind === 'financial' && ($partial = $this->componentDisplay($actor, $input))) { return $partial; }
++                if($kind==='financial'&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
++                    \App\Jobs\WarmDashboardDisplay::dispatch($actor->id,'components',$input,$this->scope('components',$actor,$input))
++                        ->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
++                    app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
++                }
+                 return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null];
+             }
+             $lock = $cache->lock($key.':build', 480);
+@@ -53,10 +100,17 @@
+                         if (in_array('DISPLAY_PREPARING', $portfolio['issues'] ?? [], true)) { throw new DomainException('DASHBOARD_PORTFOLIO_PREPARING'); }
+                     }
+                 }
+-                $value = ['scope' => $scope, 'status' => 'READY', 'data' => $data, 'prepared_at' => gmdate('c'), 'verified_at' => time()];
++                $pendingDocuments=false;
++                if($kind==='financial')foreach($data['dashboard']['document_portfolio']??[] as $portfolio){
++                    $pendingDocuments=$pendingDocuments||in_array('ANALYSIS_PENDING',$portfolio['issues']??[],true);
++                }
++                $value = ['scope' => $scope, 'status' => 'READY', 'data' => $data, 'prepared_at' => gmdate('c'), 'verified_at' => time(), 'pending_documents'=>$pendingDocuments];
+                 $json = json_encode($value, JSON_THROW_ON_ERROR);
+                 if (strlen($json) > 8 * 1024 * 1024) { throw new DomainException('DASHBOARD_DISPLAY_SIZE'); }
+                 $cache->put($key, Crypt::encryptString($json), $kind === 'bank_consolidation' && !empty($data['pending']) ? 15 : 900);
++                if ($kind === 'financial' && !$pendingDocuments) {
++                    $cache->put($key.':last-verified', Crypt::encryptString($json), 86400);
++                }
+                 app(AuditTrailService::class)->append('reports', 'reports.dashboard_display_prepared', 'dashboard', actorId: $actor->id,
+                     after: ['environment' => $input['environment'], 'checksum' => $scope, 'status' => $kind]);
+                 return $value;
+@@ -69,10 +123,46 @@
+         });
+     }
+ 
++    private function scope(string $kind,User $actor,array $input):string
++    {
++            $access = app(AccessControl::class);
++            $rights = [];
++            foreach (['reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view', 'working_capital.view', 'testing.workflow.single_actor'] as $right) { $rights[$right] = $access->companyIds($actor, $right); }
++            return app(\App\Services\Reconciliation\MatchingEvidence::class)->hash([$kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
++                $actor->id, $input, $rights, in_array($kind,['portfolio','components'],true)?$input['cutoff']:now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
++                app(DashboardDisplayVersion::class)->read($kind === 'bank_consolidation' ? 'financial' : ($kind==='components'?'portfolio':$kind), $input)]);
++    }
++
++    private function storeComponents(User $actor,array $input,array $value):void
++    {
++        $value['scope']=$this->scope('portfolio',$actor,$input);
++        $json=json_encode($value,JSON_THROW_ON_ERROR);
++        if(strlen($json)>8*1024*1024)throw new DomainException('DASHBOARD_DISPLAY_SIZE');
++        Cache::store('file')->put('faros:dashboard:components:'.$value['scope'],Crypt::encryptString($json),86400);
++    }
++
++    private function componentDisplay(User $actor,array $input,bool $fullPending=true):?array
++    {
++        $scope=$this->scope('portfolio',$actor,$input);
++        $value=$this->cached('faros:dashboard:components:'.$scope,$scope,lastVerified:true);
++        if(!$value||empty($value['partial'])||($value['data']['analysis']??null)!==null)return null;
++        if($value['verified_at']<time()-900){
++            if(Cache::store('file')->add('faros:dashboard:component-refresh:'.$scope,true,60)){
++                \App\Jobs\WarmDashboardDisplay::dispatch($actor->id,'components',$input,$this->scope('components',$actor,$input))
++                    ->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
++                app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
++            }
++            return array_replace($value,['status'=>'REFRESHING']);
++        }
++        // Financial scope was authorized by read(); native scope additionally
++        // binds permissions, publication, source, code and signed index results.
++        return array_replace($value,['status'=>$fullPending||!empty($value['pending_documents'])?'PREPARING':'READY']);
++    }
++
+     private function authorize(string $kind, User $actor, array $input): void
+     {
+         if ($kind === 'bank_consolidation') { app(BankBalanceConsolidation::class)->authorize($actor, $input); return; }
+-        if ($kind === 'financial') { app(ManagementReports::class)->scope($actor, $input['company_ids']); return; }
++        if (in_array($kind,['financial','components'],true)) { app(ManagementReports::class)->scope($actor, $input['company_ids']); return; }
+         foreach ($input['company_ids'] as $id) {
+             foreach (['ar', 'ap'] as $module) {
+                 if (config('v2.'.$module.'_workspace')) { app(AccessControl::class)->authorize($actor, $module.'.view', (int) $id); }
+@@ -80,14 +170,22 @@
+         }
+     }
+ 
+-    private function cached(string $key, string $scope): ?array
++    private function lastVerifiedDisplay(User $actor, string $key, string $scope,array $companies): ?array
++    {
++        if (!$last = $this->cached($key.':last-verified', $scope, lastVerified: true)) { return null; }
++        app(ManagementReports::class)->scope($actor, $last['data']['analysis']['access_company_ids']??$companies);
++        return array_replace($last, ['status' => 'REFRESHING']);
++    }
++
++    private function cached(string $key, string $scope, bool $lastVerified = false): ?array
+     {
+         $raw = Cache::store('file')->get($key);
+         if (!is_string($raw) || strlen($raw) > 16 * 1024 * 1024) { return null; }
+         try { $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR); }
+         catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException) { return null; }
++        if ($lastVerified && ($value['status'] ?? null) !== 'READY') { return null; }
+         if (($value['scope'] ?? null) !== $scope || !in_array($value['status'] ?? null, ['READY','FAILED'], true) || !is_int($value['verified_at'] ?? null)
+-            || $value['verified_at'] > time() || $value['verified_at'] < time() - (($value['status']??null)==='FAILED'?60:900)
++            || $value['verified_at'] > time() || $value['verified_at'] < time() - ($lastVerified?86400:(($value['status']??null)==='FAILED'?60:900))
+             || (($value['status']??null)==='READY'&&!is_array($value['data']??null))) { return null; }
+         return $value;
+     }
+--- a/faros-app/app/Services/Reporting/DashboardDisplayVersion.php
++++ b/faros-app/app/Services/Reporting/DashboardDisplayVersion.php
+@@ -82,7 +82,7 @@
+                 foreach (['recon.', 'cash.', 'statement.', 'parse.', 'scan.', 'import.', 'intake.', 'matching.', 'ar.', 'ap.', 'bank.gl_opening_', 'approval.', 'testing.workflow_exception_used'] as $prefix) {
+                     $q->orWhere('action', 'like', $prefix.'%');
+                 }
+-            })->where('action', 'not like', '%viewed')->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereNotNull('display_entities.evidence_entity')->orWhereIn('entity_id',$entities)));
++            })->where('action', 'not like', '%viewed')->whereNotIn('action',['ar.analysis_started','ap.analysis_started'])->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereNotNull('display_entities.evidence_entity')->orWhereIn('entity_id',$entities)));
+             // File-backed opening evidence and original uploads must invalidate a
+             // display when removed/changed, even without a business DB mutation.
+             foreach (DB::table('statement_imports')->whereIn('company_id', $companies)->pluck('private_path') as $path) {
+@@ -139,6 +139,14 @@
+             foreach ($query->select($columns)->cursor() as $row) { hash_update($hash, json_encode((array) $row, JSON_THROW_ON_ERROR)); }
+             return hash_final($hash);
+         }
++        if(in_array($table,['ar_analysis_runs','ap_analysis_runs'],true)){
++            // Starting the same unpublished run cannot change any displayed
++            // invoice amount. Identity/input/payload and all terminal states stay bound.
++            foreach($columns as $i=>$column){
++                if($column==='status')$quoted[$i]="CASE WHEN status IN ('queued','running') THEN 'PENDING' ELSE status END";
++                if($column==='updated_at')$quoted[$i]="CASE WHEN status IN ('queued','running') THEN NULL ELSE updated_at END";
++            }
++        }
+         $query->selectRaw('SHA2(JSON_ARRAY('.implode(',', $quoted).'),256) AS digest');
+         if(in_array('id',$columns,true))$query->orderBy($key);else $query->orderBy('digest');
+         foreach ($query->cursor() as $row) { hash_update($hash, $row->digest); }
+--- a/faros-app/app/Support/OperationalDashboard.php
++++ b/faros-app/app/Support/OperationalDashboard.php
+@@ -39,10 +39,7 @@
+         }
+         if($analysis&&$ids&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
+             $portfolio=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($actor,$input,$prepareDocuments);
+-            $dashboard['document_portfolio']=$portfolio;
+-            foreach(['ar','ap'] as $module){$p=$portfolio[$module];if(!$p['enabled'])continue;$dashboard[$module]=$p['display_amount'];
+-                foreach($dashboard['progress'] as &$progress){if($progress['module']===$module){$progress['done']=$p['scope_complete']?$p['done']+$p['partial_matches']:null;$progress['total']=$p['scope_complete']?$p['documents']:null;$progress['unit']='invoice matched';}}unset($progress);
+-            }
++            $dashboard=$this->withDocumentPortfolio($dashboard,$portfolio);
+         }
+         // Finish the expensive manifest verification before the first signed
+         // component-view audit takes the shared audit-stream lock.
+@@ -50,6 +47,16 @@
+             $difference = app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($actor, array_replace($input,['balance_date_mode'=>'latest_available']));
+             $dashboard['bank_difference_evidence'] = $difference;
+             $dashboard['bank_difference'] = $difference['value'];
++        }
++        return $dashboard;
++    }
++
++    /** Pure presentation of already authorized native indices; no financial baseline. */
++    public function withDocumentPortfolio(array $dashboard,array $portfolio):array
++    {
++        $dashboard['document_portfolio']=$portfolio;
++        foreach(['ar','ap'] as $module){$p=$portfolio[$module];if(!$p['enabled'])continue;$dashboard[$module]=$p['display_amount'];
++            foreach($dashboard['progress'] as &$progress){if($progress['module']===$module){$progress['done']=$p['scope_complete']?$p['done']+$p['partial_matches']:null;$progress['total']=$p['scope_complete']?$p['documents']:null;$progress['unit']='invoice matched';}}unset($progress);
+         }
+         return $dashboard;
+     }
+--- a/faros-app/app/Services/ManagedWorkerSupervisor.php
++++ b/faros-app/app/Services/ManagedWorkerSupervisor.php
+@@ -11,13 +11,13 @@
+ {
+     public function runtime(string $kind): SapRuntime|ReconciliationRuntime
+     {
+-        return match($kind){'sap'=>app(SapRuntime::class),'reconciliation'=>app(ReconciliationRuntime::class),default=>throw new \DomainException('WORKER_KIND_INVALID')};
++        return match($kind){'sap'=>app(SapRuntime::class),'reconciliation'=>app(ReconciliationRuntime::class),'display'=>app(\App\Services\Reconciliation\DisplayRuntime::class),'dashboard'=>app(\App\Services\Reconciliation\DashboardRuntime::class),default=>throw new \DomainException('WORKER_KIND_INVALID')};
+     }
+ 
+     protected function child(string $kind): Process
+     {
+-        $command=match($kind){'sap'=>'faros:sap:work','reconciliation'=>'faros:reconciliation:work',default=>throw new \DomainException('WORKER_KIND_INVALID')};
+-        $process=new Process([PHP_BINARY,'-d','memory_limit=512M',base_path('artisan'),$command,'--env='.app()->environment()],base_path(),timeout:null);
++        $command=match($kind){'sap'=>'faros:sap:work','reconciliation','display','dashboard'=>'faros:reconciliation:work',default=>throw new \DomainException('WORKER_KIND_INVALID')};
++        $process=new Process([PHP_BINARY,'-d','memory_limit=512M',base_path('artisan'),$command,...($kind==='display'?['--display-only']:($kind==='dashboard'?['--dashboard-only']:[])),'--env='.app()->environment()],base_path(),timeout:null);
+         $process->disableOutput();return $process;
+     }
+ 
+@@ -30,7 +30,7 @@
+         $lock=@fopen($path.'.supervisor.lock','c+');
+         if(!$lock)return ['running'=>false,'state'=>'unavailable'];
+         $free=flock($lock,LOCK_EX|LOCK_NB);if($free)flock($lock,LOCK_UN);fclose($lock);
+-        $data=is_file($path.'.supervisor.json')?json_decode(file_get_contents($path.'.supervisor.json'),true):[];
++        $data=is_file($path.'.supervisor.json')?(json_decode(@file_get_contents($path.'.supervisor.json')?:'{}',true)??[]):[];
+         $fresh=$this->now()-($data['heartbeat']??0)<30;
+         return ['running'=>!$free&&$fresh,'locked'=>!$free,'state'=>$free?'stopped':($fresh?($data['state']??'starting'):'unresponsive'),'failures'=>(int)($data['failures']??0)];
+     }
+--- a/faros-app/app/Http/Controllers/ManagementReportController.php
++++ b/faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -62,9 +62,11 @@
+                     $bank=$dashboardDisplay['bank_evidence']??$dashboardDisplay['data']['dashboard']['bank_difference_evidence']??null;
+                     $dashboardDisplay['bank_pending']=!empty($bank['pending']);
+                     $dashboardDisplay['bank_revision']=$bank ? hash('sha256',json_encode($bank,JSON_THROW_ON_ERROR)) : null;
++                    $dashboardDisplay['document_revision']=hash('sha256',json_encode($dashboardDisplay['data']['dashboard']['document_portfolio']??[],JSON_THROW_ON_ERROR));
+                     if ($r->boolean('display_status')) {
+                         return response(json_encode(['status'=>$dashboardDisplay['status'],'prepared_at'=>$dashboardDisplay['prepared_at'] ?? null,
+-                            'bank_pending'=>$dashboardDisplay['bank_pending'],'bank_revision'=>$dashboardDisplay['bank_revision']],JSON_THROW_ON_ERROR),200,
++                            'bank_pending'=>$dashboardDisplay['bank_pending'],'bank_revision'=>$dashboardDisplay['bank_revision'],
++                            'document_revision'=>$dashboardDisplay['document_revision']],JSON_THROW_ON_ERROR),200,
+                             ['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
+                     }
+                 } else {
+--- a/faros-app/app/Jobs/WarmBankWorkspaceProjection.php
++++ b/faros-app/app/Jobs/WarmBankWorkspaceProjection.php
+@@ -25,10 +25,15 @@
+         try {
+             if(!in_array($this->projectionKind,['full','documents','lines','partners','daily'],true))throw new \DomainException('BANK_PROJECTION_KIND_INVALID');
+             $p=app(BankWorkspaceProjection::class)->read(User::findOrFail($this->actorId),$this->accountId,$this->snapshotId,$this->cutoff,
+-                dailyOnly:$this->projectionKind==='daily',partnerOnly:$this->projectionKind==='partners',documentsOnly:$this->projectionKind==='documents',linesOnly:$this->projectionKind==='lines');
++                dailyOnly:$this->projectionKind==='daily',partnerOnly:$this->projectionKind==='partners',documentsOnly:$this->projectionKind==='documents',linesOnly:$this->projectionKind==='lines',expectedScope:$this->scopeVersion);
+             app(\App\Services\ManagedJobLease::class)->counts(count($p['lines']));
+             app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_prepared','bank_account',$this->accountId,$this->actorId,$p['evidence']['snapshot']->company_id,after:['source_id'=>$p['evidence']['snapshot']->sap_data_source_id,'counts'=>['bank_lines'=>count($p['lines'])]]);
+         } catch (\Throwable $e) {
++            if ($e instanceof \DomainException && $e->getMessage()==='BANK_DISPLAY_SUPERSEDED') {
++                app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_superseded','bank_account',$this->accountId,
++                    after:['reason_code'=>'BANK_DISPLAY_SUPERSEDED','entity_ids'=>['requested_by'=>$this->actorId,'company'=>\App\Models\BankAccount::findOrFail($this->accountId)->company_id]]);
++                return;
++            }
+             $code=$e instanceof \DomainException && preg_match('/^[A-Z_]+$/D',$e->getMessage())?$e->getMessage():'BANK_DISPLAY_PREPARATION_FAILED';
+             throw new \RuntimeException($code); // No raw SQL/provider payload in failed job details.
+         }
+--- a/faros-app/app/Jobs/WarmDashboardDisplay.php
++++ b/faros-app/app/Jobs/WarmDashboardDisplay.php
+@@ -20,7 +20,7 @@
+     public function uniqueId(): string { return $this->version; }
+     public function handle(): void
+     {
+-        try { app(DashboardDisplayProjection::class)->read($this->kind, User::findOrFail($this->actorId), $this->input, true); }
++        try { app(DashboardDisplayProjection::class)->read($this->kind, User::findOrFail($this->actorId), $this->input, true, expectedScope:$this->version); }
+         catch (\Throwable $e) {
+             throw new \RuntimeException($e instanceof \DomainException && preg_match('/^[A-Z_]+$/D', $e->getMessage()) ? $e->getMessage() : 'DASHBOARD_DISPLAY_PREPARATION_FAILED');
+         }
+--- a/faros-app/app/Jobs/AnalyzeReceivables.php
++++ b/faros-app/app/Jobs/AnalyzeReceivables.php
+@@ -3,8 +3,9 @@
+ use Illuminate\Contracts\Queue\ShouldQueue;
+ use Illuminate\Foundation\Queue\Queueable;
+ class AnalyzeReceivables implements ShouldQueue {
+-    use Queueable; public $tries=1;public $timeout=600;
++    use Queueable; public $tries=3;public $timeout=600;
++    public function backoff():array{return [10,30];}
+     public function __construct(public string $runId){}
+     public function handle(\App\Services\Reconciliation\ArAnalysis $analysis):void{$analysis->execute($this->runId);}
+-    public function failed(?\Throwable $e):void{app(\App\Services\Reconciliation\ArAnalysis::class)->failed($this->runId);}
++    public function failed(?\Throwable $e):void{$run=\App\Models\ArAnalysisRun::find($this->runId);if($run&&in_array($run->status,['completed','failed'],true))return;app(\App\Services\Reconciliation\ArAnalysis::class)->failed($this->runId);}
+ }
+--- a/faros-app/app/Jobs/AnalyzePayables.php
++++ b/faros-app/app/Jobs/AnalyzePayables.php
+@@ -3,8 +3,9 @@
+ use Illuminate\Contracts\Queue\ShouldQueue;
+ use Illuminate\Foundation\Queue\Queueable;
+ class AnalyzePayables implements ShouldQueue {
+-    use Queueable; public $tries=1;public $timeout=600;
++    use Queueable; public $tries=3;public $timeout=600;
++    public function backoff():array{return [10,30];}
+     public function __construct(public string $runId){}
+     public function handle(\App\Services\Reconciliation\ApAnalysis $analysis):void{$analysis->execute($this->runId);}
+-    public function failed(?\Throwable $e):void{app(\App\Services\Reconciliation\ApAnalysis::class)->failed($this->runId);}
++    public function failed(?\Throwable $e):void{$run=\App\Models\ApAnalysisRun::find($this->runId);if($run&&in_array($run->status,['completed','failed'],true))return;app(\App\Services\Reconciliation\ApAnalysis::class)->failed($this->runId);}
+ }
+--- a/faros-app/routes/managed-runtime.php
++++ b/faros-app/routes/managed-runtime.php
+@@ -5,7 +5,7 @@
+ 
+ Artisan::command('faros:queue:supervise {--kind=}',function(){
+     $kind=(string)$this->option('kind');
+-    if(!in_array($kind,['sap','reconciliation'],true)||config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){$this->error('Fixed managed queue and database retry_after > 600 required.');return 1;}
++    if(!in_array($kind,['sap','reconciliation','display','dashboard'],true)||config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){$this->error('Fixed managed queue and database retry_after > 600 required.');return 1;}
+     return app(ManagedWorkerSupervisor::class)->run($kind);
+ });
+ Artisan::command('faros:queue:ensure {kind}',function(){
+--- a/faros-app/routes/reconciliation-runtime.php
++++ b/faros-app/routes/reconciliation-runtime.php
+@@ -37,12 +37,15 @@
+     $state=['worker'=>app(\App\Services\Reconciliation\ReconciliationRuntime::class)->worker(),'enabled'=>(bool)config('v2.matching'),'batch_enabled'=>(bool)config('v2.batch_actions'),'connection'=>config('queue.default'),'retry_after'=>config('queue.connections.database.retry_after')];
+     $this->line(json_encode($state));return $state['connection']==='database'&&$state['retry_after']>600?0:1;
+ });
+-Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty}', function () {
++Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--display-only} {--dashboard-only}', function () {
+     if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600) {
+         $this->error('Database queue with retry_after > 600 required.');
+ 
+         return 1;
+     }
++    if($this->option('dashboard-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DashboardRuntime::class));
++    elseif($this->option('display-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DisplayRuntime::class));
++    if(app(\App\Services\Reconciliation\ReconciliationRuntime::class) instanceof \App\Services\Reconciliation\DisplayRuntime)app(\App\Services\Reconciliation\ReconciliationRuntime::class)->prepareCapacity();
+     $path = app(\App\Services\Reconciliation\ReconciliationRuntime::class)->path();
+     $lock = fopen($path.'.lock', 'c+');
+     if (! $lock || ! flock($lock, LOCK_EX | LOCK_NB)) {
+@@ -71,7 +74,7 @@
+     try {
+         $pulse();
+ 
+-        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'bank_matching,reconciliation_batches', '--memory' => 384, '--max-time'=>3600, '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
++        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => $this->option('dashboard-only')?config('v2.dashboard_queue','reconciliation_dashboard'):($this->option('display-only')?config('v2.display_queue','reconciliation_display'):'bank_matching,reconciliation_batches'), '--max-jobs'=>($this->option('display-only')||$this->option('dashboard-only'))?1:0, '--memory' => 384, '--max-time'=>3600, '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
+             '--once' => (bool) $this->option('once'), '--stop-when-empty' => (bool) $this->option('stop-when-empty')], $this->output);
+     } finally {
+         app()->forgetInstance('faros.reconciliation.pulse');
+--- a/faros-app/public/js/dashboard-display.js
++++ b/faros-app/public/js/dashboard-display.js
+@@ -20,7 +20,8 @@
+             if ((response.headers.get('content-type') || '').includes('application/json')) {
+                 const result = await response.json();
+                 if (!current()) return false;
+-                if (result.status === 'PREPARING') {
++                if (result.document_revision && result.document_revision !== panel.dataset.dashboardDocumentRevision) { location.reload(); return false; }
++                if (result.status === 'PREPARING' || result.status === 'REFRESHING') {
+                     // A verified bank result can arrive before the full report.
+                     if (result.bank_revision && result.bank_revision !== panel.dataset.dashboardBankRevision) { location.reload(); return false; }
+                     return true;
+--- a/faros-app/public/js/control-v3.js
++++ b/faros-app/public/js/control-v3.js
+@@ -17,7 +17,7 @@
+     });
+     try{
+         // Start recovery before chart/other module setup can fail or delay it.
+-        if(root.querySelector('[data-dashboard-display-pending]'))(await import('./dashboard-display.js?v=20261213-recovery')).mountDashboardDisplay(root);
++        if(root.querySelector('[data-dashboard-display-pending]'))(await import('./dashboard-display.js?v=20261213-availability')).mountDashboardDisplay(root);
+         if(root.querySelector('[data-bank-summary-pending]') && !root.querySelector('[data-bank-gl-pending]'))
+             (await import('./bank-summary-refresh.js?v=20261213-speed')).mountBankSummary(root);
+         if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js')).mount(root);
+--- a/faros-app/resources/views/workspace/pages/bank-movement-overview.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-movement-overview.blade.php
+@@ -14,6 +14,7 @@
+             @endif
+         </div>
+         @empty<strong class="bank-summary-value">Belum tersedia</strong>@endforelse
++        @if(collect($movement['rows'])->contains('refreshing',true))<p role="status" data-bank-last-verified>Hasil terakhir terverifikasi tetap ditampilkan untuk sumber dan periode yang sama. Pemeriksaan ulang berjalan.</p>@endif
+         @if($movement['pending'])<p role="status" aria-live="polite" data-summary-progress>Menyiapkan bukti rekening lain melalui worker…</p><progress aria-label="Menyiapkan bukti Bank-to-GL seluruh rekening"></progress><button type="button" class="control-button" data-summary-retry hidden>Coba lagi</button>@endif
+     </div>
+ </article>
+--- a/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
+@@ -10,6 +10,7 @@
+ <link rel="stylesheet" href="{{ asset('css/bank-gl-analysis.css') }}">
+ <section class="bank-gl-analysis" data-bank-gl-analysis data-source-revision="{{ request()->attributes->get('faros.context')['revision']??'' }}" @if($bankGlPending??false) data-bank-gl-pending data-refresh-url="{{ request()->fullUrl() }}" @endif>
+ @if(!empty($error))<p class="control-feedback error" role="alert">{{ $error }}</p>@endif
++@if(!empty($ga['refreshing']))<p class="control-feedback" role="status" data-bank-last-verified>Hasil terakhir terverifikasi {{ $ga['prepared_at'] }} untuk sumber dan periode yang sama. Pemeriksaan ulang berjalan; nilai ini tidak mengajukan atau menyetujui rekonsiliasi.</p>@endif
+ @if($bankGlPending??false)
+ <div class="control-feedback" role="status" data-gl-preparation><span class="premium-spinner" aria-hidden="true"></span> <span data-gl-preparation-message>Menyiapkan bukti Bank-to-GL di latar belakang. Anda dapat berpindah tab; hasil akan tampil otomatis setelah siap.</span><progress aria-label="Persiapan bukti Bank-to-GL"></progress><button type="button" class="control-button" data-gl-preparation-retry hidden>Coba lagi</button></div>
+ @endif
+--- a/faros-app/resources/views/workspace/pages/dashboard-display-status.blade.php
++++ b/faros-app/resources/views/workspace/pages/dashboard-display-status.blade.php
+@@ -1,6 +1,9 @@
+-@if(($dashboardDisplay['status'] ?? null) === 'PREPARING' || !empty($dashboardDisplay['bank_pending']))
+-<div role="status" class="live-feedback" data-dashboard-display-pending data-dashboard-bank-revision="{{ $dashboardDisplay['bank_revision'] ?? '' }}">
+-    <span data-dashboard-display-message>@if(!empty($dashboardDisplay['bank_pending']))Bank Difference: {{ $dashboard['bank_difference_evidence']['paired'] }} / {{ $dashboard['bank_difference_evidence']['accounts'] }} rekening sudah dibandingkan. Rekening lain masih diperiksa worker. Hasil diperbarui otomatis; subtotal tetap parsial sampai bukti lengkap.@else Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis; angka yang belum terverifikasi tetap belum tersedia.@endif</span>
++@if(in_array($dashboardDisplay['status'] ?? null, ['PREPARING','REFRESHING'], true) || !empty($dashboardDisplay['bank_pending']))
++<div role="status" class="live-feedback" data-dashboard-display-pending data-dashboard-bank-revision="{{ $dashboardDisplay['bank_revision'] ?? '' }}" data-dashboard-document-revision="{{ $dashboardDisplay['document_revision'] ?? '' }}">
++    @if(($dashboardDisplay['status'] ?? null)==='REFRESHING')
++    <strong data-dashboard-last-verified>Hasil terakhir terverifikasi {{ \Carbon\CarbonImmutable::parse($dashboardDisplay['prepared_at'])->timezone('Asia/Jakarta')->format('d M Y H:i:s') }} WIB tetap ditampilkan untuk sumber dan periode yang sama. {{ !empty($dashboardDisplay['refresh_error'])?'Pemeriksaan ulang belum berhasil; sistem akan mencoba kembali.':'Pemeriksaan ulang berjalan.' }}</strong>
++    @endif
++    <span data-dashboard-display-message>@if(($dashboardDisplay['status']??null)==='REFRESHING')Memperbarui ringkasan secara otomatis; hasil terakhir tetap terlihat sampai pemeriksaan selesai.@elseif(!empty($dashboardDisplay['bank_pending']))Bank Difference: {{ $dashboard['bank_difference_evidence']['paired'] }} / {{ $dashboard['bank_difference_evidence']['accounts'] }} rekening sudah dibandingkan. Rekening lain masih diperiksa worker. Hasil diperbarui otomatis; subtotal tetap parsial sampai bukti lengkap.@else Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis; angka yang belum terverifikasi tetap belum tersedia.@endif</span>
+     <button type="button" class="control-button" data-dashboard-display-retry>Coba periksa kembali</button>
+ </div>
+ @elseif(($dashboardDisplay['status'] ?? null) === 'WORKER_REQUIRED')
+@@ -10,3 +13,16 @@
+ @elseif(!empty($dashboardDisplay['prepared_at']))
+ <p class="control-caption" data-dashboard-display-prepared>Ringkasan disiapkan {{ \Carbon\CarbonImmutable::parse($dashboardDisplay['prepared_at'])->timezone('Asia/Jakarta')->format('d M Y H:i:s') }} WIB. Hak akses dan perubahan bukti diperiksa setiap halaman dibuka.</p>
+ @endif
++@if(!empty($dashboardDisplay['partial']))
++<p role="status" class="live-feedback" data-dashboard-partial>@if(!empty($dashboardDisplay['refresh_error']))Pemeriksaan ringkasan lengkap belum berhasil; komponen valid tetap ditampilkan. @endif Ringkasan parsial: saldo AR/AP yang sudah terverifikasi ditampilkan secara mandiri. Arus kas, budget, aktivitas dan alert belum merupakan ringkasan lengkap. Angka kosong tidak dianggap nol.</p>
++@endif
++@foreach(($dashboard['document_portfolio']??[]) as $module=>$portfolio)
++    @if(in_array('ANALYSIS_CAPACITY_LIMIT',$portfolio['issues']??[],true))
++    <p role="alert" class="live-feedback">Analisis {{ strtoupper((string)$module) }} mencapai batas memori pembacaan sumber. Saldo modul ini belum dapat dibuktikan; saldo modul lain yang sudah valid tetap ditampilkan. Periksa riwayat analisis {{ strtoupper((string)$module) }}.</p>
++    @endif
++    @if(in_array('ANALYSIS_QUEUE_RETRY_EXHAUSTED',$portfolio['issues']??[],true))
++    <p role="alert" class="live-feedback">Analisis {{ strtoupper((string)$module) }} belum berhasil setelah pemulihan antrean. Periksa riwayat analisis pada menu Rekonsiliasi {{ strtoupper((string)$module) }}; angka yang belum terbukti tidak dianggap nol.</p>
++    @elseif(in_array('ANALYSIS_MISSING',$portfolio['issues']??[],true))
++    <p role="status" class="live-feedback">Analisis {{ strtoupper((string)$module) }} untuk sumber dan periode ini belum tersedia. Finance yang memiliki izin analisis perlu memeriksa sumbernya pada menu Rekonsiliasi {{ strtoupper((string)$module) }}.</p>
++    @endif
++@endforeach
+--- a/faros-app/tests/Feature/DashboardDisplayPerformanceTest.php
++++ b/faros-app/tests/Feature/DashboardDisplayPerformanceTest.php
+@@ -40,7 +40,7 @@
+         $this->analyze();Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
+         $before=$this->financeCounts();$data=app(DashboardDocumentPortfolio::class)->read($this->maker,$this->input());
+         $this->assertNull($data['ar']['display_amount']);$this->assertContains('DISPLAY_PREPARING',$data['ar']['issues']);
+-        Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='portfolio'&&$job->input==$this->input()&&$job->queue===config('v2.batch_queue'));
++        Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='portfolio'&&$job->input==$this->input()&&$job->queue===config('v2.dashboard_queue','reconciliation_dashboard'));
+         $this->assertSame($before,$this->financeCounts());Http::assertNothingSent();
+     }
+ 
+@@ -96,8 +96,10 @@
+         $this->analyze();$this->partialMock(ManagementReports::class)->shouldNotReceive('calculate');
+         $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
+         $before=$this->financeCounts();
+-        $response=$this->get('/dashboard?mode=operational&monitoring=0')->assertOk()->assertSee('data-dashboard-display-pending',false)->assertSee('Menyiapkan ringkasan');
+-        $this->assertNull($response->viewData('analysis'));Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='financial');
++        $response=$this->get('/dashboard?mode=operational&monitoring=0')->assertOk()->assertSee('data-dashboard-display-pending',false)->assertSee('data-dashboard-display-message',false);
++        $this->assertSame('PREPARING',$response->viewData('dashboardDisplay')['status']);
++        $this->assertNull($response->viewData('analysis'));Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='financial'&&$job->queue===config('v2.dashboard_queue','reconciliation_dashboard'));
++        Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='components'&&$job->queue===config('v2.display_queue','reconciliation_display'));
+         $this->assertSame($before,$this->financeCounts());
+     }
+ 
+@@ -179,7 +181,8 @@
+         $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+         $first=$response->json();
+         $second=$this->getJson($url)->assertOk()->json();$third=$this->getJson($url)->assertOk()->json();
+-        $this->assertSame(['status','prepared_at','bank_pending','bank_revision'],array_keys($first));
++        $this->assertSame(['status','prepared_at','bank_pending','bank_revision','document_revision'],array_keys($first));
++        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/D',$first['document_revision']);
+         $this->assertSame('READY',$first['status']);$this->assertTrue($first['bank_pending']);
+         $this->assertSame($first['bank_revision'],$second['bank_revision']);
+         $this->assertFalse($third['bank_pending']);$this->assertNotSame($first['bank_revision'],$third['bank_revision']);
+--- a/faros-app/tests/Feature/DashboardPendingRecoveryTest.php
++++ b/faros-app/tests/Feature/DashboardPendingRecoveryTest.php
+@@ -26,7 +26,7 @@
+         $this->mock(DashboardDisplayProjection::class)->shouldReceive('read')->once()->withArgs(fn($kind,$actor,$input)=>$kind==='financial'&&$actor->id===$this->maker->id&&$input['source_id']===$this->source->id&&$input['company_ids']===[$this->company->id])
+             ->andReturn(['status'=>'PREPARING','data'=>null,'prepared_at'=>null]);
+         $this->mock(\App\Support\OperationalDashboard::class)->shouldNotReceive('build');
+-        $this->actingAs($this->maker)->getJson($this->url())->assertOk()->assertExactJson(['status'=>'PREPARING','prepared_at'=>null])
++        $this->actingAs($this->maker)->getJson($this->url())->assertOk()->assertJson(['status'=>'PREPARING','prepared_at'=>null])->assertJsonStructure(['bank_pending','bank_revision'])
+             ->assertHeader('Cache-Control','no-store, private');
+         Http::assertNothingSent();
+     }
+@@ -34,7 +34,7 @@
+     {
+         $this->mock(DashboardDisplayProjection::class)->shouldReceive('read')->once()->andReturn(['status'=>'READY','data'=>['analysis'=>['confidential'=>'not returned']],'prepared_at'=>'2026-11-02T12:00:00Z']);
+         $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id,'context_company_id'=>$this->company->id])->assertRedirect();
+-        $this->getJson($this->url())->assertOk()->assertExactJson(['status'=>'READY','prepared_at'=>'2026-11-02T12:00:00Z']);
++        $this->getJson($this->url())->assertOk()->assertJson(['status'=>'READY','prepared_at'=>'2026-11-02T12:00:00Z'])->assertJsonMissing(['confidential'=>'not returned']);
+         $this->getJson($this->url(['source_id'=>999999999]))->assertStatus(409);
+         Http::assertNothingSent();
+     }
+--- a/faros-app/tests/Feature/BankWorkspaceSummaryTest.php
++++ b/faros-app/tests/Feature/BankWorkspaceSummaryTest.php
+@@ -91,9 +91,9 @@
+         $statement=ApprovedStatementSnapshot::where('bank_statement_id',$this->statement->id)->sole();
+         $original=app(BankReconciliation::class)->compare($this->account->id,$this->sap->id,$statement->id,'2026-11-02');
+         $summary=$this->summary();
+-        $this->assertTrue($summary['difference']['available']);$this->assertSame($original,$summary['difference']['comparison']);
++        $this->assertTrue($summary['difference']['available']);$this->assertSame($original,array_intersect_key($summary['difference']['comparison'],$original));
+         $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
+-        $this->assertSame($original,$this->summary()['difference']['comparison']);
++        $this->assertSame($original,array_intersect_key($this->summary()['difference']['comparison'],$original));
+         $this->assertCount(0,array_filter($queries,fn($sql)=>str_contains($sql,'sap_snapshot_rows')&&(str_contains($sql,'payload')||str_contains($sql,'select *'))));
+         $this->assertNull($summary['difference']['trend']);
+     }
+--- a/faros-app/tests/Feature/ManagedWorkerSupervisorTest.php
++++ b/faros-app/tests/Feature/ManagedWorkerSupervisorTest.php
+@@ -32,6 +32,23 @@
+             protected function pause(int $milliseconds):void{$this->waits[]=$milliseconds;if($this->release){($this->release)();$this->release=null;}if($this->stopAfter&&$this->children>=$this->stopAfter)file_put_contents($this->testPath.'.stop','stop');usleep(1000);}
+         };
+     }
++    public function test_display_worker_has_its_own_lock_heartbeat_and_explicit_queue_option(): void
++    {
++        $service=new class extends ManagedWorkerSupervisor{public function commandFor(string $kind):string{return $this->child($kind)->getCommandLine();}};
++        $display=$service->runtime('display');$this->assertInstanceOf(\App\Services\Reconciliation\DisplayRuntime::class,$display);
++        $this->assertNotSame($service->runtime('reconciliation')->path(),$display->path());
++        $this->assertSame([config('v2.display_queue','reconciliation_display')],$display->worker()['queues']);
++        $this->assertStringContainsString('--display-only',$service->commandFor('display'));
++        $this->assertStringNotContainsString('--display-only',$service->commandFor('reconciliation'));
++        $this->assertTrue(\Illuminate\Support\Facades\Artisan::all()['faros:reconciliation:work']->getDefinition()->hasOption('display-only'));
++        $dashboard=$service->runtime('dashboard');$this->assertInstanceOf(\App\Services\Reconciliation\DashboardRuntime::class,$dashboard);
++        $this->assertNotSame($display->path(),$dashboard->path());$this->assertNotSame($service->runtime('reconciliation')->path(),$dashboard->path());
++        $this->assertSame([config('v2.dashboard_queue','reconciliation_dashboard')],$dashboard->worker()['queues']);
++        $this->assertStringContainsString('--dashboard-only',$service->commandFor('dashboard'));
++        config(['sap.snapshot_financial_max_bytes'=>1024]);$dashboard->prepareCapacity();$this->assertSame(1024,config('sap.snapshot_financial_max_bytes'));
++        $this->assertFalse(app()->bound('faros.dashboard.read_capacity'));
++        config(['sap.snapshot_financial_max_bytes'=>null]);$dashboard->prepareCapacity();$this->assertSame(64*1024*1024,config('sap.snapshot_financial_max_bytes'));
++    }
+     public function test_clean_worker_recycle_starts_a_replacement_and_stops_cooperatively(): void
+     {
+         $supervisor=$this->supervisor(0,2);$this->assertSame(0,$supervisor->run('reconciliation'));$this->assertSame(2,$supervisor->children);
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/DisplayRuntime.php
+@@ -0,0 +1,23 @@
++<?php
++namespace App\Services\Reconciliation;
++
++/** Separate display heartbeat/lock; never claims the bank approval queues. */
++class DisplayRuntime extends ReconciliationRuntime
++{
++    public function path(): string { return parent::path().'-display'; }
++    public function worker(): array { return array_replace(parent::worker(), ['queues'=>[config('v2.display_queue','reconciliation_display')]]); }
++    public function ensure(): void
++    {
++        if(!app()->runningUnitTests()&&config('queue.default')==='database')app(\App\Services\ManagedWorkerLauncher::class)->ensure('display');
++    }
++    public function prepareCapacity():void
++    {
++        // Respect an explicitly configured ceiling. Only the default for the
++        // managed 512MiB CLI reader gets additional, still bounded headroom.
++        if(ini_parse_quantity((string)ini_get('memory_limit'))>=512*1024*1024&&config('sap.snapshot_financial_max_bytes')===null){
++            config(['sap.snapshot_financial_max_bytes'=>64*1024*1024]);
++        }
++        if((int)config('sap.snapshot_financial_max_bytes',16*1024*1024)>=64*1024*1024)app()->instance('faros.dashboard.read_capacity','64m');
++        else app()->forgetInstance('faros.dashboard.read_capacity');
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/DashboardRuntime.php
+@@ -0,0 +1,13 @@
++<?php
++namespace App\Services\Reconciliation;
++
++/** Dashboard/native-index reads do not wait for full bank candidate catalogs. */
++class DashboardRuntime extends DisplayRuntime
++{
++    public function path():string{return parent::path().'-summary';}
++    public function worker():array{return array_replace(parent::worker(),['queues'=>[config('v2.dashboard_queue','reconciliation_dashboard')]]);}
++    public function ensure():void
++    {
++        if(!app()->runningUnitTests()&&config('queue.default')==='database')app(\App\Services\ManagedWorkerLauncher::class)->ensure('dashboard');
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/DisplayAvailabilityRetentionTest.php
+@@ -0,0 +1,179 @@
++<?php
++namespace Tests\Feature;
++
++use App\Services\Reconciliation\BankWorkspaceProjection;
++use App\Services\Reporting\{DashboardDisplayProjection, ManagementReports};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{Cache, Crypt, DB, Event, Http, Queue};
++use Tests\Support\{ReconciliationFixture, ArFixture};
++use Tests\TestCase;
++
++class DisplayAvailabilityRetentionTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture, ArFixture;
++    protected function setUp():void
++    {
++        parent::setUp();$this->financeFixture();$this->give($this->maker,'finance_accounting_manager');
++        config(['queue.default'=>'database','v2.dashboard_async_display'=>true]);
++        Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
++    }
++    private function age(string $key,int $age):array
++    {
++        $cache=Cache::store('file');$p=json_decode(Crypt::decryptString($cache->get($key)),true);
++        $p['verified_at']=time()-$age;
++        if(isset($p['prepared_at']))$p['prepared_at']=gmdate('c',$p['verified_at']);
++        $cache->put($key,Crypt::encryptString(json_encode($p)),86400);return $p;
++    }
++    public function test_bank_expiry_preserves_explicit_last_verified_display_but_worker_and_guards_stay_strict():void
++    {
++        $keys=[];Event::listen(\Illuminate\Cache\Events\KeyWritten::class,function($e)use(&$keys){$keys[]=$e->key;});
++        $reader=app(BankWorkspaceProjection::class);$args=[$this->maker,$this->account->id,$this->sap->id,'2026-11-02'];
++        $full=$reader->read(...$args);$key=collect($keys)->first(fn($k)=>preg_match('/^faros:bank:workspace:[a-f0-9]{64}$/D',$k));$this->assertNotNull($key);
++        $cache=Cache::store('file');$cache->forget($key);$old=$this->age($key.':daily',901);$this->age($key.':lines',901);
++        $daily=$reader->read(...[...$args,'dailyOnly'=>true,'deferBuild'=>true]);
++        $this->assertTrue($daily['refreshing']);$this->assertSame($old['lines'],$daily['lines']);$this->assertSame(gmdate('c',$old['verified_at']),$daily['prepared_at']);
++        $lines=$reader->read(...[...$args,'linesOnly'=>true,'deferBuild'=>true]);$this->assertTrue($lines['refreshing']);$this->assertSame($full['lines'],$lines['lines']);
++        Queue::assertPushed(\App\Jobs\WarmBankWorkspaceProjection::class,fn($job)=>$job->queue===config('v2.dashboard_queue','reconciliation_dashboard'));
++        $fresh=$reader->read(...[...$args,'dailyOnly'=>true]);$this->assertFalse($fresh['refreshing']);$this->assertSame($daily['lines'],$fresh['lines']);
++        (new \App\Jobs\WarmBankWorkspaceProjection($this->maker->id,$this->account->id,$this->sap->id,'2026-11-02','obsolete-scope','daily'))->handle();
++        $this->assertTrue(\App\Models\AuditEvent::where('action','bank.display_evidence_superseded')->where('entity_id',(string)$this->account->id)->exists());
++        foreach([86401,-60] as $age){
++            $this->age($key.':daily',$age);
++            try{$reader->read(...[...$args,'dailyOnly'=>true,'deferBuild'=>true]);$this->fail('Invalid age reused');}
++            catch(\DomainException $e){$this->assertSame('BANK_PROJECTION_PENDING',$e->getMessage());}
++        }
++        foreach(['projection_kind'=>'full','scope'=>'foreign'] as $field=>$value){
++            $invalid=array_replace($old,[$field=>$value]);$cache->put($key.':daily',Crypt::encryptString(json_encode($invalid)),86400);
++            try{$reader->read(...[...$args,'dailyOnly'=>true,'deferBuild'=>true]);$this->fail('Foreign/kind replay reused');}
++            catch(\DomainException $e){$this->assertSame('BANK_PROJECTION_PENDING',$e->getMessage());}
++        }
++        $cache->put($key.':daily',Crypt::encryptString(json_encode($old)),86400);
++        DB::table('sap_data_sources')->where('id',$this->source->id)->increment('version');
++        try{$reader->read(...[...$args,'dailyOnly'=>true,'deferBuild'=>true]);$this->fail('Changed source reused');}
++        catch(\DomainException $e){$this->assertSame('RECON_SOURCE_OR_CUTOFF',$e->getMessage());}
++        app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,false,false);
++        try{$reader->read(...[...$args,'dailyOnly'=>true,'deferBuild'=>true]);$this->fail('Revoked access reused');}
++        catch(\Illuminate\Auth\Access\AuthorizationException){$this->assertTrue(true);}
++        $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());Http::assertNothingSent();
++    }
++    public function test_dashboard_keeps_same_scope_last_ready_on_expiry_or_failure_and_rejects_scope_change():void
++    {
++        $analysis=['access_company_ids'=>[$this->company->id]];
++        $this->mock(ManagementReports::class)->makePartial()->shouldReceive('calculate')->andReturn($analysis);
++        $data=['bank_difference'=>'-5000.0000','ar'=>'200000.0000','ap'=>'300000.0000','document_portfolio'=>[]];
++        $this->mock(\App\Support\OperationalDashboard::class)->shouldReceive('build')->andReturn($data);
++        $input=['company_ids'=>[$this->company->id],'source_id'=>$this->source->id,'environment'=>'Testing','currency'=>'IDR','cutoff'=>'2026-11-02'];
++        $reader=app(DashboardDisplayProjection::class);$ready=$reader->read('financial',$this->maker,$input,true);
++        $key='faros:dashboard:display:'.$ready['scope'];$cache=Cache::store('file');$cache->forget($key);$old=$this->age($key.':last-verified',901);
++        $refresh=$reader->read('financial',$this->maker,$input);$this->assertSame('REFRESHING',$refresh['status']);
++        $this->assertSame($ready['data'],$refresh['data']);$this->assertSame($old['prepared_at'],$refresh['prepared_at']);
++        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($job)=>$job->queue===config('v2.dashboard_queue','reconciliation_dashboard'));
++        $cache->put($key,Crypt::encryptString(json_encode(['scope'=>$ready['scope'],'status'=>'FAILED','verified_at'=>time(),'prepared_at'=>null,'data'=>null])),60);
++        $failed=$reader->read('financial',$this->maker,$input);$this->assertTrue($failed['refresh_error']);$this->assertSame($ready['data'],$failed['data']);
++        $cache->forget($key);$this->age($key.':last-verified',86401);
++        $missing=$reader->read('financial',$this->maker,$input);$this->assertSame('PREPARING',$missing['status']);$this->assertNull($missing['data']);
++        $cache->put($key.':last-verified','tampered-ciphertext',86400);
++        $this->assertNull($reader->read('financial',$this->maker,$input)['data']);
++        $fresh=$reader->read('financial',$this->maker,$input,true);$this->assertSame('READY',$fresh['status']);
++        $obsolete=$reader->read('financial',$this->maker,$input,true,expectedScope:'obsolete-scope');$this->assertSame('SUPERSEDED',$obsolete['status']);$this->assertNull($obsolete['data']);
++        DB::table('sap_data_sources')->where('id',$this->source->id)->increment('version');
++        $changed=$reader->read('financial',$this->maker,$input);$this->assertNotSame($fresh['scope'],$changed['scope']??null);$this->assertNull($changed['data']);
++        app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,false,false);
++        try{$reader->read('financial',$this->maker,$input);$this->fail('Revoked Dashboard access reused');}
++        catch(\Illuminate\Auth\Access\AuthorizationException){$this->assertTrue(true);}
++        $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());Http::assertNothingSent();
++    }
++    public function test_background_dashboard_requests_missing_local_analysis_once_and_keeps_pending_explicit():void
++    {
++        config(['v2.ar_workspace'=>true,'v2.ap_workspace'=>false]);$objects=$this->arObjects();$objects['Invoices'][0]['PaidToDate']='100000';$objects['Invoices'][0]['DocumentStatus']='bost_Open';$this->sap=$this->snapshot($objects);
++        Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
++        $input=['company_ids'=>[$this->company->id],'source_id'=>$this->source->id,'environment'=>'Testing','currency'=>'IDR','cutoff'=>'2026-11-02'];
++        $reader=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class);
++        $this->assertTrue($reader->preparationPending($this->maker,$input));
++        $first=$reader->read($this->maker,$input,true);$this->assertContains('ANALYSIS_PENDING',$first['ar']['issues']);$this->assertNull($first['ar']['display_amount']);
++        $second=$reader->read($this->maker,$input,true);$this->assertContains('ANALYSIS_PENDING',$second['ar']['issues']);
++        $runs=\App\Models\ArAnalysisRun::where('sap_snapshot_id',$this->sap->id)->get();$this->assertCount(1,$runs);
++        $this->assertSame($this->source->id,$runs[0]->sap_data_source_id);$this->assertSame($this->company->id,$runs[0]->company_id);
++        $version=app(\App\Services\Reporting\DashboardDisplayVersion::class)->read('portfolio',$input);
++        DB::table('ar_analysis_runs')->where('id',$runs[0]->id)->update(['status'=>'running','updated_at'=>now()->addSeconds(1)]);
++        $this->assertSame($version,app(\App\Services\Reporting\DashboardDisplayVersion::class)->read('portfolio',$input));
++        DB::table('ar_analysis_runs')->where('id',$runs[0]->id)->update(['status'=>'queued']);
++        Queue::assertPushed(\App\Jobs\AnalyzeReceivables::class,1);
++        Queue::assertPushed(\App\Jobs\AnalyzeReceivables::class,fn($job)=>$job->queue===config('v2.display_queue','reconciliation_display'));
++        DB::table('ar_analysis_runs')->where('id',$runs[0]->id)->update(['created_at'=>now()->subMinutes(2)]);
++        $reader->read($this->maker,$input,true);$reader->read($this->maker,$input,true);
++        Queue::assertPushed(\App\Jobs\AnalyzeReceivables::class,2);
++        $this->assertSame(1,\App\Models\AuditEvent::where('action','reports.dashboard_analysis_requeued')->where('entity_id',$runs[0]->id)->count());
++        app(\App\Services\Reconciliation\ArAnalysis::class)->execute($runs[0]->id);
++        $available=$reader->read($this->maker,$input,true);$this->assertSame('100000.0000',$available['ar']['display_amount']);$this->assertSame(1,$available['ar']['verified_sources']);
++        $this->assertFalse($reader->preparationPending($this->maker,$input));
++        $this->assertNotSame($version,app(\App\Services\Reporting\DashboardDisplayVersion::class)->read('portfolio',$input));
++        $this->mock(\App\Services\Reconciliation\ArAnalysis::class)->makePartial()->shouldReceive('code')->andReturn(str_repeat('c',64));
++        $this->assertTrue($reader->preparationPending($this->maker,$input));
++        $this->assertContains('ANALYSIS_PENDING',$reader->read($this->maker,$input,true)['ar']['issues']);
++        $reader->read($this->maker,$input,true);
++        $this->assertSame(2,\App\Models\ArAnalysisRun::where('sap_snapshot_id',$this->sap->id)->count());
++        $this->assertSame('completed',$runs[0]->fresh()->status);
++        app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,false,false);
++        $denied=$reader->read($this->maker,$input,true);$this->assertSame('NOT_AUTHORIZED',$denied['ar']['status']);
++        $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());Http::assertNothingSent();
++    }
++    public function test_pending_document_index_keeps_polling_and_is_not_a_last_verified_ready_baseline():void
++    {
++        config(['v2.ar_workspace'=>false,'v2.ap_workspace'=>false]);
++        $this->mock(ManagementReports::class)->makePartial()->shouldReceive('calculate')->andReturn(['access_company_ids'=>[$this->company->id]]);
++        $this->mock(\App\Support\OperationalDashboard::class)->shouldReceive('build')->andReturn(['document_portfolio'=>['ar'=>['issues'=>['ANALYSIS_PENDING']]]]);
++        $input=['company_ids'=>[$this->company->id],'source_id'=>$this->source->id,'environment'=>'Testing','currency'=>'IDR','cutoff'=>'2026-11-02'];
++        $reader=app(DashboardDisplayProjection::class);$prepared=$reader->read('financial',$this->maker,$input,true);
++        $poll=$reader->read('financial',$this->maker,$input);$this->assertSame('PREPARING',$poll['status']);$this->assertNotNull($poll['data']);
++        $this->assertNull(Cache::store('file')->get('faros:dashboard:display:'.$prepared['scope'].':last-verified'));Http::assertNothingSent();
++    }
++    public function test_verified_native_component_survives_cash_report_failure_and_bank_changes_but_not_source_changes():void
++    {
++        config(['v2.ar_workspace'=>false,'v2.ap_workspace'=>false]);
++        $native=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($this->maker,
++            ['company_ids'=>[$this->company->id],'source_id'=>$this->source->id,'environment'=>'Testing','currency'=>'IDR','cutoff'=>'2026-11-02'],true);
++        $native['ap']=array_replace($native['ap'],['enabled'=>true,'display_amount'=>'300000.0000','scope_complete'=>true]);
++        config(['v2.ap_workspace'=>true]);
++        $this->mock(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->shouldReceive('preparationPending')->andReturn(false)
++            ->shouldReceive('read')->withAnyArgs()->andReturn($native);
++        $componentCommitted=false;$baseLevel=DB::connection()->transactionLevel();
++        Event::listen(\Illuminate\Database\Events\TransactionCommitted::class,function($e)use(&$componentCommitted,$baseLevel){if($e->connection->transactionLevel()===$baseLevel)$componentCommitted=true;});
++        $this->mock(ManagementReports::class)->makePartial()->shouldReceive('calculate')->andReturnUsing(function()use(&$componentCommitted){
++            $this->assertTrue($componentCommitted,'Native view audit must commit before the expensive report starts');
++            throw new \DomainException('RECON_SNAPSHOT_MEMORY_BUDGET');
++        });
++        $input=['company_ids'=>[$this->company->id],'source_id'=>$this->source->id,'environment'=>'Testing','currency'=>'IDR','cutoff'=>'2026-11-02'];
++        $reader=app(DashboardDisplayProjection::class);
++        $componentKey=null;Event::listen(\Illuminate\Cache\Events\KeyWritten::class,function($e)use(&$componentKey){if(str_starts_with($e->key,'faros:dashboard:components:'))$componentKey=$e->key;});
++        $components=$reader->read('components',$this->maker,$input,true);
++        $this->assertNull($components['data']['analysis']);$this->assertSame('300000.0000',$components['data']['dashboard']['ap']);
++        $this->assertSame('PREPARING',$reader->read('financial',$this->maker,$input)['status']);
++        $this->assertNotNull($componentKey);$old=$this->age($componentKey,901);
++        $retained=$reader->read('financial',$this->maker,$input);
++        $this->assertSame('REFRESHING',$retained['status']);$this->assertSame($old['prepared_at'],$retained['prepared_at']);
++        $this->assertSame('300000.0000',$retained['data']['dashboard']['ap']);
++        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($j)=>$j->kind==='components'&&$j->queue===config('v2.display_queue','reconciliation_display'));
++        $componentCommitted=false;
++        try{$reader->read('financial',$this->maker,$input,true);$this->fail('Failure silently swallowed');}
++        catch(\DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
++        $partial=$reader->read('financial',$this->maker,$input);
++        $this->assertSame('READY',$partial['status']);
++        $this->assertTrue($partial['partial']);$this->assertTrue($partial['refresh_error']);
++        $this->assertNull($partial['data']['analysis']);$this->assertSame('300000.0000',$partial['data']['dashboard']['ap']);
++        DB::table('bank_accounts')->where('id',$this->account->id)->update(['updated_at'=>now()->addSeconds(10)]);
++        $changedBank=$reader->read('financial',$this->maker,$input);
++        $this->assertSame('PREPARING',$changedBank['status']);
++        $this->assertSame('300000.0000',$changedBank['data']['dashboard']['ap']);
++        $beforeMidnight=now('Asia/Jakarta')->endOfDay()->subMinute();$this->travelTo($beforeMidnight);
++        try{
++            $reader->read('components',$this->maker,$input,true);
++            $this->travelTo($beforeMidnight->copy()->addMinutes(2));
++            $this->assertNotSame($beforeMidnight->toDateString(),now('Asia/Jakarta')->toDateString());
++            $this->assertSame('300000.0000',$reader->read('financial',$this->maker,$input)['data']['dashboard']['ap']);
++        }finally{$this->travelBack();}
++        $this->age($componentKey,86401);$this->assertNull($reader->read('financial',$this->maker,$input)['data']);
++        DB::table('sap_data_sources')->where('id',$this->source->id)->increment('version');
++        $this->assertNull($reader->read('financial',$this->maker,$input)['data']);Http::assertNothingSent();
++    }
++}

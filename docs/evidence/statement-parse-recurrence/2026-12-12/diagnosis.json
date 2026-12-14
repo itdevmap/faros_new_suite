@@ -1,0 +1,406 @@
+{
+    "worker": {
+        "running": true,
+        "locked": true,
+        "state": "running",
+        "supervised": true,
+        "queues": [
+            "intake",
+            "parsing"
+        ]
+    },
+    "imports": [
+        {
+            "id": "9c073e8d-9731-4265-8103-2032fb8e0069",
+            "bank": "PANIN",
+            "account_id": 11,
+            "company_id": 3,
+            "environment": "Production",
+            "scan": "clean",
+            "format": "xls",
+            "runs": [
+                {
+                    "id": "df40dad6-1f34-462e-a2de-6483588ee71d",
+                    "status": "failed",
+                    "error": "PARSER_DATE_AMBIGUOUS",
+                    "date_order": "auto",
+                    "mode": "auto"
+                }
+            ],
+            "statement_status": null,
+            "checksum_matches": true,
+            "bytes": {
+                "bom": "d0cf11e0",
+                "nul": 3598,
+                "cr": 43,
+                "lf": 148
+            },
+            "row_count": 20,
+            "dmy_dry_run": {
+                "rows": 8,
+                "period": [
+                    "2026-12-01",
+                    "2026-12-10"
+                ],
+                "checks": {
+                    "account_identity": true,
+                    "currency": true,
+                    "period": true,
+                    "opening": true,
+                    "closing": true,
+                    "source_headers": true,
+                    "source_environment": true,
+                    "all_rows_read": true,
+                    "pages_complete": true,
+                    "row_values": true,
+                    "running_balance": true,
+                    "closing_equation": true,
+                    "unique_transactions": true
+                }
+            },
+            "date_tokens": [
+                "1\/12\/2026",
+                "10\/12\/2026",
+                "04\/12\/2026",
+                "08\/12\/2026",
+                "11\/12\/2026"
+            ],
+            "header_candidates": [
+                {
+                    "row": 7,
+                    "labels": [
+                        "No",
+                        "Tanggal",
+                        "Debet",
+                        "Kredit",
+                        "Saldo"
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "48780d22-b8d5-4239-aa0c-969e5048d22d",
+            "bank": "MAYBANK",
+            "account_id": 10,
+            "company_id": 3,
+            "environment": "Production",
+            "scan": "clean",
+            "format": "csv",
+            "runs": [
+                {
+                    "id": "c339c098-3fbb-4eec-9117-2ab37c27acf4",
+                    "status": "failed",
+                    "error": "PARSER_MAPPING_REQUIRED",
+                    "date_order": "auto",
+                    "mode": "auto"
+                }
+            ],
+            "statement_status": null,
+            "checksum_matches": true,
+            "bytes": {
+                "bom": "efbbbf22",
+                "nul": 0,
+                "cr": 1,
+                "lf": 1
+            },
+            "delimiter_shapes": {
+                "comma": [
+                    23
+                ],
+                "semicolon": [
+                    1
+                ],
+                "tab": [
+                    1
+                ]
+            },
+            "safe_headers": {
+                "comma": [
+                    "Current Account",
+                    "IDR",
+                    "SERVICE CHARGE"
+                ],
+                "semicolon": [],
+                "tab": []
+            },
+            "row_count": 1,
+            "cell_shapes": [
+                {
+                    "length": 12,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 15,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 27,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 3,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 10,
+                    "numeric": false,
+                    "date": true,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 10,
+                    "numeric": false,
+                    "date": true,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 1,
+                    "numeric": true,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 1,
+                    "numeric": true,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 13,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 13,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 0,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 0,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 10,
+                    "numeric": false,
+                    "date": true,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 0,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 14,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 0,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 9,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 3,
+                    "numeric": true,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 0,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 0,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 0,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 7,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                },
+                {
+                    "length": 13,
+                    "numeric": false,
+                    "date": false,
+                    "embedded_newline": false,
+                    "equals": false
+                }
+            ],
+            "header_candidates": []
+        },
+        {
+            "id": "4a9bb439-3d47-4811-a975-0c7891e1393b",
+            "bank": "DANAMON",
+            "account_id": 9,
+            "company_id": 3,
+            "environment": "Production",
+            "scan": "clean",
+            "format": "csv",
+            "runs": [
+                {
+                    "id": "c20665e9-0101-4516-99bb-eda51b4dc3d0",
+                    "status": "completed",
+                    "error": null,
+                    "date_order": "auto",
+                    "mode": "auto"
+                },
+                {
+                    "id": "c95ebadb-dc63-4e2b-b7b4-b4d3bea29935",
+                    "status": "failed",
+                    "error": "PARSER_AMBIGUOUS_COLUMNS",
+                    "date_order": "auto",
+                    "mode": "auto"
+                }
+            ],
+            "statement_status": "draft",
+            "checks": {
+                "account_identity": false,
+                "currency": true,
+                "period": true,
+                "opening": true,
+                "closing": true,
+                "source_headers": true,
+                "source_environment": true,
+                "all_rows_read": true,
+                "pages_complete": true,
+                "row_values": true,
+                "running_balance": true,
+                "closing_equation": true,
+                "unique_transactions": true
+            },
+            "checksum_matches": true,
+            "bytes": {
+                "bom": "4163636f",
+                "nul": 0,
+                "cr": 25,
+                "lf": 25
+            },
+            "delimiter_shapes": {
+                "comma": [
+                    17,
+                    17,
+                    17
+                ],
+                "semicolon": [
+                    1,
+                    1,
+                    1
+                ],
+                "tab": [
+                    1,
+                    1,
+                    1
+                ]
+            },
+            "safe_headers": {
+                "comma": [
+                    "Account Number",
+                    "Account Name",
+                    "Currency",
+                    "Start Period",
+                    "End Period",
+                    "Opening Balance",
+                    "Closing Balance",
+                    "Date",
+                    "Time",
+                    "Posting Date",
+                    "Value Date",
+                    "Transaction Branch",
+                    "Reference Number",
+                    "Description",
+                    "Debit",
+                    "Credit",
+                    "Balance"
+                ],
+                "semicolon": [],
+                "tab": []
+            },
+            "row_count": 25,
+            "identity_comparison": {
+                "source_length": 12,
+                "registered_length": 10,
+                "exact": false,
+                "numeric_both": true,
+                "leading_zero_equivalent": true
+            },
+            "source_account_last_six": "991795",
+            "registered_account_last_six": "991795",
+            "header_candidates": [
+                {
+                    "row": 1,
+                    "labels": [
+                        "Currency",
+                        "Date",
+                        "Posting Date",
+                        "Value Date",
+                        "Description",
+                        "Debit",
+                        "Credit",
+                        "Balance"
+                    ]
+                }
+            ]
+        }
+    ]
+}

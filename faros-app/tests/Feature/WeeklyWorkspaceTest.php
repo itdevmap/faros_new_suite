@@ -36,6 +36,24 @@ class WeeklyWorkspaceTest extends TestCase
         }
         $this->assertSame($before,CashWorkflow::count());Http::assertNothingSent();
     }
+
+    public function test_database_holding_designation_drives_ui_and_is_rechecked_before_funding_submission():void
+    {
+        Http::fake(function($r){if(str_ends_with($r->url(),'/Login'))return Http::response(['SessionId'=>'synthetic-contract']);if(str_ends_with($r->url(),'/Logout'))return Http::response('',204);return Http::response(['value'=>$this->bankCoaContract($r)]);});
+        $this->cashCutoff='2026-11-02';
+        $holding=$this->cashPeer();config(['weekly_workspace.holding_company_ids'=>[]]);
+        $settings=app(\App\Services\WorkingCapital\HoldingConfiguration::class);
+        $settings->set($this->admin,$holding->company_id,true,1);
+        $url='/workspace/working-capital?'.http_build_query(['mode'=>'operational','tab'=>'Funding Holding','cutoff'=>'2026-11-02','week_start'=>'2026-11-09']);
+        $this->actingAs($this->maker)->get($url)->assertOk()->assertDontSee('Holding belum dikonfigurasi')->assertDontSee('FAROS_HOLDING_COMPANY_IDS');
+        $service=app(WeeklyPlanning::class);
+        $leg=$service->save($this->maker,'holding_leg',$this->input(['selections'=>[],'expenses'=>[],'target_account_id'=>$holding->id,'leg'=>'contribution','mechanism'=>'cash_pooling','amount'=>'1000','date'=>'2026-11-10']));
+        $settings->set($this->admin,$holding->company_id,false,2);
+        try{$service->transition($this->maker,$leg->id,'submit',1);$this->fail('Removed holding was submitted');}
+        catch(\DomainException $e){$this->assertSame('WEEKLY_HOLDING_NOT_CONFIGURED',$e->getMessage());}
+        $this->assertSame('draft',$leg->fresh()->status);
+        $this->actingAs($this->maker)->get($url)->assertOk()->assertSee('Hubungi Admin')->assertDontSee('FAROS_HOLDING_COMPANY_IDS');
+    }
     public function test_partial_native_ar_ap_and_expenses_are_durable_revisions_and_exact_forecast():void
     {
         $s=app(WeeklyPlanning::class);$i=$this->input();$w=$s->save($this->maker,'weekly_plan',$i);$this->assertSame($w->id,$s->save($this->maker,'weekly_plan',$i)->id);$f=$s->forecast($this->maker,$w);

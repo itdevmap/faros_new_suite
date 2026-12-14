@@ -1,0 +1,682 @@
+diff --git a/faros-app/app/Services/Parsing/StatementWorkflowView.php b/faros-app/app/Services/Parsing/StatementWorkflowView.php
+new file mode 100644
+index 0000000..1eac47d
+--- /dev/null
++++ b/faros-app/app/Services/Parsing/StatementWorkflowView.php
+@@ -0,0 +1,107 @@
++<?php
++
++namespace App\Services\Parsing;
++
++use App\Models\{ApprovedStatementSnapshot, BankStatement, StatementApproval, User};
++use App\Services\{AccessControl, AuditTrailService, TestingWorkflowAccess};
++use Carbon\CarbonImmutable;
++use Illuminate\Support\Collection;
++use Illuminate\Support\Facades\DB;
++
++/** Read-only workflow receipts. Financial permissions and transitions stay in StatementWorkflow. */
++class StatementWorkflowView
++{
++    public function forImports(User $actor, Collection $imports, ?BankStatement $selected = null): array
++    {
++        $access = app(AccessControl::class);
++        $allowed = $access->companyIds($actor, 'bank.statement.view');
++        $imports = $imports->filter(fn ($i) => in_array($i->company_id, $allowed, true))->keyBy('id');
++        $ranked = DB::table('bank_statements')->whereIn('statement_import_id', $imports->keys())
++            ->selectRaw("id, ROW_NUMBER() OVER (PARTITION BY statement_import_id ORDER BY CASE WHEN status = 'superseded' THEN 1 ELSE 0 END, created_at DESC, id DESC) AS workflow_rank");
++        $currentIds = DB::query()->fromSub($ranked, 'workflow_latest')->where('workflow_rank', 1)->select('id');
++        $statements = BankStatement::whereIn('statement_import_id', $imports->keys())
++            ->where(fn ($q) => $q->whereIn('id', $currentIds)->when($selected, fn ($q) => $q->orWhereKey($selected->id)))
++            ->orderByRaw("CASE WHEN status = 'superseded' THEN 1 ELSE 0 END")->orderByDesc('created_at')
++            ->get(['id', 'statement_import_id', 'company_id', 'bank_account_id', 'environment', 'status', 'version', 'source_checksum', 'evidence_status', 'maker_id', 'reviewer_id', 'approver_id']);
++        $statements = $statements->filter(function ($s) use ($imports) {
++            $i = $imports->get($s->statement_import_id);
++            return $i && $i->company_id === $s->company_id && $i->bank_account_id === $s->bank_account_id && $i->environment === $s->environment;
++        });
++        $receipts = StatementApproval::whereIn('bank_statement_id', $statements->pluck('id'))->get()->groupBy('bank_statement_id');
++        $snapshots = ApprovedStatementSnapshot::whereIn('bank_statement_id', $statements->pluck('id'))
++            ->get(['id', 'bank_statement_id', 'company_id', 'bank_account_id', 'environment', 'version', 'source_checksum', 'content_hash', 'maker_id', 'reviewer_id', 'approver_id'])->keyBy('bank_statement_id');
++        $auditRows = DB::table('audit_events')->whereIn('entity_id', $receipts->flatten()->pluck('id')->merge($snapshots->pluck('id')))->get()->keyBy('entity_id');
++        $names = User::whereIn('id', $statements->pluck('maker_id')->merge($receipts->flatten()->pluck('actor_id')))->pluck('name', 'id');
++        $render = fn ($s, $i) => $this->summary($actor, $s, $i, $receipts->get($s?->id, collect()), $snapshots->get($s?->id), $auditRows, $names);
++        $byImport = $statements->groupBy('statement_import_id')->map->first();
++        $history = $imports->map(fn ($i) => $render($byImport->get($i->id), $i));
++        $selectedRow = $selected ? $statements->firstWhere('id', $selected->id) : null;
++
++        return ['imports' => $history->all(), 'selected' => $selectedRow ? $render($selectedRow, $imports->get($selectedRow->statement_import_id)) : null];
++    }
++
++    private function signed(object $event, string $action, int $actor, int $company, int $version, string $hash): bool
++    {
++        try {
++            $data = json_decode($event->after_data ?? '{}', true, flags: JSON_THROW_ON_ERROR);
++            return $event->module === 'statements' && $event->action === $action && $event->actor_id === $actor && $event->company_id === $company
++                && ($data['version'] ?? null) === $version && ($data['checksum'] ?? null) === $hash
++                && app(AuditTrailService::class)->authenticateRecord($event);
++        } catch (\Throwable) { return false; }
++    }
++
++    private function summary(User $actor, ?BankStatement $s, $import, Collection $receipts, $snapshot, Collection $audits, Collection $names): array
++    {
++        $state = $s?->status ?? 'unprocessed';
++        $steps = [];
++        $required = match ($state) { 'submitted' => 1, 'reviewed' => 2, 'approved' => 3, default => 0 };
++        $chain = true;
++        foreach (['submitted' => ['Pengajuan review', 'maker_id'], 'reviewed' => ['Review bukti', 'reviewer_id'], 'approved' => ['Approval untuk rekonsiliasi', 'approver_id']] as $stage => [$title, $field]) {
++            $index = count($steps);
++            $version = $s ? $s->version - $required + $index + 1 : 0;
++            $receipt = $receipts->first(fn ($r) => $r->action === $stage && $r->version === $version && $r->actor_id === $s?->{$field} && $r->source_checksum === $s?->source_checksum);
++            $event = $receipt ? $audits->get($receipt->id) : null;
++            $done = $index < $required && $chain && $event && $this->signed($event, 'statement.'.$stage, $receipt->actor_id, $s->company_id, $version, $s->source_checksum);
++            if ($stage === 'approved' && $done) {
++                $snapshotEvent = $snapshot ? $audits->get($snapshot->id) : null;
++                $done = $snapshot && $snapshotEvent && $snapshot->version === $s->version
++                    && $snapshot->company_id === $s->company_id && $snapshot->bank_account_id === $s->bank_account_id && $snapshot->environment === $s->environment
++                    && $snapshot->source_checksum === $s->source_checksum && $snapshot->maker_id === $s->maker_id
++                    && $snapshot->reviewer_id === $s->reviewer_id && $snapshot->approver_id === $s->approver_id
++                    && $this->signed($snapshotEvent, 'statement.snapshot_completed', $s->approver_id, $s->company_id, $s->version, $snapshot->content_hash);
++            }
++            if ($index < $required) { $chain = $chain && $done; }
++            $steps[] = ['title' => $title, 'done' => (bool) $done, 'actor' => $done ? ($names[$receipt->actor_id] ?? 'Pengguna tercatat') : null,
++                'time' => $done ? CarbonImmutable::parse($event->occurred_at, 'UTC')->timezone('Asia/Jakarta')->format('d M Y H:i').' WIB' : null];
++        }
++        if (! $chain) { $state = 'unverified'; }
++        $label = match ($state) {
++            'submitted' => 'Menunggu review', 'reviewed' => 'Menunggu approval', 'approved' => 'Disetujui untuk rekonsiliasi',
++            'changes_requested' => 'Perlu perbaikan', 'superseded' => 'Arsip versi lama', 'unverified' => 'Status perlu diverifikasi',
++            'draft' => 'Belum diajukan', default => 'Belum siap review',
++        };
++        $next = match ($state) {
++            'submitted' => 'Reviewer memeriksa bukti sumber, lalu memilih Review Bukti.',
++            'reviewed' => 'Review sudah selesai. Menunggu approver menyetujui dokumen untuk rekonsiliasi.',
++            'approved' => 'Review dan approval selesai. Snapshot persetujuan tersimpan; dokumen dapat digunakan pada proses rekonsiliasi.',
++            'changes_requested' => 'Dokumen dikembalikan. Maker perlu memperbaiki dan mengajukan review kembali.',
++            'superseded' => 'Ini arsip hasil lama. Buka hasil terbaru dari Riwayat untuk melihat status yang berlaku.',
++            'unverified' => 'Bukti tahap atau snapshot belum dapat diautentikasi. Periksa riwayat sebelum mengambil tindakan.',
++            'draft' => $s->evidence_status === 'validated_source' ? 'Dokumen belum diajukan. Maker dapat mengajukan setelah pemeriksaan sumber lengkap.' : 'Lengkapi validasi sumber sebelum mengajukan review.',
++            default => 'Selesaikan pemeriksaan keamanan dan parsing untuk memulai review.',
++        };
++        if (in_array($state, ['submitted', 'reviewed'], true)) {
++            $permission = $state === 'submitted' ? 'bank.statement.review' : 'bank.statement.approve';
++            $others = $state === 'submitted' ? [$s->maker_id] : [$s->maker_id, $s->reviewer_id];
++            if (app(TestingWorkflowAccess::class)->overlaps($actor, $s->environment, $s->company_id, $others)) {
++                $next .= $state === 'submitted' ? ' Gunakan akun reviewer yang berbeda dari maker.' : ' Gunakan approver yang berbeda dari maker dan reviewer.';
++            } elseif (! app(AccessControl::class)->allows($actor, $permission, $s->company_id)) {
++                $next .= ' Akun Anda dapat memantau status; tindakan berikutnya memerlukan hak akses yang sesuai.';
++            }
++        }
++        return ['state' => $state, 'label' => $label, 'tone' => match ($state) { 'approved' => 'success', 'reviewed' => 'info', 'unverified', 'changes_requested' => 'danger', 'submitted' => 'warning', default => 'neutral' },
++            'steps' => $steps, 'next' => $next, 'statement_id' => $s?->id, 'version' => $s?->version,
++            'review_label' => $steps[1]['done'] ? 'Sudah direview' : 'Belum direview', 'approval_label' => $steps[2]['done'] ? 'Approval tercatat' : 'Belum disetujui',
++            'import_id' => $import->id, 'environment' => $import->environment];
++    }
++}
+diff --git "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\IntakeController.php" b/faros-app/app/Http/Controllers/IntakeController.php
+index 9859328..b2112ed 100644
+--- "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\IntakeController.php"
++++ b/faros-app/app/Http/Controllers/IntakeController.php
+@@ -103,8 +103,11 @@ public function page(Request $r, array $definition, string $tab)
+         $operational = true;
+         $module = 'statements';
+         $preview = ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_statement_intake'];
++        $workflowData = app(\App\Services\Parsing\StatementWorkflowView::class)->forImports($r->user(), $imports->getCollection()->concat($selectedImport ? [$selectedImport] : [])->unique('id'), $selectedStatement);
++        $workflowHistory = $workflowData['imports'];
++        $selectedWorkflow = $workflowData['selected'];
+ 
+-        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage')));
++        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage', 'workflowHistory', 'selectedWorkflow')));
+     }
+ 
+     public function account(Request $r)
+diff --git a/faros-app/resources/views/workspace/operations/workflow-status.blade.php b/faros-app/resources/views/workspace/operations/workflow-status.blade.php
+new file mode 100644
+index 0000000..5b34f8d
+--- /dev/null
++++ b/faros-app/resources/views/workspace/operations/workflow-status.blade.php
+@@ -0,0 +1,24 @@
++@if($workflow ?? null)
++@if($compact ?? false)
++<div class="ops-workflow-compact" data-workflow-status="{{ $workflow['state'] }}">
++    <span class="ops-workflow-badge is-{{ $workflow['tone'] }}">{{ $workflow['label'] }}</span>
++    <span class="ops-workflow-small"><span aria-hidden="true">{{ $workflow['steps'][1]['done'] ? '✓' : '○' }}</span> {{ $workflow['review_label'] }}</span>
++    @if($workflow['steps'][1]['done'])<small>{{ $workflow['steps'][1]['actor'] }} · {{ $workflow['steps'][1]['time'] }}</small>@endif
++    <span class="ops-workflow-small"><span aria-hidden="true">{{ $workflow['steps'][2]['done'] ? '✓' : '○' }}</span> {{ $workflow['approval_label'] }}</span>
++    @if($workflow['steps'][2]['done'])<small>{{ $workflow['steps'][2]['actor'] }} · {{ $workflow['steps'][2]['time'] }}</small>@endif
++    @if($workflow['statement_id'])<a class="control-link" data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Review & Approval','statement_id'=>$workflow['statement_id'],'environment'=>$workflow['environment']]) }}">{{ $workflow['state']==='approved' ? 'Lihat jejak persetujuan' : 'Lihat tahap & tindakan' }} →</a>@endif
++</div>
++@else
++<section class="ops-workflow-panel is-{{ $workflow['tone'] }}" data-workflow-status="{{ $workflow['state'] }}" aria-labelledby="workflow-document-heading">
++    <div class="ops-workflow-top"><div><p class="ops-workflow-eyebrow">ALUR PERSETUJUAN DOKUMEN · #{{ substr($workflow['import_id'],0,8) }} · VERSI {{ $workflow['version'] }}</p><h2 id="workflow-document-heading">{{ $workflow['label'] }}</h2></div><button type="button" class="control-button" data-refresh-preview><x-ui.icon name="sync" :size="16"/>Perbarui Status</button></div>
++    <ol class="ops-workflow-steps" aria-label="Tahap review dan approval">
++        @foreach($workflow['steps'] as $step)
++        <li class="{{ $step['done']?'is-done':'is-pending' }}"><span class="ops-workflow-marker" aria-hidden="true">{{ $step['done']?'✓':$loop->iteration }}</span><div><strong>{{ $step['title'] }}</strong><span class="ops-workflow-step-status">{{ $step['done']?'Selesai':'Belum selesai' }}</span>@if($step['done'])<span>{{ $step['actor'] }}</span><time>{{ $step['time'] }}</time>@else<span>{{ $loop->last?'Menunggu persetujuan untuk rekonsiliasi':($loop->first?'Menunggu pengajuan maker':'Menunggu pemeriksaan reviewer') }}</span>@endif</div></li>
++        @endforeach
++    </ol>
++    <div class="ops-workflow-next"><x-ui.icon :name="$workflow['state']==='approved'?'shield':'info'" :size="21"/><p role="status">{{ $workflow['next'] }}</p></div>
++    <p class="ops-workflow-footnote">Persetujuan dokumen memberi izin penggunaan pada rekonsiliasi. Hasil pencocokan bank/SAP ditampilkan terpisah di menu Rekonsiliasi Bank.</p>
++    <small class="ops-workflow-asof">Status dimuat {{ now('Asia/Jakarta')->format('d M Y H:i') }} WIB. Gunakan Perbarui Status untuk melihat tindakan dari pengguna lain.</small>
++</section>
++@endif
++@endif
+diff --git "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\import-scan-history.blade.php" b/faros-app/resources/views/workspace/operations/import-scan-history.blade.php
+index 288b000..c2b8180 100644
+--- "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\import-scan-history.blade.php"
++++ b/faros-app/resources/views/workspace/operations/import-scan-history.blade.php
+@@ -1,23 +1,31 @@
+ <x-ui.card title="Riwayat Import & Pemeriksaan Keamanan" icon="statement">
+ <p class="ops-note">Hanya hasil scan bersih dengan bukti integritas yang dapat diteruskan ke parser. Waktu ditampilkan dalam WIB. Jika worker berhenti, antrean tetap tersimpan.</p>
++@php($workflowVisible=collect($workflowHistory??[])->only($imports->pluck('id')->all()))
++<div class="ops-workflow-page-summary" aria-label="Ringkasan status dokumen pada halaman ini">
++    <div><strong>{{ $workflowVisible->where('state','submitted')->count() }}</strong><span>Menunggu review</span></div>
++    <div><strong>{{ $workflowVisible->where('state','reviewed')->count() }}</strong><span>Sudah review · menunggu approval</span></div>
++    <div class="is-approved"><strong>{{ $workflowVisible->where('state','approved')->count() }}</strong><span>Disetujui untuk rekonsiliasi</span></div>
++    <div><strong>{{ $workflowVisible->whereNotIn('state',['submitted','reviewed','approved'])->count() }}</strong><span>Belum siap / perlu pemeriksaan</span></div>
++</div><p class="control-caption">Ringkasan {{ $imports->count() }} dokumen pada halaman ini sesuai filter. Tahap persetujuan terpisah dari hasil validasi dan rekonsiliasi. <button type="button" class="control-link" data-refresh-preview>Perbarui status</button></p>
+ <form method="get" class="control-filter">
+ <input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="{{ $tab }}"><input type="hidden" name="environment" value="{{ $environment }}">
+ <label>Perusahaan<select name="company_id"><option value="">Semua yang diizinkan</option>@foreach($companies as $c)<option value="{{ $c->id }}" @selected(($filters['company_id']??'')==$c->id)>{{ $c->company_code }}</option>@endforeach</select></label>
+ <label>Rekening<select name="account_id"><option value="">Semua rekening</option>@foreach($accounts as $a)<option value="{{ $a->id }}" @selected(($filters['account_id']??'')==$a->id)>{{ $a->bank_code }} / {{ $a->last_four }} / {{ $a->environment }}</option>@endforeach</select></label>
+ <label>Status<select name="status"><option value="">Semua status</option>@foreach(['quarantined','ready','rejected'] as $status)<option @selected(($filters['status']??'')===$status)>{{ $status }}</option>@endforeach</select></label><button class="control-button">Filter</button>
+ </form>
+-<div class="control-scroll"><table class="ops-document-table"><thead><tr><th>Dokumen / Upload</th><th>Keamanan / Antrean</th><th>Mulai / Selesai scan</th><th>Hasil pemeriksaan</th><th>Aksi</th></tr></thead><tbody>
++<div class="control-scroll"><table class="ops-document-table ops-workflow-history"><thead><tr><th>Dokumen / Upload</th><th>Review & Approval</th><th>Keamanan / Antrean</th><th>Mulai / Selesai scan</th><th>Hasil pemeriksaan</th><th>Aksi</th></tr></thead><tbody>
+ @forelse($imports as $i)
+ @php($scan=app(\App\Services\Intake\IntakeRuntime::class)->presentation($i,true))
+ <tr data-scan-row @if($scan['poll']) data-ops-job="{{ route('intake.status',$i->id) }}" @endif>
+ <td>#{{ substr($i->id,0,8) }} / {{ strtoupper($i->format) }}<small>{{ $scan['uploaded_at'] }} WIB</small><small>Rekening #{{ $i->bank_account_id }} / {{ $i->environment }} / {{ $i->source }}</small><code title="{{ $i->checksum }}">{{ substr($i->checksum,0,12) }}</code></td>
++<td>@include('workspace.operations.workflow-status',['workflow'=>$workflowHistory[$i->id]??null,'compact'=>true])</td>
+ <td><span class="control-pill {{ $i->scan_status==='clean'?'yes':($i->scan_status==='infected'?'no':'') }}" data-ops-status>{{ $scan['security_label'] }}</span><small data-ops-progress>{{ $scan['queue_status'] }}</small><progress data-scan-loader aria-label="Pemeriksaan keamanan sedang berjalan" @if($i->scan_status!=='scanning') hidden @endif></progress></td>
+ <td><small>Mulai: <span data-scan-start>{{ $scan['scan_started_at']??'-' }}</span></small><small>Selesai: <span data-scan-finish>{{ $scan['scan_finished_at']??'-' }}</span></small></td>
+ <td><small data-ops-error data-error-code="{{ $i->error_code }}">{{ $scan['error_message'] }}</small>@if($manage)<small><code data-scan-code>{{ $scan['reason_code'] }}</code></small>@endif<small data-scan-result>{{ $i->scan_status==='clean'?'Scan bersih; proses parsing terpisah.':($i->scan_status==='infected'?'Dokumen ditolak; tidak diteruskan.':'Dokumen tetap di karantina.') }}</small>@php($historyRun=\App\Models\StatementParseRun::where('statement_import_id',$i->id)->latest()->first())@include('workspace.operations.parse-progress',['progressRun'=>$historyRun])<small data-parser-status>{{ $scan['parser_status']?'Parser: '.$scan['parser_status'].' '.$scan['parser_message']:'' }}</small></td>
+ <td><a class="control-link" data-parse-preview @if($i->scan_status!=='clean') hidden @endif data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$i->format==='pdf'?'PDF OCR Review':'Spreadsheet Mapping','import_id'=>$i->id,'environment'=>$i->environment]) }}">Lihat Hasil / Preview</a><a class="control-link" data-clean-download href="{{ route('intake.download',$i->id) }}" @if($i->scan_status!=='clean') hidden @endif>Download Privat</a>
+ @if(in_array($i->company_id,$uploadIds,true))<form method="post" action="{{ route('intake.retry',$i->id) }}" data-pending-form data-scan-retry @if(!$scan['retry_ready']) hidden @endif>@csrf<button class="control-button" type="submit" data-pending-label="Mengantrekan...">Ulangi Scan</button></form>@endif</td>
+ </tr>
+-@empty<tr><td colspan="5" class="ops-empty">Tidak ada dokumen sesuai akses/filter.</td></tr>@endforelse
++@empty<tr><td colspan="6" class="ops-empty">Tidak ada dokumen sesuai akses/filter.</td></tr>@endforelse
+ </tbody></table></div><div class="control-pagination">{{ $imports->links() }}</div>
+ <p class="control-caption">Jika scanner belum siap, administrator perlu memperbaiki konfigurasi/definisi virus sebelum retry. Setelah scan bersih, periksa hasil parsing dan rincian validasi setiap dokumen. Approval dan rekonsiliasi tetap proses terpisah.</p>
+ </x-ui.card>
+diff --git "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\statement-review.blade.php" b/faros-app/resources/views/workspace/operations/statement-review.blade.php
+index 5afa759..c2d6415 100644
+--- "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\statement-review.blade.php"
++++ b/faros-app/resources/views/workspace/operations/statement-review.blade.php
+@@ -7,6 +7,7 @@
+     </form>
+ </div>
+ @if($parseError)<p class="control-feedback error" role="alert">{{ $parseError }}</p>@endif
++@include('workspace.operations.workflow-status',['workflow'=>$selectedWorkflow??null,'compact'=>false])
+ <div class="ops-parser-grid">
+ <x-ui.card :title="$tab==='Spreadsheet Mapping'?'Mapping & Parsing':'Dokumen Sumber & OCR'" icon="statement">
+     @if($selectedImport)
+@@ -73,12 +74,15 @@
+     <p><span class="control-pill {{ $selectedEvidence['validation']['validated']?'yes':'' }}">{{ $selectedEvidence['validation']['validated']?'Validasi struktur & saldo lulus':'Bukti sumber belum lengkap' }}</span> <span class="control-pill">{{ \App\Support\OperationMessage::status($selectedStatement->status) }}</span></p>
+     <dl class="ops-source-facts"><dt>Periode</dt><dd>{{ $selectedStatement->period_start??'Belum tersedia' }} — {{ $selectedStatement->period_end??'Belum tersedia' }}</dd><dt>Saldo awal / akhir</dt><dd>{{ $selectedStatement->opening_balance??'Belum tersedia' }} / {{ $selectedStatement->closing_balance??'Belum tersedia' }}</dd><dt>Mesin</dt><dd>{{ $selectedEvidence['result']['engine'] }}</dd><dt>Confidence OCR</dt><dd>Tidak tersedia · review independen wajib</dd><dt>Versi / baris / halaman</dt><dd>{{ $selectedStatement->version }} / {{ count($selectedEvidence['rows']) }} / {{ $selectedEvidence['result']['pages'] }}</dd></dl>
+     @if(isset($selectedEvidence['result']['period_confirmation']))<p class="control-feedback" data-period-provenance>Periode {{ $selectedStatement->period_start }} ? {{ $selectedStatement->period_end }} berasal dari konfirmasi pilihan unduhan bank. Konfirmasi tersimpan pada riwayat audit; bukan header yang terbaca dari CSV.</p>@endif
++    @include('workspace.operations.derived-balances', ['balanceDerivation' => $selectedEvidence['result']['balance_derivation']??null])
+     <ul class="ops-source-checks">@foreach($selectedEvidence['validation']['checks'] as $check=>$valid)<li><span class="control-pill {{ $valid?'yes':'no' }}">{{ $valid?'Lulus':'Periksa' }}</span>{{ ['account_identity'=>'Identitas rekening dari header asli','currency'=>'Mata uang sumber','period'=>'Periode sumber & cut-off','opening'=>'Saldo awal tersedia','closing'=>'Saldo akhir tersedia','source_headers'=>'Header tidak ambigu','source_environment'=>'Lingkungan data sesuai','all_rows_read'=>'Seluruh baris terbaca','pages_complete'=>'Seluruh halaman tersedia','row_values'=>'Tanggal & nilai transaksi valid','running_balance'=>'Saldo berjalan konsisten','closing_equation'=>'Saldo akhir sesuai mutasi','unique_transactions'=>'Tidak ada transaksi ambigu/duplikat'][$check]??$check }}</li>@endforeach</ul>
++    @if($selectedStatement->status!=='approved' && $selectedStatement->status!=='superseded')
+     <div class="control-actions ops-approval-actions">
+         @foreach(['submit'=>'Submit Review','review'=>'Review Bukti','return'=>'Kembalikan ke Maker','approve'=>'Approve for Reconciliation'] as $action=>$label)
+         <form method="post" action="{{ route('statement.'.$action,$selectedStatement->id) }}" data-pending-form>@csrf<input type="hidden" name="version" value="{{ $selectedStatement->version }}"><button type="submit" class="control-button {{ $action==='approve'?'control-primary':'' }}" @disabled(!($actionAbilities[$action]??false)) data-pending-label="Memproses…">{{ $label }}</button></form>
+         @endforeach
+     </div>
++    @endif
+     @if(app(\App\Services\TestingWorkflowAccess::class)->allows(auth()->user(), $selectedStatement->environment, $selectedStatement->company_id))
+     <p class="control-caption" role="status">Mode uji satu akun aktif (Testing). Anda dapat Review Bukti, lalu Approve for Reconciliation tanpa berganti akun. Setiap tahap tetap diperiksa dan dicatat; ini tidak menulis ke SAP.</p>
+     @endif
+diff --git "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\statements.blade.php" b/faros-app/resources/views/workspace/pages/statements.blade.php
+index a6826a8..4a0aeac 100644
+--- "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\statements.blade.php"
++++ b/faros-app/resources/views/workspace/pages/statements.blade.php
+@@ -7,7 +7,7 @@
+  ['title'=>'Email Terhubung','value'=>$connections->where('is_active',true)->count().' mailbox','icon'=>'statement','note'=>'Mailbox aktif dalam sumber terpilih'],
+  ['title'=>'Berkas Masuk','value'=>$imports->total().' berkas','icon'=>'search','tone'=>'amber','note'=>'Total sesuai filter dan hak akses'],
+  ['title'=>'Rekening Bank','value'=>(isset($accountPage)?$accountPage->total():$accounts->count()).' rekening','icon'=>'layers','note'=>'Rekening dalam sumber terpilih'],
+- ['title'=>'Statement Approved','value'=>($selectedStatement?->status==='approved'?'Disetujui':($selectedStatement?'Belum disetujui':'Belum dipilih')),'icon'=>'check','note'=>'Status dokumen terpilih; bukan jumlah global']
++ ['title'=>'Persetujuan Dokumen','value'=>isset($selectedWorkflow)?match($selectedWorkflow['state']){'approved'=>'Disetujui','reviewed'=>'Sudah direview','submitted'=>'Menunggu review','changes_requested'=>'Perlu perbaikan',default=>'Belum disetujui'}:(collect($workflowHistory??[])->where('state','approved')->count().' disetujui'),'icon'=>'check','note'=>isset($selectedWorkflow)?'Status dokumen terpilih':'Dokumen pada halaman ini; sesuai filter']
+ ]"/>
+ <nav class="control-tabs ops-tabs" aria-label="Rekening Koran">@foreach($definition['tabs'] as $name)<a data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$name,'environment'=>$environment]) }}" @if($tab===$name) aria-current="page" @endif><x-ui.workspace-tab-icon :name="$name"/><span>{{ $name }}</span></a>@endforeach</nav>
+ @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
+diff --git "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\operations-v3.css" b/faros-app/public/css/operations-v3.css
+index 751ccf5..58366e0 100644
+--- "a/docs\\evidence\\statement-workflow-ui\\2026-12-12\\preimages\\operations-v3.css"
++++ b/faros-app/public/css/operations-v3.css
+@@ -14,6 +14,11 @@ [data-bank-account-form]>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ [data-bank-account-form] input,[data-bank-account-form] select{min-width:0;box-sizing:border-box}
+ @media(max-width:700px){[data-bank-account-form]{grid-template-columns:minmax(0,1fr)}}
+ 
++/* Workflow receipts: review and document approval remain distinct from matching. */
++.ops-workflow-panel{margin:14px 0 20px;padding:22px;border:1px solid var(--color-border,#d5e9df);border-left:5px solid var(--color-warning,#a36a17);border-radius:16px;background:linear-gradient(125deg,#fff,var(--color-primary-soft,#e8f7ef));box-shadow:0 5px 18px #164b3b09;color:var(--color-text,#17372d)}.ops-workflow-panel.is-success{border-left-color:var(--color-success,#12814e)}.ops-workflow-panel.is-info{border-left-color:var(--color-primary,#158454)}.ops-workflow-panel.is-danger{border-left-color:var(--color-error,#c54652)}.ops-workflow-top{display:flex;align-items:center;justify-content:space-between;gap:15px}.ops-workflow-eyebrow{margin:0 0 7px;font-size:10px;font-weight:700;letter-spacing:.09em;color:var(--color-muted,#5d776c)}.ops-workflow-top h2{margin:0;font-size:23px;line-height:1.3}.ops-workflow-top button{display:flex;align-items:center;gap:6px;white-space:nowrap}.ops-workflow-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;list-style:none;margin:20px 0 16px;padding:0}.ops-workflow-steps li{display:flex;gap:12px;padding:16px;border:1px solid var(--color-border,#d5e9df);border-radius:12px;background:#ffffffd9;min-width:0}.ops-workflow-marker{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:30px;height:30px;border-radius:50%;background:#f1f5f2;border:1px solid #cfddd4;color:var(--color-muted,#5d776c);font-size:14px;font-weight:700}.ops-workflow-steps .is-done .ops-workflow-marker{background:var(--color-primary,#158454);border-color:var(--color-primary,#158454);color:white}.ops-workflow-steps li>div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.ops-workflow-steps strong{font-size:13px;line-height:1.4}.ops-workflow-steps span:not(.ops-workflow-marker),.ops-workflow-steps time{font-size:11px;line-height:1.5;color:var(--color-muted,#5d776c)}.ops-workflow-steps .is-done .ops-workflow-step-status{color:var(--color-success,#12814e);font-weight:700}.ops-workflow-next{display:flex;align-items:flex-start;gap:9px;padding:12px 14px;border-radius:10px;background:var(--color-primary-soft,#e8f7ef)}.ops-workflow-next svg{flex-shrink:0;color:var(--color-primary,#158454)}.ops-workflow-next p{margin:0;font-size:13px;line-height:1.6}.ops-workflow-footnote{margin:10px 0 5px;font-size:11px;line-height:1.6;color:var(--color-muted,#5d776c)}.ops-workflow-asof{font-size:10px;color:var(--color-muted,#5d776c)}.ops-workflow-compact{display:grid;gap:5px;min-width:215px;max-width:280px;white-space:normal}.ops-workflow-badge{display:inline-flex;align-items:center;justify-self:start;max-width:100%;padding:5px 9px;border:1px solid #d5e9df;border-radius:7px;background:#f3f6f4;color:#52695d;font-size:11px;font-weight:700;line-height:1.4}.ops-workflow-badge.is-success{background:#e1f6e9;border-color:#b5dec5;color:#11693f}.ops-workflow-badge.is-info{background:#e8f7ef;border-color:#c1dfcf;color:#126e49}.ops-workflow-badge.is-warning{background:#fff5df;border-color:#ead5a8;color:#865910}.ops-workflow-badge.is-danger{background:#fff0f1;border-color:#edc8cd;color:#a33446}.ops-workflow-compact .ops-workflow-small{display:block;font-size:11px;line-height:1.5}.ops-workflow-compact small{font-size:10px;line-height:1.5;overflow-wrap:anywhere}.ops-workflow-page-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:15px 0 8px}.ops-workflow-page-summary>div{display:flex;gap:12px;align-items:center;padding:14px;border:1px solid var(--color-border,#d5e9df);border-radius:11px;background:#f8fcf9;min-width:0}.ops-workflow-page-summary strong{font-size:26px;line-height:1;color:var(--color-primary,#158454)}.ops-workflow-page-summary span{font-size:11px;line-height:1.5}.ops-workflow-page-summary .is-approved{background:#e8f7ef;border-color:#b9dec9}@media(max-width:1050px){.ops-workflow-steps{gap:8px}.ops-workflow-steps li{padding:12px;gap:8px}.ops-workflow-page-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.ops-workflow-panel{padding:15px;border-left-width:4px}.ops-workflow-top{align-items:flex-start;flex-wrap:wrap;gap:10px}.ops-workflow-top h2{font-size:20px}.ops-workflow-eyebrow{font-size:9px;line-height:1.7}.ops-workflow-steps{grid-template-columns:minmax(0,1fr);margin:15px 0;gap:8px}.ops-workflow-steps li{padding:12px}.ops-workflow-steps li>div{gap:3px}.ops-workflow-next p{font-size:12px}.ops-workflow-page-summary>div{padding:12px;gap:9px;align-items:flex-start}.ops-workflow-page-summary strong{font-size:23px}.ops-workflow-page-summary span{font-size:10px}}
++
++.ops-workflow-history td{vertical-align:top;padding-top:15px}
++
+ /* Parsing/validation status uses real server evidence; keep the component scoped. */
+ [data-parse-progress]{display:grid;gap:5px;margin:12px 0;min-width:160px;max-width:100%;overflow-wrap:anywhere}
+ [data-parse-progress] progress{width:100%;height:8px;accent-color:var(--color-primary,#158454)}
+diff --git a/faros-app/tests/Feature/StatementWorkflowViewTest.php b/faros-app/tests/Feature/StatementWorkflowViewTest.php
+new file mode 100644
+index 0000000..26ddbf5
+--- /dev/null
++++ b/faros-app/tests/Feature/StatementWorkflowViewTest.php
+@@ -0,0 +1,173 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{BankStatement, Role, StatementImport, User};
++use App\Services\{AuditTrailService, SecurityAdministration, SecurityCatalog};
++use App\Services\Intake\{MalwareScanner, StatementIntake};
++use App\Services\Parsing\{StatementParsing, StatementWorkflow, StatementWorkflowView};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{DB, Http, Queue, Storage};
++use Illuminate\Support\Str;
++use Tests\TestCase;
++
++class StatementWorkflowViewTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    private User $admin;
++    private User $maker;
++    private User $reviewer;
++    private User $approver;
++    private $account;
++
++    protected function setUp(): void
++    {
++        parent::setUp(); Queue::fake(); Http::preventStrayRequests(); Storage::fake('statements');
++        config(['parsing.auto_submit_on_valid' => true]);
++        app(SecurityCatalog::class)->install();
++        $this->admin = $this->user('system_admin', 'QA Admin');
++        $this->maker = $this->user('finance_staff', 'QA Maker');
++        $this->reviewer = $this->user('accounting_supervisor', 'QA Reviewer');
++        $this->approver = $this->user('finance_accounting_manager', 'QA Approver');
++        $company = app(SecurityAdministration::class)->company($this->admin, ['company_code' => 'WORKFLOW_UI_QA', 'company_name' => 'Synthetic workflow status']);
++        foreach ([$this->maker, $this->reviewer, $this->approver] as $u) {
++            app(SecurityAdministration::class)->grantCompany($this->admin, $u->id, $company->id, true, $u->id === $this->approver->id);
++        }
++        $this->account = app(StatementIntake::class)->account($this->admin, ['company_id' => $company->id, 'environment' => 'Testing', 'bank_code' => 'QA_STATUS', 'account_number' => 'QA00001234', 'currency_code' => 'IDR']);
++        $this->mock(MalwareScanner::class)->shouldReceive('scan')->andReturn('clean');
++    }
++
++    private function user(string $role, string $name): User
++    {
++        $u = User::factory()->create(['name' => $name]);
++        DB::table('user_roles')->insert(['user_id' => $u->id, 'role_id' => Role::where('code', $role)->value('id')]);
++        return $u;
++    }
++
++    private function parsed(): BankStatement
++    {
++        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, resource_path('fixtures/parsing/statement-valid.csv'), 'synthetic-status.csv');
++        app(StatementIntake::class)->scan($i->id);
++        $r = app(StatementParsing::class)->request($this->maker, $i->id, ['request_key' => (string) Str::uuid()]);
++        app(StatementParsing::class)->execute($r->id);
++        app(\App\Services\Parsing\StatementAutoSubmit::class)->attempt($r->id);
++        return BankStatement::where('statement_parse_run_id', $r->id)->sole();
++    }
++
++    private function summary(BankStatement $s, ?User $actor = null): array
++    {
++        $i = StatementImport::findOrFail($s->statement_import_id);
++        return app(StatementWorkflowView::class)->forImports($actor ?? $this->maker, collect([$i]), $s)['selected'];
++    }
++
++    private function url(BankStatement $s, string $tab = 'Review & Approval'): string
++    {
++        return '/workspace/statements?'.http_build_query(['mode' => 'operational', 'environment' => 'Testing', 'tab' => $tab, 'statement_id' => $s->id]);
++    }
++
++    public function test_signed_submission_and_maker_separation_are_clear(): void
++    {
++        $s = $this->parsed(); $v = $this->summary($s);
++        $this->assertSame('submitted', $v['state']);
++        $this->assertSame([true, false, false], array_column($v['steps'], 'done'));
++        $this->assertSame('QA Maker', $v['steps'][0]['actor']);
++        $this->assertStringEndsWith(' WIB', $v['steps'][0]['time']);
++        $this->assertStringContainsString('reviewer yang berbeda', $v['next']);
++        $this->actingAs($this->maker)->get($this->url($s))->assertOk()->assertSee('Menunggu review')->assertSee('Belum selesai')->assertSee('QA Maker');
++    }
++
++    public function test_reviewed_is_distinct_from_approved_and_reviewer_cannot_self_approve(): void
++    {
++        $s = $this->parsed(); app(StatementWorkflow::class)->review($this->reviewer, $s->id, $s->version); $s->refresh();
++        $v = $this->summary($s, $this->reviewer);
++        $this->assertSame('reviewed', $v['state']);
++        $this->assertSame([true, true, false], array_column($v['steps'], 'done'));
++        $this->assertSame('Sudah direview', $v['review_label']);
++        $this->assertSame('Belum disetujui', $v['approval_label']);
++        $this->assertStringContainsString('approver yang berbeda', $v['next']);
++    }
++
++    public function test_approved_requires_signed_chain_and_snapshot_then_hides_duplicate_action_forms(): void
++    {
++        $s = $this->parsed(); app(StatementWorkflow::class)->review($this->reviewer, $s->id, $s->version);
++        app(StatementWorkflow::class)->approve($this->approver, $s->id, $s->fresh()->version); $s->refresh();
++        $before = $this->counts(); $v = $this->summary($s);
++        $this->assertSame('approved', $v['state']);
++        $this->assertSame([true, true, true], array_column($v['steps'], 'done'));
++        $this->assertSame('QA Approver', $v['steps'][2]['actor']);
++        $this->actingAs($this->maker)->get($this->url($s))->assertOk()->assertSee('Disetujui untuk rekonsiliasi')->assertSee('QA Reviewer')->assertSee('QA Approver')->assertSee('Perbarui Status')->assertDontSee('ops-approval-actions', false);
++        $this->assertSame($before, $this->counts()); Http::assertNothingSent();
++    }
++
++    public function test_unsigned_status_flags_never_render_confirmed_approval(): void
++    {
++        $s = $this->parsed(); $s->update(['status' => 'approved', 'version' => $s->version + 2, 'reviewer_id' => $this->reviewer->id, 'approver_id' => $this->approver->id]);
++        $v = $this->summary($s);
++        $this->assertSame('unverified', $v['state']);
++        $this->assertFalse($v['steps'][2]['done']);
++        $this->assertSame('Belum disetujui', $v['approval_label']);
++    }
++
++    public function test_receipt_without_completed_snapshot_does_not_confirm_approval(): void
++    {
++        $s = $this->parsed(); app(StatementWorkflow::class)->review($this->reviewer, $s->id, $s->version); $s->refresh();
++        $s->update(['status' => 'approved', 'version' => $s->version + 1, 'approver_id' => $this->approver->id]);
++        $receipt = \App\Models\StatementApproval::create(['id' => (string) Str::uuid(), 'bank_statement_id' => $s->id, 'actor_id' => $this->approver->id, 'action' => 'approved', 'version' => $s->version, 'source_checksum' => $s->source_checksum, 'occurred_at' => now('UTC')]);
++        app(AuditTrailService::class)->append('statements', 'statement.approved', 'statement_approval', $receipt->id, $this->approver->id, $s->company_id, after: ['version' => $s->version, 'status' => 'approved', 'checksum' => $s->source_checksum, 'entity_ids' => [$s->id]]);
++        $v = $this->summary($s);
++        $this->assertSame('unverified', $v['state']);
++        $this->assertTrue($v['steps'][1]['done']);
++        $this->assertFalse($v['steps'][2]['done']);
++    }
++
++    public function test_unauthenticated_audit_never_confirms_completed_stage(): void
++    {
++        $s = $this->parsed();
++        $this->mock(AuditTrailService::class)->shouldReceive('authenticateRecord')->andReturnFalse();
++        $v = $this->summary($s);
++        $this->assertSame('unverified', $v['state']);
++        $this->assertFalse($v['steps'][0]['done']);
++    }
++
++    public function test_returned_document_resets_current_review_and_approval_indicators(): void
++    {
++        $s = $this->parsed(); app(StatementWorkflow::class)->review($this->reviewer, $s->id, $s->version);
++        app(StatementWorkflow::class)->returnToMaker($this->reviewer, $s->id, $s->fresh()->version); $s->refresh();
++        $v = $this->summary($s);
++        $this->assertSame('changes_requested', $v['state']);
++        $this->assertSame([false, false, false], array_column($v['steps'], 'done'));
++    }
++
++    public function test_latest_current_statement_wins_over_superseded_archive(): void
++    {
++        $old = $this->parsed();
++        $r = app(StatementParsing::class)->request($this->maker, $old->statement_import_id, ['request_key' => (string) Str::uuid()]); app(StatementParsing::class)->execute($r->id);
++        app(\App\Services\Parsing\StatementAutoSubmit::class)->attempt($r->id);
++        $data = app(StatementWorkflowView::class)->forImports($this->maker, collect([StatementImport::findOrFail($old->statement_import_id)]), $old->fresh());
++        $this->assertSame('superseded', $data['selected']['state']);
++        $this->assertSame('submitted', $data['imports'][$old->statement_import_id]['state']);
++        $this->assertNotSame($old->id, $data['imports'][$old->statement_import_id]['statement_id']);
++    }
++
++    public function test_foreign_company_and_configuration_admin_cannot_read_stage_or_names(): void
++    {
++        $s = $this->parsed(); $i = StatementImport::findOrFail($s->statement_import_id);
++        foreach ([$this->admin, $this->user('finance_staff', 'Foreign QA User')] as $user) {
++            $data = app(StatementWorkflowView::class)->forImports($user, collect([$i]), $s);
++            $this->assertSame([], $data['imports']); $this->assertNull($data['selected']);
++        }
++    }
++
++    public function test_history_has_page_scoped_summary_and_stage_links_without_finance_mutation(): void
++    {
++        $s = $this->parsed(); $before = $this->counts();
++        $this->actingAs($this->maker)->get('/workspace/statements?'.http_build_query(['mode' => 'operational', 'environment' => 'Testing', 'tab' => 'Riwayat', 'q' => substr($s->statement_import_id, 0, 8)]))->assertOk()->assertSee('Ringkasan 1 dokumen')->assertSee('Menunggu review')->assertSee('Belum direview')->assertSee('Belum disetujui')->assertSee('Lihat tahap &amp; tindakan', false);
++        $this->assertSame($before, $this->counts());
++    }
++
++    private function counts(): array
++    {
++        return array_map(fn ($table) => DB::table($table)->count(), ['statement_approvals', 'approved_statement_snapshots', 'bank_transactions', 'bank_allocations']);
++    }
++}
+diff --git a/scripts/qa-statement-workflow-ui.php b/scripts/qa-statement-workflow-ui.php
+new file mode 100644
+index 0000000..a6df96e
+--- /dev/null
++++ b/scripts/qa-statement-workflow-ui.php
+@@ -0,0 +1,45 @@
++<?php
++// Isolated synthetic UI states, all transitions through the existing workflow.
++if (PHP_SAPI !== 'cli' || !app()->environment('testing')) { throw new RuntimeException('TESTING_ONLY'); }
++App\Services\TestDatabaseGuard::assertSafe(app()->environment(), config('database.connections.mysql'), app()->configurationIsCached());
++return new class {
++    public function seed(string $password): array
++    {
++        Illuminate\Support\Facades\Queue::fake();
++        Illuminate\Support\Facades\Http::preventStrayRequests();
++        app(App\Services\SecurityCatalog::class)->install();
++        config(['parsing.auto_submit_on_valid' => true]);
++        $users=[];
++        foreach (['admin'=>['system_admin','QA Administrator'],'maker'=>['finance_staff','QA Finance Maker'],'reviewer'=>['accounting_supervisor','QA Accounting Reviewer'],'approver'=>['finance_accounting_manager','QA Finance Approver']] as $key=>[$role,$name]) {
++            $u=App\Models\User::factory()->create(['name'=>$name,'password'=>$password]);
++            Illuminate\Support\Facades\DB::table('user_roles')->insert(['user_id'=>$u->id,'role_id'=>App\Models\Role::where('code',$role)->value('id')]);$users[$key]=$u;
++        }
++        $company=app(App\Services\SecurityAdministration::class)->company($users['admin'],['company_code'=>'QAF_STATUS_'.strtoupper(bin2hex(random_bytes(4))),'company_name'=>'Synthetic review and approval UI']);
++        foreach (['maker','reviewer','approver'] as $key) { app(App\Services\SecurityAdministration::class)->grantCompany($users['admin'],$users[$key]->id,$company->id,true,$key==='approver'); }
++        app()->instance(App\Services\Intake\MalwareScanner::class,new class extends App\Services\Intake\MalwareScanner {public function scan(string $path): string{return 'clean';}});
++        $documents=[];$accounts=[];
++        $checkpoint=function() use (&$documents,&$accounts,$users,$company) {
++            $fixture=['admin_id'=>$users['admin']->id,'actor_ids'=>array_map(fn($u)=>$u->id,array_values($users)),'company_ids'=>[$company->id],'source_ids'=>[],'account_ids'=>$accounts,'documents'=>$documents,'user'=>['id'=>$users['maker']->id,'email'=>$users['maker']->email]];
++            file_put_contents(__DIR__.'/../docs/evidence/statement-workflow-ui/2026-12-12/fixture-checkpoint.json',json_encode($fixture,JSON_THROW_ON_ERROR),LOCK_EX);
++            return $fixture;
++        };
++        $checkpoint();
++        foreach (['submitted','reviewed','approved','changes_requested','draft'] as $state) {
++            config(['parsing.auto_submit_on_valid'=>$state!=='draft']);
++            $account=app(App\Services\Intake\StatementIntake::class)->account($users['admin'],['company_id'=>$company->id,'environment'=>'Testing','bank_code'=>'QA_'.strtoupper(substr($state,0,14)),'account_number'=>'QA00001234','currency_code'=>'IDR']);$accounts[]=$account->id;
++            $checkpoint();
++            $i=app(App\Services\Intake\StatementIntake::class)->upload($users['maker'],$account->id,resource_path('fixtures/parsing/statement-valid.csv'),'synthetic-'.$state.'.csv');
++            app(App\Services\Intake\StatementIntake::class)->scan($i->id);
++            $r=app(App\Services\Parsing\StatementParsing::class)->request($users['maker'],$i->id,['request_key'=>(string)Illuminate\Support\Str::uuid()]);app(App\Services\Parsing\StatementParsing::class)->execute($r->id);
++            app(App\Services\Parsing\StatementAutoSubmit::class)->attempt($r->id);
++            $s=App\Models\BankStatement::where('statement_parse_run_id',$r->id)->sole();
++            if (in_array($state,['reviewed','approved'],true)) {app(App\Services\Parsing\StatementWorkflow::class)->review($users['reviewer'],$s->id,$s->version);$s->refresh();}
++            if ($state==='approved') {app(App\Services\Parsing\StatementWorkflow::class)->approve($users['approver'],$s->id,$s->version);$s->refresh();}
++            if ($state==='changes_requested') {app(App\Services\Parsing\StatementWorkflow::class)->returnToMaker($users['reviewer'],$s->id,$s->version);$s->refresh();}
++            if($s->status!==$state){throw new RuntimeException('FIXTURE_STATE_MISMATCH');}
++            $documents[$state]=['import_id'=>$i->id,'statement_id'=>$s->id,'state'=>$s->status];
++            $checkpoint();
++        }
++        return ['admin_id'=>$users['admin']->id,'actor_ids'=>array_map(fn($u)=>$u->id,array_values($users)),'company_ids'=>[$company->id],'source_ids'=>[],'account_ids'=>$accounts,'documents'=>$documents,'user'=>['id'=>$users['maker']->id,'email'=>$users['maker']->email]];
++    }
++};
+diff --git a/scripts/statement-workflow-ui-browser.py b/scripts/statement-workflow-ui-browser.py
+new file mode 100644
+index 0000000..89f4987
+--- /dev/null
++++ b/scripts/statement-workflow-ui-browser.py
+@@ -0,0 +1,104 @@
++"""Read-only browser checks of synthetic workflow states, guarded Testing DB."""
++import ast, base64, json, os, secrets, shutil, socket, subprocess, tempfile, time, urllib.parse, urllib.request
++from pathlib import Path
++ROOT=Path(__file__).resolve().parent.parent; APP=ROOT/'faros-app'; OUT=ROOT/'docs/evidence/statement-workflow-ui/2026-12-12/browser'; OUT.mkdir(parents=True,exist_ok=True)
++PHP=shutil.which('php'); FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0); PASSWORD=secrets.token_hex(24)+'Qa1!'
++BOOT="<?php putenv('APP_ENV=testing');require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());"
++def php(code):
++    wrapped="try{"+code+"}catch(Throwable $e){echo json_encode(['_qa_error'=>get_class($e),'file'=>basename($e->getFile()),'line'=>$e->getLine(),'reason'=>$e instanceof DomainException?$e->getMessage():null]);}"
++    p=subprocess.run([PHP,'-d','memory_limit=512M'],input=BOOT+wrapped,text=True,cwd=APP,capture_output=True,timeout=180,creationflags=FLAGS)
++    if p.returncode: raise RuntimeError('Guarded fixture/read failed')
++    data=json.loads(p.stdout)
++    if isinstance(data,dict) and '_qa_error' in data: raise RuntimeError('Guarded QA error: '+json.dumps(data))
++    return data
++REQUESTS=[]; ERRORS=[]; result={'scope':'Synthetic Testing; read-only browser after existing-workflow fixture setup','checks':[],'screenshots':[]}; fixture=server=browser=cdp=log=None; failure=None
++def check(name,value):
++    result['checks'].append({'name':name,'passed':bool(value)}); print(('PASS ' if value else 'FAIL ')+name,flush=True)
++    if not value: raise RuntimeError(name)
++try:
++    fixture=php("$qa=require '../scripts/qa-statement-workflow-ui.php';echo json_encode($qa->seed("+json.dumps(PASSWORD)+"));")
++    def finance():
++        return php('echo json_encode(array_map(fn($t)=>Illuminate\\Support\\Facades\\DB::table($t)->count(),["statement_approvals","approved_statement_snapshots","bank_transactions","bank_allocations"]));')
++    baseline=finance()
++    with socket.socket() as probe: probe.bind(('127.0.0.1',0)); port=probe.getsockname()[1]
++    env=os.environ.copy(); env.update(APP_ENV='testing',QUEUE_CONNECTION='database')
++    log=(OUT/'server.log').open('w',encoding='utf8'); server=subprocess.Popen([PHP,'-d','memory_limit=512M','-S',f'127.0.0.1:{port}','-t','.',str(APP/'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')],cwd=APP/'public',env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=FLAGS)
++    for _ in range(100):
++        try: urllib.request.urlopen(f'http://127.0.0.1:{port}/login',timeout=2).close(); break
++        except Exception: time.sleep(.1)
++    tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8')); nodes=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP']; exec(compile(ast.unparse(ast.Module(body=nodes,type_ignores=[])),'<owned-cdp>','exec'),globals())
++    profile=Path(tempfile.mkdtemp(prefix='faros-workflow-status-')); chrome=Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'
++    browser=subprocess.Popen([str(chrome),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=FLAGS)
++    for _ in range(100):
++        try: debug=(profile/'DevToolsActivePort').read_text().splitlines()[0]; break
++        except (OSError,IndexError): time.sleep(.1)
++    pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json')); cdp=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page')); cdp.socket.settimeout(45)
++    for method in ['Page.enable','Runtime.enable','Network.enable']: cdp.call(method)
++    def wait(expr,timeout=50):
++        deadline=time.monotonic()+timeout
++        while time.monotonic()<deadline:
++            try:
++                if cdp.js(expr): return
++            except RuntimeError: pass
++            time.sleep(.1)
++        raise RuntimeError('Readiness timeout: '+expr)
++    def nav(path):
++        origin=cdp.js('performance.timeOrigin'); cdp.call('Page.navigate',{'url':f'http://127.0.0.1:{port}'+path}); wait('performance.timeOrigin!=='+repr(origin)+' && document.readyState==="complete"')
++    def page(state=None,tab=None):
++        q={'module':'statements','mode':'operational','environment':'Testing','tab':tab or ('Review & Approval' if state else 'Riwayat')}
++        if state: q['statement_id']=fixture['documents'][state]['statement_id']
++        nav('/workspace/statements?'+urllib.parse.urlencode(q)); wait('document.querySelector("#premium-shell")?.dataset.ready==="true"')
++    def screenshot(name,width=1672,height=941,detail=False):
++        cdp.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':1,'mobile':width<600}); time.sleep(.2)
++        cdp.js('document.querySelector(".ops-workflow-panel").scrollIntoView({block:"start"});true' if detail else 'scrollTo(0,0);true'); time.sleep(.2)
++        (OUT/name).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data'])); result['screenshots'].append(name)
++    cdp.call('Emulation.setDeviceMetricsOverride',{'width':1672,'height':941,'deviceScaleFactor':1,'mobile':False})
++    nav('/login'); wait('!!document.querySelector("#email")'); cdp.js("document.querySelector('#email').value="+json.dumps(fixture['user']['email'])+";document.querySelector('#password').value="+json.dumps(PASSWORD)+";document.querySelector('form').requestSubmit();true"); wait('location.pathname!=="/login" && !!document.querySelector("[data-global-source]")')
++    page()
++    check('history_has_all_five_distinct_workflow_states',cdp.js('(()=>{const s=[...document.querySelectorAll(".ops-workflow-compact")].map(e=>e.dataset.workflowStatus);return '+json.dumps(list(fixture['documents']))+'.every(x=>s.includes(x))})()'))
++    check('page_summary_scope_and_counts_are_explicit',cdp.js('document.body.textContent.includes("Ringkasan 5 dokumen pada halaman ini") && [...document.querySelectorAll(".ops-workflow-page-summary strong")].map(e=>e.textContent).join(",")==="1,1,1,2"'))
++    check('history_kpi_shows_page_approval_count_instead_of_unselected_document',cdp.js('document.body.textContent.includes("1 disetujui") && document.body.textContent.includes("Dokumen pada halaman ini; sesuai filter")'))
++    check('history_has_review_and_approval_staff_and_wib',cdp.js('document.querySelector(".ops-workflow-compact[data-workflow-status=approved]").textContent.includes("QA Accounting Reviewer") && document.querySelector(".ops-workflow-compact[data-workflow-status=approved]").textContent.includes("QA Finance Approver") && document.querySelector(".ops-workflow-compact[data-workflow-status=approved]").textContent.includes("WIB")'))
++    screenshot('history-desktop.png')
++    # Exercise native SPA navigation from the status link.
++    cdp.js('document.querySelector(".ops-workflow-compact[data-workflow-status=approved] a").click();true'); wait('document.querySelector(".ops-workflow-panel[data-workflow-status=approved]") && document.querySelector("#premium-shell")?.dataset.ready==="true"')
++    check('history_link_opens_approved_detail_in_spa',cdp.js('document.querySelectorAll(".ops-workflow-steps .is-done").length===3'))
++    check('approved_detail_hides_repeat_approval_forms',cdp.js('!document.querySelector(".ops-approval-actions") && document.querySelector(".ops-workflow-panel").textContent.includes("Disetujui untuk rekonsiliasi")'))
++    check('approval_is_distinguished_from_matching',cdp.js('document.querySelector(".ops-workflow-footnote").textContent.includes("ditampilkan terpisah di menu Rekonsiliasi Bank")'))
++    screenshot('approved-desktop.png',detail=True); screenshot('approved-mobile.png',390,844,True)
++    check('mobile_approved_panel_has_no_page_overflow',cdp.js('document.documentElement.scrollWidth<=innerWidth && document.querySelector(".ops-workflow-panel").getBoundingClientRect().right<=innerWidth'))
++    cdp.call('Emulation.setDeviceMetricsOverride',{'width':1672,'height':941,'deviceScaleFactor':1,'mobile':False})
++    for state in ['submitted','reviewed','changes_requested','draft']:
++        page(state); check('detail_status_'+state,cdp.js('document.querySelector(".ops-workflow-panel").dataset.workflowStatus==='+json.dumps(state)))
++        expected={'submitted':1,'reviewed':2,'changes_requested':0,'draft':0}[state]
++        check('completed_stage_count_'+state,cdp.js('document.querySelectorAll(".ops-workflow-steps .is-done").length==='+str(expected)))
++        if state=='submitted':
++            check('maker_is_told_to_use_an_independent_reviewer',cdp.js('document.querySelector(".ops-workflow-next").textContent.includes("reviewer yang berbeda")')); screenshot('waiting-review-desktop.png',detail=True)
++        if state=='reviewed': screenshot('waiting-approval-desktop.png',detail=True)
++        if state=='changes_requested': screenshot('returned-desktop.png',detail=True)
++    page('approved','Spreadsheet Mapping'); check('workflow_panel_present_in_mapping',cdp.js('!!document.querySelector(".ops-workflow-panel[data-workflow-status=approved]")'))
++    check('read_views_did_not_change_finance_or_approval_counts',finance()==baseline)
++    check('no_runtime_javascript_errors',not ERRORS)
++    cdp.js("document.querySelector('form[action$=\"/logout\"]').requestSubmit();true"); wait('location.pathname==="/login"')
++except Exception as error:
++    failure=type(error).__name__+': '+str(error)
++    if cdp:
++        try: (OUT/'failure.png').write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']))
++        except Exception: pass
++finally:
++    if fixture is None and (OUT.parent/'fixture-checkpoint.json').exists():
++        fixture=json.loads((OUT.parent/'fixture-checkpoint.json').read_text())
++    if cdp:
++        try: cdp.call('Browser.close')
++        except Exception: pass
++    if browser:
++        try: browser.wait(timeout=10)
++        except subprocess.TimeoutExpired: browser.terminate(); browser.wait(timeout=10)
++    if server: server.terminate(); server.wait(timeout=10)
++    if log: log.close()
++    if fixture:
++        try: result['qa_retired']=php('$f=json_decode('+json.dumps(json.dumps(fixture))+",true);$qa=require '../scripts/qa-v2-workload.php';echo json_encode($qa->retire($f));")
++        except Exception: result['qa_retired']=False
++    result['failure']=failure; result['javascript_errors']=ERRORS; result['processes_stopped']=(server is None or server.poll() is not None) and (browser is None or browser.poll() is not None)
++    (OUT/'results.json').write_text(json.dumps(result,indent=2),encoding='utf8'); print(json.dumps({'passed':sum(c['passed'] for c in result['checks']),'failure':failure,'retired':result.get('qa_retired')}),flush=True)
++    if failure or not result.get('qa_retired'): raise SystemExit(1)
+diff --git a/docs/guides/STATEMENT_REVIEW_APPROVAL_STATUS.md b/docs/guides/STATEMENT_REVIEW_APPROVAL_STATUS.md
+new file mode 100644
+index 0000000..42ad0d9
+--- /dev/null
++++ b/docs/guides/STATEMENT_REVIEW_APPROVAL_STATUS.md
+@@ -0,0 +1,22 @@
++# Membaca status review dan approval rekening koran
++
++Buka **Rekening Koran → Riwayat**. Kolom **Review & Approval** menunjukkan tahap persetujuan setiap dokumen, terpisah dari pemeriksaan keamanan dan validasi parsing. Ringkasan di atas tabel hanya menghitung dokumen pada halaman yang sedang ditampilkan, sesuai filter dan hak akses.
++
++| Informasi | Artinya | Langkah berikutnya |
++| --- | --- | --- |
++| Belum siap review | Belum ada hasil statement yang dapat diajukan | Selesaikan pemeriksaan keamanan dan parsing |
++| Belum diajukan | Hasil masih draft | Maker melengkapi pemeriksaan dan mengajukan review |
++| Menunggu review | Pengajuan tercatat, belum selesai direview | Reviewer memeriksa bukti dan memilih Review Bukti |
++| Menunggu approval | Review sudah selesai, belum disetujui | Approver memeriksa dan menyetujui untuk rekonsiliasi |
++| Disetujui untuk rekonsiliasi | Review, approval, dan snapshot persetujuan tercatat | Dokumen dapat dipakai pada proses rekonsiliasi |
++| Perlu perbaikan | Dokumen dikembalikan ke maker | Perbaiki dan ajukan ulang sesuai alur existing |
++| Arsip versi lama | Hasil lama sudah digantikan | Buka hasil terbaru dari Riwayat |
++| Status perlu diverifikasi | Bukti tahap atau snapshot belum dapat diautentikasi | Periksa riwayat bersama administrator; jangan memaksa approval |
++
++Klik **Lihat tahap & tindakan** atau **Lihat jejak persetujuan**. Halaman hasil menampilkan tiga tahap: pengajuan review, review bukti, dan approval untuk rekonsiliasi. Tahap selesai memuat nama pengguna dan waktu WIB; tahap yang belum selesai tetap ditandai jelas. Dokumen yang sudah disetujui menampilkan informasi penyelesaian tanpa tombol approval ulang.
++
++Gunakan **Perbarui Status** untuk membaca perubahan dari pengguna lain. Nama/waktu pada panel berasal dari jejak tindakan yang sesuai dengan versi dokumen. Jika pembuat, reviewer dan approver harus berbeda, panel memberi petunjuk akun independen; izin dan pemeriksaan server tetap menentukan apakah tindakan dapat dilakukan.
++
++Approval ini adalah persetujuan **dokumen untuk digunakan pada rekonsiliasi**. Hasil pencocokan transaksi bank/SAP berada pada **Rekonsiliasi Bank**. Validasi sumber, approval, hasil pencocokan, pelunasan AR/AP dan saldo cut-off Working Capital merupakan informasi berbeda.
++
++Setelah pembaruan, tekan **Ctrl+F5** untuk memuat tampilan terbaru. Dokumen aktual `#6f42fb5c` sudah memiliki pengajuan, review12Desember10:00WIB dan approval10:11WIB; pembaruan UI ini hanya menampilkan jejaknya.
+diff --git a/docs/reviews/STATEMENT_WORKFLOW_STATUS_UI_20261212.md b/docs/reviews/STATEMENT_WORKFLOW_STATUS_UI_20261212.md
+new file mode 100644
+index 0000000..c796f91
+--- /dev/null
++++ b/docs/reviews/STATEMENT_WORKFLOW_STATUS_UI_20261212.md
+@@ -0,0 +1,53 @@
++# Informasi review dan approval rekening koran — 12 Desember 2026
++
++Scope sebelum coding: pengguna meminta status sudah/belum review dan approval untuk rekonsiliasi mudah terlihat setelah pertanyaan import6f42fb5c yang ternyata sudah approved. Menu berubah: Rekening Koran → Riwayat dan PDF OCR Review/Spreadsheet Mapping/Review & Approval. Dependensi langsung: status dokumen, approval/snapshot/audit existing, izin perusahaan/sumber, pemisahan tugas. Tidak mengubah proses finansial, parsing, nilai, approval, worker, SAP atau status Matching.
++
++Ownership: service presentasi baru StatementWorkflowView; IntakeController.php hanya menyiapkan data tampilan batch; partial baru workflow-status (detail/compact); owned hunks import-scan-history.blade.php, statement-review.blade.php dan operations-v3.css. Preserve seluruh dirty parsing/intake/SAP/role-edit/START_FAROS_APP.ps1, khususnya preimage berisi perubahan sesi lain. Tambah focused tests/helper/browser/manual/evidence; shared logs append saja.
++
++Visual review memperluas ownership ke satu KPI pada canonical pages/statements.blade.php: Riwayat sebelumnya masih menampilkan Statement Approved/Belum dipilih meskipun halaman memuat dokumen approved. Gunakan jumlah persetujuan pada halaman yang sama, atau status dokumen terpilih. Preimage terbaru disimpan sebelum edit; seluruh perubahan parsing/intake lain tetap dipertahankan. Sel tabel Riwayat disejajarkan ke atas agar status langsung terlihat tanpa ruang kosong akibat kolom parsing panjang.
++
++Acceptance: label berbeda untuk belum diproses, draft/belum diajukan, submitted/menunggu review, reviewed/menunggu approval, approved/disetujui untuk rekonsiliasi, changes_requested/perbaikan dan superseded/arsip. Detail menampilkan tahap, pelaksana, waktuWIB, versi, langkah berikutnya dan alasan izin/pemisahan tugas; approved tidak menawarkan approval ulang. Riwayat menampilkan status per dokumen serta ringkasan halaman dengan cakupan jelas. Status selesai harus sesuai approval event terautentikasi dan approved snapshot namespace/version; jangan mengubah flag menjadi bukti. Nilai/validasi sumber/hasil rekonsiliasi tetap terpisah. Mint tokens, accessible status labels, desktop/mobile tanpa page overflow, tabel boleh scroll internal; refresh status melalui reload native existing.
++
++Security/tests: hanya import dalam bank.statement.view/company/environment/global source; tidak bocorkan nama/stage dokumen asing, tidak menampilkan stage arsip sebagai current, incomplete/missing/forged event atau snapshot tidak menjadi confirmed, no-op read tidak menambah approval/transaction/snapshot. Focused presentation + existing workflow/source/permission negatives; tidak sweep modul lain. Browser normal login dengan fixture Testing melalui workflow existing, read-only actual6f42fb5c bila tersedia akses session milik sendiri; jangan mereview/approve actual demi screenshot.
++
++Rollback: reverse owned hunks/preimages setelah cek pekerjaan baru. Tidak restore whole shared files di atas perubahan lain. Tidak ada tabel/migration/ERD/data dictionary baru; existing hubungan Import → BankStatement → StatementApproval/AuditEvent/ApprovedSnapshot → transaksi tetap. Tidak menghapus histori atau membuka fase baru. Pemeriksaan migrasi sebelum edit dicatat di evidence.
++
++## Implementasi dan relasi
++
++Riwayat menampilkan ringkasan empat kategori pada halaman15dokumen yang sedang dibuka, kolom Review & Approval berisi tahap selesai/belum, nama pelaksana, waktuWIB dan tautan detail. KPI Persetujuan Dokumen memakai jumlah disetujui pada halaman/filter yang sama bila tidak ada dokumen terpilih; pada detail memakai status dokumen tersebut. Ringkasan tidak mengaku total seluruh perusahaan. Scan/parsing/validasi tetap terpisah dalam kolom existing.
++
++Detail pada PDF OCR Review, Spreadsheet Mapping dan Review & Approval menampilkan panel mint tiga tahap: pengajuan, review, approval untuk rekonsiliasi. Header status/versi, nama/waktu dari receipt terautentikasi, indikator selesai/belum, petunjuk langkah berikutnya serta pemisahan maker/reviewer/approver/hak akses. Dokumen approved/superseded tidak merender form approval ulang. Semua route/service/actionAbilities, policy, source validation dan version guard existing tetap dipakai; tidak ada izin baru, approval otomatis baru atau perubahan alokasi.
++
++Service StatementWorkflowView hanya membaca. Query batch MySQL8 ROW_NUMBER membatasi ke satu versi current per import plus satu arsip yang secara eksplisit dipilih. Cocokkan company/bank/environment import dan statement, pertahankan Eloquent global source scope, bank.statement.view company grants sebelum membaca status/nama. Baca receipt dan snapshot metadata saja; tidak menyalin/decrypt semua normalized rows atau snapshot payload untuk status. AuditRecord existing diautentikasi dari batch lengkap; stage harus cocok actor/version/checksum/company. Approval memerlukan seluruh chain serta snapshot namespace/version/maker/reviewer/approver dan signed statement.snapshot_completed yang cocok content_hash. Hilangnya receipt, signature atau snapshot ditampilkan Status perlu diverifikasi. Ini status riwayat persetujuan, bukan pengganti verifikasi payload/source pada tindakan finansial.
++
++```mermaid
++flowchart LR
++  I[Import dalam company/source yang diizinkan] --> S[Statement current atau arsip terpilih]
++  S --> R[Receipt pengajuan / review / approval]
++  R --> A[Audit metadata dan signature existing]
++  S --> P[Approved snapshot metadata]
++  P --> A
++  A --> V[Status read-only, nama, waktu WIB, langkah berikutnya]
++  V --> H[Riwayat dan KPI pada halaman ini]
++  V --> D[Panel detail tiga tahap]
++```
++
++Changed runtime7: `app/Services/Parsing/StatementWorkflowView.php` baru; `app/Http/Controllers/IntakeController.php` data tampilan saja; `resources/views/workspace/operations/workflow-status.blade.php` baru; owned hunks `import-scan-history.blade.php`, `statement-review.blade.php`, `resources/views/workspace/pages/statements.blade.php` KPI dan `public/css/operations-v3.css`. Tambahan test StatementWorkflowViewTest, scripts/qa-statement-workflow-ui.php dan statement-workflow-ui-browser.py, guide/evidence dan append logs. File CSS/views/controller sudah dirty sebelum task: preimages menyimpan perubahan itu, rollback tidak boleh memakai git restore keseluruhan. Tidak mengedit ParsingProgress/StatementValidation/parser/worker/role atau engine recon.
++
++## Bukti pengujian
++
++**45 unique latest focused cases /367 assertions PASS**, dengan provenance case-by-case pada test-provenance.json. tests-final.xml mencatat41pass/1fail pada42kasus; period-recheck.xml menggantikan tepat satu kasus dengan1pass/14assertions; post-visual-tests.xml13pass/121assertions menggantikan10kasus baru dan menambah3CanonicalStatement. Ini bukan klaim satu combined run45kasus lulus. Suite terkait: new display, StatementWorkflowPhase05, ParsingHttpPhase05, ParseProgressAutoSubmit, CanonicalStatement. Termasuk source/role/company/independence/version/security negatives existing. Tidak melakukan sweep unrelated Bank/AR/AP/WC.
++
++Kasus gagal pertama tests-first7fail/3pass karena setup langsung execute parser belum menjalankan tahap StatementAutoSubmit yang biasanya dipanggil job; fixture diperbaiki dengan memanggil service existing, bukan menulis status atau melemahkan guard. Combined run berikut memiliki1HTTP missing-period explanation failure setelah assertions parsing92% dan no-approval lulus. Saat itu ada runner parsing lain memakai schema/disk fake Testing yang sama; konflik lingkungan mungkin terkait, tetapi sebab exception spesifik tidak terekam. Kasus tersebut dijalankan terisolasi setelah overlap berhenti dan lulus seluruh14assertions termasuk STATEMENT_SOURCE_INCOMPLETE. Tidak mengubah assertion atau financial engine. Failed HTML/XML disimpan dengan CSRF token direduksi, tidak mencatat token asli.
++
++Browser akhir **20/20 PASS**: normal login,5status sintetis dibuat via workflow existing, overview counts1/1/1/2 dan KPI1disetujui, staf/waktuWIB, SPA history→approved detail,3stage done vs1/2/0/0, petunjuk akun independen, no duplicate approval form pada approved, disclaimer matching, mapping panel, mobile390x844 no page overflow, noJSerror, read-view counts approval/snapshot/transaction/allocation unchanged. Captures desktop1672x941/mobile; screenshots history, approved desktop/mobile, waiting-review, waiting-approval, returned dilihat secara visual. Browser-before-kpi19pass dipertahankan; final mencakup KPI/align-top correction.
++
++Browser-attempt1 gagal saat decoding output setup CLI setelah fixture parsial. Detail exception asal tidak terekam; fixture milik task company14636 diidentifikasi melalui QAF_STATUS prefix/audit actor dan dinonaktifkan dengan audit (first-fixture-retired.json); histori/snapshot sintetis tidak dihapus. Helper sekarang menyimpan checkpoint sebelum setiap langkah dan mengembalikan reason tersanitasi untuk cleanup aman. Seed berikut/final sukses; keduanya punya akun/company/source milik task retired dan browser/server stopped. Tidak ada SAP request atau financial transition actual demi screenshot. Screenshot/final fixtures adalah Testing sintetis, bukan business UAT atau bukti bank live.
++
++Actual import6f42fb5c diperiksa read-only: approvedversion4, pengajuan11Des15:48WIB, review12Des10:00WIB, approval12Des10:11WIB, satu snapshot dan3receipt. Header/display baru mengonfirmasi ketiga stage signed; nama tidak dimasukkan ke JSON diagnosis. Tidak mengapprove/review ulang actual atau memodifikasi nilai/source. Audit view existing imports.viewed/statement.viewed tetap berlaku; engineering preimages/hash/patch/provenance/manual tersedia di evidence.
++
++## Panduan dan keterbatasan
++
++Refresh **Ctrl+F5**, buka Rekening Koran → Riwayat, lalu Lihat tahap & tindakan / Lihat jejak persetujuan. Gunakan Perbarui Status untuk perubahan pengguna lain; status alur dibaca saat halaman dimuat, sementara polling scan/parsing existing tetap berjalan sendiri. Approved artinya persetujuan dokumen untuk rekonsiliasi; hasil matching ada pada menu Bank. Panduan [STATEMENT_REVIEW_APPROVAL_STATUS.md](../guides/STATEMENT_REVIEW_APPROVAL_STATUS.md).
++
++Tidak ada migration/tabel aplikasi/ERD/data dictionary baru;33migrasi existing tetap Ran. Tidak mengubah canonical UAT, role/grant actual, SAP credential/source, financial approval, source file, transaksi, saldo atau worker. Perubahan layout/source-code lokal sudah diminta user; tidak membuka fase atau meminta approval implementasi ulang. Rollback owned deltas/preimages saja dan pertahankan semua signed history. Tidak mengklaim live financial UAT/full-load/Production deployment.

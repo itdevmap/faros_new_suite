@@ -29,6 +29,24 @@ class ReportCenter
         return array_map('intval', $v['company_ids']);
     }
 
+    /** Same canonical validation, with no financial calculation or capture. */
+    public function parameters(User $user, string $kind, array $input): array
+    {
+        if ($kind !== 'working_capital') {
+            return app(ManagementReports::class)->scopedParameters($user, $kind, $input);
+        }
+        app(ReportRegistry::class)->authorize($user, $kind, $this->scopeIds($input));
+        foreach (['source_id', 'card_code', 'status', 'include_provisional'] as $key) {
+            if (!empty($input[$key])) { throw new DomainException('REPORT_FILTER_NOT_APPLICABLE'); }
+        }
+        $p = app(CashReportService::class)->parameters($user, $input + ['as_of'=>C::now('Asia/Jakarta')->toDateString(), 'weeks'=>4]);
+        $p['authorized_company_ids'] = app(ReportRegistry::class)->companyIds($user, $kind);
+        if ($p['bank_account_id']) {
+            abort_unless(BankAccount::whereKey($p['bank_account_id'])->whereIn('company_id',$p['company_ids'])->where('environment',$p['environment'])->where('currency_code',$p['currency'])->where('is_active',true)->exists(),404);
+        }
+        return $p + ['period_start'=>$p['cutoff']];
+    }
+
     public function calculate(User $user, string $kind, array $input): array
     {
         app(ReportRegistry::class)->authorize($user, $kind, $this->scopeIds($input));

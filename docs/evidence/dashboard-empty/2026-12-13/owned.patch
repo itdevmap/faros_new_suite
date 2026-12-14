@@ -1,0 +1,62 @@
+--- baseline/faros-app/app/Http/Controllers/ManagementReportController.php
++++ faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -48,6 +48,10 @@
+                 if ($tab === 'Ringkasan' && !$r->boolean('details') && config('v2.dashboard_async_display')) {
+                     $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('financial', $r->user(), $input);
+                     $analysis = $dashboardDisplay['data']['analysis'] ?? null;
++                    if ($r->boolean('display_status')) {
++                        return response(json_encode(['status'=>$dashboardDisplay['status'],'prepared_at'=>$dashboardDisplay['prepared_at'] ?? null],JSON_THROW_ON_ERROR),200,
++                            ['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
++                    }
+                 } else {
+                     $analysis = $svc->calculate($r->user(), $input);
+                 }
+--- baseline/faros-app/public/js/dashboard-display.js
++++ faros-app/public/js/dashboard-display.js
+@@ -9,11 +9,22 @@
+     const current = () => panel.isConnected && location.href === href && !document.querySelector('#premium-shell[aria-busy="true"]') && document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision;
+     const button = panel.querySelector('[data-dashboard-display-retry]');
+     const poller = createDisplayPoller({
+-        attempts: 30, delay: 5000,
++        // The existing worker has a 480-second preparation budget. Keep a
++        // bounded visible-page wait long enough to observe its result.
++        attempts: 120, delay: 5000,
+         current,
+         read: async signal => {
+-            const response = await fetch(href, {method: 'GET', signal, credentials: 'same-origin', cache: 'no-store', headers: {'X-Requested-With': 'XMLHttpRequest'}});
++            const url = new URL(href); url.searchParams.set('display_status', '1');
++            const response = await fetch(url, {method: 'GET', signal, credentials: 'same-origin', cache: 'no-store', headers: {'X-Requested-With': 'XMLHttpRequest', Accept:'application/json'}});
+             if (!response.ok || response.redirected) throw new Error('dashboard-read');
++            if ((response.headers.get('content-type') || '').includes('application/json')) {
++                const result = await response.json();
++                if (!current()) return false;
++                if (result.status === 'PREPARING') return true;
++                if (result.status !== 'READY') throw new Error('dashboard-preparation');
++                location.reload(); return false;
++            }
++            // Existing portfolio pages still return their authorized HTML.
+             const next = new DOMParser().parseFromString(await response.text(), 'text/html');
+             if (!current()) return false;
+             if (!next.querySelector('[data-live-dashboard], [data-v2-reconciliation]')) throw new Error('dashboard-page');
+--- baseline/faros-app/public/js/control-v3.js
++++ faros-app/public/js/control-v3.js
+@@ -16,6 +16,8 @@
+         if(button.hasAttribute('data-control-close'))button.closest('dialog').close();
+     });
+     try{
++        // Start recovery before chart/other module setup can fail or delay it.
++        if(root.querySelector('[data-dashboard-display-pending]'))(await import('./dashboard-display.js?v=20261213-recovery')).mountDashboardDisplay(root);
+         if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js')).mount(root);
+         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
+         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
+--- baseline/faros-app/resources/views/workspace/pages/dashboard-display-status.blade.php
++++ faros-app/resources/views/workspace/pages/dashboard-display-status.blade.php
+@@ -1,7 +1,7 @@
+ @if(($dashboardDisplay['status'] ?? null) === 'PREPARING')
+ <div role="status" class="live-feedback" data-dashboard-display-pending>
+     <span data-dashboard-display-message>Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis; angka yang belum terverifikasi tetap belum tersedia.</span>
+-    <button type="button" class="control-button" data-dashboard-display-retry hidden>Coba muat ulang</button>
++    <button type="button" class="control-button" data-dashboard-display-retry>Coba periksa kembali</button>
+ </div>
+ @elseif(($dashboardDisplay['status'] ?? null) === 'WORKER_REQUIRED')
+ <p role="status" class="live-feedback">Ringkasan memerlukan worker tampilan. Periksa status worker pada menu SAP / Riwayat.</p>

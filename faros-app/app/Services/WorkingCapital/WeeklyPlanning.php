@@ -1,7 +1,7 @@
 <?php
 namespace App\Services\WorkingCapital;
 
-use App\Models\{BankAccount,ApprovedStatementSnapshot,CashWorkflow,CashSnapshot,SapDataSource,User};
+use App\Models\{BankAccount,ApprovedStatementSnapshot,CashWorkflow,CashSnapshot,SapDataSource,User,Company};
 use App\Services\{AccessControl,ApprovalPolicy,AuditTrailService,TestingWorkflowAccess};
 use App\Services\Reconciliation\SnapshotEvidence;
 use App\Support\Decimal as D;
@@ -107,8 +107,12 @@ class WeeklyPlanning
     private function date(string $date,string $week):void { if($date<$week||$date>C::parse($week)->addDays(6)->toDateString())throw new DomainException('WEEKLY_DATE_OUTSIDE_WEEK'); }
     public function holdingScope(BankAccount $a,BankAccount $b,array $d):void
     {
-        $holding=array_map('intval',config('weekly_workspace.holding_company_ids',[]));
-        if(!$holding)throw new DomainException('WEEKLY_HOLDING_NOT_CONFIGURED');
+        // Current reads after company locks also see an Admin designation changed
+        // after an earlier REPEATABLE READ snapshot in this approval transaction.
+        $companies=Company::whereIn('id',[$a->company_id,$b->company_id])->orderBy('id');
+        if(DB::transactionLevel()>0)$companies->lockForUpdate();
+        $holding=$companies->get()->filter(fn($c)=>app(HoldingConfiguration::class)->isHolding($c))->modelKeys();
+        if(!$holding&&!app(HoldingConfiguration::class)->ids())throw new DomainException('WEEKLY_HOLDING_NOT_CONFIGURED');
         if($a->company_id===$b->company_id||$a->environment!==$b->environment||$a->currency_code!==$b->currency_code||!in_array($d['leg']==='contribution'?$b->company_id:$a->company_id,$holding,true)||in_array($d['leg']==='contribution'?$a->company_id:$b->company_id,$holding,true))throw new DomainException('WEEKLY_HOLDING_LEG_INVALID');
         if($d['mechanism']==='capital_contribution'&&empty($d['policy_reference']))throw new DomainException('WEEKLY_CAPITAL_POLICY_REFERENCE_REQUIRED');
     }

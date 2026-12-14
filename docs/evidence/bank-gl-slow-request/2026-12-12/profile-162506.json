@@ -1,0 +1,211 @@
+{
+    "at_utc": "2026-12-12T16:25:04+00:00",
+    "controller_seconds": 2.021090030670166,
+    "total_seconds": 2.3202691078186035,
+    "queries": 148,
+    "sql_ms": 864.3100000000002,
+    "raw_source_queries": 0,
+    "pending": true,
+    "analysis_ready": false,
+    "error_present": false,
+    "analysis_hash": null,
+    "overview_hash": null,
+    "peak_bytes": 33554432,
+    "query_groups": {
+        "BankDisplayReadScope::fingerprint > BankWorkspaceProjection::read > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read": {
+            "calls": 1,
+            "sql_ms": 301.14
+        },
+        "BankDisplayReadScope::fingerprint > BankWorkspaceProjection::read > BankReconciliation::displayComparison > BankWorkspaceSummary::difference": {
+            "calls": 1,
+            "sql_ms": 103.77
+        },
+        "MatchingEvidence::latestRecords > BankMatchingState::verifyMany > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read": {
+            "calls": 1,
+            "sql_ms": 74.14
+        },
+        "BankReconciliationController::pageRead > BankReconciliationController::{closure:App\\Http\\Controllers\\BankReconciliationController::page():117} > BankDisplayReadScope::{closure:App\\Services\\Reconciliation\\BankDisplayReadScope::run():17} > BankDisplayReadScope::run": {
+            "calls": 7,
+            "sql_ms": 54.690000000000005
+        },
+        "BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read > BankReconciliationController::pageRead > BankReconciliationController::{closure:App\\Http\\Controllers\\BankReconciliationController::page():117}": {
+            "calls": 4,
+            "sql_ms": 47.63
+        },
+        "AccessControl::allows > BankReconciliationController::pageRead > BankReconciliationController::{closure:App\\Http\\Controllers\\BankReconciliationController::page():117} > BankDisplayReadScope::{closure:App\\Services\\Reconciliation\\BankDisplayReadScope::run():17}": {
+            "calls": 16,
+            "sql_ms": 23.960000000000008
+        },
+        "SnapshotEvidence::publishedContext > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read > BankReconciliationController::pageRead": {
+            "calls": 8,
+            "sql_ms": 23.62
+        },
+        "AuditTrailService::{closure:App\\Services\\AuditTrailService::append():22} > AuditTrailService::append > BankReconciliationController::pageRead > BankReconciliationController::{closure:App\\Http\\Controllers\\BankReconciliationController::page():117}": {
+            "calls": 6,
+            "sql_ms": 19.58
+        },
+        "AccessControl::allows > AdministrationController::allowedTabs": {
+            "calls": 12,
+            "sql_ms": 18.44
+        },
+        "BankReconciliation::consumed > BankReconciliation::bankConsumedBatch > FinancialPage::operational > BankReconciliationController::pageRead": {
+            "calls": 3,
+            "sql_ms": 15.21
+        },
+        "SnapshotEvidence::publishedContext > BankWorkspaceProjection::read > BankReconciliation::displayComparison > BankWorkspaceSummary::difference": {
+            "calls": 8,
+            "sql_ms": 14.79
+        },
+        "AccessControl::allows": {
+            "calls": 6,
+            "sql_ms": 12.75
+        },
+        "SnapshotEvidence::publishedContext > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read > BankReconciliationController::pageRead": {
+            "calls": 8,
+            "sql_ms": 12.659999999999998
+        },
+        "AccessControl::companyIds": {
+            "calls": 6,
+            "sql_ms": 12.09
+        },
+        "SnapshotEvidence::publishedContext > BankWorkspaceProjection::read > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read": {
+            "calls": 8,
+            "sql_ms": 12.04
+        },
+        "AccessControl::allows > AccessControl::authorize > BankWorkspaceProjection::read > BankReconciliation::displayComparison": {
+            "calls": 4,
+            "sql_ms": 8.28
+        },
+        "BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read > BankReconciliationController::pageRead > BankReconciliationController::{closure:App\\Http\\Controllers\\BankReconciliationController::page():117}": {
+            "calls": 1,
+            "sql_ms": 8.1
+        },
+        "BankReconciliation::bankConsumedBatch > FinancialPage::operational > BankReconciliationController::pageRead > BankReconciliationController::{closure:App\\Http\\Controllers\\BankReconciliationController::page():117}": {
+            "calls": 1,
+            "sql_ms": 7.81
+        },
+        "GlobalSourceContext::options": {
+            "calls": 2,
+            "sql_ms": 6.7
+        },
+        "AccessControl::allows > AccessControl::authorize > BankGlAnalysis::read > BankReconciliationController::pageRead": {
+            "calls": 4,
+            "sql_ms": 6.4
+        },
+        "AccessControl::companyIds > BankReconciliationController::pageRead > BankReconciliationController::{closure:App\\Http\\Controllers\\BankReconciliationController::page():117} > BankDisplayReadScope::{closure:App\\Services\\Reconciliation\\BankDisplayReadScope::run():17}": {
+            "calls": 3,
+            "sql_ms": 6.109999999999999
+        },
+        "AccessControl::allows > AccessControl::authorize > BankWorkspaceProjection::read > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17}": {
+            "calls": 4,
+            "sql_ms": 5.95
+        },
+        "BankDisplayReadScope::run > BankReconciliationController::page": {
+            "calls": 1,
+            "sql_ms": 5.84
+        },
+        "AccessControl::allows > AccessControl::authorize > BankWorkspaceSummary::read > BankReconciliationController::pageRead": {
+            "calls": 4,
+            "sql_ms": 5.38
+        },
+        "ReportRegistry::capabilities > ReportRegistry::available": {
+            "calls": 2,
+            "sql_ms": 5.34
+        },
+        "BankReferenceException::current > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read > BankReconciliationController::pageRead": {
+            "calls": 1,
+            "sql_ms": 4.88
+        },
+        "ReconciliationWorkflow::integrity > BankReconciliation::consumed > BankReconciliation::bankConsumedBatch > FinancialPage::operational": {
+            "calls": 1,
+            "sql_ms": 4.5
+        },
+        "BankWorkspaceSummary::difference > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read > BankReconciliationController::pageRead": {
+            "calls": 1,
+            "sql_ms": 3.81
+        },
+        "AccessControl::allows > GlobalSourceContext::companyIds > GlobalSourceContext::options": {
+            "calls": 2,
+            "sql_ms": 3.64
+        },
+        "MatchingEvidence::event > SmartBankMatching::runIntegrity > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read": {
+            "calls": 1,
+            "sql_ms": 3.32
+        },
+        "AuditTrailService::authenticate > SnapshotEvidence::publishedContext > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read": {
+            "calls": 2,
+            "sql_ms": 3.2199999999999998
+        },
+        "AuditTrailService::authenticate > SnapshotEvidence::publishedContext > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read": {
+            "calls": 2,
+            "sql_ms": 2.8
+        },
+        "BankWorkspaceSummary::movementOverview > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read > BankReconciliationController::pageRead": {
+            "calls": 1,
+            "sql_ms": 2.78
+        },
+        "AuditTrailService::authenticate > SnapshotEvidence::publishedContext > BankWorkspaceProjection::read > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17}": {
+            "calls": 2,
+            "sql_ms": 2.77
+        },
+        "AuditTrailService::authenticate > SnapshotEvidence::publishedContext > BankWorkspaceProjection::read > BankReconciliation::displayComparison": {
+            "calls": 2,
+            "sql_ms": 2.37
+        },
+        "BankWorkspaceProjection::read > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read > BankReconciliationController::pageRead": {
+            "calls": 1,
+            "sql_ms": 1.64
+        },
+        "AuditTrailService::authenticate > ReconciliationWorkflow::integrity > BankReconciliation::consumed > BankReconciliation::bankConsumedBatch": {
+            "calls": 1,
+            "sql_ms": 1.64
+        },
+        "AuditTrailService::authenticate > BankReconciliation::consumed > BankReconciliation::bankConsumedBatch > FinancialPage::operational": {
+            "calls": 1,
+            "sql_ms": 1.54
+        },
+        "BankReconciliation::account > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read > BankReconciliationController::pageRead": {
+            "calls": 1,
+            "sql_ms": 1.5
+        },
+        "BankReconciliation::account > BankWorkspaceProjection::read > BankReconciliation::displayComparison > BankWorkspaceSummary::difference": {
+            "calls": 1,
+            "sql_ms": 1.5
+        },
+        "BankReconciliation::account > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read > BankReconciliationController::pageRead": {
+            "calls": 1,
+            "sql_ms": 1.49
+        },
+        "BankReferenceException::verify > SmartBankMatching::runIntegrity > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read": {
+            "calls": 1,
+            "sql_ms": 1.49
+        },
+        "BankReconciliation::account > BankWorkspaceProjection::read > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read": {
+            "calls": 1,
+            "sql_ms": 1.47
+        },
+        "ReportRegistry::grants > ReportRegistry::available": {
+            "calls": 1,
+            "sql_ms": 1.41
+        },
+        "BankReferenceException::verify > BankReferenceException::current > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19} > BankWorkspaceSummary::read": {
+            "calls": 1,
+            "sql_ms": 1.4
+        },
+        "GlobalSourceContext::companyIds > GlobalSourceContext::options": {
+            "calls": 1,
+            "sql_ms": 1.38
+        },
+        "BankWorkspaceProjection::read > BankReconciliation::displayComparison > BankWorkspaceSummary::difference > BankWorkspaceSummary::{closure:App\\Services\\Reconciliation\\BankWorkspaceSummary::read():19}": {
+            "calls": 1,
+            "sql_ms": 1.34
+        }
+    },
+    "slow_queries": [
+        {
+            "ms": 301.14,
+            "hash": "44770c7e829a32d2df89dd837c0d30ffa52064363871ea746e9af07c59e8e556",
+            "owner": "BankDisplayReadScope::fingerprint > BankWorkspaceProjection::read > BankGlAnalysis::{closure:App\\Services\\Reconciliation\\BankGlAnalysis::read():17} > BankGlAnalysis::read"
+        }
+    ]
+}

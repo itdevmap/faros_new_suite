@@ -1,0 +1,10 @@
+﻿from pathlib import Path
+p=Path('faros-app/resources/views/workspace/pages/bank-consolidation.blade.php');s=p.read_text(encoding='utf-8').replace("request()->except(['refresh','format','status'])","request()->except(['refresh','format','status','issue'])").replace("['q'=>null,'status'=>null]","['q'=>null,'status'=>null,'issue'=>null]")
+s=s.replace("@if(!empty($data['q'])||!empty($data['status']))", "@if(!empty($data['q'])||!empty($data['status'])||!empty($data['issue']))")
+s=s.replace("$link(['format'=>'csv','status'=>$data['status']??null])","$link(['format'=>'csv','status'=>$data['status']??null,'issue'=>$data['issue']??null])")
+s=s.replace("$link(['status'=>$key]) }}\"><span>{{ $label }}</span><strong>","$link(['status'=>$key,'issue'=>$key==='REVIEW'?'difference':null]) }}\"><span>{{ $label }}</span><strong>")
+s=s.replace('Status saldo rekening berbeda dari matching transaksi. GL belum tersedia termasuk perlu review.', 'Status saldo rekening berbeda dari matching transaksi. @if($model)<a href="{{ $link([\'issue\'=>\'gl_missing\']) }}">{{ count(array_filter($scopeRows,fn($r)=>$r[\'verified\']!==null&&$r[\'gl\']===null)) }} rekening menunggu bukti GL</a>.@endif')
+s=s.replace("@if($errors->any())", "@if(!empty($data['issue']))<p class=\"d2-table-note\">Detail difilter: {{ $data['issue']==='difference'?'hanya selisih Bank–GL yang terukur':'saldo bank terverifikasi dengan GL belum tersedia' }}. <a href=\"{{ $link([]) }}\">Hapus filter</a></p>@endif\n@if($errors->any())")
+s=s.replace("Snapshot SAP / pemetaan GL", "Snapshot SAP / pemetaan GL")
+s=s.replace("<small>Sync {{ $r['last_sync']", "<small>Batas snapshot SAP {{ $r['snapshot_cutoff']??'Tidak tersedia' }}</small><small>Sync {{ $r['last_sync']")
+p.write_text(s,encoding='utf-8')

@@ -1,0 +1,275 @@
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/DocumentEvidenceScope.php
+@@ -0,0 +1,64 @@
++<?php
++
++namespace App\Services\Reconciliation;
++
++use DomainException;
++
++/** Retained module evidence only. Every raw source row is still authenticated by SnapshotEvidence. */
++class DocumentEvidenceScope
++{
++    private array $controls = [];
++    private array $partners = [];
++    private array $journals = [];
++    private array $nativeDocuments = [];
++
++    public function __construct(public readonly string $module)
++    {
++        if (!in_array($module, ['ar', 'ap'], true)) { throw new DomainException('DOCUMENT_EVIDENCE_MODULE'); }
++    }
++
++    public function families(): array
++    {
++        return $this->module === 'ar'
++            ? ['Invoices', 'IncomingPayments', 'CreditNotes', 'DownPayments', 'InternalReconciliations', 'JournalEntries', 'ChartOfAccounts']
++            : ['PurchaseInvoices', 'VendorPayments', 'PurchaseCreditNotes', 'PurchaseDownPayments', 'InternalReconciliations', 'JournalEntries', 'ChartOfAccounts'];
++    }
++
++    public function identify(array $document, ?string $family = null): void
++    {
++        $excludedPayment = in_array($family, ['IncomingPayments','VendorPayments'], true) && in_array($document['DocType'] ?? null, ['rAccount', $this->module === 'ar' ? 'rSupplier' : 'rCustomer'], true);
++        // Analysis still retains and counts excluded payments, but their GL accounts
++        // must not expand the customer/vendor journal scope to unrelated expenses/banks.
++        if ($excludedPayment) { return; }
++        $type = match ($family) {
++            'Invoices'=>'ttARInvoice','IncomingPayments'=>'ttReceipt','CreditNotes'=>'ttARCreditNote','DownPayments'=>'ttARDownPayment',
++            'PurchaseInvoices'=>'ttAPInvoice','VendorPayments'=>'ttVendorPayment','PurchaseCreditNotes'=>'ttAPCreditNote','PurchaseDownPayments'=>'ttAPDownPayment',default=>null,
++        };
++        if ($type && !$excludedPayment && isset($document['DocEntry']) && is_scalar($document['DocEntry'])) { $this->nativeDocuments[$type][(string)$document['DocEntry']] = true; }
++        foreach (['ControlAccount'=>'controls', 'CardCode'=>'partners', 'TransNum'=>'journals'] as $field=>$set) {
++            if ($field === 'CardCode' && $excludedPayment) { continue; }
++            if (isset($document[$field]) && is_scalar($document[$field]) && (string)$document[$field] !== '') {
++                $this->{$set}[(string)$document[$field]] = true;
++            }
++        }
++    }
++
++    public function keepJournal(array $journal): bool
++    {
++        $native = $this->module === 'ar'
++            ? ['ttARInvoice', 'ttReceipt', 'ttARCreditNote', 'ttARDownPayment']
++            : ['ttAPInvoice', 'ttVendorPayment', 'ttAPCreditNote', 'ttAPDownPayment'];
++        if (isset($this->journals[(string)($journal['JdtNum'] ?? '')])) { return true; }
++        if (in_array($journal['OriginalJournal'] ?? null, $native, true)) {
++            if (!isset($journal['Original']) || !is_scalar($journal['Original']) || isset($this->nativeDocuments[$journal['OriginalJournal']][(string)$journal['Original']])) { return true; }
++        }
++        $lines = $journal['JournalEntryLines'] ?? null;
++        // Unknown shape cannot establish irrelevance. Keep it for the original validator.
++        if (!is_array($lines) || !$lines) { return true; }
++        foreach ($lines as $line) {
++            if (!is_array($line) || !isset($line['AccountCode']) || !is_scalar($line['AccountCode'])) { return true; }
++            if (isset($this->controls[(string)$line['AccountCode']]) || (isset($line['ShortName']) && is_scalar($line['ShortName']) && isset($this->partners[(string)$line['ShortName']]))) { return true; }
++        }
++        return false;
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/DashboardBankProgress.php
+@@ -0,0 +1,29 @@
++<?php
++
++namespace App\Services\Reconciliation;
++
++use App\Models\{BankAccount,BankMatchCurrent,BankTransaction,SapDataSource,User};
++use App\Services\AccessControl;
++use DomainException;
++use Illuminate\Support\Facades\{DB,Validator};
++use Illuminate\Validation\Rule;
++
++/** Display the same signed matching population as Bank monitoring, separately from final approval. */
++class DashboardBankProgress
++{
++    public function read(User $actor, array $input): array
++    {
++        $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','period_start'=>'required|date_format:Y-m-d','cutoff'=>'required|date_format:Y-m-d|after_or_equal:period_start|before_or_equal:today'])->validate();
++        $out=['module'=>'bank','label'=>'Bank','icon'=>'bank','done'=>null,'total'=>null,'finalized'=>null,'unit'=>'mutasi matched · approval terpisah'];
++        foreach($f['company_ids'] as $id) { foreach(['reports.view','bank.match.view','bank.statement.view'] as $right) { if(!app(AccessControl::class)->allows($actor,$right,(int)$id)) { return $out; } } }
++        return DB::transaction(function() use($f,$out) {
++        $accounts=BankAccount::whereIn('company_id',$f['company_ids'])->where('environment',$f['environment'])->where('currency_code',$f['currency'])->where('is_active',true)->whereIn('sap_data_source_id',SapDataSource::whereIn('company_id',$f['company_ids'])->where('environment',$f['environment'])->where('is_active',true)->select('id'))->when($f['source_id']??null,fn($q,$id)=>$q->where('sap_data_source_id',$id))->limit(101)->get();
++        if($accounts->count()>100) { throw new DomainException('REPORT_MASTER_LIMIT'); }
++        $tx=BankTransaction::whereIn('company_id',$f['company_ids'])->whereIn('bank_account_id',$accounts->modelKeys())->where('environment',$f['environment'])->where('currency_code',$f['currency'])->whereBetween('transaction_date',[$f['period_start'],$f['cutoff']]);
++        $states=BankMatchCurrent::whereIn('company_id',$f['company_ids'])->whereIn('bank_account_id',$accounts->modelKeys())->where('environment',$f['environment'])->whereIn('bank_transaction_id',(clone $tx)->select('bank_transactions.id'));
++        $p=app(BankMonitoringProjection::class)->read($states,$tx,$accounts,$f['period_start'],$f['cutoff']);
++        $matched=$final=0;foreach($p['groups'] as $g) { if($g['matching_status']==='MATCHED') { $matched+=(int)$g['n'];if($g['workflow_status']==='FINALIZED') { $final+=(int)$g['n']; } } }
++        return array_replace($out,['done'=>$p['transaction_count']?$matched:null,'total'=>$p['transaction_count']?:null,'finalized'=>$p['transaction_count']?$final:null]);
++        },3);
++    }
++}
+--- a/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
++++ b/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
+@@ -41,6 +41,14 @@
+         return $this->read($id, $objects, $cutoff, $current, financial: true);
+     }
+ 
++    /** Complete source authentication; preserve every sibling line of module-related journals. */
++    public function readDocuments(string $id, string $module, string $cutoff): array
++    {
++        $scope = new DocumentEvidenceScope($module);
++        $service = app($module === 'ar' ? ArReconciliation::class : ApReconciliation::class);
++        return $this->read($id, $service->requiredObjects(), $cutoff, financial: true, documentScope: $scope);
++    }
++
+     /** Authenticate the ENTIRE source; retain complete journals only for this bank GL.
+      * Supporting documents and every line of a retained journal remain available.
+      * This is account evidence, never a company-wide ledger projection.
+@@ -51,7 +59,7 @@
+         return $this->read($id, ['JournalEntries', 'ChartOfAccounts'], $cutoff, $current, financial: true, bankAccount: $account);
+     }
+ 
+-    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null): array
++    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null, ?DocumentEvidenceScope $documentScope = null): array
+     {
+         $s = SapSnapshot::findOrFail($id);
+         $source = SapDataSource::findOrFail($s->sap_data_source_id);
+@@ -88,6 +96,22 @@
+         $largest = (int) $sizes->max('largest');
+         if ($largest * 32 > $available || (clone $rowQuery)->whereNotIn('object_type', $run->object_types)->exists()) {
+             throw new DomainException($largest * 32 > $available ? 'RECON_SNAPSHOT_MEMORY_BUDGET' : 'RECON_SNAPSHOT_INTEGRITY');
++        }
++        if ($documentScope) {
++            // Identify all native document control/partner/JE keys before the ordered hash scan.
++            // This is independent of the family's position in the signed publication order.
++            foreach (array_diff($documentScope->families(), ['JournalEntries', 'ChartOfAccounts', 'InternalReconciliations']) as $family) {
++            $identities = (clone $rowQuery)->where('object_type', $family);
++            if (\Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id')) { $identities->forceIndex('sap_rows_snapshot_object_id'); }
++            foreach ($identities->lazyById(25) as $row) {
++                $p = $row->payload;
++                if ($row->company_id !== $s->company_id || $row->sap_data_source_id !== $source->id || $row->environment !== $s->environment || $row->company_db !== $s->company_db || !hash_equals($row->version_hash, $this->hash($p))) {
++                    throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
++                }
++                $documentScope->identify($p, $family);
++                unset($p);
++            }
++            }
+         }
+         $hash = hash_init('sha256');
+         $projection = $financial ? app(FinancialEvidenceProjection::class) : null;
+@@ -121,6 +145,10 @@
+                 hash_update($hash, ($firstRow ? '' : ',').$json);
+                 $firstRow = false;
+                 // Filtering occurs AFTER row authentication and canonical hashing.
++                if ($documentScope && (!in_array($object, $documentScope->families(), true) || ($object === 'JournalEntries' && !$documentScope->keepJournal($p)))) {
++                    unset($p, $json);
++                    continue;
++                }
+                 // Unknown journal shape is retained so the original validator fails closed.
+                 if ($bankAccount && $object === 'JournalEntries' && $this->unrelatedJournal($p, $bankAccount->gl_account)) {
+                     unset($p, $json);
+@@ -160,7 +188,8 @@
+         }
+ 
+         return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'objects' => $all, 'coverage' => $coverage]
+-            + ($bankAccount ? ['bank_projection' => ['account_id' => $bankAccount->id, 'gl_account' => $bankAccount->gl_account, 'retained_bytes' => $projectedBytes]] : []);
++            + ($bankAccount ? ['bank_projection' => ['account_id' => $bankAccount->id, 'gl_account' => $bankAccount->gl_account, 'retained_bytes' => $projectedBytes]] : [])
++            + ($documentScope ? ['document_projection' => ['module' => $documentScope->module, 'retained_bytes' => $projectedBytes, 'scope' => 'Module documents and complete related journals; not a company-wide ledger']] : []);
+     }
+ 
+     private function unrelatedJournal(array $journal, string $glAccount): bool
+--- a/faros-app/app/Services/Reconciliation/ArAnalysis.php
++++ b/faros-app/app/Services/Reconciliation/ArAnalysis.php
+@@ -21,7 +21,7 @@
+         return array_keys($tokens);
+     }
+     public function hash(array $p):string{return app(MatchingEvidence::class)->hash($p);}
+-    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ArAnalysis.php','ArPortfolio.php','ArReadiness.php','ArRecommendations.php','ArReconciliation.php','ArApplicationDates.php','ArSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php'])));}
++    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ArAnalysis.php','ArPortfolio.php','ArReadiness.php','ArRecommendations.php','ArReconciliation.php','ArApplicationDates.php','ArSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php','DocumentEvidenceScope.php'])));}
+     private function context(ArAnalysisRun $run):array {
+         $ctx=app(SnapshotEvidence::class)->publishedContext($run->sap_snapshot_id,app(ArReconciliation::class)->requiredObjects(),$run->cutoff);
+         foreach(['company_id','sap_data_source_id','environment','company_db'] as $field){if($ctx['snapshot']->$field!==$run->$field){throw new DomainException('AR_SOURCE_CHANGED');}}
+@@ -51,7 +51,7 @@
+             if(($run->payload['code']??null)!==$this->code()){throw new DomainException('AR_ANALYSIS_CODE_CHANGED');}
+             $this->context($run);
+             DB::transaction(function()use($run){$r=ArAnalysisRun::whereKey($run->id)->lockForUpdate()->firstOrFail();if($r->status==='queued'){$r->update(['status'=>'running']);app(AuditTrailService::class)->append('ar','ar.analysis_started','ar_analysis_run',$r->id,$r->actor_id,$r->company_id,after:['checksum'=>$r->input_hash,'status'=>'running']);}});
+-            $e=app(SnapshotEvidence::class)->readFinancial($run->sap_snapshot_id,app(ArReconciliation::class)->requiredObjects(),$run->cutoff);
++            $e=app(SnapshotEvidence::class)->readDocuments($run->sap_snapshot_id,'ar',$run->cutoff);
+             $data=$this->calculate($e,$run->cutoff,$run->currency_code);unset($e);
+             DB::transaction(function()use($run,$actor,$data){
+                 app(AccessControl::class)->lockForMutation($actor,'ar.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();
+--- a/faros-app/app/Services/Reconciliation/ApAnalysis.php
++++ b/faros-app/app/Services/Reconciliation/ApAnalysis.php
+@@ -21,7 +21,7 @@
+         return array_keys($tokens);
+     }
+     public function hash(array $p):string{return app(MatchingEvidence::class)->hash($p);}
+-    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ApAnalysis.php','ArPortfolio.php','ApPortfolio.php','ApReadiness.php','ApRecommendations.php','ArRecommendations.php','ApReconciliation.php','ApSourceSettlement.php','ArApplicationDates.php','ApSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php'])));}
++    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ApAnalysis.php','ArPortfolio.php','ApPortfolio.php','ApReadiness.php','ApRecommendations.php','ArRecommendations.php','ApReconciliation.php','ApSourceSettlement.php','ArApplicationDates.php','ApSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php','DocumentEvidenceScope.php'])));}
+     private function context(ApAnalysisRun $run):array {
+         $ctx=app(SnapshotEvidence::class)->publishedContext($run->sap_snapshot_id,app(ApSourceSettlement::class)->requiredObjects(),$run->cutoff);
+         foreach(['company_id','sap_data_source_id','environment','company_db'] as $field){if($ctx['snapshot']->$field!==$run->$field){throw new DomainException('AP_SOURCE_CHANGED');}}
+@@ -51,7 +51,7 @@
+             if(($run->payload['code']??null)!==$this->code()){throw new DomainException('AP_ANALYSIS_CODE_CHANGED');}
+             $this->context($run);
+             DB::transaction(function()use($run){$r=ApAnalysisRun::whereKey($run->id)->lockForUpdate()->firstOrFail();if($r->status==='queued'){$r->update(['status'=>'running']);app(AuditTrailService::class)->append('ap','ap.analysis_started','ap_analysis_run',$r->id,$r->actor_id,$r->company_id,after:['checksum'=>$r->input_hash,'status'=>'running']);}});
+-            $e=app(SnapshotEvidence::class)->readFinancial($run->sap_snapshot_id,app(ApSourceSettlement::class)->requiredObjects(),$run->cutoff);
++            $e=app(SnapshotEvidence::class)->readDocuments($run->sap_snapshot_id,'ap',$run->cutoff);
+             $data=$this->calculate($e,$run->cutoff,$run->currency_code);unset($e);
+             DB::transaction(function()use($run,$actor,$data){
+                 app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();
+--- a/faros-app/app/Support/OperationalDashboard.php
++++ b/faros-app/app/Support/OperationalDashboard.php
+@@ -34,6 +34,9 @@
+         }
+ 
+         $dashboard=$this->present($analysis, $input, $cash, $cashStatus);
++        if ($analysis && $ids && isset($input['period_start']) && config('v2.matching')) {
++            $dashboard['progress'][0] = app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($actor, $input);
++        }
+         if ($analysis && $ids) {
+             $difference = app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($actor, $input);
+             $dashboard['bank_difference_evidence'] = $difference;
+--- a/faros-app/app/Support/DashboardPage.php
++++ b/faros-app/app/Support/DashboardPage.php
+@@ -25,8 +25,8 @@
+         return $this->contract($dashboard, $input, [
+             'label' => 'OPERASIONAL FAROS', 'badge' => 'FAROS', 'provenance' => $input['environment'].' · '.$input['currency'].' · cut-off '.$input['cutoff'],
+             'bank_note' => $bankNote, 'ar_note' => $notes['ar'], 'ap_note' => $notes['ap'],
+-            'cash_note' => 'Bukti saldo bank pada cut-off terpilih', 'average' => null, 'average_note' => 'Memerlukan rangkaian minggu aktual lengkap',
+-            'progress_note' => isset($dashboard['document_portfolio'])?'Bank: mutasi terbukti. AR/AP: invoice matched dari analisis sumber; saldo dan approval terpisah.':'Bank: mutasi terbukti. AR/AP: cakupan control, bukan persentase invoice settled.',
++            'cash_note' => $dashboard['cash_balance'] === null ? 'Saldo terverifikasi belum tersedia pada cut-off; periksa cakupan rekening koran.' : 'Bukti saldo bank pada cut-off terpilih', 'average' => null, 'average_note' => 'Memerlukan rangkaian minggu aktual lengkap',
++            'progress_note' => isset($dashboard['document_portfolio'])?'Bank: hasil matching terakhir dalam periode; approval final terpisah. AR/AP: invoice matched dari analisis sumber; saldo dan approval terpisah.':'Bank: hasil matching dalam periode; approval final terpisah. AR/AP: cakupan control, bukan persentase invoice settled.',
+             'activity_note' => 'Jejak review FAROS; bukan ilustrasi atau klaim aktivitas SAP.', 'details_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'details' => 1])),
+             'alerts_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'tab' => 'Exceptions'])),
+             'activity_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'tab' => 'SLA'])),
+--- a/faros-app/app/Http/Controllers/ManagementReportController.php
++++ b/faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -33,6 +33,10 @@
+         $error = null;
+         $analysis = null;
+         $input = array_replace(['company_ids' => $ids, 'environment' => app()->environment('production') ? 'Production' : 'Testing', 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
++        if ($r->filled('cutoff') && !$r->filled('period_start')) {
++            $date = $r->validate(['cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])['cutoff'];
++            $input['period_start'] = CarbonImmutable::parse($date)->startOfMonth()->toDateString();
++        }
+         try {
+             if ($report) {
+                 $analysis = $svc->open($r->user(), $report);
+--- a/faros-app/resources/views/workspace/pages/dashboard.blade.php
++++ b/faros-app/resources/views/workspace/pages/dashboard.blade.php
+@@ -23,7 +23,7 @@
+     <a href="{{ $dashboard['bank_difference_evidence']['detail_url'] ?? $workspaceUrl('bank') }}" data-premium-nav aria-label="Rincian Bank Difference" data-bank-difference-kpi><x-ui.kpi-card title="Bank Difference" :value="$money($dashboard['bank_difference'])" icon="bank" :note="$meta['bank_note']" :badge="($dashboard['bank_difference_evidence']['partial'] ?? false) ? 'Parsial' : $meta['badge']"/></a>
+     <a href="{{ $workspaceUrl('ar') }}" data-premium-nav aria-label="Rincian Piutang Outstanding"><x-ui.kpi-card title="Piutang Outstanding" :value="$money($dashboard['ar'])" icon="users" tone="amber" :note="$meta['ar_note']" :badge="$meta['badge']"/></a>
+     <a href="{{ $workspaceUrl('ap') }}" data-premium-nav aria-label="Rincian Utang Outstanding"><x-ui.kpi-card title="Utang Outstanding" :value="$money($dashboard['ap'])" icon="coins" tone="amber" :note="$meta['ap_note']" :badge="$meta['badge']"/></a>
+-    <a href="{{ $workspaceUrl('working-capital') }}" data-premium-nav aria-label="Rincian Projected Cash"><x-ui.kpi-card title="Projected Cash" :value="$money($dashboard['projected'])" icon="trend" note="Forecast mingguan · funding draft dikecualikan" badge="Proyeksi"/></a>
++    <a href="{{ $workspaceUrl('working-capital') }}" data-premium-nav aria-label="Rincian Projected Cash"><x-ui.kpi-card title="Projected Cash" :value="$money($dashboard['projected'])" icon="trend" :note="$dashboard['projected']===null ? 'Forecast memerlukan bukti cut-off dan rencana kas/budget disetujui' : 'Forecast mingguan; funding draft dikecualikan'" badge="Proyeksi"/></a>
+ </section>
+ @include('workspace.pages.dashboard-document-portfolio',['portfolios'=>$dashboard['document_portfolio']??[],'portfolioInput'=>$input])
+ <div class="v3-middle-grid" data-geometry="middle">
+--- a/faros-app/resources/views/workspace/pages/dashboard-document-portfolio.blade.php
++++ b/faros-app/resources/views/workspace/pages/dashboard-document-portfolio.blade.php
+@@ -12,11 +12,13 @@
+ @if($p['status']==='NOT_AUTHORIZED')<p class="dashboard-document-note">Hak akses {{ strtoupper($docModule) }} belum tersedia untuk seluruh perusahaan terpilih.</p>
+ @else
+ <div class="dashboard-document-metrics">
+-<a data-premium-nav href="{{ $docLink(['tab'=>$docModule==='ar'?'Outstanding AR':'Outstanding AP']) }}"><span>Outstanding</span><strong data-document-outstanding>{{ $docMoney($p['display_amount']) }}</strong><small>{{ $p['partial']?'Subtotal diketahui; total belum final':$p['open_count'].' invoice bersaldo positif' }}</small></a>
++<a data-premium-nav href="{{ $docLink(['tab'=>$docModule==='ar'?'Outstanding AR':'Outstanding AP']) }}"><span>Outstanding</span><strong data-document-outstanding>{{ $docMoney($p['display_amount']) }}</strong><small>{{ !$p['scope_complete']?'Jumlah invoice belum tersedia':($p['partial']?'Subtotal diketahui; total belum final':$p['open_count'].' invoice bersaldo positif') }}</small></a>
+ <a data-premium-nav href="{{ $docLink(['tab'=>'Daftar Invoice','due_state'=>'OVERDUE']) }}"><span>Lewat jatuh tempo</span><strong data-document-overdue>{{ $docMoney($p['display_overdue']) }}</strong><small>{{ $p['overdue_partial']?'Subtotal diketahui; ':'' }}{{ $p['overdue_count'] }} invoice</small></a>
+ <a data-premium-nav href="{{ $docLink(['tab'=>'Daftar Invoice','due_state'=>'DUE_SOON']) }}"><span>Jatuh tempo 7 hari berikutnya</span><strong>{{ $docMoney($p['scope_complete']?$p['due_soon']:null) }}</strong><small>{{ $p['due_soon_count'] }} invoice{{ $p['unknown']||$p['unknown_due']?' · saldo diketahui saja':'' }}</small></a>
+ </div>
+ <p class="dashboard-document-note">Saldo SAP saat snapshot {{ implode(', ',$p['as_of'])?:'belum terverifikasi' }} · {{ $p['documents'] }} invoice · {{ $p['verified_sources'] }}/{{ $p['expected_sources'] }} sumber terverifikasi.</p>
++@if(!$p['scope_complete'] && in_array('ANALYSIS_MISSING',$p['issues'],true))<p class="dashboard-document-warning" role="status">Data SAP tersedia; hasil analisis {{ strtoupper($docModule) }} pada cut-off terpilih belum terbentuk. Buka Lihat Detail untuk menyiapkan analisis.</p>@endif
++@if(!$p['scope_complete'] && in_array('ANALYSIS_PENDING',$p['issues'],true))<p class="dashboard-document-warning" role="status">Analisis {{ strtoupper($docModule) }} sedang mengantre atau diproses. Muat ulang setelah selesai.</p>@endif
+ @if(!$p['scope_complete'])<p class="dashboard-document-warning" role="status">{{ in_array('EXTRACTION_DATES_DIFFER',$p['issues'],true)?'Tanggal snapshot antar sumber berbeda; pilih satu sumber untuk total yang sebanding.':'Analisis pada sumber, mata uang atau cut-off terpilih belum lengkap. Buka modul terkait untuk status analisis.' }}</p>@endif
+ <details class="dashboard-document-details"><summary>Aging, status pencocokan &amp; cakupan bukti</summary>
+ <div class="dashboard-document-aging">@foreach(['not_due'=>'Belum jatuh tempo','0_30'=>'0–30 hari','31_60'=>'31–60 hari','61_90'=>'61–90 hari','90_plus'=>'>90 hari'] as $bucket=>$name)<a data-premium-nav href="{{ $docLink(['tab'=>$docModule==='ar'?'AR Aging':'AP Aging','aging_bucket'=>$bucket]) }}"><span>{{ $name }}</span><strong>{{ $docMoney($p['scope_complete']?$p['aging'][$bucket]:null) }}</strong></a>@endforeach</div>

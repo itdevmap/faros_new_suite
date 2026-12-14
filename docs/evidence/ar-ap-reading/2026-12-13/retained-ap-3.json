@@ -1,0 +1,132 @@
+{
+    "module": "ap",
+    "source_id": 3,
+    "snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+    "cutoff": "2026-12-12",
+    "source_version": 4,
+    "normal_projection_budget": 16777216,
+    "projection_bytes": {
+        "ChartOfAccounts": 186975,
+        "CreditNotes": 2,
+        "Deposits": 2,
+        "DownPayments": 2,
+        "IncomingPayments": 2,
+        "Invoices": 2,
+        "JournalEntries": 2008308,
+        "PurchaseCreditNotes": 31986,
+        "PurchaseDownPayments": 46505,
+        "PurchaseInvoices": 1448638,
+        "VendorPayments": 3362424
+    },
+    "authenticated_read_seconds": 104.639,
+    "calculation_seconds": 3.494,
+    "peak_memory": 148897792,
+    "summary": {
+        "invoices": 1826,
+        "payments": 917,
+        "controls": [
+            "2.1.6.11.21.99",
+            "2.1.2.11.21.05",
+            "2.1.2.12.21.01",
+            "2.1.2.12.21.13",
+            "2.1.2.11.21.02",
+            "2.1.6.11.21.03",
+            "200.112.101",
+            "2.1.2.12.21.11",
+            "200.117.999",
+            "2.1.2.12.21.08",
+            "2.1.2.11.21.04",
+            "221.02.03.01",
+            "221.02.04.01"
+        ],
+        "control_problems": [],
+        "excluded_invoices": 230,
+        "excluded_payments": 20,
+        "automatic_matches": 723,
+        "automatic_amount": "11763773426.2100"
+    },
+    "rows": {
+        "PurchaseInvoices": {
+            "count": 1826,
+            "matching_status": {
+                "MATCHED": 723,
+                "EXCLUDED": 230,
+                "WAITING_SOURCE": 849,
+                "DISCREPANCY": 24
+            },
+            "sap_status": {
+                "CLOSED": 1224,
+                "CANCELED": 230,
+                "OPEN": 372
+            },
+            "portfolio_states": {
+                "SETTLED": 1224,
+                "CANCELED": 230,
+                "OVERDUE": 253,
+                "DUE_SOON": 25,
+                "NOT_YET_DUE": 93,
+                "UNKNOWN": 1
+            },
+            "known_native_open": "8273734302.2200",
+            "known_native_overdue": "6833666638.5600",
+            "reasons": {
+                "SAP_DOCUMENT_CANCELED": 230,
+                "PAYMENT_WITHHOLDING_UNSUPPORTED": 421,
+                "IR_COVERAGE_NOT_EXHAUSTIVE": 873,
+                "SETTLEMENT_PAYMENT_CAPACITY": 24,
+                "SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED": 54,
+                "CREDIT_CANCELLATION_ASOF_UNPROVEN": 1
+            },
+            "null": {
+                "document_total": 284,
+                "open_amount": 1103,
+                "due_date": 230
+            },
+            "portfolio_reasons": {
+                "AP_PORTFOLIO_DP_CONTRACT": 1
+            },
+            "unknown_native": [
+                {
+                    "source_key": "35759",
+                    "reasons": [
+                        "AP_PORTFOLIO_DP_CONTRACT"
+                    ],
+                    "header": {
+                        "basis": "SAP_EXTRACT_DOCUMENT_HEADER",
+                        "total": "1355400.0000",
+                        "total_basis": "SAP_NET_DOCUMENT_TOTAL",
+                        "due_date": "2026-11-30",
+                        "document_status": "OPEN",
+                        "cancellation_status": "ACTIVE"
+                    },
+                    "DocTotal": "1355400.0",
+                    "PaidToDate": "0.0",
+                    "DownPaymentAmount": "3162600.0"
+                }
+            ]
+        },
+        "VendorPayments": {
+            "count": 917,
+            "matching_status": {
+                "MATCHED": 468,
+                "WAITING_SOURCE": 422,
+                "EXCLUDED": 20,
+                "UNMATCHED": 5,
+                "PARTIAL_MATCH": 2
+            },
+            "sap_status": {
+                "ACTIVE": 897,
+                "CANCELED": 20
+            },
+            "null": {
+                "open_amount": 917,
+                "due_date": 917
+            },
+            "reasons": {
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 422,
+                "SAP_DOCUMENT_CANCELED": 20
+            }
+        }
+    },
+    "writes": []
+}

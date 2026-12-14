@@ -1,0 +1,482 @@
+--- a/faros-app/.env.example
++++ b/faros-app/.env.example
+@@ -49,3 +49,6 @@
+ FAROS_SAP_MAX_RECORDS=10000
+ FAROS_SAP_MAX_PAGES=500
+ FAROS_SAP_MAX_BUFFER_MIB=256
++
++# Prepare /reports displays on the existing database reconciliation worker.
++FAROS_REPORT_ASYNC_DISPLAY=false
+--- a/faros-app/config/v2.php
++++ b/faros-app/config/v2.php
+@@ -1,6 +1,7 @@
+ <?php
+ 
+ return [
++    'report_async_display' => env('FAROS_REPORT_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+     'dashboard_async_display' => env('FAROS_DASHBOARD_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+     'bank_async_display' => env('FAROS_BANK_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+     'ap_workspace' => env('FAROS_AP_WORKSPACE', env('APP_ENV') === 'local'),
+--- a/faros-app/resources/views/workspace/pages/report-center.blade.php
++++ b/faros-app/resources/views/workspace/pages/report-center.blade.php
+@@ -9,6 +9,16 @@
+ @foreach(['status','report_error'] as $message)@if(session($message))<div class="control-feedback {{ $message==='status'?'':'error' }}" role="{{ $message==='status'?'status':'alert' }}">{{ session($message) }}</div>@endif @endforeach
+ @if($errors->any())<div class="control-feedback error" role="alert"><strong>Filter atau perubahan belum diterapkan.</strong><ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
+ @if(!$operational)<p class="control-feedback" role="status">SIMULASI LOKAL · Struktur laporan dapat ditinjau. Perhitungan, riwayat, snapshot dan ekspor operasional hanya tersedia setelah memilih sumber operasional.</p>@endif
++@if(isset($reportDisplay) && $reportDisplay['status']!=='READY')
++<section class="control-card" role="status" aria-live="polite" @if($reportDisplay['status']==='PREPARING') data-report-display-pending aria-busy="true" @endif>
++<h2>{{ $reportDisplay['status']==='PREPARING'?'Menyiapkan laporan terverifikasi':($reportDisplay['status']==='WORKER_REQUIRED'?'Worker laporan perlu diaktifkan':'Persiapan laporan belum berhasil') }}</h2>
++<p data-report-display-message>{{ $reportDisplay['status']==='PREPARING'?'Bukti sedang menunggu atau diperiksa oleh worker. Halaman diperbarui otomatis saat siap; nilai belum tersedia sampai pemeriksaan selesai.':(in_array($reportDisplay['reason_code']??null,['REPORT_DISPLAY_SIZE','RECON_SNAPSHOT_MEMORY_BUDGET','BANK_DISPLAY_PREPARATION_TIMEOUT'],true)?'Cakupan laporan melebihi kapasitas atau waktu persiapan. Persempit perusahaan, sumber, rekening atau periode, lalu terapkan filter kembali. Tidak ada hasil parsial yang digunakan.':'Periksa worker Rekonsiliasi di menu System. Muat ulang setelah worker aktif; percobaan gagal dapat diulang setelah satu menit.') }}</p>
++@if($reportDisplay['status']==='PREPARING')<button type="button" class="control-button" data-report-display-retry hidden>Coba muat ulang</button>@else<a class="control-button" href="{{ request()->fullUrl() }}" data-premium-nav>Muat ulang</a>@endif
++<p class="control-caption">Hasil mengikuti perusahaan, sumber, environment, periode dan izin Anda. Simpan Snapshot tersedia setelah laporan siap.</p>
++</section>
++@elseif(isset($reportDisplay) && $reportDisplay['status']==='READY')
++<p class="control-caption" role="status">Laporan terverifikasi disiapkan {{ $reportDisplay['prepared_at'] }} UTC. Perubahan bukti atau filter memerlukan persiapan ulang.</p>
++@endif
+ @if($error)<div class="control-feedback error" role="alert">{{ $error }} <a href="{{ route('reports.index',['kind'=>$kind]) }}" data-premium-nav>Coba lagi</a></div>@endif
+ <form method="get" action="{{ route('reports.index') }}" class="control-card rc-filters" data-pending-form>
+ <input type="hidden" name="kind" value="{{ $kind }}">
+@@ -25,7 +35,7 @@
+ @endif
+ @if($kind==='working_capital')<label>As-of<input type="date" name="as_of" value="{{ $input['as_of'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label><label>Horizon minggu<input type="number" name="weeks" min="1" max="13" value="{{ $input['weeks'] }}" required></label>@else<label>Status bukti<select name="status"><option value="">Semua status</option>@foreach(['complete'=>'Lengkap','incomplete'=>'Perlu bukti'] as $value=>$label)<option value="{{ $value }}" @selected(($input['status']??'')===$value)>{{ $label }}</option>@endforeach</select></label>@endif
+ @if($kind==='audit_closing')<label>Batas analisis SLA (jam)<input type="number" name="sla_hours" min="1" max="8760" value="{{ $input['sla_hours']??48 }}"></label>@endif
+-<div class="rc-filter-actions"><button type="submit" class="control-button control-primary" @disabled(!$operational) data-pending-label="Menghitung laporan…">Terapkan Filter</button><a class="control-button" href="{{ route('reports.index',['kind'=>$kind]) }}" data-premium-nav>Reset</a></div>
++<div class="rc-filter-actions"><button type="submit" class="control-button control-primary" @disabled(!$operational) data-pending-label="Menyiapkan laporan…">Terapkan Filter</button><a class="control-button" href="{{ route('reports.index',['kind'=>$kind]) }}" data-premium-nav>Reset</a></div>
+ <p class="control-caption rc-full">Pilihan sumber mengikuti environment saat ini; terapkan environment dahulu untuk memperbarui pilihan. Periode akhir mengikuti cut-off. Semua nilai hanya untuk scope terpilih; bukti yang belum ada ditampilkan “Belum tersedia”.</p>
+ </form>
+ @php
+@@ -67,16 +77,16 @@
+ @php $target=in_array($kind,['bank','ar','ap'])?$kind:($kind==='working_capital'?'working-capital':null); $right=$target==='bank'?'bank.match.view':($target==='working-capital'?'working_capital.view':$target.'.view'); @endphp
+ @if($target&&app(\App\Services\AccessControl::class)->allows(auth()->user(),$right,(int)($row['company_id']??0)))<a class="control-link" href="{{ route('workspace.show',['module'=>$target,'mode'=>'operational']) }}" data-premium-nav>Buka modul terkait →</a>@endif
+ <p class="control-caption">Snapshot #{{ $row['snapshot_id']??$row['sap_snapshot_id']??$row['review_id']??'belum tersedia' }}</p></div></details></td></tr>
+-@empty<tr><td colspan="{{ count($columns)+1 }}" class="control-empty">Belum ada data pada filter ini. Tidak ada angka contoh yang dimasukkan ke laporan operasional.</td></tr>@endforelse
++@empty<tr><td colspan="{{ count($columns)+1 }}" class="control-empty">{{ isset($reportDisplay) && $reportDisplay['status']!=='READY'?'Detail belum tersedia selama persiapan laporan.':'Belum ada data pada filter ini. Tidak ada angka contoh yang dimasukkan ke laporan operasional.' }}</td></tr>@endforelse
+ </tbody></table></div><div class="control-pagination">{{ $rows->links() }}</div><p class="control-caption">Maksimum scope dihitung utuh sebelum pagination. Filter status membatasi detail, bukan mengubah total atau menyembunyikan pengecualian. Cut-off finansial berbeda dengan waktu status workflow saat capture.</p></x-ui.card>
+-<aside class="rc-side"><x-ui.card title="Scope & Sumber Bukti" icon="shield"><p><strong>{{ $input['environment'] }} · {{ $input['currency'] }}</strong></p><p>Cut-off {{ $input['cutoff'] }}</p><p>{{ count($analysis['access_company_ids']??[]) }} perusahaan termasuk peer terkait.</p><p class="control-caption">Saldo/total yang tidak lengkap tetap belum tersedia. Approval internal tidak membuktikan sumber SAP live.</p>
++<aside class="rc-side"><x-ui.card title="Scope & Sumber Bukti" icon="shield"><p><strong>{{ $input['environment'] }} · {{ $input['currency'] }}</strong></p><p>Cut-off {{ $input['cutoff'] }}</p><p>{{ $analysis===null?'Cakupan perusahaan belum tersedia.':count($analysis['access_company_ids']).' perusahaan termasuk peer terkait.' }}</p><p class="control-caption">Saldo/total yang tidak lengkap tetap belum tersedia. Approval internal tidak membuktikan sumber SAP live.</p>
+ @if($canCapture&&!$report)<form method="post" action="{{ route('reports.capture') }}" data-pending-form>@csrf<input type="hidden" name="kind" value="{{ $kind }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">@foreach($input as $key=>$value)@if(is_array($value))@if($key==='company_ids')@foreach($value as $id)<input type="hidden" name="company_ids[]" value="{{ $id }}">@endforeach @endif @else<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach<button class="control-button control-primary" type="submit" data-pending-label="Menyimpan snapshot…">Simpan Snapshot</button></form>@endif
+ @if($report&&$canExport)<p data-report-download-status role="status" aria-live="polite"></p><div class="rc-export">@foreach(['xlsx'=>'Ekspor Excel','pdf'=>'Ekspor PDF','print'=>'Cetak'] as $format=>$label)<a class="control-button" href="{{ route('reports.export',[$report,$format]) }}" @if($format!=='print') data-report-download @endif @if($format==='print') target="_blank" rel="noopener" @endif>{{ $label }}</a>@endforeach</div>@else<p class="control-caption">Ekspor memerlukan snapshot tersimpan serta izin export terpisah pada seluruh scope.</p>@endif
+ @if($report)<p class="control-caption">Snapshot tersimpan · {{ $analysis['captured_at'] }} UTC. Hak akses diperiksa kembali saat membuka dan ekspor.</p>@endif
+ </x-ui.card>
+ @if($kind==='working_capital')<x-ui.card title="Komponen laporan mingguan" icon="chart"><ul><li>Budget Mingguan & baseline</li><li>Budget vs Actual & variance</li><li>Rencana AR / Rencana AP</li><li>Forecast & Saldo Cut-off</li><li>Funding Holding: proposal / realisasi</li></ul><p class="control-caption">Actual mendatang belum tersedia. Usulan funding tidak menambah saldo riil.</p></x-ui.card>@endif
+ </aside></div>
+-@if($kind==='working_capital')
++@if($kind==='working_capital' && (!isset($reportDisplay) || $reportDisplay['status']==='READY'))
+ @include('workspace.operations.report-funding')
+ @endif
+ @if($kind==='audit_closing')
+--- a/faros-app/public/js/operations-v3.js
++++ b/faros-app/public/js/operations-v3.js
+@@ -6,9 +6,13 @@
+ import {mountBankDocuments} from './bank-multiple-allocation.js';
+ import {mountBankWorkbench} from './bank-workbench.js';
+ import {mountBankSummary} from './bank-summary-refresh.js';
++import {mountReportDisplay} from './report-display.js';
+ import {mountDashboardDisplay} from './dashboard-display.js';
++import {mountBankConsolidation} from './bank-consolidation.js';
+ 
+ export function mount(root){
++    mountBankConsolidation(root);
++    mountReportDisplay(root);
+     mountDashboardDisplay(root);
+     mountWeeklyWorkspace(root);
+     mountBankGlOpening(root);
+--- a/faros-app/app/Services/ManagedJobLease.php
++++ b/faros-app/app/Services/ManagedJobLease.php
+@@ -74,7 +74,7 @@
+     {
+         if($this->lost)throw new \DomainException('QUEUE_LEASE_LOST');
+         if (!$this->job || $this->renewing || $this->job->isDeleted() || $this->job->isReleased() || $this->now()-$this->lastPulse<15) return;
+-        if(in_array($this->context['processing_type']??null,[\App\Jobs\WarmBankWorkspaceProjection::class,\App\Jobs\WarmDashboardDisplay::class],true) && $this->now()-$this->startedAt>480){
++        if(in_array($this->context['processing_type']??null,[\App\Jobs\WarmBankWorkspaceProjection::class,\App\Jobs\WarmDashboardDisplay::class,\App\Jobs\WarmReportDisplay::class],true) && $this->now()-$this->startedAt>480){
+             throw new \DomainException('BANK_DISPLAY_PREPARATION_TIMEOUT');
+         }
+         $this->renewing=true;
+--- a/faros-app/app/Services/Reporting/ManagementReports.php
++++ b/faros-app/app/Services/Reporting/ManagementReports.php
+@@ -86,6 +86,14 @@
+ 
+     public function calculateScoped(User $u, string $kind, array $input): array
+     {
++        $p = $this->scopedParameters($u, $kind, $input);
++
++        return DB::transaction(fn () => $this->build($u, $p, $kind));
++    }
++
++    /** Validate a display scope without reading/decrypting financial evidence. */
++    public function scopedParameters(User $u, string $kind, array $input): array
++    {
+         if (! in_array($kind, ['bank', 'ar', 'ap', 'consolidated', 'audit_closing'], true)) {
+             throw new DomainException('REPORT_KIND_INVALID');
+         }
+@@ -118,7 +126,7 @@
+             throw new DomainException('REPORT_FILTER_NOT_APPLICABLE');
+         }
+ 
+-        return DB::transaction(fn () => $this->build($u, $p, $kind));
++        return $p;
+     }
+ 
+     private function build(User $u, array $p, ?string $kind = null): array
+--- a/faros-app/app/Services/Reporting/ReportCenter.php
++++ b/faros-app/app/Services/Reporting/ReportCenter.php
+@@ -29,6 +29,24 @@
+         return array_map('intval', $v['company_ids']);
+     }
+ 
++    /** Same canonical validation, with no financial calculation or capture. */
++    public function parameters(User $user, string $kind, array $input): array
++    {
++        if ($kind !== 'working_capital') {
++            return app(ManagementReports::class)->scopedParameters($user, $kind, $input);
++        }
++        app(ReportRegistry::class)->authorize($user, $kind, $this->scopeIds($input));
++        foreach (['source_id', 'card_code', 'status', 'include_provisional'] as $key) {
++            if (!empty($input[$key])) { throw new DomainException('REPORT_FILTER_NOT_APPLICABLE'); }
++        }
++        $p = app(CashReportService::class)->parameters($user, $input + ['as_of'=>C::now('Asia/Jakarta')->toDateString(), 'weeks'=>4]);
++        $p['authorized_company_ids'] = app(ReportRegistry::class)->companyIds($user, $kind);
++        if ($p['bank_account_id']) {
++            abort_unless(BankAccount::whereKey($p['bank_account_id'])->whereIn('company_id',$p['company_ids'])->where('environment',$p['environment'])->where('currency_code',$p['currency'])->where('is_active',true)->exists(),404);
++        }
++        return $p + ['period_start'=>$p['cutoff']];
++    }
++
+     public function calculate(User $user, string $kind, array $input): array
+     {
+         app(ReportRegistry::class)->authorize($user, $kind, $this->scopeIds($input));
+--- a/faros-app/app/Http/Controllers/ReportCenterController.php
++++ b/faros-app/app/Http/Controllers/ReportCenterController.php
+@@ -45,9 +45,16 @@
+             return view(\App\Support\ReportPage::VIEW, app(\App\Support\ReportPage::class)->fixture($tabs, $kind, $input));
+         }
+         $error = null;
++        $reportDisplay = null;
+         try {
+-            $analysis ??= $center->calculate($request->user(), $kind, $input);
+-            $input = $analysis['parameters'];
++            if ($analysis === null && config('v2.report_async_display')) {
++                $reportDisplay = app(\App\Services\Reporting\ReportDisplayProjection::class)->read($kind, $request->user(), $input);
++                $analysis = $reportDisplay['data'];
++                $input = $reportDisplay['parameters'];
++            } else {
++                $analysis ??= $center->calculate($request->user(), $kind, $input);
++            }
++            $input = $analysis['parameters'] ?? $input;
+         } catch (DomainException $e) {
+             $error = 'Laporan belum dapat dihitung. Periksa periode, sumber dan kelengkapan bukti. Kode: '.$e->getMessage();
+             app(AuditTrailService::class)->append('reports', 'report_center.rejected', 'report_workspace', actorId: $request->user()->id, after: ['status' => $kind, 'reason_code' => 'CALCULATION_REFUSED']);
+@@ -66,7 +73,7 @@
+         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $today->toDateString()];
+         app(AuditTrailService::class)->append('reports', 'report_center.viewed', 'report_workspace', actorId: $request->user()->id, after: ['status' => $kind, 'entity_ids' => $analysis['access_company_ids'] ?? []]);
+ 
+-        return view(\App\Support\ReportPage::VIEW, app(\App\Support\ReportPage::class)->operational(compact('tabs', 'kind', 'analysis', 'input', 'error', 'companies', 'sources', 'accounts', 'rows', 'history', 'canExport', 'canCapture', 'report', 'preview', 'managementWorkspace', 'operational', 'reportCenterWorkspace')));
++        return view(\App\Support\ReportPage::VIEW, app(\App\Support\ReportPage::class)->operational(compact('tabs', 'kind', 'analysis', 'input', 'error', 'companies', 'sources', 'accounts', 'rows', 'history', 'canExport', 'canCapture', 'report', 'preview', 'managementWorkspace', 'operational', 'reportCenterWorkspace', 'reportDisplay')));
+     }
+ 
+     public function capture(Request $request)
+--- /dev/null
++++ b/faros-app/app/Services/Reporting/ReportDisplayProjection.php
+@@ -0,0 +1,72 @@
++<?php
++
++namespace App\Services\Reporting;
++
++use App\Models\User;
++use App\Services\AuditTrailService;
++
++use DomainException;
++use Illuminate\Support\Facades\{Cache, Crypt, DB};
++
++/** Encrypted, version-bound display prepared by the existing reconciliation worker. */
++class ReportDisplayProjection
++{
++    public function read(string $kind, User $actor, array $input, bool $prepare = false): array
++    {
++        $input = app(ReportCenter::class)->parameters($actor, $kind, $input);
++        ksort($input);
++        return DB::transaction(function () use ($kind, $actor, $input, $prepare) {
++            $registry = app(ReportRegistry::class);
++            $scope = app(\App\Services\Reconciliation\MatchingEvidence::class)->hash([$kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
++                $actor->id, $input, $registry->companyIds($actor, $kind), now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
++                app(DashboardDisplayVersion::class)->read('financial', $input)]);
++            $key = 'faros:report:display:'.$scope;
++            $cache = Cache::store('file');
++            if ($cached = $this->cached($key, $scope)) {
++                if ($cached['status'] === 'READY') { $registry->authorize($actor, $kind, $cached['data']['access_company_ids']); }
++                return $cached;
++            }
++            if (!$prepare && config('v2.report_async_display')) {
++                if (config('queue.default') === 'sync') { return ['status' => 'WORKER_REQUIRED', 'data' => null, 'prepared_at' => null]; }
++                \App\Jobs\WarmReportDisplay::dispatch($actor->id, $kind, $input, $scope)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
++                return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null];
++            }
++            $lock = $cache->lock($key.':build', 480);
++            if (!$lock->get()) { return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null]; }
++            try {
++                if ($old = $this->cached($key, $scope)) {
++                    if ($old['status'] === 'READY') { $registry->authorize($actor, $kind, $old['data']['access_company_ids']); }
++                    return $old;
++                }
++                $data = app(ReportCenter::class)->calculate($actor, $kind, $input);
++                $registry->authorize($actor, $kind, $data['access_company_ids']);
++                $value = ['scope' => $scope, 'status' => 'READY', 'data' => $data, 'prepared_at' => gmdate('c'), 'verified_at' => time()];
++                $json = json_encode($value, JSON_THROW_ON_ERROR);
++                if (strlen($json) > 8 * 1024 * 1024) { throw new DomainException('REPORT_DISPLAY_SIZE'); }
++                $cache->put($key, Crypt::encryptString($json), 900);
++                app(AuditTrailService::class)->append('reports', 'report_center.display_prepared', 'report_workspace', actorId: $actor->id,
++                    after: ['environment' => $input['environment'], 'checksum' => $scope, 'status' => $kind]);
++                return $value;
++            } catch (\Throwable $e) {
++                if (!($e instanceof DomainException && $e->getMessage() === 'QUEUE_LEASE_LOST')) {
++                    $reason = $e instanceof DomainException && in_array($e->getMessage(), ['REPORT_DISPLAY_SIZE', 'RECON_SNAPSHOT_MEMORY_BUDGET', 'BANK_DISPLAY_PREPARATION_TIMEOUT'], true)
++                        ? $e->getMessage() : 'REPORT_DISPLAY_PREPARATION_FAILED';
++                    $cache->put($key, Crypt::encryptString(json_encode(['scope'=>$scope,'status'=>'FAILED','data'=>null,'prepared_at'=>null,'verified_at'=>time(),'reason_code'=>$reason], JSON_THROW_ON_ERROR)), 60);
++                }
++                throw $e;
++            } finally { $lock->release(); }
++        }) + ['parameters' => $input];
++    }
++
++    private function cached(string $key, string $scope): ?array
++    {
++        $raw = Cache::store('file')->get($key);
++        if (!is_string($raw) || strlen($raw) > 16 * 1024 * 1024) { return null; }
++        try { $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR); }
++        catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException) { return null; }
++        if (($value['scope'] ?? null) !== $scope || !in_array($value['status'] ?? null, ['READY','FAILED'], true) || !is_int($value['verified_at'] ?? null)
++            || $value['verified_at'] > time() || $value['verified_at'] < time() - (($value['status']??null)==='FAILED'?60:900)
++            || (($value['status']??null)==='READY'&&(!is_array($value['data']??null)||!is_array($value['data']['access_company_ids']??null)||($value['data']['version']??null)!=='MGMTCR1'))) { return null; }
++        return $value;
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Jobs/WarmReportDisplay.php
+@@ -0,0 +1,28 @@
++<?php
++
++namespace App\Jobs;
++
++use App\Models\User;
++use App\Services\Reporting\ReportDisplayProjection;
++use Illuminate\Contracts\Queue\{ShouldBeUnique, ShouldQueue};
++use Illuminate\Foundation\Queue\Queueable;
++use Illuminate\Support\Facades\Cache;
++
++/** Uses the existing read engines; never syncs SAP or changes financial state. */
++class WarmReportDisplay implements ShouldQueue, ShouldBeUnique
++{
++    use Queueable;
++    public int $tries = 1;
++    public int $timeout = 480;
++    public int $uniqueFor = 900;
++    public function __construct(public int $actorId, public string $kind, public array $input, public string $version) {}
++    public function uniqueVia() { return Cache::store('file'); }
++    public function uniqueId(): string { return $this->version; }
++    public function handle(): void
++    {
++        try { app(ReportDisplayProjection::class)->read($this->kind, User::findOrFail($this->actorId), $this->input, true); }
++        catch (\Throwable $e) {
++            throw new \RuntimeException($e instanceof \DomainException && preg_match('/^[A-Z_]+$/D', $e->getMessage()) ? $e->getMessage() : 'REPORT_DISPLAY_PREPARATION_FAILED');
++        }
++    }
++}
+--- /dev/null
++++ b/faros-app/public/js/report-display.js
+@@ -0,0 +1,32 @@
++import {createDisplayPoller} from './display-poller.js';
++
++export function mountReportDisplay(root) {
++const panel = root.querySelector('[data-report-display-pending]');
++if (panel && !panel.dataset.polling) {
++    panel.dataset.polling = '1';
++    const href = location.href;
++    const revision = document.querySelector('[data-global-source]')?.dataset.sourceRevision;
++    const current = () => panel.isConnected && location.href === href && !document.querySelector('#premium-shell[aria-busy="true"]') && document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision;
++    const button = panel.querySelector('[data-report-display-retry]');
++    const poller = createDisplayPoller({
++        attempts: 120, delay: 5000,
++        current,
++        read: async signal => {
++            const response = await fetch(href, {method: 'GET', signal, credentials: 'same-origin', cache: 'no-store', headers: {'X-Requested-With': 'XMLHttpRequest'}});
++            if (!response.ok || response.redirected) throw new Error('report-read');
++            const next = new DOMParser().parseFromString(await response.text(), 'text/html');
++            if (!current()) return false;
++            if (!next.querySelector('[data-report-center]')) throw new Error('report-page');
++            if (next.querySelector('[data-report-display-pending]')) return true;
++            location.reload();
++            return false;
++        },
++        failed: () => {
++            panel.querySelector('[data-report-display-message]').textContent = 'Laporan belum selesai disiapkan. Periksa worker Rekonsiliasi di System atau coba muat ulang.';
++            button.hidden = false;
++        },
++    });
++    button.addEventListener('click', () => { button.hidden = true; poller.start(true); });
++    poller.start();
++}
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/ReportDisplayPerformanceTest.php
+@@ -0,0 +1,161 @@
++<?php
++namespace Tests\Feature;
++
++use App\Jobs\WarmReportDisplay;
++use App\Models\{Company, Permission, Role, User};
++use App\Services\{AuditTrailService, SecurityCatalog};
++use App\Services\Reporting\{ReportCenter, ReportDisplayProjection, ReportRegistry};
++use Carbon\CarbonImmutable as C;
++use Illuminate\Auth\Access\AuthorizationException;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{Cache, Crypt, DB, Http, Queue};
++use Illuminate\Support\Str;
++use PHPUnit\Framework\Attributes\DataProvider;
++use Tests\TestCase;
++
++class ReportDisplayPerformanceTest extends TestCase
++{
++    use DatabaseTransactions;
++    private Company $company;
++    private User $reader;
++    protected function setUp(): void
++    {
++        parent::setUp(); Http::preventStrayRequests(); Queue::fake();
++        app(SecurityCatalog::class)->install();
++        config(['v2.report_async_display'=>true,'queue.default'=>'database']);
++        $this->company=Company::create(['company_code'=>'RDP_'.Str::upper(Str::random(8)),'company_name'=>'Isolated report display Testing']);
++        $this->reader=User::factory()->create();
++        $role=Role::create(['code'=>'rdp_'.Str::lower(Str::random(12)),'label'=>'Report display Testing']);
++        $codes=['reports.capture'];foreach(array_keys(ReportRegistry::KINDS) as $kind){$codes=array_merge($codes,app(ReportRegistry::class)->rights($kind));}
++        $role->permissions()->sync(Permission::whereIn('code',$codes)->pluck('id'));$this->reader->roles()->attach($role);
++        DB::table('user_company_access')->insert(['user_id'=>$this->reader->id,'company_id'=>$this->company->id,'can_view'=>true,'can_approve'=>false]);
++    }
++    private function input(array $extra=[]):array
++    {
++        return array_replace(['company_ids'=>[$this->company->id],'environment'=>'Testing','currency'=>'IDR','period_start'=>'2026-11-01','period_end'=>'2026-11-08','source_id'=>null,'bank_account_id'=>null,'card_code'=>null,'status'=>null,'ar_control'=>null,'ap_control'=>null,'cutoff'=>'2026-11-08','as_of'=>'2026-11-08','weeks'=>4,'sla_hours'=>48],$extra);
++    }
++    public static function kinds():array {return array_map(fn($kind)=>[$kind],array_keys(ReportRegistry::KINDS));}
++    #[DataProvider('kinds')]
++    public function test_all_report_kinds_defer_cold_calculation_and_preserve_unknowns(string $kind):void
++    {
++        $this->partialMock(ReportCenter::class)->shouldNotReceive('calculate');
++        $before=$this->counts();
++        $r=$this->actingAs($this->reader)->get(route('reports.index',['kind'=>$kind]+$this->input()))->assertOk()->assertSee('Menyiapkan laporan terverifikasi')->assertSee('data-report-display-pending',false)->assertDontSee('data-pending-label="Menyimpan snapshot',false);
++        $this->assertNull($r->viewData('analysis'));$this->assertSame($before,$this->counts());
++        Queue::assertPushed(WarmReportDisplay::class,fn($j)=>$j->kind===$kind&&$j->actorId===$this->reader->id&&$j->queue===config('v2.batch_queue'));
++        Http::assertNothingSent();
++    }
++    #[DataProvider('kinds')]
++    public function test_prepared_payload_matches_full_canonical_calculation(string $kind):void
++    {
++        C::setTestNow('2026-12-13 10:00:00');
++        try{
++            $expected=app(ReportCenter::class)->calculate($this->reader,$kind,$this->input());
++            $value=app(ReportDisplayProjection::class)->read($kind,$this->reader,$this->input(),true);
++            $this->assertSame('READY',$value['status']);$this->assertSame(app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($expected),app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($value['data']));
++            $this->partialMock(ReportCenter::class)->shouldNotReceive('calculate');
++            $again=app(ReportDisplayProjection::class)->read($kind,$this->reader,$this->input());$this->assertSame($value,$again);
++            $r=$this->actingAs($this->reader)->get(route('reports.index',['kind'=>$kind,'page'=>2,'history_page'=>2]+$this->input()))->assertOk()->assertDontSee('data-report-display-pending',false)->assertSee('Simpan Snapshot');
++            $this->assertSame(app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($expected),app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($r->viewData('analysis')));
++        }finally{C::setTestNow();}
++    }
++    public function test_current_company_permission_is_required_for_cached_read_and_delayed_job():void
++    {
++        $old=app(ReportDisplayProjection::class)->read('bank',$this->reader,$this->input(),true);
++        $job=new WarmReportDisplay($this->reader->id,'bank',$this->input(),$old['scope']);
++        DB::table('user_company_access')->where('user_id',$this->reader->id)->update(['can_view'=>false]);
++        $this->actingAs($this->reader)->get(route('reports.index',['kind'=>'bank']+$this->input()))->assertForbidden();
++        try{$job->handle();$this->fail('Revoked delayed job must fail');}catch(\RuntimeException $e){$this->assertSame('REPORT_DISPLAY_PREPARATION_FAILED',$e->getMessage());}
++    }
++    public function test_bank_only_rights_can_prepare_without_unrelated_module_rights():void
++    {
++        $role=$this->reader->roles()->sole();$role->permissions()->sync(Permission::whereIn('code',app(ReportRegistry::class)->rights('bank'))->pluck('id'));
++        $this->assertSame('READY',app(ReportDisplayProjection::class)->read('bank',$this->reader,$this->input(),true)['status']);
++        $this->actingAs($this->reader)->get(route('reports.index',['kind'=>'ar']+$this->input()))->assertForbidden();
++    }
++    public function test_cached_related_members_are_reauthorized():void
++    {
++        $service=app(ReportDisplayProjection::class);$old=$service->read('bank',$this->reader,$this->input(),true);
++        $other=Company::create(['company_code'=>'PEER_'.Str::upper(Str::random(8)),'company_name'=>'Foreign peer']);
++        $old['data']['access_company_ids'][]=$other->id;
++        Cache::store('file')->put('faros:report:display:'.$old['scope'],Crypt::encryptString(json_encode($old)),900);
++        $this->expectException(AuthorizationException::class);$service->read('bank',$this->reader,$this->input());
++    }
++    public function test_sync_queue_never_runs_heavy_work_in_a_get():void
++    {
++        config(['queue.default'=>'sync']);$this->partialMock(ReportCenter::class)->shouldNotReceive('calculate');
++        $r=$this->actingAs($this->reader)->get(route('reports.index',['kind'=>'bank']+$this->input()))->assertOk()->assertSee('Worker laporan perlu diaktifkan')->assertDontSee('data-report-display-pending',false);
++        $this->assertNull($r->viewData('analysis'));Queue::assertNothingPushed();
++    }
++    public function test_filter_changes_and_current_company_data_invalidate_the_old_result():void
++    {
++        $service=app(ReportDisplayProjection::class);$old=$service->read('bank',$this->reader,$this->input(),true);
++        foreach([['environment'=>'Production'],['currency'=>'USD'],['cutoff'=>'2026-11-09'],['period_start'=>'2026-11-02'],['status'=>'incomplete']] as $filter){$this->assertSame('PREPARING',$service->read('bank',$this->reader,$this->input($filter+['period_end'=>$filter['cutoff']??'2026-11-08']))['status']);}
++        $this->company->update(['company_name'=>'Revised identity']);$this->assertSame('PREPARING',$service->read('bank',$this->reader,$this->input())['status']);
++    }
++    public function test_equivalent_parameter_order_and_numeric_types_share_display():void
++    {
++        $service=app(ReportDisplayProjection::class);$old=$service->read('bank',$this->reader,$this->input(),true);
++        $input=array_reverse($this->input(),true);$input['company_ids']=[(string)$this->company->id];$input['sla_hours']='48';
++        $this->assertSame($old,$service->read('bank',$this->reader,$input));
++    }
++    public function test_corruption_and_expiration_never_return_old_totals():void
++    {
++        $service=app(ReportDisplayProjection::class);$old=$service->read('bank',$this->reader,$this->input(),true);$key='faros:report:display:'.$old['scope'];
++        foreach(['corrupt',Crypt::encryptString(json_encode(array_replace($old,['verified_at'=>time()-901]))),Crypt::encryptString(json_encode(array_replace($old,['verified_at'=>time()+60])))] as $raw){
++            Cache::store('file')->put($key,$raw,900);$value=$service->read('bank',$this->reader,$this->input());$this->assertSame('PREPARING',$value['status']);$this->assertNull($value['data']);
++        }
++    }
++    public function test_oversized_result_is_failed_and_never_truncated():void
++    {
++        $this->partialMock(ReportCenter::class)->shouldReceive('calculate')->once()->andReturn(['version'=>'MGMTCR1','access_company_ids'=>[$this->company->id],'padding'=>str_repeat('x',8*1024*1024)]);
++        $service=app(ReportDisplayProjection::class);
++        try{$service->read('bank',$this->reader,$this->input(),true);$this->fail('Oversized display must fail');}catch(\DomainException $e){$this->assertSame('REPORT_DISPLAY_SIZE',$e->getMessage());}
++        $next=$service->read('bank',$this->reader,$this->input());$this->assertSame('FAILED',$next['status']);$this->assertNull($next['data']);$this->assertSame('REPORT_DISPLAY_SIZE',$next['reason_code']);
++    }
++    public function test_invalid_period_rejected_before_dispatch():void
++    {
++        $this->actingAs($this->reader)->getJson(route('reports.index',['kind'=>'bank']+$this->input(['period_end'=>'2026-11-09'])))->assertUnprocessable();Queue::assertNothingPushed();
++    }
++    public function test_foreign_source_is_rejected_before_dispatch():void
++    {
++        $this->actingAs($this->reader)->get(route('reports.index',['kind'=>'bank']+$this->input(['source_id'=>999999999])))->assertNotFound();Queue::assertNothingPushed();
++    }
++    public function test_saved_snapshot_open_and_capture_do_not_use_display_cache():void
++    {
++        $center=app(ReportCenter::class);$r=$center->capture($this->reader,'bank',$this->input(),(string)Str::uuid());
++        $this->mock(ReportDisplayProjection::class)->shouldNotReceive('read');
++        $this->actingAs($this->reader)->get(route('reports.show',$r->id))->assertOk()->assertSee('Snapshot tersimpan');
++        $this->assertSame('bank',$center->open($this->reader,$r->id)['report_kind']);$this->assertTrue(app(AuditTrailService::class)->verify());
++    }
++    public function test_cooperative_worker_budget_applies_to_report_jobs():void
++    {
++        $queue='report_budget_'.bin2hex(random_bytes(8));$now=time();
++        $payload=json_encode(['uuid'=>(string)Str::uuid(),'displayName'=>WarmReportDisplay::class]);
++        $id=DB::table('jobs')->insertGetId(['queue'=>$queue,'payload'=>$payload,'attempts'=>1,'reserved_at'=>$now,'available_at'=>$now,'created_at'=>$now]);
++        $record=new \Illuminate\Queue\Jobs\DatabaseJobRecord((object)['id'=>$id,'queue'=>$queue,'payload'=>$payload,'attempts'=>1,'reserved_at'=>$now,'available_at'=>$now,'created_at'=>$now]);
++        $driver=new \Illuminate\Queue\DatabaseQueue(DB::connection(),'jobs',$queue,1200,false);$driver->setContainer($this->app);
++        $job=new \Illuminate\Queue\Jobs\DatabaseJob($this->app,$driver,$record,'database',$queue);
++        $lease=new class extends \App\Services\ManagedJobLease{public int $clock;protected function now():int{return $this->clock;}};
++        $lease->clock=$now;$lease->begin($job);$lease->clock=$now+481;
++        try{$lease->pulse();$this->fail('Report job must respect its 480s budget');}catch(\DomainException $e){$this->assertSame('BANK_DISPLAY_PREPARATION_TIMEOUT',$e->getMessage());}finally{$lease->finish(true);}
++    }
++    public function test_one_users_ready_display_is_never_served_to_another_actor():void
++    {
++        $service=app(ReportDisplayProjection::class);$service->read('bank',$this->reader,$this->input(),true);
++        $other=User::factory()->create();$other->roles()->attach($this->reader->roles()->sole());
++        DB::table('user_company_access')->insert(['user_id'=>$other->id,'company_id'=>$this->company->id,'can_view'=>true,'can_approve'=>false]);
++        $next=$service->read('bank',$other,$this->input());$this->assertSame('PREPARING',$next['status']);$this->assertNull($next['data']);
++    }
++    public function test_worker_failure_contains_no_exception_payload_and_leaves_no_partial_display():void
++    {
++        $this->partialMock(ReportCenter::class)->shouldReceive('calculate')->once()->andThrow(new \RuntimeException('synthetic-private-value'));
++        try{(new WarmReportDisplay($this->reader->id,'bank',$this->input(),'testing-version'))->handle();$this->fail('The worker must fail');}
++        catch(\RuntimeException $e){$this->assertSame('REPORT_DISPLAY_PREPARATION_FAILED',$e->getMessage());}
++        $next=app(ReportDisplayProjection::class)->read('bank',$this->reader,$this->input());$this->assertSame('FAILED',$next['status']);$this->assertNull($next['data']);
++    }
++    private function counts():array
++    {
++        $counts=[];foreach(['management_reports','bank_allocations','reconciliation_cases','reconciliation_snapshots','ar_settlements','ap_settlements','cash_plan_lines'] as $t)$counts[$t]=DB::table($t)->count();return $counts;
++    }
++}

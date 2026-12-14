@@ -1,0 +1,231 @@
+{
+  "unique_cases": 32,
+  "passed": 32,
+  "assertions": 192,
+  "cases": [
+    {
+      "class": "Tests\\Feature\\BankGlAsyncDisplayTest",
+      "name": "test_cold_daily_projection_skips_candidate_catalog_and_matches_full_totals",
+      "assertions": 9,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlAsyncDisplayTest",
+      "name": "test_cold_tab_shows_pending_without_any_raw_source_build_then_resolves",
+      "assertions": 14,
+      "passed": true,
+      "evidence": "tests-recheck.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlAsyncDisplayTest",
+      "name": "test_lines_companion_survives_absent_full_catalog_and_preserves_exact_rows",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlAsyncDisplayTest",
+      "name": "test_cached_lines_do_not_bypass_revoked_company_access",
+      "assertions": 2,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlAsyncDisplayTest",
+      "name": "test_synchronous_queue_configuration_returns_clear_error_without_inline_build",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlAsyncDisplayTest",
+      "name": "test_batched_matching_proofs_preserve_payload_and_reject_wrong_or_tampered_events",
+      "assertions": 9,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_all_scoped_accounts_are_shown_and_missing_evidence_is_not_zero",
+      "assertions": 17,
+      "passed": true,
+      "evidence": "tests-recheck.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_exclusive_counts_include_pending_approval_and_hold_without_double_counting",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_header_ignores_list_status_search_and_pagination_filters",
+      "assertions": 9,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_unprocessed_and_empty_windows_are_honest_and_do_not_divide_by_zero",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_display_difference_matches_original_engine_and_warm_switch_reads_no_raw_sap",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_projection_cutoff_cannot_pretend_to_cover_a_later_statement",
+      "assertions": 2,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_corrupt_state_is_refused_even_after_a_successful_read",
+      "assertions": 2,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_revoked_company_access_and_cross_source_snapshot_are_rejected",
+      "assertions": 3,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_missing_statement_does_not_turn_into_a_zero_or_a_fabricated_trend",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_stale_matching_run_goes_to_review_after_reference_policy_changes",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_finalized_matches_keep_their_approved_status_after_reference_policy_changes",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_balanced_movement_does_not_claim_a_verified_historical_closing_balance",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_trend_compares_absolute_differences_from_two_verified_contiguous_periods",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_zero_prior_difference_does_not_create_an_infinite_percentage",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-recheck.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_daily_projection_preserves_signed_movements_without_document_or_payment_metadata",
+      "assertions": 9,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_full_and_daily_encrypted_caches_cannot_be_replayed_into_each_other",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankWorkspaceSummaryTest",
+      "name": "test_busy_display_cache_keeps_verified_counts_and_returns_a_retry_state",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "name": "test_one_full_hash_is_shared_only_within_one_consistent_read",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "name": "test_foreign_namespace_insert_cannot_hide_behind_a_shared_fingerprint",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "name": "test_failure_discards_scope_and_immutable_update_guard_remains",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "name": "test_ready_page_hashes_metadata_once_and_keeps_financial_state",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "name": "test_source_change_invalidates_publication_memo_inside_scope",
+      "assertions": 3,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "name": "test_savepoint_rollback_cannot_keep_a_rolled_back_row_fingerprint",
+      "assertions": 3,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Unit\\BankMovementGroupsTest",
+      "name": "test_opposite_differences_retain_absolute_exposure",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Unit\\BankMovementGroupsTest",
+      "name": "test_dates_currencies_missing_evidence_and_shared_coa_are_not_combined",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests.xml"
+    },
+    {
+      "class": "Tests\\Unit\\BankMovementGroupsTest",
+      "name": "test_all_unknown_remains_no_total_instead_of_zero",
+      "assertions": 1,
+      "passed": true,
+      "evidence": "tests.xml"
+    }
+  ]
+}

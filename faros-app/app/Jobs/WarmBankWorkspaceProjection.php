@@ -13,17 +13,27 @@ class WarmBankWorkspaceProjection implements ShouldQueue, ShouldBeUnique
 {
     use Queueable;
     public int $tries = 1;
-    public int $timeout = 120;
-    public int $uniqueFor = 180;
-    public function __construct(public int $actorId, public int $accountId, public string $snapshotId, public string $cutoff) {}
-    public function uniqueId(): string { return hash('sha256', json_encode([app()->environment(),config('database.connections.mysql.database'),$this->actorId,$this->accountId,$this->snapshotId,$this->cutoff])); }
+    public int $timeout = 480;
+    public int $uniqueFor = 900;
+    public ?string $scopeVersion = null;
+    public string $projectionKind = 'documents';
+    public function __construct(public int $actorId, public int $accountId, public string $snapshotId, public string $cutoff, ?string $scopeVersion = null, string $projectionKind = 'documents') { $this->scopeVersion=$scopeVersion;$this->projectionKind=$projectionKind; }
+    public function uniqueId(): string { return hash('sha256', json_encode(['bank-display',app()->environment(),config('database.connections.mysql.host'),config('database.connections.mysql.port'),config('database.connections.mysql.database'),$this->accountId,$this->snapshotId,$this->cutoff,$this->scopeVersion])); }
     public function uniqueVia() { return Cache::store('file'); }
     public function handle(): void
     {
         try {
-            $p=app(BankWorkspaceProjection::class)->read(User::findOrFail($this->actorId),$this->accountId,$this->snapshotId,$this->cutoff);
+            if(!in_array($this->projectionKind,['full','documents','lines','partners','daily'],true))throw new \DomainException('BANK_PROJECTION_KIND_INVALID');
+            $p=app(BankWorkspaceProjection::class)->read(User::findOrFail($this->actorId),$this->accountId,$this->snapshotId,$this->cutoff,
+                dailyOnly:$this->projectionKind==='daily',partnerOnly:$this->projectionKind==='partners',documentsOnly:$this->projectionKind==='documents',linesOnly:$this->projectionKind==='lines',expectedScope:$this->scopeVersion);
+            app(\App\Services\ManagedJobLease::class)->counts(count($p['lines']));
             app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_prepared','bank_account',$this->accountId,$this->actorId,$p['evidence']['snapshot']->company_id,after:['source_id'=>$p['evidence']['snapshot']->sap_data_source_id,'counts'=>['bank_lines'=>count($p['lines'])]]);
         } catch (\Throwable $e) {
+            if ($e instanceof \DomainException && $e->getMessage()==='BANK_DISPLAY_SUPERSEDED') {
+                app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_superseded','bank_account',$this->accountId,
+                    after:['reason_code'=>'BANK_DISPLAY_SUPERSEDED','entity_ids'=>['requested_by'=>$this->actorId,'company'=>\App\Models\BankAccount::findOrFail($this->accountId)->company_id]]);
+                return;
+            }
             $code=$e instanceof \DomainException && preg_match('/^[A-Z_]+$/D',$e->getMessage())?$e->getMessage():'BANK_DISPLAY_PREPARATION_FAILED';
             throw new \RuntimeException($code); // No raw SQL/provider payload in failed job details.
         }

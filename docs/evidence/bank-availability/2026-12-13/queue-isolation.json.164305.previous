@@ -1,0 +1,86 @@
+{
+    "dashboard_supervisor": {
+        "running": false,
+        "state": "starting"
+    },
+    "moved_read_only_jobs": [
+        {
+            "id": 462,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 463,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 464,
+            "type": "App\\Jobs\\WarmDashboardDisplay",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 465,
+            "type": "App\\Jobs\\WarmDashboardDisplay",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 466,
+            "type": "App\\Jobs\\WarmDashboardDisplay",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 467,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 468,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 469,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 470,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 471,
+            "type": "App\\Jobs\\WarmDashboardDisplay",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 472,
+            "type": "App\\Jobs\\AnalyzeReceivables",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 473,
+            "type": "App\\Jobs\\AnalyzePayables",
+            "target": "reconciliation_dashboard"
+        },
+        {
+            "id": 474,
+            "type": "App\\Jobs\\WarmDashboardDisplay",
+            "target": "reconciliation_dashboard"
+        }
+    ],
+    "display_supervisor": {
+        "running": true,
+        "locked": true,
+        "state": "running",
+        "failures": 0
+    },
+    "financial_runtime": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    }
+}

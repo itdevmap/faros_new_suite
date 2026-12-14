@@ -37,6 +37,8 @@ class WeeklyWorkspaceController extends Controller
         foreach($actualCases as $entry)app(CashEvidence::class)->workflow($entry);
         $funding=CashWorkflow::where('kind','holding_leg')->whereIn('company_id',$ids)->whereIn('counterparty_company_id',$ids)->where('environment',$environment)->where('currency_code',$currency)->where('week_start',$week)->where('cutoff',$cutoff)->where(fn($q)=>$q->whereIn('company_id',$selected)->orWhereIn('counterparty_company_id',$selected))->orderByDesc('created_at')->paginate(20,['*'],'funding_page')->withQueryString();
         foreach($funding as $leg)app(CashEvidence::class)->workflow($leg);
+        $holdingCompanyIds=app(\App\Services\WorkingCapital\HoldingConfiguration::class)->ids();
+        $canConfigureHolding=$access->allows($u,'admin.companies');
         $effectiveFunding=$service->funding($u,$environment,$currency,$week,$cutoff);
         $abilities=[];foreach(['plan','submit','review','approve','request_funding','funding.approve','export','classify'] as $right)$abilities[$right]=$account&&$access->allows($u,'working_capital.'.$right,$account->company_id);
         $sum=function(string $key)use($accounts,$forecasts){$values=[];foreach($accounts as $a){$v=$forecasts[$a->id][$key]??null;if($v===null)return null;$values[]=$v;}return $values?D::sum($values):null;};
@@ -49,7 +51,7 @@ class WeeklyWorkspaceController extends Controller
         $draft=$plan?->payload['data']??['selections'=>[],'expenses'=>[],'minimum_cash'=>null];$editable=$abilities['plan']&&(!$plan||($plan->maker_id===$u->id&&in_array($plan->status,['draft','changes_requested','withdrawn'],true))||$plan->status==='approved');
         $operational=true;$module='working-capital';$preview=['company'=>'Sesuai hak akses','as_of'=>$cutoff];$financialPage=['schema'=>'faros.financial.v3.1','label'=>'DATA OPERASIONAL FAROS','note'=>'Perencanaan kas; sumber SAP read-only dan bukti bank lokal'];
         app(AuditTrailService::class)->append('working_capital','cash.weekly_workspace_viewed','workspace',actorId:$u->id,after:['entity_ids'=>$selected,'environment'=>$environment,'counts'=>['accounts'=>$accounts->count(),'valid'=>$totals['valid']],'label'=>'Weekly '.$week.' / '.$tab]);
-        return view('workspace.pages.weekly-workspace',compact('definition','tab','module','operational','preview','financialPage','companies','accounts','account','selection','selected','environment','currency','cutoff','week','f','positions','forecasts','companyForecasts','totals','plans','plan','case','draft','editable','warnings','catalog','catalogError','funding','effectiveFunding','snapshots','baseline','actual','actualCompany','actualTransactions','actualCases','abilities'));
+        return view('workspace.pages.weekly-workspace',compact('definition','tab','module','operational','preview','financialPage','companies','accounts','account','selection','selected','environment','currency','cutoff','week','f','positions','forecasts','companyForecasts','totals','plans','plan','case','draft','editable','warnings','catalog','catalogError','funding','effectiveFunding','snapshots','baseline','actual','actualCompany','actualTransactions','actualCases','abilities','holdingCompanyIds','canConfigureHolding'));
     }
     public function save(Request $r,string $kind)
     {

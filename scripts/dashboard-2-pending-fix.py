@@ -1,0 +1,2 @@
+﻿from pathlib import Path
+p=Path('faros-app/resources/views/workspace/pages/bank-consolidation.blade.php');s=p.read_text(encoding='utf-8').replace('data-display-status="{{ $display[\'status\'] }}"','data-display-status="{{ !empty($model[\'pending\'])?\'PREPARING\':$display[\'status\'] }}"').replace("@if($display['status']!=='READY')","@if($display['status']!=='READY' || !empty($model['pending']))").replace("$display['status']==='PREPARING'", "($display['status']==='PREPARING' || !empty($model['pending']))");p.write_text(s,encoding='utf-8')

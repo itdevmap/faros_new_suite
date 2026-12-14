@@ -1,0 +1,1055 @@
+--- a/docs/CURRENT_PHASE.md
++++ b/docs/CURRENT_PHASE.md
+@@ -563,3 +563,8 @@
+ <!-- BANK_SOURCE_READER_FIXED_20261212 -->
+ 12 Desember 2026: perbaikan pembacaan Bank SMA Production dikirim lokal. Source2 snapshot2026/readBank seluruh row authenticated, retained account GL projection di bawah16MiB; seluruh4rekening lulus PHP128MiB. Currency IDR dikonfirmasi pengguna. Worker rekonsiliasi pulih dan dimuat ulang ke kode final, antrean kosong.137transaksi selesai dianalisis:113exact provisional READY_FOR_REVIEW,12ambiguous,12hard-review. Tidak ada final allocation/approval/SAP call baru;396canonical/223finalallocations/5cases/5finalsnapshots tetap.47focusedtests/278assertions PASS; browser sintetis/aktual runtime dipisahkan dalam review. Tidak ada schema/UAT/phase change. Baca docs/reviews/BANK_SOURCE_READER_FIX_20261212.md dan docs/guides/BANK_SOURCE_READER_AND_CANDIDATES.md. Pertahankan113reservation dan semua hasil/audit; jangan restore shared files atau menganggap kandidat sama dengan approval.
+ <!-- /BANK_SOURCE_READER_FIXED_20261212 -->
++
++
++<!-- BANK_BUSINESS_PARTNER_READ_20261212 -->
++12 Desember 2026: pembacaan customer/vendor/akun GL untuk Bank SMA diperbarui sesuai permintaan user. Nama/kode/jenis dari dokumen SAP terverifikasi; outgoing customer refund dan incoming vendor tidak ditebak dari arah dana. Existing hasil memperoleh encrypted same-snapshot display labels tanpa mengubah signed matching evidence/reservations. Search dokumen mendukung nama/jenis melalui POST body; companion documents-only memperbaiki katalog tahunan yang sebelumnya melebihi cache8MiB akibat duplikasi payment. Semua3rekening aktual memiliki cache dokumen di bawah limit;981customer+469vendor bernama,891akun GL pada2.341baris kandidat.19kemunculan variasi nama diberi warning. Tidak ada master BusinessPartners/sync baru, tambahan skor BP/approval/SAP posting.37focusedtests183assertions dan21synthetic browser checks PASS.137hasil/113provisional reservations tetap autentik;10tabel financial/source history hashes identik. Worker idle cooperative9232->21068.33migrasi Ran/tanpa schema/fase/UAT change. Baca docs/reviews/BANK_BUSINESS_PARTNER_READ_20261212.md dan docs/guides/BANK_CUSTOMER_VENDOR_EVIDENCE.md. Hasil lama cukup refresh; master terbaru/annual ARAP penuh tidak diklaim selesai.
++<!-- /BANK_BUSINESS_PARTNER_READ_20261212 -->
+--- a/docs/DECISION_LOG.md
++++ b/docs/DECISION_LOG.md
+@@ -635,3 +635,10 @@
+ User meminta memperbaiki pembacaan sistem setelah diagnosis137Unmatched, lalu mengonfirmasi local currency SMA Production adalah IDR. Reader Bank kini memverifikasi full raw snapshot/digest/audit tetapi mempertahankan hanya jurnal yang berkaitan dengan GL rekening; sibling lines dan supporting documents tetap lengkap. Budget16MiB dan50kbank-line scan tidak dinaikkan; decoder headroom mengikuti keluarga objek saat ini. ReadFinancial AR/AP tidak diubah menjadi proyeksi Bank.
+ 
+ Analisis kandidat Production yang active/explicit booleantrue dipisahkan dari autoapproval Testing: existing manual request memakai permission, namespace/cutoff/version/current locks/idempotence original. Autoapproval Production dan aturan independensi tidak dibuka. GUI menyediakan Analisis Kandidat SAP/Perbarui Status dan membedakan Belum dianalisis. Mapping currency source2=IDR berdasarkan jawaban pengguna, key1 tetap; signed configuration audit tersedia. Perubahan dalam fase existing, tanpa migrasi atau SAP posting. Review docs/reviews/BANK_SOURCE_READER_FIX_20261212.md.
++
++
++## 12 Desember 2026 - pembacaan business partner di Bank
++
++User meminta pembacaan vendor/customer karena transaksi terkait mitra bisnis. Gunakan payment CardCode/CardName/DocType, invoice source role dan unique counterparty JournalEntries.ShortName dalam snapshot terverifikasi yang sama. Account payment rAccount bukan business partner. Refund customer/outgoing dan vendor/incoming mengikuti native DocType. Nama historis berbeda diberi warning; multiple BP tetap ambigu. SAP partner identity tidak membuktikan identitas bank sehingga skor business_partner tetap0 dan eligibility/approval tidak diubah.
++
++Kandidat immutable lama diperkaya saat display melalui encrypted projection scoped ke source/snapshot/account/cutoff/runtime/code, bukan rewrite signed payload atau melepaskan113reservation. Pemilih dokumen memakai sibling documents-only agar katalog SMA tahunan muat limit8MiB tanpa raw payment duplication; search nama POST, existing AR/AP permission tetap enforced. Tidak menambah SAP master endpoint atau sync; master BusinessPartners belum tersedia.37tests183assertions+21browserPASS, financial/source/security fingerprints utuh,33migrasi Ran/no schema/phase/UAT change. Bukti dan rollback owned-only di BANK_BUSINESS_PARTNER_READ_20261212.md.
+--- a/docs/HANDOVER_LOG.md
++++ b/docs/HANDOVER_LOG.md
+@@ -929,3 +929,16 @@
+ Changed7runtime+2newtests,3helpers,1guide/review/evidence dan append logs; ignored `.env` hanya currency key2.33migrasi existing Ran/tanpa schema/ERD/data dictionary baru. Shared controller preimage direkam tetapi tidak diedit; semua dirty intake/parsing/SAP/roles existing dipertahankan. Scope, preimages, owned.patch, hashes, screenshots dan completion/delivery-audit ada di docs/evidence/bank-source-reader-fix/2026-12-12/. Signed engineering delivery audit bukan approval finansial. Review docs/reviews/BANK_SOURCE_READER_FIX_20261212.md; manual docs/guides/BANK_SOURCE_READER_AND_CANDIDATES.md.
+ 
+ User Ctrl+F5 → SMA Production → Bank/Matching;113kandidat siap review,24masih memerlukan bukti/pemilihan manusia. Cold verify masih sekitar30detik; full-company AR/AP annual reader dan historical GL opening tidak dinyatakan selesai oleh proyeksi ini. Rollback owned hunks saja; pertahankan137hasil/audit dan113reservation, gunakan workflow release/dismiss berwenang bila diperlukan. Jangan restore whole shared files/reset populated DB atau menyamakan Matched provisional dengan final approval. Tidak membuka fase atau approval gate baru.
++
++
++## 12 Desember 2026 - pembacaan customer/vendor pada Rekonsiliasi Bank selesai
++
++Scope user: update pembacaan vendor/customer pada Bank sumber SMA. Changed10runtime: service baru BankBusinessPartnerEvidence; BankCandidateGraph, BankAllocationDocuments, BankWorkspaceProjection, BankMatchingWorkbench, BankReconciliationController, bank-workbench/legacy matching view, partial baru business-partner dan JS multiple-allocation. Native names/codes/types dan hubungan invoice/payment/journal kini tersedia pada kandidat baru serta display hasil lama. rAccount ditampilkan akunGL; outgoing customer/incoming vendor sesuai native DocType. Nama tidak menghasilkan BP score atau approval. Documents-only companion mengatasi full display catalog >8MiB tanpa menaikkan limit; semua3rekening SMA cached. SmartBankMatching/FinancialEvidenceProjection dan runtime/workflow lain dari task sebelumnya tidak diubah oleh task ini.
++
++Actual source2/company1/Production/SMA/version4/snapshot3841020c/cutoff10Desember:2.341current candidate rows ->981customer,469vendor,891GLaccount;1.450BP semuanya bernama,19kemunculan variasi nama historis ditandai. Bukan jumlah uniqueBP atau137mutasi. Cold projection29,890-32,184detik; warm label1,461-1,787detik, bukan SLA. Documents+lines JSON6,65-7,32MB di bawah8MiB. Tidak ada SAP request/sync/master baru. BusinessPartners master belum tersedia; nama berdasarkan dokumen, bukan master/current active status.
++
++Final37tests183assertions PASS(221,461s,peak70MiB);21native browser checks PASS pada isolated Testing: name/type,POSTname search,escaped hostile HTML,desktop/mobile,nooverflow/noJSexception,no financial finalization. Screenshots sintetis dilihat,QA actors/source/company retired,own server/browser stopped. PHP lint12filePASS; node CLI unavailable, tidak diklaimPASS, module browser executed. Failed/intermediate harness attempts retained dan dijelaskan. Focus Bank Matching/document search/native ARAP dependencies; tidak sweep unrelatedmodules atau mencatat businessUAT/liveSAPpass.33migrasi Ran,tanpa schema/ERDtablechange/canonicalUAT/fasebaru.
++
++Final10table streaming hashes/counts identik:223allocations,5cases,5finalsnapshots,336reservations,13runs,2.727results,31.641historicalcandidates,396currentbank,10SAPsnapshots/18syncs. Source/security/account fingerprints identik.137SMA state/result+2.341candidate dan113activeprovisional reservations autentik/belumclaimedcase;113ready12ambiguous12hardreview tetap. Worker idle cooperative9232->21068 untukkodebaru,queueempty;SAP/intakeworkers dipertahankan. Engineeringdeliveryaudit signed terpisah darifinancialapproval.
++
++Read docs/reviews/BANK_BUSINESS_PARTNER_READ_20261212.md; manual docs/guides/BANK_CUSTOMER_VENDOR_EVIDENCE.md; evidence/preimages/owned.patch/manifests/completion/delivery-audit di docs/evidence/bank-business-partner/2026-12-12/. UserCtrl+F5,SMAProduction,BankMatching;hasil lama cukuprefresh,bukanrelease/reanalyse. Rollback owned deltas only setelah merge sharedchanges,pertahankan signedhistory/reservations/audits dan perbaikan reader/currency sebelumnya. FullannualARAP/historicalopening di luar scope. Perbaikan sudah diotorisasi,tidak ada gatebaru/permintaanapprovalberulang.
+--- a/faros-app/resources/views/workspace/pages/bank-matching-v2.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-matching-v2.blade.php
+@@ -10,7 +10,7 @@
+ <p class="control-caption">IP, OP dan JE ditelusuri sebagai satu peristiwa ekonomi. Exact match unik mencadangkan kapasitas FAROS dan menunggu review. Skor tidak menggantikan bukti, cut-off, kapasitas, atau approval.</p>
+ <div class="v2-matching-grid">
+ <x-ui.card title="Transaksi Bank" icon="statement"><div class="v2-transaction-list">@forelse($transactions as $tx)@php($state=$states->get($tx->id))<a class="v2-transaction {{ $selected?->id===$tx->id?'selected':'' }}" data-premium-nav href="{{ request()->fullUrlWithQuery(['bank_transaction_id'=>$tx->id,'candidate_page'=>null]) }}" @if($selected?->id===$tx->id) aria-current="true" @endif><small>{{ $tx->transaction_date }} · #{{ substr($tx->id,0,8) }}</small><strong>{{ $tx->currency_code }} {{ \App\Support\Decimal::sub($tx->credit_amount,$tx->debit_amount) }}</strong><span>{{ $tx->reference ?: 'Tanpa referensi' }}</span><small>{{ $state?->matching_status ?? 'UNMATCHED · belum diproses' }} · {{ $state?->workflow_status ?? 'DRAFT' }}</small></a>@empty<p class="ops-empty">Belum ada transaksi yang disetujui pada periode ini.</p>@endforelse</div><div class="control-pagination">{{ $transactions->links() }}</div></x-ui.card>
+-<x-ui.card title="Kandidat SAP & Confidence" icon="search">@if($result)<p class="control-caption">{{ $result->candidate_count }} kandidat tersimpan ? {{ $resultPayload['evaluated_candidate_count']??$result->candidate_count }} dievaluasi.@if($resultPayload['candidate_search_truncated']??false) Pencarian dibatasi; tidak ada auto-match dari daftar parsial ini.@endif</p><p class="control-caption">Bukti saran: cut-off {{ $resultPayload['cutoff'] }} ? snapshot #{{ substr($resultPayload['snapshot_id'],0,8) }}.</p>@if($resultPayload['snapshot_id']!==$snapshot?->id || $resultPayload['cutoff']!==$cutoff)<p class="control-feedback" role="status">Hasil tersimpan memakai snapshot/periode berbeda. Jalankan pencarian untuk pilihan saat ini.</p>@endif<p><strong>{{ $result->matching_status }}</strong> · {{ \App\Support\OperationMessage::forCode($result->reason_code) }}</p>@forelse($candidates as $candidate)@php($p=$candidate->payload)<article class="v2-candidate"><header><strong>{{ $p['document_type'] }} #{{ $p['doc_num'] ?? $p['doc_entry'] }}</strong><span class="v2-state">{{ $p['confidence']['score'] }}/100</span></header><p>{{ $p['date'] }} · {{ $p['currency'] }} {{ $p['amount'] }}</p><small>JE {{ $p['journal_key'] }} · baris {{ $p['line_id'] ?? $p['key'] }} · selisih {{ $p['difference'] }}</small><p>Referensi: {{ implode(' · ',$p['references']) ?: 'Tidak tersedia' }}</p><details><summary>Alasan & hubungan dokumen</summary><dl>@foreach($p['hard_constraints'] as $constraint=>$passes)<dt>{{ str_replace('_',' ',$constraint) }}</dt><dd>{{ $passes?'Terpenuhi':'Belum terpenuhi' }}</dd>@endforeach @foreach($p['confidence']['components'] as $component=>$score)<dt>{{ $component }}</dt><dd>{{ $score }} poin</dd>@endforeach</dl><p>BP: {{ $p['business_partner'] ?? 'Belum terbukti dari sumber bank' }}</p>@foreach($p['document_links'] as $link)<p>{{ $link['InvoiceType']??'Dokumen' }} · Entry {{ $link['DocEntry']??'?' }} · {{ $link['SumApplied']??'?' }}</p>@endforeach</details><small>{{ $p['eligible']?'Memenuhi syarat exact provisional':'Perlu pemeriksaan manual' }}</small>
++<x-ui.card title="Kandidat SAP & Confidence" icon="search">@if($result)<p class="control-caption">{{ $result->candidate_count }} kandidat tersimpan ? {{ $resultPayload['evaluated_candidate_count']??$result->candidate_count }} dievaluasi.@if($resultPayload['candidate_search_truncated']??false) Pencarian dibatasi; tidak ada auto-match dari daftar parsial ini.@endif</p><p class="control-caption">Bukti saran: cut-off {{ $resultPayload['cutoff'] }} ? snapshot #{{ substr($resultPayload['snapshot_id'],0,8) }}.</p>@if($resultPayload['snapshot_id']!==$snapshot?->id || $resultPayload['cutoff']!==$cutoff)<p class="control-feedback" role="status">Hasil tersimpan memakai snapshot/periode berbeda. Jalankan pencarian untuk pilihan saat ini.</p>@endif<p><strong>{{ $result->matching_status }}</strong> · {{ \App\Support\OperationMessage::forCode($result->reason_code) }}</p>@forelse($candidates as $candidate)@php($p=$candidate->payload)<article class="v2-candidate"><header><strong>{{ $p['document_type'] }} #{{ $p['doc_num'] ?? $p['doc_entry'] }}</strong><span class="v2-state">{{ $p['confidence']['score'] }}/100</span></header><p>{{ $p['date'] }} · {{ $p['currency'] }} {{ $p['amount'] }}</p><small>JE {{ $p['journal_key'] }} · baris {{ $p['line_id'] ?? $p['key'] }} · selisih {{ $p['difference'] }}</small><p>Referensi: {{ implode(' · ',$p['references']) ?: 'Tidak tersedia' }}</p><details><summary>Alasan & hubungan dokumen</summary><dl>@foreach($p['hard_constraints'] as $constraint=>$passes)<dt>{{ str_replace('_',' ',$constraint) }}</dt><dd>{{ $passes?'Terpenuhi':'Belum terpenuhi' }}</dd>@endforeach @foreach($p['confidence']['components'] as $component=>$score)<dt>{{ $component }}</dt><dd>{{ $score }} poin</dd>@endforeach</dl>@include('workspace.pages.bank-business-partner',['bp'=>$p['business_partner_evidence']??null,'legacyCode'=>$p['business_partner']??null])@foreach($p['document_links'] as $link)<p>{{ $link['InvoiceType']??'Dokumen' }} · Entry {{ $link['DocEntry']??'?' }} · {{ $link['SumApplied']??'?' }}</p>@endforeach</details><small>{{ $p['eligible']?'Memenuhi syarat exact provisional':'Perlu pemeriksaan manual' }}</small>
+ @if($canManualReview && app(\App\Services\Reconciliation\ManualBankCandidateReview::class)->supports($p))
+ <form method="post" action="{{ route('bank.matching.manual',$result->id) }}" data-pending-form data-manual-candidate-review>
+ @include('workspace.pages.v2.source-fields')
+--- a/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
+@@ -70,7 +70,8 @@
+     <div class="wb-recommendation-evidence"><section class="wb-box"><header><h3><x-ui.icon name="search" :size="19"/> Rekomendasi Kandidat SAP ({{ $workbench['candidates']->total() }})</h3>@if(!request()->boolean('all_candidates')&&$workbench['candidates']->total()>3)<a data-premium-nav class="control-link" href="{{ request()->fullUrlWithQuery(['all_candidates'=>1,'candidate_page'=>null]) }}">Lihat semua →</a>@endif</header>
+         @forelse($workbench['candidates'] as $candidate)
+             @php($p=$candidate->payload)
+-            <article class="wb-recommendation {{ $candidate->rank===1?'top':'' }}" data-recommendation="{{ $candidate->id }}"><div class="wb-doc-icon"><x-ui.icon name="statement" :size="21"/></div><div class="wb-doc-copy"><strong>{{ $p['document_type'] }} #{{ $p['doc_num']??$p['doc_entry'] }}</strong><small>{{ $p['date'] }} · {{ $p['currency'] }} {{ app(\App\Support\OperationalDashboard::class)->money($p['amount'],'') }}</small><small>JE {{ $p['journal_key'] }} · {{ $p['business_partner']?:'Partner belum terbukti' }}</small></div><div class="wb-doc-score">@if($candidate->rank===1)<span class="wb-status {{ ($workbench['resultPayload']['matching_status']??null)==='MATCHED'&&($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key?'green':'amber' }}">{{ ($workbench['resultPayload']['matching_status']??null)==='MATCHED'&&($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key?'Pilihan sistem':'Teratas' }}</span>@endif<strong title="Skor aturan; bukan probabilitas atau approval">{{ $p['confidence']['score'] }}/100</strong></div>
++            @php($bp=$workbench['partnerLabels'][$p['key']]??$p['business_partner_evidence']??null)
++            <article class="wb-recommendation {{ $candidate->rank===1?'top':'' }}" data-recommendation="{{ $candidate->id }}"><div class="wb-doc-icon"><x-ui.icon name="statement" :size="21"/></div><div class="wb-doc-copy"><strong>{{ $p['document_type'] }} #{{ $p['doc_num']??$p['doc_entry'] }}</strong><small>{{ $p['date'] }} · {{ $p['currency'] }} {{ app(\App\Support\OperationalDashboard::class)->money($p['amount'],'') }}</small><small>JE {{ $p['journal_key'] }}</small>@include('workspace.pages.bank-business-partner',['bp'=>$bp,'legacyCode'=>$p['business_partner']??null])</div><div class="wb-doc-score">@if($candidate->rank===1)<span class="wb-status {{ ($workbench['resultPayload']['matching_status']??null)==='MATCHED'&&($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key?'green':'amber' }}">{{ ($workbench['resultPayload']['matching_status']??null)==='MATCHED'&&($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key?'Pilihan sistem':'Teratas' }}</span>@endif<strong title="Skor aturan; bukan probabilitas atau approval">{{ $p['confidence']['score'] }}/100</strong></div>
+                 @if($wbCanPrepareDraft)<button type="button" class="control-button wb-use" data-use-bank-candidate data-bank-id="{{ $selected->id }}" data-gl-key="{{ $p['key'] }}" data-amount="{{ $p['suggested_amount'] }}" @disabled($wbLabel['stale']||isset($p['group_allocations'])||\App\Support\Decimal::cmp($p['suggested_amount'],'0')<=0)>Gunakan di draft manual</button>
+                 @if($wbLabel['stale'])<p class="wb-footnote" style="grid-column:1/-1" role="status">Menunggu pencarian ulang selesai. Kandidat ini belum dapat digunakan karena bukti periode terpilih belum diperbarui.</p>@endif
+                 @endif
+@@ -79,6 +80,7 @@
+                 @if($workbench['manualAllowed'] && app(\App\Services\Reconciliation\ManualBankCandidateReview::class)->supports($p))<details class="wb-manual-review"><summary>Review rekomendasi ini</summary><p>Referensi otomatis belum cocok. Konfirmasi setelah memeriksa dokumen asli; draft tetap memerlukan pemeriksaan.</p><form method="post" action="{{ route('bank.matching.manual',$workbench['result']->id) }}" data-pending-form>@csrf<input type="hidden" name="candidate_id" value="{{ $candidate->id }}"><input type="hidden" name="state_version" value="{{ $wbState->version }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><label><input type="checkbox" name="evidence_reviewed" value="1" required> Saya telah memeriksa bukti bank dan SAP.</label><button class="control-button" data-pending-label="Memeriksa bukti…">Buat draft review</button></form></details>@endif
+             </article>
+         @empty<p class="ops-empty">{{ $workbench['latest']&&in_array($workbench['latest']->status,['queued','running'])?'Sistem sedang menelusuri bukti SAP.':'Belum ada kandidat terverifikasi untuk mutasi ini.' }}</p>@endforelse
++        @if($workbench['partnerPending']??false)<p class="control-caption" role="status">Nama dan jenis pihak SAP sedang disiapkan. Gunakan Perbarui Status setelah worker selesai.</p>@endif
+         @if(request()->boolean('all_candidates')){{ $workbench['candidates']->links() }}@endif
+         <p class="wb-footnote">Skor menjelaskan urutan rekomendasi. Hanya exact match unik dengan seluruh syarat terpenuhi yang diproses otomatis.</p>
+     </section><aside class="wb-box wb-evidence" aria-label="Bukti dan referensi"><h3><x-ui.icon name="shield" :size="19"/> Bukti & Referensi</h3>
+--- a/faros-app/public/js/bank-multiple-allocation.js
++++ b/faros-app/public/js/bank-multiple-allocation.js
+@@ -81,7 +81,7 @@
+         const ids = [...new Set([...selected.keys(), ...visible])];
+         $('[data-ma-rows]').innerHTML = ids.length ? ids.map(id => {
+             const row = catalog.get(id), chosen = selected.has(id);
+-            return `<tr class="${chosen ? 'ma-selected' : ''}"><td>${check(row)}</td><td><button type="button" class="ma-doc-link" data-ma-document="${esc(id)}">${esc(row.document)} ↗</button>${row.parent_document ? `<small>Melalui ${esc(row.parent_document)}</small>` : ''}${row.unavailable ? `<small class="ma-unavailable">${esc(row.unavailable)}</small>` : ''}</td><td>${esc(row.type)}</td><td>${esc(row.partner || '—')}</td><td class="ma-number">${rawMoney(row.amount) === null ? 'Belum tersedia' : formatMoney(rawMoney(row.amount))}</td><td><label class="ma-amount"><input type="text" inputmode="decimal" data-ma-amount="${esc(id)}" aria-label="Alokasi ${esc(row.document)}" value="${esc(selected.get(id) ?? '')}" placeholder="0" ${chosen ? '' : 'disabled'} autocomplete="off"><span aria-hidden="true">✎</span></label></td><td><button type="button" class="ma-remove" data-ma-remove="${esc(id)}" aria-label="Hapus ${esc(row.document)}">×</button></td></tr>`;
++            return `<tr class="${chosen ? 'ma-selected' : ''}"><td>${check(row)}</td><td><button type="button" class="ma-doc-link" data-ma-document="${esc(id)}">${esc(row.document)} ↗</button>${row.parent_document ? `<small>Melalui ${esc(row.parent_document)}</small>` : ''}${row.unavailable ? `<small class="ma-unavailable">${esc(row.unavailable)}</small>` : ''}</td><td>${esc(row.type)}</td><td>${esc(row.partner_label || row.partner || '—')}</td><td class="ma-number">${rawMoney(row.amount) === null ? 'Belum tersedia' : formatMoney(rawMoney(row.amount))}</td><td><label class="ma-amount"><input type="text" inputmode="decimal" data-ma-amount="${esc(id)}" aria-label="Alokasi ${esc(row.document)}" value="${esc(selected.get(id) ?? '')}" placeholder="0" ${chosen ? '' : 'disabled'} autocomplete="off"><span aria-hidden="true">✎</span></label></td><td><button type="button" class="ma-remove" data-ma-remove="${esc(id)}" aria-label="Hapus ${esc(row.document)}">×</button></td></tr>`;
+         }).join('') : `<tr><td colspan="7" class="ops-empty">${loading ? 'Memuat dokumen…' : 'Belum ada dokumen untuk dipilih. Klik + Tambah Alokasi untuk mencari pada sumber yang sama.'}</td></tr>`;
+         section.querySelectorAll('[data-ma-picker-rows] [data-ma-check]').forEach(c => { const row = catalog.get(c.dataset.maCheck);c.checked = selected.has(row.id);c.disabled = !!row.unavailable || conflict(row) || loading; });
+         update();
+@@ -137,7 +137,7 @@
+             bankRemaining = rawMoney(data.bank_remaining);page = data.page;totalPages = Math.max(1, Math.ceil(data.total / data.per_page));
+             data.rows.forEach(row => catalog.set(row.id, row));
+             if (initial) data.rows.filter(row => !row.unavailable).slice(0, 5).forEach(row => visible.add(row.id));
+-            $('[data-ma-picker-rows]').innerHTML = data.rows.length ? data.rows.map(row => `<tr><td>${check(row)}</td><td><button type="button" class="ma-doc-link" data-ma-document="${esc(row.id)}">${esc(row.document)} ↗</button><small>${esc(row.date)}</small></td><td>${esc(row.type)}<small>${esc(row.partner || '—')}</small></td><td class="ma-number">${rawMoney(row.amount) === null ? 'Belum tersedia' : formatMoney(rawMoney(row.amount))}</td><td>${esc(row.unavailable || (row.parent_document ? 'Melalui '+row.parent_document : 'Baris bank '+row.gl_key))}</td></tr>`).join('') : '<tr><td colspan="5" class="ops-empty">Tidak ada dokumen dalam filter ini.</td></tr>';
++            $('[data-ma-picker-rows]').innerHTML = data.rows.length ? data.rows.map(row => `<tr><td>${check(row)}</td><td><button type="button" class="ma-doc-link" data-ma-document="${esc(row.id)}">${esc(row.document)} ↗</button><small>${esc(row.date)}</small></td><td>${esc(row.type)}<small>${esc(row.partner_label || row.partner || '—')}</small></td><td class="ma-number">${rawMoney(row.amount) === null ? 'Belum tersedia' : formatMoney(rawMoney(row.amount))}</td><td>${esc(row.unavailable || (row.parent_document ? 'Melalui '+row.parent_document : 'Baris bank '+row.gl_key))}</td></tr>`).join('') : '<tr><td colspan="5" class="ops-empty">Tidak ada dokumen dalam filter ini.</td></tr>';
+             $('[data-ma-page]').textContent = `Halaman ${page}/${totalPages} · ${data.total} dokumen`;
+             $('[data-ma-prev]').disabled = page <= 1;$('[data-ma-next]').disabled = page >= totalPages;
+             if (useGl) { const row = data.rows.find(row => row.gl_key === useGl && row.role === 'parent' && !row.unavailable);if(row){visible.add(row.id);toggle(row.id,true);}else{feedback('Kandidat tidak mempunyai dokumen/baris bank yang tersedia untuk alokasi ini.');} }
+@@ -161,7 +161,7 @@
+         if(button.matches('[data-ma-search],[data-ma-prev],[data-ma-next]')) void load({query:$('[data-ma-query]').value.trim(),type:$('[data-ma-type]').value,targetPage:button.matches('[data-ma-prev]')?page-1:button.matches('[data-ma-next]')?page+1:1});
+         if(button.matches('[data-ma-remove]')) { selected.delete(button.dataset.maRemove);visible.delete(button.dataset.maRemove);feedback();render();$('[data-ma-add]').focus(); }
+         if(button.matches('[data-ma-document]')) {
+-            const row=catalog.get(button.dataset.maDocument);const facts=[['Dokumen',row.document],['Tipe',row.type],['Partner',row.partner||'Belum terbukti'],['Tanggal',row.date],['Mata uang',row.currency],['Baris bank SAP',row.gl_key||'Belum terhubung'],['Melalui',row.parent_document||'Dokumen/jurnal sumber'],['Ketersediaan',row.unavailable||'Tersedia; diperiksa kembali saat disimpan']];
++            const row=catalog.get(button.dataset.maDocument);const facts=[['Dokumen',row.document],['Tipe',row.type],['Partner',row.partner_label||row.partner||'Belum terbukti'],['Tanggal',row.date],['Mata uang',row.currency],['Baris bank SAP',row.gl_key||'Belum terhubung'],['Melalui',row.parent_document||'Dokumen/jurnal sumber'],['Ketersediaan',row.unavailable||'Tersedia; diperiksa kembali saat disimpan']];
+             $('[data-ma-facts]').innerHTML=facts.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');detail.showModal();
+             if(row.ar_url){const url=new URL(row.ar_url,location.origin);if(url.origin===location.origin&&url.pathname==='/workspace/ar'){const link=document.createElement('a');link.className='control-link';link.href=url.href;link.textContent='Lihat invoice/payment dan status alokasi AR';const entry=document.createElement('dd');entry.append(link);$('[data-ma-facts]').append(entry);}}
+             if(row.ap_url){const url=new URL(row.ap_url,location.origin);if(url.origin===location.origin&&url.pathname==='/workspace/ap'){const link=document.createElement('a');link.className='control-link';link.href=url.href;link.textContent='Lihat invoice/payment dan status alokasi AP';const entry=document.createElement('dd');entry.append(link);$('[data-ma-facts]').append(entry);}}
+--- a/faros-app/app/Services/Reconciliation/BankAllocationDocuments.php
++++ b/faros-app/app/Services/Reconciliation/BankAllocationDocuments.php
+@@ -19,6 +19,9 @@
+     public function index(array $e, BankAccount $account, array $lines, string $cutoff): array
+     {
+         $journals = collect($e['objects']['JournalEntries'])->keyBy(fn ($j) => (string) $j['JdtNum']);
++        $partnerReader = app(BankBusinessPartnerEvidence::class);
++        $partnerIndex = $partnerReader->index($e, $cutoff);
++        $linePartners = $partnerReader->forLines($e, $account, $lines, $cutoff);
+         $docs = $byJournal = [];
+         foreach (self::FAMILIES as $family => [$type, $journalType]) {
+             foreach ($e['objects'][$family] ?? [] as $doc) {
+@@ -33,7 +36,7 @@
+             [$family, $doc] = count($matches) === 1 ? $matches[0] : ['JournalEntries', $je];
+             $type = self::FAMILIES[$family][0] ?? 'JE';
+             $entry = (string) ($doc['DocEntry'] ?? $line['journal_key']);
+-            $row = $this->row($family, $type, $entry, $doc, $line, 'parent', $account);
++            $row = $this->row($family, $type, $entry, $doc, $line, 'parent', $account, $linePartners[$line['key']] ?? []);
+             if (count($matches) > 1) { $row['unavailable'] = 'Hubungan dokumen dan jurnal ambigu.'; }
+             if ($family !== 'JournalEntries' && (($doc['Cancelled'] ?? null) !== 'tNO' || ($doc['DocCurrency'] ?? null) !== $account->currency_code)) {
+                 $row['unavailable'] = 'Pembatalan atau mata uang dokumen belum sesuai bukti rekening.';
+@@ -50,7 +53,7 @@
+                 if (! $linkedFamily) { continue; }
+                 $linkedId = (string) ($link['DocEntry'] ?? '');
+                 $linked = $docs[$linkedFamily][$linkedId] ?? ['DocEntry' => $linkedId];
+-                $child = $this->row($linkedFamily, self::FAMILIES[$linkedFamily][0], $linkedId, $linked, $line, 'child:'.$linkedFamily.':'.$linkedId.':'.($link['InstallmentId'] ?? 0), $account);
++                $child = $this->row($linkedFamily, self::FAMILIES[$linkedFamily][0], $linkedId, $linked, $line, 'child:'.$linkedFamily.':'.$linkedId.':'.($link['InstallmentId'] ?? 0), $account, $partnerReader->document($linked, $linkedFamily, $partnerIndex, $cutoff));
+                 $child['parent_document'] = $row['document'];
+                 $child['parent_id'] = $row['id'];
+                 $child['unavailable'] = $row['unavailable'];
+@@ -76,7 +79,7 @@
+             foreach ($docs[$family] ?? [] as $id => $doc) {
+                 if (isset($represented[$family.':'.$id]) || ($doc['DocCurrency'] ?? null) !== $account->currency_code || substr($doc['DocDate'] ?? '', 0, 10) > $cutoff) { continue; }
+                 $line = ['key' => '', 'journal_key' => '', 'date' => substr($doc['DocDate'], 0, 10), 'amount' => '0.0000', 'signed' => '0.0000', 'currency' => $account->currency_code];
+-                $row = $this->row($family, $type, (string) $id, $doc, $line, 'unlinked', $account);
++                $row = $this->row($family, $type, (string) $id, $doc, $line, 'unlinked', $account, $partnerReader->document($doc, $family, $partnerIndex, $cutoff));
+                 try {
+                     $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? 'DocTotal' : 'DocTotalFc';
+                     $row['amount'] = D::of($doc[$field] ?? null, 'sap', false);
+@@ -88,12 +91,14 @@
+         return $out;
+     }
+ 
+-    private function row(string $family, string $type, string $id, array $doc, array $line, string $role, BankAccount $account): array
++    private function row(string $family, string $type, string $id, array $doc, array $line, string $role, BankAccount $account, array $partner = []): array
+     {
+         // Stable across snapshots for capacity, isolated across source/company/environment/account.
+         $namespace = implode('|', [$account->company_id, $account->sap_data_source_id, $account->environment, $account->id]);
+         return ['id' => hash('sha256', $namespace.'|'.$family.'|'.$id.'|'.$line['key'].'|'.$role), 'family' => $family, 'type' => $type,
+-            'document' => $type.'-'.($doc['DocNum'] ?? $id), 'source_key' => $id, 'partner' => $doc['CardCode'] ?? '',
++            'document' => $type.'-'.($doc['DocNum'] ?? $id), 'source_key' => $id, 'partner' => $partner['code'] ?? '',
++            'partner_name' => $partner['name'] ?? null, 'partner_type' => $partner['type'] ?? 'unknown',
++            'partner_label' => app(BankBusinessPartnerEvidence::class)->label($partner),
+             'date' => $line['date'], 'currency' => $line['currency'], 'amount' => $line['amount'], 'gl_key' => $line['key'],
+             'signed' => $line['signed'], 'role' => str_starts_with($role, 'child:') ? 'child' : $role,
+             'parent_id' => null, 'parent_document' => null, 'unavailable' => null];
+--- a/faros-app/app/Services/Reconciliation/BankCandidateGraph.php
++++ b/faros-app/app/Services/Reconciliation/BankCandidateGraph.php
+@@ -15,6 +15,7 @@
+     {
+         $lines = app(BankReconciliation::class)->lines($e, $account, $cutoff);
+         $journals = collect($e['objects']['JournalEntries'])->keyBy(fn ($je) => (string) $je['JdtNum']);
++        $partners = app(BankBusinessPartnerEvidence::class)->forLines($e, $account, $lines, $cutoff);
+         $documents = [];
+         foreach (['IncomingPayments' => 'ttReceipt', 'VendorPayments' => 'ttVendorPayment'] as $family => $type) {
+             foreach ($e['objects'][$family] ?? [] as $payment) {
+@@ -30,7 +31,10 @@
+             $line['document_type'] = $family;
+             $line['doc_entry'] = $payment ? (string) $payment['DocEntry'] : $line['journal_key'];
+             $line['doc_num'] = $payment['DocNum'] ?? null;
+-            $line['business_partner'] = $payment['CardCode'] ?? null;
++            $line['business_partner_evidence'] = $partners[$line['key']];
++            $line['business_partner'] = $partners[$line['key']]['code'];
++            $line['business_partner_name'] = $partners[$line['key']]['name'];
++            $line['business_partner_type'] = $partners[$line['key']]['type'];
+             $line['references'] = array_values(array_unique(array_filter([$line['reference'], $payment['Reference1'] ?? null, $payment['Reference2'] ?? null, $payment['TransferReference'] ?? null], fn ($r) => is_string($r) && trim($r) !== '')));
+             $line['document_links'] = array_map(fn ($row) => array_intersect_key($row, array_flip(['InvoiceType', 'DocEntry', 'SumApplied', 'AppliedFC', 'InstallmentId'])), $payment['PaymentInvoices'] ?? []);
+             $notReversal = ($je['UseAutoStorno'] ?? null) === 'tNO' && array_key_exists('StornoDate', $je) && empty($je['StornoDate']);
+--- a/faros-app/app/Services/Reconciliation/BankMatchingWorkbench.php
++++ b/faros-app/app/Services/Reconciliation/BankMatchingWorkbench.php
+@@ -57,6 +57,17 @@
+         foreach ($candidates as $candidate) {
+             if (($resultPayload['candidate_hashes'][$candidate->id] ?? null) !== $candidate->content_hash || ! hash_equals($candidate->content_hash, app(MatchingEvidence::class)->hash($candidate->payload))) { throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY'); }
+         }
++        $partnerLabels = []; $partnerPending = false;
++        $resultRun = $result ? $runs->get($result->bank_matching_run_id) : null;
++        if ($candidates->isNotEmpty() && $resultRun?->sap_snapshot_id === $snapshotId && $resultRun->cutoff === $cutoff && $resultRun->source_version === $context['source']->version) {
++            try {
++                $projection = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, deferBuild: (bool) config('v2.bank_async_display'), partnerOnly: true);
++                $partnerLabels = $projection['partners'];
++            } catch (DomainException $error) {
++                if (! in_array($error->getMessage(), ['BANK_PROJECTION_PENDING', 'BANK_PROJECTION_WORKER_REQUIRED'], true)) { throw $error; }
++                $partnerPending = true;
++            }
++        }
+         $task = $selected ? ReconciliationTask::where('bank_transaction_id', $selected->id)->where('state', '!=', 'CLOSED')->orderByDesc('created_at')->first() : null;
+         if ($task) { app(ReconciliationTasks::class)->verify($task); }
+         $latest = BankMatchingRun::where('bank_account_id', $account->id)->where('sap_snapshot_id', $snapshotId)->where('cutoff', $cutoff)->orderByDesc('generation')->first();
+@@ -74,6 +85,6 @@
+         $statement = $selected ? ApprovedStatementSnapshot::findOrFail($selected->approved_statement_snapshot_id) : null;
+         $original = $statement ? BankStatement::findOrFail($statement->bank_statement_id) : null;
+         $manualAllowed = $state && $result && ! $state->reconciliation_case_id && ! in_array($state->workflow_status, ['ON_HOLD', 'RETURNED', 'REJECTED', 'FINALIZED'], true) && ! ($labels[$selected->id]['stale'] ?? true) && app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
+-        return compact('context', 'states', 'labels', 'state', 'result', 'resultPayload', 'scoreWeights', 'referenceException', 'candidates', 'task', 'latest', 'automatic', 'policy', 'original', 'manualAllowed', 'needRequest', 'autoState');
++        return compact('context', 'states', 'labels', 'state', 'result', 'resultPayload', 'scoreWeights', 'referenceException', 'candidates', 'task', 'latest', 'automatic', 'policy', 'original', 'manualAllowed', 'needRequest', 'autoState', 'partnerLabels', 'partnerPending');
+     }
+ }
+--- a/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
++++ b/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
+@@ -15,7 +15,7 @@
+ {
+     private const MAX_AGE = 900;
+ 
+-    public function read(User $actor, int $accountId, string $snapshotId, string $cutoff, bool $dailyOnly = false, bool $deferBuild = false): array
++    public function read(User $actor, int $accountId, string $snapshotId, string $cutoff, bool $dailyOnly = false, bool $deferBuild = false, bool $partnerOnly = false, bool $documentsOnly = false): array
+     {
+         $account = BankAccount::whereKey($accountId)->where('is_active', true)->firstOrFail();
+         app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
+@@ -35,16 +35,17 @@
+             'snapshot' => $context['snapshot']->getAttributes(), 'run' => $context['run']->getAttributes(),
+             'source_version' => $context['source']->version, 'cutoff' => $cutoff,
+             'rows' => hash_final($rowHash), 'local_currency' => config('sap.local_currencies.'.$account->sap_data_source_id),
+-            'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankReconciliation::class, BankAllocationDocuments::class]),
++            'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankReconciliation::class, BankAllocationDocuments::class, BankBusinessPartnerEvidence::class]),
+         ]);
+         $cache = Cache::store('file');
+         $key = 'faros:bank:workspace:'.$scope;
+-        $payload = $this->cached($dailyOnly ? $key.':daily' : $key, $scope);
++        $suffix = $documentsOnly ? ':documents' : ($partnerOnly ? ':partners' : ($dailyOnly ? ':daily' : ''));
++        $payload = $this->cached($key.$suffix, $scope);
+         if (! $payload) {
+             if ($deferBuild) {
+-                if ($dailyOnly && ($full = $this->cached($key, $scope))) {
+-                    $payload = $this->daily($full);
+-                    $cache->put($key.':daily', Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), self::MAX_AGE);
++                if ($suffix !== '' && ($full = $this->cached($key, $scope))) {
++                    $payload = $documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full));
++                    $cache->put($key.$suffix, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), self::MAX_AGE);
+                 } else {
+                     if (config('queue.default') === 'sync') { throw new \DomainException('BANK_PROJECTION_WORKER_REQUIRED'); }
+                     \App\Jobs\WarmBankWorkspaceProjection::dispatch($actor->id, $accountId, $snapshotId, $cutoff)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
+@@ -53,12 +54,12 @@
+             }
+         }
+         if (! $payload) {
+-            $payload = $cache->lock($key.':build', 90)->block(30, function () use ($key, $scope, $snapshotId, $cutoff, $account, $cache, $dailyOnly) {
+-                if ($old = $this->cached($dailyOnly ? $key.':daily' : $key, $scope)) { return $old; }
+-                if ($dailyOnly && ($full = $this->cached($key, $scope))) {
+-                    $daily = $this->daily($full);
+-                    $cache->put($key.':daily', Crypt::encryptString(json_encode($daily, JSON_THROW_ON_ERROR)), self::MAX_AGE);
+-                    return $daily;
++            $payload = $cache->lock($key.':build', 90)->block(30, function () use ($key, $scope, $snapshotId, $cutoff, $account, $cache, $dailyOnly, $partnerOnly, $documentsOnly, $suffix) {
++                if ($old = $this->cached($key.$suffix, $scope)) { return $old; }
++                if ($suffix !== '' && ($full = $this->cached($key, $scope))) {
++                    $companion = $documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full));
++                    $cache->put($key.$suffix, Crypt::encryptString(json_encode($companion, JSON_THROW_ON_ERROR)), self::MAX_AGE);
++                    return $companion;
+                 }
+                 $evidence = app(SnapshotEvidence::class)->readBank($snapshotId, $account->id, $cutoff);
+                 $engine = app(BankReconciliation::class);
+@@ -66,6 +67,7 @@
+                 $lines = $engine->lines($evidence, $account, $cutoff);
+                 $payload = ['scope' => $scope, 'verified_at' => time(), 'projection_kind' => 'full',
+                     'lines' => $lines,
++                    'partners' => app(BankBusinessPartnerEvidence::class)->forLines($evidence, $account, $lines, $cutoff),
+                     'documents' => app(BankAllocationDocuments::class)->index($evidence, $account, $lines, $cutoff),
+                     'payments' => array_merge($evidence['objects']['IncomingPayments'] ?? [], $evidence['objects']['VendorPayments'] ?? [])];
+                 $json = json_encode($payload, JSON_THROW_ON_ERROR);
+@@ -75,11 +77,29 @@
+                 $daily = $this->daily($payload);
+                 $dailyJson = json_encode($daily, JSON_THROW_ON_ERROR);
+                 if (strlen($dailyJson) <= 8 * 1024 * 1024) { $cache->put($key.':daily', Crypt::encryptString($dailyJson), self::MAX_AGE); }
+-                return $dailyOnly ? $daily : $payload;
++                $partners = $this->partnerPayload($payload);
++                $partnerJson = json_encode($partners, JSON_THROW_ON_ERROR);
++                if (strlen($partnerJson) <= 8 * 1024 * 1024) { $cache->put($key.':partners', Crypt::encryptString($partnerJson), self::MAX_AGE); }
++                $documents = $this->documentPayload($payload);
++                $documentJson = json_encode($documents, JSON_THROW_ON_ERROR);
++                if (strlen($documentJson) <= 8 * 1024 * 1024) { $cache->put($key.':documents', Crypt::encryptString($documentJson), self::MAX_AGE); }
++                return $documentsOnly ? $documents : ($partnerOnly ? $partners : ($dailyOnly ? $daily : $payload));
+             });
+         }
+ 
+-        return ['evidence' => $context, 'lines' => $payload['lines'], 'payments' => $payload['payments'], 'documents' => $payload['documents']];
++        return ['evidence' => $context, 'lines' => $payload['lines'], 'payments' => $payload['payments'], 'documents' => $payload['documents'], 'partners' => $payload['partners'] ?? []];
++    }
++
++    private function documentPayload(array $full): array
++    {
++        return ['scope' => $full['scope'], 'verified_at' => $full['verified_at'], 'projection_kind' => 'documents',
++            'lines' => $full['lines'], 'documents' => $full['documents'], 'payments' => [], 'partners' => []];
++    }
++
++    private function partnerPayload(array $full): array
++    {
++        return ['scope' => $full['scope'], 'verified_at' => $full['verified_at'], 'projection_kind' => 'partners',
++            'lines' => [], 'payments' => [], 'documents' => [], 'partners' => $full['partners'] ?? []];
+     }
+ 
+     /** Exact signed daily movements only; no payment/partner/document metadata in this sibling cache. */
+@@ -101,7 +121,8 @@
+         if (! is_string($value)) { return null; }
+         try {
+             $payload = json_decode(Crypt::decryptString($value), true, 512, JSON_THROW_ON_ERROR);
+-            if (! is_array($payload) || ($payload['scope'] ?? null) !== $scope || ($payload['projection_kind'] ?? null) !== (str_ends_with($key, ':daily') ? 'daily' : 'full') || ! is_int($payload['verified_at'] ?? null) || $payload['verified_at'] > time() || time() - $payload['verified_at'] >= self::MAX_AGE || ! is_array($payload['lines'] ?? null) || ! is_array($payload['payments'] ?? null)) { return null; }
++            $kind = str_ends_with($key, ':documents') ? 'documents' : (str_ends_with($key, ':partners') ? 'partners' : (str_ends_with($key, ':daily') ? 'daily' : 'full'));
++            if (! is_array($payload) || ($payload['scope'] ?? null) !== $scope || ($payload['projection_kind'] ?? null) !== $kind || ! is_int($payload['verified_at'] ?? null) || $payload['verified_at'] > time() || time() - $payload['verified_at'] >= self::MAX_AGE || ! is_array($payload['lines'] ?? null) || ! is_array($payload['payments'] ?? null) || ($kind === 'partners' && !is_array($payload['partners'] ?? null))) { return null; }
+             return $payload;
+         } catch (DecryptException|\JsonException $e) {
+             return null;
+--- a/faros-app/app/Http/Controllers/BankReconciliationController.php
++++ b/faros-app/app/Http/Controllers/BankReconciliationController.php
+@@ -63,7 +63,7 @@
+         $access = app(AccessControl::class);
+         $access->authorize($r->user(), 'bank.match.view', $account->company_id);
+         $tx = BankTransaction::where('bank_account_id', $account->id)->where('company_id', $account->company_id)->where('environment', $account->environment)->findOrFail($f['bank_transaction_id']);
+-        $p = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($r->user(), $account->id, $f['snapshot_id'], $f['cutoff'], deferBuild:(bool)config('v2.bank_async_display'));
++        $p = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($r->user(), $account->id, $f['snapshot_id'], $f['cutoff'], deferBuild:(bool)config('v2.bank_async_display'), documentsOnly:true);
+         abort_if($tx->transaction_date < $p['evidence']['snapshot']->period_start, 422);
+         $engine = app(BankReconciliation::class);
+         $bank = $engine->bank($tx, $f['cutoff']);
+@@ -75,7 +75,7 @@
+         foreach ($p['documents'] as $row) {
+             if (in_array($row['family'], ['Invoices', 'CreditNotes'], true) && !$canAr || in_array($row['family'], ['PurchaseInvoices', 'PurchaseCreditNotes'], true) && !$canAp) { continue; }
+             if (! empty($f['type']) && $row['type'] !== $f['type']) { continue; }
+-            if (! empty($f['q']) && ! str_contains(mb_strtolower(implode(' ', [$row['document'], $row['source_key'], $row['partner'], $row['gl_key'], $row['parent_document']])), mb_strtolower(trim($f['q'])))) { continue; }
++            if (! empty($f['q']) && ! str_contains(mb_strtolower(implode(' ', [$row['document'], $row['source_key'], $row['partner'], $row['partner_name'] ?? '', $row['partner_type'] ?? '', $row['gl_key'], $row['parent_document']])), mb_strtolower(trim($f['q'])))) { continue; }
+             $line = $p['lines'][$row['gl_key']] ?? null;
+             $glRemaining = $line ? Decimal::sub($line['amount'], $glUsed[$row['gl_key']]) : '0.0000';
+             $docRemaining = $row['amount'] === null ? '0.0000' : Decimal::sub($row['amount'], $used[$row['id']] ?? '0');
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/BankBusinessPartnerEvidence.php
+@@ -0,0 +1,111 @@
++<?php
++
++namespace App\Services\Reconciliation;
++
++use App\Models\BankAccount;
++
++/** Pure interpretation of authenticated, same-source documents. No master-data or bank-owner assumption. */
++class BankBusinessPartnerEvidence
++{
++    private const TYPES = ['rCustomer' => 'customer', 'rSupplier' => 'vendor', 'rAccount' => 'account'];
++    private const FAMILIES = ['Invoices' => 'customer', 'CreditNotes' => 'customer', 'DownPayments' => 'customer', 'PurchaseInvoices' => 'vendor', 'PurchaseCreditNotes' => 'vendor', 'PurchaseDownPayments' => 'vendor'];
++
++    public function index(array $e, string $cutoff): array
++    {
++        $index = [];
++        foreach (array_merge(array_keys(self::FAMILIES), ['IncomingPayments', 'VendorPayments']) as $family) {
++            foreach ($e['objects'][$family] ?? [] as $doc) {
++                if (! $this->inPeriod($doc, $cutoff)) { continue; }
++                $code = $this->text($doc['CardCode'] ?? null);
++                $kind = self::FAMILIES[$family] ?? (self::TYPES[$doc['DocType'] ?? ''] ?? null);
++                if (! $code || ! in_array($kind, ['customer', 'vendor'], true)) { continue; }
++                $index[$code]['types'][$kind] = true;
++                $name = $this->text($doc['CardName'] ?? null);
++                if ($name) { $index[$code]['names'][$name] = true; }
++            }
++        }
++        return $index;
++    }
++
++    public function document(array $doc, string $family, array $index, string $cutoff): array
++    {
++        if (! $this->inPeriod($doc, $cutoff)) { return $this->empty('DOCUMENT_AFTER_CUTOFF_OR_DATE_UNPROVEN'); }
++        $kind = self::FAMILIES[$family] ?? (self::TYPES[$doc['DocType'] ?? ''] ?? null);
++        $code = $this->text($doc['CardCode'] ?? null);
++        if ($kind === 'account') {
++            return array_replace($this->empty('PAYMENT_TO_GL_ACCOUNT'), ['account_code' => $code, 'origin' => $family, 'status' => 'account_document']);
++        }
++        if (! $code) { return $this->empty('SAP_PARTNER_CODE_MISSING'); }
++        $knownTypes = array_keys($index[$code]['types'] ?? []);
++        if ($kind === null && !array_key_exists('DocType', $doc) && count($knownTypes) === 1) { $kind = $knownTypes[0]; }
++        $name = $this->text($doc['CardName'] ?? null);
++        $names = array_keys($index[$code]['names'] ?? []);
++        if (! $name && count($names) === 1) { $name = $names[0]; }
++        return ['code' => $code, 'name' => $name, 'type' => $kind ?? 'unknown', 'origin' => $family,
++            'status' => $kind === null ? 'type_unproven' : 'document_evidenced', 'reason' => 'SAP_DOCUMENT_CARD_IDENTITY',
++            'name_conflict' => count($names) > 1, 'type_conflict' => count($knownTypes) > 1, 'bank_identity_verified' => false];
++    }
++
++    public function journal(array $journal, ?array $payment, ?string $family, array $index, string $cutoff): array
++    {
++        if ($payment !== null && $family !== null) { return $this->document($payment, $family, $index, $cutoff); }
++        if (! $this->inPeriod(['DocDate' => $journal['ReferenceDate'] ?? null], $cutoff)) { return $this->empty('DOCUMENT_AFTER_CUTOFF_OR_DATE_UNPROVEN'); }
++        $codes = [];
++        foreach ($journal['JournalEntryLines'] ?? [] as $line) {
++            $short = $this->text($line['ShortName'] ?? null);
++            // A GL account repeated as ShortName is not a business partner.
++            if ($short && $short !== ($line['AccountCode'] ?? null) && isset($index[$short])) { $codes[$short] = true; }
++        }
++        if (count($codes) !== 1) { return $this->empty($codes ? 'MULTIPLE_JOURNAL_BUSINESS_PARTNERS' : 'SAP_PARTNER_NOT_PROVEN'); }
++        $code = array_key_first($codes); $known = $index[$code];
++        $names = array_keys($known['names'] ?? []); $types = array_keys($known['types'] ?? []);
++        return ['code' => $code, 'name' => count($names) === 1 ? $names[0] : null, 'type' => count($types) === 1 ? $types[0] : 'unknown',
++            'origin' => 'JournalEntries.ShortName', 'status' => 'journal_evidenced', 'reason' => 'UNIQUE_JOURNAL_BP_WITH_SOURCE_DOCUMENT',
++            'name_conflict' => count($names) > 1, 'type_conflict' => count($types) > 1, 'bank_identity_verified' => false];
++    }
++
++    public function forLines(array $e, BankAccount $account, array $lines, string $cutoff): array
++    {
++        app(BankReconciliation::class)->account($account->id, $e);
++        $index = $this->index($e, $cutoff); $journals = []; $payments = [];
++        foreach ($e['objects']['JournalEntries'] ?? [] as $je) { $journals[(string) $je['JdtNum']] = $je; }
++        foreach (['IncomingPayments' => 'ttReceipt', 'VendorPayments' => 'ttVendorPayment'] as $family => $type) {
++            foreach ($e['objects'][$family] ?? [] as $doc) { $payments[$type.':'.(string) $doc['DocEntry']][] = [$family, $doc]; }
++        }
++        $out = [];
++        foreach ($lines as $key => $line) {
++            $je = $journals[$line['journal_key']] ?? [];
++            $linked = $payments[($je['OriginalJournal'] ?? '').':'.(string) ($je['Original'] ?? '')] ?? [];
++            $out[$key] = count($linked) > 1 ? $this->empty('PAYMENT_JOURNAL_IDENTITY_AMBIGUOUS')
++                : $this->journal($je, $linked[0][1] ?? null, $linked[0][0] ?? null, $index, $cutoff);
++        }
++        return $out;
++    }
++
++    public function label(array $evidence): string
++    {
++        if (($evidence['reason'] ?? null) === 'PAYMENT_TO_GL_ACCOUNT') { return 'Akun GL · '.($evidence['account_code'] ?? 'Belum tersedia'); }
++        $type = match ($evidence['type'] ?? null) { 'customer' => 'Customer', 'vendor' => 'Vendor', default => 'Pihak SAP' };
++        if (empty($evidence['code'])) { return ($evidence['status'] ?? null) === 'ambiguous' ? 'Beberapa mitra bisnis · perlu review' : 'Mitra bisnis belum terbukti'; }
++        return $type.' · '.($evidence['name'] ?? $evidence['code']).(!empty($evidence['name']) ? ' ('.$evidence['code'].')' : '');
++    }
++
++    private function empty(string $reason): array
++    {
++        return ['code' => null, 'name' => null, 'type' => $reason === 'PAYMENT_TO_GL_ACCOUNT' ? 'account' : 'unknown', 'origin' => null,
++            'status' => in_array($reason, ['MULTIPLE_JOURNAL_BUSINESS_PARTNERS', 'PAYMENT_JOURNAL_IDENTITY_AMBIGUOUS'], true) ? 'ambiguous' : 'unproven',
++            'reason' => $reason, 'name_conflict' => false, 'type_conflict' => false, 'bank_identity_verified' => false];
++    }
++
++    private function inPeriod(array $doc, string $cutoff): bool
++    {
++        $date = substr($doc['DocDate'] ?? '', 0, 10);
++        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
++        return $parsed && $parsed->format('Y-m-d') === $date && $date <= $cutoff;
++    }
++
++    private function text(mixed $value): ?string
++    {
++        return is_string($value) && trim($value) !== '' ? trim($value) : null;
++    }
++}
+--- /dev/null
++++ b/faros-app/resources/views/workspace/pages/bank-business-partner.blade.php
+@@ -0,0 +1,10 @@
++@if($bp)
++<small data-bank-business-partner data-partner-type="{{ $bp['type'] ?? 'unknown' }}">{{ app(\App\Services\Reconciliation\BankBusinessPartnerEvidence::class)->label($bp) }}</small>
++@if(!empty($bp['code']))<small class="control-caption">Pihak pada dokumen SAP; identitas pihak pada mutasi bank diperiksa terpisah.</small>@endif
++@if($bp['name_conflict'] ?? false)<small class="control-caption">Nama berbeda antar dokumen SAP; periksa bukti asal.</small>@endif
++@if($bp['type_conflict'] ?? false)<small class="control-caption">Jenis berbeda antar dokumen SAP; periksa bukti asal.</small>@endif
++@elseif(!empty($legacyCode))
++<small data-bank-business-partner>Kode pada dokumen SAP: {{ $legacyCode }} · jenis belum diverifikasi</small>
++@else
++<small data-bank-business-partner>Identitas pihak SAP belum terbukti.</small>
++@endif
+--- /dev/null
++++ b/faros-app/tests/Unit/BankBusinessPartnerEvidenceTest.php
+@@ -0,0 +1,103 @@
++<?php
++
++namespace Tests\Unit;
++
++use App\Services\Reconciliation\BankBusinessPartnerEvidence;
++use PHPUnit\Framework\TestCase;
++
++class BankBusinessPartnerEvidenceTest extends TestCase
++{
++    private function doc(array $extra = []): array
++    {
++        return array_replace(['DocEntry'=>1, 'DocDate'=>'2026-11-01', 'CardCode'=>'QA_BP', 'CardName'=>'Synthetic Customer', 'DocType'=>'rCustomer'], $extra);
++    }
++
++    public function test_customer_refund_in_outgoing_payment_is_customer(): void
++    {
++        $reader = new BankBusinessPartnerEvidence();
++        $bp = $reader->document($this->doc(), 'VendorPayments', [], '2026-11-02');
++        $this->assertSame('customer', $bp['type']);
++        $this->assertSame('Synthetic Customer', $bp['name']);
++        $this->assertFalse($bp['bank_identity_verified']);
++    }
++
++    public function test_vendor_receipt_is_vendor_regardless_of_incoming_family(): void
++    {
++        $bp = (new BankBusinessPartnerEvidence())->document($this->doc(['DocType'=>'rSupplier']), 'IncomingPayments', [], '2026-11-02');
++        $this->assertSame('vendor', $bp['type']);
++    }
++
++    public function test_account_payment_never_becomes_business_partner_even_if_code_is_indexed(): void
++    {
++        $reader = new BankBusinessPartnerEvidence();
++        $index = $reader->index(['objects'=>['Invoices'=>[$this->doc()]]], '2026-11-02');
++        $bp = $reader->document($this->doc(['DocType'=>'rAccount']), 'VendorPayments', $index, '2026-11-02');
++        $this->assertSame('account', $bp['type']);
++        $this->assertNull($bp['code']);
++        $this->assertNull($bp['name']);
++        $this->assertSame('QA_BP', $bp['account_code']);
++    }
++
++    public function test_malformed_payment_type_is_not_guessed_from_direction_or_other_documents(): void
++    {
++        $reader = new BankBusinessPartnerEvidence();
++        $index = $reader->index(['objects'=>['Invoices'=>[$this->doc()]]], '2026-11-02');
++        $bp = $reader->document($this->doc(['DocType'=>'rInvalid']), 'VendorPayments', $index, '2026-11-02');
++        $this->assertSame('unknown', $bp['type']);
++        $this->assertSame('type_unproven', $bp['status']);
++    }
++
++    public function test_missing_type_can_be_established_from_unique_same_source_invoice_role(): void
++    {
++        $reader = new BankBusinessPartnerEvidence();
++        $doc = $this->doc(); unset($doc['DocType'], $doc['CardName']);
++        $index = $reader->index(['objects'=>['PurchaseInvoices'=>[$this->doc(['CardName'=>'Synthetic Vendor'])]]], '2026-11-02');
++        $bp = $reader->document($doc, 'IncomingPayments', $index, '2026-11-02');
++        $this->assertSame('vendor', $bp['type']);
++        $this->assertSame('Synthetic Vendor', $bp['name']);
++    }
++
++    public function test_counterparty_journal_shortname_needs_source_document_and_unique_partner(): void
++    {
++        $reader = new BankBusinessPartnerEvidence();
++        $index = $reader->index(['objects'=>['Invoices'=>[$this->doc()]]], '2026-11-02');
++        $journal = ['ReferenceDate'=>'2026-11-01','JournalEntryLines'=>[['AccountCode'=>'BANK','ShortName'=>'BANK'],['AccountCode'=>'AR_GL','ShortName'=>'QA_BP']]];
++        $bp = $reader->journal($journal, null, null, $index, '2026-11-02');
++        $this->assertSame('QA_BP', $bp['code']);
++        $this->assertSame('journal_evidenced', $bp['status']);
++        $this->assertNull($reader->journal($journal, null, null, [], '2026-11-02')['code']);
++    }
++
++    public function test_multiple_journal_partners_and_gl_shortname_are_not_silently_selected(): void
++    {
++        $reader = new BankBusinessPartnerEvidence();
++        $index = $reader->index(['objects'=>['Invoices'=>[$this->doc(), $this->doc(['CardCode'=>'SECOND_BP'])]]], '2026-11-02');
++        $journal = ['ReferenceDate'=>'2026-11-01','JournalEntryLines'=>[['AccountCode'=>'AR','ShortName'=>'QA_BP'],['AccountCode'=>'AR','ShortName'=>'SECOND_BP']]];
++        $bp = $reader->journal($journal, null, null, $index, '2026-11-02');
++        $this->assertSame('ambiguous', $bp['status']);
++        $this->assertNull($bp['code']);
++        $journal['JournalEntryLines'] = [['AccountCode'=>'QA_BP','ShortName'=>'QA_BP']];
++        $this->assertNull($reader->journal($journal, null, null, $index, '2026-11-02')['code']);
++    }
++
++    public function test_future_documents_do_not_supply_identity_and_name_conflicts_remain_explicit(): void
++    {
++        $reader = new BankBusinessPartnerEvidence();
++        $index = $reader->index(['objects'=>['Invoices'=>[$this->doc(), $this->doc(['CardName'=>'Different Historical Name']), $this->doc(['CardCode'=>'FUTURE_BP','DocDate'=>'2026-11-03'])]]], '2026-11-02');
++        $this->assertArrayNotHasKey('FUTURE_BP', $index);
++        $bp = $reader->document($this->doc(), 'IncomingPayments', $index, '2026-11-02');
++        $this->assertTrue($bp['name_conflict']);
++        $this->assertSame('Synthetic Customer', $bp['name']);
++        $this->assertNull($reader->document($this->doc(['DocDate'=>'2026-11-03']), 'IncomingPayments', $index, '2026-11-02')['code']);
++    }
++
++    public function test_source_indexes_are_not_reused_across_companies_with_same_native_code(): void
++    {
++        $reader = new BankBusinessPartnerEvidence();
++        $a = $reader->index(['objects'=>['Invoices'=>[$this->doc(['CardName'=>'Company A Name'])]]], '2026-11-02');
++        $b = $reader->index(['objects'=>['Invoices'=>[$this->doc(['CardName'=>'Company B Name'])]]], '2026-11-02');
++        $doc = $this->doc(); unset($doc['CardName']);
++        $this->assertSame('Company A Name', $reader->document($doc, 'IncomingPayments', $a, '2026-11-02')['name']);
++        $this->assertSame('Company B Name', $reader->document($doc, 'IncomingPayments', $b, '2026-11-02')['name']);
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/BankBusinessPartnerReadTest.php
+@@ -0,0 +1,101 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Services\Reconciliation\{BankBusinessPartnerEvidence, BankCandidateGraph, BankWorkspaceProjection, SnapshotEvidence};
++use App\Services\SecurityAdministration;
++use Illuminate\Auth\Access\AuthorizationException;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\Blade;
++use Tests\Support\ReconciliationFixture;
++use Tests\TestCase;
++
++class BankBusinessPartnerReadTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture;
++
++    protected function setUp(): void
++    {
++        parent::setUp(); $this->financeFixture();
++        $this->objects['IncomingPayments'][0] += ['CardName'=>'TEST RECEIPT', 'DocType'=>'rCustomer', 'TransferAccount'=>'BANK_GL', 'TransferSum'=>'200000'];
++        $this->objects['JournalEntries'][1] += ['OriginalJournal'=>'ttReceipt', 'Original'=>20, 'UseAutoStorno'=>'tNO', 'StornoDate'=>null];
++        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
++    }
++
++    public function test_candidate_reads_native_customer_name_without_awarding_unproved_bank_partner_score(): void
++    {
++        $e = app(SnapshotEvidence::class)->readBank($this->sap->id, $this->account->id, '2026-11-02');
++        $graph = app(BankCandidateGraph::class); $index = $graph->index($e, $this->account, '2026-11-02');
++        $this->assertSame('TEST_CUSTOMER', $index['2:0']['business_partner']);
++        $this->assertSame('TEST RECEIPT', $index['2:0']['business_partner_name']);
++        $this->assertSame('customer', $index['2:0']['business_partner_type']);
++        $p = $graph->evaluate($this->tx[0], $index['2:0'], '200000.0000', '200000.0000', '2026-11-02', true);
++        $this->assertSame(0, $p['confidence']['components']['business_partner']);
++        $this->assertFalse($p['business_partner_evidence']['bank_identity_verified']);
++    }
++
++    public function test_gl_payment_is_labeled_account_without_changing_cash_leg_relationship(): void
++    {
++        $this->objects['IncomingPayments'][0]['DocType'] = 'rAccount';
++        $this->objects['IncomingPayments'][0]['CardCode'] = 'NON_BP_GL';
++        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
++        $e = app(SnapshotEvidence::class)->readBank($this->sap->id, $this->account->id, '2026-11-02');
++        $p = app(BankCandidateGraph::class)->index($e, $this->account, '2026-11-02')['2:0'];
++        $this->assertNull($p['business_partner']);
++        $this->assertSame('account', $p['business_partner_type']);
++        $this->assertTrue($p['relationship_proven']);
++    }
++
++    public function test_partner_companion_projection_is_encrypted_scoped_and_contains_no_cash_catalog(): void
++    {
++        $reader = app(BankWorkspaceProjection::class);
++        $full = $reader->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02');
++        $partner = $reader->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', partnerOnly: true);
++        $this->assertSame($full['partners'], $partner['partners']);
++        $this->assertSame('customer', $partner['partners']['2:0']['type']);
++        $this->assertSame([], $partner['lines']);
++        $this->assertSame([], $partner['payments']);
++        $this->assertSame([], $partner['documents']);
++    }
++
++    public function test_cached_partner_projection_does_not_grant_revoked_company_access(): void
++    {
++        $reader = app(BankWorkspaceProjection::class);
++        $reader->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', partnerOnly: true);
++        app(SecurityAdministration::class)->grantCompany($this->admin, $this->maker->id, $this->company->id, false, false);
++        $this->expectException(AuthorizationException::class);
++        $reader->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', partnerOnly: true);
++    }
++
++    public function test_document_companion_keeps_searchable_names_without_duplicating_payment_payload(): void
++    {
++        $reader = app(BankWorkspaceProjection::class);
++        $full = $reader->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02');
++        $documents = $reader->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', deferBuild: true, documentsOnly: true);
++        $this->assertSame($full['documents'], $documents['documents']);
++        $this->assertSame($full['lines'], $documents['lines']);
++        $this->assertSame([], $documents['payments']);
++        $this->assertSame([], $documents['partners']);
++        $this->assertContains('TEST RECEIPT', array_column($documents['documents'], 'partner_name'));
++    }
++
++    public function test_document_catalog_search_finds_native_partner_name_through_request_body(): void
++    {
++        config(['v2.bank_async_display'=>false]);
++        $this->actingAs($this->maker)->post('/context/source', ['source_choice'=>'sap:'.$this->source->id]);
++        $input = ['account_id'=>$this->account->id, 'snapshot_id'=>$this->sap->id, 'bank_transaction_id'=>$this->tx[0]->id, 'cutoff'=>'2026-11-02', 'q'=>'TEST RECEIPT'];
++        $revision = $this->getJson('/bank/allocation-documents?'.http_build_query(array_diff_key($input, ['q'=>true])))->assertOk()->json('source_revision');
++        $this->postJson('/bank/allocation-documents/search', $input + ['_source_revision'=>$revision])
++            ->assertOk()->assertJsonPath('total', 1)->assertJsonPath('rows.0.partner_name', 'TEST RECEIPT')->assertJsonPath('rows.0.partner_type', 'customer');
++        $this->postJson('/bank/allocation-documents/search', $input + ['_source_revision'=>'STALE'])->assertStatus(409);
++    }
++
++    public function test_partner_names_are_html_escaped_and_never_certify_bank_identity(): void
++    {
++        $bp = ['code'=>'QA_CODE', 'name'=>'<script>alert(1)</script>', 'type'=>'vendor', 'status'=>'document_evidenced', 'reason'=>'SAP_DOCUMENT_CARD_IDENTITY'];
++        $html = Blade::render("@include('workspace.pages.bank-business-partner',['bp'=>\$bp,'legacyCode'=>null])", compact('bp'));
++        $this->assertStringNotContainsString('<script>', $html);
++        $this->assertStringContainsString('&lt;script&gt;', $html);
++        $this->assertStringContainsString('mutasi bank diperiksa terpisah', $html);
++    }
++}
+--- /dev/null
++++ b/scripts/bank-business-partner-probe.php
+@@ -0,0 +1,29 @@
++<?php
++// Read-only aggregate inspection; never prints native partner codes/names or bank descriptions.
++if(PHP_SAPI!=='cli')exit(2);
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++use Illuminate\Support\Facades\DB;
++try{
++ if(!app()->environment('local')||DB::connection()->getDatabaseName()!=='faros_phase01_local')exit(2);
++ DB::statement('SET SESSION TRANSACTION READ ONLY');
++ $out=DB::transaction(function(){
++  $out=['observed_at_wib'=>now('Asia/Jakarta')->toIso8601String(),'source_id'=>2,'candidate_summary'=>[]];
++  $ids=App\Models\BankMatchCurrent::where('sap_data_source_id',2)->pluck('bank_match_result_id')->filter();
++  foreach(App\Models\BankMatchCandidate::whereIn('bank_match_result_id',$ids)->lazyById(100) as $candidate){
++   $p=$candidate->payload;$type=$p['document_type'];$s=&$out['candidate_summary'][$type];$s['total']=($s['total']??0)+1;$s['with_partner']=($s['with_partner']??0)+(!empty($p['business_partner'])?1:0);$s['relationship_proven']=($s['relationship_proven']??0)+(!empty($p['relationship_proven'])?1:0);
++   foreach($p['hard_constraints']??[] as $reason=>$passes)if(!$passes)$s['failed_constraints'][$reason]=($s['failed_constraints'][$reason]??0)+1;
++   unset($s);
++  }
++  if(($GLOBALS['argv'][1]??'')==='source'){
++   $s=App\Models\SapSnapshot::where('sap_data_source_id',2)->orderByDesc('captured_at')->firstOrFail();$e=app(App\Services\Reconciliation\SnapshotEvidence::class)->readBank($s->id,3,'2026-12-10');
++   foreach(['IncomingPayments','VendorPayments','Invoices','PurchaseInvoices'] as $family){
++    $counts=['total'=>0,'with_code'=>0,'with_name'=>0,'doc_types'=>[]];
++    foreach($e['objects'][$family]??[] as $d){$counts['total']++;$counts['with_code']+=!empty($d['CardCode'])?1:0;$counts['with_name']+=!empty($d['CardName'])?1:0;$type=$d['DocType']??'not_captured';$counts['doc_types'][$type]=($counts['doc_types'][$type]??0)+1;}
++    $out['source_fields'][$family]=$counts;
++   }
++   $out['snapshot_id']=$s->id;
++  }
++  foreach(['bank_allocations','reconciliation_cases','reconciliation_snapshots','bank_allocation_reservations','bank_matching_runs','sap_snapshots','sap_sync_runs'] as $t)$out['counts'][$t]=DB::table($t)->count();
++  return $out;
++ });echo json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
++}catch(Throwable $e){echo json_encode(['error'=>get_class($e),'reason'=>$e instanceof DomainException?$e->getMessage():null]).PHP_EOL;exit(1);}
+--- /dev/null
++++ b/scripts/bank-business-partner-display-check.php
+@@ -0,0 +1,40 @@
++<?php
++// Authenticated display-cache preparation only; no SAP call, financial request, approval or PII output.
++if(PHP_SAPI!=='cli')exit(2);
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++use Illuminate\Support\Facades\DB;
++try{
++ if(!app()->environment('local')||DB::connection()->getDatabaseName()!=='faros_phase01_local'||app()->configurationIsCached())exit(2);
++ DB::statement('SET SESSION TRANSACTION READ ONLY');
++ $out=DB::transaction(function(){
++  $source=App\Models\SapDataSource::findOrFail(2);
++  if($source->company_id!==1||$source->environment!=='Production'||$source->company_db!=='SMA')throw new DomainException('EXACT_SMA_SOURCE_REQUIRED');
++  $policy=app(App\Services\Reconciliation\BankMatchingAutomation::class)->policy();$actor=App\Models\User::findOrFail($policy['definition']['executor_id']);
++  $snap=App\Models\SapSnapshot::where('sap_data_source_id',2)->where('period_start','<=','2026-12-01')->where('period_end','>=','2026-12-10')->orderByDesc('captured_at')->firstOrFail();
++  $out=['observed_at_wib'=>now('Asia/Jakarta')->toIso8601String(),'snapshot_id'=>$snap->id,'source_id'=>2,'accounts'=>[]];
++  foreach([3,4,5] as $accountId){
++   $start=microtime(true);$view=app(App\Services\Reconciliation\BankWorkspaceProjection::class)->read($actor,$accountId,$snap->id,'2026-12-10',partnerOnly:true);
++   $summary=['account_id'=>$accountId,'partner_lines'=>count($view['partners']),'seconds'=>round(microtime(true)-$start,3),'current_candidates'=>0,'with_name'=>0,'types'=>[],'statuses'=>[],'name_conflicts'=>0];
++   $ids=App\Models\BankMatchCurrent::where('bank_account_id',$accountId)->pluck('bank_match_result_id')->filter();
++   foreach(App\Models\BankMatchCandidate::whereIn('bank_match_result_id',$ids)->lazyById(100) as $candidate){
++    $p=$candidate->payload;$bp=$view['partners'][$p['key']]??null;$summary['current_candidates']++;
++    if(!$bp){$summary['missing_current_key']=($summary['missing_current_key']??0)+1;continue;}
++    $summary['types'][$bp['type']]=($summary['types'][$bp['type']]??0)+1;$summary['statuses'][$bp['status']]=($summary['statuses'][$bp['status']]??0)+1;
++    if(!empty($bp['name']))$summary['with_name']++;if($bp['name_conflict'])$summary['name_conflicts']++;
++   }
++   $warmStart=microtime(true);$again=app(App\Services\Reconciliation\BankWorkspaceProjection::class)->read($actor,$accountId,$snap->id,'2026-12-10',deferBuild:true,partnerOnly:true);
++   $summary['warm_seconds']=round(microtime(true)-$warmStart,3);$summary['warm_identical']=$view['partners']===$again['partners'];$out['accounts'][]=$summary;
++   // Observe a cache miss without enqueueing a job inside this read-only diagnostic.
++   Illuminate\Support\Facades\Queue::fake();
++   try{$catalog=app(App\Services\Reconciliation\BankWorkspaceProjection::class)->read($actor,$accountId,$snap->id,'2026-12-10',deferBuild:true,documentsOnly:true);$out['accounts'][array_key_last($out['accounts'])]['document_catalog_cached']=true;$out['accounts'][array_key_last($out['accounts'])]['document_catalog_bytes']=strlen(json_encode(['lines'=>$catalog['lines'],'documents'=>$catalog['documents']],JSON_THROW_ON_ERROR));unset($catalog);}
++   catch(DomainException $err){if($err->getMessage()!=='BANK_PROJECTION_PENDING')throw $err;$out['accounts'][array_key_last($out['accounts'])]['document_catalog_cached']=false;}
++   unset($view,$again);
++  }
++  foreach(['bank_allocations','reconciliation_cases','reconciliation_snapshots','bank_allocation_reservations','bank_matching_runs','bank_match_results','bank_match_candidates','bank_match_current','sap_snapshots','sap_sync_runs'] as $t){
++   $out['counts'][$t]=DB::table($t)->count();$hash=hash_init('sha256');$key=$t==='bank_match_current'?'bank_transaction_id':'id';
++   foreach(DB::table($t)->lazyById(100,$key) as $row){hash_update($hash,json_encode($row,JSON_THROW_ON_ERROR));}
++   $out['hashes'][$t]=hash_final($hash);
++  }
++  return $out;
++ });echo json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
++}catch(Throwable $e){echo json_encode(['error'=>get_class($e),'reason'=>$e instanceof DomainException?$e->getMessage():null]).PHP_EOL;exit(1);}
+--- /dev/null
++++ b/scripts/bank-business-partner-browser.py
+@@ -0,0 +1,114 @@
++"""Isolated Testing UI: customer/vendor labels, private name search and escaping.
++No SAP calls, real user credentials, automatic approval or local finance changes.
++"""
++import ast, base64, json, os, secrets, shutil, socket, subprocess, tempfile, time, urllib.parse, urllib.request
++from pathlib import Path
++
++ROOT=Path(__file__).resolve().parent.parent
++APP=ROOT/'faros-app'
++OUT=ROOT/'docs/evidence/bank-business-partner/2026-12-12/browser'
++OUT.mkdir(parents=True,exist_ok=True)
++PHP=shutil.which('php'); FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0); PASSWORD=secrets.token_hex(24)+'Qa1!'
++BOOT="<?php putenv('APP_ENV=testing');require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());"
++def php(code):
++    p=subprocess.run([PHP,'-d','memory_limit=512M'],input=BOOT+code,text=True,cwd=APP,capture_output=True,timeout=180,creationflags=FLAGS)
++    if p.returncode: raise RuntimeError('Guarded QA command failed')
++    return json.loads(p.stdout)
++result={'scope':'Synthetic Testing UI only; Production HTTP and independence tested separately','checks':[],'screenshots':[]}
++fixture=server=browser=cdp=log=None; errors=[]; failure=None; REQUESTS=[]; ERRORS=[]; REQUEST_METHODS=[]
++def check(name,value):
++    result['checks'].append({'name':name,'passed':bool(value)})
++    print(('PASS ' if value else 'FAIL ')+name,flush=True)
++    if not value: raise RuntimeError(name)
++try:
++    fixture=php("$qa=require '../scripts/qa-bank-business-partner.php';echo json_encode($qa->seed("+json.dumps(PASSWORD)+",'bank')); ")
++    (OUT/'fixture-ids.json').write_text(json.dumps(fixture,indent=2),encoding='utf8')
++    def finance():
++        return php('$id='+str(fixture['company_id'])+";echo json_encode(['cases'=>Illuminate\\Support\\Facades\\DB::table('reconciliation_cases')->where('company_id',$id)->count(),'allocations'=>Illuminate\\Support\\Facades\\DB::table('bank_allocations')->whereIn('bank_transaction_id',App\\Models\\BankTransaction::where('company_id',$id)->select('id'))->count()]);")
++    baseline=finance()
++    with socket.socket() as probe: probe.bind(('127.0.0.1',0)); port=probe.getsockname()[1]
++    env=os.environ.copy();env.update(APP_ENV='testing',QUEUE_CONNECTION='sync',FAROS_V2_MATCHING='true',FAROS_BANK_WORKBENCH='true',FAROS_BANK_AUTOMATIC_APPROVAL='false',FAROS_BANK_ASYNC_DISPLAY='false',FAROS_SAP_LOCAL_CURRENCIES_JSON=json.dumps({str(fixture['source_id']):'IDR'}))
++    log=(OUT/'server.log').open('w',encoding='utf8')
++    server=subprocess.Popen([PHP,'-d','memory_limit=512M','-S',f'127.0.0.1:{port}','-t','.',str(APP/'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')],cwd=APP/'public',env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=FLAGS)
++    for _ in range(100):
++        try: urllib.request.urlopen(f'http://127.0.0.1:{port}/login',timeout=2).close();break
++        except Exception: time.sleep(.1)
++    tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'));nodes=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP'];cdp_source=ast.unparse(ast.Module(body=nodes,type_ignores=[])).replace("REQUESTS.append(message['params']['request']['url'])", "REQUESTS.append(message['params']['request']['url']); REQUEST_METHODS.append({k:message['params']['request'].get(k) for k in ['method','url']})");exec(compile(cdp_source,'<owned-cdp>','exec'),globals())
++    profile=Path(tempfile.mkdtemp(prefix='faros-bank-reader-'));chrome=Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'
++    browser=subprocess.Popen([str(chrome),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=FLAGS)
++    for _ in range(100):
++        try: debug=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++        except (OSError,IndexError): time.sleep(.1)
++    pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json'));cdp=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'));cdp.socket.settimeout(60)
++    cdp.on_event=lambda method,p: errors.append('runtime_exception') if method=='Runtime.exceptionThrown' else None
++    for method in ['Page.enable','Runtime.enable','Network.enable']: cdp.call(method)
++    def wait(expr,timeout=60):
++        deadline=time.monotonic()+timeout
++        while time.monotonic()<deadline:
++            try:
++                if cdp.js(expr): return
++            except RuntimeError: pass
++            time.sleep(.1)
++        raise RuntimeError('Browser readiness timeout')
++    def nav(path):
++        origin=cdp.js('performance.timeOrigin');cdp.call('Page.navigate',{'url':f'http://127.0.0.1:{port}'+path});wait('performance.timeOrigin!=='+repr(origin)+' && document.readyState==="complete"')
++    def capture(name,width,height,selector=None):
++        cdp.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':1,'mobile':width<600});time.sleep(.3)
++        cdp.js('document.querySelector('+json.dumps(selector)+').scrollIntoView({block:"start"});true' if selector else 'scrollTo(0,0);true');time.sleep(.2)
++        (OUT/name).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']));result['screenshots'].append(name)
++        check(name+'_no_page_overflow',cdp.js('document.documentElement.scrollWidth<=innerWidth+1'))
++    cdp.call('Emulation.setDeviceMetricsOverride',{'width':1672,'height':941,'deviceScaleFactor':1,'mobile':False})
++    nav('/login');wait('!!document.querySelector("#email")');cdp.js("document.querySelector('#email').value="+json.dumps(fixture['actors']['maker']['email'])+";document.querySelector('#password').value="+json.dumps(PASSWORD)+";document.querySelector('form').requestSubmit();true");wait('location.pathname!=="/login" && !!document.querySelector("[data-global-source]")')
++    cdp.js("(()=>{const f=document.createElement('form');f.method='post';f.action='/context/source';for(const [k,v] of Object.entries({_token:document.querySelector('meta[name=csrf-token]').content,source_choice:"+json.dumps('sap:'+str(fixture['source_id']))+"})){const i=document.createElement('input');i.name=k;i.value=v;f.append(i)}document.body.append(f);f.requestSubmit();return true})()")
++    wait('document.readyState==="complete" && !!document.querySelector("[data-global-source]")')
++    url='/workspace/bank?'+urllib.parse.urlencode({'mode':'operational','tab':'Matching','account_id':fixture['account_id'],'snapshot_id':fixture['sap_snapshot_id'],'cutoff':'2026-11-02'})
++    nav(url);wait('!!document.querySelector("[data-bank-workbench]")')
++    check('candidate_action_visible',cdp.js('!!document.querySelector("[data-bank-candidate-analysis] form") && document.body.textContent.includes("Analisis Kandidat SAP")'))
++    check('not_analyzed_is_distinct_from_unmatched_result',cdp.js('document.body.textContent.includes("Belum dianalisis")'))
++    check('autoapproval_disabled',cdp.js('document.querySelector("[data-bank-workbench]").dataset.autoEnabled==="0"'))
++    check('analysis_and_approval_explained',cdp.js('document.body.textContent.includes("Analisis kandidat terpisah dari review dan approval")'))
++    capture('desktop-before.png',1672,941)
++    check('read_get_did_not_create_financial_case_or_allocation',finance()==baseline)
++    wait('!!document.querySelector("[data-ma-add]") && document.querySelector("[data-ma-loading]").hidden')
++    cdp.js('document.querySelector("[data-ma-add]").click();true');wait('document.querySelector("[data-ma-picker]").open')
++    cdp.js('document.querySelector("[data-ma-query]").value="QA Vendor";document.querySelector("[data-ma-search]").click();true')
++    wait('document.querySelector("[data-ma-picker-rows]").textContent.includes("QA Vendor")')
++    check('native_picker_search_by_partner_name',cdp.js('document.querySelector("[data-ma-picker-rows]").textContent.includes("Vendor") && document.querySelector("[data-ma-picker-rows]").textContent.includes("QA Vendor <script>")'))
++    check('picker_html_name_cannot_execute',cdp.js('window.bpInjected!==true && !document.querySelector("[data-ma-picker-rows] script")'))
++    check('partner_search_uses_post_body',any(r.get('method')=='POST' and '/bank/allocation-documents/search' in r.get('url','') and 'QA' not in r.get('url','') for r in REQUEST_METHODS))
++    capture('vendor-search-mobile.png',390,844)
++    check('display_search_created_no_financial_finalization',finance()==baseline)
++    cdp.js('document.querySelector("[data-ma-close]").click();true')
++    cdp.js('document.querySelector("[data-bank-candidate-analysis] form").requestSubmit();true');wait('document.readyState==="complete" && !!document.querySelector("[data-bank-workbench]") && document.body.textContent.includes("completed")')
++    check('native_candidate_submit_completed',cdp.js('document.body.textContent.includes("completed") && document.body.textContent.includes("2/2 transaksi")'))
++    check('candidate_analysis_created_no_financial_finalization',finance()==baseline)
++    check('customer_name_and_type_on_candidate',cdp.js('document.querySelector(".wb-recommendation").textContent.includes("Customer") && document.querySelector(".wb-recommendation").textContent.includes("QA Customer Receipt")'))
++    check('sap_identity_explained_separately',cdp.js('document.body.textContent.includes("mutasi bank diperiksa terpisah")'))
++    capture('customer-desktop.png',1672,941,'.wb-recommendation')
++    nav(url+'&bank_transaction_id='+str(fixture['transactions'][1]['id']));wait('!!document.querySelector(".wb-recommendation")')
++    check('vendor_name_and_type_on_candidate',cdp.js('document.querySelector(".wb-recommendation").textContent.includes("Vendor") && document.querySelector(".wb-recommendation").textContent.includes("QA Vendor <script>")'))
++    check('candidate_html_name_cannot_execute',cdp.js('window.bpInjected!==true && !document.querySelector(".wb-recommendation script")'))
++    capture('vendor-desktop.png',1672,941,'.wb-recommendation');capture('vendor-mobile.png',390,844,'.wb-recommendation')
++    check('no_runtime_javascript_errors',not errors and not ERRORS)
++    cdp.js("document.querySelector('form[action$=\"/logout\"]').requestSubmit();true");wait('location.pathname==="/login"')
++except Exception as error:
++    failure=type(error).__name__+': '+str(error)
++    if cdp:
++        try: (OUT/'failure.png').write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']))
++        except Exception: pass
++finally:
++    if cdp:
++        try: cdp.call('Browser.close')
++        except Exception: pass
++    if browser:
++        try: browser.wait(timeout=10)
++        except subprocess.TimeoutExpired: browser.terminate();browser.wait(timeout=10)
++    if server: server.terminate();server.wait(timeout=10)
++    if log: log.close()
++    if fixture:
++        f={'company_ids':[fixture['company_id']],'account_ids':[fixture['account_id']],'source_ids':[fixture['source_id']],'actor_ids':[v['id'] for v in fixture['actors'].values()],'admin_id':fixture['actors']['admin']['id']}
++        try: result['qa_retired']=php('$f=json_decode('+json.dumps(json.dumps(f)) +",true);$qa=require '../scripts/qa-v2-workload.php';echo json_encode($qa->retire($f));")
++        except Exception: result['qa_retired']=False
++    result.update(failure=failure,javascript_errors=errors+ERRORS,processes_stopped=(server is None or server.poll() is not None) and (browser is None or browser.poll() is not None))
++    (OUT/'results.json').write_text(json.dumps(result,indent=2),encoding='utf8');print(json.dumps({'passed':sum(c['passed'] for c in result['checks']),'failure':failure,'retired':result.get('qa_retired')}),flush=True)
++    if failure or not result.get('qa_retired'): raise SystemExit(1)
+--- /dev/null
++++ b/scripts/qa-bank-business-partner.php
+@@ -0,0 +1,19 @@
++<?php
++// Isolated synthetic UI fixture. Never loaded by the application.
++if(PHP_SAPI!=='cli'||!app()->environment('testing')||config('database.connections.mysql.database')!=='faros_phase01_testing')throw new RuntimeException('Dedicated Testing CLI only');
++return new class {
++    use \Tests\Support\ReconciliationFixture;
++    protected function mock(string $class){$m=\Mockery::mock($class);app()->instance($class,$m);return $m;}
++    protected function assertSame($expected,$actual,$detail=''):void{if($expected!==$actual)throw new RuntimeException('QA_CONTRACT_FAILED');}
++    public function seed(string $password,string $module='bank'):array{
++        $this->financeFixture(true);
++        $this->objects['IncomingPayments'][0] += ['CardName'=>'QA Customer Receipt','DocType'=>'rCustomer','TransferAccount'=>'BANK_GL','TransferSum'=>'200000'];
++        $this->objects['JournalEntries'][1] += ['OriginalJournal'=>'ttReceipt','Original'=>20,'UseAutoStorno'=>'tNO','StornoDate'=>null];
++        $this->objects['VendorPayments'] = [['DocEntry'=>30,'DocDate'=>'2026-11-02','DocCurrency'=>'IDR','CardCode'=>'TEST_VENDOR','CardName'=>'QA Vendor <script>window.bpInjected=true</script>','DocType'=>'rSupplier','Cancelled'=>'tNO','TransferAccount'=>'BANK_GL','TransferSum'=>'300000','PaymentInvoices'=>[]]];
++        $this->objects['JournalEntries'][2] += ['OriginalJournal'=>'ttVendorPayment','Original'=>30,'UseAutoStorno'=>'tNO','StornoDate'=>null];
++        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');$actors=[];
++        foreach(['admin','maker','reviewer','approver'] as $role){$u=$this->{$role};$u->update(['name'=>'QA '.ucfirst($role),'password'=>$password]);$actors[$role]=['id'=>$u->id,'email'=>$u->email];}
++        app(\App\Services\AuditTrailService::class)->append('qa','qa.bank_business_partner','company',$this->company->id,$this->admin->id,$this->company->id,after:['reason_code'=>'SYNTHETIC_PARTNER_UI_ONLY','entity_ids'=>[$this->sap->id],'counts'=>['transactions'=>2]]);
++        return ['actors'=>$actors,'company_id'=>$this->company->id,'source_id'=>$this->source->id,'account_id'=>$this->account->id,'sap_snapshot_id'=>$this->sap->id,'transactions'=>array_map(fn($t)=>['id'=>$t->id,'date'=>$t->transaction_date],$this->tx)];
++    }
++};
+--- /dev/null
++++ b/scripts/bank-business-partner-worker-reload.ps1
+@@ -0,0 +1,23 @@
++$ErrorActionPreference = 'Stop'
++$taskRoot = Split-Path $PSScriptRoot -Parent
++$taskApp = Join-Path $taskRoot 'faros-app'
++$taskPhp = (Get-Command php).Source
++$taskState = (& $taskPhp (Join-Path $PSScriptRoot 'bank-source-reader-workflow.php') status | ConvertFrom-Json)
++if ($LASTEXITCODE -ne 0 -or !$taskState.worker.running -or $taskState.worker_metadata.busy_until -ne 0 -or @($taskState.job_summary).Count -ne 0) { throw 'Idle managed reconciliation worker and empty queue required.' }
++$taskPriorId = [int]$taskState.worker_metadata.pid
++$taskExpected = Get-Content -LiteralPath (Join-Path $taskRoot 'docs/evidence/bank-business-partner/2026-12-12/worker-before.json') -Raw | ConvertFrom-Json
++if ($taskPriorId -ne [int]$taskExpected.worker_metadata.pid) { throw 'Worker ownership changed; inspect before reload.' }
++$taskProcess = Get-CimInstance Win32_Process -Filter "ProcessId = $taskPriorId"
++if (!$taskProcess -or $taskProcess.Name -ne 'php.exe' -or $taskProcess.CommandLine -notmatch 'artisan\s+faros:reconciliation:work\s+--env=local') { throw 'Exact managed worker command not confirmed.' }
++Push-Location $taskApp
++try {
++    & $taskPhp artisan faros:reconciliation:stop --env=local
++    if ($LASTEXITCODE -ne 0) { throw 'Cooperative stop request failed.' }
++    for ($taskPoll=0; $taskPoll -lt 30; $taskPoll++) { if (!(Get-Process -Id $taskPriorId -ErrorAction SilentlyContinue)) { break }; Start-Sleep -Milliseconds 500 }
++    if (Get-Process -Id $taskPriorId -ErrorAction SilentlyContinue) { throw 'Prior worker remains active; no duplicate started.' }
++    $taskNext = Start-Process -FilePath $taskPhp -WorkingDirectory $taskApp -ArgumentList @('-d','memory_limit=512M','artisan','faros:reconciliation:work','--env=local') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $taskApp 'storage/logs/bank-business-partner-reconciliation.out.log') -RedirectStandardError (Join-Path $taskApp 'storage/logs/bank-business-partner-reconciliation.err.log')
++    Start-Sleep -Seconds 2
++    $taskNext.Refresh(); if ($taskNext.HasExited) { throw 'Replacement worker did not stay active.' }
++    @{previous_pid=$taskPriorId;pid=$taskNext.Id;cooperative_stop=$true;scope='reconciliation display and matching worker';memory='512M';at=[DateTime]::UtcNow.ToString('o')} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $taskRoot 'docs/evidence/bank-business-partner/2026-12-12/worker-reloaded.json') -Encoding UTF8
++    Write-Output "Reconciliation worker reloaded: $taskPriorId -> $($taskNext.Id)."
++} finally { Pop-Location }
+--- /dev/null
++++ b/scripts/bank-business-partner-delivery.php
+@@ -0,0 +1,35 @@
++<?php
++// Signed engineering delivery only. No finance transition or SAP operation.
++if (PHP_SAPI !== 'cli') { exit(2); }
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app = require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++use Illuminate\Support\Facades\DB;
++try {
++    if (!app()->environment('local') || DB::connection()->getDatabaseName() !== 'faros_phase01_local' || app()->configurationIsCached() || ($argv[1] ?? null) !== 'audit') { throw new DomainException('EXACT_LOCAL_DELIVERY_REQUIRED'); }
++    $source = App\Models\SapDataSource::findOrFail(2);
++    if ($source->company_id !== 1 || $source->environment !== 'Production' || $source->company_db !== 'SMA') { throw new DomainException('EXACT_SMA_SOURCE_REQUIRED'); }
++    $dir = __DIR__.'/../docs/evidence/bank-business-partner/2026-12-12/';
++    $completion = json_decode(file_get_contents($dir.'completion.json'), true, flags:JSON_THROW_ON_ERROR);
++    $checksum = hash_file('sha256', $dir.'manifest.json');
++    if (($completion['manifest_sha256'] ?? null) !== $checksum || ($completion['completed'] ?? false) !== true || ($completion['financial_hashes_unchanged'] ?? false) !== true) { throw new DomainException('DELIVERY_EVIDENCE_REQUIRED'); }
++    $policy = app(App\Services\Reconciliation\BankMatchingAutomation::class)->policy();
++    $actor = App\Models\User::findOrFail($policy['definition']['executor_id']);
++    app(App\Services\AccessControl::class)->authorize($actor, 'sap.connection.manage');
++    app(App\Services\AccessControl::class)->authorize($actor, 'bank.match.view', 1);
++    $action = 'bank.business_partner_read_delivered';
++    $id = DB::table('audit_events')->where('action', $action)->where('entity_id', '2')->where('after_data->checksum', $checksum)->value('id');
++    if (!$id) {
++        $id = app(App\Services\AuditTrailService::class)->append('engineering', $action, 'sap_data_source', 2, $actor->id, 1, after:[
++            'source_id'=>2, 'environment'=>'Production', 'company_db'=>'SMA', 'checksum'=>$checksum,
++            'reason_code'=>'USER_AUTHORIZED_BANK_PARTNER_READ', 'counts'=>['candidates'=>2341,'named_partner_candidates'=>1450,'account_candidates'=>891,'browser_checks'=>21],
++            'description'=>'Native customer/vendor/GL account reading and private document name search; scoped encrypted display companions; existing financial evidence and reservations preserved. Engineering delivery only.'
++        ]);
++    }
++    $authenticated = app(App\Services\AuditTrailService::class)->authenticate($id);
++    if (!$authenticated) { throw new DomainException('DELIVERY_AUDIT_INTEGRITY'); }
++    echo json_encode(['id'=>$id, 'authenticated'=>$authenticated, 'action'=>$action, 'manifest_sha256'=>$checksum, 'observed_at_wib'=>now('Asia/Jakarta')->toIso8601String()], JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
++} catch (Throwable $e) {
++    echo json_encode(['error'=>get_class($e),'reason'=>$e instanceof DomainException ? $e->getMessage() : null],JSON_THROW_ON_ERROR).PHP_EOL;
++    exit(1);
++}
+--- /dev/null
++++ b/docs/guides/BANK_CUSTOMER_VENDOR_EVIDENCE.md
+@@ -0,0 +1,41 @@
++# Customer, vendor dan akun GL pada Rekonsiliasi Bank
++
++Pembaruan 12 Desember 2026. Berlaku pada kandidat Bank dan pemilih dokumen terkait. Pembacaan memakai snapshot SAP tersimpan yang sudah diverifikasi dan sesuai sumber, rekening serta cut-off.
++
++1. Pilih sumber SMA Production, buka Rekonsiliasi Bank → Matching, lalu pilih rekening dan cut-off. Muat ulang halaman dengan Ctrl+F5 agar JavaScript terbaru terbaca.
++2. Pilih mutasi. Kandidat menampilkan nama, kode dan jenis pihak pada dokumen SAP. Hasil analisis lama memperoleh label dari snapshot yang sama; tidak perlu menghapus hasil atau menjalankan analisis ulang hanya untuk melihat nama.
++3. Pada transaksi yang menyediakan draft manual, buka **+ Tambah Alokasi**. Cari dengan nama atau kode mitra, nomor dokumen, atau jenis customer/vendor. Pencarian nama dikirim dalam body POST; filter sumber dan permission tetap berlaku.
++4. Periksa hubungan payment/invoice/jurnal serta nominal, arah, currency, tanggal dan kapasitas sebelum membuat draft. Invoice pendukung dan payment induknya dapat mewakili kas yang sama.
++
++| Label | Arti |
++|---|---|
++| Customer | Jenis pihak dari payment SAP atau peran pada dokumen penjualan. Outgoing payment dapat berupa refund customer. |
++| Vendor | Jenis pihak dari payment SAP atau peran pada dokumen pembelian. Incoming payment dapat terkait vendor. |
++| Akun GL | Payment bertipe `rAccount`; kode akun tersebut tidak dinyatakan sebagai business partner. |
++| Pihak SAP | Kode tersedia tetapi jenis belum terbukti. Sistem tidak menebak dari arah uang. |
++| Beberapa mitra bisnis | Jurnal memuat lebih dari satu mitra yang didukung dokumen; perlu pemeriksaan. |
++| Nama berbeda antar dokumen | Nama historis pada kode yang sama bervariasi. Nama payment asli dipertahankan; variasi diberi peringatan. |
++
++Nama pada dokumen SAP belum membuktikan identitas pengirim/penerima pada mutasi bank. Komponen skor business partner tetap nol jika bukti bank belum tersedia. Nama yang sama tidak menyelesaikan ambiguity atau menggantikan review dan approval FAROS.
++
++Jika label sedang disiapkan, tunggu worker rekonsiliasi lalu tekan **Perbarui Status**. Pembacaan awal snapshot tahunan SMA terukur sekitar 30–32 detik; pembacaan cache label sekitar 1,5–1,8 detik pada pemeriksaan lokal. Ini pengukuran, bukan SLA. Cache terenkripsi berumur maksimal 15 menit dan terikat versi sumber/snapshot/kode.
++
++Master `BusinessPartners` belum tercakup dalam snapshot SMA ini. Nama/jenis berasal dari bukti payment/invoice/jurnal yang tersedia, sehingga bukan konfirmasi master terbaru, status aktif, atau seluruh hubungan mitra di SAP. Tidak ada sinkronisasi baru maupun penulisan dokumen SAP pada pembaruan ini. Pembacaan tahunan penuh di menu AR/AP dan saldo awal historis di luar periode tetap merupakan pekerjaan terpisah.
++
++Relasi data tanpa perubahan tabel:
++
++```mermaid
++flowchart LR
++    S[Snapshot SAP terverifikasi dan scoped] --> P[Payment: CardCode CardName DocType]
++    S --> I[Invoice: CardCode CardName dan peran dokumen]
++    S --> J[Jurnal: ShortName pihak lawan]
++    P --> B[Bukti mitra bisnis]
++    I --> B
++    J --> B
++    B --> C[Kandidat baru dan label hasil tersimpan]
++    B --> D[Pencarian dokumen Bank]
++    C --> R[Review dan approval FAROS existing]
++    D --> R
++```
++
++Bukti teknis dan batasan lengkap: [review pembacaan mitra bisnis](../reviews/BANK_BUSINESS_PARTNER_READ_20261212.md). Screenshot memakai data sintetis Testing; tidak membuktikan business UAT Production.
+--- /dev/null
++++ b/docs/reviews/BANK_BUSINESS_PARTNER_READ_20261212.md
+@@ -0,0 +1,61 @@
++# Pembacaan customer/vendor Bank — 12 Desember 2026
++
++## Scope, ownership, acceptance dan rollback sebelum coding
++
++User meminta pembacaan sistem diperbarui untuk vendor/customer dan hubungan mitra bisnis. Scope: Bank candidate/payment/jurnal/dokumen terkait pada sumber SMA Production; sumber nama/kode/jenis dari dokumen SAP yang sudah signed, pembayaran ke GL dibedakan dari BP. Tidak menebak identitas dari arah dana atau memo bebas; hubungan SAP bukan bukti bahwa pemilik rekening bank adalah BP tersebut. Identitas/nama asli tidak ditampilkan di prompt/log/evidence agregat.
++
++Ownership: helper/probe dan service baru business-partner evidence; BankCandidateGraph/BankAllocationDocuments dan view terkait; projection/workbench bila perlu untuk memperbarui tampilan hasil immutable existing tanpa melepaskan113reservation. FinancialEvidenceProjection hanya bila fields diperlukan. Tidak mengedit approval/financial workflow, kredensial/sumber/permission atau signed snapshot existing. Semua dirty source dan perbaikan reader sebelumnya dipertahankan dengan preimage baru.
++
++Acceptance: tampil kode/nama/customer/vendor dan asal bukti; payment DocType account tidak dianggap vendor/customer; multiple BP/nama konflik tetap review; native invoice/payment/journal relation terikat sumber/cutoff; tidak menambah poin BP tanpa bukti bank yang cocok secara eksplisit; ambiguity/amount/date/currency/capacity/independence tetap utuh. Existing signed result/candidate dan113provisional reservation dipertahankan. Snapshot tanpa master BusinessPartners tidak diklaim sebagai master lengkap/live. Tes fokus Bank dan native AR/AP document dependencies, bukan sweep modules.33migrasi existing Ran, tidak ada schema baru direncanakan.
++
++Rollback: reverse owned hunks/preimages saja setelah cek latest shared changes. Pertahankan seluruh snapshot/result/candidate/reservation/audit. Cache display terenkripsi boleh expired melalui key versi kode; jangan menghapus shared cache atau reset database. Worker reload cooperative setelah idle, tanpa kill/reset antrean.
++
++Relasi: signed snapshot → payment CardCode/CardName/DocType, invoice CardCode/CardName dan JE counterparty ShortName → bukti BP scoped → candidate/display. Approval dan alokasi tetap workflow original.
++
++## Hasil
++
++Pembaruan membaca nama/kode/jenis customer/vendor dari dokumen SAP yang sudah terverifikasi, memperkaya kandidat baru dan tampilan hasil lama tanpa mengubah signed payload lama. Pencarian dokumen Bank mendukung nama/jenis mitra melalui POST body. Payment `rAccount` ditampilkan sebagai akun GL; arah dana tidak menentukan customer/vendor. Customer refund pada outgoing payment dan penerimaan vendor pada incoming payment dipertahankan sesuai `DocType`.
++
++Probe read-only source2/company1/Production/SMA, snapshot `3841020c-a775-4abe-8b85-5a780a12f9fe`, cutoff 2026-12-10: snapshot memiliki4.392 IncomingPayments (3.625customer,13supplier,754account),3.163 VendorPayments (539customer,974supplier,1.650account),2.910invoice penjualan dan1.272invoice pembelian. Seluruh payment business partner mempunyai nama. Nama kosong pada banyak outgoing payment merupakan dokumen account, sehingga tidak boleh dianggap vendor gagal terbaca. Tidak ada master BusinessPartners dalam snapshot ini; tidak ada SAP request baru.
++
++Label2.341baris kandidat aktif (bukan jumlah mutasi/mitra unik):981customer,469vendor,891akun GL. Semua1.450kandidat BP memiliki nama sumber. Ada19kemunculan kandidat dengan variasi nama historis untuk kode sama; nama payment asli tetap tampil dengan peringatan. Tidak ada key kandidat yang kehilangan pemetaan. Nama/kode asli tidak disertakan dalam evidence agregat ini.
++
++| Rekening | Kandidat | Customer | Vendor | Akun GL | BP bernama | Cache katalog dokumen, bytes* |
++|---|---:|---:|---:|---:|---:|---:|
++|3|2.173|888|462|823|1.350|7.324.124|
++|4|22|0|4|18|4|6.646.623|
++|5|146|93|3|50|96|6.691.324|
++
++*JSON lines+documents terukur; envelope kecil menambah metadata, tetap di bawah limit8MiB. Cold build30,158/32,184/29,890detik; partner cache warm1,516/1,461/1,787detik. Bukan SLA. Full catalog lama berisi duplikasi payment mentah dan melampaui8MiB sehingga tidak tersimpan. Dependency pencarian nama diperbaiki dengan sibling cache documents-only yang menghapus duplikasi tersebut; ketiganya terbukti tersedia dengan `deferBuild:true`. Limit8MiB dan memory guards tidak dinaikkan. Companion partners hanya label, tanpa cash catalog; daily tetap agregat harian.
++
++## Aturan pembacaan dan dampak
++
++`BankBusinessPartnerEvidence` menggunakan CardCode/CardName/DocType dari payment, peran invoice penjualan/pembelian, dan ShortName pada baris pihak lawan jurnal jika unik dan didukung dokumen sumber. Field bebas/memo/substrings tidak dipakai untuk menetapkan identitas. Dokumen sesudah cut-off/tanpa tanggal valid tidak menyumbang identitas. Missing DocType hanya dapat ditopang peran unik dari dokumen sumber; DocType invalid tidak ditebak. Dua mitra atau hubungan payment-jurnal ganda tetap ambigu. Nama konflik tanpa nama dokumen langsung tidak dipilih secara arbitrer. Identitas SAP tidak meningkatkan skor business_partner atau membuktikan identitas pada rekening koran.
++
++Scope terdampak: Rekonsiliasi Bank → Matching, kandidat, pemilih/search/detail dokumen dan legacy matching view. Dokumen invoice/payment AR/AP yang muncul pada Bank adalah dependency langsung; permission AR/AP dan company/source context tetap diterapkan di endpoint. Tidak mengubah workflow atau reader menu AR/AP penuh. Projection cache encrypted, bound ke company/source/environment/CompanyDB melalui konteks snapshot, account mapping, row digest, cutoff, currency, code version, dan runtime database; akses diperiksa pada setiap read.
++
++Tidak ada migration/tabel/kolom baru;33migration existing Ran. Diagram hubungan ada pada panduan; data dictionary tabel tidak berubah. Financial formula, capacity, economic keys, document row IDs, original immutable results/candidates, approval, reference policy dan reservations tidak dimodifikasi. Scope tidak membuka fase/gate baru dan tidak mengedit canonical UAT checklist.
++
++## Integritas data dan runtime
++
++`display-runtime.json` dan `display-runtime-final.json` merekam hash streaming seluruh baris10tabel: allocations, cases, final snapshots, reservations, matching runs/results/candidates/current, SAP snapshots/sync runs. Seluruh hash dan count identik. Counts:223allocations,5cases,5final snapshots,336reservations,13matching runs,2.727results,31.641historical candidates,396current bank rows,10SAP snapshots,18sync runs. Angka history berbeda dari2.341kandidat aktif sumber SMA dan137mutasi SMA.
++
++Tidak melepaskan113provisional reservations atau meminta analisis ulang untuk mengganti label. Hasil137transaksi SMA dari pekerjaan reader sebelumnya tetap113siap review,12ambiguity,12hard-review; pembaruan identitas ini tidak mengesahkan match/approval baru. Audit engineering terpisah dicatat dengan checksum/counts, tanpa nama/kode mitra asli. Native catalog endpoint tetap mencatat `bank.allocation_documents_viewed`; snapshot dan kandidat baru memakai audit/integrity workflow existing.
++
++Worker reconciliation dimuat ulang cooperative saat idle/antrean kosong (9232→21068) untuk memuat kode baru. Tidak kill/reset antrean atau mengubah worker SAP/intake. Evidence `worker-before.json`, `worker-reloaded.json` dan status akhir.
++
++## Pengujian
++
++Suite final **37tests/183assertions PASS**,3menit41,461detik, peak70MiB pada PHP512MiB. Evidence tests-final.xml/txt. Checkpoint awal36tests/176assertions PASS; suite akhir menambahkan verifikasi companion dokumen. Tes meliputi refund customer, penerimaan vendor, akun GL, jenis invalid/missing, cutoff, multiple BP, konflik nama, isolation, escaped HTML, pencarian POST/source revision, akses dicabut; suite existing fokus capacity/double counting/approval independence, integrity/stale namespace dan Production switch. Checkpoint tidak dijumlahkan dengan suite final yang overlap. PHP lint12file PASS. Node tidak tersedia di PATH sehingga standalone JavaScript syntax command tidak dijalankan; browser benar-benar menjalankan module baru dan memverifikasi tanpa runtime exception. Tidak dihitung sebagai node PASS.
++
++Browser final21/21PASS pada fixture sintetis di databaseTesting terjaga: source selection/login, nama+jenis customer/vendor, pencarian nama POST native, HTML berbahaya tampil sebagai teks pada kandidat/picker, desktop/mobile tanpa overflow, tanpa JS exception, GET/pencarian/analisis tidak menciptakan financial final cases/allocations. Screenshot customer-desktop.png, vendor-desktop.png, vendor-mobile.png, vendor-search-mobile.png di evidence/browser. QA actors/company/source retired; own server/browser stopped. Tidak ada screenshot data mitra nyata; bukan business UAT/live SAP pass.
++
++Percobaan gagal dipertahankan untuk provenance: fixture pencarian pertama tidak menyertakan source_revision lalu ditolak409 (fixture diperbaiki, guard tetap); fingerprint helper awal memakai bulk historical candidate payload dan kehabisan512MiB, diganti streaming lazyById tanpa mengubah app reader; satu diagnostic cache pending akibat codehash berubah saat build; browserattempt1 mencoba membuka manual picker setelah provisional match menyembunyikan draft section, kemudian urutan test diperbaiki ke sebelum analisis (15checkpoint, final21PASS). Tidak melemahkan assertions atau memaksa membuka draft untuk status matched.
++
++## File ownership, panduan dan rollback
++
++Runtime: service baru BankBusinessPartnerEvidence.php; BankCandidateGraph.php, BankAllocationDocuments.php, BankWorkspaceProjection.php, BankMatchingWorkbench.php, BankReconciliationController.php, bank-workbench.blade.php, bank-matching-v2.blade.php, partial baru bank-business-partner.blade.php, bank-multiple-allocation.js. SmartBankMatching.php dan FinancialEvidenceProjection.php preimage direkam tetapi tidak diedit pada task ini. Tests baru BankBusinessPartnerEvidenceTest.php dan BankBusinessPartnerReadTest.php. Scripts probe/display-check/browser/isolated fixture/worker reload untuk task ini; docs panduan/review/handover dan evidence. Owned patch berbasis preimage task, bukan git HEAD yang sudah memuat dirty work lain.
++
++Panduan [BANK_CUSTOMER_VENDOR_EVIDENCE.md](../guides/BANK_CUSTOMER_VENDOR_EVIDENCE.md). Nama hanya menurut dokumen terpilih, bukan master terbaru/active status. Pembacaan full-company annual AR/AP dan opening historis belum dinyatakan selesai. Tidak ada deployment eksternal, real SAP posting, perubahan permission/policy atau approval finansial.
++
++Rollback hanya delta task menggunakan owned.patch/preimages setelah cek pekerjaan bersama terbaru. Jangan restore seluruh shared file, reset DB, hapus audit/snapshot/result/candidate/reservation, atau clear shared cache. Cache akan kedaluwarsa atau berganti key hash kode. Reload worker cooperative jika kode dibalik; pertahankan currency source2 IDR dan seluruh perbaikan reader sebelumnya. Perbaikan sudah diotorisasi oleh user; tidak meminta persetujuan berulang untuk pekerjaan dalam scope ini.

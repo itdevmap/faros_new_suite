@@ -1,0 +1,43 @@
+{
+    "dashboard_supervisor": {
+        "running": true,
+        "locked": true,
+        "state": "running",
+        "failures": 0
+    },
+    "moved_read_only_jobs": [
+        {
+            "id": 500,
+            "type": "App\\Jobs\\AnalyzeReceivables",
+            "target": "reconciliation_display"
+        },
+        {
+            "id": 501,
+            "type": "App\\Jobs\\AnalyzePayables",
+            "target": "reconciliation_display"
+        },
+        {
+            "id": 502,
+            "type": "App\\Jobs\\AnalyzeReceivables",
+            "target": "reconciliation_display"
+        },
+        {
+            "id": 503,
+            "type": "App\\Jobs\\AnalyzePayables",
+            "target": "reconciliation_display"
+        }
+    ],
+    "display_supervisor": {
+        "running": true,
+        "locked": true,
+        "state": "running",
+        "failures": 0
+    },
+    "financial_runtime": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    }
+}

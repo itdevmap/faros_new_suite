@@ -1,0 +1,78 @@
+{
+  "tests": 12,
+  "assertions": 96,
+  "cases": [
+    {
+      "name": "test_suffix_preserves_leading_zeroes_without_changing_encrypted_identity_or_serialization",
+      "class": "Tests\\Unit\\BankAccountSuffixTest",
+      "assertions": 8,
+      "evidence": "focused.xml"
+    },
+    {
+      "name": "test_two_accounts_with_same_last_four_get_distinct_six_character_labels",
+      "class": "Tests\\Unit\\BankAccountSuffixTest",
+      "assertions": 3,
+      "evidence": "focused.xml"
+    },
+    {
+      "name": "test_missing_or_invalid_ciphertext_never_fabricates_digits_or_exposes_source",
+      "class": "Tests\\Unit\\BankAccountSuffixTest",
+      "assertions": 3,
+      "evidence": "focused.xml"
+    },
+    {
+      "name": "test_short_legacy_account_is_not_padded_with_invented_digits",
+      "class": "Tests\\Unit\\BankAccountSuffixTest",
+      "assertions": 1,
+      "evidence": "focused.xml"
+    },
+    {
+      "name": "test_upload_history_matching_and_bank_gl_use_same_mask_without_exposing_full_number",
+      "class": "Tests\\Feature\\BankAccountSuffixDisplayTest",
+      "assertions": 16,
+      "evidence": "focused.xml"
+    },
+    {
+      "name": "test_overview_and_projected_account_query_share_suffix_and_keep_raw_number_hidden",
+      "class": "Tests\\Feature\\BankAccountSuffixDisplayTest",
+      "assertions": 6,
+      "evidence": "focused.xml"
+    },
+    {
+      "name": "test_detail_has_masked_account_and_traceable_statement_source_not_raw_number",
+      "class": "Tests\\Feature\\CashConsolidationTest",
+      "assertions": 9,
+      "evidence": "related.xml"
+    },
+    {
+      "name": "test_new_operational_tabs_render_without_creating_financial_workflows",
+      "class": "Tests\\Feature\\WeeklyWorkspaceTest",
+      "assertions": 18,
+      "evidence": "related.xml"
+    },
+    {
+      "name": "test_server_search_pagination_preserves_explicit_selection_and_get_does_not_submit",
+      "class": "Tests\\Feature\\ArReceiptPlanningTest",
+      "assertions": 7,
+      "evidence": "related.xml"
+    },
+    {
+      "name": "test_ooxml_has_safe_strings_typed_decimal_exact_large_values_and_provenance",
+      "class": "Tests\\Feature\\ReportExportCrTest",
+      "assertions": 13,
+      "evidence": "related.xml"
+    },
+    {
+      "name": "test_pdf_escapes_untrusted_values_and_contains_no_remote_or_javascript_actions",
+      "class": "Tests\\Feature\\ReportExportCrTest",
+      "assertions": 4,
+      "evidence": "related.xml"
+    },
+    {
+      "name": "test_command_center_and_compact_matching_account_queries_load_the_same_suffix",
+      "class": "Tests\\Feature\\BankAccountSuffixDisplayTest",
+      "assertions": 8,
+      "evidence": "compact.xml"
+    }
+  ]
+}

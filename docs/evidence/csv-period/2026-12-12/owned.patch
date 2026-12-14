@@ -1,0 +1,290 @@
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\StatementParsing.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\StatementParsing.php"
+index 9a8ceb1..a6fea88 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\StatementParsing.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\StatementParsing.php"	
+@@ -24,11 +24,19 @@ class StatementParsing
+     {
+         $i = StatementImport::findOrFail($id);
+         app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $i->company_id);
+-        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80']])->validate();
++        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order,period'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80'], 'mapping.period' => ['sometimes', 'required', 'array:start,end,confirmed'], 'mapping.period.start' => ['required_with:mapping.period', 'date_format:Y-m-d'], 'mapping.period.end' => ['required_with:mapping.period', 'date_format:Y-m-d', 'after_or_equal:mapping.period.start', 'before_or_equal:'.now('Asia/Jakarta')->toDateString()], 'mapping.period.confirmed' => ['exclude_without:mapping.period', 'required', 'accepted']])->validate();
+         $mapping = array_merge(['delimiter' => 'comma', 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'sheet' => 1, 'pdf_mode' => 'auto', 'order' => 'ascending', 'columns' => []], $d['mapping'] ?? []);
+-        $mapping['mode'] = $d['mapping']['mode'] ?? ($i->format === 'csv' && empty($d['mapping']) ? 'auto' : 'manual');
+-        if (($mapping['date_order'] ?? 'auto') !== 'auto' && ($i->format !== 'csv' || $mapping['mode'] !== 'auto')) {
+-            throw \Illuminate\Validation\ValidationException::withMessages(['mapping.date_order' => 'Urutan tanggal terkonfirmasi hanya untuk CSV otomatis.']);
++        $mapping['mode'] = $d['mapping']['mode'] ?? (in_array($i->format, ['csv', 'xlsx', 'xls'], true) && empty($d['mapping']) ? 'auto' : 'manual');
++        if (($mapping['date_order'] ?? 'auto') !== 'auto' && (!in_array($i->format, ['csv', 'xlsx', 'xls'], true) || $mapping['mode'] !== 'auto')) {
++            throw \Illuminate\Validation\ValidationException::withMessages(['mapping.date_order' => 'Urutan tanggal terkonfirmasi hanya untuk CSV atau Excel otomatis.']);
++        }
++        if (isset($mapping['period'])) {
++            if ($i->format !== 'csv' || $mapping['mode'] !== 'auto'
++                || \Carbon\CarbonImmutable::parse($mapping['period']['start'])->diffInDays(\Carbon\CarbonImmutable::parse($mapping['period']['end'])) > 366) {
++                throw \Illuminate\Validation\ValidationException::withMessages(['mapping.period' => 'Konfirmasi periode hanya untuk CSV otomatis, maksimal 366 hari.']);
++            }
++            $mapping['period']['confirmed'] = true;
++            ksort($mapping['period']);
+         }
+         $mapping['sheet'] = (int) $mapping['sheet'];
+         if (($mapping['date_order'] ?? 'auto') === 'auto') {
+@@ -44,6 +52,7 @@ class StatementParsing
+             if ($old = StatementParseRun::where('statement_import_id', $id)->where('idempotency_key', $key)->first()) {
+                 $oldMapping = $old->mapping;
+                 $oldMapping['mode'] ??= 'manual';
++                if (isset($oldMapping['period'])) { ksort($oldMapping['period']); }
+                 ksort($oldMapping['columns']);
+                 ksort($oldMapping);
+                 if ($oldMapping !== $mapping) {
+@@ -59,11 +68,14 @@ class StatementParsing
+             if (StatementParseRun::where('statement_import_id', $id)->whereIn('status', ['queued', 'running'])->exists()) {
+                 throw new DomainException('PARSER_ALREADY_PENDING');
+             }
+-            $parserVersion = config('v2.inventory') && in_array($i->format, ['csv', 'xlsx'], true) ? ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-inventory-v2.3' : 'faros-inventory-v2.2') : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.3' : 'faros-parser-v1');
++            $parserVersion = in_array($i->format, ['xlsx','xls'], true) && $mapping['mode'] === 'auto' ? 'faros-'.$i->format.'-auto-v2.1' : (config('v2.inventory') && in_array($i->format, ['csv', 'xlsx', 'xls'], true) ? ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-inventory-v2.3' : 'faros-inventory-v2.2') : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.3' : 'faros-parser-v1'));
+             $run = StatementParseRun::create(['id' => (string) Str::uuid(), 'statement_import_id' => $id, 'actor_id' => $actor->id, 'source_checksum' => $source->checksum, 'idempotency_key' => $key, 'mapping' => $mapping, 'status' => 'queued', 'parser_version' => $parserVersion]);
+             app(AuditTrailService::class)->append('statements', 'parse.queued', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['status' => 'queued', 'checksum' => $source->checksum]);
+             if (isset($mapping['date_order']) && $mapping['mode'] === 'auto') {
+-                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR))]);
++                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => $this->mappingChecksum($mapping)]);
++            }
++            if (isset($mapping['period'])) {
++                app(AuditTrailService::class)->append('statements', 'parse.period_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_EXPORT_PERIOD_CONFIRMED', 'reason_code' => 'bank_download_selection', 'checksum' => $this->mappingChecksum($mapping)]);
+             }
+             ParseStatement::dispatch($run->id)->onQueue('parsing')->afterCommit();
+ 
+@@ -83,6 +95,15 @@ class StatementParsing
+         return $a;
+     }
+ 
++    public function mappingChecksum(array $mapping): string
++    {
++        if (isset($mapping['columns'])) { ksort($mapping['columns']); }
++        if (isset($mapping['period'])) { ksort($mapping['period']); }
++        ksort($mapping);
++
++        return hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR));
++    }
++
+     public function assertDateOrderEvidence(StatementParseRun $run): void
+     {
+         $mapping = $run->mapping;
+@@ -97,7 +118,7 @@ class StatementParsing
+         ksort($mapping);
+         if (! $event || ($mapping['mode'] ?? '') !== 'auto'
+             || ! app(AuditTrailService::class)->authenticate($event->id)
+-            || ($event->after_data['checksum'] ?? null) !== hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR))) {
++            || ($event->after_data['checksum'] ?? null) !== $this->mappingChecksum($mapping)) {
+             throw new DomainException('PARSER_DATE_ORDER_EVIDENCE_INVALID');
+         }
+     }
+@@ -123,11 +144,12 @@ class StatementParsing
+             app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $source->company_id);
+             $a = $this->ready($source);
+             $this->assertDateOrderEvidence($run);
++            app(CsvPeriodConfirmation::class)->assertMapping($run);
+             if ($source->checksum !== $run->source_checksum) {
+                 throw new DomainException('PARSER_SOURCE_CHANGED');
+             }
+             $parseMapping = $run->mapping;
+-            $parseMapping['inventory_errors'] = config('v2.inventory') === true && in_array($source->format, ['csv', 'xlsx'], true);
++            $parseMapping['inventory_errors'] = config('v2.inventory') === true && in_array($source->format, ['csv', 'xlsx', 'xls'], true);
+             $result = app(StatementParser::class)->parse(app(StatementIntake::class)->privatePath($source), $source->format, $parseMapping, function ($done, $total, ?array $rows = null) use ($run, $actor, $source) {
+                 app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $source->company_id);
+                 if ($done < 0 || $done > $total || $total > config('parsing.max_pages')) {
+@@ -138,6 +160,7 @@ class StatementParsing
+                     app(ParsingProgress::class)->record($run->id, $rows['done'] ?? $done, $rows['total'] ?? $total, $rows ? 'baris' : 'halaman');
+                 }
+             });
++            $result = app(CsvPeriodConfirmation::class)->apply($run, $result);
+             $validation = app(StatementValidation::class)->check($a, $result, $result['rows']);
+             DB::transaction(function () use ($run, $source, $actor, $result, $validation) {
+                 app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $source->company_id);
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\StatementEvidence.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\StatementEvidence.php"
+index a251bcb..5911569 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\StatementEvidence.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\StatementEvidence.php"	
+@@ -28,6 +28,7 @@ class StatementEvidence
+         if (! $event || ($event->after_data['checksum'] ?? null) !== $run->result_hash) {
+             throw new DomainException('STATEMENT_PARSE_AUDIT_MISSING');
+         }
++        app(CsvPeriodConfirmation::class)->verify($run, $result);
+         $rows = $result['rows'];
+         $corrections = StatementCorrection::where('bank_statement_id', $s->id)->orderBy('version')->get();
+         $correctionAudits = AuditEvent::where('action', 'statement.corrected')->whereIn('entity_id', $corrections->pluck('id'))->get()->keyBy('entity_id');
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\ParsingProgress.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\ParsingProgress.php"
+index 8958163..87e334c 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\ParsingProgress.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\ParsingProgress.php"	
+@@ -56,7 +56,7 @@ class ParsingProgress
+ 
+     public function forRun(?StatementParseRun $run): array
+     {
+-        $base = ['parsing_percent' => 0, 'processed' => 0, 'total' => null, 'unit' => 'baris', 'validation_percent' => 0, 'checks_passed' => 0, 'checks_total' => count(StatementValidation::REQUIRED_CHECKS), 'validation_state' => 'Belum dinilai', 'submission_state' => 'Belum diajukan', 'poll_submission' => false];
++        $base = ['parsing_percent' => 0, 'processed' => 0, 'total' => null, 'unit' => 'baris', 'validation_percent' => 0, 'checks_passed' => 0, 'checks_total' => count(StatementValidation::REQUIRED_CHECKS), 'validation_state' => 'Belum dinilai', 'submission_state' => 'Belum diajukan', 'poll_submission' => false, 'content_state' => 'Belum dinilai', 'period_state' => 'Belum dinilai', 'period_missing' => false];
+         if (! $run) {
+             return $base;
+         }
+@@ -78,6 +78,12 @@ class ParsingProgress
+             $missingPeriod = $proof['result']['metadata']['period_start'] === null || $proof['result']['metadata']['period_end'] === null;
+             $validationState = $score['validation_percent'] === 100 ? 'Validasi Sistem Lulus' : ($periodOnly
+                 ? ($missingPeriod ? 'Isi transaksi valid; periode ekspor belum tercatat' : 'Isi transaksi valid; periode sumber perlu diperiksa') : 'Perlu diperiksa');
++            $contentChecks = $proof['validation']['checks'];
++            unset($contentChecks['period']);
++            $contentValid = ! in_array(false, $contentChecks, true);
++            $confirmedPeriod = isset($proof['result']['period_confirmation']);
++            $periodState = $missingPeriod ? 'Belum dikonfirmasi' : ($proof['validation']['checks']['period']
++                ? ($confirmedPeriod ? 'Konfirmasi periode unduhan tercatat' : 'Terbaca dari dokumen') : 'Perlu diperiksa');
+             $count = count($proof['rows']);
+             $automatic = AuditEvent::where('action', 'statement.auto_submitted')->where('entity_id', $s->id)->exists();
+             $state = match ($s->status) {
+@@ -90,7 +96,7 @@ class ParsingProgress
+                 $state = $missingPeriod ? 'Ditahan: cakupan periode ekspor belum terkonfirmasi' : 'Ditahan: periode sumber belum valid';
+             }
+ 
+-            return array_replace($base, $score, ['parsing_percent' => 100, 'processed' => $count, 'total' => $count, 'unit' => 'transaksi', 'validation_state' => $validationState, 'submission_state' => $state, 'statement_status' => $s->status,
++            return array_replace($base, $score, ['parsing_percent' => 100, 'processed' => $count, 'total' => $count, 'unit' => 'transaksi', 'validation_state' => $validationState, 'submission_state' => $state, 'statement_status' => $s->status, 'content_state' => $contentValid ? 'Valid' : 'Perlu diperiksa', 'period_state' => $periodState, 'period_missing' => $missingPeriod && $s->status !== 'superseded',
+                 'poll_submission' => $s->status === 'draft' && $score['validation_percent'] === 100 && ! $blocked && config('parsing.auto_submit_on_valid', true) && $run->completed_at?->gt(now('UTC')->subMinute())]);
+         } catch (\Throwable) {
+             return array_replace($base, ['validation_state' => 'Bukti sumber perlu diperiksa', 'submission_state' => 'Ditahan: integritas belum terverifikasi']);
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\statement-review.blade.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\resources\\views\\workspace\\operations\\statement-review.blade.php"
+index 6df4ee8..77dcedf 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\statement-review.blade.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\resources\\views\\workspace\\operations\\statement-review.blade.php"	
+@@ -21,35 +21,58 @@
+     <form method="get" class="control-filter"><input type="hidden" name="mode" value="operational"><input type="hidden" name="environment" value="{{ $environment }}"><input type="hidden" name="tab" value="{{ $tab }}"><input type="hidden" name="import_id" value="{{ $selectedImport->id }}"><label>Halaman<input type="number" name="pdf_page" min="1" max="{{ $selectedEvidence['result']['pages']??50 }}" value="{{ $pdfPage }}"></label><button class="control-button" type="submit">Lihat Halaman</button></form>
+     @endif
+     @if($parseRuns->first())<div data-progress-only @if(in_array($parseRuns->first()->status,['queued','running'])) data-ops-job="{{ route('parsing.status',$parseRuns->first()->id) }}" @endif>@include('workspace.operations.parse-progress',['progressRun'=>$parseRuns->first()])</div>@endif
+-    @if($selectedImport->format==='csv')
++    @if(in_array($selectedImport->format,['csv','xlsx','xls'],true))
+     <p class="ops-note">Sistem mengenali kolom, pemisah, format tanggal/angka dan DB/CR dari dokumen. Periksa preview sebelum review; Jika parsing dan seluruh pemeriksaan wajib mencapai 100%, sistem mengajukan review otomatis. Approval keuangan tetap terpisah.</p>
+     <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" data-pending-form>@csrf
+         <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="mapping[mode]" value="auto">
+-        <label>Urutan tanggal CSV<select name="mapping[date_order]"><option value="auto">Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
++        @if(isset($parseRuns->first()?->mapping['period']))
++        @foreach(['start','end'] as $periodField)<input type="hidden" name="mapping[period][{{ $periodField }}]" value="{{ $parseRuns->first()->mapping['period'][$periodField] }}">@endforeach
++        <input type="hidden" name="mapping[period][confirmed]" value="1">
++        <p class="control-caption">Periode unduhan yang sudah dikonfirmasi digunakan kembali dan dicatat pada attempt baru.</p>
++        @endif
++        @if(in_array($selectedImport->format,['xlsx','xls'],true))<label>Worksheet Excel (nomor tab)<input type="number" name="mapping[sheet]" min="1" max="20" value="{{ $parseRuns->first()?->mapping['sheet']??1 }}" required></label>@endif
++        <label>Urutan tanggal {{ strtoupper($selectedImport->format) }}<select name="mapping[date_order]"><option value="auto">Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
+         <p class="control-caption">Pilih urutan yang dikonfirmasi dari sumber jika tanggal ambigu. Pilihan dicatat pada riwayat parsing; nilai rekening, periode dan saldo tetap diperiksa.</p>
+-        <button type="submit" class="control-button control-primary" data-pending-label="Mengenali CSV..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved')>Baca CSV Otomatis & Tampilkan Preview</button>
++        <button type="submit" class="control-button control-primary" data-pending-label="Mengenali dokumen..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved')>Baca {{ in_array($selectedImport->format,['xlsx','xls'],true)?'Excel':'CSV' }} Otomatis & Tampilkan Preview</button>
+     </form>
+-    @if($selectedEvidence['result']['auto_mapping']??null)<p class="control-feedback" role="status">Kolom CSV berhasil dikenali otomatis. {{ count($selectedEvidence['rows']) }} baris terbaca. Periksa preview dan hasil validasi di bawah sebelum melanjutkan.</p>
+-    <p class="ops-note">Pemisah: {{ ['comma'=>'koma','semicolon'=>'titik koma','tab'=>'tab'][$selectedEvidence['result']['auto_mapping']['delimiter']] }}. @if($selectedEvidence['result']['auto_mapping']['combined_amount'])Nominal DB dibaca sebagai debit dan CR sebagai kredit.@endif @if($selectedEvidence['result']['auto_mapping']['year_from_source_period'])Tahun tanggal diambil dari periode pada dokumen sumber.@endif</p>@endif
++    @if($selectedImport->format==='csv' && $selectedStatement && $selectedEvidence && ($selectedEvidence['result']['metadata']['period_start']===null || isset($selectedEvidence['result']['period_confirmation'])))
++    <details class="ops-details" id="csv-period-confirmation" @if($selectedStatement->period_start===null) open @endif>
++        <summary>Konfirmasi periode unduhan bank</summary>
++        <p class="ops-note">CSV ini tidak mencantumkan periode laporan. Isi tanggal awal dan akhir yang dipilih saat mengunduh dari bank. Sistem memeriksa seluruh tanggal transaksi dan saldo terhadap periode ini; tanggal tidak diisi dari transaksi pertama/terakhir.</p>
++        <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" class="control-form" data-pending-form data-csv-period-confirmation>@csrf
++            <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
++            <input type="hidden" name="mapping[mode]" value="auto">
++            <input type="hidden" name="mapping[date_order]" value="{{ $parseRuns->first()?->mapping['date_order']??'auto' }}">
++            <label>Tanggal awal unduhan<input type="date" name="mapping[period][start]" value="{{ old('mapping.period.start',$selectedEvidence['result']['period_confirmation']['start']??'') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
++            <label>Tanggal akhir unduhan<input type="date" name="mapping[period][end]" value="{{ old('mapping.period.end',$selectedEvidence['result']['period_confirmation']['end']??'') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
++            <label class="ops-period-consent"><input type="checkbox" name="mapping[period][confirmed]" value="1" required> Saya memastikan periode ini sesuai pilihan unduhan bank.</label>
++            <button type="submit" class="control-button control-primary" data-pending-label="Memvalidasi ulang..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement->status==='approved')>Simpan Periode & Validasi Ulang</button>
++        </form>
++        <p class="control-caption">Konfirmasi tercatat sebagai bukti tambahan beserta pengguna dan waktu. Dokumen asli tetap utuh; review dan approval tetap terpisah.</p>
++    </details>
+     @endif
+-    <details class="ops-details" @if(!$selectedStatement&&$selectedImport->format!=='csv') open @endif><summary>Pengaturan lanjutan: mapping manual (jika diperlukan)</summary>
++    @if($selectedEvidence['result']['auto_mapping']??null)<p class="control-feedback" role="status">Kolom {{ in_array($selectedImport->format,['xlsx','xls'],true)?'Excel':'CSV' }} berhasil dikenali otomatis. {{ count($selectedEvidence['rows']) }} baris terbaca. Periksa preview dan hasil validasi di bawah sebelum melanjutkan.</p>
++    <p class="ops-note">Pemisah: {{ ['comma'=>'koma','semicolon'=>'titik koma','tab'=>'tab','worksheet'=>'worksheet Excel'][$selectedEvidence['result']['auto_mapping']['delimiter']] }}. @if($selectedEvidence['result']['auto_mapping']['combined_amount'])Nominal DB dibaca sebagai debit dan CR sebagai kredit.@endif @if($selectedEvidence['result']['auto_mapping']['year_from_source_period'])Tahun tanggal diambil dari periode pada dokumen sumber.@endif</p>@endif
++    @endif
++    <details class="ops-details" @if(!$selectedStatement&&!in_array($selectedImport->format,['csv','xlsx','xls'],true)) open @endif><summary>Pengaturan lanjutan: mapping manual (jika diperlukan)</summary>
+     <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" data-pending-form class="control-form">@csrf
+         <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="mapping[mode]" value="manual">
+         <label>Delimiter CSV<select name="mapping[delimiter]"><option value="comma">Koma</option><option value="semicolon">Titik koma</option><option value="tab">Tab</option></select></label>
+         <label>Format tanggal<select name="mapping[date_format]"><option value="Y-m-d">YYYY-MM-DD</option><option value="d/m/Y">DD/MM/YYYY</option><option value="m/d/Y">MM/DD/YYYY</option><option value="d-m-Y">DD-MM-YYYY</option><option value="excel">Excel serial date</option></select></label>
+         <label>Format angka<select name="mapping[amount_locale]"><option value="plain">1234.56 (tanpa ribuan)</option><option value="id">1.234,56 (Indonesia)</option><option value="international">1,234.56 (internasional)</option></select></label>
+         <label>Urutan sumber<select name="mapping[order]"><option value="ascending">Terlama → terbaru</option><option value="descending">Terbaru → terlama</option></select></label>
+-        <label>Sheet XLSX<input type="number" name="mapping[sheet]" min="1" max="20" value="1"></label>
++        <label>Sheet Excel<input type="number" name="mapping[sheet]" min="1" max="20" value="1"></label>
+         <label>Mode PDF<select name="mapping[pdf_mode]"><option value="auto">Text layer, OCR jika diperlukan</option><option value="ocr">OCR seluruh halaman</option></select></label>
+         @foreach(['date'=>'Tanggal','reference'=>'Referensi','description'=>'Deskripsi','debit'=>'Debit','credit'=>'Kredit','balance'=>'Saldo','native_id'=>'ID transaksi bank (opsional)'] as $key=>$label)<label>Header {{ $label }}<input name="mapping[columns][{{ $key }}]" maxlength="80" placeholder="Otomatis dari header sumber"></label>@endforeach
+         <button type="submit" class="control-button control-primary" @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved') data-pending-label="Mengantrekan…">Jalankan Parsing</button>
+-    </form><p class="control-caption">Mapping membaca source, tidak menetapkan bukti verified. Header rekening, mata uang, periode, saldo awal/akhir harus ada dalam dokumen. Layout PDF yang belum dikenali tetap perlu perbaikan, bukan dianggap lengkap.</p></details>
++    </form><p class="control-caption">Mapping membaca source, tidak menetapkan bukti verified. Header rekening, mata uang, saldo awal/akhir harus ada dalam dokumen. Untuk CSV tanpa periode, gunakan konfirmasi periode unduhan yang tercatat di atas. Layout PDF yang belum dikenali tetap perlu perbaikan, bukan dianggap lengkap.</p></details>
+     @else<p class="ops-empty">Belum ada dokumen dalam scope. Upload dokumen dan selesaikan pemeriksaan malware untuk memulai parsing.</p>@endif
+ </x-ui.card>
+ <x-ui.card title="Validasi Sumber & Pemisahan Tugas" icon="shield">
+     @if($selectedStatement&&$selectedEvidence)
+     <p><span class="control-pill {{ $selectedEvidence['validation']['validated']?'yes':'' }}">{{ $selectedEvidence['validation']['validated']?'Validasi struktur & saldo lulus':'Bukti sumber belum lengkap' }}</span> <span class="control-pill">{{ \App\Support\OperationMessage::status($selectedStatement->status) }}</span></p>
+     <dl class="ops-source-facts"><dt>Periode</dt><dd>{{ $selectedStatement->period_start??'Belum tersedia' }} — {{ $selectedStatement->period_end??'Belum tersedia' }}</dd><dt>Saldo awal / akhir</dt><dd>{{ $selectedStatement->opening_balance??'Belum tersedia' }} / {{ $selectedStatement->closing_balance??'Belum tersedia' }}</dd><dt>Mesin</dt><dd>{{ $selectedEvidence['result']['engine'] }}</dd><dt>Confidence OCR</dt><dd>Tidak tersedia · review independen wajib</dd><dt>Versi / baris / halaman</dt><dd>{{ $selectedStatement->version }} / {{ count($selectedEvidence['rows']) }} / {{ $selectedEvidence['result']['pages'] }}</dd></dl>
++    @if(isset($selectedEvidence['result']['period_confirmation']))<p class="control-feedback" data-period-provenance>Periode {{ $selectedStatement->period_start }} ? {{ $selectedStatement->period_end }} berasal dari konfirmasi pilihan unduhan bank. Konfirmasi tersimpan pada riwayat audit; bukan header yang terbaca dari CSV.</p>@endif
+     <ul class="ops-source-checks">@foreach($selectedEvidence['validation']['checks'] as $check=>$valid)<li><span class="control-pill {{ $valid?'yes':'no' }}">{{ $valid?'Lulus':'Periksa' }}</span>{{ ['account_identity'=>'Identitas rekening dari header asli','currency'=>'Mata uang sumber','period'=>'Periode sumber & cut-off','opening'=>'Saldo awal tersedia','closing'=>'Saldo akhir tersedia','source_headers'=>'Header tidak ambigu','source_environment'=>'Lingkungan data sesuai','all_rows_read'=>'Seluruh baris terbaca','pages_complete'=>'Seluruh halaman tersedia','row_values'=>'Tanggal & nilai transaksi valid','running_balance'=>'Saldo berjalan konsisten','closing_equation'=>'Saldo akhir sesuai mutasi','unique_transactions'=>'Tidak ada transaksi ambigu/duplikat'][$check]??$check }}</li>@endforeach</ul>
+     <div class="control-actions ops-approval-actions">
+         @foreach(['submit'=>'Submit Review','review'=>'Review Bukti','return'=>'Kembalikan ke Maker','approve'=>'Approve for Reconciliation'] as $action=>$label)
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\parse-progress.blade.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\resources\\views\\workspace\\operations\\parse-progress.blade.php"
+index 16c7407..eede042 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\parse-progress.blade.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\resources\\views\\workspace\\operations\\parse-progress.blade.php"	
+@@ -10,5 +10,13 @@
+     <progress data-validation-bar max="100" value="{{ $progress['validation_percent'] }}" aria-label="Persentase pemeriksaan wajib yang lulus"></progress>
+     <small data-validation-count>{{ $progress['checks_passed'] }}/{{ $progress['checks_total'] }} pemeriksaan wajib lulus</small>
+     <small data-validation-state>{{ $progress['validation_state'] }}</small>
++    @if($progressRun)
++    <div data-validation-explanation @if($progress['checks_passed']===0) hidden @endif>
++        <small data-content-state>Isi transaksi: {{ $progress['content_state'] }}</small>
++        <small data-period-state>Periode laporan: {{ $progress['period_state'] }}</small>
++        <small data-validation-meaning @if(!$progress['period_missing']) hidden @endif>Persentase menunjukkan kelengkapan pemeriksaan, bukan tingkat akurasi CSV.</small>
++        <a class="control-link" data-confirm-period-link data-premium-nav @if(!$progress['period_missing']) hidden @endif href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Spreadsheet Mapping','import_id'=>$progressRun->statement_import_id,'environment'=>$environment??null]) }}#csv-period-confirmation">Lengkapi periode unduhan</a>
++    </div>
++    @endif
+     <small data-submission-state>{{ $progress['submission_state'] }}</small>
+ </div>
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\OperationMessage.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Support\\OperationMessage.php"
+index c3abd97..c35c986 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\OperationMessage.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Support\\OperationMessage.php"	
+@@ -11,6 +11,9 @@ class OperationMessage
+         }
+ 
+         return match ($code) {
++            'INTAKE_XLS_INVALID','PARSER_XLS_INVALID' => 'File XLS tidak dapat dibaca sebagai workbook Excel lama yang valid. Periksa file asli dari bank.',
++            'INTAKE_XLS_UNSAFE' => 'Workbook XLS mengandung formula, macro, tautan luar, objek tertanam atau proteksi yang tidak didukung. Gunakan ekspor rekening koran berupa nilai saja.',
++            'PARSER_XLS_NUMBER_PRECISION' => 'Angka XLS melampaui ketelitian yang dapat dibuktikan. Gunakan ekspor bank dengan nominal teks yang tepat.',
+             'SAP_AP_COVERAGE_INVALID' => 'Permintaan refresh AP tidak sesuai cakupan atau izin sumber. Snapshot parsial tidak diterbitkan.',
+             'AP_CANDIDATES_AMBIGUOUS' => 'Ada beberapa kandidat pembayaran supplier. Sistem menunggu verifikasi relasi yang sah sebelum mencocokkan.',
+             'AP_PROPOSAL_RELATIONSHIP' => 'Supplier, invoice, outgoing payment atau akun kontrol tidak sesuai.',
+@@ -112,6 +115,8 @@ class OperationMessage
+             'SAP_WINDOW_TOO_LARGE' => 'Rentang sinkronisasi melebihi batas 366 hari antara tanggal awal dan akhir. Pilih periode yang lebih pendek, atau sinkronkan bertahap per bulan/tahun. Permintaan ini belum masuk antrean.',
+             'SAP_SOURCE_CHANGED' => 'Konfigurasi sumber berubah saat proses berjalan. Uji koneksi dan ajukan sinkronisasi baru.',
+             'PARSER_SOURCE_NOT_CLEAN' => 'Dokumen masih dikarantina atau checksum pemeriksaan belum sesuai. Selesaikan scanner terlebih dahulu.',
++            'PARSER_PERIOD_EVIDENCE_INVALID' => 'Konfirmasi periode tidak dapat diverifikasi. Buka dokumen dan konfirmasikan ulang periode unduhan.',
++            'PARSER_PERIOD_SOURCE_PRESENT' => 'Dokumen sudah mencantumkan periode. Gunakan periode asli; konfirmasi tambahan tidak menggantikannya.',
+             'PARSER_DATE_AMBIGUOUS' => 'Tanggal belum dapat dipastikan dari periode dokumen. Periksa format tanggal atau lengkapi sumber yang mencantumkan periode.',
+             'PARSER_NUMBER_AMBIGUOUS' => 'Format nominal belum dapat dipastikan. Gunakan pengaturan lanjutan untuk memilih format angka yang sesuai sumber.',
+             'PARSER_DIRECTION_AMBIGUOUS' => 'Arah transaksi belum jelas. Nominal harus mempunyai penanda DB/CR atau debit dan kredit terpisah.',
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\operations-v3.js" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\public\\js\\operations-v3.js"
+index bb53fb1..31d4d8a 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\operations-v3.js"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\public\\js\\operations-v3.js"	
+@@ -56,6 +56,9 @@ export function mount(root){
+             box.querySelector('[data-validation-bar]').value=d.validation_percent;
+             box.querySelector('[data-validation-count]').textContent=d.checks_passed+'/'+d.checks_total+' pemeriksaan wajib lulus';
+             box.querySelector('[data-validation-state]').textContent=d.validation_state;
++            const explanation=box.querySelector('[data-validation-explanation]');
++            if(explanation){explanation.hidden=!(d.checks_passed>0);explanation.querySelector('[data-content-state]').textContent='Isi transaksi: '+(d.content_state||'Belum dinilai');explanation.querySelector('[data-period-state]').textContent='Periode laporan: '+(d.period_state||'Belum dinilai');explanation.querySelector('[data-validation-meaning]').hidden=!d.period_missing;explanation.querySelector('[data-confirm-period-link]').hidden=!d.period_missing;}
++
+             box.querySelector('[data-submission-state]').textContent=d.submission_state;
+         });
+     }
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\operations-v3.css" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\public\\css\\operations-v3.css"
+index 149c712..751ccf5 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\csv-period\\2026-12-12\\preimages\\operations-v3.css"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\public\\css\\operations-v3.css"	
+@@ -20,3 +20,5 @@
+ [data-parse-progress] strong{font-size:13px;color:var(--color-sidebar,#164b3b)}
+ 
+ .ops-document-table td:last-child .control-link{display:block;margin:5px 0}
++
++#csv-period-confirmation .ops-period-consent{display:flex;align-items:flex-start;gap:8px;grid-column:1/-1;line-height:1.6}#csv-period-confirmation .ops-period-consent input[type=checkbox]{display:inline-block;flex:0 0 auto;width:16px;min-width:16px;height:16px;min-height:16px;margin:0;padding:0}

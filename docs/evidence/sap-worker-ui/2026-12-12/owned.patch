@@ -1,0 +1,1070 @@
+diff --git a/faros-app/app/Http/Controllers/SapController.php b/faros-app/app/Http/Controllers/SapController.php
+index 3063f6c..15a6448 100644
+--- a/faros-app/app/Http/Controllers/SapController.php
++++ b/faros-app/app/Http/Controllers/SapController.php
+@@ -32,10 +32,11 @@ public function page(Request $request, array $definition, string $tab)
+         $runs = SapSyncRun::query()->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids))->when($selected, fn ($q) => $q->where('sap_data_source_id', $selected->id))->orderByDesc('created_at')->paginate(5)->withQueryString();
+         $companies = Company::where('is_active', true)->when(! $manage, fn ($q) => $q->whereIn('id', $ids))->orderBy('company_code')->limit(100)->get();
+         $canSync = $selected && $access->allows($request->user(), 'sap.sync.execute', $selected->company_id);
++        $sapWorker = app(\App\Services\Sap\SapWorkerControl::class)->status();
+         $module = 'sap';
+         $preview = ['company' => $selected ? $companies->firstWhere('id', $selected->company_id)?->company_code ?? 'Sesuai scope' : 'Belum dipilih', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_sap_configuration'];
+ 
+-        return view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync'));
++        return view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync', 'sapWorker'));
+     }
+ 
+     public function create(Request $r)
+diff --git a/faros-app/app/Services/Sap/SapRuntime.php b/faros-app/app/Services/Sap/SapRuntime.php
+index f4574ca..201e708 100644
+--- a/faros-app/app/Services/Sap/SapRuntime.php
++++ b/faros-app/app/Services/Sap/SapRuntime.php
+@@ -3,6 +3,16 @@
+ 
+ class SapRuntime
+ {
++    public function identity(): string
++    {
++        return hash('sha256', json_encode([
++            app()->environment(), config('database.default'),
++            array_intersect_key(config('database.connections.mysql'), array_flip(['driver', 'url', 'host', 'port', 'database', 'username', 'unix_socket'])),
++            config('queue.default'), config('queue.connections.database.connection'),
++            config('queue.connections.database.table'), config('queue.connections.database.retry_after'),
++        ], JSON_THROW_ON_ERROR));
++    }
++
+     public function path():string
+     {
+         $dir=storage_path('app/private/runtime');if(!is_dir($dir))mkdir($dir,0700,true);
+@@ -10,10 +20,10 @@ public function path():string
+     }
+     public function worker():array
+     {
+-        $path=$this->path();$lock=fopen($path.'.lock','c+');if(!$lock)return ['running'=>false,'queues'=>['sap']];
++        $path=$this->path();$lock=@fopen($path.'.lock','c+');if(!$lock)return ['running'=>false,'locked'=>false,'state'=>'unavailable','queues'=>['sap']];
+         $free=flock($lock,LOCK_EX|LOCK_NB);if($free)flock($lock,LOCK_UN);fclose($lock);
+-        $pulse=is_file($path.'.json')?json_decode(file_get_contents($path.'.json'),true):[];
++        $pulse=is_file($path.'.json')?json_decode(@file_get_contents($path.'.json')?:'{}',true):[];
+         $fresh=time()-($pulse['heartbeat']??0)<30||($pulse['busy_until']??0)>time();
+-        return ['running'=>!$free&&$fresh,'queues'=>['sap']];
++        return ['running'=>!$free&&$fresh,'locked'=>!$free,'state'=>$free?'stopped':($fresh?'running':'unresponsive'),'queues'=>['sap']];
+     }
+ }
+diff --git a/faros-app/public/css/sap-v3.css b/faros-app/public/css/sap-v3.css
+index 564939e..76f5d66 100644
+--- a/faros-app/public/css/sap-v3.css
++++ b/faros-app/public/css/sap-v3.css
+@@ -1,4 +1,5 @@
+ /* UI07: shared mint shell, composition aligned with image07; real empty/configuration states. */
++.sap-worker-panel{display:flex;align-items:center;gap:14px;padding:16px;margin:14px 0;border:1px solid var(--color-border,#d5e9df);border-radius:14px;background:var(--color-surface,#fff);color:var(--color-text,#17372d)}.sap-worker-icon{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;border-radius:12px;background:var(--color-primary-soft,#e8f7ef);color:var(--color-primary,#158454)}.sap-worker-copy{flex:1;min-width:0}.sap-worker-heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.sap-worker-heading h2{font-size:17px;margin:0}.sap-worker-copy p{font-size:12px;line-height:1.5;margin:5px 0}.sap-worker-copy small{display:block;font-size:11px;line-height:1.6;color:var(--color-muted,#5d776c)}.sap-worker-copy [data-worker-feedback]{color:var(--color-error,#c54652)}.sap-worker-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.sap-worker-actions small{font-size:11px;max-width:170px}.sap-worker-actions button{white-space:nowrap}.sap-worker-panel[aria-busy=true] .sap-worker-icon svg{animation:sap-worker-spin 1.1s linear infinite}@keyframes sap-worker-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.sap-worker-panel[aria-busy=true] .sap-worker-icon svg{animation:none}}@media(max-width:760px){.sap-worker-panel{align-items:flex-start;gap:10px;flex-wrap:wrap;padding:13px}.sap-worker-icon{width:34px;height:34px}.sap-worker-heading h2{font-size:15px}.sap-worker-copy{flex-basis:calc(100% - 44px)}.sap-worker-actions{justify-content:flex-start;width:100%}.sap-worker-actions form{flex:1}.sap-worker-actions button{width:100%}}
+ .sap-heading{height:90px}.sap-heading h1{font-size:28px}.sap-heading p{font-size:12px}.sap-disclosure{display:flex;gap:9px;align-items:center;border:1px solid #bae3cf;background:linear-gradient(#f7fffb,#e9fbf1);border-radius:10px;padding:10px 14px;margin:0 0 10px;font-size:12px;line-height:1.5}.sap-disclosure svg{flex-shrink:0;color:#158454}.sap-setup-grid{display:grid;grid-template-columns:1.04fr 1fr;gap:12px;margin-top:15px}.v3-sap .v3-card{padding:13px 16px;border-radius:14px;min-width:0}.v3-sap .v3-card-heading h2{font-size:21px}.v3-sap .control-caption{font-size:10px;line-height:1.6}.sap-registration label{display:grid;grid-template-columns:165px minmax(0,1fr);align-items:center;gap:6px;margin:10px 0;font-size:12px;font-weight:600;position:relative}.sap-registration label b{position:absolute;left:148px;color:#bf4558}.sap-registration input,.sap-registration select,.sap-sync-form input[type=date]{min-width:0;width:100%;border:1px solid #bad9c5;border-radius:6px;padding:7px 10px;background:linear-gradient(#fff,#f8fffa);font:inherit;font-size:12px;color:#234d38}.sap-registration .control-actions{margin-top:18px}.v3-sap .control-primary{font-size:13px;min-height:36px;padding:8px 18px}.sap-empty{padding:25px 12px!important;color:#647f70;font-size:12px!important;text-align:center;line-height:1.7}.sap-sync-form fieldset{border:0;padding:8px 0;margin:0}.sap-sync-form fieldset:disabled{opacity:.55}.sap-sync-form legend{font-size:12px;font-weight:600}.sap-object-options{display:flex;gap:7px;flex-wrap:wrap;margin:6px 0 15px}.sap-object-options label{font-size:10px;display:flex;align-items:center;gap:4px;border:1px solid #c9e7d4;background:#eefff3;padding:5px 7px;border-radius:12px}.sap-object-options input{accent-color:#11813b}.sap-dates{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin:13px 0}.sap-dates label{font-size:11px}.sap-dates input{display:block;margin-top:5px}.sap-mode{display:block;padding:12px;border:1px solid #d7eade;border-radius:10px;background:#fafffc;font-size:12px;margin:15px 0}.sap-mode small{display:block;margin:4px 0 0 24px;font-size:11px;font-weight:400}.sap-destination{display:flex;align-items:center;gap:10px;border:1px solid #d4e9dd;border-radius:7px;padding:9px;font-size:12px;margin:12px 0 20px}.sap-lower-grid{display:grid;grid-template-columns:1.6fr 1fr;gap:12px;margin:14px 0}.sap-policy-panels{display:flex;flex-direction:column;gap:10px}.sap-policy-panels section{display:flex;gap:12px;background:#ffffffd9;box-shadow:0 3px 7px #10693815;border:1px solid #bde2cd;padding:14px;border-radius:14px}.sap-policy-panels section>svg{width:38px;height:38px;padding:6px;background:#deffe7;border-radius:9px;color:#0d8338;flex-shrink:0}.sap-policy-panels h2{font-size:18px}.sap-policy-panels p{font-size:11px;line-height:1.6;margin-top:5px}.sap-identity{display:grid;grid-template-columns:150px 1fr;gap:8px;font-size:12px;margin:15px 0}.sap-identity dt{font-weight:600}.sap-identity dd{overflow-wrap:anywhere}.sap-history{min-width:650px}.sap-history td{font-size:11px}.sap-source-picker{margin:10px 0 0}.v3-sap .control-tabs>a{min-width:175px}
+ @media(max-width:1250px){.sap-setup-grid,.sap-lower-grid{grid-template-columns:1fr}.sap-policy-panels{display:grid;grid-template-columns:1fr 1fr 1fr}.sap-policy-panels section{flex-direction:column}.sap-heading h1{font-size:24px}.sap-heading p{max-width:560px}.sap-heading img{opacity:.3}}
+ @media(max-width:760px){.sap-heading{height:auto;min-height:122px}.sap-heading h1{font-size:20px;max-width:240px;line-height:1.3}.sap-heading p{font-size:10px;max-width:230px}.sap-disclosure{font-size:10px;padding:9px}.sap-registration label{grid-template-columns:1fr;gap:5px;font-size:11px}.sap-registration label b{display:none}.sap-registration input,.sap-registration select{font-size:12px}.sap-policy-panels{grid-template-columns:1fr}.sap-policy-panels section{flex-direction:row}.v3-sap .v3-card-heading h2{font-size:17px}.sap-identity{grid-template-columns:100px 1fr;font-size:11px}.sap-dates{gap:10px}.v3-sap .control-tabs>a{min-width:145px}.sap-heading img{max-width:160px}}
+diff --git a/faros-app/public/js/sap-v3.js b/faros-app/public/js/sap-v3.js
+index 0af2b84..b1f14e9 100644
+--- a/faros-app/public/js/sap-v3.js
++++ b/faros-app/public/js/sap-v3.js
+@@ -1,4 +1,5 @@
+ export function mount(root){
++    mountWorker(root);
+     const controller=new AbortController();let timer;
+     const state=root.querySelector('[data-sap-poll-state]');
+     async function poll(){
+@@ -20,3 +21,73 @@ export function mount(root){
+     }
+     poll();
+ }
++
++function mountWorker(root) {
++    const panel = root.querySelector('[data-sap-worker]');
++    if (!panel || panel.dataset.mounted) return;
++    panel.dataset.mounted = 'true';
++    const controller = new AbortController();
++    const badge = panel.querySelector('[data-worker-badge]');
++    const message = panel.querySelector('[data-worker-message]');
++    const feedback = panel.querySelector('[data-worker-feedback]');
++    const start = panel.querySelector('[data-worker-start]');
++    const refresh = panel.querySelector('[data-worker-refresh]');
++    let timer, busy = false, canStart = start ? !start.disabled : false;
++    function display(data) {
++        badge.textContent = data.label;
++        badge.className = 'control-pill' + (data.running ? ' yes' : '');
++        message.textContent = data.message;
++        panel.querySelector('[data-worker-checked]').textContent = 'Terakhir diperiksa: ' + data.checked_at;
++        panel.dataset.workerState = data.state;
++        canStart = data.can_start;
++    }
++    async function request(form = null) {
++        if (busy || !root.isConnected) return;
++        busy = true;
++        clearTimeout(timer);
++        panel.setAttribute('aria-busy', 'true');
++        feedback.hidden = true;
++        refresh.disabled = true;
++        refresh.textContent = form ? 'Menunggu status…' : 'Memeriksa…';
++        if (start) { start.disabled = true; start.textContent = form ? 'Mengaktifkan…' : 'Aktifkan Worker'; }
++        try {
++            const response = await fetch(form ? form.action : panel.dataset.statusUrl, {
++                method: form ? 'POST' : 'GET', body: form ? new FormData(form) : undefined,
++                headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', signal: controller.signal
++            });
++            if (!response.ok || response.redirected) {
++                const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
++                throw new Error([401,403,419].includes(response.status) || response.redirected
++                    ? 'Sesi atau hak akses berubah. Muat ulang halaman sebelum melanjutkan.'
++                    : (data.message || 'Status belum dapat diperiksa. Klik Periksa Status untuk mencoba lagi.'));
++            }
++            display(await response.json());
++        } catch (error) {
++            if (error.name === 'AbortError') return;
++            feedback.textContent = form
++                ? 'Aktivasi belum dapat dipastikan. Periksa Status sebelum mengaktifkan kembali. ' + error.message
++                : error.message;
++            feedback.hidden = false;
++            // An uncertain POST is never replayed or represented as a stopped worker.
++            if (form) canStart = false;
++        } finally {
++            busy = false;
++            panel.removeAttribute('aria-busy');
++            refresh.disabled = false;
++            refresh.textContent = 'Periksa Status';
++            if (start) { start.disabled = !canStart; start.textContent = 'Aktifkan Worker'; }
++            if (root.isConnected) timer = setTimeout(() => request(), 5000);
++        }
++    }
++    panel.querySelector('[data-sap-worker-start]')?.addEventListener('submit', event => {
++        event.preventDefault();
++        if (start.disabled) return;
++        request(event.currentTarget);
++    });
++    refresh.addEventListener('click', () => request());
++    const observer = new MutationObserver(() => {
++        if (!root.isConnected) { clearTimeout(timer); controller.abort(); observer.disconnect(); }
++    });
++    observer.observe(document.body, {childList: true});
++    timer = setTimeout(() => request(), 5000);
++}
+diff --git a/faros-app/resources/views/workspace/pages/sap.blade.php b/faros-app/resources/views/workspace/pages/sap.blade.php
+index 38ed3c6..bec5527 100644
+--- a/faros-app/resources/views/workspace/pages/sap.blade.php
++++ b/faros-app/resources/views/workspace/pages/sap.blade.php
+@@ -21,6 +21,7 @@
+ @if(session('control_error'))<p role="alert" class="control-feedback error">{{ session('control_error') }}</p>@endif
+ @if($errors->any())<div role="alert" class="control-feedback error">Data belum disimpan.<ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+ 
++@include('workspace.pages.sap-worker')
+ @if($tab==='Riwayat')@include('workspace.pages.sap-source-picker')@endif
+ @if($tab!=='Riwayat')
+ <div class="sap-setup-grid">
+diff --git a/faros-app/routes/sap-runtime.php b/faros-app/routes/sap-runtime.php
+index 47d15ef..ee85767 100644
+--- a/faros-app/routes/sap-runtime.php
++++ b/faros-app/routes/sap-runtime.php
+@@ -7,7 +7,9 @@
+     $this->line(json_encode(['worker'=>app(SapRuntime::class)->worker(),'connection'=>config('queue.default'),'retry_after'=>config('queue.connections.database.retry_after')]));return $ready?0:1;
+ });
+ Artisan::command('faros:sap:stop',function(){file_put_contents(app(SapRuntime::class)->path().'.stop','stop',LOCK_EX);$this->info('SAP worker stops after its current job; source evidence retained.');});
+-Artisan::command('faros:sap:work {--once} {--stop-when-empty}',function(){
++Artisan::command('faros:sap:work {--once} {--stop-when-empty} {--runtime-key=}',function(){
++    $expected=$this->option('runtime-key');
++    if($expected!==null&&!hash_equals(app(SapRuntime::class)->identity(),(string)$expected)){$this->error('Worker runtime target differs; startup refused.');return 1;}
+     if(config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){$this->error('Database queue with retry_after > 600 required.');return 1;}
+     $path=app(SapRuntime::class)->path();$lock=fopen($path.'.lock','c+');if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){$this->info('SAP worker already active.');return 0;}
+     if(is_file($path.'.stop'))unlink($path.'.stop');
+diff --git a/faros-app/routes/web.php b/faros-app/routes/web.php
+index e972661..1d8ff00 100644
+--- a/faros-app/routes/web.php
++++ b/faros-app/routes/web.php
+@@ -121,6 +121,8 @@
+         Route::get('/runs/{run}', [GmailController::class, 'status'])->whereUuid('run')->name('status');
+     });
+     Route::prefix('sap')->name('sap.')->group(function () {
++        Route::get('/worker/status', [\App\Http\Controllers\SapWorkerController::class, 'status'])->name('worker.status');
++        Route::post('/worker/start', [\App\Http\Controllers\SapWorkerController::class, 'start'])->middleware('throttle:10,1')->name('worker.start');
+         Route::post('/sources', [SapController::class, 'create'])->name('create');
+         Route::post('/sources/{source}/active', [SapController::class, 'active'])->whereNumber('source')->name('active');
+         Route::post('/sources/{source}/credentials', [SapController::class, 'credentials'])->whereNumber('source')->name('credentials');
+diff --git a/faros-app/tests/Unit/SapRuntimeTest.php b/faros-app/tests/Unit/SapRuntimeTest.php
+index 86b781e..0f9ec70 100644
+--- a/faros-app/tests/Unit/SapRuntimeTest.php
++++ b/faros-app/tests/Unit/SapRuntimeTest.php
+@@ -5,6 +5,12 @@
+ 
+ class SapRuntimeTest extends TestCase
+ {
++    public function test_startup_identity_binds_database_environment_and_queue_transport():void {
++        $runtime=app(SapRuntime::class);$before=$runtime->identity();
++        foreach(['queue.connections.database.table'=>'other_jobs','database.connections.mysql.database'=>'other_schema','queue.connections.database.retry_after'=>901] as $key=>$value){$old=config($key);config([$key=>$value]);$this->assertNotSame($before,$runtime->identity());config([$key=>$old]);}
++        $this->assertSame($before,$runtime->identity());
++        $this->artisan('faros:sap:work',['--runtime-key'=>str_repeat('0',64),'--once'=>true])->expectsOutput('Worker runtime target differs; startup refused.')->assertExitCode(1);
++    }
+     public function test_environment_database_and_queue_are_isolated():void {
+         $a=app(SapRuntime::class)->path();$original=config('database.connections.mysql.database');config(['database.connections.mysql.database'=>$original.'_other']);$b=app(SapRuntime::class)->path();$this->assertNotSame($a,$b);$this->assertSame(['sap'],app(SapRuntime::class)->worker()['queues']);config(['database.connections.mysql.database'=>$original]);
+     }
+diff --git a/faros-app/app/Services/Sap/SapWorkerControl.php b/faros-app/app/Services/Sap/SapWorkerControl.php
+new file mode 100644
+index 0000000..8da2229
+--- /dev/null
++++ b/faros-app/app/Services/Sap/SapWorkerControl.php
+@@ -0,0 +1,117 @@
++<?php
++
++namespace App\Services\Sap;
++
++use App\Models\User;
++use App\Services\AccessControl;
++use App\Services\AuditTrailService;
++use DomainException;
++use Illuminate\Support\Facades\DB;
++use Throwable;
++
++class SapWorkerControl
++{
++    public function status(): array
++    {
++        $runtime = app(SapRuntime::class);
++        $worker = $runtime->worker();
++        $state = $worker['state'];
++        if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600) {
++            $state = 'unavailable';
++        } elseif ($state === 'stopped' && $this->starting($runtime)) {
++            $state = 'starting';
++        }
++
++        return $this->present($state);
++    }
++
++    public function start(User $actor): array
++    {
++        app(AccessControl::class)->authorize($actor, 'sap.connection.manage');
++        $runtime = app(SapRuntime::class);
++        $mutex = @fopen($runtime->path().'.launch.lock', 'c+');
++        if (! $mutex) {
++            $this->audit($actor, 'worker.start_failed', 'unavailable', 'SAP_WORKER_STORAGE_UNAVAILABLE');
++            throw new DomainException('SAP_WORKER_START_FAILED');
++        }
++        if (! flock($mutex, LOCK_EX | LOCK_NB)) {
++            fclose($mutex);
++            $this->audit($actor, 'worker.start_skipped', 'starting');
++
++            return $this->present('starting');
++        }
++        try {
++            $state = $this->status();
++            if (! $state['can_start']) {
++                $this->audit($actor, 'worker.start_skipped', $state['state']);
++
++                return $state;
++            }
++            DB::transaction(function () use ($actor) {
++                app(AccessControl::class)->lockForMutation($actor, 'sap.connection.manage');
++                $this->audit($actor, 'worker.start_requested', 'starting');
++            }, 3);
++            $lease = $runtime->path().'.launch.json';
++            try {
++                if (@file_put_contents($lease, json_encode(['requested_at' => time()]), LOCK_EX) === false) {
++                    throw new DomainException('SAP_WORKER_STORAGE_UNAVAILABLE');
++                }
++                app(SapWorkerLauncher::class)->launch();
++            } catch (Throwable) {
++                @unlink($lease);
++                $this->audit($actor, 'worker.start_failed', 'stopped', 'SAP_WORKER_LAUNCH_UNAVAILABLE');
++                throw new DomainException('SAP_WORKER_START_FAILED');
++            }
++            // Report active only when the managed process has acquired its own lock/heartbeat.
++            $deadline = microtime(true) + 2;
++            do {
++                $state = $this->status();
++                if ($state['state'] !== 'starting') {
++                    break;
++                }
++                usleep(100000);
++            } while (microtime(true) < $deadline);
++            $this->audit($actor, 'worker.start_observed', $state['state']);
++
++            return $state;
++        } finally {
++            flock($mutex, LOCK_UN);
++            fclose($mutex);
++        }
++    }
++
++    private function starting(SapRuntime $runtime): bool
++    {
++        $file = $runtime->path().'.launch.json';
++        $lease = is_file($file) ? json_decode(@file_get_contents($file) ?: '{}', true) : [];
++
++        return time() - ($lease['requested_at'] ?? 0) < 20;
++    }
++
++    private function present(string $state): array
++    {
++        return [
++            'state' => $state,
++            'running' => $state === 'running',
++            'can_start' => $state === 'stopped',
++            'label' => match ($state) {
++                'running' => 'Aktif', 'starting' => 'Sedang diaktifkan',
++                'unresponsive' => 'Perlu pemeriksaan', 'unavailable' => 'Belum siap', default => 'Tidak aktif',
++            },
++            'message' => match ($state) {
++                'running' => 'Worker siap memproses antrean sinkronisasi SAP.',
++                'starting' => 'Permintaan aktivasi diterima. Menunggu worker terhubung.',
++                'unresponsive' => 'Proses masih terkunci tetapi statusnya tidak diperbarui. Hubungi administrator untuk pemeriksaan.',
++                'unavailable' => 'Konfigurasi antrean atau penyimpanan worker belum siap. Hubungi administrator.',
++                default => 'Antrean sinkronisasi menunggu sampai worker diaktifkan.',
++            },
++            'checked_at' => now('Asia/Jakarta')->format('d M Y H:i:s').' WIB',
++        ];
++    }
++
++    private function audit(User $actor, string $action, string $state, ?string $reason = null): void
++    {
++        app(AuditTrailService::class)->append('sap', $action, 'sap_worker', actorId: $actor->id,
++            after: array_filter(['status' => $state, 'environment' => app()->environment(), 'reason_code' => $reason], fn ($value) => $value !== null));
++    }
++}
+diff --git a/faros-app/app/Services/Sap/SapWorkerLauncher.php b/faros-app/app/Services/Sap/SapWorkerLauncher.php
+new file mode 100644
+index 0000000..e5296bc
+--- /dev/null
++++ b/faros-app/app/Services/Sap/SapWorkerLauncher.php
+@@ -0,0 +1,81 @@
++<?php
++
++namespace App\Services\Sap;
++
++use RuntimeException;
++use Symfony\Component\Process\Process;
++
++class SapWorkerLauncher
++{
++    public function launch(): void
++    {
++        $binary = $this->binary();
++        if (! is_file($binary) || ! in_array(app()->environment(), ['local', 'testing', 'production'], true)) {
++            throw new RuntimeException('SAP_WORKER_LAUNCH_UNAVAILABLE');
++        }
++        $arguments = ['-d', 'memory_limit=512M', base_path('artisan'), 'faros:sap:work', '--env='.app()->environment(), '--runtime-key='.app(SapRuntime::class)->identity()];
++        $log = app(SapRuntime::class)->path();
++        $process = new Process($this->command($binary, $arguments, $log), base_path(), env: $this->environment(), timeout: 8);
++        $process->run();
++        if (! $process->isSuccessful()) {
++            // Never propagate provider output, environment or executable paths to the UI/log.
++            throw new RuntimeException('SAP_WORKER_LAUNCH_UNAVAILABLE');
++        }
++    }
++
++    protected function binary(): string
++    {
++        $binary = in_array(PHP_SAPI, ['cli', 'cli-server'], true)
++            ? PHP_BINARY
++            : dirname(PHP_BINARY).DIRECTORY_SEPARATOR.(PHP_OS_FAMILY === 'Windows' ? 'php.exe' : 'php');
++        if (! is_file($binary)) {
++            $binary = PHP_BINDIR.DIRECTORY_SEPARATOR.(PHP_OS_FAMILY === 'Windows' ? 'php.exe' : 'php');
++        }
++
++        return $binary;
++    }
++
++    protected function environment(): array
++    {
++        $native = [];
++        // Windows web SAPI omits OS roots from $_SERVER; Symfony otherwise filters
++        // them from the child environment and PowerShell/.NET cannot start.
++        foreach (['SystemRoot', 'WINDIR', 'SystemDrive', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'COMSPEC', 'PATH'] as $key) {
++            $value = getenv($key);
++            if (is_string($value) && $value !== '') { $native[$key] = $value; }
++        }
++        // Preserve trusted deployment overrides omitted by web SAPI's $_SERVER.
++        // Request/HTTP variables are never forwarded. Values stay in process env,
++        // never command arguments, diagnostics, audit metadata or UI responses.
++        foreach (getenv() as $key => $value) {
++            if (preg_match('/^(DB_|QUEUE_|FAROS_|MYSQL_)/D', $key) || in_array($key, ['APP_ENV', 'APP_KEY', 'PHP_INI_SCAN_DIR'], true)) {
++                $native[$key] = $value;
++            }
++        }
++        $native['QUEUE_CONNECTION'] = (string) config('queue.default');
++        $native['DB_QUEUE_TABLE'] = (string) config('queue.connections.database.table');
++        $native['DB_QUEUE_RETRY_AFTER'] = (string) config('queue.connections.database.retry_after');
++
++        return $native;
++    }
++
++    protected function command(string $binary, array $arguments, string $log): array
++    {
++        if (PHP_OS_FAMILY === 'Windows') {
++            $quote = static fn (string $value) => "'".str_replace("'", "''", $value)."'";
++            // Only server-owned paths and fixed arguments enter the encoded script.
++            // Start-Process detaches the child from this short HTTP request.
++            $script = '$ErrorActionPreference = \'Stop\'; Start-Process -FilePath '.$quote($binary)
++                .' -WorkingDirectory '.$quote(base_path())
++                .' -ArgumentList '.$quote('-d').','.$quote('memory_limit=512M').','
++                .$quote('"'.str_replace('"', '', $arguments[2]).'"').','.$quote('faros:sap:work').','.$quote($arguments[4]).','.$quote($arguments[5])
++                .' -WindowStyle Hidden -RedirectStandardOutput '.$quote($log.'.out.log')
++                .' -RedirectStandardError '.$quote($log.'.err.log').' | Out-Null';
++
++            return ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', base64_encode(mb_convert_encoding($script, 'UTF-16LE', 'UTF-8'))];
++        }
++
++        // Positional arguments are passed separately; no request value is shell code.
++        return ['sh', '-c', 'log=$1; shift; nohup "$@" >>"$log" 2>&1 </dev/null &', 'faros-sap-worker', $log.'.out.log', $binary, ...$arguments];
++    }
++}
+diff --git a/faros-app/app/Http/Controllers/SapWorkerController.php b/faros-app/app/Http/Controllers/SapWorkerController.php
+new file mode 100644
+index 0000000..4df6f8c
+--- /dev/null
++++ b/faros-app/app/Http/Controllers/SapWorkerController.php
+@@ -0,0 +1,50 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Services\AccessControl;
++use App\Services\Sap\SapWorkerControl;
++use DomainException;
++use Illuminate\Http\Request;
++use Illuminate\Validation\Rule;
++
++class SapWorkerController extends Controller
++{
++    public function status(Request $request)
++    {
++        $access = app(AccessControl::class);
++        if (! $access->allows($request->user(), 'sap.connection.manage') && ! $access->companyIds($request->user(), 'sap.view')) {
++            $access->authorize($request->user(), 'sap.connection.manage');
++        }
++
++        return response()->json(app(SapWorkerControl::class)->status())->header('Cache-Control', 'private, no-store');
++    }
++
++    public function start(Request $request)
++    {
++        app(AccessControl::class)->authorize($request->user(), 'sap.connection.manage');
++        $data = $request->validate([
++            'return_tab' => ['nullable', Rule::in(config('faros.modules.sap.tabs'))],
++            'return_source_id' => ['nullable', 'integer', 'min:1'],
++            'command' => ['prohibited'], 'queue' => ['prohibited'], 'php_binary' => ['prohibited'],
++            'environment' => ['prohibited'], 'connection' => ['prohibited'],
++        ]);
++        $params = ['module' => 'sap', 'tab' => $data['return_tab'] ?? 'Riwayat'];
++        if (! empty($data['return_source_id'])) {
++            $params['source_id'] = $data['return_source_id'];
++        }
++        try {
++            $state = app(SapWorkerControl::class)->start($request->user());
++        } catch (DomainException) {
++            $message = 'Worker belum berhasil diaktifkan. Periksa status lalu coba lagi atau hubungi administrator.';
++
++            return $request->expectsJson()
++                ? response()->json(['message' => $message], 503)->header('Cache-Control', 'private, no-store')
++                : redirect()->route('workspace.show', $params)->with('control_error', $message);
++        }
++
++        return $request->expectsJson()
++            ? response()->json($state)->header('Cache-Control', 'private, no-store')
++            : redirect()->route('workspace.show', $params)->with('status', $state['message']);
++    }
++}
+diff --git a/faros-app/resources/views/workspace/pages/sap-worker.blade.php b/faros-app/resources/views/workspace/pages/sap-worker.blade.php
+new file mode 100644
+index 0000000..7e692da
+--- /dev/null
++++ b/faros-app/resources/views/workspace/pages/sap-worker.blade.php
+@@ -0,0 +1,23 @@
++<section class="sap-worker-panel" data-sap-worker data-status-url="{{ route('sap.worker.status') }}" aria-labelledby="sap-worker-title">
++    <div class="sap-worker-icon"><x-ui.icon name="sync" :size="24"/></div>
++    <div class="sap-worker-copy">
++        <div class="sap-worker-heading"><h2 id="sap-worker-title">Worker Sinkronisasi SAP</h2><span class="control-pill {{ $sapWorker['running'] ? 'yes' : '' }}" data-worker-badge>{{ $sapWorker['label'] }}</span></div>
++        <p data-worker-message role="status" aria-live="polite">{{ $sapWorker['message'] }}</p>
++        <small>Satu worker melayani seluruh sumber SAP pada instalasi FAROS ini.</small>
++        <small data-worker-checked>Terakhir diperiksa: {{ $sapWorker['checked_at'] }}</small>
++        <p data-worker-feedback role="alert" hidden></p>
++    </div>
++    <div class="sap-worker-actions">
++        @if($manage)
++        <form method="post" action="{{ route('sap.worker.start') }}" data-sap-worker-start data-pending-form>
++            @csrf
++            <input type="hidden" name="return_tab" value="{{ $tab }}">
++            <input type="hidden" name="return_source_id" value="{{ $selected?->id }}">
++            <button type="submit" class="control-button control-primary" data-worker-start @disabled(!$sapWorker['can_start']) data-pending-label="Mengaktifkan…">Aktifkan Worker</button>
++        </form>
++        @else
++        <small>Aktivasi oleh administrator konfigurasi SAP.</small>
++        @endif
++        <button type="button" class="control-button" data-worker-refresh>Periksa Status</button>
++    </div>
++</section>
+diff --git a/faros-app/tests/Feature/SapWorkerControlTest.php b/faros-app/tests/Feature/SapWorkerControlTest.php
+new file mode 100644
+index 0000000..fea195c
+--- /dev/null
++++ b/faros-app/tests/Feature/SapWorkerControlTest.php
+@@ -0,0 +1,192 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{Role, User};
++use App\Services\{AuditTrailService, SecurityAdministration, SecurityCatalog};
++use App\Services\Sap\{SapRuntime, SapWorkerControl, SapWorkerLauncher};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{DB, Http};
++use Mockery;
++use Tests\TestCase;
++
++class SapWorkerControlTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    private User $admin;
++    private string $runtimePath;
++    private $workerLock = null;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        Http::preventStrayRequests();
++        app(SecurityCatalog::class)->install();
++        config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 900]);
++        $this->admin = User::factory()->create();
++        DB::table('user_roles')->insert(['user_id' => $this->admin->id, 'role_id' => Role::where('code', 'system_admin')->value('id')]);
++        $this->runtimePath = sys_get_temp_dir().'/faros-worker-ui-'.bin2hex(random_bytes(8));
++        $this->app->instance(SapRuntime::class, new class($this->runtimePath) extends SapRuntime {
++            public function __construct(private string $testPath) {}
++            public function path(): string { return $this->testPath; }
++        });
++        $launcher = Mockery::mock(SapWorkerLauncher::class);
++        $launcher->shouldNotReceive('launch');
++        $this->app->instance(SapWorkerLauncher::class, $launcher);
++    }
++
++    protected function tearDown(): void
++    {
++        if (is_resource($this->workerLock)) { flock($this->workerLock, LOCK_UN); fclose($this->workerLock); }
++        foreach (['.lock', '.json', '.launch.lock', '.launch.json'] as $suffix) {
++            if (is_file($this->runtimePath.$suffix)) { unlink($this->runtimePath.$suffix); }
++        }
++        parent::tearDown();
++    }
++
++    private function holdWorker(bool $fresh = true): void
++    {
++        $this->workerLock = fopen($this->runtimePath.'.lock', 'c+');
++        $this->assertTrue(flock($this->workerLock, LOCK_EX | LOCK_NB));
++        file_put_contents($this->runtimePath.'.json', json_encode(['heartbeat' => time() - ($fresh ? 0 : 60), 'busy_until' => 0]));
++    }
++
++    public function test_admin_can_start_and_observe_actual_lock_once_with_audit(): void
++    {
++        $before = $this->financeCounts();
++        $launcher = Mockery::mock(SapWorkerLauncher::class);
++        $launcher->shouldReceive('launch')->once()->andReturnUsing(fn () => $this->holdWorker());
++        $this->app->instance(SapWorkerLauncher::class, $launcher);
++        $this->actingAs($this->admin)->getJson('/sap/worker/status')->assertOk()->assertJsonPath('state', 'stopped')->assertHeader('Cache-Control', 'no-store, private');
++        $this->postJson('/sap/worker/start')->assertOk()->assertJsonPath('state', 'running')->assertJsonPath('can_start', false);
++        $this->postJson('/sap/worker/start')->assertOk()->assertJsonPath('state', 'running');
++        $this->assertSame($before, $this->financeCounts());
++        foreach (['worker.start_requested', 'worker.start_observed', 'worker.start_skipped'] as $action) {
++            $event = DB::table('audit_events')->where('actor_id', $this->admin->id)->where('action', $action)->first();
++            $this->assertNotNull($event);
++            $this->assertTrue(app(AuditTrailService::class)->authenticate($event->id));
++        }
++        Http::assertNothingSent();
++    }
++
++    public function test_running_get_does_not_launch_or_expose_runtime_internals(): void
++    {
++        $this->holdWorker();
++        $json = $this->actingAs($this->admin)->getJson('/sap/worker/status')->assertOk()->assertJsonPath('running', true)->getContent();
++        foreach ([$this->runtimePath, 'pid', 'heartbeat', 'busy_until', 'credentials', 'company_db'] as $private) {
++            $this->assertStringNotContainsString($private, $json);
++        }
++        $this->get('/sap/worker/start')->assertStatus(405);
++    }
++
++    public function test_non_admin_with_company_access_can_view_but_cannot_start(): void
++    {
++        $operator = User::factory()->create();
++        DB::table('user_roles')->insert(['user_id' => $operator->id, 'role_id' => Role::where('code', 'finance_supervisor')->value('id')]);
++        $company = app(SecurityAdministration::class)->company($this->admin, ['company_code' => 'WORKER_QA_'.strtoupper(bin2hex(random_bytes(4))), 'company_name' => 'Synthetic worker control']);
++        app(SecurityAdministration::class)->grantCompany($this->admin, $operator->id, $company->id, true, false);
++        $this->actingAs($operator)->getJson('/sap/worker/status')->assertOk();
++        $this->get('/workspace/sap?tab=Riwayat')->assertOk()->assertSee('Periksa Status')->assertDontSee('data-worker-start', false);
++        $this->postJson('/sap/worker/start')->assertForbidden();
++        app(SecurityAdministration::class)->grantCompany($this->admin, $operator->id, $company->id, false, false);
++        $this->getJson('/sap/worker/status')->assertForbidden();
++    }
++
++    public function test_guest_unprivileged_and_inactive_users_cannot_operate_worker(): void
++    {
++        $this->getJson('/sap/worker/status')->assertUnauthorized();
++        $this->postJson('/sap/worker/start')->assertUnauthorized();
++        $this->actingAs(User::factory()->create())->getJson('/sap/worker/status')->assertForbidden();
++        $this->postJson('/sap/worker/start')->assertForbidden();
++        $this->admin->update(['is_active' => false]);
++        $this->actingAs($this->admin)->postJson('/sap/worker/start')->assertRedirect('/login');
++        $this->assertGuest();
++    }
++
++    public function test_revoked_admin_permission_is_checked_in_service_too(): void
++    {
++        DB::table('user_roles')->where('user_id', $this->admin->id)->delete();
++        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
++        app(SapWorkerControl::class)->start($this->admin);
++    }
++
++    public function test_csrf_is_required_before_launch(): void
++    {
++        $this->actingAs($this->admin);
++        $this->app->instance('env', 'production');
++        $this->postJson('/sap/worker/start')->assertStatus(419);
++    }
++
++    public function test_request_cannot_select_commands_queues_environment_or_binary(): void
++    {
++        foreach (['command', 'queue', 'php_binary', 'environment', 'connection'] as $field) {
++            $this->actingAs($this->admin)->postJson('/sap/worker/start', [$field => 'untrusted'])->assertUnprocessable()->assertJsonValidationErrors($field);
++        }
++        $this->assertFalse(is_file($this->runtimePath.'.launch.json'));
++    }
++
++    public function test_stale_held_worker_lock_cannot_be_replaced(): void
++    {
++        $this->holdWorker(false);
++        $this->actingAs($this->admin)->postJson('/sap/worker/start')->assertOk()->assertJsonPath('state', 'unresponsive')->assertJsonPath('can_start', false);
++        $this->assertFalse(is_file($this->runtimePath.'.launch.json'));
++    }
++
++    public function test_recent_start_lease_and_concurrent_start_mutex_prevent_duplicates(): void
++    {
++        file_put_contents($this->runtimePath.'.launch.json', json_encode(['requested_at' => time()]));
++        $this->actingAs($this->admin)->postJson('/sap/worker/start')->assertOk()->assertJsonPath('state', 'starting');
++        unlink($this->runtimePath.'.launch.json');
++        $mutex = fopen($this->runtimePath.'.launch.lock', 'c+'); flock($mutex, LOCK_EX);
++        try {
++            $this->postJson('/sap/worker/start')->assertOk()->assertJsonPath('state', 'starting');
++        } finally { flock($mutex, LOCK_UN); fclose($mutex); }
++    }
++
++    public function test_expired_start_lease_allows_retry_and_launch_failure_is_sanitized_audited(): void
++    {
++        file_put_contents($this->runtimePath.'.launch.json', json_encode(['requested_at' => time() - 30]));
++        $launcher = Mockery::mock(SapWorkerLauncher::class);
++        $launcher->shouldReceive('launch')->once()->andThrow(new \RuntimeException('secret child output C:/private/path'));
++        $this->app->instance(SapWorkerLauncher::class, $launcher);
++        $this->actingAs($this->admin)->postJson('/sap/worker/start')->assertStatus(503)->assertDontSee('secret child')->assertDontSee('C:/private');
++        $this->assertFalse(is_file($this->runtimePath.'.launch.json'));
++        $event = DB::table('audit_events')->where('actor_id', $this->admin->id)->where('action', 'worker.start_failed')->first();
++        $this->assertNotNull($event);
++        $this->assertTrue(app(AuditTrailService::class)->authenticate($event->id));
++        $this->getJson('/sap/worker/status')->assertJsonPath('state', 'stopped');
++    }
++
++    public function test_launch_return_without_heartbeat_is_starting_not_running(): void
++    {
++        $launcher = Mockery::mock(SapWorkerLauncher::class);
++        $launcher->shouldReceive('launch')->once();
++        $this->app->instance(SapWorkerLauncher::class, $launcher);
++        $this->actingAs($this->admin)->postJson('/sap/worker/start')->assertOk()->assertJsonPath('state', 'starting')->assertJsonPath('running', false);
++        $this->postJson('/sap/worker/start')->assertOk()->assertJsonPath('state', 'starting');
++    }
++
++    public function test_invalid_queue_configuration_refuses_activation(): void
++    {
++        foreach (['queue.default' => 'sync', 'queue.connections.database.retry_after' => 600] as $key => $value) {
++            config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 900, $key => $value]);
++            $this->actingAs($this->admin)->postJson('/sap/worker/start')->assertOk()->assertJsonPath('state', 'unavailable')->assertJsonPath('can_start', false);
++        }
++    }
++
++    public function test_admin_panel_exists_on_all_tabs_and_native_post_redirects_safely(): void
++    {
++        foreach (config('faros.modules.sap.tabs') as $tab) {
++            $this->actingAs($this->admin)->get('/workspace/sap?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee('Worker Sinkronisasi SAP')->assertSee('data-worker-start', false)->assertSee('Periksa Status');
++        }
++        $this->holdWorker();
++        $this->post('/sap/worker/start', ['return_tab' => 'Riwayat'])->assertRedirect(route('workspace.show', ['module' => 'sap', 'tab' => 'Riwayat']))->assertSessionHas('status');
++        $this->postJson('/sap/worker/start', ['return_tab' => 'https://outside.invalid'])->assertUnprocessable();
++    }
++
++    private function financeCounts(): array
++    {
++        return array_map(fn ($table) => DB::table($table)->count(), ['jobs', 'sap_sync_runs', 'sap_snapshots', 'sap_data_sources', 'reconciliation_cases', 'cash_workflows']);
++    }
++}
+diff --git a/faros-app/tests/Unit/SapWorkerLauncherTest.php b/faros-app/tests/Unit/SapWorkerLauncherTest.php
+new file mode 100644
+index 0000000..6ae7d53
+--- /dev/null
++++ b/faros-app/tests/Unit/SapWorkerLauncherTest.php
+@@ -0,0 +1,65 @@
++<?php
++
++namespace Tests\Unit;
++
++use App\Services\Sap\{SapRuntime, SapWorkerLauncher};
++use Tests\TestCase;
++
++class SapWorkerLauncherTest extends TestCase
++{
++    private function exposed(): SapWorkerLauncher
++    {
++        return new class extends SapWorkerLauncher {
++            public function executable(): string { return $this->binary(); }
++            public function childEnvironment(): array { return $this->environment(); }
++            public function childCommand(string $binary, array $args, string $log): array { return $this->command($binary, $args, $log); }
++        };
++    }
++
++    public function test_cli_uses_the_installed_php_instead_of_compiled_bindir(): void
++    {
++        $binary = $this->exposed()->executable();
++        $this->assertSame(PHP_BINARY, $binary);
++        $this->assertFileExists($binary);
++    }
++
++    public function test_effective_queue_and_trusted_deployment_environment_are_preserved_without_request_headers(): void
++    {
++        $keys = ['DB_QUEUE_TABLE', 'HTTP_X_QA_UNTRUSTED', 'FAROS_SAP_PAGE_SIZE'];
++        $before = array_combine($keys, array_map('getenv', $keys));
++        try {
++            putenv('DB_QUEUE_TABLE=stale_transport');
++            putenv('HTTP_X_QA_UNTRUSTED=request-context');
++            putenv('FAROS_SAP_PAGE_SIZE=37');
++            config(['queue.default' => 'database', 'queue.connections.database.table' => 'owned_qa_transport', 'queue.connections.database.retry_after' => 901]);
++            $native = $this->exposed()->childEnvironment();
++            $this->assertSame('owned_qa_transport', $native['DB_QUEUE_TABLE']);
++            $this->assertSame('database', $native['QUEUE_CONNECTION']);
++            $this->assertSame('901', $native['DB_QUEUE_RETRY_AFTER']);
++            $this->assertSame('37', $native['FAROS_SAP_PAGE_SIZE']);
++            $this->assertArrayNotHasKey('HTTP_X_QA_UNTRUSTED', $native);
++        } finally {
++            foreach ($before as $key => $value) { putenv($value === false ? $key : $key.'='.$value); }
++        }
++    }
++
++    public function test_detached_command_is_hidden_and_binds_the_expected_runtime(): void
++    {
++        $launcher = $this->exposed();
++        $key = app(SapRuntime::class)->identity();
++        $args = ['-d', 'memory_limit=512M', base_path('artisan'), 'faros:sap:work', '--env=testing', '--runtime-key='.$key];
++        $command = $launcher->childCommand(PHP_BINARY, $args, sys_get_temp_dir().'/worker-log');
++        if (PHP_OS_FAMILY === 'Windows') {
++            $this->assertSame(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand'], array_slice($command, 0, 4));
++            $script = mb_convert_encoding(base64_decode($command[4]), 'UTF-8', 'UTF-16LE');
++            $this->assertStringContainsString('-WindowStyle Hidden', $script);
++            $this->assertStringContainsString('--runtime-key='.$key, $script);
++            $this->assertStringContainsString('memory_limit=512M', $script);
++            $this->assertStringNotContainsString('DB_PASSWORD', $script);
++        } else {
++            $this->assertSame('sh', $command[0]);
++            $this->assertContains('--runtime-key='.$key, $command);
++            $this->assertStringContainsString('nohup "$@"', $command[2]);
++        }
++    }
++}
+diff --git a/scripts/sap-worker-ui-browser.py b/scripts/sap-worker-ui-browser.py
+new file mode 100644
+index 0000000..e613ddd
+--- /dev/null
++++ b/scripts/sap-worker-ui-browser.py
+@@ -0,0 +1,189 @@
++"""Normal-login SAP worker controls; guarded Testing DB, empty sap queue, owned worker only."""
++import ast, base64, json, os, secrets, shutil, socket, subprocess, tempfile, time, urllib.parse, urllib.request
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++APP = ROOT / 'faros-app'
++OUT = ROOT / 'docs/evidence/sap-worker-ui/2026-12-12/browser'
++OUT.mkdir(parents=True, exist_ok=True)
++PHP = shutil.which('php')
++FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
++PASSWORD = secrets.token_hex(24) + 'Qa1!'
++QA_TABLE = 'scan_qa_jobs_' + secrets.token_hex(5)
++QA_READY = False
++BOOT = "<?php putenv('APP_ENV=testing');require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());"
++
++def php(code):
++    env = os.environ.copy()
++    if QA_READY: env['DB_QUEUE_TABLE'] = QA_TABLE
++    result = subprocess.run([PHP], input=BOOT + code, text=True, cwd=APP, env=env, capture_output=True, timeout=60, creationflags=FLAGS)
++    if result.returncode:
++        raise RuntimeError('Guarded PHP check failed; inspect private local diagnostic.')
++    return json.loads(result.stdout)
++
++REQUESTS, ERRORS = [], []
++result = {'scope': 'Synthetic Testing, empty SAP queue; no real SAP, finance or source mutation', 'checks': [], 'screenshots': []}
++server = browser = cdp = log = fixture = None
++owned_worker = False
++failure = None
++
++def check(name, value):
++    result['checks'].append({'name': name, 'passed': bool(value)})
++    print(('PASS ' if value else 'FAIL ') + name, flush=True)
++    if not value:
++        raise RuntimeError('Check failed: ' + name)
++
++def worker():
++    return php("$r=app(App\\Services\\Sap\\SapRuntime::class);$p=is_file($r->path().'.json')?json_decode(file_get_contents($r->path().'.json'),true):[];echo json_encode(['worker'=>$r->worker(),'pid'=>$p['pid']??null,'jobs'=>Illuminate\\Support\\Facades\\DB::table(config('queue.connections.database.table'))->where('queue','sap')->count()]);")
++
++try:
++    before_worker = worker()
++    check('testing_managed_worker_absent_before_isolated_probe', not before_worker['worker']['running'])
++    create = subprocess.run([PHP,str(ROOT/'scripts/intake-scan-qa-queue.php'),QA_TABLE],cwd=APP,capture_output=True,creationflags=FLAGS)
++    if create.returncode: raise RuntimeError('Temporary Testing transport creation refused')
++    QA_READY = True
++    result['transport'] = 'Temporary empty Testing-only jobs table; existing jobs retained'
++    check('isolated_sap_transport_empty_before_start', worker()['jobs'] == 0)
++    fixture = php("$qa=require '../scripts/qa-sap-source-picker.php';echo json_encode($qa->seed(" + json.dumps(PASSWORD) + "));")
++    source_id = fixture['testing_id']
++    def finance_state():
++        return php("$ids=" + json.dumps(fixture['source_ids']) + ";echo json_encode(['original_sap_jobs'=>Illuminate\\Support\\Facades\\DB::table('jobs')->where('queue','sap')->orderBy('id')->get(['id','attempts','reserved_at','available_at']),'runs'=>App\\Models\\SapSyncRun::count(),'snapshots'=>App\\Models\\SapSnapshot::count(),'sources'=>App\\Models\\SapDataSource::whereIn('id',$ids)->orderBy('id')->get(['id','version','is_active','last_test_at']),'cases'=>App\\Models\\ReconciliationCase::count(),'workflows'=>App\\Models\\CashWorkflow::count()]);")
++    baseline = finance_state()
++    with socket.socket() as probe:
++        probe.bind(('127.0.0.1', 0)); port = probe.getsockname()[1]
++    env = os.environ.copy()
++    env.update(APP_ENV='testing', QUEUE_CONNECTION='database', DB_QUEUE_TABLE=QA_TABLE)
++    log = (OUT / 'server.log').open('w', encoding='utf8')
++    server = subprocess.Popen([PHP, '-d', 'memory_limit=512M', '-S', '127.0.0.1:' + str(port), '-t', '.', str(APP / 'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')], cwd=APP/'public', env=env, stdout=log, stderr=subprocess.STDOUT, creationflags=FLAGS)
++    for _ in range(100):
++        try: urllib.request.urlopen(f'http://127.0.0.1:{port}/login', timeout=2).close(); break
++        except Exception: time.sleep(.1)
++    tree = ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++    nodes = [n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom)) or isinstance(n, ast.ClassDef) and n.name == 'CDP']
++    src = ast.unparse(ast.Module(body=nodes, type_ignores=[])).replace('message = json.loads(raw)', "message = json.loads(raw)\n            if message.get('method') and hasattr(self,'on_event'):\n                self.on_event(message['method'],message.get('params',{}))")
++    exec(compile(src, '<owned-cdp>', 'exec'), globals())
++    profile = Path(tempfile.mkdtemp(prefix='faros-sap-worker-ui-'))
++    chrome = Path(os.environ.get('PROGRAMFILES', 'C:/Program Files'))/'Google/Chrome/Application/chrome.exe'
++    browser = subprocess.Popen([str(chrome), '--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + str(profile), 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=FLAGS)
++    for _ in range(100):
++        try: debug_port = (profile/'DevToolsActivePort').read_text().splitlines()[0]; break
++        except (OSError, IndexError): time.sleep(.1)
++    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug_port}/json'))
++    cdp = CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type'] == 'page'))
++    cdp.socket.settimeout(30)
++    def event(method, payload):
++        if method == 'Network.requestWillBeSent':
++            result.setdefault('requests', []).append({'method': payload['request']['method'], 'path': urllib.parse.urlparse(payload['request']['url']).path})
++    cdp.on_event = event
++    for method in ['Page.enable', 'Runtime.enable', 'Network.enable']: cdp.call(method)
++    cdp.call('Emulation.setDeviceMetricsOverride', {'width':1672, 'height':941, 'deviceScaleFactor':1, 'mobile':False})
++    def wait(expression, timeout=35):
++        deadline = time.monotonic() + timeout
++        while time.monotonic() < deadline:
++            if cdp.js(expression): return
++            time.sleep(.1)
++        raise RuntimeError('Browser readiness timeout: ' + expression)
++    def nav(path):
++        origin = cdp.js('performance.timeOrigin')
++        cdp.call('Page.navigate', {'url':f'http://127.0.0.1:{port}' + path})
++        wait('performance.timeOrigin!==' + repr(origin) + ' && document.readyState==="complete"')
++    def page(tab='Riwayat'):
++        nav('/workspace/sap?' + urllib.parse.urlencode({'tab':tab, 'source_id':source_id}))
++        wait('document.querySelector("#premium-shell")?.dataset.ready==="true" && !!document.querySelector("[data-sap-worker][data-mounted]")')
++    def login(user_id):
++        email = php('echo json_encode(App\\Models\\User::findOrFail(' + str(user_id) + ')->email);')
++        nav('/login')
++        wait('!!document.querySelector("#email")')
++        cdp.js("document.querySelector('#email').value=" + json.dumps(email) + ";document.querySelector('#password').value=" + json.dumps(PASSWORD) + ";document.querySelector('form').requestSubmit();true")
++        wait('location.pathname!=="/login" && !!document.querySelector("[data-global-source]")')
++    def logout():
++        cdp.js("document.querySelector('form[action$=\"/logout\"]').requestSubmit();true")
++        wait('location.pathname==="/login"')
++    def screenshot(name, width=1672, height=941):
++        cdp.call('Emulation.setDeviceMetricsOverride', {'width':width, 'height':height, 'deviceScaleFactor':1, 'mobile':width<600})
++        cdp.js('scrollTo(0,0);true')
++        time.sleep(.2)
++        (OUT/name).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot', {'format':'png'})['data']))
++        result['screenshots'].append(name)
++    login(fixture['admin_id']); page()
++    check('stopped_worker_visible_and_admin_start_enabled', cdp.js('document.querySelector("[data-worker-badge]").textContent==="Tidak aktif" && !document.querySelector("[data-worker-start]").disabled'))
++    screenshot('worker-stopped-desktop.png')
++    # Laravel accepts Sec-Fetch-Site:same-origin independently of tokens. Probe
++    # a foreign-origin request with the authenticated cookie in memory only.
++    cookies = cdp.call('Network.getCookies')['cookies']
++    cookie_header = '; '.join(c['name'] + '=' + c['value'] for c in cookies)
++    csrf_request = urllib.request.Request(f'http://127.0.0.1:{port}/sap/worker/start', data=b'', headers={'Cookie':cookie_header,'Accept':'application/json','Sec-Fetch-Site':'cross-site','Origin':'https://foreign.example.invalid'})
++    try:
++        csrf = urllib.request.urlopen(csrf_request).status
++    except urllib.error.HTTPError as error:
++        csrf = error.code
++    check('foreign_origin_without_csrf_token_rejected', csrf == 419)
++    check('csrf_failure_did_not_launch', not worker()['worker']['running'])
++    owned_worker = True  # On partial launch failures cleanup targets only this previously absent Testing worker.
++    cdp.js('document.querySelector("[data-sap-worker-start]").requestSubmit();true')
++    check('activation_has_pending_state', cdp.js('document.querySelector("[data-sap-worker]").getAttribute("aria-busy")==="true" && document.querySelector("[data-worker-start]").disabled'))
++    wait('document.querySelector("[data-sap-worker]").dataset.workerState==="running"', timeout=40)
++    active = worker()
++    check('browser_post_started_real_managed_testing_worker', active['worker']['running'] and active['jobs'] == 0)
++    check('active_state_disables_duplicate_start', cdp.js('document.querySelector("[data-worker-badge]").textContent==="Aktif" && document.querySelector("[data-worker-start]").disabled'))
++    duplicate = cdp.js("(async()=>{const f=document.querySelector('[data-sap-worker-start]');const r=await fetch(f.action,{method:'POST',body:new FormData(f),headers:{Accept:'application/json'}});const d=await r.json();return {status:r.status,state:d.state}})()")
++    check('duplicate_post_retains_same_managed_process', duplicate == {'status':200,'state':'running'} and worker()['pid'] == active['pid'])
++    screenshot('worker-active-desktop.png')
++    for tab in ['Data Source', 'Test Koneksi', 'Sync Periode', 'Riwayat']:
++        page(tab)
++        check('panel_on_' + tab.replace(' ','_'), cdp.js('document.querySelector("[data-worker-badge]").textContent==="Aktif"'))
++    screenshot('worker-active-mobile.png',390,844)
++    check('mobile_panel_and_page_have_no_horizontal_overflow', cdp.js('document.documentElement.scrollWidth<=innerWidth && document.querySelector("[data-sap-worker]").getBoundingClientRect().right<=innerWidth'))
++    check('mobile_controls_have_accessible_names', cdp.js('document.querySelector("[data-worker-refresh]").textContent==="Periksa Status" && !!document.querySelector("[data-sap-worker]").getAttribute("aria-labelledby")'))
++    # Simulate a status GET failure without changing server or worker state.
++    cdp.js("window.qaFetch=window.fetch;window.fetch=(input,options)=>String(input).includes('/sap/worker/status')?Promise.reject(new Error('QA network interruption')):window.qaFetch(input,options);document.querySelector('[data-worker-refresh]').click();true")
++    wait('!document.querySelector("[data-worker-feedback]").hidden')
++    check('network_failure_has_retry_and_no_false_stopped_state', cdp.js('document.querySelector("[data-worker-badge]").textContent==="Aktif" && !document.querySelector("[data-worker-refresh]").disabled'))
++    cdp.js("window.fetch=window.qaFetch;document.querySelector('[data-worker-refresh]').click();true")
++    wait('!document.querySelector("[data-sap-worker]").hasAttribute("aria-busy") && document.querySelector("[data-worker-feedback]").hidden')
++    check('manual_status_retry_recovers', cdp.js('document.querySelector("[data-worker-badge]").textContent==="Aktif"'))
++    check('finance_and_source_state_unchanged_by_worker_controls', finance_state() == baseline)
++    audit = php("$e=App\\Models\\AuditEvent::where('actor_id',"+str(fixture['admin_id'])+")->where('action','like','worker.%')->get();echo json_encode(['actions'=>$e->pluck('action'),'valid'=>$e->every(fn($r)=>app(App\\Services\\AuditTrailService::class)->authenticate($r->id))]);")
++    check('real_start_and_duplicate_events_authenticated', audit['valid'] and all(a in audit['actions'] for a in ['worker.start_requested','worker.start_observed','worker.start_skipped']))
++    logout(); login(fixture['user']['id']); page()
++    check('operator_sees_status_without_activation_control', cdp.js('!!document.querySelector("[data-worker-refresh]") && !document.querySelector("[data-worker-start]")'))
++    denied = cdp.js("(async()=>{const token=document.querySelector('form[action$=\"/logout\"] input[name=_token]').value;const r=await fetch('/sap/worker/start',{method:'POST',headers:{Accept:'application/json','X-CSRF-TOKEN':token}});return r.status})()")
++    check('operator_direct_post_denied_on_server', denied == 403)
++    logout()
++    check('no_javascript_runtime_exceptions', not ERRORS)
++    check('no_sap_sync_or_financial_post', not any(r['method']=='POST' and r['path'] not in ['/login','/logout','/sap/worker/start'] for r in result['requests']))
++except Exception as error:
++    failure = type(error).__name__ + ': ' + str(error)
++    if cdp:
++        try: (OUT/'failure.png').write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']))
++        except Exception: pass
++finally:
++    if owned_worker:
++        try:
++            subprocess.run([PHP,'artisan','faros:sap:stop','--env=testing'],cwd=APP,capture_output=True,timeout=15,creationflags=FLAGS)
++            for _ in range(40):
++                if not worker()['worker']['running']: break
++                time.sleep(.1)
++            result['owned_testing_worker_stopped'] = not worker()['worker']['running']
++        except Exception: result['owned_testing_worker_stopped'] = False
++    if cdp:
++        try: cdp.call('Browser.close')
++        except Exception: pass
++    if browser:
++        try: browser.wait(timeout=10)
++        except subprocess.TimeoutExpired: browser.terminate(); browser.wait(timeout=10)
++    if server: server.terminate(); server.wait(timeout=10)
++    if log: log.close()
++    if fixture:
++        try:
++            result['qa_retired'] = php('$f=json_decode('+json.dumps(json.dumps(fixture)) + ",true);$qa=require '../scripts/qa-v2-workload.php';echo json_encode($qa->retire($f));")
++        except Exception: result['qa_retired'] = False
++    if QA_READY and (not owned_worker or result.get('owned_testing_worker_stopped')):
++        drop = subprocess.run([PHP,str(ROOT/'scripts/intake-scan-qa-queue.php'),QA_TABLE,'--drop-empty'],cwd=APP,capture_output=True,creationflags=FLAGS)
++        result['empty_transport_dropped'] = drop.returncode == 0
++    result['javascript_errors'] = ERRORS
++    result['failure'] = failure
++    result['processes_stopped'] = (server is None or server.poll() is not None) and (browser is None or browser.poll() is not None)
++    (OUT/'results.json').write_text(json.dumps(result,indent=2),encoding='utf8')
++    print(json.dumps({'passed':sum(c['passed'] for c in result['checks']),'failure':failure,'qa_retired':result.get('qa_retired'),'owned_worker_stopped':result.get('owned_testing_worker_stopped')}),flush=True)
++    if failure or not result.get('qa_retired') or not result.get('owned_testing_worker_stopped'): raise SystemExit(1)
+diff --git a/docs/reviews/SAP_WORKER_UI_20261212.md b/docs/reviews/SAP_WORKER_UI_20261212.md
+new file mode 100644
+index 0000000..2e46a82
+--- /dev/null
++++ b/docs/reviews/SAP_WORKER_UI_20261212.md
+@@ -0,0 +1,65 @@
++# Kontrol worker SAP dari FAROS — 12 Desember 2026
++
++## Scope, ownership dan acceptance sebelum coding
++
++Permintaan pengguna: menyediakan tampilan sistem untuk mengaktifkan worker, melanjutkan konteks antrean sinkronisasi SAP PMI. Scope aktif hanya SAP → semua tab: panel status aktual, Aktifkan Worker, Periksa Status. Worker satu instalasi/database melayani semua sumber; aktivasi memakai izin global existing sap.connection.manage, status memakai akses SAP existing. Tidak menambah kontrol worker intake/rekonsiliasi atau menghentikan worker yang sedang memproses data.
++
++Ownership: SapRuntime.php, service baru SapWorkerControl.php/SapWorkerLauncher.php, controller baru SapWorkerController.php, routes/web.php (dua route worker), SapController.php (data panel), sap.blade.php (include), partial baru sap-worker.blade.php, sap-v3.js/css (panel/poll), tes fokus dan helper/evidence/manual task. Preserve perubahan parsing/intake/START_FAROS_APP.ps1/composer dan docs yang sudah dirty; hanya append log bersama.
++
++Acceptance: status berhenti/memulai/aktif/tidak merespons berasal dari lock+heartbeat; admin bisa POST memulai proses hidden server-owned dengan command/arg tetap dan PHP memory512M. Tidak ada perintah/path/queue dari request. Lock startup dan lock worker per environment/database menolak launch ganda; lock stale tetap tidak boleh dibajak. Tidak ada GET startup, tamu/non-admin/revoked/CSRF bypass, kebocoran PID/path/credentials/payload atau mutasi sumber/finance/SAP bisnis. START request/outcome/rejection diaudit; kegagalan dilaporkan tanpa false success. Panel responsif mint, pending/loading, polling yang berhenti saat keluar halaman, retry manual untuk cek status. Native form tetap berfungsi tanpa JavaScript.
++
++Dampak langsung: SAP konfigurasi/riwayat/global source, antrean sap dan snapshot/otomatisasi existing sesudah publish. Pengujian terbatas controller/service/runtime, terkait SAP configuration/Production/isolation, browser normal login desktop/mobile dan start worker Testing dengan queue kosong. Tidak memicu sinkronisasi live baru, financial approval, full sweep atau update business UAT. Periksa status/migrasi sebelum edit; baseline33 migrasi Ran (pemulihan sesi yang sama), verifikasi ulang saat delivery.
++
++Relasi tidak berubah: sesi/RBAC → controller → audited start request → proses CLI managed → lock+heartbeat → antrean SAP → existing source validation/GET/snapshot. Tidak ada tabel, migration, ERD atau dictionary baru.
++
++Rollback: reverse owned hunks/preimages setelah memeriksa edit terbaru. Jika worker yang dimulai task harus dihentikan, gunakan managed stop hanya untuk environment yang dimiliki setelah job selesai. Jangan hapus/reset queue/run/snapshot/audit atau hentikan worker local aktif. Hilangkan panel/routes tidak menghapus history; tidak membuka fase baru.
++
++## Hasil dan panduan
++
++Implementasi selesai lokal. Panel mint berada di semua tab SAP; status server, pending, Periksa Status, dan polling5detik. Aktivasi POST dengan command/arg server-owned, managed singleton lock dan launch mutex/lease20detik. Status aktif hanya setelah lock+heartbeat; proses stale yang masih memegang lock tidak diganti. Operator SAP hanya membaca status; izin global sap.connection.manage diperiksa route/controller dan service sebelum startup, dengan pemeriksaan terkunci saat audit request. Login/active-user, CSRF/origin protection framework dan throttle10/menit tetap berlaku. Tidak ada stop/kill/reset/retry global melalui UI.
++
++Startup Windows memakai executable PHP yang benar-benar menjalankan web, hidden PowerShell Start-Process, memory512M dan log privat. Linux memakai detached nohup dengan argumen terpisah; branch Linux diperiksa secara kontrak, belum diuji live. Trusted deployment environment/queue config diteruskan ke child tanpa request headers. Identitas environment/database/queue table/retry_after di-hash dan diberikan sebagai runtime-key; command CLI menolak target berbeda sebelum memegang lock atau membaca queue. Tidak ada secret dalam argumen, respons, audit atau screenshot.
++
++Ownership diperluas karena bukti konkret inheritance failure: routes/sap-runtime.php menambah optional runtime-key guard; tests/Unit/SapRuntimeTest.php menambah identity/refusal test. CLI startup existing tanpa key tetap kompatibel. Preimage asli kedua file diambil dari HEAD yang belum berubah pada baseline; file `sap-runtime-after-guard.php` secara eksplisit adalah snapshot setelah guard, bukan rollback baseline.
++
++Changed runtime files (11): SapRuntime.php, SapWorkerControl.php (baru), SapWorkerLauncher.php (baru), SapWorkerController.php (baru), SapController.php, routes/web.php, routes/sap-runtime.php, sap.blade.php, sap-worker.blade.php (baru), public/js/sap-v3.js, public/css/sap-v3.css. Tests3: feature SapWorkerControlTest.php, unit SapWorkerLauncherTest.php (baru), unit SapRuntimeTest.php. Helper scripts/sap-worker-ui-browser.py, manual docs/guides/SAP_WORKER_CONTROL.md, review/evidence dan append logs. Tidak mengubah START_FAROS_APP.ps1, composer, parsing/intake atau business engine.
++
++```mermaid
++flowchart LR
++  U[Admin konfigurasi SAP] --> P[POST aktivasi dan izin terkunci]
++  P --> A[Audit request]
++  A --> M[Startup mutex per environment/database]
++  M --> C[Proses CLI hidden dan runtime-key]
++  C --> V[Verifikasi target database/queue]
++  V --> L[Managed lock dan heartbeat]
++  L --> Q[Antrean SAP existing]
++  Q --> S[Validasi sumber dan GET SAP existing]
++  S --> N[Snapshot immutable existing]
++  L --> H[Status panel untuk pengguna berizin]
++```
++
++## Bukti akhir
++
++- Backend final: **38 tests / 433 assertions PASS**,19,37detik. tests-delivery.xml/txt adalah provenance akhir; tests-first berisi2gagal/13pass karena company code fixture harus uppercase dan inactive-user middleware redirect302/logout, bukan403. Fixture/ekspektasi diperbaiki tanpa melemahkan larangan. tests-final34/415 adalah checkpoint sebelum runtime-key/launcher coverage, bukan hasil tambahan yang dijumlahkan.
++- Suite mencakup aktivasi admin, duplicate, native redirect, status read-only, tamu/non-admin/akses perusahaan dicabut/akun inactive/admin revoked, CSRF, request command/queue/binary/environment ditolak, config queue tidak siap, stale held lock, startup mutex/recent/expired lease, launcher failure tersanitasi/audit autentik, belum-heartbeat tetap starting, binary installed, trusted env/queue inheritance dan runtime identity refusal. Related SAP picker/Production source/scope/permission/method-policy regressions ikut suite; tidak ada full finance sweep.
++- Browser final: **23/23 PASS**, normal login, real POST → managed worker Testing, duplicate mempertahankan PID, empat tab, foreign-origin tanpa token419, operator directPOST403, error cek status/retry, desktop1672x941/mobile390x844 tanpa page overflow, source/finance state tetap pada final run dan audit request/observed/skipped autentik. Semua screenshot akhir dilihat secara visual. Tiga screenshot utama di browser/, bukan business UAT.
++- Browser final menggunakan tabel transport QA kosong sementara, dibuat/dihapus hanya oleh helper existing Testing guard. Worker Testing milik task dihentikan; akun/grant/source fixture dinonaktifkan dengan audit, server/browser milik task ditutup. Runtime lokal PID9296 tetap aktif, tidak direstart untuk UI ini. Source PMI nyata tidak disinkronkan ulang.
++- Seluruh33migrasi existing Ran sebelum perubahan. Tidak ada migration/ERD/data dictionary/table aplikasi baru. Tabel transport QA sementara kosong di-drop setelah worker stop; tidak bagian schema aplikasi. No local Production deployment atau sertifikasi business UAT. UAT canonical tidak berubah.
++
++## Percobaan awal dan insiden QA yang dipertahankan
++
++1. browser-attempt1 menolak startup saat menemukan9delivery SAP Testing existing. Tidak menjalankan worker.
++2. browser-attempt2 menemukan asumsi tes CSRF yang keliru: Laravel mengizinkan Sec-Fetch-Site:same-origin meskipun token tidak ada. Negative aktual diganti foreign-origin dengan cookie autentik dan tanpa token (419); aturan middleware tidak diubah. Attempt itu juga mengungkap launcher memakai PHP_BINDIR compiled C:/php yang tidak berisi PHP terpasang. Error tersanitasi dan tidak ada proses aktif. Koreksi menggunakan installed PHP_BINARY/CLI sibling.
++3. browser-attempt3 mencapai pending tetapi startup gagal karena executable path sebelum koreksi; cleanup Testing berhasil.
++4. browser-attempt4 berhasil memulai proses, tetapi DB_QUEUE_TABLE yang diekspor ke web tidak diwariskan oleh Symfony ke PowerShell. Worker Testing jatuh ke tabel jobs default dan mengonsumsi **9delivery QA lama** (id16,17,18,24,25,26,27,30,117; semuanya unreserved attempts0 sebelum uji). Tidak ada run queued/running saat baseline; existing SapSync.execute mengembalikan no-op untuk status terminal, dan log menunjukkan9DONE singkat. Tidak ada klaim bahwa delivery tersebut tetap utuh; tidak di-enqueue ulang atau direkonstruksi. Run/snapshot/history dipertahankan. Worker tersebut dihentikan, fixture retired, transport kosong di-drop. Pemeriksaan finance_state final pada attempt ini gagal sebagaimana seharusnya karena perubahan delivery; hasil gagal tetap diarsipkan.
++5. Koreksi meneruskan effective queue table/retry serta deployment env terpercaya, menambah runtime-key guard sebelum konsumsi. Browser final23/23PASS dengan transport kosong terisolasi dan tidak ada konsumsi default queue. Tambahan unit regression menguji environment inheritance, target mismatch refusal dan executable. Ini insiden QA Testing, tidak memproses ulang PMI atau mengubah local finance.
++
++## Audit, panduan dan batasan
++
++Audit existing table: sap worker.start_requested/start_observed/start_skipped/start_failed berisi actor, environment aplikasi, status dan sanitized reason saja; denial memakai security access.denied. Tidak ada PID/path/credential/job payload dalam API/panel/audit. Status GET tidak memicu launch atau audit polling baru. File hashes/patch/preimages dan review menjadi engineering trail perubahan.
++
++Panduan: [SAP_WORKER_CONTROL.md](../guides/SAP_WORKER_CONTROL.md). Pengguna refresh Ctrl+F5, buka Koneksi SAP & Sync, administrator menekan Aktifkan Worker bila Tidak aktif. Periksa Status untuk retry status, tanpa POST replay. Tidak perlu terminal atau browser tetap terbuka setelah aktif. Tidak ada supervisor OS otomatis dan tidak ada UI worker intake/rekonsiliasi pada scope ini.
++
++PMI actual e34d9e14 yang dimulai pada pemulihan sebelumnya kemudian failed SAP_MEMORY_BUDGET setelah6763record/5objek, tanpa snapshot lengkap. Worker lokal tetap aktif; UI activation ini tidak mereset run atau menambah batas sinkronisasi. Gunakan periode lebih kecil melalui alur existing setelah pemeriksaan kebutuhan data. Tidak ada pass/live completeness claim untuk run itu.
++
++Rollback tetap owned deltas saja, jangan menimpa perubahan lain atau menghapus audit/source/run/snapshot. Tidak ada gate fase baru; implementasi ini sudah diminta eksplisit pengguna.
+diff --git a/docs/guides/SAP_WORKER_CONTROL.md b/docs/guides/SAP_WORKER_CONTROL.md
+new file mode 100644
+index 0000000..8d9ceee
+--- /dev/null
++++ b/docs/guides/SAP_WORKER_CONTROL.md
+@@ -0,0 +1,31 @@
++# Mengaktifkan worker SAP dari FAROS
++
++12 Desember 2026. Menu: **Koneksi SAP & Sync**, pada semua tab.
++
++1. Muat ulang FAROS dengan **Ctrl+F5** setelah pembaruan ini.
++2. Lihat panel **Worker Sinkronisasi SAP** di bawah tab SAP.
++3. Jika status **Tidak aktif**, administrator konfigurasi SAP dapat menekan **Aktifkan Worker** sekali.
++4. Tunggu status **Aktif**. Status diperbarui setiap sekitar lima detik; **Periksa Status** mengecek ulang segera.
++5. Pantau job pada **Riwayat Sinkronisasi**. Worker aktif dan hasil sinkronisasi adalah dua status berbeda.
++
++| Status panel | Arti dan tindakan |
++| --- | --- |
++| Tidak aktif | Antrean menunggu. Administrator dapat mengaktifkan worker. |
++| Sedang diaktifkan | Permintaan startup sudah diterima; menunggu proses siap. |
++| Aktif | Proses memegang lock dan heartbeat masih berlaku. Tombol aktivasi dinonaktifkan untuk mencegah proses ganda. |
++| Perlu pemeriksaan | Proses masih terkunci tetapi heartbeat tidak berlaku. Minta administrator memeriksa proses; sistem tidak mengambil alih lock. |
++| Belum siap | Konfigurasi antrean atau penyimpanan belum siap. Administrator perlu memeriksa server. |
++
++Operator dengan akses SAP dapat melihat status dan menekan Periksa Status. Aktivasi memerlukan izin **sap.connection.manage**; hak sinkronisasi perusahaan tetap terpisah. Satu worker melayani seluruh sumber SAP pada instalasi/database FAROS yang sama, termasuk namespace Testing dan Production yang diizinkan oleh kebijakan sumber. Memilih label SAP Testing tidak mengalihkan worker ke database QA aplikasi.
++
++Bila koneksi browser terputus saat aktivasi, gunakan **Periksa Status** sebelum mencoba mengaktifkan kembali. Sistem tidak mengirim ulang POST secara otomatis. Jika worker berhenti lagi, tombol aktif kembali setelah pemeriksaan status. Browser tidak perlu dibiarkan terbuka setelah worker berhasil aktif.
++
++Job yang sudah gagal tetap tercatat gagal. Aktivasi tidak mereset run, menghapus riwayat atau membuat permintaan sinkronisasi baru. Gunakan alur Sync Periode existing untuk permintaan berikutnya setelah penyebab kegagalan diperiksa. Snapshot tersedia hanya setelah status run **completed**. Tidak ada posting dokumen bisnis ke SAP.
++
++Worker tetap memerlukan server dan jaringan yang tersedia. Fitur ini menyediakan aktivasi manual; belum menambahkan supervisor/service OS yang otomatis memulihkan proses setelah reboot atau keluar karena batas memori. Worker intake/parsing dan rekonsiliasi tetap memakai mekanisme existing.
++
++Contoh tampilan berasal dari database pengujian sintetis, bukan hasil bisnis SAP:
++
++- [Desktop, worker aktif](../evidence/sap-worker-ui/2026-12-12/browser/worker-active-desktop.png)
++- [Mobile, worker aktif](../evidence/sap-worker-ui/2026-12-12/browser/worker-active-mobile.png)
++- [Bukti pengujian dan batasan](../reviews/SAP_WORKER_UI_20261212.md)

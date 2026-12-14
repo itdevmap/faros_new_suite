@@ -1,0 +1,2206 @@
+{
+  "scope": "Native isolated Testing AR/AP; synthetic capacity/cancel/DP/unknown fields; no SAP or finance approval",
+  "checks": [
+    {
+      "name": "ar_known_native_subtotals_are_visible_and_qualified",
+      "passed": true
+    },
+    {
+      "name": "ar_cancel_not_in_review_or_active_denominator",
+      "passed": true
+    },
+    {
+      "name": "ar-dashboard.png_no_horizontal_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "ar_native_net_amount_and_due_visible_without_historical_settlement",
+      "passed": true
+    },
+    {
+      "name": "ar_discrepancy_shows_exact_conflict_values",
+      "passed": true
+    },
+    {
+      "name": "ar_conflict_cannot_be_submitted_as_match",
+      "passed": true
+    },
+    {
+      "name": "ar-conflict.png_no_horizontal_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "ar_cancel_document_status_and_amount_visible",
+      "passed": true
+    },
+    {
+      "name": "ar_cancel_has_no_matching_matrix_or_enabled_actions",
+      "passed": true
+    },
+    {
+      "name": "ar-cancel-mobile.png_no_horizontal_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "ar_unmatched_payment_exposes_only_real_available_cash",
+      "passed": true
+    },
+    {
+      "name": "ar_outstanding_excludes_cancel_but_retains_unknown",
+      "passed": true
+    },
+    {
+      "name": "ar_due_filter_selects_readable_native_invoice",
+      "passed": true
+    },
+    {
+      "name": "ap_known_native_subtotals_are_visible_and_qualified",
+      "passed": true
+    },
+    {
+      "name": "ap_cancel_not_in_review_or_active_denominator",
+      "passed": true
+    },
+    {
+      "name": "ap-dashboard.png_no_horizontal_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "ap_native_net_amount_and_due_visible_without_historical_settlement",
+      "passed": true
+    },
+    {
+      "name": "ap_discrepancy_shows_exact_conflict_values",
+      "passed": true
+    },
+    {
+      "name": "ap_conflict_cannot_be_submitted_as_match",
+      "passed": true
+    },
+    {
+      "name": "ap-conflict.png_no_horizontal_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "ap_cancel_document_status_and_amount_visible",
+      "passed": true
+    },
+    {
+      "name": "ap_cancel_has_no_matching_matrix_or_enabled_actions",
+      "passed": true
+    },
+    {
+      "name": "ap-cancel-mobile.png_no_horizontal_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "ap_unmatched_payment_exposes_only_real_available_cash",
+      "passed": true
+    },
+    {
+      "name": "ap_outstanding_excludes_cancel_but_retains_unknown",
+      "passed": true
+    },
+    {
+      "name": "ap_due_filter_selects_readable_native_invoice",
+      "passed": true
+    },
+    {
+      "name": "no_finance_cases_or_claims_created",
+      "passed": true
+    },
+    {
+      "name": "no_browser_javascript_errors",
+      "passed": true
+    },
+    {
+      "name": "only_login_and_source_selection_posts",
+      "passed": true
+    }
+  ],
+  "screenshots": [
+    "ar-dashboard.png",
+    "ar-conflict.png",
+    "ar-cancel-mobile.png",
+    "ap-dashboard.png",
+    "ap-conflict.png",
+    "ap-cancel-mobile.png"
+  ],
+  "retired": true,
+  "failure": null,
+  "passed": true,
+  "request_methods": [
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "POST",
+      "path": "/login"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "POST",
+      "path": "/context/source"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/context"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ar"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ap"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ap"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ap"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ap"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ap"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ap"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/workspace/ap"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/faros.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/premium.css"
+    },
+    {
+      "method": "GET",
+      "path": "/js/faros.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/premium.js"
+    },
+    {
+      "method": "GET",
+      "path": "/css/dashboard-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/control-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/operations-v3.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/workspace-parity.css"
+    },
+    {
+      "method": "GET",
+      "path": "/css/canonical-pages.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-lighthouse.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/css/ar-workspace.css"
+    },
+    {
+      "method": "GET",
+      "path": "/images/v3-skyline.svg"
+    },
+    {
+      "method": "GET",
+      "path": "/js/control-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNSIgdmlld0JveD0iMCAwIDI0IDI0Ij48cGF0aCBmaWxsPSJXaW5kb3dUZXh0IiBkPSJNMjAgM2gtMVYxaC0ydjJIN1YxSDV2Mkg0Yy0xLjEgMC0yIC45LTIgMnYxNmMwIDEuMS45IDIgMiAyaDE2YzEuMSAwIDItLjkgMi0yVjVjMC0xLjEtLjktMi0yLTJ6bTAgMThINFY4aDE2djEzeiIvPjxwYXRoIGZpbGw9Im5vbmUiIGQ9Ik0wIDBoMjR2MjRIMHoiLz48L3N2Zz4="
+    },
+    {
+      "method": "GET",
+      "path": "/js/v3-shell.js"
+    },
+    {
+      "method": "GET",
+      "path": "/favicon.ico"
+    },
+    {
+      "method": "GET",
+      "path": "/js/global-source.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/ar-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/operations-v3.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-analysis.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl-opening.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-workspace.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-gl.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/allocation-editor.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-multiple-allocation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-workbench.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-summary-refresh.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/report-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/dashboard-display.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/bank-consolidation.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/display-poller.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/weekly-invoice-search.js"
+    },
+    {
+      "method": "GET",
+      "path": "/js/working-capital-money.js"
+    }
+  ]
+}

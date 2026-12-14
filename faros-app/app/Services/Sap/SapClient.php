@@ -85,7 +85,7 @@ class SapClient
         }
     }
 
-    public function send(SapDataSource $source, string $method, string $resource, #[\SensitiveParameter] array $data = []): Response
+    public function send(SapDataSource $source, string $method, string $resource, #[\SensitiveParameter] array $data = [], ?int $pageSize = null): Response
     {
         $policy = app(SapPolicy::class);
         $policy->request($method, $resource);
@@ -121,8 +121,10 @@ class SapClient
         }
         $tries = $method === 'GET' ? 3 : 1;
         for ($attempt = 1; $attempt <= $tries; $attempt++) {
+            app(\App\Services\ManagedJobLease::class)->pulse();
+            $requestStarted=microtime(true);
             try {
-                $request = Http::acceptJson()->connectTimeout(5)->timeout(30)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20)))]);
+                $request = Http::acceptJson()->connectTimeout(5)->timeout(30)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20), $pageSize ?? 100))]);
                 $response = $method === 'GET' ? $request->get($source->base_url.'/'.$resource, $data) : $request->post($source->base_url.'/'.$resource, $data);
                 if ($response->successful()) {
                     return $response;
@@ -137,6 +139,8 @@ class SapClient
                 if ($attempt === $tries || in_array($code, ['SAP_RESPONSE_LIMIT', 'SAP_TLS_CERTIFICATE_UNTRUSTED', 'SAP_CA_FILE_INVALID', 'SAP_TLS_HANDSHAKE_FAILED'], true)) {
                     throw new DomainException($code);
                 }
+            } finally {
+                app(\App\Services\ManagedJobLease::class)->sap((microtime(true)-$requestStarted)*1000);
             }
             usleep($attempt * 100000);
         }
@@ -170,6 +174,30 @@ class SapClient
         }
 
         return DecimalJson::decode($json);
+    }
+
+    /** Retry only an unread oversized collection page, with the identical validated query. */
+    private function collectionPage(SapDataSource $source, string $object, array $query, int &$pageSize): array
+    {
+        while (true) {
+            $response = null;
+            try {
+                $response = $this->send($source, 'GET', $object, $query, $pageSize);
+
+                return $this->decode($response);
+            } catch (DomainException $error) {
+                if (! in_array($error->getMessage(), ['SAP_MEMORY_BUDGET', 'SAP_RESPONSE_LIMIT'], true) || $pageSize === 1) {
+                    throw $error;
+                }
+                // No rows/progress have been yielded yet. Keep the smaller size for this
+                // collection, letting SAP's validated nextLink determine the next offset.
+                $pageSize = max(1, intdiv($pageSize, 2));
+                unset($error);
+            } finally {
+                $response?->toPsrResponse()->getBody()->close();
+                unset($response);
+            }
+        }
     }
 
     private function transportCode(#[\SensitiveParameter] Throwable $error): string
@@ -226,8 +254,9 @@ class SapClient
         }else{throw new DomainException('SAP_AR_SELECTION_INVALID');}
         $initial=['$orderby'=>$map['key'].' asc','$filter'=>$filter.' and '.$map['date']." le '".$end."'"];
         $query=$initial;$seen=[];
+        $pageSize=max(1,min(100,(int)config('sap.page_size',20)));
         for($page=0;$page<config('sap.max_pages');$page++){
-            $data=$this->decode($this->send($source,'GET',$object,$query));
+            $data=$this->collectionPage($source,$object,$query,$pageSize);
             if(!isset($data['value'])||!is_array($data['value']))throw new DomainException('SAP_RESPONSE_INVALID');
             foreach($data['value'] as $row){
                 $key=(string)($row[$map['key']]??'');$date=substr($row[$map['date']]??'',0,10);$parsed=\DateTimeImmutable::createFromFormat('!Y-m-d',$date);
@@ -237,6 +266,7 @@ class SapClient
                 $seen[$key]=true;if(count($seen)>config('sap.max_records'))throw new DomainException('SAP_RECORD_LIMIT');
             }
             $next=$data['@odata.nextLink']??$data['odata.nextLink']??null;yield $data['value'];
+            unset($data,$row);
             if($next===null)return;if(!is_string($next))throw new DomainException('SAP_PAGINATION_INVALID');
             $new=app(SapPolicy::class)->nextQuery($source->base_url,$object,$next,$initial,$query);
             if($new===$query)throw new DomainException('SAP_PAGINATION_NOT_ADVANCING');$query=$new;
@@ -287,8 +317,9 @@ class SapClient
         $query = $initial;
         $seen = [];
         $count = 0;
+        $pageSize = max(1, min(100, (int) config('sap.page_size', 20)));
         for ($page = 0; $page < config('sap.max_pages'); $page++) {
-            $data = $this->decode($this->send($source, 'GET', $object, $query));
+            $data = $this->collectionPage($source, $object, $query, $pageSize);
             if (! is_array($data) || ! isset($data['value']) || ! is_array($data['value'])) {
                 throw new DomainException('SAP_RESPONSE_INVALID');
             }

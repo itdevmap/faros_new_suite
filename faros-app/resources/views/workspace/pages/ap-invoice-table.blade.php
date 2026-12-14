@@ -7,9 +7,9 @@
 <td><span data-ar-private>{{ $p['card_name'] }}</span></td>
 <td>{{ \Carbon\CarbonImmutable::parse($p['posting_date'])->format('d M Y') }}</td>
 <td>{{ $displayDue($p)?\Carbon\CarbonImmutable::parse($displayDue($p))->format('d M Y'):'Belum terbukti' }}</td>
-<td class="ar-money-cell"><strong>{{ $money($displayTotal($p)) }}</strong></td>
+<td class="ar-money-cell"><strong>{{ $money($displayTotal($p)) }}</strong>@if(($p['source_header']['total_basis']??null)==='SAP_NET_DOCUMENT_TOTAL')<small>Neto SAP setelah uang muka</small>@endif</td>
 <td class="ar-money-cell">{{ $money($p['family']==='VendorPayments'?$p['unapplied_amount']:$displayOpen($p)) }}</td>
-<td><span class="ar-status ar-status-{{ strtolower($p['matching_status']) }}">{{ $labels[$p['matching_status']] }}</span></td>
+<td><span class="ar-status ar-status-{{ strtolower($p['matching_status']) }}">{{ $labels[$p['matching_status']] }}</span><small>SAP: {{ $p['source_header']['cancellation_status']??$p['sap_status'] }} · {{ $p['source_header']['document_status']??$p['sap_status'] }}</small></td>
 <td>@php($relatedPayments=array_values(array_filter($p['applications'],fn($a)=>$a['kind']==='payment')))@if($relatedPayments)<a data-premium-nav href="{{ $link(['selected'=>$row->id,'tab'=>'Matching Workspace']) }}" title="DocEntry pembayaran dari aplikasi SAP">{{ implode(', ',array_map(fn($a)=>'#'.$a['source_key'],array_slice($relatedPayments,0,2))) }}{{ count($relatedPayments)>2?' +'.(count($relatedPayments)-2):'' }}</a>@else<span aria-label="Belum ada aplikasi sumber">—</span>@endif</td>
 <td><span class="ar-score">{{ $p['score']===null?'—':$p['score'].'/100' }}</span></td>
 <td><details class="ar-row-actions"><summary aria-label="Rincian dokumen {{ $p['doc_num'] }}">⋯</summary><div><strong>SAP Status: {{ $p['sap_status'] }}</strong><small>Matching FAROS: {{ $labels[$p['matching_status']] }}</small><small>Workflow FAROS: {{ $caseStatus[$workflowByDocument[$row->id]['status']]??'Belum ada review' }}</small><small>{{ count($p['applications']) }} aplikasi sumber · sumber #{{ collect($runs)->firstWhere('id',$row->ap_analysis_run_id)?->sap_data_source_id }}</small><a data-premium-nav href="{{ $link(['selected'=>$row->id,'tab'=>'Matching Workspace']) }}">Detail &amp; pembayaran terkait</a></div></details></td>

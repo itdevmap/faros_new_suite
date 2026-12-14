@@ -37,6 +37,9 @@ class SapBankOpeningCollector
     {
         $snapshot = $context['snapshot']; $source = $context['source'];
         $start = app(SapActivityWindow::class)->start($context); $end = $snapshot->period_end;
+        $verifiedThrough = $context['opening_verified_through'] ?? $end;
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $verifiedThrough);
+        if (! $parsed || $parsed->format('Y-m-d') !== $verifiedThrough || $verifiedThrough < $start || $verifiedThrough > $end) { throw new DomainException('SAP_BANK_GL_COMPARISON_DATE'); }
         $accounts = BankAccount::where('company_id', $source->company_id)->where('sap_data_source_id', $source->id)
             ->where('environment', $source->environment)->where('is_active', true)->whereNotNull('gl_account')->orderBy('id')->get();
         if ($accounts->isEmpty()) { throw new DomainException('SAP_BANK_GL_MAPPING_REQUIRED'); }
@@ -46,7 +49,7 @@ class SapBankOpeningCollector
             $p = $row->payload;
             if (! hash_equals($row->version_hash, hash('sha256', json_encode($p, JSON_THROW_ON_ERROR)))) { throw new DomainException('SAP_BANK_GL_SNAPSHOT_INTEGRITY'); }
             if ($row->object_type === 'ChartOfAccounts') { $coa[$p['Code']] = $p; }
-            elseif (substr($p['ReferenceDate'], 0, 10) >= $start && substr($p['ReferenceDate'], 0, 10) <= $end) { $expected[(string)$p['JdtNum']] = $row->version_hash; }
+            elseif (substr($p['ReferenceDate'], 0, 10) >= $start && substr($p['ReferenceDate'], 0, 10) <= $verifiedThrough) { $expected[(string)$p['JdtNum']] = $row->version_hash; }
         }
         $balances = [];
         foreach ($accounts as $a) {
@@ -146,6 +149,19 @@ class SapBankOpeningCollector
                     $context['opening_actor_id']??null,$source->company_id,after:['checksum'=>hash('sha256',$encoded),'label'=>$last,'entity_ids'=>['run_id'=>$context['opening_run_id']], 'counts'=>['journals'=>$count]]);
                 if ($cursor<=$readEnd && microtime(true)-$began>config('sap.bank_gl_slice_seconds',90)) { throw new DomainException('SAP_BANK_GL_CONTINUE'); }
             }
+            // Reconstruct the requested historical prefix from the authenticated complete
+            // archive, including when a full-period checkpoint is resumed. Later journals
+            // remain in the archive/native reverse calculation, never in an earlier cutoff.
+            if ($verifiedThrough < $end) {
+                $actual = [];
+                rewind($tmp);
+                while (($line = fgets($tmp)) !== false) {
+                    $json = gzdecode(Crypt::decryptString(trim($line)));
+                    $row = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
+                    $date = substr($row['ReferenceDate'], 0, 10);
+                    if ($date >= $start && $date <= $verifiedThrough) { $actual[(string)$row['JdtNum']] = hash('sha256', $json); }
+                }
+            }
             ksort($expected, SORT_NUMERIC); ksort($actual, SORT_NUMERIC);
             if ($expected !== $actual) { throw new DomainException('SAP_BANK_GL_PERIOD_CHANGED'); }
             if ($native!==null) {
@@ -156,10 +172,11 @@ class SapBankOpeningCollector
             return ['schema' => 1, 'company_id' => $source->company_id, 'source_id' => $source->id, 'source_version' => $source->version,
                 'environment' => $source->environment, 'company_db' => $source->company_db, 'snapshot_id' => $snapshot->id,
                 'local_currency' => config('sap.local_currencies.'.$source->id),
-                'snapshot_hash' => $snapshot->content_hash, 'activity_start' => $start, 'cutoff' => $end,
+                'snapshot_hash' => $snapshot->content_hash, 'activity_start' => $start, 'cutoff' => $verifiedThrough, 'snapshot_cutoff' => $end,
                 'first_journal_date' => $firstJournal, 'collected_at' => gmdate('c'), 'balances' => $balances,
                 'basis'=>$native!==null?'native_local_coa_less_all_later_journals':'first_journal_through_cutoff', 'native_anchor'=>$native, 'latest_posting_date'=>$lastJournal,
                 'chunks' => $chunks, 'records' => $count, 'period_verified' => true,
+                'period_verified_through' => $verifiedThrough, 'verified_journal_count' => count($expected),
                 'archive_format' => 'encrypted-gzip-jsonl', 'archive' => $archive, 'archive_sha256' => hash_file('sha256', Storage::disk('local')->path($archive))];
         } finally { config(['sap.page_size'=>$pageSize]); fclose($tmp); }
     }

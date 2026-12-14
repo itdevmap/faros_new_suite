@@ -9,6 +9,16 @@
 @foreach(['status','report_error'] as $message)@if(session($message))<div class="control-feedback {{ $message==='status'?'':'error' }}" role="{{ $message==='status'?'status':'alert' }}">{{ session($message) }}</div>@endif @endforeach
 @if($errors->any())<div class="control-feedback error" role="alert"><strong>Filter atau perubahan belum diterapkan.</strong><ul>@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
 @if(!$operational)<p class="control-feedback" role="status">SIMULASI LOKAL · Struktur laporan dapat ditinjau. Perhitungan, riwayat, snapshot dan ekspor operasional hanya tersedia setelah memilih sumber operasional.</p>@endif
+@if(isset($reportDisplay) && $reportDisplay['status']!=='READY')
+<section class="control-card" role="status" aria-live="polite" @if($reportDisplay['status']==='PREPARING') data-report-display-pending aria-busy="true" @endif>
+<h2>{{ $reportDisplay['status']==='PREPARING'?'Menyiapkan laporan terverifikasi':($reportDisplay['status']==='WORKER_REQUIRED'?'Worker laporan perlu diaktifkan':'Persiapan laporan belum berhasil') }}</h2>
+<p data-report-display-message>{{ $reportDisplay['status']==='PREPARING'?'Bukti sedang menunggu atau diperiksa oleh worker. Halaman diperbarui otomatis saat siap; nilai belum tersedia sampai pemeriksaan selesai.':(in_array($reportDisplay['reason_code']??null,['REPORT_DISPLAY_SIZE','RECON_SNAPSHOT_MEMORY_BUDGET','BANK_DISPLAY_PREPARATION_TIMEOUT'],true)?'Cakupan laporan melebihi kapasitas atau waktu persiapan. Persempit perusahaan, sumber, rekening atau periode, lalu terapkan filter kembali. Tidak ada hasil parsial yang digunakan.':'Periksa worker Rekonsiliasi di menu System. Muat ulang setelah worker aktif; percobaan gagal dapat diulang setelah satu menit.') }}</p>
+@if($reportDisplay['status']==='PREPARING')<button type="button" class="control-button" data-report-display-retry hidden>Coba muat ulang</button>@else<a class="control-button" href="{{ request()->fullUrl() }}" data-premium-nav>Muat ulang</a>@endif
+<p class="control-caption">Hasil mengikuti perusahaan, sumber, environment, periode dan izin Anda. Simpan Snapshot tersedia setelah laporan siap.</p>
+</section>
+@elseif(isset($reportDisplay) && $reportDisplay['status']==='READY')
+<p class="control-caption" role="status">Laporan terverifikasi disiapkan {{ $reportDisplay['prepared_at'] }} UTC. Perubahan bukti atau filter memerlukan persiapan ulang.</p>
+@endif
 @if($error)<div class="control-feedback error" role="alert">{{ $error }} <a href="{{ route('reports.index',['kind'=>$kind]) }}" data-premium-nav>Coba lagi</a></div>@endif
 <form method="get" action="{{ route('reports.index') }}" class="control-card rc-filters" data-pending-form>
 <input type="hidden" name="kind" value="{{ $kind }}">
@@ -25,7 +35,7 @@
 @endif
 @if($kind==='working_capital')<label>As-of<input type="date" name="as_of" value="{{ $input['as_of'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label><label>Horizon minggu<input type="number" name="weeks" min="1" max="13" value="{{ $input['weeks'] }}" required></label>@else<label>Status bukti<select name="status"><option value="">Semua status</option>@foreach(['complete'=>'Lengkap','incomplete'=>'Perlu bukti'] as $value=>$label)<option value="{{ $value }}" @selected(($input['status']??'')===$value)>{{ $label }}</option>@endforeach</select></label>@endif
 @if($kind==='audit_closing')<label>Batas analisis SLA (jam)<input type="number" name="sla_hours" min="1" max="8760" value="{{ $input['sla_hours']??48 }}"></label>@endif
-<div class="rc-filter-actions"><button type="submit" class="control-button control-primary" @disabled(!$operational) data-pending-label="Menghitung laporan…">Terapkan Filter</button><a class="control-button" href="{{ route('reports.index',['kind'=>$kind]) }}" data-premium-nav>Reset</a></div>
+<div class="rc-filter-actions"><button type="submit" class="control-button control-primary" @disabled(!$operational) data-pending-label="Menyiapkan laporan…">Terapkan Filter</button><a class="control-button" href="{{ route('reports.index',['kind'=>$kind]) }}" data-premium-nav>Reset</a></div>
 <p class="control-caption rc-full">Pilihan sumber mengikuti environment saat ini; terapkan environment dahulu untuk memperbarui pilihan. Periode akhir mengikuti cut-off. Semua nilai hanya untuk scope terpilih; bukti yang belum ada ditampilkan “Belum tersedia”.</p>
 </form>
 @php
@@ -67,16 +77,16 @@ $columns=app(\App\Services\Reporting\ReportExport::class)->columns($kind);
 @php $target=in_array($kind,['bank','ar','ap'])?$kind:($kind==='working_capital'?'working-capital':null); $right=$target==='bank'?'bank.match.view':($target==='working-capital'?'working_capital.view':$target.'.view'); @endphp
 @if($target&&app(\App\Services\AccessControl::class)->allows(auth()->user(),$right,(int)($row['company_id']??0)))<a class="control-link" href="{{ route('workspace.show',['module'=>$target,'mode'=>'operational']) }}" data-premium-nav>Buka modul terkait →</a>@endif
 <p class="control-caption">Snapshot #{{ $row['snapshot_id']??$row['sap_snapshot_id']??$row['review_id']??'belum tersedia' }}</p></div></details></td></tr>
-@empty<tr><td colspan="{{ count($columns)+1 }}" class="control-empty">Belum ada data pada filter ini. Tidak ada angka contoh yang dimasukkan ke laporan operasional.</td></tr>@endforelse
+@empty<tr><td colspan="{{ count($columns)+1 }}" class="control-empty">{{ isset($reportDisplay) && $reportDisplay['status']!=='READY'?'Detail belum tersedia selama persiapan laporan.':'Belum ada data pada filter ini. Tidak ada angka contoh yang dimasukkan ke laporan operasional.' }}</td></tr>@endforelse
 </tbody></table></div><div class="control-pagination">{{ $rows->links() }}</div><p class="control-caption">Maksimum scope dihitung utuh sebelum pagination. Filter status membatasi detail, bukan mengubah total atau menyembunyikan pengecualian. Cut-off finansial berbeda dengan waktu status workflow saat capture.</p></x-ui.card>
-<aside class="rc-side"><x-ui.card title="Scope & Sumber Bukti" icon="shield"><p><strong>{{ $input['environment'] }} · {{ $input['currency'] }}</strong></p><p>Cut-off {{ $input['cutoff'] }}</p><p>{{ count($analysis['access_company_ids']??[]) }} perusahaan termasuk peer terkait.</p><p class="control-caption">Saldo/total yang tidak lengkap tetap belum tersedia. Approval internal tidak membuktikan sumber SAP live.</p>
+<aside class="rc-side"><x-ui.card title="Scope & Sumber Bukti" icon="shield"><p><strong>{{ $input['environment'] }} · {{ $input['currency'] }}</strong></p><p>Cut-off {{ $input['cutoff'] }}</p><p>{{ $analysis===null?'Cakupan perusahaan belum tersedia.':count($analysis['access_company_ids']).' perusahaan termasuk peer terkait.' }}</p><p class="control-caption">Saldo/total yang tidak lengkap tetap belum tersedia. Approval internal tidak membuktikan sumber SAP live.</p>
 @if($canCapture&&!$report)<form method="post" action="{{ route('reports.capture') }}" data-pending-form>@csrf<input type="hidden" name="kind" value="{{ $kind }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">@foreach($input as $key=>$value)@if(is_array($value))@if($key==='company_ids')@foreach($value as $id)<input type="hidden" name="company_ids[]" value="{{ $id }}">@endforeach @endif @else<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach<button class="control-button control-primary" type="submit" data-pending-label="Menyimpan snapshot…">Simpan Snapshot</button></form>@endif
 @if($report&&$canExport)<p data-report-download-status role="status" aria-live="polite"></p><div class="rc-export">@foreach(['xlsx'=>'Ekspor Excel','pdf'=>'Ekspor PDF','print'=>'Cetak'] as $format=>$label)<a class="control-button" href="{{ route('reports.export',[$report,$format]) }}" @if($format!=='print') data-report-download @endif @if($format==='print') target="_blank" rel="noopener" @endif>{{ $label }}</a>@endforeach</div>@else<p class="control-caption">Ekspor memerlukan snapshot tersimpan serta izin export terpisah pada seluruh scope.</p>@endif
 @if($report)<p class="control-caption">Snapshot tersimpan · {{ $analysis['captured_at'] }} UTC. Hak akses diperiksa kembali saat membuka dan ekspor.</p>@endif
 </x-ui.card>
 @if($kind==='working_capital')<x-ui.card title="Komponen laporan mingguan" icon="chart"><ul><li>Budget Mingguan & baseline</li><li>Budget vs Actual & variance</li><li>Rencana AR / Rencana AP</li><li>Forecast & Saldo Cut-off</li><li>Funding Holding: proposal / realisasi</li></ul><p class="control-caption">Actual mendatang belum tersedia. Usulan funding tidak menambah saldo riil.</p></x-ui.card>@endif
 </aside></div>
-@if($kind==='working_capital')
+@if($kind==='working_capital' && (!isset($reportDisplay) || $reportDisplay['status']==='READY'))
 @include('workspace.operations.report-funding')
 @endif
 @if($kind==='audit_closing')

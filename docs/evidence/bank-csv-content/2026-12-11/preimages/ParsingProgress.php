@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Services\Parsing;
+
+use App\Models\AuditEvent;
+use App\Models\BankStatement;
+use App\Models\StatementParseRun;
+use App\Services\AuditTrailService;
+use DomainException;
+use Illuminate\Support\Facades\Cache;
+
+class ParsingProgress
+{
+    private function key(string $id): string
+    {
+        return 'parse-progress:'.hash('sha256', app()->environment().'|'.config('database.connections.mysql.database').'|'.$id);
+    }
+
+    // Ephemeral UI telemetry only: never an authorization or auto-submit input.
+    public function record(string $id, int $done, int $total, string $unit = 'halaman'): void
+    {
+        if ($total < 1 || $done < 0 || $done > $total) {
+            throw new DomainException('PARSER_PROGRESS_INVALID');
+        }
+        try {
+            Cache::put($this->key($id), ['parsing_percent' => min(99, intdiv($done * 100, $total)), 'processed' => $done, 'total' => $total, 'unit' => $unit], now()->addMinutes(20));
+        } catch (\Throwable) { /* Missing telemetry never grants completion or blocks evidence processing. */
+        }
+    }
+
+    public function score(array $checks): array
+    {
+        $all = array_replace(array_fill_keys(StatementValidation::REQUIRED_CHECKS, false), $checks);
+        $passed = count(array_filter($all, fn ($v) => $v === true));
+        $total = count($all);
+
+        return ['validation_percent' => intdiv($passed * 100, $total), 'checks_passed' => $passed, 'checks_total' => $total];
+    }
+
+    public function evidence(StatementParseRun $run, BankStatement $s): array
+    {
+        if ($run->status !== 'completed' || $run->id !== $s->statement_parse_run_id) {
+            throw new DomainException('PARSER_PROGRESS_NOT_COMPLETE');
+        }
+        $proof = app(StatementEvidence::class)->check($s);
+        if ($run->statement_import_id !== $s->statement_import_id || $run->source_checksum !== $proof['source']->checksum) {
+            throw new DomainException('PARSER_SOURCE_CHANGED');
+        }
+        $event = AuditEvent::where('action', 'parse.completed')->where('entity_id', $run->id)->first();
+        if (! $event || ! app(AuditTrailService::class)->authenticate($event->id)) {
+            throw new DomainException('STATEMENT_PARSE_AUDIT_MISSING');
+        }
+
+        return $proof;
+    }
+
+    public function forRun(?StatementParseRun $run): array
+    {
+        $base = ['parsing_percent' => 0, 'processed' => 0, 'total' => null, 'unit' => 'baris', 'validation_percent' => 0, 'checks_passed' => 0, 'checks_total' => count(StatementValidation::REQUIRED_CHECKS), 'validation_state' => 'Belum dinilai', 'submission_state' => 'Belum diajukan', 'poll_submission' => false];
+        if (! $run) {
+            return $base;
+        }
+        if ($run->status !== 'completed') {
+            try {
+                $live = Cache::get($this->key($run->id), []);
+            } catch (\Throwable) {
+                $live = [];
+            }
+
+            return array_replace($base, $live, ['parsing_percent' => min(99, max(0, (int) ($live['parsing_percent'] ?? 0))), 'validation_state' => $run->status === 'failed' ? 'Parsing gagal; belum tervalidasi' : 'Belum dinilai']);
+        }
+        try {
+            $s = BankStatement::where('statement_parse_run_id', $run->id)->firstOrFail();
+            $proof = $this->evidence($run, $s);
+            $score = $this->score($proof['validation']['checks']);
+            $count = count($proof['rows']);
+            $automatic = AuditEvent::where('action', 'statement.auto_submitted')->where('entity_id', $s->id)->exists();
+            $state = match ($s->status) {
+                'submitted' => $automatic ? 'Diajukan review otomatis' : 'Diajukan review','reviewed' => 'Sudah direview; menunggu approval','approved' => 'Sudah disetujui','superseded' => 'Versi lama','changes_requested' => 'Perlu perbaikan',default => $score['validation_percent'] === 100 ? 'Menunggu pengajuan review' : 'Ditahan: validasi belum 100%'
+            };
+            $blocked = AuditEvent::where('action', 'statement.auto_submit_blocked')->where('entity_id', $s->id)->exists();
+            if ($s->status === 'draft' && $blocked) {
+                $state = 'Pengajuan otomatis tertahan; periksa hak akses/kebijakan';
+            }
+
+            return array_replace($base, $score, ['parsing_percent' => 100, 'processed' => $count, 'total' => $count, 'unit' => 'transaksi', 'validation_state' => $score['validation_percent'] === 100 ? 'Validasi Sistem Lulus' : 'Perlu diperiksa', 'submission_state' => $state, 'statement_status' => $s->status,
+                'poll_submission' => $s->status === 'draft' && $score['validation_percent'] === 100 && ! $blocked && config('parsing.auto_submit_on_valid', true) && $run->completed_at?->gt(now('UTC')->subMinute())]);
+        } catch (\Throwable) {
+            return array_replace($base, ['validation_state' => 'Bukti sumber perlu diperiksa', 'submission_state' => 'Ditahan: integritas belum terverifikasi']);
+        }
+    }
+}

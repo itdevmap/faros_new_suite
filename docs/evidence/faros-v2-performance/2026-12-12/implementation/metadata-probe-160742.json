@@ -1,0 +1,23 @@
+{
+    "at_utc": "2026-12-12T16:07:42+00:00",
+    "mode": "metadata-probe",
+    "plan": [
+        {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "sap_snapshot_rows",
+            "partitions": null,
+            "type": "ref",
+            "possible_keys": "sap_rows_snapshot_object_key,sap_rows_snapshot_object_id,sap_rows_display_identity",
+            "key": "sap_rows_display_identity",
+            "key_len": "144",
+            "ref": "const",
+            "rows": 69700,
+            "filtered": 100,
+            "Extra": "Using index"
+        }
+    ],
+    "seconds": 0.1981208324432373,
+    "rows": 34268,
+    "digest": "d318ea682bc8bff4cebaf12ed60e513a813a9fb15096b4829d1c18a63d356305"
+}

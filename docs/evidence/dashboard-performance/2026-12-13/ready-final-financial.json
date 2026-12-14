@@ -1,0 +1,580 @@
+{
+    "at_utc": "2026-12-13T05:32:06+00:00",
+    "mode": "financial",
+    "scope": "Retained local source2\/company1\/Production-labelled data; controller + Blade, no live SAP",
+    "samples": [
+        {
+            "seconds": 9.069895029067993,
+            "queries": 214,
+            "sql_ms": 6215.2199999999975,
+            "html_bytes": 32455,
+            "pending": true,
+            "error": null,
+            "evidence_hash": "a514a589d8a5611ad978c47f4fa2a255b0fefe9f99aa1e59d8a14980cf6493e9",
+            "groups": {
+                "App\\Services\\AccessControl::companyIds|users|read": {
+                    "queries": 14,
+                    "sql_ms": 15.339999999999998
+                },
+                "App\\Services\\AccessControl::companyIds|permissions|read": {
+                    "queries": 14,
+                    "sql_ms": 22.42
+                },
+                "App\\Services\\AccessControl::companyIds|user_company_access|read": {
+                    "queries": 14,
+                    "sql_ms": 18.17
+                },
+                "other|companies|read": {
+                    "queries": 1,
+                    "sql_ms": 1.21
+                },
+                "App\\Services\\AccessControl::allows|users|read": {
+                    "queries": 21,
+                    "sql_ms": 24.09
+                },
+                "App\\Services\\AccessControl::allows|permissions|read": {
+                    "queries": 21,
+                    "sql_ms": 30.199999999999996
+                },
+                "App\\Services\\AccessControl::allows|companies|read": {
+                    "queries": 13,
+                    "sql_ms": 14.569999999999999
+                },
+                "App\\Services\\AccessControl::allows|user_company_access|read": {
+                    "queries": 13,
+                    "sql_ms": 12.999999999999998
+                },
+                "App\\Services\\Reconciliation\\DashboardDocumentPortfolio::defaultCutoff|sap_data_sources|read": {
+                    "queries": 1,
+                    "sql_ms": 1.45
+                },
+                "App\\Services\\Reconciliation\\DashboardDocumentPortfolio::defaultCutoff|sap_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 1.46
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|reconciliation_cases|read": {
+                    "queries": 1,
+                    "sql_ms": 12.46
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|cash_workflows|read": {
+                    "queries": 1,
+                    "sql_ms": 5.73
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|sap_data_sources|read": {
+                    "queries": 1,
+                    "sql_ms": 1.9
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|sap_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 1.7
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|information_schema|read": {
+                    "queries": 8,
+                    "sql_ms": 37.03999999999999
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|sap_data_sources|read": {
+                    "queries": 1,
+                    "sql_ms": 1.25
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|sap_sync_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 1.49
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|sap_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 0.99
+                },
+                "App\\Services\\Reconciliation\\BankDisplayReadScope::fingerprint|sap_snapshot_rows|metadata": {
+                    "queries": 2,
+                    "sql_ms": 504.82
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|ar_analysis_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 3.65
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ar_analysis_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 86.87
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|audit_events|read": {
+                    "queries": 4,
+                    "sql_ms": 13.33
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ar_document_results|read": {
+                    "queries": 1,
+                    "sql_ms": 2864.37
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|ap_analysis_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 16.32
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ap_analysis_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 64.41
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ap_document_results|read": {
+                    "queries": 1,
+                    "sql_ms": 631.07
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|audit_events|read": {
+                    "queries": 2,
+                    "sql_ms": 724.5
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::financialQuery|information_schema|read": {
+                    "queries": 29,
+                    "sql_ms": 129.71999999999997
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|companies|read": {
+                    "queries": 1,
+                    "sql_ms": 1.63
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_accounts|read": {
+                    "queries": 1,
+                    "sql_ms": 2.12
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_transactions|read": {
+                    "queries": 1,
+                    "sql_ms": 50.53
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_statements|read": {
+                    "queries": 1,
+                    "sql_ms": 22.84
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approved_statement_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 8.89
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_allocations|read": {
+                    "queries": 1,
+                    "sql_ms": 25.51
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_transfer_legs|read": {
+                    "queries": 1,
+                    "sql_ms": 2.82
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|reconciliation_cases|read": {
+                    "queries": 1,
+                    "sql_ms": 16.15
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|reconciliation_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 13.43
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|cash_workflows|read": {
+                    "queries": 1,
+                    "sql_ms": 6.1
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|cash_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 4.08
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|cash_plan_lines|read": {
+                    "queries": 1,
+                    "sql_ms": 3.3
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|cash_actual_classifications|read": {
+                    "queries": 1,
+                    "sql_ms": 3.71
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ar_settlements|read": {
+                    "queries": 1,
+                    "sql_ms": 3.68
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ap_settlements|read": {
+                    "queries": 1,
+                    "sql_ms": 3.45
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ar_allocation_claims|read": {
+                    "queries": 1,
+                    "sql_ms": 3.49
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ap_allocation_claims|read": {
+                    "queries": 1,
+                    "sql_ms": 2.86
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|holding_payment_links|read": {
+                    "queries": 1,
+                    "sql_ms": 4.63
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_match_current|read": {
+                    "queries": 1,
+                    "sql_ms": 34.33
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_match_results|read": {
+                    "queries": 1,
+                    "sql_ms": 622.12
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_matching_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 11.37
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|statement_imports|read": {
+                    "queries": 1,
+                    "sql_ms": 4.28
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|statement_parse_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 51.53
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|statement_corrections|read": {
+                    "queries": 1,
+                    "sql_ms": 3.16
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|statement_expectation_rules|read": {
+                    "queries": 1,
+                    "sql_ms": 3.59
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approval_workflows|read": {
+                    "queries": 1,
+                    "sql_ms": 16.1
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approval_workflow_versions|read": {
+                    "queries": 1,
+                    "sql_ms": 2.42
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approval_steps|read": {
+                    "queries": 1,
+                    "sql_ms": 2.79
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approval_policy_bindings|read": {
+                    "queries": 1,
+                    "sql_ms": 3.85
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|statement_imports|read": {
+                    "queries": 1,
+                    "sql_ms": 6.85
+                },
+                "App\\Services\\Reporting\\DashboardDisplayProjection::read|jobs|read": {
+                    "queries": 1,
+                    "sql_ms": 4.84
+                },
+                "other|management_reports|read": {
+                    "queries": 1,
+                    "sql_ms": 3.49
+                },
+                "App\\Services\\AuditTrailService::{closure:App\\Services\\AuditTrailService::append():22}|users|read": {
+                    "queries": 1,
+                    "sql_ms": 1.1
+                },
+                "App\\Services\\AuditTrailService::{closure:App\\Services\\AuditTrailService::append():22}|audit_streams|read": {
+                    "queries": 2,
+                    "sql_ms": 3.67
+                },
+                "App\\Services\\AuditTrailService::{closure:App\\Services\\AuditTrailService::append():22}|audit_events|read": {
+                    "queries": 2,
+                    "sql_ms": 6.78
+                },
+                "App\\Services\\Reporting\\ReportRegistry::capabilities|users|read": {
+                    "queries": 1,
+                    "sql_ms": 1.18
+                },
+                "App\\Services\\Reporting\\ReportRegistry::capabilities|permissions|read": {
+                    "queries": 1,
+                    "sql_ms": 2.34
+                },
+                "App\\Services\\Reporting\\ReportRegistry::grants|user_company_access|read": {
+                    "queries": 1,
+                    "sql_ms": 1.15
+                },
+                "App\\Services\\GlobalSourceContext::companyIds|companies|read": {
+                    "queries": 1,
+                    "sql_ms": 0.79
+                },
+                "App\\Services\\GlobalSourceContext::options|companies|read": {
+                    "queries": 1,
+                    "sql_ms": 1.8
+                },
+                "App\\Services\\GlobalSourceContext::options|sap_data_sources|read": {
+                    "queries": 1,
+                    "sql_ms": 2.94
+                }
+            }
+        },
+        {
+            "seconds": 7.75693678855896,
+            "queries": 213,
+            "sql_ms": 4986.969999999998,
+            "html_bytes": 32455,
+            "pending": true,
+            "error": null,
+            "evidence_hash": "a514a589d8a5611ad978c47f4fa2a255b0fefe9f99aa1e59d8a14980cf6493e9",
+            "groups": {
+                "App\\Services\\AccessControl::companyIds|users|read": {
+                    "queries": 14,
+                    "sql_ms": 15.88
+                },
+                "App\\Services\\AccessControl::companyIds|permissions|read": {
+                    "queries": 14,
+                    "sql_ms": 21.399999999999995
+                },
+                "App\\Services\\AccessControl::companyIds|user_company_access|read": {
+                    "queries": 14,
+                    "sql_ms": 18.6
+                },
+                "other|companies|read": {
+                    "queries": 1,
+                    "sql_ms": 1.74
+                },
+                "App\\Services\\AccessControl::allows|users|read": {
+                    "queries": 21,
+                    "sql_ms": 24.129999999999995
+                },
+                "App\\Services\\AccessControl::allows|permissions|read": {
+                    "queries": 21,
+                    "sql_ms": 31.89
+                },
+                "App\\Services\\AccessControl::allows|companies|read": {
+                    "queries": 13,
+                    "sql_ms": 14.15
+                },
+                "App\\Services\\AccessControl::allows|user_company_access|read": {
+                    "queries": 13,
+                    "sql_ms": 13.63
+                },
+                "App\\Services\\Reconciliation\\DashboardDocumentPortfolio::defaultCutoff|sap_data_sources|read": {
+                    "queries": 1,
+                    "sql_ms": 1.23
+                },
+                "App\\Services\\Reconciliation\\DashboardDocumentPortfolio::defaultCutoff|sap_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 1.66
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|reconciliation_cases|read": {
+                    "queries": 1,
+                    "sql_ms": 5.67
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|cash_workflows|read": {
+                    "queries": 1,
+                    "sql_ms": 4.88
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|sap_data_sources|read": {
+                    "queries": 1,
+                    "sql_ms": 1.27
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|sap_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 1.01
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|information_schema|read": {
+                    "queries": 8,
+                    "sql_ms": 35.11
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|sap_data_sources|read": {
+                    "queries": 1,
+                    "sql_ms": 1.32
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|sap_sync_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 2.03
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|sap_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 1.28
+                },
+                "App\\Services\\Reconciliation\\BankDisplayReadScope::fingerprint|sap_snapshot_rows|metadata": {
+                    "queries": 2,
+                    "sql_ms": 563.34
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|ar_analysis_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 4.04
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ar_analysis_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 84.59
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|audit_events|read": {
+                    "queries": 4,
+                    "sql_ms": 8.690000000000001
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ar_document_results|read": {
+                    "queries": 1,
+                    "sql_ms": 1794.24
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|ap_analysis_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 4.73
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ap_analysis_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 35.61
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ap_document_results|read": {
+                    "queries": 1,
+                    "sql_ms": 438.63
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|audit_events|read": {
+                    "queries": 2,
+                    "sql_ms": 773.25
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::financialQuery|information_schema|read": {
+                    "queries": 29,
+                    "sql_ms": 124.53999999999999
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|companies|read": {
+                    "queries": 1,
+                    "sql_ms": 1.31
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_accounts|read": {
+                    "queries": 1,
+                    "sql_ms": 3.73
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_transactions|read": {
+                    "queries": 1,
+                    "sql_ms": 93.01
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_statements|read": {
+                    "queries": 1,
+                    "sql_ms": 19.8
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approved_statement_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 8.35
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_allocations|read": {
+                    "queries": 1,
+                    "sql_ms": 20.98
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_transfer_legs|read": {
+                    "queries": 1,
+                    "sql_ms": 3.11
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|reconciliation_cases|read": {
+                    "queries": 1,
+                    "sql_ms": 14.24
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|reconciliation_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 13.92
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|cash_workflows|read": {
+                    "queries": 1,
+                    "sql_ms": 6.62
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|cash_snapshots|read": {
+                    "queries": 1,
+                    "sql_ms": 3.9
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|cash_plan_lines|read": {
+                    "queries": 1,
+                    "sql_ms": 3.6
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|cash_actual_classifications|read": {
+                    "queries": 1,
+                    "sql_ms": 3.82
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ar_settlements|read": {
+                    "queries": 1,
+                    "sql_ms": 3.27
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ap_settlements|read": {
+                    "queries": 1,
+                    "sql_ms": 3.57
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ar_allocation_claims|read": {
+                    "queries": 1,
+                    "sql_ms": 3.19
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|ap_allocation_claims|read": {
+                    "queries": 1,
+                    "sql_ms": 3.26
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|holding_payment_links|read": {
+                    "queries": 1,
+                    "sql_ms": 4.28
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_match_current|read": {
+                    "queries": 1,
+                    "sql_ms": 28.66
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_match_results|read": {
+                    "queries": 1,
+                    "sql_ms": 637.12
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|bank_matching_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 6.7
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|statement_imports|read": {
+                    "queries": 1,
+                    "sql_ms": 4.55
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|statement_parse_runs|read": {
+                    "queries": 1,
+                    "sql_ms": 23.07
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|statement_corrections|read": {
+                    "queries": 1,
+                    "sql_ms": 3.8
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|statement_expectation_rules|read": {
+                    "queries": 1,
+                    "sql_ms": 3.26
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approval_workflows|read": {
+                    "queries": 1,
+                    "sql_ms": 3.36
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approval_workflow_versions|read": {
+                    "queries": 1,
+                    "sql_ms": 2.99
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approval_steps|read": {
+                    "queries": 1,
+                    "sql_ms": 2.62
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::digest|approval_policy_bindings|read": {
+                    "queries": 1,
+                    "sql_ms": 2.7
+                },
+                "App\\Services\\Reporting\\DashboardDisplayVersion::read|statement_imports|read": {
+                    "queries": 1,
+                    "sql_ms": 1.17
+                },
+                "other|management_reports|read": {
+                    "queries": 1,
+                    "sql_ms": 3.66
+                },
+                "App\\Services\\AuditTrailService::{closure:App\\Services\\AuditTrailService::append():22}|users|read": {
+                    "queries": 1,
+                    "sql_ms": 1.13
+                },
+                "App\\Services\\AuditTrailService::{closure:App\\Services\\AuditTrailService::append():22}|audit_streams|read": {
+                    "queries": 2,
+                    "sql_ms": 2.73
+                },
+                "App\\Services\\AuditTrailService::{closure:App\\Services\\AuditTrailService::append():22}|audit_events|read": {
+                    "queries": 2,
+                    "sql_ms": 6.25
+                },
+                "App\\Services\\Reporting\\ReportRegistry::capabilities|users|read": {
+                    "queries": 1,
+                    "sql_ms": 1.28
+                },
+                "App\\Services\\Reporting\\ReportRegistry::capabilities|permissions|read": {
+                    "queries": 1,
+                    "sql_ms": 2.36
+                },
+                "App\\Services\\Reporting\\ReportRegistry::grants|user_company_access|read": {
+                    "queries": 1,
+                    "sql_ms": 1.2
+                },
+                "App\\Services\\GlobalSourceContext::companyIds|companies|read": {
+                    "queries": 1,
+                    "sql_ms": 1
+                },
+                "App\\Services\\GlobalSourceContext::options|companies|read": {
+                    "queries": 1,
+                    "sql_ms": 2.26
+                },
+                "App\\Services\\GlobalSourceContext::options|sap_data_sources|read": {
+                    "queries": 1,
+                    "sql_ms": 2.6
+                }
+            }
+        }
+    ],
+    "p95_seconds": 9.069895029067993,
+    "peak_bytes": 39845888,
+    "migrations": 35
+}

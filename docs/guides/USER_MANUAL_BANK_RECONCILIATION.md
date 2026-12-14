@@ -15,3 +15,8 @@ Persiapan: Admin konfigurasi mendaftarkan sumber SAP dan rekening dengan source/
 Data/scanner/SAP sintetis hanya dalam isolated Testing QA berlabel, bukan bank/SAP live. Runtime memerlukan scanner aktual dan endpoint/credential/CA/IP allowlist, worker dan scheduler. Batas:100 alokasi/kasus,15 baris bank/kandidat per halaman,100 selector snapshots/accounts,50.000 baris jurnal total per snapshot yang dibaca engine,10.000 entity per sync object. GL account Currency harus eksplisit sama (all-currencies/unknown diblokir); FX/cross-currency belum memiliki bukti kurs. Full-history closing tidak tersedia bila riwayat tidak masuk window sync366 hari. Tidak ada klaim load100k atau kesiapan production.
 
 Mata uang lokal company harus dikonfirmasi saat setup SAP Testing dan dikonfigurasi server melalui FAROS_SAP_LOCAL_CURRENCIES_JSON, contoh struktur {"source_id":"ISO"}. Nilai kosong memblokir interpretasi LC. JE FCCurrency eksplisit memakai FCDebit/FCCredit, bukan Debit/Credit lokal. Tidak ada default IDR. Konfigurasi master bukan bukti live; UAT metadata tetap wajib.
+
+
+##13Desember2026 - Snapshot besar dan katalog alokasi
+
+Jika Matching menyiapkan bukti snapshot besar, biarkan tab terlihat. Pemuatan menunggu worker secara terbatas; pilihan alokasi tetap tersedia setelah timeout/retry. Persiapan pertama dapat memerlukan beberapa menit, lalu katalog terverifikasi dimuat dari cache. Refresh Ctrl+F5 untuk perbaikan terbaru. Semua dokumen tetap tersedia melalui filter dan pagination; Matching sementara tetap berbeda dari approval final. Panduan lengkap: [BANK_SNAPSHOT_AND_CATALOG_RECOVERY](BANK_SNAPSHOT_AND_CATALOG_RECOVERY.md).

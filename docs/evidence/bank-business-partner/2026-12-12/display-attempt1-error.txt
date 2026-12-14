@@ -1,0 +1,38 @@
+﻿
+   Symfony\Component\ErrorHandler\Error\FatalError 
+
+  Allowed memory size of 536870912 bytes exhausted (tried to allocate 88084480 bytes)
+
+  at scripts\bank-business-partner-display-check.php:29
+     25▕    $warmStart=microtime(true);$again=app(App\Services\Reconciliation\BankWorkspaceProjection::class)->read($actor,$accountId,$snap->id,'2026-12-10',deferBuild:true,partnerOnly:true);
+     26▕    $summary['warm_seconds']=round(microtime(true)-$warmStart,3);$summary['warm_identical']=$view['partners']===$again['partners'];$out['accounts'][]=$summary;
+     27▕    unset($view,$again);
+     28▕   }
+  ➜  29▕   foreach(['bank_allocations','reconciliation_cases','reconciliation_snapshots','bank_allocation_reservations','bank_matching_runs','bank_match_results','bank_match_candidates','bank_match_current','sap_snapshots','sap_sync_runs'] as $t){$out['counts'][$t]=DB::table($t)->count();$out['hashes'][$t]=hash('sha256',json_encode(DB::table($t)->orderByRaw('1')->get()->all(),JSON_THROW_ON_ERROR));}
+     30▕   return $out;
+     31▕  });echo json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
+     32▕ }catch(Throwable $e){echo json_encode(['error'=>get_class($e),'reason'=>$e instanceof DomainException?$e->getMessage():null]).PHP_EOL;exit(1);}
+     33▕
+
+
+   Whoops\Exception\ErrorException 
+
+  Allowed memory size of 536870912 bytes exhausted (tried to allocate 88084480 bytes)
+
+  at scripts\bank-business-partner-display-check.php:29
+     25▕    $warmStart=microtime(true);$again=app(App\Services\Reconciliation\BankWorkspaceProjection::class)->read($actor,$accountId,$snap->id,'2026-12-10',deferBuild:true,partnerOnly:true);
+     26▕    $summary['warm_seconds']=round(microtime(true)-$warmStart,3);$summary['warm_identical']=$view['partners']===$again['partners'];$out['accounts'][]=$summary;
+     27▕    unset($view,$again);
+     28▕   }
+  ➜  29▕   foreach(['bank_allocations','reconciliation_cases','reconciliation_snapshots','bank_allocation_reservations','bank_matching_runs','bank_match_results','bank_match_candidates','bank_match_current','sap_snapshots','sap_sync_runs'] as $t){$out['counts'][$t]=DB::table($t)->count();$out['hashes'][$t]=hash('sha256',json_encode(DB::table($t)->orderByRaw('1')->get()->all(),JSON_THROW_ON_ERROR));}
+     30▕   return $out;
+     31▕  });echo json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
+     32▕ }catch(Throwable $e){echo json_encode(['error'=>get_class($e),'reason'=>$e instanceof DomainException?$e->getMessage():null]).PHP_EOL;exit(1);}
+     33▕
+
+  1   faros-app\vendor\filp\whoops\src\Whoops\Run.php:522
+      Whoops\Run::handleError()
+
+  2   [internal]:0
+      Whoops\Run::handleShutdown()
+

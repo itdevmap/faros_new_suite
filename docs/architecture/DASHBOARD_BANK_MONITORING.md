@@ -1,3 +1,7 @@
+## Financial bank KPI date selection - 13 December 2026
+
+DashboardBankDifference exact mode remains default. Financial Dashboard opts into balance_date_mode=latest_available: choose ONE latest approved date<=requested cutoff within fully scoped accounts, then original BankBalanceOverview pairedOnly at that exact balance date. Preserve requested SAP cutoff separately, expose historical/on_requested_date/status, label historical date in DashboardPage. No per-account different-date merging, null->zero or finance evidence changes; exact statement drill. Existing code/version display invalidation and read permissions retained. docs/reviews/DASHBOARD_BANK_BALANCE_DATE_20261213.md.
+
 # Bank monitoring periods and receipt counts
 
 No schema/migration/data-dictionary change. Original finance engine and workflow remain authoritative. This correction changes only shared Dashboard/Bank Command Center presentation and aggregation.

@@ -10,7 +10,8 @@ return [
     'ca_file' => env('FAROS_SAP_CA_FILE'),
     'local_currencies' => json_decode(env('FAROS_SAP_LOCAL_CURRENCIES_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
     'page_size' => max(1, min(100, (int) env('FAROS_SAP_PAGE_SIZE', 20))),
-    'max_buffer_bytes' => 256 * 1024 * 1024,
+    // Encrypted temporary disk spool, independent of PHP/response memory limits.
+    'max_buffer_bytes' => max(16, min(1024, (int) env('FAROS_SAP_MAX_BUFFER_MIB', 256))) * 1024 * 1024,
     'max_pages' => max(1, min(5000, (int) env('FAROS_SAP_MAX_PAGES', 500))),
     'max_records' => max(1, min(250000, (int) env('FAROS_SAP_MAX_RECORDS', 10000))),
     'groups' => ['JournalEntries' => ['JournalEntries'], 'Payments' => ['IncomingPayments', 'VendorPayments'], 'A/R' => ['Invoices', 'CreditNotes'], 'A/P' => ['PurchaseInvoices', 'PurchaseCreditNotes'], 'COA' => ['ChartOfAccounts'], 'Down Payments' => ['DownPayments', 'PurchaseDownPayments'], 'Deposits' => ['Deposits']],

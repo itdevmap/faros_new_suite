@@ -1,0 +1,167 @@
+--- a/faros-app/app/Http/Controllers/ManagementReportController.php
++++ b/faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -48,8 +48,23 @@
+                 if ($tab === 'Ringkasan' && !$r->boolean('details') && config('v2.dashboard_async_display')) {
+                     $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('financial', $r->user(), $input);
+                     $analysis = $dashboardDisplay['data']['analysis'] ?? null;
++                    // A ready report may still contain a deferred Bank-to-GL component.
++                    // Refresh that cheap, authorized component on status GETs as well
++                    // as page reads; never repeat the complete report calculation.
++                    if (empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']) || !empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']['pending'])) {
++                        $difference = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($r->user(),array_replace($input,['balance_date_mode'=>'latest_available'])));
++                        $dashboardDisplay['bank_evidence']=$difference;
++                        if (!empty($dashboardDisplay['data'])) {
++                            $dashboardDisplay['data']['dashboard']['bank_difference_evidence']=$difference;
++                            $dashboardDisplay['data']['dashboard']['bank_difference']=$difference['value'];
++                        }
++                    }
++                    $bank=$dashboardDisplay['bank_evidence']??$dashboardDisplay['data']['dashboard']['bank_difference_evidence']??null;
++                    $dashboardDisplay['bank_pending']=!empty($bank['pending']);
++                    $dashboardDisplay['bank_revision']=$bank ? hash('sha256',json_encode($bank,JSON_THROW_ON_ERROR)) : null;
+                     if ($r->boolean('display_status')) {
+-                        return response(json_encode(['status'=>$dashboardDisplay['status'],'prepared_at'=>$dashboardDisplay['prepared_at'] ?? null],JSON_THROW_ON_ERROR),200,
++                        return response(json_encode(['status'=>$dashboardDisplay['status'],'prepared_at'=>$dashboardDisplay['prepared_at'] ?? null,
++                            'bank_pending'=>$dashboardDisplay['bank_pending'],'bank_revision'=>$dashboardDisplay['bank_revision']],JSON_THROW_ON_ERROR),200,
+                             ['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
+                     }
+                 } else {
+@@ -84,6 +99,10 @@
+         if (! $report && $tab === 'Ringkasan' && ! $r->boolean('details')) {
+             $dashboardWorkspace = true;
+             $dashboard = $dashboardDisplay['data']['dashboard'] ?? app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
++            if (isset($dashboardDisplay['bank_evidence'])) {
++                $dashboard['bank_difference_evidence']=$dashboardDisplay['bank_evidence'];
++                $dashboard['bank_difference']=$dashboardDisplay['bank_evidence']['value'];
++            }
+             if (!empty($dashboardDisplay['data']) && config('v2.matching')) {
+                 try { $dashboard['progress'][0]=app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($r->user(),$input); }
+                 catch (DomainException) {
+@@ -91,11 +110,6 @@
+                     $error='Bukti progres bank belum dapat diverifikasi. Periksa sumber dan status monitoring bank.';
+                 }
+             }
+-            if (!empty($dashboardDisplay['data']) && !empty($dashboard['bank_difference_evidence']['pending'])) {
+-                $difference = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($r->user(),array_replace($input,['balance_date_mode'=>'latest_available'])));
+-                $dashboard['bank_difference_evidence']=$difference;$dashboard['bank_difference']=$difference['value'];
+-            }
+-
+             $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
+ 
+             return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardDisplay', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
+--- a/faros-app/public/js/dashboard-display.js
++++ b/faros-app/public/js/dashboard-display.js
+@@ -20,8 +20,15 @@
+             if ((response.headers.get('content-type') || '').includes('application/json')) {
+                 const result = await response.json();
+                 if (!current()) return false;
+-                if (result.status === 'PREPARING') return true;
++                if (result.status === 'PREPARING') {
++                    // A verified bank result can arrive before the full report.
++                    if (result.bank_revision && result.bank_revision !== panel.dataset.dashboardBankRevision) { location.reload(); return false; }
++                    return true;
++                }
+                 if (result.status !== 'READY') throw new Error('dashboard-preparation');
++                // Keep watching a deferred bank component even though AR/AP and
++                // the enclosing display are ready. Reload once progress changes.
++                if (result.bank_pending && result.bank_revision === panel.dataset.dashboardBankRevision) return true;
+                 location.reload(); return false;
+             }
+             // Existing portfolio pages still return their authorized HTML.
+--- a/faros-app/resources/views/workspace/pages/dashboard-display-status.blade.php
++++ b/faros-app/resources/views/workspace/pages/dashboard-display-status.blade.php
+@@ -1,6 +1,6 @@
+-@if(($dashboardDisplay['status'] ?? null) === 'PREPARING')
+-<div role="status" class="live-feedback" data-dashboard-display-pending>
+-    <span data-dashboard-display-message>Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis; angka yang belum terverifikasi tetap belum tersedia.</span>
++@if(($dashboardDisplay['status'] ?? null) === 'PREPARING' || !empty($dashboardDisplay['bank_pending']))
++<div role="status" class="live-feedback" data-dashboard-display-pending data-dashboard-bank-revision="{{ $dashboardDisplay['bank_revision'] ?? '' }}">
++    <span data-dashboard-display-message>@if(!empty($dashboardDisplay['bank_pending']))Bank Difference: {{ $dashboard['bank_difference_evidence']['paired'] }} / {{ $dashboard['bank_difference_evidence']['accounts'] }} rekening sudah dibandingkan. Rekening lain masih diperiksa worker. Hasil diperbarui otomatis; subtotal tetap parsial sampai bukti lengkap.@else Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis; angka yang belum terverifikasi tetap belum tersedia.@endif</span>
+     <button type="button" class="control-button" data-dashboard-display-retry>Coba periksa kembali</button>
+ </div>
+ @elseif(($dashboardDisplay['status'] ?? null) === 'WORKER_REQUIRED')
+--- a/faros-app/tests/Feature/DashboardDisplayPerformanceTest.php
++++ b/faros-app/tests/Feature/DashboardDisplayPerformanceTest.php
+@@ -133,6 +133,83 @@
+         $extra=\App\Models\BankAccount::create(array_replace($this->account->getAttributes(),['id'=>null,'account_number'=>'QA00005678','account_hash'=>hash('sha256',random_bytes(16)),'last_four'=>'5678','gl_account'=>'OTHER_BANK_GL']));
+         app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($this->maker,$this->input());
+         Queue::assertNotPushed(\App\Jobs\WarmBankWorkspaceProjection::class,fn($job)=>$job->accountId===$extra->id);
++    }
++
++    private function pendingBankDisplay(bool $cold = false): array
++    {
++        config(['v2.matching'=>false]);
++        $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
++        $input=$this->input()+['period_start'=>'2026-11-01','sla_hours'=>48];
++        $analysis=app(ManagementReports::class)->calculate($this->maker,$input);
++        $dashboard=app(\App\Support\OperationalDashboard::class)->present($analysis,$input);
++        $bank=['value'=>null,'total'=>null,'paired'=>0,'accounts'=>2,'partial'=>false,'complete'=>false,'pending'=>true,
++            'date'=>'2026-11-02','requested_date'=>'2026-11-02','historical'=>false,'on_requested_date'=>true,'status'=>'PREPARING','detail_url'=>null];
++        $dashboard['bank_difference_evidence']=$bank;$dashboard['bank_difference']=null;
++        $this->mock(DashboardDisplayProjection::class)->shouldReceive('read')->andReturn(['status'=>$cold?'PREPARING':'READY',
++            'prepared_at'=>$cold?null:'2026-11-02T12:00:00Z','data'=>$cold?null:['analysis'=>$analysis,'dashboard'=>$dashboard]]);
++        $this->partialMock(ManagementReports::class)->shouldNotReceive('calculate');
++        Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
++        return [$bank,$analysis,$input];
++    }
++
++    public function test_ready_dashboard_keeps_valid_report_and_polls_pending_bank_component(): void
++    {
++        [$bank,$analysis,$input]=$this->pendingBankDisplay();$before=$this->financeCounts();
++        $bank=array_replace($bank,['value'=>'-10.0000','paired'=>1,'partial'=>true,'status'=>'PARTIAL']);
++        $this->mock(\App\Services\Reconciliation\DashboardBankDifference::class)->shouldReceive('read')->once()
++            ->withArgs(fn($actor,$parameters)=>$actor->id===$this->maker->id&&$parameters['balance_date_mode']==='latest_available'&&$parameters['source_id']===$this->source->id)
++            ->andReturn($bank);
++        $r=$this->get('/dashboard?'.http_build_query($input+['mode'=>'operational','monitoring'=>0]));
++        $r->assertOk()->assertSee('data-dashboard-display-pending',false)->assertSee('1 / 2 rekening sudah dibandingkan.')
++            ->assertSee('data-dashboard-bank-revision',false)->assertSee('Parsial');
++        $this->assertSame('-10.0000',$r->viewData('dashboard')['bank_difference']);
++        $this->assertSame($analysis,$r->viewData('analysis'));
++        $this->assertTrue($r->viewData('dashboardDisplay')['bank_pending']);
++        $this->assertSame($before,$this->financeCounts());Http::assertNothingSent();
++    }
++
++    public function test_status_get_reads_current_bank_progress_and_publishes_only_revision_metadata(): void
++    {
++        [$bank,,$input]=$this->pendingBankDisplay();$before=$this->financeCounts();
++        $complete=array_replace($bank,['value'=>'-10.0000','total'=>'-10.0000','paired'=>2,'complete'=>true,'pending'=>false,'status'=>'COMPLETE']);
++        $this->mock(\App\Services\Reconciliation\DashboardBankDifference::class)->shouldReceive('read')->times(3)->andReturn($bank,$bank,$complete);
++        $url='/dashboard?'.http_build_query($input+['mode'=>'operational','monitoring'=>0,'display_status'=>1]);
++        $response=$this->getJson($url)->assertOk();
++        $this->assertTrue($response->headers->hasCacheControlDirective('private'));
++        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
++        $first=$response->json();
++        $second=$this->getJson($url)->assertOk()->json();$third=$this->getJson($url)->assertOk()->json();
++        $this->assertSame(['status','prepared_at','bank_pending','bank_revision'],array_keys($first));
++        $this->assertSame('READY',$first['status']);$this->assertTrue($first['bank_pending']);
++        $this->assertSame($first['bank_revision'],$second['bank_revision']);
++        $this->assertFalse($third['bank_pending']);$this->assertNotSame($first['bank_revision'],$third['bank_revision']);
++        $this->assertSame($before,$this->financeCounts());Http::assertNothingSent();
++    }
++
++    public function test_verified_bank_can_display_while_the_full_report_is_still_preparing(): void
++    {
++        [$bank,,$input]=$this->pendingBankDisplay(true);$before=$this->financeCounts();
++        $bank=array_replace($bank,['value'=>'-10.0000','total'=>'-10.0000','paired'=>2,'complete'=>true,'pending'=>false,'status'=>'COMPLETE']);
++        $this->mock(\App\Services\Reconciliation\DashboardBankDifference::class)->shouldReceive('read')->twice()->andReturn($bank);
++        $url='/dashboard?'.http_build_query($input+['mode'=>'operational','monitoring'=>0]);
++        $r=$this->get($url)->assertOk()->assertSee('data-dashboard-display-pending',false)->assertSee('2 / 2 rekening');
++        $this->assertNull($r->viewData('analysis'));
++        $this->assertSame('-10.0000',$r->viewData('dashboard')['bank_difference']);
++        $this->assertNull($r->viewData('dashboard')['ar']);
++        $status=$this->getJson($url.'&display_status=1')->assertOk()->json();
++        $this->assertSame('PREPARING',$status['status']);$this->assertFalse($status['bank_pending']);
++        $this->assertNotEmpty($status['bank_revision']);
++        $this->assertSame($before,$this->financeCounts());Http::assertNothingSent();
++    }
++
++    public function test_bank_status_read_cannot_bypass_revoked_company_rights(): void
++    {
++        [,,$input]=$this->pendingBankDisplay();
++        DB::table('user_company_access')->where('user_id',$this->maker->id)->update(['can_view'=>false]);
++        $this->mock(\App\Services\Reconciliation\DashboardBankDifference::class)->shouldNotReceive('read');
++        $response=$this->getJson('/dashboard?'.http_build_query($input+['mode'=>'operational','monitoring'=>0,'display_status'=>1]));
++        $response->assertRedirect(route('context.index'))->assertDontSee('bank_revision');
++        Http::assertNothingSent();
+     }
+ 
+     public function test_delayed_job_rechecks_revoked_permissions_and_sanitizes_failure(): void

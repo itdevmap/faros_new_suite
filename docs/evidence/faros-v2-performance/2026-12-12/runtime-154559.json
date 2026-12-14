@@ -1,0 +1,465 @@
+{
+    "at_utc": "2026-12-12T15:45:58+00:00",
+    "timezone": "Asia\/Jakarta",
+    "phase": "A-investigation-only",
+    "php": {
+        "sapi": "cli",
+        "version": "8.5.10",
+        "max_execution_time": "0",
+        "memory_limit": "128M",
+        "pcntl": false,
+        "ini": "C:\\Program Files (x86)\\PHP\\php-8.5.10\\php.ini"
+    },
+    "config": {
+        "queue": "database",
+        "queue_table": "jobs",
+        "retry_after": 900,
+        "session": "database",
+        "session_block": null,
+        "session_block_lock": null,
+        "session_block_wait": null,
+        "bank_async_display": true,
+        "batch_queue": "reconciliation_batches",
+        "sap_page_size": 100,
+        "sap_max_pages": 2000,
+        "sap_max_records": 100000,
+        "sap_buffer_mib": 512
+    },
+    "workers": {
+        "reconciliation": {
+            "running": true,
+            "queues": [
+                "bank_matching",
+                "reconciliation_batches"
+            ],
+            "metadata": {
+                "pid": 3384,
+                "heartbeat": 1797090358,
+                "busy_until": 0
+            }
+        },
+        "sap": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "queues": [
+                "sap"
+            ],
+            "metadata": {
+                "pid": 6412,
+                "heartbeat": 1797090357,
+                "busy_until": 0
+            }
+        },
+        "intake": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "supervised": true,
+            "queues": [
+                "intake",
+                "parsing"
+            ],
+            "metadata": {
+                "pid": 21940,
+                "heartbeat": 1797090358,
+                "busy_until": 0
+            }
+        }
+    },
+    "jobs": [],
+    "failed_jobs": [
+        {
+            "uuid": "e5cdf575-cade-4b12-bcd7-b60a4ef37139",
+            "queue": "sap",
+            "failed_at": "2026-11-22 14:30:08",
+            "class": "App\\Jobs\\PrepareBankGlOpening",
+            "reason": "WITHHELD"
+        },
+        {
+            "uuid": "9418a51b-5166-4d7f-8e29-d0a796cfd582",
+            "queue": "sap",
+            "failed_at": "2026-11-18 07:48:09",
+            "class": "App\\Jobs\\SyncSapPeriod",
+            "reason": "WITHHELD"
+        }
+    ],
+    "mysql": {
+        "version": "8.4.3",
+        "transaction_isolation": "REPEATABLE-READ",
+        "autocommit": 1,
+        "slow_query_log": 0,
+        "long_query_time": 10,
+        "max_execution_time": 0,
+        "innodb_lock_wait_timeout": 50
+    },
+    "mysql_status": [
+        {
+            "Variable_name": "Aborted_connects",
+            "Value": "0"
+        },
+        {
+            "Variable_name": "Innodb_row_lock_current_waits",
+            "Value": "0"
+        },
+        {
+            "Variable_name": "Innodb_row_lock_time",
+            "Value": "828243"
+        },
+        {
+            "Variable_name": "Innodb_row_lock_waits",
+            "Value": "154"
+        },
+        {
+            "Variable_name": "Slow_queries",
+            "Value": "35"
+        },
+        {
+            "Variable_name": "Threads_connected",
+            "Value": "4"
+        },
+        {
+            "Variable_name": "Threads_running",
+            "Value": "2"
+        },
+        {
+            "Variable_name": "Uptime",
+            "Value": "40213"
+        }
+    ],
+    "mysql_lock_waits": {
+        "available": false,
+        "reason": "ACCESS_OR_FEATURE_UNAVAILABLE"
+    },
+    "mysql_transactions": {
+        "available": false,
+        "reason": "ACCESS_OR_FEATURE_UNAVAILABLE"
+    },
+    "counts": {
+        "companies": 4,
+        "bank_accounts": 15,
+        "sap_data_sources": 4,
+        "sap_snapshots": 12,
+        "sap_snapshot_rows": 245366,
+        "bank_transactions": 435,
+        "bank_allocations": 313,
+        "reconciliation_cases": 7,
+        "reconciliation_snapshots": 7,
+        "ar_analysis_runs": 13,
+        "ap_analysis_runs": 7
+    },
+    "migrations": 34,
+    "latest_syncs": [
+        {
+            "source_id": 1,
+            "company_id": 1,
+            "environment": "Testing",
+            "company_db_hash": "82aecec804e528eafeabc41227682bc8efd82119c31646e8b39d8b0fec6d8598",
+            "version": 3,
+            "completed_run": {
+                "id": "c3e9f02b-d48a-4f41-9c7a-433aaca87f8b",
+                "source_version": 3,
+                "period_start": "2026-11-01",
+                "period_end": "2026-11-23",
+                "status": "completed",
+                "fetched_count": 2993,
+                "completed_objects": 11,
+                "started_at": "2026-11-23 15:46:46",
+                "completed_at": "2026-11-23 15:48:12",
+                "coverage_mode": "period"
+            },
+            "duration_seconds": 86,
+            "active_runs": 0
+        },
+        {
+            "source_id": 2,
+            "company_id": 1,
+            "environment": "Production",
+            "company_db_hash": "82aecec804e528eafeabc41227682bc8efd82119c31646e8b39d8b0fec6d8598",
+            "version": 4,
+            "completed_run": {
+                "id": "73566258-d75e-4787-926b-e2f747cbc0ac",
+                "source_version": 4,
+                "period_start": "2026-01-01",
+                "period_end": "2026-12-12",
+                "status": "completed",
+                "fetched_count": 34268,
+                "completed_objects": 11,
+                "started_at": "2026-12-12 03:36:46",
+                "completed_at": "2026-12-12 03:55:07",
+                "coverage_mode": "period"
+            },
+            "duration_seconds": 1101,
+            "active_runs": 0
+        },
+        {
+            "source_id": 3,
+            "company_id": 3,
+            "environment": "Production",
+            "company_db_hash": "9521c097456ee274881515f2536a109a4a6b95c83325a55f71c551edfdcb70c4",
+            "version": 4,
+            "completed_run": {
+                "id": "63779bd6-44fa-4ecd-be59-62d28acd2ee5",
+                "source_version": 4,
+                "period_start": "2026-01-01",
+                "period_end": "2026-12-12",
+                "status": "completed",
+                "fetched_count": 55549,
+                "completed_objects": 11,
+                "started_at": "2026-12-12 13:37:06",
+                "completed_at": "2026-12-12 14:05:22",
+                "coverage_mode": "period"
+            },
+            "duration_seconds": 1696,
+            "active_runs": 0
+        },
+        {
+            "source_id": 4,
+            "company_id": 4,
+            "environment": "Production",
+            "company_db_hash": "4cf644d78bfc298f26ba4c170c7a1c04c3d1388e09fdd02534f23433a9a8f227",
+            "version": 4,
+            "active_runs": 0
+        }
+    ],
+    "display_preparation_history": [
+        {
+            "id": "9b93491d-6b28-419e-85a5-ba619d454706",
+            "occurred_at": "2026-12-12 15:35:44.563164",
+            "company_id": 1
+        },
+        {
+            "id": "58494128-ec17-433f-ac32-cee10f7df24a",
+            "occurred_at": "2026-12-12 15:34:50.844202",
+            "company_id": 1
+        },
+        {
+            "id": "21b8b100-c3f9-4953-a492-020aededd4d7",
+            "occurred_at": "2026-12-12 15:33:56.808097",
+            "company_id": 1
+        },
+        {
+            "id": "70c077e6-f0d3-48c1-80f6-22a3e77674f5",
+            "occurred_at": "2026-12-12 15:32:43.647413",
+            "company_id": 1
+        },
+        {
+            "id": "f630be36-2486-4aa4-8116-1113e5b43403",
+            "occurred_at": "2026-12-12 14:44:19.793973",
+            "company_id": 1
+        }
+    ],
+    "timeout_entries": [
+        {
+            "at_log_timezone": "2026-11-18 16:04:11",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-18 16:04:11",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-18 16:04:11",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-18 16:04:11",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-18 16:04:11",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-18 16:04:11",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-18 16:04:11",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-19 01:27:46",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-19 09:54:54",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-19 09:56:50",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-19 10:08:22",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-21 15:04:49",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-21 15:08:31",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-22 05:36:16",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-22 06:24:51",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-22 07:37:45",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-22 10:42:31",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-22 11:25:04",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-22 11:25:34",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-22 11:32:30",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-23 01:18:25",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-23 01:27:30",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-23 01:37:40",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-23 15:04:47",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-23 15:06:03",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-23 15:06:34",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-11-23 15:07:49",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 03:53:59",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 03:54:50",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 03:55:21",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 04:40:14",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 04:40:47",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 08:56:45",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 08:57:15",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 09:42:34",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 09:43:04",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 14:04:12",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 14:05:15",
+            "limit_seconds": 30,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 15:34:36",
+            "limit_seconds": 60,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 15:36:12",
+            "limit_seconds": 60,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 15:38:21",
+            "limit_seconds": 60,
+            "url_available": false
+        },
+        {
+            "at_log_timezone": "2026-12-12 15:39:21",
+            "limit_seconds": 60,
+            "url_available": false
+        }
+    ],
+    "sap_http_requests": 0
+}

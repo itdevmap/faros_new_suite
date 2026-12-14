@@ -1,0 +1,212 @@
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\panin-validation\\2026-12-11\\preimages\\CsvAutoMapper.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\CsvAutoMapper.php"
+index 08c4dd9..13a47de 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\panin-validation\\2026-12-11\\preimages\\CsvAutoMapper.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\CsvAutoMapper.php"	
+@@ -12,7 +12,8 @@ class CsvAutoMapper
+     private const ALIASES = [
+         'date' => ['date', 'txn date', 'tanggal', 'transaction date', 'tanggal transaksi', 'posting date', 'booking date'],
+         'description' => ['description', 'narration', 'keterangan', 'deskripsi', 'uraian'],
+-        'reference' => ['reference', 'ref', 'referensi', 'no ref', 'nomor referensi'],
++        'reference' => ['reference', 'ref', 'referensi', 'no ref', 'nomor referensi', 'reference no'],
++        'currency' => ['currency', 'crrency', 'ccy', 'mata uang'],
+         'debit' => ['debit', 'debet', 'withdrawal', 'uang keluar'],
+         'credit' => ['credit', 'kredit', 'deposit', 'uang masuk'],
+         'balance' => ['balance', 'saldo', 'saldo akhir', 'running balance'],
+@@ -75,7 +76,7 @@ class CsvAutoMapper
+         [$delimiter,$header,$columns] = $candidates[0];
+         $source = app(SourceExtractor::class)->extract($path, 'csv', ['delimiter' => $delimiter], $progress);
+         $grid = $source['grid'];
+-        $text = $source['text'];
++        $text = $this->sourceMetadata($grid, $header);
+         foreach ($grid as $record) {
+             if ($meta = app(CsvRecordKind::class)->equalsMetadata($record['cells'])) {
+                 $text .= "\n".$meta['label'].': '.$meta['value'];
+@@ -103,6 +104,23 @@ class CsvAutoMapper
+         if (! $transactions) {
+             throw new DomainException('PARSER_MAPPING_REQUIRED');
+         }
++        if ($this->verifiedTotalsFooter($transactions, $columns, $originalHeaders)) {
++            $footer = array_pop($transactions);
++            foreach ($grid as &$record) {
++                if ($record['source_row'] === $footer['source_row']) {
++                    $record['verified_context'] = 'RECONCILED_TOTALS_FOOTER';
++                }
++            }
++            unset($record);
++        }
++        if (isset($columns['currency'])) {
++            // Derive currency only from the original explicit column; conflicting values remain ambiguous.
++            foreach (array_unique(array_map(fn ($r) => strtoupper(trim($r['cells'][$columns['currency']] ?? '')), $transactions)) as $currency) {
++                if (preg_match('/^[A-Z]{3}$/D', $currency)) {
++                    $text .= "\nCurrency: ".$currency;
++                }
++            }
++        }
+         // Some bank exports leave only the DB/CR header blank, between Amount and Balance.
+         // Accept that precise layout only when every source value explicitly supplies the direction.
+         if (isset($columns['amount'], $columns['balance']) && ! isset($columns['direction'])
+@@ -164,6 +182,9 @@ class CsvAutoMapper
+             }
+         }
+         $canonical = ['date', 'reference', 'description', 'debit', 'credit', 'balance', 'transaction id'];
++        if (isset($columns['currency'])) {
++            $canonical[] = 'currency';
++        }
+         $adapted = [['source_row' => $grid[$header]['source_row'], 'cells' => $canonical, 'page' => 1]];
+         foreach ($transactions as $n => $r) {
+             try {
+@@ -192,7 +213,11 @@ class CsvAutoMapper
+                 $debit = $debit === '' || $debit === '-' ? '0' : Decimal::of($debit, $locale, false);
+                 $credit = $credit === '' || $credit === '-' ? '0' : Decimal::of($credit, $locale, false);
+             }
+-            $adapted[] = ['source_row' => $r['source_row'], 'cells' => [$dates[$n], $get('reference'), $get('description'), $debit, $credit, Decimal::of($get('balance'), $locale), $get('native_id')], 'page' => 1];
++            $adaptedCells = [$dates[$n], $get('reference'), $get('description'), $debit, $credit, Decimal::of($get('balance'), $locale), $get('native_id')];
++            if (isset($columns['currency'])) {
++                $adaptedCells[] = strtoupper($get('currency'));
++            }
++            $adapted[] = ['source_row' => $r['source_row'], 'cells' => $adaptedCells, 'page' => 1];
+             } catch (DomainException $e) {
+                 if (! $inventory) {
+                     throw $e;
+@@ -229,6 +254,65 @@ class CsvAutoMapper
+         };
+     }
+ 
++    private function sourceMetadata(array $grid, int $header): string
++    {
++        $lines = [];
++        foreach ($grid as $index => $record) {
++            $line = implode(' ', $record['cells']);
++            if ($index < $header) {
++                if (preg_match('/^\s*#?\s*Account\s*:\s*([A-Z0-9][A-Z0-9-]*)\s*\/\s*.+\(\s*([A-Z]{3})\s*\)\s*$/iD', $line, $m)) {
++                    $line = 'Account: '.strtoupper($m[1])."\nCurrency: ".strtoupper($m[2]);
++                } elseif (preg_match('/^\s*#?\s*(Starting|Opening|Ending|Closing)\s+Balance\s*:\s*(?:([A-Z]{3}|Rp)\s+)?(-?\d[\d.,]*)\s*$/iD', $line, $m)) {
++                    $line = (in_array(strtolower($m[1]), ['starting', 'opening'], true) ? 'Opening' : 'Closing').' Balance: '.$m[3];
++                    if ($m[2] !== '') {
++                        $line .= "\nCurrency: ".(strcasecmp($m[2], 'Rp') === 0 ? 'IDR' : strtoupper($m[2]));
++                    }
++                } else {
++                    $line = preg_replace('/^(\s*#?\s*)Period\s*:/i', '$1Periode:', $line);
++                }
++            }
++            $lines[] = $line;
++        }
++
++        return implode("\n", $lines);
++    }
++
++    private function verifiedTotalsFooter(array $rows, array $columns, array $headers): bool
++    {
++        if (count($rows) < 2 || ! isset($columns['date'], $columns['currency'], $columns['debit'], $columns['credit'], $columns['balance'])
++            || $this->name($headers[0] ?? '') !== 'no' || $this->name($headers[$columns['date']]) !== 'posting date') {
++            return false;
++        }
++        $footer = array_pop($rows);
++        $moneyColumns = [$columns['debit'], $columns['credit'], $columns['balance']];
++        foreach ($footer['cells'] as $index => $value) {
++            if (! in_array($index, $moneyColumns, true) && trim($value) !== '') {
++                return false;
++            }
++        }
++        try {
++            $values = [];
++            foreach (array_merge($rows, [$footer]) as $row) {
++                foreach ($moneyColumns as $index) {
++                    $values[] = trim($row['cells'][$index] ?? '');
++                }
++            }
++            $locale = $this->locale(array_values(array_filter($values, fn ($v) => $v !== '' && $v !== '-')));
++            $debit = $credit = '0.0000';
++            foreach ($rows as $row) {
++                $debit = Decimal::add($debit, Decimal::of(trim($row['cells'][$columns['debit']] ?? '') ?: '0', $locale, false));
++                $credit = Decimal::add($credit, Decimal::of(trim($row['cells'][$columns['credit']] ?? '') ?: '0', $locale, false));
++            }
++            $last = end($rows);
++
++            return Decimal::cmp($debit, Decimal::of($footer['cells'][$columns['debit']] ?? '', $locale, false)) === 0
++                && Decimal::cmp($credit, Decimal::of($footer['cells'][$columns['credit']] ?? '', $locale, false)) === 0
++                && Decimal::cmp(Decimal::of($last['cells'][$columns['balance']] ?? '', $locale), Decimal::of($footer['cells'][$columns['balance']] ?? '', $locale)) === 0;
++        } catch (DomainException) {
++            return false;
++        }
++    }
++
+     private function locale(array $values): string
+     {
+         $valid = [];
+@@ -289,16 +373,16 @@ class CsvAutoMapper
+ 
+     private function date(string $s, string $format): string
+     {
+-        try {
+-            $d = CarbonImmutable::createFromFormat('!'.$format, $s, 'UTC');
+-            if (! $d || $d->format($format) !== $s) {
+-                throw new \RuntimeException;
++        foreach ([$format, $format.' H:i:s'] as $sourceFormat) {
++            try {
++                $d = CarbonImmutable::createFromFormat('!'.$sourceFormat, $s, 'UTC');
++                if ($d && $d->format($sourceFormat) === $s) {
++                    return $d->toDateString();
++                }
++            } catch (\Throwable) {
+             }
+-
+-            return $d->toDateString();
+-        } catch (\Throwable) {
+-            throw new DomainException('PARSER_DATE_AMBIGUOUS');
+         }
++        throw new DomainException('PARSER_DATE_AMBIGUOUS');
+     }
+ 
+     private function dates(array $values, ?array $period, ?string $dateFormat = null): array
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\panin-validation\\2026-12-11\\preimages\\StatementParser.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\StatementParser.php"
+index f9dc3b1..43745ee 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\panin-validation\\2026-12-11\\preimages\\StatementParser.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\StatementParser.php"	
+@@ -8,7 +8,7 @@ use DomainException;
+ 
+ class StatementParser
+ {
+-    private const ALIASES = ['date' => ['date', 'txn date', 'tanggal', 'transaction date'], 'reference' => ['reference', 'ref', 'referensi', 'no ref'], 'description' => ['description', 'narration', 'keterangan', 'deskripsi'], 'debit' => ['debit', 'debet', 'withdrawal'], 'credit' => ['credit', 'kredit', 'deposit'], 'balance' => ['balance', 'saldo'], 'native_id' => ['transaction id', 'bank transaction id', 'id transaksi']];
++    private const ALIASES = ['date' => ['date', 'txn date', 'tanggal', 'transaction date'], 'reference' => ['reference', 'ref', 'referensi', 'no ref'], 'description' => ['description', 'narration', 'keterangan', 'deskripsi'], 'debit' => ['debit', 'debet', 'withdrawal'], 'credit' => ['credit', 'kredit', 'deposit'], 'balance' => ['balance', 'saldo'], 'native_id' => ['transaction id', 'bank transaction id', 'id transaksi'], 'currency' => ['currency', 'crrency', 'ccy', 'mata uang']];
+ 
+     public function parse(#[\SensitiveParameter] string $path, string $format, array $mapping, callable $progress): array
+     {
+@@ -62,6 +62,7 @@ class StatementParser
+                 foreach (self::ALIASES as $field => $aliases) {
+                     $raw[$field] = isset($columns[$field]) ? ($line['cells'][$columns[$field]] ?? '') : '';
+                 }
++                $raw['currency_present'] = isset($columns['currency']);
+                 $rows[] = $this->normalize($raw, $line['source_row'], $line['page'], $mapping, $source['date1904']);
+                 if (! empty($line['source_errors'])) {
+                     $last = array_key_last($rows);
+@@ -104,6 +105,14 @@ class StatementParser
+     {
+         $errors = [];
+         $currencies = [];
++        if ($raw['currency_present'] ?? false) {
++            $currency = strtoupper(trim($raw['currency'] ?? ''));
++            if (preg_match('/^[A-Z]{3}$/D', $currency)) {
++                $currencies[] = $currency;
++            } else {
++                $errors[] = 'invalid_currency';
++            }
++        }
+         foreach (['debit', 'credit', 'balance'] as $field) {
+             if (preg_match('/\b(IDR|USD|EUR|SGD|AUD|JPY|CNY|Rp)\s*/i', (string) ($raw[$field] ?? ''), $unit)) {
+                 $currencies[] = strtoupper($unit[1]) === 'RP' ? 'IDR' : strtoupper($unit[1]);
+
+diff --git "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\panin-validation\\2026-12-11\\preimages\\RowInventory.php" "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\RowInventory.php"
+index 000ec47..d5e044c 100644
+--- "a/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\docs\\evidence\\panin-validation\\2026-12-11\\preimages\\RowInventory.php"	
++++ "b/C:\\Users\\ghear\\Documents\\BUSINESS CONTROL\\PROJECT\\faros_new_suite\\faros-app\\app\\Services\\Parsing\\RowInventory.php"	
+@@ -47,7 +47,7 @@ class RowInventory
+             } elseif ($position === $header) {
+                 $kind = 'HEADER';
+                 $disposition = 'NON_TRANSACTION';
+-            } elseif ($position < $header || ($n===null && app(CsvRecordKind::class)->isContext($cells))) {
++            } elseif ($position < $header || ($n===null && (app(CsvRecordKind::class)->isContext($cells) || ($record['verified_context'] ?? null) === 'RECONCILED_TOTALS_FOOTER'))) {
+                 $kind = 'CONTEXT';
+                 $disposition = 'NON_TRANSACTION';
+             } elseif ($n !== null) {

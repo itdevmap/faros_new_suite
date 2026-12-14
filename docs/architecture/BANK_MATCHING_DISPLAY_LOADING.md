@@ -1,5 +1,9 @@
 # Bank Matching display loading
 
+<!-- PERFORMANCE_RUNTIME_20261213 -->
+13 December 2026 update: the historical 120s/180s job settings below are superseded by 480s display budget/timeout, 900s unique scope and 600s build lock. Uniqueness is shared across actors while execute-time authorization remains mandatory. One consistent display read reuses a full ordered metadata digest/publication proof; every next request verifies again. New additive covering index, signed worker lifecycle, bounded visibility polling and telemetry are specified in [FAROS_PERFORMANCE_RUNTIME](FAROS_PERFORMANCE_RUNTIME.md). Existing financial readers/approval checks remain. [Manual](../guides/FAROS_PERFORMANCE_AND_WORKERS.md).
+<!-- /PERFORMANCE_RUNTIME_20261213 -->
+
 22 November 2026. Perbaikan hanya pembacaan Matching dan dependency bukti/audit yang terbukti terkait. Engine matching, policy otomatis, reference exception, approval, nilai keuangan dan riwayat tidak diganti.
 
 ```mermaid
@@ -41,3 +45,15 @@ Relasi ERD tetap: `sap_snapshots (1) → (N) sap_snapshot_rows`. Tidak ada tabel
 `SnapshotEvidence` mengambil SUM/MAX ukuran terenkripsi per object dalam satu scan metadata; batas memori keseluruhan/per-row/per-projection tetap dihitung dari data yang sama. Jika index tersedia pada MySQL, scan berurutan memakai hint composite tersebut untuk menghindari prefer_ordering_index memilih PRIMARY yang salah. Legacy schema/non-MySQL tidak menggunakan hint. Seluruh ordered raw content hash, hash/namespace setiap row, coverage, freshness dan signed source proof tetap diperiksa. Index tidak pernah digunakan sebagai pengganti validasi.
 
 Installer dibatasi schema loopback local/Testing dan hanya migration ini; tidak mengubah runtime grants. Rollback source harus berdasarkan hash terkini/preimages. Index down hanya milik task, tidak menghapus source row, financial/audit history atau migration lama. Jangan membersihkan global cache/session atau force-unlock worker.
+
+
+## Bank-to-GL extension - 12 December 2026
+
+The same bounded authenticated projection now includes a `:lines` encrypted sibling with only detailed GL lines, empty payments/documents/partners, the same scope and verified_at, and the same900second upper age. This supports Bank-to-GL without requiring a full document catalog under8MiB. All source identity/version/row hashes/code/currency/permission guards remain. Cold Bank-to-GL navigation and its KPI summary defer rebuilding to the existing unique display job; no synchronous raw-source scan in that web path when async display is enabled. No table/index/financial JSON changes; no extension to approval trust.
+
+Bank-to-GL uses bounded GET refresh for the display section and header summary, retaining account/snapshot/cutoff and source revision, stopping on navigation/source change/error and exposing retry. Matching result evidence can be passed as a latest raw audit record fetched within the current read transaction; event action/entity/checksum and full signature are authenticated per record. There is no cross-request trust cache or removed financial verification. Scoring/result/state/approval arithmetic unchanged. See ../reviews/BANK_GL_LATENCY_20261212.md for owned files and measurements.
+
+
+##13December2026 - Large PMI bank catalog
+
+Read [BANK_SNAPSHOT_CAPACITY](BANK_SNAPSHOT_CAPACITY.md). Bank-only header retention leaves general AR/AP detail unchanged and still authenticates the entire raw source. Lossless shared-column catalog cache preserves exact rows under the existing8MiB cap; decode validates shape. The existing unique preparation job now carries requested projection kind, legacy defaultdocuments, to reuse bounded companions when full payload cannot be cached. Browser transport20s and visible overall preparation10min are separate; hidden tabs pause and selected allocations survive retry. No schema/financial policy change.

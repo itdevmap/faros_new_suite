@@ -103,8 +103,13 @@ class IntakeController extends Controller
         $operational = true;
         $module = 'statements';
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_statement_intake'];
+        $intakeWorker=app(\App\Services\Intake\IntakeWorkerControl::class)->status();
+        $canManageIntakeWorker=$manage;
+        $workflowData = app(\App\Services\Parsing\StatementWorkflowView::class)->forImports($r->user(), $imports->getCollection()->concat($selectedImport ? [$selectedImport] : [])->unique('id'), $selectedStatement);
+        $workflowHistory = $workflowData['imports'];
+        $selectedWorkflow = $workflowData['selected'];
 
-        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage')));
+        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('intakeWorker','canManageIntakeWorker','definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage', 'workflowHistory', 'selectedWorkflow')));
     }
 
     public function account(Request $r)

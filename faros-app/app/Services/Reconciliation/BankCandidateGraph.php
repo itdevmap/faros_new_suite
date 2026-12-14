@@ -15,6 +15,7 @@ class BankCandidateGraph
     {
         $lines = app(BankReconciliation::class)->lines($e, $account, $cutoff);
         $journals = collect($e['objects']['JournalEntries'])->keyBy(fn ($je) => (string) $je['JdtNum']);
+        $partners = app(BankBusinessPartnerEvidence::class)->forLines($e, $account, $lines, $cutoff);
         $documents = [];
         foreach (['IncomingPayments' => 'ttReceipt', 'VendorPayments' => 'ttVendorPayment'] as $family => $type) {
             foreach ($e['objects'][$family] ?? [] as $payment) {
@@ -30,7 +31,10 @@ class BankCandidateGraph
             $line['document_type'] = $family;
             $line['doc_entry'] = $payment ? (string) $payment['DocEntry'] : $line['journal_key'];
             $line['doc_num'] = $payment['DocNum'] ?? null;
-            $line['business_partner'] = $payment['CardCode'] ?? null;
+            $line['business_partner_evidence'] = $partners[$line['key']];
+            $line['business_partner'] = $partners[$line['key']]['code'];
+            $line['business_partner_name'] = $partners[$line['key']]['name'];
+            $line['business_partner_type'] = $partners[$line['key']]['type'];
             $line['references'] = array_values(array_unique(array_filter([$line['reference'], $payment['Reference1'] ?? null, $payment['Reference2'] ?? null, $payment['TransferReference'] ?? null], fn ($r) => is_string($r) && trim($r) !== '')));
             $line['document_links'] = array_map(fn ($row) => array_intersect_key($row, array_flip(['InvoiceType', 'DocEntry', 'SumApplied', 'AppliedFC', 'InstallmentId'])), $payment['PaymentInvoices'] ?? []);
             $notReversal = ($je['UseAutoStorno'] ?? null) === 'tNO' && array_key_exists('StornoDate', $je) && empty($je['StornoDate']);
@@ -63,7 +67,7 @@ class BankCandidateGraph
         return $lines;
     }
 
-    public function evaluate(BankTransaction $tx, array $candidate, string $bankRemaining, string $glRemaining, string $cutoff, bool $coverageComplete, array $weights = [], ?array $referenceException = null): array
+    public function evaluate(BankTransaction $tx, array $candidate, string $bankRemaining, string $glRemaining, string $cutoff, bool $coverageComplete, array $weights = [], ?array $referenceException = null, ?array $partnerResolution = null): array
     {
         $weights = array_replace(['amount' => 30, 'reference' => 30, 'relationship' => 20, 'date' => 10, 'business_partner' => 10], $weights);
         $bankSigned = D::sub($tx->credit_amount, $tx->debit_amount);
@@ -77,10 +81,12 @@ class BankCandidateGraph
         $dateAllowed = $days <= 7 && $candidate['date'] <= $cutoff && $tx->transaction_date <= $cutoff;
         $constraints = ['namespace_currency' => $candidate['currency'] === $tx->currency_code, 'direction' => D::cmp($bankSigned, '0') === D::cmp($candidate['signed'], '0'), 'within_seven_days_and_cutoff' => $dateAllowed, 'positive_capacity' => D::cmp($bankRemaining, '0') > 0 && D::cmp($glRemaining, '0') > 0, 'exact_residual_amount' => $exact, 'strong_reference' => $referenceEffective, 'verified_relationship' => $candidate['relationship_proven'], 'search_coverage_complete' => $coverageComplete];
         $parts = ['amount' => $exact ? $weights['amount'] : 0, 'reference' => $referenceEffective ? $weights['reference'] : 0, 'relationship' => $candidate['relationship_proven'] ? $weights['relationship'] : 0, 'date' => $dateAllowed ? (int) floor($weights['date'] * (8 - $days) / 8) : 0, 'business_partner' => 0];
-        // The bank source has no proven BP field; do not award invented BP points.
+        $partnerVerification = app(BankPartnerNameMatcher::class)->verify($partnerResolution, $candidate['business_partner_evidence'] ?? []);
+        $parts['business_partner'] = $partnerVerification['matched'] ? $weights['business_partner'] : 0;
+        if (($partnerResolution['status'] ?? 'unproven') !== 'unproven') { $constraints['bank_partner_consistent'] = $partnerVerification['compatible']; }
         $eligible = ! in_array(false, $constraints, true);
         $amount = D::cmp($bankRemaining, $glRemaining) < 0 ? $bankRemaining : $glRemaining;
-        return $candidate + ['remaining' => $glRemaining, 'suggested_amount' => $amount, 'difference' => D::sub($bankRemaining, $glRemaining), 'date_distance' => $days, 'reference_verification' => ['matched' => $reference, 'waived' => $waived, 'exception_event_id' => $waived ? $referenceException['event_id'] : null], 'hard_constraints' => $constraints, 'eligible' => $eligible, 'confidence' => ['score' => array_sum($parts), 'components' => $parts, 'reasons' => array_merge($candidate['relationship_reasons'], $waived ? ['TEMPORARY_REFERENCE_EXCEPTION'] : [], array_keys(array_filter($constraints))), 'meaning' => 'Ranking aturan; eligibility dan approval diperiksa terpisah']];
+        return $candidate + ['business_partner_verification'=>$partnerVerification, 'remaining' => $glRemaining, 'suggested_amount' => $amount, 'difference' => D::sub($bankRemaining, $glRemaining), 'date_distance' => $days, 'reference_verification' => ['matched' => $reference, 'waived' => $waived, 'exception_event_id' => $waived ? $referenceException['event_id'] : null], 'hard_constraints' => $constraints, 'eligible' => $eligible, 'confidence' => ['score' => array_sum($parts), 'components' => $parts, 'reasons' => array_merge($candidate['relationship_reasons'], $waived ? ['TEMPORARY_REFERENCE_EXCEPTION'] : [], array_keys(array_filter($constraints))), 'meaning' => 'Ranking aturan; eligibility dan approval diperiksa terpisah']];
     }
 
     private function date(string $value): DateTimeImmutable

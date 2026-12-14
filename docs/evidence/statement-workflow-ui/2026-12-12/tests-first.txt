@@ -1,0 +1,144 @@
+
+  [31;1m⨯[39;22m[31;1m⨯[39;22m[31;1m⨯[39;22m[90;1m.[39;22m[31;1m⨯[39;22m[31;1m⨯[39;22m[31;1m⨯[39;22m[31;1m⨯[39;22m[90;1m.[39;22m[90;1m.[39;22m
+  [31m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Feature\StatementWorkflowViewTest[22m [90m>[39m signed submission and maker separation are clear                   
+[39;1m  Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'submitted'
++'draft'[39;22m
+
+  at [32mtests\Feature\StatementWorkflowViewTest.php[39m:[32m71[39m
+     67▕ 
+     68▕     public function test_signed_submission_and_maker_separation_are_clear(): void
+     69▕     {
+     70▕         $s = $this->parsed(); $v = $this->summary($s);
+  ➜  71▕         $this->assertSame('submitted', $v['state']);
+     72▕         $this->assertSame([true, false, false], array_column($v['steps'], 'done'));
+     73▕         $this->assertSame('QA Maker', $v['steps'][0]['actor']);
+     74▕         $this->assertStringEndsWith(' WIB', $v['steps'][0]['time']);
+     75▕         $this->assertStringContainsString('reviewer yang berbeda', $v['next']);
+
+  [33m1   [39m[39;1mtests\Feature\StatementWorkflowViewTest.php[39;22m:[39;1m71[39;22m
+
+  [31m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Feature\StatementWorkflowViewTest[22m [90m>[39m reviewed is distinct from approved and reviewe… [41;1m DomainException [49;22m  
+[39;1m  STATEMENT_INDEPENDENT_REVIEW_REQUIRED[39;22m
+
+  at [32mapp\Services\Parsing\StatementWorkflow.php[39m:[32m107[39m
+    103▕     {
+    104▕         $this->mutation($actor, $id, 'bank.statement.review', 'review', function ($s) use ($actor, $version) {
+    105▕             $this->version($s, $version);
+    106▕             if ($s->status !== 'submitted' || app(TestingWorkflowAccess::class)->overlaps($actor, $s->environment, $s->company_id, [$s->maker_id])) {
+  ➜ 107▕                 throw new DomainException('STATEMENT_INDEPENDENT_REVIEW_REQUIRED');
+    108▕             }$this->verified($s);
+    109▕             $s->update(['status' => 'reviewed', 'reviewer_id' => $actor->id, 'reviewed_at' => now('UTC'), 'version' => $s->version + 1]);
+    110▕             $this->event($s, $actor, 'reviewed');
+    111▕         });
+
+  [33m1   [39m[39;1mapp\Services\Parsing\StatementWorkflow.php[39;22m:[39;1m107[39;22m
+  [33m2   [39m[39;1mapp\Services\Parsing\StatementWorkflow.php[39;22m:[39;1m266[39;22m
+
+  [31m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Feature\StatementWorkflowViewTest[22m [90m>[39m approved requires signed chain and snapshot th… [41;1m DomainException [49;22m  
+[39;1m  STATEMENT_INDEPENDENT_REVIEW_REQUIRED[39;22m
+
+  at [32mapp\Services\Parsing\StatementWorkflow.php[39m:[32m107[39m
+    103▕     {
+    104▕         $this->mutation($actor, $id, 'bank.statement.review', 'review', function ($s) use ($actor, $version) {
+    105▕             $this->version($s, $version);
+    106▕             if ($s->status !== 'submitted' || app(TestingWorkflowAccess::class)->overlaps($actor, $s->environment, $s->company_id, [$s->maker_id])) {
+  ➜ 107▕                 throw new DomainException('STATEMENT_INDEPENDENT_REVIEW_REQUIRED');
+    108▕             }$this->verified($s);
+    109▕             $s->update(['status' => 'reviewed', 'reviewer_id' => $actor->id, 'reviewed_at' => now('UTC'), 'version' => $s->version + 1]);
+    110▕             $this->event($s, $actor, 'reviewed');
+    111▕         });
+
+  [33m1   [39m[39;1mapp\Services\Parsing\StatementWorkflow.php[39;22m:[39;1m107[39;22m
+  [33m2   [39m[39;1mapp\Services\Parsing\StatementWorkflow.php[39;22m:[39;1m266[39;22m
+
+  [31m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Feature\StatementWorkflowViewTest[22m [90m>[39m receipt without completed snapshot does not co… [41;1m DomainException [49;22m  
+[39;1m  STATEMENT_INDEPENDENT_REVIEW_REQUIRED[39;22m
+
+  at [32mapp\Services\Parsing\StatementWorkflow.php[39m:[32m107[39m
+    103▕     {
+    104▕         $this->mutation($actor, $id, 'bank.statement.review', 'review', function ($s) use ($actor, $version) {
+    105▕             $this->version($s, $version);
+    106▕             if ($s->status !== 'submitted' || app(TestingWorkflowAccess::class)->overlaps($actor, $s->environment, $s->company_id, [$s->maker_id])) {
+  ➜ 107▕                 throw new DomainException('STATEMENT_INDEPENDENT_REVIEW_REQUIRED');
+    108▕             }$this->verified($s);
+    109▕             $s->update(['status' => 'reviewed', 'reviewer_id' => $actor->id, 'reviewed_at' => now('UTC'), 'version' => $s->version + 1]);
+    110▕             $this->event($s, $actor, 'reviewed');
+    111▕         });
+
+  [33m1   [39m[39;1mapp\Services\Parsing\StatementWorkflow.php[39;22m:[39;1m107[39;22m
+  [33m2   [39m[39;1mapp\Services\Parsing\StatementWorkflow.php[39;22m:[39;1m266[39;22m
+
+  [31m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Feature\StatementWorkflowViewTest[22m [90m>[39m unauthenticated audit never confirms completed stage               
+[39;1m  Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'unverified'
++'draft'[39;22m
+
+  at [32mtests\Feature\StatementWorkflowViewTest.php[39m:[32m128[39m
+    124▕     {
+    125▕         $s = $this->parsed();
+    126▕         $this->mock(AuditTrailService::class)->shouldReceive('authenticateRecord')->andReturnFalse();
+    127▕         $v = $this->summary($s);
+  ➜ 128▕         $this->assertSame('unverified', $v['state']);
+    129▕         $this->assertFalse($v['steps'][0]['done']);
+    130▕     }
+    131▕ 
+    132▕     public function test_returned_document_resets_current_review_and_approval_indicators(): void
+
+  [33m1   [39m[39;1mtests\Feature\StatementWorkflowViewTest.php[39;22m:[39;1m128[39;22m
+
+  [31m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Feature\StatementWorkflowViewTest[22m [90m>[39m returned document resets current review and ap… [41;1m DomainException [49;22m  
+[39;1m  STATEMENT_INDEPENDENT_REVIEW_REQUIRED[39;22m
+
+  at [32mapp\Services\Parsing\StatementWorkflow.php[39m:[32m107[39m
+    103▕     {
+    104▕         $this->mutation($actor, $id, 'bank.statement.review', 'review', function ($s) use ($actor, $version) {
+    105▕             $this->version($s, $version);
+    106▕             if ($s->status !== 'submitted' || app(TestingWorkflowAccess::class)->overlaps($actor, $s->environment, $s->company_id, [$s->maker_id])) {
+  ➜ 107▕                 throw new DomainException('STATEMENT_INDEPENDENT_REVIEW_REQUIRED');
+    108▕             }$this->verified($s);
+    109▕             $s->update(['status' => 'reviewed', 'reviewer_id' => $actor->id, 'reviewed_at' => now('UTC'), 'version' => $s->version + 1]);
+    110▕             $this->event($s, $actor, 'reviewed');
+    111▕         });
+
+  [33m1   [39m[39;1mapp\Services\Parsing\StatementWorkflow.php[39;22m:[39;1m107[39;22m
+  [33m2   [39m[39;1mapp\Services\Parsing\StatementWorkflow.php[39;22m:[39;1m266[39;22m
+
+  [31m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────[39m  
+  [41;1m FAILED [49;22m [1mTests\Feature\StatementWorkflowViewTest[22m [90m>[39m latest current statement wins over superseded archive              
+[39;1m  Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'submitted'
++'draft'[39;22m
+
+  at [32mtests\Feature\StatementWorkflowViewTest.php[39m:[32m147[39m
+    143▕         $old = $this->parsed();
+    144▕         $r = app(StatementParsing::class)->request($this->maker, $old->statement_import_id, ['request_key' => (string) Str::uuid()]); app(StatementParsing::class)->execute($r->id);
+    145▕         $data = app(StatementWorkflowView::class)->forImports($this->maker, collect([StatementImport::findOrFail($old->statement_import_id)]), $old->fresh());
+    146▕         $this->assertSame('superseded', $data['selected']['state']);
+  ➜ 147▕         $this->assertSame('submitted', $data['imports'][$old->statement_import_id]['state']);
+    148▕         $this->assertNotSame($old->id, $data['imports'][$old->statement_import_id]['statement_id']);
+    149▕     }
+    150▕ 
+    151▕     public function test_foreign_company_and_configuration_admin_cannot_read_stage_or_names(): void
+
+  [33m1   [39m[39;1mtests\Feature\StatementWorkflowViewTest.php[39;22m:[39;1m147[39;22m
+
+
+  [90mTests:[39m    [31;1m7 failed[39;22m[90m,[39m[39m [39m[32;1m3 passed[39;22m[90m (18 assertions)[39m
+  [90mDuration:[39m [39m15.62s[39m
+

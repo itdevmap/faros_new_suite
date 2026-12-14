@@ -1,0 +1,15 @@
+{
+  "checks": {
+    "fresh_source_security_account_fingerprints_unchanged": true,
+    "fresh_financial_source_counts_unchanged": true,
+    "retained_financial_source_hashes_unchanged": true,
+    "original_result_candidate_history_unchanged": true,
+    "current_proofs_authentic": true,
+    "all_137_processed": true,
+    "financial_reservations_unclaimed": true,
+    "queue_empty": true
+  },
+  "fresh_baseline": "worker-before.json",
+  "retained_hash_baseline": "bank-business-partner/2026-12-12/display-runtime-final.json; pre-task counts agree with before.json and worker-before.json",
+  "limitation": "Before-preservation helper failed on composite-key tables; no fresh whole-row bank_transactions hash was captured before writes. Canonical count and immutability tests remain verified. No missing fresh hash is claimed."
+}

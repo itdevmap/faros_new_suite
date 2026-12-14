@@ -1,0 +1,417 @@
+{
+  "unique_cases": 82,
+  "assertions": 564,
+  "all_passed": true,
+  "cases": {
+    "Tests.Feature.HoldingConfigurationTest::test_admin_can_designate_and_clear_with_authenticated_audit_and_no_finance_or_sap_changes": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 12,
+      "passed": true
+    },
+    "Tests.Feature.HoldingConfigurationTest::test_legacy_defaults_work_only_until_explicit_choice_and_never_include_inactive_companies": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    "Tests.Feature.HoldingConfigurationTest::test_unauthorized_requests_are_denied_before_validation_or_company_lookup_and_service_also_guards": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Feature.HoldingConfigurationTest::test_stale_version_is_rejected_and_current_idempotent_save_emits_no_duplicate_event": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Feature.HoldingConfigurationTest::test_inactive_invalid_and_missing_company_cannot_be_configured": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Feature.HoldingConfigurationTest::test_admin_ui_has_accessible_versioned_controls_and_pagination_while_read_only_access_has_no_form": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    "Tests.Feature.HoldingConfigurationTest::test_migration_rollback_refuses_to_discard_explicit_decisions": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 1,
+      "passed": true
+    },
+    "Tests.Unit.SapWorkerMemoryTest::test_manual_worker_memory_is_finite_and_sufficient_even_with_low_or_unlimited_cli_defaults": {
+      "source": "corrected-tests.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    "Tests.Unit.SapWorkerMemoryTest::test_worker_refuses_before_queue_or_runtime_lock_when_memory_cannot_be_prepared": {
+      "source": "corrected-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_weekly_invoice_and_cutoff_amounts_use_two_decimals_without_financial_writes": {
+      "source": "focused-tests.xml",
+      "assertions": 12,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_database_holding_designation_drives_ui_and_is_rechecked_before_funding_submission": {
+      "source": "corrected-tests.xml",
+      "assertions": 11,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_partial_native_ar_ap_and_expenses_are_durable_revisions_and_exact_forecast": {
+      "source": "focused-tests.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_invoice_catalog_is_native_open_source_scoped_and_reads_no_sap": {
+      "source": "focused-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_overallocation_duplicate_line_and_missing_expense_declaration_are_refused": {
+      "source": "focused-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_new_operational_tabs_render_without_creating_financial_workflows": {
+      "source": "focused-tests.xml",
+      "assertions": 18,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_independent_review_approval_freezes_plan_and_stale_edits_cannot_overwrite_it": {
+      "source": "focused-tests.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_missing_cutoff_rejection_comment_and_wrong_date_are_not_silently_accepted": {
+      "source": "focused-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_two_holding_legs_are_approved_separately_and_group_cash_is_neutral": {
+      "source": "focused-tests.xml",
+      "assertions": 11,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_actual_expense_uses_matched_cash_and_independent_approval_without_duplicate_allocation": {
+      "source": "focused-tests.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_cutoff_http_repeat_is_idempotent_and_exposes_review_case": {
+      "source": "focused-tests.xml",
+      "assertions": 10,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_draft_expense_edit_remove_withdraw_and_revision_conflict_preserve_history": {
+      "source": "focused-tests.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_completeness_reserve_and_wrong_actor_are_enforced_server_side": {
+      "source": "focused-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_approved_export_actual_print_are_scoped_and_never_use_draft_baseline": {
+      "source": "focused-tests.xml",
+      "assertions": 13,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_company_bank_scale_is_dynamic_missing_is_nullable_and_company_grants_apply": {
+      "source": "focused-tests.xml",
+      "assertions": 17,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_native_ar_ap_actual_document_links_and_outside_week_timing_are_preserved": {
+      "source": "focused-tests.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_funding_revision_supersedes_unspent_leg_without_creating_group_cash": {
+      "source": "focused-tests.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_full_approved_week_with_valid_bank_gl_and_linked_actual_has_final_variance": {
+      "source": "focused-tests.xml",
+      "assertions": 12,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_smaller_draft_does_not_release_approved_invoice_commitment_to_another_account": {
+      "source": "focused-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_expense_invoice_reference_cannot_be_smuggled_as_non_ap": {
+      "source": "focused-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_scope_report_contains_missing_accounts_and_server_side_export_grants": {
+      "source": "focused-tests.xml",
+      "assertions": 13,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_native_approved_reserve_flows_to_existing_ringkasan_without_changing_bank_balance": {
+      "source": "focused-tests.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_new_weekly_endpoints_keep_global_source_revision_environment_and_read_only_session_guards": {
+      "source": "focused-tests.xml",
+      "assertions": 10,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_rejection_comment_is_authenticated_visible_to_maker_and_html_escaped": {
+      "source": "focused-tests.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    "Tests.Feature.WeeklyWorkspaceTest::test_native_funding_actual_uses_paired_transfer_and_opposite_cash_legs_without_double_allocation": {
+      "source": "focused-tests.xml",
+      "assertions": 11,
+      "passed": true
+    },
+    "Tests.Unit.SapRuntimeTest::test_startup_identity_binds_database_environment_and_queue_transport": {
+      "source": "focused-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Unit.SapRuntimeTest::test_environment_database_and_queue_are_isolated": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Unit.SapRuntimeTest::test_stale_heartbeat_or_unlocked_file_is_not_an_active_worker": {
+      "source": "focused-tests.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    "Tests.Unit.SapRuntimeHeartbeatTest::test_actual_busy_activity_renews_expired_heartbeat_during_long_job": {
+      "source": "focused-tests.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    "Tests.Unit.SapRuntimeHeartbeatTest::test_activity_is_throttled_and_idle_completion_never_renews_busy_state": {
+      "source": "focused-tests.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    "Tests.Unit.SapRuntimeHeartbeatTest::test_unmanaged_activity_does_not_create_heartbeat_or_claim_an_unlocked_worker": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Unit.SapWorkerLauncherTest::test_cli_uses_the_installed_php_instead_of_compiled_bindir": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Unit.SapWorkerLauncherTest::test_effective_queue_and_trusted_deployment_environment_are_preserved_without_request_headers": {
+      "source": "focused-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Unit.SapWorkerLauncherTest::test_detached_command_is_hidden_and_binds_the_expected_runtime": {
+      "source": "focused-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"default\"": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"deployment\"": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"minimum\"": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"maximum\"": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"malformed\"": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_oversized_middle_page_retries_identical_query_then_keeps_smaller_size_without_skips": {
+      "source": "focused-tests.xml",
+      "assertions": 13,
+      "passed": true
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_server_ignoring_smaller_pages_stops_at_one_with_original_guard": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_invalid_data_and_http_authorization_errors_are_not_retried_as_page_size_errors": {
+      "source": "focused-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_adaptive_page_still_rejects_changed_filters_duplicate_keys_and_outside_dates": {
+      "source": "focused-tests.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_shared_ar_and_ap_collections_keep_identity_selection_and_adapt": {
+      "source": "focused-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_adaptation_does_not_bypass_record_or_page_limits": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_real_response_budget_recovers_in_bounded_128m_subprocess_and_preserves_decimals": {
+      "source": "focused-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_admin_can_start_and_observe_actual_lock_once_with_audit": {
+      "source": "focused-tests.xml",
+      "assertions": 20,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_running_get_does_not_launch_or_expose_runtime_internals": {
+      "source": "focused-tests.xml",
+      "assertions": 11,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_non_admin_with_company_access_can_view_but_cannot_start": {
+      "source": "focused-tests.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_guest_unprivileged_and_inactive_users_cannot_operate_worker": {
+      "source": "focused-tests.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_revoked_admin_permission_is_checked_in_service_too": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_csrf_is_required_before_launch": {
+      "source": "focused-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_request_cannot_select_commands_queues_environment_or_binary": {
+      "source": "focused-tests.xml",
+      "assertions": 17,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_stale_held_worker_lock_cannot_be_replaced": {
+      "source": "focused-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_recent_start_lease_and_concurrent_start_mutex_prevent_duplicates": {
+      "source": "focused-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_expired_start_lease_allows_retry_and_launch_failure_is_sanitized_audited": {
+      "source": "focused-tests.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_launch_return_without_heartbeat_is_starting_not_running": {
+      "source": "focused-tests.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_invalid_queue_configuration_refuses_activation": {
+      "source": "focused-tests.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    "Tests.Feature.SapWorkerControlTest::test_admin_panel_exists_on_all_tabs_and_native_post_redirects_safely": {
+      "source": "focused-tests.xml",
+      "assertions": 22,
+      "passed": true
+    },
+    "Tests.Feature.HoldingConfigurationTest::test_audit_failure_rolls_back_the_designation_and_version": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    "Tests.Feature.HoldingConfigurationTest::test_holding_leg_keeps_environment_currency_and_one_holding_one_operating_guards": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Unit.SapCompressedBufferTest::test_compressed_encrypted_roundtrip_preserves_existing_canonical_digest_and_decimals": {
+      "source": "buffer-decimal-tests.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    "Tests.Unit.SapCompressedBufferTest::test_more_than_256_mib_plain_rows_fit_bounded_spool_without_accumulating_rows": {
+      "source": "buffer-decimal-tests.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    "Tests.Unit.SapCompressedBufferTest::test_encrypted_spool_limit_still_rejects_incompressible_data": {
+      "source": "buffer-decimal-tests.xml",
+      "assertions": 1,
+      "passed": true
+    },
+    "Tests.Unit.SapCompressedBufferTest::test_malformed_compressed_row_is_rejected_after_authenticated_decryption": {
+      "source": "buffer-decimal-tests.xml",
+      "assertions": 1,
+      "passed": true
+    },
+    "Tests.Unit.ExactDecimalTest::test_exact_decimal_locale_precision_and_scientific_source_values": {
+      "source": "buffer-decimal-tests.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    "Tests.Unit.ExactDecimalTest::test_float_invalid_currency_locale_overflow_and_excess_precision_are_rejected": {
+      "source": "buffer-decimal-tests.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    "Tests.Unit.ExactDecimalTest::test_json_preserves_exact_numeric_lexemes_and_escaped_string_contents": {
+      "source": "buffer-decimal-tests.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    "Tests.Feature.SecurityPhase02Test::test_configuration_admin_has_no_financial_or_implicit_company_approval": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    "Tests.Feature.SecurityPhase02Test::test_role_and_company_grants_are_both_required_and_inactive_rows_revoke_immediately": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    "Tests.Feature.SecurityPhase02Test::test_runtime_account_has_only_crud_privileges_without_ddl_or_trigger_ownership": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    "Tests.Feature.SecurityPhase02Test::test_company_grant_replay_is_idempotent_and_revocation_immediate": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    "Tests.Feature.SecurityPhase02Test::test_self_financial_escalation_and_last_admin_lockout_are_blocked": {
+      "source": "admin-corrected-tests.xml",
+      "assertions": 5,
+      "passed": true
+    }
+  }
+}

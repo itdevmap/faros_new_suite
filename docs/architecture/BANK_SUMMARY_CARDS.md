@@ -1,3 +1,11 @@
+## Bank all-account movement latency ? 13 December2026
+
+Authorized maintenance: initial page probes original authenticated daily caches for all scoped accounts instead of marking them pending unconditionally; cold daily build skips unused candidate catalogs, partial responses render immediately, versioned early polling/bootstrap with original source guards. Real SMA four-account net?5000; warm read1.696?2.049s; genuine cache-expiry partial3/4 at1.761s. Cold full source authentication still62.032s vs old65.858s, no instant-cold/SLA claim. 32unique/192assertions latest focused backend PASS plus7browser checks; initial2statement-file-integrity failures retained and isolated3case recheck passes, no integrity bypass. Desktop/mobile full and partial screenshots. No migrations, finance/SAP writes, permission/approval/TTL change, queue purge or phase/UAT advance. Existing Dashboard recovery preserved and dependent READY verified. Scope/ownership/rollback/limitations and diagnostic artifact refresh provenance: docs/reviews/BANK_MOVEMENT_SPEED_20261213.md; docs/evidence/bank-movement-speed/2026-12-13/. Preserve prior shared dirty changes; revert owned patch only.
+
+## All-account movement scope - 12 December 2026
+
+Movement card now uses BankWorkspaceSummary.movement_overview: active same-company/source/environment accounts, original signed comparison, Decimal grouping by currency AND actual window, nullable rows/partial subtotal, no shared-COA double count, absolute-offset warning. Existing difference field stays selected-account for compatibility; three matching counts remain selected-account. Exact per-account statement drill-through. Other-account work deferred on initial navigation; existing source-revision-checked async endpoint resolves portfolio using daily display evidence. No financial workflow consumes this aggregate. docs/reviews/BANK_ALL_ACCOUNT_MOVEMENT_20261212.md.
+
 # Bank workspace summary -read model and shared calculation
 
 No schema/migration/table change. A view-only array bankSummary is returned by BankReconciliationController for the canonical operational Bank page. Preview/absent/failed evidence renders unavailable without querying actual finance or inventing valid zeros. No policy, role, financial publisher, queue or SAP transport change.
@@ -36,3 +44,10 @@ BankReconciliation.compare still obtains fresh readFinancial evidence for origin
 GET audits reuse bank.workspace_viewed with visible and summary_total/matched/review/unmatched counts plus environment/account/company scope only. No search strings, PII, provider payload, password or token added. Tests exercise original capacity/approval/source negatives through focused related suites. No canonical UAT mutation; technical fixture pass is not business UAT.
 
 Rollback restores only owned source delta after comparing current hashes. Preserve all existing allocations, immutable snapshots, policy events, ongoing allocation editor changes and audit. No worker reload is needed for these view-only methods; original worker processes stay active. Cold GL projection build and explicit fresh Bank-to-GL reads can cost more than warm transaction switching; evidence distinguishes cold/concurrent from final isolated warm timings.
+
+
+<!-- BANK_MOVEMENT_VISUAL_20261213 -->
+## Detail presentation ? 13 December 2026
+
+The shared movement detail now uses scoped mint account panels with a full-panel existing GET drill-through, accessible labels/focus, separated amount and period, and four/two/one container-responsive columns. The upper total article, summary selectors and async replacement contract remain unchanged. Unknown rows remain unlinked; shared-COA explanations remain visible. No calculation, authorization, source relationship, data dictionary, schema or migration change. Review `../reviews/BANK_MOVEMENT_VISUAL_20261213.md`.
+<!-- /BANK_MOVEMENT_VISUAL_20261213 -->

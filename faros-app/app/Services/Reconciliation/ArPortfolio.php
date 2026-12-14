@@ -12,15 +12,31 @@ class ArPortfolio
     public function invoice(array $invoice,string $currency,?string $local,string $asOf):array
     {
         $p=['as_of'=>$asOf,'basis'=>'SAP_EXTRACT_INVOICE_BALANCE','total'=>null,'paid'=>null,'open'=>null,'due_date'=>$this->date($invoice['DocDueDate']??null),'days_overdue'=>null,'state'=>'UNKNOWN','reasons'=>[], 'aging'=>array_fill_keys(self::BUCKETS,'0.0000'),'buckets'=>[], 'overdue'=>'0.0000','due_today'=>'0.0000','due_soon'=>'0.0000','not_due'=>'0.0000','weekly_due'=>array_fill(0,4,'0.0000'),'installments'=>[]];
-        if(($invoice['Cancelled']??null)==='tYES'||in_array($invoice['CancelStatus']??null,['csYes','csCancellation'],true)){$p['state']='CANCELED';$p['open']='0.0000';return $p;}
+        if(app(DocumentSourceFacts::class)->excluded($invoice)){$p['total']=app(DocumentSourceFacts::class)->invoice($invoice,$currency,$local)['total'];$p['state']='CANCELED';$p['open']='0.0000';return $p;}
         try{
             if(!$local||!preg_match('/^[A-Z]{3}$/D',$local))throw new DomainException('AR_PORTFOLIO_LOCAL_CURRENCY_UNKNOWN');
             if(($invoice['DocCurrency']??null)!==$currency)throw new DomainException('AR_PORTFOLIO_CURRENCY');
-            if(($invoice['Cancelled']??null)!=='tNO'&&($invoice['CancelStatus']??null)!=='csNo')throw new DomainException('AR_PORTFOLIO_CANCELLATION_UNKNOWN');
-            $p['total']=D::of($invoice[$currency===$local?'DocTotal':'DocTotalFc']??null,'sap',false);
-            $p['paid']=D::of($invoice[$currency===$local?'PaidToDate':'PaidToDateFC']??null,'sap',false);
-            if(app(DocumentExposure::class)->hasDrawnAdvance($invoice))throw new DomainException('AR_PORTFOLIO_DP_CONTRACT');
+            if(app(DocumentSourceFacts::class)->cancellation($invoice)!=='ACTIVE')throw new DomainException('AR_PORTFOLIO_CANCELLATION_UNKNOWN');
+            $p['total']=D::of($invoice[$currency===$local?'DocTotal':'DocTotalFc']??null,'sap');
+            $p['paid']=D::of($invoice[$currency===$local?'PaidToDate':'PaidToDateFC']??null,'sap');
+            $drawn=app(DocumentExposure::class)->hasDrawnAdvance($invoice);
+            if(D::cmp($p['total'],'0')<0||D::cmp($p['paid'],'0')<0){
+                if($drawn&&($invoice['DocumentStatus']??null)==='bost_Close'&&D::cmp($p['total'],$p['paid'])===0&&$this->singleNativeInstallment($invoice,$p['total'],$p['paid'],$currency,$local)){
+                    $p['open']='0.0000';$p['state']='SETTLED';
+                    $p['balance_evidence']=['contract'=>'SAP_SIGNED_CLOSED_NATIVE_RESIDUAL','total'=>$p['total'],'paid'=>$p['paid'],'open'=>'0.0000','drawn_advance_not_subtracted_again'=>true];return $p;
+                }
+                throw new DomainException('DECIMAL_NEGATIVE_NOT_ALLOWED');
+            }
             if(D::cmp($p['paid'],$p['total'])>0)throw new DomainException('AR_PORTFOLIO_PAID_OVER_TOTAL');
+            if($drawn){
+                if(($invoice['DocumentStatus']??null)==='bost_Close'&&D::cmp($p['total'],$p['paid'])===0){
+                    $p['open']='0.0000';$p['state']='SETTLED';
+                    $p['balance_evidence']=['contract'=>'SAP_CLOSED_EXACT_NATIVE_RESIDUAL','document_status'=>'bost_Close','total'=>$p['total'],'paid'=>$p['paid'],'open'=>'0.0000','drawn_advance_not_subtracted_again'=>true];
+                    return $p;
+                }
+                if(($invoice['DocumentStatus']??null)!=='bost_Open'||!$this->singleNativeInstallment($invoice,$p['total'],$p['paid'],$currency,$local))throw new DomainException('AR_PORTFOLIO_DP_CONTRACT');
+                $p['balance_evidence']=['contract'=>'SAP_SINGLE_INSTALLMENT_NATIVE_RESIDUAL','total'=>$p['total'],'paid'=>$p['paid'],'open'=>D::sub($p['total'],$p['paid']),'drawn_advance_not_subtracted_again'=>true,'gross_settlement_unverified'=>true];
+            }
             $p['open']=D::sub($p['total'],$p['paid']);
             if(D::cmp($p['open'],'0')===0){$p['state']='SETTLED';return $p;}
             if(($invoice['DocumentStatus']??null)==='bost_Close')throw new DomainException('AR_PORTFOLIO_CLOSED_WITH_BALANCE');
@@ -58,5 +74,17 @@ class ArPortfolio
     private function date(mixed $v):?string
     {
         $s=is_string($v)?substr($v,0,10):'';$d=\DateTimeImmutable::createFromFormat('!Y-m-d',$s);return $d&&$d->format('Y-m-d')===$s?$s:null;
+    }
+
+    private function singleNativeInstallment(array $invoice,string $total,string $paid,string $currency,string $local):bool
+    {
+        $lines=$invoice['DocumentInstallments']??null;
+        if(!in_array($invoice['NumberOfInstallments']??null,[1,'1'],true)||!is_array($lines)||count($lines)!==1)return false;
+        $line=$lines[0];if(!is_array($line)||!isset($line['InstallmentId'])||!ctype_digit((string)$line['InstallmentId']))return false;
+        try{
+            if(D::cmp(D::of($line[$currency===$local?'Total':'TotalFC']??null,'sap'),$total)!==0)return false;
+            $paidField=$currency===$local?'PaidToDate':'PaidToDateFC';
+            return !array_key_exists($paidField,$line)||D::cmp(D::of($line[$paidField],'sap'),$paid)===0;
+        }catch(DomainException){return false;}
     }
 }

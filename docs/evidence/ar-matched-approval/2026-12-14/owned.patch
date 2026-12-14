@@ -1,0 +1,634 @@
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/ArMatchedReviewEvidence.php
+@@ -0,0 +1,97 @@
++<?php
++namespace App\Services\Reconciliation;
++
++use App\Models\{ArAllocationClaim,ArAnalysisRun,ArDocumentResult,ArSettlement,ReconciliationCase,ReconciliationSnapshot};
++use App\Support\Decimal as D;
++use DomainException;
++
++/** One job's immutable verified source only; authority, holds and existing reviews are never cached. */
++class ArMatchedReviewEvidence
++{
++    private array $verified=[];
++    private array $evidence=[];
++    private array $previews=[];
++
++    public function clear():void {$this->verified=[];$this->evidence=[];$this->previews=[];}
++
++    public function run(ArAnalysisRun $run):array
++    {
++        $engine=app(ArAnalysis::class);
++        $payload=$run->payload;
++        if($run->status!=='completed'||!hash_equals($run->content_hash??'',$engine->hash($payload??[]))||($payload['namespace']??[])!==$run->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','cutoff','currency_code','actor_id','input_hash']))throw new DomainException('AR_ANALYSIS_INTEGRITY');
++        app(MatchingEvidence::class)->event('ar.analysis_completed',$run->id,$run->content_hash);
++        $ctx=app(SnapshotEvidence::class)->publishedContext($run->sap_snapshot_id,app(ArReconciliation::class)->requiredObjects(),$run->cutoff);
++        foreach(['company_id','sap_data_source_id','environment','company_db'] as $field)if($run->$field!==$ctx['snapshot']->$field)throw new DomainException('AR_SOURCE_CHANGED');
++        if($run->source_version!==$ctx['source']->version||$run->input_hash!==$engine->hash([$run->sap_snapshot_id,$run->cutoff,$run->currency_code,$run->source_version,$engine->code()]))throw new DomainException('AR_ANALYSIS_INTEGRITY');
++        $key=$run->id.':'.$run->content_hash;
++        if(!isset($this->verified[$key]))$this->verified[$key]=$engine->integrity($run);
++        return $this->verified[$key];
++    }
++
++    public function document(ArAnalysisRun $run,ArDocumentResult $row):array
++    {
++        return $this->documentFromProof($run,$row,$this->run($run));
++    }
++    private function documentFromProof(ArAnalysisRun $run,ArDocumentResult $row,array $proof):array
++    {
++        $p=app(ArAnalysis::class)->document($row);
++        if($row->ar_analysis_run_id!==$run->id||($proof['manifest'][$row->id]??null)!==$row->index_hash||$row->family!=='Invoices'||$p['family']!=='Invoices'||$row->source_key!==$p['source_key']||$p['currency']!==$run->currency_code||$row->matching_status!=='MATCHED'||$p['matching_status']!=='MATCHED'||$p['cancelled']||$p['reasons']!==[]||$p['open_amount']===null||D::cmp($p['open_amount'],'0')!==0)throw new DomainException('AR_AUTOMATION_NOT_MATCHED');
++        return $p;
++    }
++    public function matchedRows(ArAnalysisRun $run):\Generator
++    {
++        $proof=$this->run($run);
++        foreach(ArDocumentResult::where('ar_analysis_run_id',$run->id)->where('family','Invoices')->where('matching_status','MATCHED')->lazyById(100) as $row)yield [$row,$this->documentFromProof($run,$row,$proof)];
++    }
++
++    /** Existing current review, explicit human case and allocation claims own their decision. */
++    public function assertAvailable(ArAnalysisRun $run,array $keys,?string $ownCase=null):void
++    {
++        app(ArExceptions::class)->assertNotHeld($run->sap_data_source_id,$keys,[]);
++        $claims=ArAllocationClaim::where('sap_data_source_id',$run->sap_data_source_id)->whereIn('invoice_key',$keys)->get();
++        foreach($claims as $claim){app(ArProposals::class)->verifyClaim($claim);if($claim->state!=='RELEASED')throw new DomainException('AR_AUTOMATION_EXISTING_CLAIM');}
++        $reviewed=ArSettlement::where('sap_data_source_id',$run->sap_data_source_id)->where('currency_code',$run->currency_code)->whereIn('invoice_key',$keys)->whereIn('reconciliation_snapshot_id',ReconciliationSnapshot::select('id')->where('sap_snapshot_id',$run->sap_snapshot_id)->where('cutoff',$run->cutoff))->exists();
++        if($reviewed)throw new DomainException('AR_AUTOMATION_ALREADY_REVIEWED');
++        foreach(ReconciliationCase::where('module','ar')->where('sap_data_source_id',$run->sap_data_source_id)->where('environment',$run->environment)->where('currency_code',$run->currency_code)->where('status','!=','approved')->when($ownCase,fn($q)=>$q->where('id','!=',$ownCase))->lazyById(25) as $case){
++            app(ReconciliationWorkflow::class)->integrity($case);$p=$case->payload;
++            $members=($p['kind']??null)==='ar_allocation'?array_column($p['proposal']['lines'],'invoice_key'):array_column($p['rows']??[],'invoice_key');
++            if(array_intersect($keys,$members))throw new DomainException('AR_AUTOMATION_HUMAN_CASE');
++        }
++    }
++
++    public function prepare(ArAnalysisRun $run,array $ids,?string $ownCase=null):array
++    {
++        if(!$ids||count($ids)>100||count(array_unique($ids))!==count($ids))throw new DomainException('AR_AUTOMATION_SELECTION');
++        $proof=$this->run($run);$rows=ArDocumentResult::whereIn('id',$ids)->orderBy('source_key')->get();if($rows->count()!==count($ids))throw new DomainException('AR_AUTOMATION_SELECTION');
++        $documents=[];$bp=null;$control=null;
++        foreach($rows as $row){$p=$this->documentFromProof($run,$row,$proof);if(($bp!==null&&$bp!==$p['card_code'])||($control!==null&&$control!==$p['control_account']))throw new DomainException('AR_AUTOMATION_SELECTION');$bp=$p['card_code'];$control=$p['control_account'];$documents[$p['source_key']]=$p;}
++        $this->assertAvailable($run,array_keys($documents),$ownCase);
++        if(!isset($this->evidence[$run->id]))$this->evidence[$run->id]=app(SnapshotEvidence::class)->readDocuments($run->sap_snapshot_id,'ar',$run->cutoff);
++        $key=$run->id.':'.hash('sha256',$control."\0".$bp."\0".config('sap.local_currencies.'.$run->sap_data_source_id));
++        if(!isset($this->previews[$key])){
++            $e=$this->evidence[$run->id];$e['objects']=(new DocumentEvidenceScope('ar'))->controlObjects($e['objects'],$control,$run->currency_code,$run->cutoff);
++            // Strict financial mode: analysis-only conflict isolation is never used here.
++            $this->previews[$key]=app(ArReconciliation::class)->previewVerified($e,$run->cutoff,$run->currency_code,$control,$bp);
++        }
++        $base=$this->previews[$key];$selected=[];$payments=[];
++        foreach($base['rows'] as $row){if(!isset($documents[$row['invoice_key']]))continue;$p=$documents[$row['invoice_key']];
++            if($row['status']!=='settled_evidenced'||$row['reasons']!==[]||$row['open_amount']===null||D::cmp($row['open_amount'],'0')!==0||$row['document_total']===null||D::cmp($row['document_total'],'0')<0||D::cmp($row['document_total'],$p['document_total'])!==0||D::cmp($row['known_applied'],$p['applied_amount'])!==0)throw new DomainException('AR_AUTOMATION_EVIDENCE');
++            foreach($row['applications'] as $app)if($app['kind']==='payment')$payments[]=$app['source_key'];
++            $selected[]=$row;
++        }
++        if(count($selected)!==count($documents))throw new DomainException('AR_AUTOMATION_EVIDENCE');
++        app(ArExceptions::class)->assertNotHeld($run->sap_data_source_id,array_keys($documents),array_unique($payments));
++        sort($ids);$base['kind']='ar_matched_review';$base['rows']=$selected;
++        $base['matched_review']=['run_id'=>$run->id,'run_checksum'=>$run->content_hash,'result_ids'=>$ids,'version'=>'ar-matched-review-v1'];
++        $base['summary']=['documents'=>count($selected),'settled_evidenced'=>count($selected),'unknown'=>0,'document_total'=>D::sum(array_column($selected,'document_total')),'known_applied'=>D::sum(array_column($selected,'known_applied')),'residual_upper_bound'=>'0.0000','open_amount'=>'0.0000','aging_upper_bounds'=>array_fill_keys(array_keys($base['summary']['aging_upper_bounds']),'0.0000')];
++        $base['gl']=['history_complete'=>false,'subledger_complete'=>false,'gl_balance'=>null,'subledger_open'=>null,'difference'=>null,'status'=>'needs_evidence'];
++        $base['result']='review_complete';$base['coverage']['scope']='Selected fully source-matched invoices only; not complete customer/control/company ledger or GL reconciliation';
++        return $base;
++    }
++
++    public function revalidate(ReconciliationCase $case):array
++    {
++        $p=$case->payload;$run=ArAnalysisRun::findOrFail($p['matched_review']['run_id']);
++        $fresh=$this->prepare($run,$p['matched_review']['result_ids'],$case->id);$fresh['request_hash']=$p['request_hash'];$fresh['namespace']=$p['namespace'];return $fresh;
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/ArMatchedApproval.php
+@@ -0,0 +1,162 @@
++<?php
++namespace App\Services\Reconciliation;
++
++use App\Models\{ArAnalysisRun,ArDocumentResult,AuditEvent,ReconciliationCase,ReconciliationSnapshot,SapDataSource,User};
++use App\Services\{AccessControl,ApprovalPolicy,AuditTrailService};
++use DomainException;
++use Illuminate\Support\Facades\{Cache,DB};
++use Ramsey\Uuid\Uuid;
++
++/** Explicitly authorized AR review automation. Original workflow alone publishes settlements. */
++class ArMatchedApproval
++{
++    private const POLICY='ar.automatic_review_configured';
++
++    public function configure(User $actor,bool $enabled):AuditEvent
++    {
++        app(AccessControl::class)->authorize($actor,'admin.roles');
++        if(!app()->environment(['local','testing']))throw new DomainException('AR_AUTOMATION_RUNTIME');
++        return DB::transaction(function()use($actor,$enabled){
++            app(AccessControl::class)->lockForMutation($actor,'admin.roles');$old=$this->policy();
++            $p=['schema'=>'ar-matched-review-v1','scope'=>'all_authorized_sources','executor_id'=>$actor->id,'enabled'=>$enabled,'matched_only'=>true,'source_review_only'=>true,'version'=>($old['definition']['version']??0)+1];
++            $id=app(AuditTrailService::class)->append('ar',self::POLICY,'ar_automation','all_sources',$actor->id,after:['description'=>json_encode($p,JSON_THROW_ON_ERROR),'checksum'=>app(MatchingEvidence::class)->hash($p),'version'=>$p['version'],'is_active'=>$enabled,'reason_code'=>'USER_AUTHORIZED_MATCHED_AR_APPROVAL']);return AuditEvent::findOrFail($id);
++        },3);
++    }
++
++    private function verifiedPolicy(AuditEvent $e):array
++    {
++        $p=json_decode($e->after_data['description']??'',true);
++        if($e->action!==self::POLICY||$e->entity_type!=='ar_automation'||$e->entity_id!=='all_sources'||!is_array($p)||($p['schema']??null)!=='ar-matched-review-v1'||($p['scope']??null)!=='all_authorized_sources'||($p['executor_id']??null)!==$e->actor_id||!is_bool($p['enabled']??null)||($p['matched_only']??null)!==true||($p['source_review_only']??null)!==true||!hash_equals($e->after_data['checksum']??'',app(MatchingEvidence::class)->hash($p))||!app(AuditTrailService::class)->authenticate($e->id))throw new DomainException('AR_AUTOMATION_POLICY_INTEGRITY');
++        return ['event'=>$e,'definition'=>$p];
++    }
++    public function policy():?array
++    {
++        $e=AuditEvent::where('action',self::POLICY)->where('entity_type','ar_automation')->where('entity_id','all_sources')->orderByDesc('sequence')->first();return $e?$this->verifiedPolicy($e):null;
++    }
++    private function executor(array $p,ArAnalysisRun $run):User
++    {
++        if(!config('v2.ar_automatic_approval')||!config('v2.ar_workspace')||!$p['definition']['enabled'])throw new DomainException('AR_AUTOMATION_DISABLED');
++        $s=SapDataSource::findOrFail($run->sap_data_source_id);
++        if(!$s->is_active||$s->company_id!==$run->company_id||$s->environment!==$run->environment||$s->company_db!==$run->company_db||!in_array($s->environment,['Testing','Production'],true))throw new DomainException('AR_SOURCE_CHANGED');
++        app(\App\Services\Sap\SapPolicy::class)->assertEnvironment($s->environment);
++        $actor=User::findOrFail($p['definition']['executor_id']);foreach(['view','reconcile','submit','review','approve'] as $stage)app(AccessControl::class)->authorize($actor,'ar.'.$stage,$run->company_id);
++        return $actor;
++    }
++    private function bound(ArAnalysisRun $run):array
++    {
++        $p=$this->policy()??throw new DomainException('AR_AUTOMATION_DISABLED');$actor=$this->executor($p,$run);
++        $link=AuditEvent::where('action','ar.automatic_review_requested')->where('entity_id',$run->id)->orderByDesc('sequence')->first();
++        if(!$link||$link->actor_id!==$actor->id||$link->company_id!==$run->company_id||($link->after_data['checksum']??null)!==$run->content_hash||($link->after_data['entity_ids']['policy']??null)!==$p['event']->id||!app(AuditTrailService::class)->authenticate($link->id))throw new DomainException('AR_AUTOMATION_POLICY_CHANGED');
++        app(ArMatchedReviewEvidence::class)->run($run);return [$p,$actor];
++    }
++
++    public function request(string $runId):bool
++    {
++        if(!config('v2.ar_automatic_approval'))return false;$p=$this->policy();if(!$p||!$p['definition']['enabled'])return false;
++        $run=ArAnalysisRun::findOrFail($runId);if($run->status!=='completed')return false;$actor=$this->executor($p,$run);
++        return DB::transaction(function()use($run,$actor,$p){
++            app(AccessControl::class)->lockForMutation($actor,'ar.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();app(ArMatchedReviewEvidence::class)->run($run);
++            $link=AuditEvent::where('action','ar.automatic_review_requested')->where('entity_id',$run->id)->where('after_data->entity_ids->policy',$p['event']->id)->first();if($link)return false;
++            app(AuditTrailService::class)->append('ar','ar.automatic_review_requested','ar_analysis_run',$run->id,$actor->id,$run->company_id,after:['checksum'=>$run->content_hash,'entity_ids'=>['policy'=>$p['event']->id],'status'=>'queued']);
++            \App\Jobs\ApproveMatchedReceivables::dispatch($run->id)->onQueue(config('v2.batch_queue','reconciliation_batches'))->afterCommit();return true;
++        },3);
++    }
++
++    private function groups(ArAnalysisRun $run):array
++    {
++        $groups=[];foreach(app(ArMatchedReviewEvidence::class)->matchedRows($run) as [$r,$p]){$key=hash('sha256',$p['control_account']."\0".$p['card_code']);$groups[$key][]=$r->id;}
++        ksort($groups);$out=[];foreach($groups as $ids){sort($ids);foreach(array_chunk($ids,100) as $chunk)$out[]=$chunk;}return $out;
++    }
++
++    private function create(User $actor,ArAnalysisRun $run,array $ids,array $policy,int $group):?ReconciliationCase
++    {
++        return DB::transaction(function()use($actor,$run,$ids,$policy,$group){
++            app(AccessControl::class)->lockForMutation($actor,'ar.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();[$current,$executor]=$this->bound($run);if($current['event']->id!==$policy['event']->id||$executor->id!==$actor->id)throw new DomainException('AR_AUTOMATION_POLICY_CHANGED');
++            $uuid=Uuid::uuid5(Uuid::NAMESPACE_URL,'faros:ar-matched:'.$run->id.':'.$policy['event']->id.':'.app(MatchingEvidence::class)->hash($ids))->toString();$key=hash('sha256',$uuid);
++            if($old=ReconciliationCase::where('module','ar')->where('maker_id',$actor->id)->where('request_key',$key)->first()){app(ReconciliationWorkflow::class)->integrity($old);return $old;}
++            $available=[];$evidence=app(ArMatchedReviewEvidence::class);
++            foreach($ids as $id){$row=ArDocumentResult::findOrFail($id);try{$evidence->assertAvailable($run,[$row->source_key]);$available[]=$id;}catch(DomainException $ex){if(!in_array($ex->getMessage(),['AR_AUTOMATION_ALREADY_REVIEWED','AR_AUTOMATION_HUMAN_CASE','AR_AUTOMATION_EXISTING_CLAIM','AR_TASK_ON_HOLD'],true))throw $ex;}}
++            if(!$available)return null;$payload=$evidence->prepare($run,$available);$payload['request_hash']=app(MatchingEvidence::class)->hash(['run_id'=>$run->id,'group_ids'=>$ids,'policy'=>$policy['event']->id]);
++            $payload['namespace']=['module'=>'ar','company_id'=>$run->company_id,'sap_data_source_id'=>$run->sap_data_source_id,'environment'=>$run->environment,'company_db'=>$run->company_db,'sap_snapshot_id'=>$run->sap_snapshot_id,'bank_account_id'=>null,'cutoff'=>$run->cutoff,'currency_code'=>$run->currency_code,'maker_id'=>$actor->id];
++            $case=ReconciliationCase::create($payload['namespace']+['id'=>(string)\Illuminate\Support\Str::uuid(),'payload'=>$payload,'content_hash'=>app(SnapshotEvidence::class)->hash($payload),'request_key'=>$key,'status'=>'draft','version'=>1]);
++            app(AuditTrailService::class)->append('reconciliation','recon.created','reconciliation_case',$case->id,$actor->id,$run->company_id,after:['checksum'=>$case->content_hash,'status'=>'draft','version'=>1]);app(ApprovalPolicy::class)->bind($case,$actor);
++            app(AuditTrailService::class)->append('ar','ar.automatic_review_case','reconciliation_case',$case->id,$actor->id,$run->company_id,after:['checksum'=>$case->content_hash,'entity_ids'=>['policy'=>$policy['event']->id,'run'=>$run->id,'results'=>$available],'counts'=>['group'=>$group,'invoices'=>count($available)]]);return $case;
++        },3);
++    }
++
++    public function process(string $runId,int $offset=0):void
++    {
++        $limit=config('v2.ar_approval_batch_groups',30);
++        if(!is_int($limit)||$limit<1||$limit>30||$offset<0)throw new DomainException('AR_AUTOMATION_CURSOR');
++        $lock=Cache::store('file')->lock('faros:ar:matched-approval:'.app()->environment().':'.config('database.connections.mysql.database').':'.$runId,610);if(!$lock->get())return;
++        $evidence=app(ArMatchedReviewEvidence::class);$evidence->clear();
++        try{
++            $run=ArAnalysisRun::findOrFail($runId);[$p,$actor]=$this->bound($run);
++            $checkpoint=AuditEvent::where('entity_id',$run->id)->whereIn('action',['ar.automatic_review_progress','ar.automatic_review_completed'])->where('after_data->entity_ids->policy',$p['event']->id)->orderByDesc('sequence')->first();
++            if($checkpoint){if(!app(AuditTrailService::class)->authenticate($checkpoint->id)||($checkpoint->after_data['checksum']??null)!==$run->content_hash)throw new DomainException('AR_AUTOMATION_POLICY_INTEGRITY');if($checkpoint->action==='ar.automatic_review_completed'||($checkpoint->after_data['counts']['processed_groups']??-1)>$offset)return;}
++            if($offset>0&&(!$checkpoint||($checkpoint->after_data['counts']['processed_groups']??-1)!==$offset))throw new DomainException('AR_AUTOMATION_CURSOR');
++            $groups=$this->groups($run);$end=min(count($groups),$offset+$limit);$started=microtime(true);
++            for($i=$offset;$i<$end;$i++){
++                if($i>$offset&&microtime(true)-$started>420){$end=$i;break;}
++                app(ReconciliationRuntime::class)->heartbeat();
++                try{
++                    $case=$this->create($actor,$run,$groups[$i],$p,$i);if(!$case)continue;
++                    if(in_array($case->status,['changes_requested','rejected'],true))throw new DomainException('AR_AUTOMATION_HUMAN_CASE');
++                    foreach(['draft'=>'submit','submitted'=>'review','reviewed'=>'approve'] as $status=>$action){$case->refresh();if($case->status===$status)app(ReconciliationWorkflow::class)->transitionAutomatic($actor,$case->id,$action,$case->version);}
++                }catch(DomainException $ex){
++                    if(in_array($ex->getMessage(),['AR_AUTOMATION_DISABLED','AR_AUTOMATION_POLICY_CHANGED','AR_AUTOMATION_POLICY_INTEGRITY','AR_SOURCE_CHANGED','AR_ANALYSIS_INTEGRITY','SAP_PRODUCTION_NOT_ENABLED','RECON_STALE_VERSION'],true))throw $ex;
++                    app(AuditTrailService::class)->append('ar','ar.automatic_review_group_blocked','ar_analysis_run',$run->id,$actor->id,$run->company_id,after:['checksum'=>$run->content_hash,'reason_code'=>$this->reason($ex),'counts'=>['group'=>$i,'invoices'=>count($groups[$i])],'status'=>'blocked']);
++                }
++            }
++            DB::transaction(function()use($run,$actor,$p,$groups,$end){
++                app(AuditTrailService::class)->append('ar',$end===count($groups)?'ar.automatic_review_completed':'ar.automatic_review_progress','ar_analysis_run',$run->id,$actor->id,$run->company_id,after:['checksum'=>$run->content_hash,'entity_ids'=>['policy'=>$p['event']->id],'counts'=>['processed_groups'=>$end,'total_groups'=>count($groups)],'status'=>$end===count($groups)?'completed':'approving']);
++                if($end<count($groups))\App\Jobs\ApproveMatchedReceivables::dispatch($run->id,$end)->onQueue(config('v2.batch_queue','reconciliation_batches'))->beforeCommit();
++            },3);
++        }finally{$evidence->clear();$lock->release();}
++    }
++
++    public function authorizeAutomaticCase(User $actor,ReconciliationCase $case):array
++    {
++        if(DB::transactionLevel()<1||$case->module!=='ar'||($case->payload['kind']??null)!=='ar_matched_review'||$case->maker_id!==$actor->id||in_array($case->status,['changes_requested','rejected'],true))throw new DomainException('AR_AUTOMATION_CASE_AUTHORITY');
++        $proof=AuditEvent::where('action','ar.automatic_review_case')->where('entity_id',$case->id)->first();
++        if(!$proof||$proof->actor_id!==$actor->id||$proof->company_id!==$case->company_id||($proof->after_data['checksum']??null)!==$case->content_hash||!app(AuditTrailService::class)->authenticate($proof->id))throw new DomainException('AR_AUTOMATION_CASE_AUTHORITY');
++        $run=ArAnalysisRun::findOrFail($proof->after_data['entity_ids']['run']??'');[$p,$executor]=$this->bound($run);
++        if($executor->id!==$actor->id||($proof->after_data['entity_ids']['policy']??null)!==$p['event']->id)throw new DomainException('AR_AUTOMATION_CASE_AUTHORITY');
++        foreach(['company_id','sap_data_source_id','environment','company_db','sap_snapshot_id','cutoff','currency_code'] as $field)if($case->$field!==$run->$field)throw new DomainException('AR_AUTOMATION_CASE_AUTHORITY');
++        $ids=$proof->after_data['entity_ids']['results']??[];$signed=$case->payload['matched_review'];sort($ids);$selected=$signed['result_ids'];sort($selected);
++        if(!$ids||$ids!==$selected||$signed['run_id']!==$run->id||$signed['run_checksum']!==$run->content_hash)throw new DomainException('AR_AUTOMATION_CASE_AUTHORITY');
++        app(ArMatchedReviewEvidence::class)->prepare($run,$ids,$case->id);return ['policy'=>$p['event']->id,'run'=>$run->id];
++    }
++    public function recordAutomaticStage(User $actor,ReconciliationCase $case,array $authority):void
++    {
++        app(AuditTrailService::class)->append('ar','ar.automatic_review_stage','reconciliation_case',$case->id,$actor->id,$case->company_id,after:['checksum'=>$case->content_hash,'version'=>$case->version,'status'=>$case->status,'environment'=>$case->environment,'entity_ids'=>$authority]);
++    }
++    public function recordedApproval(ReconciliationCase $case,ReconciliationSnapshot $snapshot):bool
++    {
++        if($case->module!=='ar'||($case->payload['kind']??null)!=='ar_matched_review'||$case->status!=='approved'||$case->maker_id!==$case->reviewer_id||$case->maker_id!==$case->approver_id||$snapshot->reconciliation_case_id!==$case->id||$snapshot->version!==$case->version||$snapshot->content_hash!==$case->content_hash)return false;
++        foreach(['module','company_id','sap_data_source_id','environment','company_db','sap_snapshot_id','cutoff','currency_code','maker_id','reviewer_id','approver_id'] as $f)if($snapshot->$f!==$case->$f)return false;
++        $proof=AuditEvent::where('action','ar.automatic_review_case')->where('entity_id',$case->id)->first();
++        if(!$proof||$proof->actor_id!==$case->maker_id||$proof->company_id!==$case->company_id||($proof->after_data['checksum']??null)!==$case->content_hash||!app(AuditTrailService::class)->authenticate($proof->id))return false;
++        $event=AuditEvent::find($proof->after_data['entity_ids']['policy']??'');if(!$event)return false;$policy=$this->verifiedPolicy($event);if(!$policy['definition']['enabled']||$policy['definition']['executor_id']!==$case->maker_id)return false;
++        foreach(['submitted'=>$case->version-2,'reviewed'=>$case->version-1,'approved'=>$case->version] as $status=>$version){$stage=AuditEvent::where('action','ar.automatic_review_stage')->where('entity_id',$case->id)->where('after_data->status',$status)->where('after_data->version',$version)->first();if(!$stage||$stage->actor_id!==$case->maker_id||$stage->company_id!==$case->company_id||($stage->after_data['checksum']??null)!==$case->content_hash||($stage->after_data['environment']??null)!==$case->environment||($stage->after_data['entity_ids']['policy']??null)!==$event->id||($stage->after_data['entity_ids']['run']??null)!==($proof->after_data['entity_ids']['run']??null)||!app(AuditTrailService::class)->authenticate($stage->id))return false;}
++        return true;
++    }
++    private function reason(\Throwable $e):string{return $e instanceof DomainException&&preg_match('/^[A-Z][A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'AR_AUTOMATION_APPROVAL_BLOCKED';}
++    public function blocked(string $runId,\Throwable $e):void
++    {
++        $run=ArAnalysisRun::findOrFail($runId);$request=AuditEvent::where('entity_id',$runId)->where('action','ar.automatic_review_requested')->orderByDesc('sequence')->first();
++        $trusted=$request&&$request->company_id===$run->company_id&&($request->after_data['checksum']??null)===$run->content_hash&&app(AuditTrailService::class)->authenticate($request->id);
++        app(AuditTrailService::class)->append('ar','ar.automatic_review_blocked','ar_analysis_run',$runId,$trusted?$request->actor_id:null,$trusted?$request->company_id:null,after:['checksum'=>$run->content_hash,'reason_code'=>$this->reason($e),'status'=>'blocked']);
++    }
++    public function state(ArAnalysisRun $run):array
++    {
++        $e=AuditEvent::where('entity_id',$run->id)->whereIn('action',['ar.automatic_review_requested','ar.automatic_review_progress','ar.automatic_review_completed','ar.automatic_review_blocked'])->orderByDesc('sequence')->first();
++        if(!$e)return ['status'=>'not_requested'];if(!app(AuditTrailService::class)->authenticate($e->id)||($e->after_data['checksum']??null)!==$run->content_hash)throw new DomainException('AR_AUTOMATION_POLICY_INTEGRITY');
++        $request=AuditEvent::where('entity_id',$run->id)->where('action','ar.automatic_review_requested')->orderByDesc('sequence')->first();$blocked=[];
++        foreach(AuditEvent::where('entity_id',$run->id)->where('action','ar.automatic_review_group_blocked')->where('sequence','>',$request?->sequence??0)->orderBy('sequence')->get() as $failure){
++            if($failure->company_id!==$run->company_id||($failure->after_data['checksum']??null)!==$run->content_hash||!app(AuditTrailService::class)->authenticate($failure->id))throw new DomainException('AR_AUTOMATION_POLICY_INTEGRITY');
++            $blocked[(string)($failure->after_data['counts']['group']??$failure->id)]=$failure->after_data['reason_code'];
++        }
++        return ['status'=>$e->after_data['status'],'counts'=>$e->after_data['counts']??[],'reason_code'=>$e->after_data['reason_code']??null,'blocked_reasons'=>array_count_values($blocked)];
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Jobs/ApproveMatchedReceivables.php
+@@ -0,0 +1,20 @@
++<?php
++namespace App\Jobs;
++use App\Services\Reconciliation\ArMatchedApproval;
++use Illuminate\Contracts\Queue\ShouldQueue;
++use Illuminate\Foundation\Queue\Queueable;
++
++class ApproveMatchedReceivables implements ShouldQueue
++{
++    use Queueable;
++    public int $tries=3;
++    public int $timeout=600;
++    public function __construct(public string $runId,public int $offset=0){}
++    public function backoff():array{return [10,30];}
++    public function handle(ArMatchedApproval $approval):void
++    {
++        try{$approval->process($this->runId,$this->offset);}
++        catch(\DomainException|\Illuminate\Auth\Access\AuthorizationException $e){$approval->blocked($this->runId,$e);}
++    }
++    public function failed(?\Throwable $e):void{app(ArMatchedApproval::class)->blocked($this->runId,$e??new \DomainException('AR_AUTOMATION_WORKER_FAILED'));}
++}
+--- a/faros-app/app/Jobs/AnalyzeReceivables.php
++++ b/faros-app/app/Jobs/AnalyzeReceivables.php
+@@ -6,6 +6,10 @@
+     use Queueable; public $tries=3;public $timeout=600;
+     public function backoff():array{return [10,30];}
+     public function __construct(public string $runId){}
+-    public function handle(\App\Services\Reconciliation\ArAnalysis $analysis):void{$analysis->execute($this->runId);}
++    public function handle(\App\Services\Reconciliation\ArAnalysis $analysis):void{
++        $analysis->execute($this->runId);
++        try{app(\App\Services\Reconciliation\ArMatchedApproval::class)->request($this->runId);}
++        catch(\DomainException|\Illuminate\Auth\Access\AuthorizationException $e){app(\App\Services\Reconciliation\ArMatchedApproval::class)->blocked($this->runId,$e);}
++    }
+     public function failed(?\Throwable $e):void{$run=\App\Models\ArAnalysisRun::find($this->runId);if($run&&in_array($run->status,['completed','failed'],true))return;app(\App\Services\Reconciliation\ArAnalysis::class)->failed($this->runId);}
+ }
+--- a/faros-app/app/Services/Reconciliation/ReconciliationWorkflow.php
++++ b/faros-app/app/Services/Reconciliation/ReconciliationWorkflow.php
+@@ -213,7 +213,8 @@
+                     throw new DomainException('RECON_STALE_VERSION');
+                 }
+                 if($c->status==='rejected'){throw new DomainException('RECON_TERMINAL_CASE');}
+-                $automaticAuthority = $automatic ? app(BankMatchingAutomation::class)->authorizeAutomaticCase($actor, $c) : null;
++                $automation = $automatic ? ($c->module==='ar' ? app(ArMatchedApproval::class) : app(BankMatchingAutomation::class)) : null;
++                $automaticAuthority = $automation?->authorizeAutomaticCase($actor, $c);
+                 if($action==='reject'){
+                     if(!in_array($c->status,['submitted','reviewed'],true)||app(TestingWorkflowAccess::class)->overlaps($actor,$c->environment,$c->company_id,[$c->maker_id],$companies)){throw new DomainException('RECON_INDEPENDENCE_REQUIRED');}
+                     app(ApprovalPolicy::class)->enforce($c,$actor,'reviewer');$this->resourceLocks($c);
+@@ -269,7 +270,7 @@
+                 if ($action !== 'approve') {
+                     $c->update(['status' => $action === 'submit' ? 'submitted' : 'reviewed', 'reviewer_id' => $action === 'review' ? $actor->id : null, 'version' => $c->version + 1]);
+                     $this->event($c, $actor, $action === 'submit' ? 'submitted' : 'reviewed');
+-                    if ($automatic) { app(BankMatchingAutomation::class)->recordAutomaticStage($actor, $c, $automaticAuthority); }
++                    if ($automatic) { $automation->recordAutomaticStage($actor, $c, $automaticAuthority); }
+                     if ($c->module === 'bank' && app(BankReservations::class)->required($c->sap_data_source_id)) { app(BankReservations::class)->workflow($actor, $c); }
+ 
+                     return null;
+@@ -312,7 +313,7 @@
+                 if ($c->module === 'bank' && app(BankReservations::class)->required($c->sap_data_source_id)) {
+                     app(BankReservations::class)->finalize($actor, $c, $s);
+                 }
+-                if ($automatic) { app(BankMatchingAutomation::class)->recordAutomaticStage($actor, $c, $automaticAuthority); }
++                if ($automatic) { $automation->recordAutomaticStage($actor, $c, $automaticAuthority); }
+ 
+                 return $s;
+             }, 3);
+@@ -349,6 +350,7 @@
+     private function revalidate(ReconciliationCase $c): array
+     {
+         $p = $c->payload;
++        if($c->module==='ar'&&($p['kind']??null)==='ar_matched_review')return app(ArMatchedReviewEvidence::class)->revalidate($c);
+         if($c->module==='ar'&&($p['kind']??null)==='ar_allocation'){
+             $fresh=app(ArProposals::class)->revalidate($c);$fresh['request_hash']=$p['request_hash'];$fresh['namespace']=$p['namespace'];return $fresh;
+         }
+--- a/faros-app/app/Services/Reporting/ManagementReports.php
++++ b/faros-app/app/Services/Reporting/ManagementReports.php
+@@ -347,7 +347,7 @@
+                 throw new DomainException('REPORT_REVIEW_INTEGRITY');
+             }
+         }
+-        if ($c->status !== 'approved' || (count(array_unique([$s->maker_id, $s->reviewer_id, $s->approver_id])) !== 3 && ! app(TestingWorkflowAccess::class)->recordedApproval($s->environment, $s->company_id, $c->id, $s->version, $s->maker_id, $s->reviewer_id, $s->approver_id) && ! app(\App\Services\Reconciliation\BankMatchingAutomation::class)->recordedApproval($c, $s)) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
++        if ($c->status !== 'approved' || (count(array_unique([$s->maker_id, $s->reviewer_id, $s->approver_id])) !== 3 && ! app(TestingWorkflowAccess::class)->recordedApproval($s->environment, $s->company_id, $c->id, $s->version, $s->maker_id, $s->reviewer_id, $s->approver_id) && ! app(\App\Services\Reconciliation\BankMatchingAutomation::class)->recordedApproval($c, $s) && ! app(\App\Services\Reconciliation\ArMatchedApproval::class)->recordedApproval($c, $s)) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
+             throw new DomainException('REPORT_REVIEW_INTEGRITY');
+         }
+         app(CashEvidence::class)->event('recon.snapshot_completed', $s->id, $s->content_hash);
+--- a/faros-app/app/Providers/AppServiceProvider.php
++++ b/faros-app/app/Providers/AppServiceProvider.php
+@@ -18,6 +18,7 @@
+      */
+     public function register(): void
+     {
++        $this->app->scoped(\App\Services\Reconciliation\ArMatchedReviewEvidence::class);
+         $this->app->scoped(\App\Services\Reconciliation\BankDisplayReadScope::class);
+         $this->app->bind(\App\Services\Reconciliation\BankGlOpeningEvidence::class,fn()=>app(\App\Services\Reconciliation\BankDisplayReadScope::class)->remember('opening-proof-reader',fn()=>new \App\Services\Reconciliation\BankGlOpeningEvidence));
+         $this->app->singleton(\App\Services\ManagedJobLease::class);
+--- a/faros-app/app/Support/OperationMessage.php
++++ b/faros-app/app/Support/OperationMessage.php
+@@ -30,6 +30,13 @@
+             'AR_ALLOCATION_CAPACITY' => 'Kapasitas pembayaran atau invoice sudah dipakai/dicadangkan. Muat ulang dan periksa alokasi.',
+             'AR_CAPACITY_UNKNOWN','AR_SOURCE_APPLICATION_UNPROVEN' => 'Saldo atau aplikasi pembayaran belum dapat dibuktikan. Lengkapi sumber sebelum membuat alokasi.',
+             'AR_TASK_ON_HOLD' => 'Dokumen sedang ditahan atau menunggu koreksi SAP. Reviewer perlu memvalidasi dan membuka kembali tugas.',
++            'AR_AUTOMATION_DISABLED','AR_AUTOMATION_POLICY_CHANGED' => 'Kebijakan approval AR otomatis dinonaktifkan atau berubah. Administrator perlu memeriksa pengaturan sebelum proses dilanjutkan.',
++            'AR_AUTOMATION_POLICY_INTEGRITY','AR_AUTOMATION_CASE_AUTHORITY' => 'Bukti otorisasi approval AR otomatis tidak sesuai. Periksa audit dan sumber; persetujuan ditahan.',
++            'AR_AUTOMATION_NOT_MATCHED' => 'Invoice belum berstatus Matched dengan saldo terbukti nol pada cut-off ini. Periksa rincian bukti sebelum persetujuan.',
++            'AR_AUTOMATION_EVIDENCE' => 'Bukti sumber belum lolos validasi ulang untuk approval pada cut-off ini. Persetujuan ditahan untuk pemeriksaan.',
++            'APPROVAL_REQUIRED_ROLE_MISSING' => 'Akun pelaksana belum memiliki peran yang diwajibkan kebijakan approval perusahaan. Administrator perlu memeriksa peran yang sudah dikonfigurasi.',
++            'AR_AUTOMATION_ALREADY_REVIEWED','AR_AUTOMATION_HUMAN_CASE','AR_AUTOMATION_EXISTING_CLAIM' => 'Invoice sudah memiliki review, keputusan pengguna, atau alokasi. Sistem mempertahankan proses tersebut dan tidak membuat persetujuan ganda.',
++            'AR_AUTOMATION_APPROVAL_BLOCKED','AR_AUTOMATION_WORKER_FAILED' => 'Worker approval AR tertahan. Periksa riwayat proses dan pulihkan worker; hasil yang sudah disetujui tetap tersimpan.',
+             'AR_PROPOSAL_RELATIONSHIP' => 'Customer, invoice, pembayaran atau akun kontrol tidak sesuai. Gunakan hubungan sumber yang sah.',
+             'AR_TASK_STALE','AR_IDEMPOTENCY_CONFLICT' => 'Versi atau isi permintaan berubah. Muat ulang sebelum mencoba kembali.',
+             'AR_ANALYSIS_INTEGRITY','AR_RESULT_INTEGRITY','AR_CLAIM_INTEGRITY','AR_TASK_INTEGRITY' => 'Bukti AR tidak dapat diautentikasi. Proses dihentikan; periksa audit dan sumber.',
+--- a/faros-app/config/v2.php
++++ b/faros-app/config/v2.php
+@@ -1,6 +1,8 @@
+ <?php
+ 
+ return [
++    'ar_automatic_approval' => env('FAROS_AR_AUTOMATIC_APPROVAL', env('APP_ENV') === 'local'),
++    'ar_approval_batch_groups' => 30,
+     'report_async_display' => env('FAROS_REPORT_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+     'dashboard_async_display' => env('FAROS_DASHBOARD_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+     'bank_async_display' => env('FAROS_BANK_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+--- a/faros-app/.env.example
++++ b/faros-app/.env.example
+@@ -55,3 +55,6 @@
+ 
+ # Source ID -> inclusive provisional matching score; ties and hard constraints remain guarded.
+ FAROS_BANK_CONFIDENCE_MATCH_THRESHOLDS={}
++
++# AR matched review automation requires a signed directive and existing AR stage rights.
++FAROS_AR_AUTOMATIC_APPROVAL=false
+--- a/faros-app/public/css/ar-workspace.css
++++ b/faros-app/public/css/ar-workspace.css
+@@ -81,3 +81,6 @@
+ .ar-portfolio-basis{font-size:10px;color:#216444;margin:0 0 7px}.ar-portfolio-basis>summary{cursor:pointer}.ar-portfolio-basis form{display:flex;align-items:end;gap:8px;flex-wrap:wrap;padding:8px}.ar-portfolio-basis label{display:grid;gap:4px}.ar-portfolio-basis select{padding:5px;border:1px solid #b8ddca;border-radius:6px}.ar-portfolio-basis p{max-width:100%;margin:6px 0;line-height:1.5}.ar-portfolio-summary{margin:9px 0;padding:10px}.ar-portfolio-summary>summary{cursor:pointer;font-size:12px;font-weight:700}.ar-portfolio-summary>summary span{font-size:10px;font-weight:400}.ar-portfolio-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}.ar-portfolio-metrics a{display:grid;gap:4px;padding:9px;border-radius:8px;background:#edf9f2;color:#145d3b;text-decoration:none}.ar-portfolio-metrics span{font-weight:700}.ar-portfolio-tables{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ar-portfolio-tables section{min-width:0}.ar-portfolio-tables h3{font-size:12px}.ar-portfolio-tables p{font-size:10px}.ar-portfolio-summary p{overflow-wrap:anywhere}.ar-aging-summary{grid-template-columns:repeat(5,minmax(0,1fr))}@media(max-width:700px){.ar-portfolio-metrics,.ar-portfolio-tables{grid-template-columns:1fr 1fr}}@media(max-width:500px){.ar-portfolio-metrics,.ar-portfolio-tables{grid-template-columns:1fr}.ar-aging-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ 
+ .ar-v2-workspace .ar-aging-summary{grid-template-columns:repeat(5,minmax(0,1fr))}.ar-v2-workspace .ar-bottom-grid .ar-aging-bar:first-of-type{display:grid}.ar-v2-workspace .ar-bottom-grid .ar-aging-bar{margin:6px 0}@media(max-width:700px){.ar-v2-workspace .ar-aging-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
++
++/* Source-bound automatic AR review progress. */
++.ar-automation-status[data-ar-automatic-review]{display:grid;gap:6px;margin:10px 0;border:1px solid #badfc8;border-left:4px solid #158454;line-height:1.5;overflow-wrap:anywhere}.ar-automation-status[data-ar-automatic-review] strong{font-size:14px;color:#075340}.ar-automation-status[data-ar-automatic-review] small{font-size:11px}.ar-automation-status[data-ar-automatic-review="blocked"]{background:#fff9e9;border-color:#e7c56d}
+--- a/faros-app/resources/views/workspace/pages/ar-workspace.blade.php
++++ b/faros-app/resources/views/workspace/pages/ar-workspace.blade.php
+@@ -25,6 +25,7 @@
+ @if($errors->any())<div class="control-feedback error" role="alert"><ul>@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul></div>@endif
+ @if($processing)<p class="ar-automation-status" role="status" data-ar-analysis-pending="{{ implode(',',$processing) }}">Sistem sedang menelusuri dan menganalisis dokumen SAP otomatis. Hasil diperbarui tanpa matching manual.</p>@endif
+ @include('workspace.pages.ar-portfolio-basis')
++@include('workspace.pages.ar-automatic-approval')
+ <div class="ar-kpis" data-ar-kpis>
+ @foreach([
+  [$currentBasis?'Piutang Outstanding (SAP)':'Piutang Terbukti (Cut-off)',$money($kpiOpen),'coins','amber',($openPartial?'Subtotal diketahui; total belum final. ':'').($currentBasis?($summary['unknown_open'].' saldo belum tersedia; cakupan invoice snapshot'):($summary['unknown_open'].' invoice belum dapat dipastikan'))],
+--- a/faros-app/resources/views/workspace/pages/ar-detail.blade.php
++++ b/faros-app/resources/views/workspace/pages/ar-detail.blade.php
+@@ -1,6 +1,9 @@
+ <aside class="ar-card ar-detail"><h2><x-ui.icon name="statement" :size="20"/>Detail &amp; Rekomendasi Pencocokan</h2>
+ <div class="ar-detail-content">
+ @if($selectedData)
++@php($selectedWorkflow=$workflowByDocument[$selected->id]??['status'=>'NO_REVIEW','case_id'=>null])
++@php($selectedAutoRun=collect($runs)->firstWhere('id',$selected->ar_analysis_run_id))
++@php($selectedAutoState=$selectedAutoRun?app(\App\Services\Reconciliation\ArMatchedApproval::class)->state($selectedAutoRun):['status'=>'not_requested'])
+ 
+ @include('workspace.pages.ar-detail-facts')
+ @include('workspace.pages.document-reading-conflicts')
+@@ -19,7 +22,7 @@
+ @if($tab!=='Matching Workspace')<a class="control-link" data-premium-nav href="{{ $link(['tab'=>'Matching Workspace','selected'=>$selected?->id]) }}">Pilih Kandidat Lain / Lihat Semua</a>@endif
+ @endif
+ <details class="ar-extended-source"><summary>SAP Status / Workflow FAROS / Bukti Sumber</summary>@if($selectedData['family']==='Invoices')<p class="ar-muted">Status jatuh tempo: {{ $selectedData['open_amount']===null?'Saldo belum terbukti':(\App\Support\Decimal::cmp($selectedData['open_amount'],'0')<=0?'Lunas dari bukti sumber':(!$selectedData['due_date']?'Tanggal belum terbukti':($selectedData['due_date']<$cutoff?'Overdue':($selectedData['due_date']<=\Carbon\CarbonImmutable::parse($cutoff)->addDays(7)->toDateString()?'Due Soon (7 hari)':'Not Yet Due')))) }}</p>@endif<dl class="ar-detail-facts ar-extended-facts"><dt>No Dokumen</dt><dd>{{ $selectedData['doc_num'] }}</dd><dt>Customer</dt><dd data-ar-private>{{ $selectedData['card_name'] }}</dd><dt>Tanggal</dt><dd>{{ $selectedData['posting_date'] }}</dd><dt>Jatuh Tempo</dt><dd>{{ $selectedData['due_date']??'Belum terbukti' }}</dd><dt>Nilai Dokumen</dt><dd>{{ $money($selectedData['document_total']) }}</dd><dt>SAP Open Balance as-of</dt><dd>{{ $money($selectedData['open_amount']) }}</dd><dt>Aplikasi Sumber Diketahui</dt><dd>{{ $money($selectedData['applied_amount']) }}</dd><dt>SAP Status</dt><dd><span class="ar-status">{{ $selectedData['sap_status'] }}</span><small>{{ $selectedData['sap_status_basis']??'Status pada ekstraksi SAP' }}</small></dd><dt>Matching FAROS</dt><dd><span class="ar-status ar-status-{{ strtolower($selectedData['matching_status']) }}">{{ $labels[$selectedData['matching_status']] }}</span></dd><dt>Workflow FAROS</dt><dd>{{ $case?($caseStatus[$case->status]??$case->status):($caseStatus[$workflowByDocument[$selected->id]['status']]??'Belum ada review') }}</dd><dt>Sumber</dt><dd>{{ $selectedRun?->company_db }} · {{ $currency }}<small>{{ $cutoff }}</small></dd></dl></details><details><summary>Alokasi pembayaran dari SAP ({{ count($selectedData['applications']) }})</summary>@foreach($selectedData['applications'] as $application)<p>{{ $application['kind'] }} #{{ $application['source_key'] }} · {{ $money($application['amount']) }} · {{ $application['date'] }}</p>@endforeach<p class="ar-muted">Aplikasi aktual dari sumber; proposal FAROS tidak ditambahkan kembali ke saldo SAP.</p></details>
+-@if($selectedData['family']==='Invoices'&&!($selectedData['cancelled']??false))<form id="ar-draft-review" method="post" action="{{ route('documents.create','ar') }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="sap_snapshot_id" value="{{ $selectedRun?->sap_snapshot_id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="currency" value="{{ $currency }}"><input type="hidden" name="control_account" value="{{ $selectedData['control_account'] }}"><input type="hidden" name="card_code" value="{{ $selectedData['card_code'] }}"><input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><button class="control-button" type="submit" @disabled(!$capabilities['reconcile']) data-pending-label="Memvalidasi…">Simpan Draft Review</button></form>@endif
++@if($selectedWorkflow['case_id'])<a data-premium-nav class="control-button" href="{{ $link(['tab'=>'Approval','case_id'=>$selectedWorkflow['case_id']]) }}">{{ $selectedWorkflow['status']==='approved'?'Approved FAROS · Lihat bukti':'Lihat proses review' }}</a>@elseif($selectedData['matching_status']==='MATCHED'&&in_array($selectedAutoState['status'],['queued','approving'],true))<p role="status">Simpan, review &amp; approval diproses otomatis.</p>@elseif($selectedData['family']==='Invoices'&&!($selectedData['cancelled']??false))<form id="ar-draft-review" method="post" action="{{ route('documents.create','ar') }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="sap_snapshot_id" value="{{ $selectedRun?->sap_snapshot_id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="currency" value="{{ $currency }}"><input type="hidden" name="control_account" value="{{ $selectedData['control_account'] }}"><input type="hidden" name="card_code" value="{{ $selectedData['card_code'] }}"><input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><button class="control-button" type="submit" @disabled(!$capabilities['reconcile']) data-pending-label="Memvalidasi…">Simpan Draft Review</button></form>@endif
+ @if($selectedData['matching_status']!=='EXCLUDED')
+ @if($tab==='Dashboard AR')<div popover id="ar-assign-popover" class="ar-assign-popover"><h3>Tugaskan / Investigasi</h3>@else<details><summary>Tugaskan / Investigasi</summary>@endif<form method="post" action="{{ route('ar.exceptions.open') }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="document_id" value="{{ $selected->id }}"><label>Alasan<select name="category">@foreach(['PAYMENT_NOT_ALLOCATED'=>'Payment belum dialokasikan','PARTIAL_PAYMENT'=>'Pembayaran parsial','NO_PAYMENT_FOUND'=>'Payment belum ditemukan','WRONG_CUSTOMER'=>'Periksa customer','WRONG_INVOICE'=>'Periksa invoice','AMOUNT_DIFFERENCE'=>'Selisih nominal','CREDIT_MEMO_VERIFICATION'=>'Verifikasi credit memo','DOWN_PAYMENT_VERIFICATION'=>'Verifikasi down payment','DUPLICATE_PAYMENT'=>'Dugaan duplikasi','MISSING_SAP_DOCUMENT'=>'Bukti SAP belum lengkap','SAP_DATA_CONFLICT'=>'Konflik data SAP','CURRENCY_DIFFERENCE'=>'Perbedaan currency'] as $k=>$text)<option value="{{ $k }}">{{ $text }}</option>@endforeach</select></label><button class="control-button" type="submit" @disabled(!$capabilities['reconcile'])>Buka Exception</button></form>@if($tab==='Dashboard AR')<button type="button" class="control-button" popovertarget="ar-assign-popover" popovertargetaction="hide">Tutup</button></div>@else</details>@endif
+ @endif
+--- a/faros-app/resources/views/workspace/pages/ar-detail-actions.blade.php
++++ b/faros-app/resources/views/workspace/pages/ar-detail-actions.blade.php
+@@ -6,6 +6,10 @@
+ <button type="submit" form="ar-candidate-0" class="control-button control-primary" @disabled(!$primaryCandidate||(!$primaryCandidate['eligible']&&!($primaryCandidate['proposal_allowed']??false))||!$capabilities['reconcile']) title="{{ $primaryCandidate?'Simpan sesuai bukti dan approval FAROS':'Belum ada kandidat yang memenuhi syarat' }}">{{ ($primaryCandidate['mode']??null)==='UNAPPLIED_PROPOSAL'?'Usulkan & Review':'Cocokkan' }}</button>
+ @endif
+ <a data-premium-nav class="control-button" href="{{ $link(['tab'=>'Matching Workspace','selected'=>$selected?->id]) }}">Kandidat Lain</a>
+-@if($selectedData['family']==='Invoices'&&!($selectedData['cancelled']??false))<button type="submit" form="ar-draft-review" class="control-button" @disabled(!$capabilities['reconcile'])>Simpan &amp; Review</button>@endif
++@if($selectedWorkflow['case_id'])
++<a data-premium-nav class="control-button" href="{{ $link(['tab'=>'Approval','case_id'=>$selectedWorkflow['case_id']]) }}">{{ $selectedWorkflow['status']==='approved'?'Approved FAROS · Lihat bukti':'Lihat proses review' }}</a>
++@elseif($selectedData['matching_status']==='MATCHED'&&in_array($selectedAutoState['status'],['queued','approving'],true))
++<span class="ar-status ar-status-matched" role="status">Simpan, review &amp; approval diproses otomatis</span>
++@elseif($selectedData['family']==='Invoices'&&!($selectedData['cancelled']??false))<button type="submit" form="ar-draft-review" class="control-button" @disabled(!$capabilities['reconcile'])>Simpan &amp; Review</button>@endif
+ <button type="button" class="control-button" popovertarget="ar-assign-popover" @disabled(!$capabilities['reconcile']||$selectedData['matching_status']==='EXCLUDED')>Tugaskan</button>
+ </div></div>
+--- /dev/null
++++ b/faros-app/resources/views/workspace/pages/ar-automatic-approval.blade.php
+@@ -0,0 +1,21 @@
++@php($arAuto=app(\App\Services\Reconciliation\ArMatchedApproval::class))
++@foreach($runs as $arRun)
++    @php($arAutoState=$arAuto->state($arRun))
++    @if($arAutoState['status']!=='not_requested')
++    <section class="ar-automation-status" role="status" data-ar-automatic-review="{{ $arAutoState['status'] }}">
++        <strong>AR Matched · Simpan, review &amp; approval otomatis</strong>
++        <small>{{ $arRun->company_db }} · {{ $arRun->environment }} · Cut-off {{ $arRun->cutoff }} · {{ $arRun->currency_code }}</small>
++        @if($arAutoState['status']==='completed')
++            <span>Pemeriksaan otomatis selesai. Hasil yang lolos tersimpan sebagai Approved; item tertahan tetap dapat diperiksa pada tab Approval dan Exception &amp; Review.</span>
++        @elseif($arAutoState['status']==='blocked')
++            <span>Proses tertahan. {{ \App\Support\OperationMessage::forCode($arAutoState['reason_code']) }} Hasil yang sudah disetujui tetap tersimpan.</span>
++        @else
++            <span>Worker memproses invoice Matched yang buktinya lengkap. {{ $arAutoState['counts']['processed_groups']??0 }}/{{ $arAutoState['counts']['total_groups']??'—' }} kelompok selesai. Muat ulang untuk melihat kemajuan.</span>
++        @endif
++        @if($arAutoState['blocked_reasons']??[])
++        <details><summary>{{ array_sum($arAutoState['blocked_reasons']) }} kelompok tertahan · lihat alasan</summary><ul>@foreach($arAutoState['blocked_reasons'] as $reason=>$count)<li>{{ $count }} kelompok: {{ \App\Support\OperationMessage::forCode($reason) }}</li>@endforeach</ul><small>Periksa bukti sumber atau kewenangan yang disebutkan sebelum melanjutkan.</small></details>
++        @endif
++        <small>Persetujuan FAROS mengikuti izin dan validasi sumber. Saldo SAP tidak dihitung ulang dari persetujuan ini.</small>
++    </section>
++    @endif
++@endforeach
+--- /dev/null
++++ b/faros-app/tests/Feature/ArMatchedApprovalTest.php
+@@ -0,0 +1,156 @@
++<?php
++namespace Tests\Feature;
++
++use App\Jobs\ApproveMatchedReceivables;
++use App\Models\{ArDocumentResult,ArSettlement,AuditEvent,ReconciliationCase,ReconciliationSnapshot};
++use App\Services\{SecurityAdministration,TestingWorkflowAccess};
++use App\Services\Reconciliation\{ArAnalysis,ArExceptions,ArMatchedApproval,ArMatchedReviewEvidence,ArProposals,ReconciliationWorkflow};
++use App\Services\Sap\SapRegistry;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{DB,Queue};
++use Illuminate\Support\Str;
++use Tests\Support\{ArFixture,ReconciliationFixture};
++use Tests\TestCase;
++
++/** Production namespaces are synthetic and exist only behind TestDatabaseGuard. */
++class ArMatchedApprovalTest extends TestCase
++{
++    use DatabaseTransactions,ArFixture,ReconciliationFixture;
++    protected function setUp():void
++    {
++        parent::setUp();config(['v2.ar_workspace'=>true,'v2.ar_automatic_approval'=>true,'v2.ar_approval_batch_groups'=>5,'sap.production_enabled'=>true]);$this->financeFixture();
++        $role=app(SecurityAdministration::class)->role($this->admin,['code'=>'qa_ar_auto_'.Str::lower(Str::random(8)),'label'=>'Synthetic AR automation executor','permissions'=>array_keys(config('security.permissions'))]);
++        DB::table('user_roles')->insert(['user_id'=>$this->maker->id,'role_id'=>$role->id]);app(SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,true,true);
++        $this->source=app(SapRegistry::class)->create($this->admin,['company_id'=>$this->company->id,'environment'=>'Production','company_db'=>'SYNTHETIC_AR_AUTOMATION','base_url'=>'https://erp.example.invalid:50000/b1s/v2'],['username'=>'synthetic-reader','password'=>'synthetic-only']);
++        app(SapRegistry::class)->active($this->admin,$this->source->id,true);$this->source->refresh();config(['sap.local_currencies.'.$this->source->id=>'IDR']);
++        app(ArMatchedApproval::class)->configure($this->maker,true);
++    }
++    private function analyze(?array $objects=null)
++    {
++        $this->sap=$this->snapshot($objects??$this->arObjects());$a=app(ArAnalysis::class);$run=$a->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);$a->execute($run->id);return $run->fresh();
++    }
++    private function request($run):ArMatchedApproval
++    {
++        $a=app(ArMatchedApproval::class);$this->assertTrue($a->request($run->id));return $a;
++    }
++    public function test_matched_production_saves_reviews_approves_and_repeat_is_safe():void
++    {
++        $run=$this->analyze();$a=$this->request($run);$this->assertFalse($a->request($run->id));$a->process($run->id);
++        $case=ReconciliationCase::where('sap_data_source_id',$this->source->id)->sole();$snapshot=ReconciliationSnapshot::where('reconciliation_case_id',$case->id)->sole();
++        $this->assertSame('approved',$case->status);$this->assertSame('ar_matched_review',$case->payload['kind']);$this->assertSame(4,$case->version);
++        $this->assertSame($case->maker_id,$case->reviewer_id);$this->assertSame($case->maker_id,$case->approver_id);$this->assertTrue($a->recordedApproval($case,$snapshot));
++        $this->assertSame('settled_evidenced',ArSettlement::where('reconciliation_snapshot_id',$snapshot->id)->sole()->status);
++        $this->assertNull($snapshot->payload['gl']['difference']);$this->assertFalse($snapshot->payload['gl']['subledger_complete']);
++        $this->assertSame(3,AuditEvent::where('action','ar.automatic_review_stage')->where('entity_id',$case->id)->count());
++        $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
++        $view=$this->get('/workspace/ar?'.http_build_query(['mode'=>'operational','tab'=>'Matching Workspace','source_id'=>$this->source->id,'cutoff'=>$run->cutoff,'currency'=>'IDR']))->assertOk()->assertSee('Pemeriksaan otomatis selesai.')->assertSee('Approved FAROS · Lihat bukti');
++        if(getenv('FAROS_AR_AUTO_CAPTURE')==='1')file_put_contents(base_path('../docs/evidence/ar-matched-approval/2026-12-14/testing-approved.html'),$view->getContent());
++        $a->process($run->id);$this->assertSame(1,ReconciliationSnapshot::where('reconciliation_case_id',$case->id)->count());$this->assertSame(1,ArSettlement::where('reconciliation_snapshot_id',$snapshot->id)->count());
++        $a->configure($this->maker,false);$this->assertTrue($a->recordedApproval($case,$snapshot));
++        $this->assertSame($snapshot->payload,(new \ReflectionMethod(\App\Services\Reporting\ManagementReports::class,'review'))->invoke(app(\App\Services\Reporting\ManagementReports::class),$snapshot));
++        Queue::assertPushed(ApproveMatchedReceivables::class,1);
++        $this->assertSame(0,\App\Models\ArAllocationClaim::where('sap_data_source_id',$this->source->id)->count());
++    }
++    public function test_manual_case_cannot_inherit_machine_authority_or_manual_self_review():void
++    {
++        $this->analyze();$w=app(ReconciliationWorkflow::class);$case=$w->createDocument($this->maker,'ar',$this->arInput());
++        try{$w->transitionAutomatic($this->maker,$case->id,'submit',$case->version);$this->fail('Manual case received machine authority');}catch(\DomainException $e){$this->assertSame('AR_AUTOMATION_CASE_AUTHORITY',$e->getMessage());}
++        $w->transition($this->maker,$case->id,'submit',$case->version);$case->refresh();$this->expectExceptionMessage('RECON_INDEPENDENCE_REQUIRED');$w->transition($this->maker,$case->id,'review',$case->version);
++    }
++    public function test_partial_and_cancelled_are_not_approved_and_do_not_pollute_matched_scope():void
++    {
++        $o=$this->arObjects();$second=$o['Invoices'][0];$second['DocEntry']=11;$second['TransNum']=11;$second['DocumentStatus']='bost_Open';$o['Invoices'][]=$second;
++        $j=$o['JournalEntries'][array_key_last($o['JournalEntries'])];$j['JdtNum']=11;$j['Original']=11;$o['JournalEntries'][]=$j;
++        $cancel=$second;$cancel['DocEntry']=12;$cancel['TransNum']=12;$cancel['Cancelled']='tYES';$o['Invoices'][]=$cancel;
++        $run=$this->analyze($o);$a=$this->request($run);$a->process($run->id);$case=ReconciliationCase::where('sap_data_source_id',$this->source->id)->sole();
++        $this->assertSame(['10'],array_column($case->payload['rows'],'invoice_key'));$this->assertSame(1,$case->payload['summary']['documents']);$this->assertSame('0.0000',$case->payload['summary']['open_amount']);
++        $this->assertSame(1,ArSettlement::where('sap_data_source_id',$this->source->id)->count());
++    }
++    public function test_hold_and_existing_manual_review_are_preserved():void
++    {
++        $run=$this->analyze();$row=ArDocumentResult::where('ar_analysis_run_id',$run->id)->where('family','Invoices')->sole();$task=app(ArExceptions::class)->open($this->maker,$row->id,'SAP_DATA_CONFLICT');app(ArExceptions::class)->change($this->maker,$task->id,$task->version,'hold');
++        $a=$this->request($run);$a->process($run->id);$this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
++        $task->refresh();app(ArExceptions::class)->change($this->maker,$task->id,$task->version,'reopen');$case=app(ReconciliationWorkflow::class)->createDocument($this->maker,'ar',$this->arInput());$a->process($run->id);
++        $this->assertSame('draft',$case->fresh()->status);$this->assertSame(0,ReconciliationSnapshot::where('reconciliation_case_id',$case->id)->count());
++    }
++    public function test_policy_permission_and_production_revocation_stop_work():void
++    {
++        $run=$this->analyze();$a=$this->request($run);config(['sap.production_enabled'=>false]);
++        try{$a->process($run->id);$this->fail('Disabled Production approved');}catch(\DomainException $e){$this->assertSame('SAP_PRODUCTION_NOT_ENABLED',$e->getMessage());}
++        config(['sap.production_enabled'=>true]);$a->configure($this->maker,false);try{$a->process($run->id);$this->fail('Disabled AR policy approved');}catch(\DomainException $e){$this->assertSame('AR_AUTOMATION_DISABLED',$e->getMessage());}
++        $a->configure($this->maker,true);$a->request($run->id);DB::table('user_company_access')->where('user_id',$this->maker->id)->where('company_id',$this->company->id)->update(['can_approve'=>false]);
++        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);$a->process($run->id);
++    }
++    public function test_newer_snapshot_stops_old_matching_before_any_case():void
++    {
++        $run=$this->analyze();$a=$this->request($run);$this->snapshot($this->arObjects());$this->expectException(\DomainException::class);$a->process($run->id);
++    }
++    public function test_verified_credit_and_internal_reconciliation_matches_are_supported():void
++    {
++        foreach(['credit','ir'] as $mode){
++            $o=$this->arObjects();$o=$mode==='credit'?$this->creditAr($this->partialAr($o)):$this->unresolvedAr($o);
++            if($mode==='ir'){$o['JournalEntries'][array_key_last($o['JournalEntries'])]['JournalEntryLines'][0]['Credit']='100000';$o['JournalEntries'][array_key_last($o['JournalEntries'])]['JournalEntryLines'][1]['Debit']='100000';$o['InternalReconciliations']=[$this->arIr(1,'100000','30',50,50,0)];}
++            $run=$this->analyze($o);$a=$this->request($run);$a->process($run->id);$this->assertSame(1,ReconciliationSnapshot::where('module','ar')->where('sap_snapshot_id',$run->sap_snapshot_id)->count());
++        }
++    }
++    public function test_unmatched_result_and_cross_source_selection_cannot_be_prepared():void
++    {
++        $run=$this->analyze($this->partialAr($this->arObjects()));$row=ArDocumentResult::where('ar_analysis_run_id',$run->id)->where('family','Invoices')->sole();
++        try{app(ArMatchedReviewEvidence::class)->prepare($run,[$row->id]);$this->fail('Partial match approved');}catch(\DomainException $e){$this->assertSame('AR_AUTOMATION_NOT_MATCHED',$e->getMessage());}
++        $run=$this->analyze();$this->source=\App\Models\SapDataSource::findOrFail($this->account->sap_data_source_id);$foreign=$this->analyze();$other=ArDocumentResult::where('ar_analysis_run_id',$foreign->id)->where('family','Invoices')->sole();
++        $this->assertSame('Production',$run->environment);$this->assertSame('Testing',$foreign->environment);$this->assertSame($row->source_key,$other->source_key);
++        $this->expectExceptionMessage('AR_AUTOMATION_NOT_MATCHED');app(ArMatchedReviewEvidence::class)->prepare($run,[$other->id]);
++    }
++    public function test_analysis_job_requests_automatic_review_once_and_get_does_not():void
++    {
++        $run=$this->analyze();$hash=$run->content_hash;
++        $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
++        $this->get('/workspace/ar?'.http_build_query(['mode'=>'operational','tab'=>'Approval','source_id'=>$this->source->id,'cutoff'=>$run->cutoff,'currency'=>'IDR']))->assertOk();
++        Queue::assertNotPushed(ApproveMatchedReceivables::class);$this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
++        $job=new \App\Jobs\AnalyzeReceivables($run->id);$job->handle(app(ArAnalysis::class));$job->handle(app(ArAnalysis::class));
++        Queue::assertPushed(ApproveMatchedReceivables::class,1);$this->assertSame($hash,$run->fresh()->content_hash);
++    }
++    public function test_configured_approval_role_is_still_enforced():void
++    {
++        $p=app(\App\Services\ApprovalPolicy::class);$id=$p->draft($this->admin,['company_id'=>$this->company->id,'code'=>'qa_ar_policy','transaction_type'=>'ar','environment'=>'Production','currency_code'=>'IDR','min_amount'=>'0','max_amount'=>null,'preparer_role_id'=>\App\Models\Role::where('code','accounting_staff')->value('id'),'reviewer_role_id'=>\App\Models\Role::where('code','accounting_supervisor')->value('id'),'approver_role_id'=>\App\Models\Role::where('code','finance_accounting_manager')->value('id')]);$p->publish($this->maker,[$id]);
++        $run=$this->analyze();$a=$this->request($run);$a->process($run->id);$this->assertSame(0,ReconciliationSnapshot::where('module','ar')->where('sap_snapshot_id',$run->sap_snapshot_id)->count());
++        $this->assertSame('submitted',ReconciliationCase::where('sap_data_source_id',$this->source->id)->sole()->status);
++        $this->assertSame(['APPROVAL_REQUIRED_ROLE_MISSING'=>1],$a->state($run)['blocked_reasons']);
++        $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
++        $response=$this->get('/workspace/ar?'.http_build_query(['mode'=>'operational','tab'=>'Approval','source_id'=>$this->source->id,'cutoff'=>$run->cutoff,'currency'=>'IDR']))->assertOk()->assertSee('kelompok tertahan')->assertSee('peran yang diwajibkan kebijakan approval perusahaan');
++        if(getenv('FAROS_AR_AUTO_CAPTURE')==='1')file_put_contents(base_path('../docs/evidence/ar-matched-approval/2026-12-14/testing-blocked.html'),$response->getContent());
++    }
++    public function test_batches_resume_and_repeated_offset_does_not_duplicate_continuation():void
++    {
++        $o=$this->arObjects();
++        for($i=11;$i<=15;$i++){
++            $invoice=$o['Invoices'][0];$invoice['DocEntry']=$i;$invoice['TransNum']=$i;$invoice['CardCode']='QA_'.$i;$o['Invoices'][]=$invoice;
++            $payment=$o['IncomingPayments'][0];$payment['DocEntry']=100+$i;$payment['CardCode']='QA_'.$i;$payment['PaymentInvoices'][0]['DocEntry']=$i;$o['IncomingPayments'][]=$payment;
++            $j=$o['JournalEntries'][3];$j['JdtNum']=$i;$j['Original']=$i;$j['JournalEntryLines'][0]['ShortName']='QA_'.$i;$o['JournalEntries'][]=$j;
++            $j=$o['JournalEntries'][1];$j['JdtNum']=100+$i;$j['Original']=100+$i;$j['JournalEntryLines'][1]['ShortName']='QA_'.$i;$o['JournalEntries'][]=$j;
++        }
++        $run=$this->analyze($o);$a=$this->request($run);$a->process($run->id);$this->assertSame('approving',$a->state($run)['status']);$this->assertSame(5,ReconciliationSnapshot::where('module','ar')->where('sap_snapshot_id',$run->sap_snapshot_id)->count());
++        $a->process($run->id);Queue::assertPushed(ApproveMatchedReceivables::class,2);$a->process($run->id,5);$this->assertSame('completed',$a->state($run)['status']);$this->assertSame(6,ReconciliationSnapshot::where('module','ar')->where('sap_snapshot_id',$run->sap_snapshot_id)->count());
++    }
++    public function test_existing_manual_source_claim_is_not_approved_twice():void
++    {
++        $run=$this->analyze();$case=app(ArProposals::class)->create($this->maker,['run_id'=>$run->id,'mode'=>'SOURCE_ATTRIBUTION','request_key'=>(string)Str::uuid(),'lines'=>[['invoice_key'=>'10','payment_key'=>'20','amount'=>'200000']]]);
++        $a=$this->request($run);$a->process($run->id);$this->assertSame('draft',$case->fresh()->status);$this->assertSame(0,ReconciliationSnapshot::where('module','ar')->where('sap_snapshot_id',$run->sap_snapshot_id)->count());
++        $this->assertSame('RESERVED',\App\Models\ArAllocationClaim::where('reconciliation_case_id',$case->id)->sole()->state);
++        DB::table('ar_allocation_claims')->where('reconciliation_case_id',$case->id)->update(['state'=>'RELEASED']);
++        $row=ArDocumentResult::where('ar_analysis_run_id',$run->id)->where('family','Invoices')->sole();$this->expectExceptionMessage('AR_CLAIM_INTEGRITY');app(ArMatchedReviewEvidence::class)->prepare($run,[$row->id]);
++    }
++    public function test_configuration_administrator_cannot_gain_financial_authority():void
++    {
++        $run=$this->analyze();$a=app(ArMatchedApproval::class);$a->configure($this->admin,true);$this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);$a->request($run->id);
++    }
++    public function test_denied_job_is_audited_against_authorized_executor_not_analysis_requester():void
++    {
++        $this->give($this->reviewer,'accounting_staff');$this->sap=$this->snapshot($this->arObjects());$analysis=app(ArAnalysis::class);
++        $run=$analysis->request($this->reviewer,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);$analysis->execute($run->id);$run->refresh();$approval=$this->request($run);
++        DB::table('user_company_access')->where('user_id',$this->maker->id)->where('company_id',$this->company->id)->update(['can_approve'=>false]);
++        (new ApproveMatchedReceivables($run->id))->handle($approval);$event=AuditEvent::where('action','ar.automatic_review_blocked')->where('entity_id',$run->id)->sole();
++        $this->assertSame($this->maker->id,$event->actor_id);$this->assertNotSame($run->actor_id,$event->actor_id);$this->assertSame('blocked',$approval->state($run)['status']);
++        $this->assertSame(0,ReconciliationSnapshot::where('module','ar')->where('sap_snapshot_id',$run->sap_snapshot_id)->count());
++    }
++}

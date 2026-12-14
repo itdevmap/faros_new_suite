@@ -8,13 +8,13 @@ use DomainException;
 
 class StatementParser
 {
-    private const ALIASES = ['date' => ['date', 'txn date', 'tanggal', 'transaction date'], 'reference' => ['reference', 'ref', 'referensi', 'no ref'], 'description' => ['description', 'narration', 'keterangan', 'deskripsi'], 'debit' => ['debit', 'debet', 'withdrawal'], 'credit' => ['credit', 'kredit', 'deposit'], 'balance' => ['balance', 'saldo'], 'native_id' => ['transaction id', 'bank transaction id', 'id transaksi']];
+    private const ALIASES = ['date' => ['date', 'txn date', 'tanggal', 'transaction date'], 'reference' => ['reference', 'ref', 'referensi', 'no ref'], 'description' => ['description', 'narration', 'keterangan', 'deskripsi'], 'debit' => ['debit', 'debet', 'withdrawal'], 'credit' => ['credit', 'kredit', 'deposit'], 'balance' => ['balance', 'saldo'], 'native_id' => ['transaction id', 'bank transaction id', 'id transaksi'], 'currency' => ['currency', 'crrency', 'ccy', 'mata uang']];
 
     public function parse(#[\SensitiveParameter] string $path, string $format, array $mapping, callable $progress): array
     {
         $auto = null;
-        if ($format === 'csv' && ($mapping['mode'] ?? ($mapping === [] ? 'auto' : 'manual')) === 'auto') {
-            $auto = app(CsvAutoMapper::class)->resolve($path, $mapping, $progress);
+        if (in_array($format, ['csv', 'xlsx', 'xls'], true) && ($mapping['mode'] ?? ($mapping === [] ? 'auto' : 'manual')) === 'auto') {
+            $auto = app(CsvAutoMapper::class)->resolve($path, $mapping, $progress, $format);
             $source = $auto['source'];
             $mapping = $auto['mapping'];
         } else {
@@ -62,6 +62,7 @@ class StatementParser
                 foreach (self::ALIASES as $field => $aliases) {
                     $raw[$field] = isset($columns[$field]) ? ($line['cells'][$columns[$field]] ?? '') : '';
                 }
+                $raw['currency_present'] = isset($columns['currency']);
                 $rows[] = $this->normalize($raw, $line['source_row'], $line['page'], $mapping, $source['date1904']);
                 if (! empty($line['source_errors'])) {
                     $last = array_key_last($rows);
@@ -97,13 +98,21 @@ class StatementParser
             $result['source_records'] = $auto['source_records'] ?? $source['grid'] ?? [];
             $result['header_row'] = $auto['detection']['header_row'] ?? (isset($headerIndex) ? $source['grid'][$headerIndex]['source_row'] : null);
         }
-        return $result;
+        return app(DerivedStatementBalances::class)->apply($result);
     }
 
     private function normalize(#[\SensitiveParameter] array $raw, int $index, int $page, array $mapping, bool $date1904): array
     {
         $errors = [];
         $currencies = [];
+        if ($raw['currency_present'] ?? false) {
+            $currency = strtoupper(trim($raw['currency'] ?? ''));
+            if (preg_match('/^[A-Z]{3}$/D', $currency)) {
+                $currencies[] = $currency;
+            } else {
+                $errors[] = 'invalid_currency';
+            }
+        }
         foreach (['debit', 'credit', 'balance'] as $field) {
             if (preg_match('/\b(IDR|USD|EUR|SGD|AUD|JPY|CNY|Rp)\s*/i', (string) ($raw[$field] ?? ''), $unit)) {
                 $currencies[] = strtoupper($unit[1]) === 'RP' ? 'IDR' : strtoupper($unit[1]);

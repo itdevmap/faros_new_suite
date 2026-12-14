@@ -1,0 +1,808 @@
+--- a/faros-app/app/Http/Controllers/ManagementReportController.php
++++ b/faros-app/app/Http/Controllers/ManagementReportController.php
+@@ -24,11 +24,7 @@
+         if (! $ids) {
+             app(AccessControl::class)->authorize($r->user(), 'reports.view');
+         }$tab = $r->validate(['tab' => ['nullable', Rule::in(ManagementReports::TABS)], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'history_page' => ['nullable', 'integer', 'min:1', 'max:1000']])['tab'] ?? 'Ringkasan';
+-        // Authenticate full source evidence even during a cold projection build.
+-        // This budget belongs only to the read-only overview, never a finance POST.
+-        if (PHP_SAPI !== 'cli' && $r->isMethod('GET') && !$report && $tab === 'Ringkasan' && !$r->boolean('details')) {
+-            set_time_limit(60);
+-        }
++        $dashboardDisplay = null;
+         $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
+         $error = null;
+         $analysis = null;
+@@ -49,7 +45,12 @@
+                     $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),$input);
+                     if($default){$input['cutoff']=$default;$input['period_start']=CarbonImmutable::parse($default)->startOfMonth()->toDateString();}
+                 }
+-                $analysis = $svc->calculate($r->user(), $input);
++                if ($tab === 'Ringkasan' && !$r->boolean('details') && config('v2.dashboard_async_display')) {
++                    $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('financial', $r->user(), $input);
++                    $analysis = $dashboardDisplay['data']['analysis'] ?? null;
++                } else {
++                    $analysis = $svc->calculate($r->user(), $input);
++                }
+             }
+         } catch (DomainException $e) {
+             $svc->rejected($r->user(), 'REPORT_CALCULATION_REFUSED');
+@@ -78,11 +79,22 @@
+ 
+         if (! $report && $tab === 'Ringkasan' && ! $r->boolean('details')) {
+             $dashboardWorkspace = true;
+-            $dashboard = app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
++            $dashboard = $dashboardDisplay['data']['dashboard'] ?? app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
++            if (!empty($dashboardDisplay['data']) && config('v2.matching')) {
++                try { $dashboard['progress'][0]=app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($r->user(),$input); }
++                catch (DomainException) {
++                    $dashboard['progress'][0]=app(OperationalDashboard::class)->present(null,$input)['progress'][0];
++                    $error='Bukti progres bank belum dapat diverifikasi. Periksa sumber dan status monitoring bank.';
++                }
++            }
++            if (!empty($dashboardDisplay['data']) && !empty($dashboard['bank_difference_evidence']['pending'])) {
++                $difference = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($r->user(),$input));
++                $dashboard['bank_difference_evidence']=$difference;$dashboard['bank_difference']=$difference['value'];
++            }
+ 
+             $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
+ 
+-            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
++            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardDisplay', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
+         }
+ 
+         $managementPage = ['fixture' => false];
+--- a/faros-app/app/Services/Reporting/ManagementReports.php
++++ b/faros-app/app/Services/Reporting/ManagementReports.php
+@@ -76,6 +76,10 @@
+     public function calculate(User $u, array $input): array
+     {
+         $p = $this->parameters($u, $input);
++        // The Dashboard's selected source must survive base report validation.
++        // Captures and calculateScoped keep their existing separate entry points.
++        $source = Validator::make($input, ['source_id'=>['nullable','integer','min:1']])->validate()['source_id'] ?? null;
++        if ($source !== null) { $p['source_id'] = (int) $source; }
+ 
+         return DB::transaction(fn () => $this->build($u, $p));
+     }
+--- a/faros-app/app/Support/OperationalDashboard.php
++++ b/faros-app/app/Support/OperationalDashboard.php
+@@ -11,7 +11,7 @@
+ /** Presents already authorized evidence; never substitutes preview data. */
+ class OperationalDashboard
+ {
+-    public function build(User $actor, ?array $analysis, array $input): array
++    public function build(User $actor, ?array $analysis, array $input, bool $prepareDocuments = false): array
+     {
+         $cash = null;
+         $cashStatus = 'Bukti Working Capital belum tersedia';
+@@ -37,17 +37,19 @@
+         if ($analysis && $ids && isset($input['period_start']) && config('v2.matching')) {
+             $dashboard['progress'][0] = app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($actor, $input);
+         }
++        if($analysis&&$ids&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
++            $portfolio=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($actor,$input,$prepareDocuments);
++            $dashboard['document_portfolio']=$portfolio;
++            foreach(['ar','ap'] as $module){$p=$portfolio[$module];if(!$p['enabled'])continue;$dashboard[$module]=$p['display_amount'];
++                foreach($dashboard['progress'] as &$progress){if($progress['module']===$module){$progress['done']=$p['scope_complete']?$p['done']+$p['partial_matches']:null;$progress['total']=$p['scope_complete']?$p['documents']:null;$progress['unit']='invoice matched';}}unset($progress);
++            }
++        }
++        // Finish the expensive manifest verification before the first signed
++        // component-view audit takes the shared audit-stream lock.
+         if ($analysis && $ids) {
+             $difference = app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($actor, $input);
+             $dashboard['bank_difference_evidence'] = $difference;
+             $dashboard['bank_difference'] = $difference['value'];
+-        }
+-        if($analysis&&$ids&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
+-            $portfolio=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($actor,$input);
+-            $dashboard['document_portfolio']=$portfolio;
+-            foreach(['ar','ap'] as $module){$p=$portfolio[$module];if(!$p['enabled'])continue;$dashboard[$module]=$p['display_amount'];
+-                foreach($dashboard['progress'] as &$progress){if($progress['module']===$module){$progress['done']=$p['scope_complete']?$p['done']+$p['partial_matches']:null;$progress['total']=$p['scope_complete']?$p['documents']:null;$progress['unit']='invoice matched';}}unset($progress);
+-            }
+         }
+         return $dashboard;
+     }
+--- a/faros-app/app/Services/ManagedJobLease.php
++++ b/faros-app/app/Services/ManagedJobLease.php
+@@ -74,7 +74,7 @@
+     {
+         if($this->lost)throw new \DomainException('QUEUE_LEASE_LOST');
+         if (!$this->job || $this->renewing || $this->job->isDeleted() || $this->job->isReleased() || $this->now()-$this->lastPulse<15) return;
+-        if(($this->context['processing_type']??null)===\App\Jobs\WarmBankWorkspaceProjection::class && $this->now()-$this->startedAt>480){
++        if(in_array($this->context['processing_type']??null,[\App\Jobs\WarmBankWorkspaceProjection::class,\App\Jobs\WarmDashboardDisplay::class],true) && $this->now()-$this->startedAt>480){
+             throw new \DomainException('BANK_DISPLAY_PREPARATION_TIMEOUT');
+         }
+         $this->renewing=true;
+--- a/faros-app/app/Services/Reconciliation/DashboardDocumentPortfolio.php
++++ b/faros-app/app/Services/Reconciliation/DashboardDocumentPortfolio.php
+@@ -11,10 +11,20 @@
+ /** Display-only bridge to existing authenticated AR/AP analysis. Never settlement/forecast evidence. */
+ class DashboardDocumentPortfolio
+ {
+-    public function read(User $actor,array $input):array
++    public function read(User $actor,array $input,bool $prepare=false):array
+     {
+         $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])->validate();
+         $f['company_ids']=array_map('intval',$f['company_ids']);
++        if(!$prepare&&config('v2.dashboard_async_display')){
++            $authorized=true;
++            foreach($f['company_ids'] as $id)foreach(['ar','ap'] as $module)if(config('v2.'.$module.'_workspace')&&!app(AccessControl::class)->allows($actor,$module.'.view',$id))$authorized=false;
++            if($authorized){
++                $display=app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('portfolio',$actor,$f);
++                if($display['status']==='READY')return $display['data'];
++                $pending=[];foreach(['ar','ap'] as $module){$pending[$module]=$this->empty($module);$pending[$module]['enabled']=(bool)config('v2.'.$module.'_workspace');$pending[$module]['status']='WAITING_SOURCE';$pending[$module]['display_status']=$display['status'];$pending[$module]['issues']=['DISPLAY_PREPARING'];}
++                return $pending;
++            }
++        }
+         return DB::transaction(function()use($actor,$f){
+             $out=[];foreach(['ar','ap'] as $module){
+                 $out[$module]=$this->empty($module);
+--- a/faros-app/app/Services/Reconciliation/DashboardBankDifference.php
++++ b/faros-app/app/Services/Reconciliation/DashboardBankDifference.php
+@@ -46,8 +46,11 @@
+                         ->where('action', 'sync.completed')->orderByDesc('sequence')->limit(1), 'publication_sequence')
+                     ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
+                 if (!$snapshot) { $failed = true; continue; }
++                // No same-date approved bank closing means no pair can contribute.
++                // Do not queue GL preparation for accounts this KPI cannot use.
++                if (!\App\Models\ApprovedStatementSnapshot::whereIn('bank_account_id',$accounts->where('sap_data_source_id',$source->id)->pluck('id'))->where('period_end',$f['cutoff'])->exists()) { continue; }
+                 try {
+-                    $overview = app(BankBalanceOverview::class)->read($actor, $snapshot->id, $f['cutoff'], $f['cutoff']);
++                    $overview = app(BankBalanceOverview::class)->read($actor, $snapshot->id, $f['cutoff'], $f['cutoff'], pairedOnly: true);
+                 } catch (DomainException) { $failed = true; continue; }
+                 foreach ($overview['groups'] as $group) {
+                     if ($group['currency'] !== $f['currency']) { continue; }
+--- a/faros-app/app/Services/Reconciliation/BankBalanceOverview.php
++++ b/faros-app/app/Services/Reconciliation/BankBalanceOverview.php
+@@ -11,9 +11,9 @@
+ /** Display only: registered accounts of one authenticated company/source, at one date. */
+ class BankBalanceOverview
+ {
+-    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate, ?string $statementId = null): array
++    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate, ?string $statementId = null, bool $pairedOnly = false): array
+     {
+-        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate, $statementId) {
++        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate, $statementId, $pairedOnly) {
+             $context = app(SnapshotEvidence::class)->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+             $snapshot = $context['snapshot'];
+             app(AccessControl::class)->authorize($actor, 'bank.match.view', $snapshot->company_id);
+@@ -67,7 +67,8 @@
+                         $row['bank_status'] = 'Bukti rekening koran perlu diperiksa administrator';
+                     }
+                 }
+-                $opening = ! $complete && $account->gl_account ? $openingEvidence->opening($context, $account, $balanceDate) : null;
++                $needGl = !$pairedOnly || $row['bank_balance'] !== null;
++                $opening = $needGl && ! $complete && $account->gl_account ? $openingEvidence->opening($context, $account, $balanceDate) : null;
+                 if (! $complete && $opening === null && $account->gl_account) {
+                     if (in_array($openingState['status'], ['queued', 'running'], true)) {
+                         $row['gl_status'] = ($openingState['status'] === 'queued' ? 'Menunggu pemeriksaan saldo awal GL' : 'Memeriksa bukti saldo awal GL').' ('.(int)($openingState['progress'] ?? 0).'%)';
+@@ -76,7 +77,7 @@
+                         $row['gl_status'] = 'Pemeriksaan saldo awal GL belum berhasil; lihat status pengambilan GL di atas';
+                     }
+                 }
+-                if (($complete || $opening !== null) && $account->gl_account) {
++                if ($needGl && ($complete || $opening !== null) && $account->gl_account) {
+                     $key = $currency.'|'.$account->gl_account;
+                     if (! isset($gl[$key])) {
+                         try {
+--- a/faros-app/public/js/operations-v3.js
++++ b/faros-app/public/js/operations-v3.js
+@@ -6,8 +6,10 @@
+ import {mountBankDocuments} from './bank-multiple-allocation.js';
+ import {mountBankWorkbench} from './bank-workbench.js';
+ import {mountBankSummary} from './bank-summary-refresh.js';
++import {mountDashboardDisplay} from './dashboard-display.js';
+ 
+ export function mount(root){
++    mountDashboardDisplay(root);
+     mountWeeklyWorkspace(root);
+     mountBankGlOpening(root);
+     mountBankGlAnalysis(root);
+--- a/faros-app/resources/views/workspace/pages/dashboard.blade.php
++++ b/faros-app/resources/views/workspace/pages/dashboard.blade.php
+@@ -16,6 +16,7 @@
+     <img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true">
+     <button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data FAROS" title="Muat ulang; bukan sinkronisasi SAP"><x-ui.icon name="sync" :size="18"/></button>
+ </section>
++@include('workspace.pages.dashboard-display-status')
+ @if($error || session('report_error'))<p role="alert" class="live-feedback">{{ $error ?? session('report_error') }}</p>@endif
+ @if($errors->any())<div role="alert" class="live-feedback live-feedback-error" id="dashboard-filter-errors">@foreach($errors->all() as $message)<p>{{ $message }}</p>@endforeach</div>@endif
+ @if(session('status'))<p role="status" class="live-feedback">{{ session('status') }}</p>@endif
+--- a/faros-app/resources/views/workspace/pages/dashboard-document-portfolio.blade.php
++++ b/faros-app/resources/views/workspace/pages/dashboard-document-portfolio.blade.php
+@@ -1,5 +1,8 @@
+ @if(collect($portfolios)->contains(fn($p)=>$p['enabled']))
+ <link rel="stylesheet" href="{{ asset('css/dashboard-document-portfolio.css') }}?v={{ filemtime(public_path('css/dashboard-document-portfolio.css')) }}">
++@if(collect($portfolios)->contains(fn($p)=>in_array('DISPLAY_PREPARING',$p['issues']??[],true)))
++@include('workspace.pages.dashboard-display-status',['dashboardDisplay'=>['status'=>collect($portfolios)->first()['display_status']??'PREPARING']])
++@endif
+ <section class="dashboard-documents" aria-label="Analisis operasional AR dan AP" data-dashboard-document-portfolios>
+ @foreach($portfolios as $docModule=>$p)@if($p['enabled'])
+ @php
+--- a/faros-app/config/v2.php
++++ b/faros-app/config/v2.php
+@@ -1,6 +1,7 @@
+ <?php
+ 
+ return [
++    'dashboard_async_display' => env('FAROS_DASHBOARD_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+     'bank_async_display' => env('FAROS_BANK_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+     'ap_workspace' => env('FAROS_AP_WORKSPACE', env('APP_ENV') === 'local'),
+     'ar_workspace' => env('FAROS_AR_WORKSPACE', false),
+--- /dev/null
++++ b/faros-app/app/Services/Reporting/DashboardDisplayVersion.php
+@@ -0,0 +1,178 @@
++<?php
++
++namespace App\Services\Reporting;
++
++use App\Models\{ReconciliationCase, SapDataSource, SapSnapshot};
++use App\Services\Reconciliation\BankDisplayReadScope;
++use Illuminate\Support\Facades\{Cache, Crypt, DB, File, Schema, Storage};
++
++/** Fresh, complete dependency digests for display only. Never financial evidence. */
++class DashboardDisplayVersion
++{
++    private array $columns = [];
++    public function read(string $kind, array $input): string
++    {
++        $companies = $input['company_ids'];
++        if ($kind === 'financial') {
++            $auditEntities=null;
++            $accounts=DB::table('bank_accounts')->whereIn('company_id',$companies)->where('environment',$input['environment'])->select('id');
++            $relatedSnapshots=DB::table('bank_allocations')->whereIn('bank_transaction_id',DB::table('bank_transactions')->whereIn('bank_account_id',$accounts)->select('id'))->select('reconciliation_snapshot_id');
++            $companies=array_merge($companies,DB::table('reconciliation_snapshots')->whereIn('id',$relatedSnapshots)->pluck('company_id')->all());
++            foreach (DB::table('holding_payment_links')->where('environment',$input['environment'])->where(fn($q)=>$q->whereIn('company_id',$input['company_ids'])->orWhereIn('holding_company_id',$input['company_ids']))->get(['company_id','holding_company_id']) as $link) { $companies=array_merge($companies,[$link->company_id,$link->holding_company_id]); }
++            foreach (ReconciliationCase::whereIn('company_id', $companies)->where('environment', $input['environment'])->get(['payload']) as $case) { $companies = array_merge($companies, $case->payload['company_ids'] ?? []); }
++            foreach (DB::table('cash_workflows')->where('environment',$input['environment'])->where(fn ($q) => $q->whereIn('company_id', $input['company_ids'])->orWhereIn('counterparty_company_id', $input['company_ids']))->get(['company_id', 'counterparty_company_id']) as $workflow) {
++                $companies = array_merge($companies, [$workflow->company_id, $workflow->counterparty_company_id]);
++            }
++            $companies = array_values(array_unique(array_filter($companies)));
++        }
++        $sources = SapDataSource::whereIn('company_id', $companies)->where('environment', $input['environment'])
++            ->when($kind==='portfolio'&&($input['source_id']??null),fn($q)=>$q->whereKey($input['source_id']))->pluck('id');
++        $snapshots = SapSnapshot::whereIn('sap_data_source_id', $sources)->pluck('id');
++        $parts = [];
++        foreach (['sap_data_sources', 'sap_sync_runs', 'sap_snapshots'] as $table) {
++            $parts[$table] = $this->digest($table, DB::table($table)->whereIn($table === 'sap_data_sources' ? 'id' : 'sap_data_source_id', $sources));
++        }
++        // The management/cash calculation consumes raw snapshot evidence. The
++        // native portfolio consumes only the signed analysis + immutable index;
++        // its publication/source/run/manifest bindings are authenticated below.
++        if($kind==='financial')foreach ($snapshots as $id) { $parts['snapshot_rows'][$id] = app(BankDisplayReadScope::class)->fingerprint($id); }
++        $entities = $snapshots->all();
++        foreach (['ar', 'ap'] as $module) {
++            $runs = DB::table($module.'_analysis_runs')->whereIn('sap_data_source_id', $sources);
++            $ids = (clone $runs)->pluck('id');
++            $entities = array_merge($entities, $ids->all());
++            $parts[$module.'_runs'] = $this->digest($module.'_analysis_runs', $runs);
++            $selected = [];
++            foreach ($sources as $sourceId) {
++                $snapshot = DB::table('sap_snapshots')->where('sap_data_source_id', $sourceId)->where('period_start', '<=', $input['cutoff'])->where('period_end', '>=', $input['cutoff'])
++                    ->select('id')->selectSub(DB::table('audit_events')->select('sequence')->whereColumn('entity_id', 'sap_snapshots.id')->where('action', 'sync.completed')->orderByDesc('sequence')->limit(1), 'publication_sequence')
++                    ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
++                if (!$snapshot) { continue; }
++                $run = (clone $runs)->where('sap_data_source_id', $sourceId)->where('sap_snapshot_id', $snapshot->id)->where('cutoff', $input['cutoff'])->where('currency_code', $input['currency'])
++                    ->select('id')->selectSub(DB::table('audit_events')->select('sequence')->whereColumn('entity_id', $module.'_analysis_runs.id')->where('action', $module.'.analysis_queued')->orderByDesc('sequence')->limit(1), 'request_sequence')->orderByDesc('request_sequence')->first();
++                if ($run) { $selected[] = $run->id; }
++            }
++            $parts[$module.'_results'] = $this->digest($module.'_document_results', DB::table($module.'_document_results')->whereIn($module.'_analysis_run_id', $selected));
++        }
++        $parts['publication_proofs'] = $this->digest('audit_events', DB::table('audit_events')->whereIn('entity_id', $entities)
++            ->whereIn('action', ['sync.completed', 'sync.coverage', 'ar.analysis_queued', 'ar.analysis_completed', 'ap.analysis_queued', 'ap.analysis_completed']));
++
++        if ($kind === 'financial') {
++            // Include both sides of related workflow evidence; calculations still
++            // use and re-authorize the explicitly selected financial scope.
++            foreach (['companies', 'bank_accounts', 'bank_transactions', 'bank_statements', 'approved_statement_snapshots',
++                'bank_allocations', 'bank_transfer_legs', 'reconciliation_cases', 'reconciliation_snapshots',
++                'cash_workflows', 'cash_snapshots', 'cash_plan_lines', 'cash_actual_classifications',
++                'ar_settlements', 'ap_settlements', 'ar_allocation_claims', 'ap_allocation_claims', 'holding_payment_links',
++                'bank_match_current', 'bank_match_results', 'bank_matching_runs', 'statement_imports', 'statement_parse_runs',
++                'statement_corrections', 'statement_expectation_rules', 'approval_workflows', 'approval_workflow_versions',
++                'approval_steps', 'approval_policy_bindings'] as $table) {
++                $read=$this->financialQuery($table,$companies);
++                $parts[$table] = $this->digest($table,clone $read);
++                if(in_array('id',$this->columns[$table],true)){
++                    $ids=(clone $read)->selectRaw('CAST(id AS CHAR(128)) AS evidence_entity')->reorder();
++                    if($auditEntities===null)$auditEntities=$ids;else $auditEntities->unionAll($ids);
++                }
++            }
++            // DISTINCT prevents derived merging: materialize this identity set
++            // once, rather than executing an IN/UNION per unrelated audit row.
++            $entitySet=DB::query()->fromSub($auditEntities,'audit_candidates')->select('evidence_entity')->distinct();
++            $proofs=DB::table('audit_events')->leftJoinSub($entitySet,'display_entities',fn($join)=>$join->on('audit_events.entity_id','=','display_entities.evidence_entity'));
++            $parts['workflow_proofs'] = $this->digest('audit_events', $proofs->where(function ($q) {
++                foreach (['recon.', 'cash.', 'statement.', 'parse.', 'scan.', 'import.', 'intake.', 'matching.', 'ar.', 'ap.', 'bank.gl_opening_', 'approval.', 'testing.workflow_exception_used'] as $prefix) {
++                    $q->orWhere('action', 'like', $prefix.'%');
++                }
++            })->where('action', 'not like', '%viewed')->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereNotNull('display_entities.evidence_entity')->orWhereIn('entity_id',$entities)));
++            // File-backed opening evidence and original uploads must invalidate a
++            // display when removed/changed, even without a business DB mutation.
++            foreach (DB::table('statement_imports')->whereIn('company_id', $companies)->pluck('private_path') as $path) {
++                $file = Storage::disk('statements')->path($path);
++                $parts['uploads'][$path] = is_file($file) ? hash_file('sha256', $file) : 'MISSING';
++            }
++            foreach ($snapshots as $id) {
++                $key = 'faros:bank-gl-opening:'.hash('sha256', json_encode([app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'), $id]));
++                $state=Cache::store('file')->get($key.':state');
++                $parts['opening_state'][$id] = is_array($state)?array_intersect_key($state,array_flip(['status','run_id','verified_through','reason_code'])):null;
++                $prefix = 'sap-bank-gl/'.hash('sha256', $key);
++                foreach (Storage::disk('local')->allFiles($prefix) as $path) {
++                    // Unpublished collector checkpoints/progress cannot contribute
++                    // a financial balance and must not create a job per poll tick.
++                    if(!str_ends_with($path,'/proof.enc'))continue;
++                    $parts['opening_files'][$path]=hash_file('sha256',Storage::disk('local')->path($path));
++                    try{$proof=json_decode(Crypt::decryptString(Storage::disk('local')->get($path)),true,flags:JSON_THROW_ON_ERROR);}
++                    catch(\Illuminate\Contracts\Encryption\DecryptException|\JsonException){continue;}
++                    if(!is_array($proof))continue;
++                    $archive=$proof['archive']??null;
++                    if(is_string($archive)&&str_starts_with($archive,dirname($path).'/')){
++                        $file=Storage::disk('local')->path($archive);$parts['opening_files'][$archive]=is_file($file)?hash_file('sha256',$file):'MISSING';
++                    }
++                }
++            }
++        }
++        foreach (['Services', 'Models', 'Support'] as $directory) {
++            foreach (File::allFiles(app_path($directory)) as $file) { $parts['code'][$file->getRelativePathname().'|'.$directory] = hash_file('sha256', $file->getPathname()); }
++        }
++        ksort($parts['code']);
++        return hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR));
++    }
++
++    private function digest(string $table, $query): string
++    {
++        // Identifiers come exclusively from the local schema, never request input.
++        // SHA2 in MySQL avoids transferring/decrypting encrypted business payloads.
++        $columns = $this->columns[$table] ??= Schema::getColumnListing($table);
++        // Existing SQL triggers prohibit UPDATE/DELETE on document results.
++        // The canonical verifier authenticates every INDEX against the signed
++        // manifest before preparing the cache. Bind EVERY immutable identity
++        // here, with the COMPLETE signed manifest bound by the run payload
++        // digest above. Inserted/removed rows force canonical revalidation.
++        // All selected fields are covered by the existing unique identity index.
++        if (in_array($table, ['ar_document_results', 'ap_document_results'], true)) { $columns = ['id',substr($table,0,2).'_analysis_run_id','family','source_key']; }
++        $quoted = array_map(fn ($c) => '`'.str_replace('`', '``', $c).'`', $columns);
++        $key = in_array('id', $columns, true) ? 'id' : $columns[0];
++        $hash = hash_init('sha256');
++        if (in_array($table, ['ar_document_results', 'ap_document_results'], true)) {
++            $module=substr($table,0,2);
++            // The existing unique identity index gives a complete deterministic
++            // order without sorting large document indexes on each navigation.
++            $query->forceIndex($module.'_doc_identity')->orderBy($module.'_analysis_run_id')->orderBy('family')->orderBy('source_key');
++            foreach ($query->select($columns)->cursor() as $row) { hash_update($hash, json_encode((array) $row, JSON_THROW_ON_ERROR)); }
++            return hash_final($hash);
++        }
++        $query->selectRaw('SHA2(JSON_ARRAY('.implode(',', $quoted).'),256) AS digest');
++        if(in_array('id',$columns,true))$query->orderBy($key);else $query->orderBy('digest');
++        foreach ($query->cursor() as $row) { hash_update($hash, $row->digest); }
++        return hash_final($hash);
++    }
++
++    private function financialQuery(string $table, array $companies)
++    {
++        $query = DB::table($table);
++        $columns = $this->columns[$table] ??= Schema::getColumnListing($table);
++        if($table==='companies')return $query->whereIn('id',$companies);
++        // Child rows are included through their authoritative parent even when
++        // their own namespace is malformed. Such an extra row must invalidate a
++        // previously verified display, so the canonical reader can reject it.
++        $accounts=DB::table('bank_accounts')->whereIn('company_id',$companies)->select('id');
++        if(in_array($table,['bank_transactions','bank_statements','approved_statement_snapshots','statement_imports','bank_match_current'],true))return $query->whereIn('bank_account_id',$accounts);
++        $snapshots=DB::table('reconciliation_snapshots')->whereIn('company_id',$companies)->select('id');
++        if($table==='bank_allocations')return $query->where(fn($q)=>$q->whereIn('reconciliation_snapshot_id',$snapshots)->orWhereIn('bank_transaction_id',DB::table('bank_transactions')->whereIn('bank_account_id',$accounts)->select('id')));
++        if(in_array($table,['ar_settlements','ap_settlements','holding_payment_links'],true))return $query->where(fn($q)=>$q->whereIn('company_id',$companies)->orWhereIn('reconciliation_snapshot_id',$snapshots));
++        $currentResults=DB::table('bank_match_current')->whereIn('company_id',$companies)->whereNotNull('bank_match_result_id')->select('bank_match_result_id');
++        if($table==='bank_match_results')return $query->whereIn('id',$currentResults);
++        if($table==='bank_matching_runs')return $query->whereIn('id',DB::table('bank_match_results')->whereIn('id',$currentResults)->select('bank_matching_run_id'));
++        if (in_array('company_id', $columns, true)) {
++            return $query->where(function ($q) use ($columns, $companies) {
++                $q->whereIn('company_id', $companies);
++                foreach (['counterparty_company_id', 'holding_company_id'] as $column) { if (in_array($column, $columns, true)) { $q->orWhereIn($column, $companies); } }
++            });
++        }
++        foreach (['reconciliation_snapshot_id'=>['reconciliation_snapshots','company_id'], 'reconciliation_case_id'=>['reconciliation_cases','company_id'],
++            'cash_workflow_id'=>['cash_workflows','company_id'], 'statement_import_id'=>['statement_imports','company_id'], 'bank_statement_id'=>['bank_statements','company_id']] as $column=>$parent) {
++            if (in_array($column, $columns, true)) { return $query->whereIn($column, DB::table($parent[0])->whereIn($parent[1], $companies)->select('id')); }
++        }
++        // Shared approval policy metadata has no company parent of its own.
++        return $query;
++    }
++
++}
+--- /dev/null
++++ b/faros-app/app/Services/Reporting/DashboardDisplayProjection.php
+@@ -0,0 +1,91 @@
++<?php
++
++namespace App\Services\Reporting;
++
++use App\Models\User;
++use App\Services\{AccessControl, AuditTrailService};
++use App\Services\Reconciliation\DashboardDocumentPortfolio;
++use App\Support\OperationalDashboard;
++use DomainException;
++use Illuminate\Support\Facades\{Cache, Crypt, DB};
++
++/** Encrypted, version-bound display prepared by the existing reconciliation worker. */
++class DashboardDisplayProjection
++{
++    public function read(string $kind, User $actor, array $input, bool $prepare = false): array
++    {
++        if (!in_array($kind, ['portfolio', 'financial'], true)) { throw new DomainException('DASHBOARD_DISPLAY_KIND'); }
++        $input['company_ids']=array_map('intval',$input['company_ids']);sort($input['company_ids']);
++        foreach(['source_id','sla_hours'] as $field){if(isset($input[$field]))$input[$field]=(int)$input[$field];}
++        $this->authorize($kind, $actor, $input);
++        return DB::transaction(function () use ($kind, $actor, $input, $prepare) {
++            $access = app(AccessControl::class);
++            $rights = [];
++            foreach (['reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view', 'working_capital.view', 'testing.workflow.single_actor'] as $right) { $rights[$right] = $access->companyIds($actor, $right); }
++            $scope = app(\App\Services\Reconciliation\MatchingEvidence::class)->hash([$kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
++                $actor->id, $input, $rights, now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
++                app(DashboardDisplayVersion::class)->read($kind, $input)]);
++            $key = 'faros:dashboard:display:'.$scope;
++            $cache = Cache::store('file');
++            if ($cached = $this->cached($key, $scope)) {
++                if ($kind === 'financial' && $cached['status'] === 'READY') { app(ManagementReports::class)->scope($actor, $cached['data']['analysis']['access_company_ids']); }
++                return $cached;
++            }
++            if (!$prepare && config('v2.dashboard_async_display')) {
++                if (config('queue.default') === 'sync') { return ['status' => 'WORKER_REQUIRED', 'data' => null, 'prepared_at' => null]; }
++                \App\Jobs\WarmDashboardDisplay::dispatch($actor->id, $kind, $input, $scope)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
++                return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null];
++            }
++            $lock = $cache->lock($key.':build', 480);
++            if (!$lock->get()) { return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null]; }
++            try {
++                if ($old = $this->cached($key, $scope)) { return $old; }
++                if ($kind === 'portfolio') {
++                    $data = app(DashboardDocumentPortfolio::class)->read($actor, $input, true);
++                } else {
++                    $analysis = app(ManagementReports::class)->calculate($actor, $input);
++                    $data = ['analysis' => $analysis, 'dashboard' => app(OperationalDashboard::class)->build($actor, $analysis, $input, true)];
++                    // AR/AP may still be preparing independently. Do not freeze a
++                    // temporary empty panel into the completed financial display.
++                    foreach ($data['dashboard']['document_portfolio'] ?? [] as $portfolio) {
++                        if (in_array('DISPLAY_PREPARING', $portfolio['issues'] ?? [], true)) { throw new DomainException('DASHBOARD_PORTFOLIO_PREPARING'); }
++                    }
++                }
++                $value = ['scope' => $scope, 'status' => 'READY', 'data' => $data, 'prepared_at' => gmdate('c'), 'verified_at' => time()];
++                $json = json_encode($value, JSON_THROW_ON_ERROR);
++                if (strlen($json) > 8 * 1024 * 1024) { throw new DomainException('DASHBOARD_DISPLAY_SIZE'); }
++                $cache->put($key, Crypt::encryptString($json), 900);
++                app(AuditTrailService::class)->append('reports', 'reports.dashboard_display_prepared', 'dashboard', actorId: $actor->id,
++                    after: ['environment' => $input['environment'], 'checksum' => $scope, 'status' => $kind]);
++                return $value;
++            } catch (\Throwable $e) {
++                if (!($e instanceof DomainException && $e->getMessage() === 'QUEUE_LEASE_LOST')) {
++                    $cache->put($key, Crypt::encryptString(json_encode(['scope'=>$scope,'status'=>'FAILED','data'=>null,'prepared_at'=>null,'verified_at'=>time()], JSON_THROW_ON_ERROR)), 60);
++                }
++                throw $e;
++            } finally { $lock->release(); }
++        });
++    }
++
++    private function authorize(string $kind, User $actor, array $input): void
++    {
++        if ($kind === 'financial') { app(ManagementReports::class)->scope($actor, $input['company_ids']); return; }
++        foreach ($input['company_ids'] as $id) {
++            foreach (['ar', 'ap'] as $module) {
++                if (config('v2.'.$module.'_workspace')) { app(AccessControl::class)->authorize($actor, $module.'.view', (int) $id); }
++            }
++        }
++    }
++
++    private function cached(string $key, string $scope): ?array
++    {
++        $raw = Cache::store('file')->get($key);
++        if (!is_string($raw) || strlen($raw) > 16 * 1024 * 1024) { return null; }
++        try { $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR); }
++        catch (\Illuminate\Contracts\Encryption\DecryptException|\JsonException) { return null; }
++        if (($value['scope'] ?? null) !== $scope || !in_array($value['status'] ?? null, ['READY','FAILED'], true) || !is_int($value['verified_at'] ?? null)
++            || $value['verified_at'] > time() || $value['verified_at'] < time() - (($value['status']??null)==='FAILED'?60:900)
++            || (($value['status']??null)==='READY'&&!is_array($value['data']??null))) { return null; }
++        return $value;
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Jobs/WarmDashboardDisplay.php
+@@ -0,0 +1,28 @@
++<?php
++
++namespace App\Jobs;
++
++use App\Models\User;
++use App\Services\Reporting\DashboardDisplayProjection;
++use Illuminate\Contracts\Queue\{ShouldBeUnique, ShouldQueue};
++use Illuminate\Foundation\Queue\Queueable;
++use Illuminate\Support\Facades\Cache;
++
++/** Uses the existing read engines; never syncs SAP or changes financial state. */
++class WarmDashboardDisplay implements ShouldQueue, ShouldBeUnique
++{
++    use Queueable;
++    public int $tries = 1;
++    public int $timeout = 480;
++    public int $uniqueFor = 900;
++    public function __construct(public int $actorId, public string $kind, public array $input, public string $version) {}
++    public function uniqueVia() { return Cache::store('file'); }
++    public function uniqueId(): string { return $this->version; }
++    public function handle(): void
++    {
++        try { app(DashboardDisplayProjection::class)->read($this->kind, User::findOrFail($this->actorId), $this->input, true); }
++        catch (\Throwable $e) {
++            throw new \RuntimeException($e instanceof \DomainException && preg_match('/^[A-Z_]+$/D', $e->getMessage()) ? $e->getMessage() : 'DASHBOARD_DISPLAY_PREPARATION_FAILED');
++        }
++    }
++}
+--- /dev/null
++++ b/faros-app/public/js/dashboard-display.js
+@@ -0,0 +1,32 @@
++import {createDisplayPoller} from './display-poller.js';
++
++export function mountDashboardDisplay(root) {
++const panel = root.querySelector('[data-dashboard-display-pending]');
++if (panel && !panel.dataset.polling) {
++    panel.dataset.polling = '1';
++    const href = location.href;
++    const revision = document.querySelector('[data-global-source]')?.dataset.sourceRevision;
++    const current = () => panel.isConnected && location.href === href && !document.querySelector('#premium-shell[aria-busy="true"]') && document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision;
++    const button = panel.querySelector('[data-dashboard-display-retry]');
++    const poller = createDisplayPoller({
++        attempts: 30, delay: 5000,
++        current,
++        read: async signal => {
++            const response = await fetch(href, {method: 'GET', signal, credentials: 'same-origin', cache: 'no-store', headers: {'X-Requested-With': 'XMLHttpRequest'}});
++            if (!response.ok || response.redirected) throw new Error('dashboard-read');
++            const next = new DOMParser().parseFromString(await response.text(), 'text/html');
++            if (!current()) return false;
++            if (!next.querySelector('[data-live-dashboard], [data-v2-reconciliation]')) throw new Error('dashboard-page');
++            if (next.querySelector('[data-dashboard-display-pending]')) return true;
++            location.reload();
++            return false;
++        },
++        failed: () => {
++            panel.querySelector('[data-dashboard-display-message]').textContent = 'Ringkasan belum siap diperbarui. Periksa status worker atau coba muat ulang.';
++            button.hidden = false;
++        },
++    });
++    button.addEventListener('click', () => { button.hidden = true; poller.start(true); });
++    poller.start();
++}
++}
+--- /dev/null
++++ b/faros-app/resources/views/workspace/pages/dashboard-display-status.blade.php
+@@ -0,0 +1,12 @@
++@if(($dashboardDisplay['status'] ?? null) === 'PREPARING')
++<div role="status" class="live-feedback" data-dashboard-display-pending>
++    <span data-dashboard-display-message>Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis; angka yang belum terverifikasi tetap belum tersedia.</span>
++    <button type="button" class="control-button" data-dashboard-display-retry hidden>Coba muat ulang</button>
++</div>
++@elseif(($dashboardDisplay['status'] ?? null) === 'WORKER_REQUIRED')
++<p role="status" class="live-feedback">Ringkasan memerlukan worker tampilan. Periksa status worker pada menu SAP / Riwayat.</p>
++@elseif(($dashboardDisplay['status'] ?? null) === 'FAILED')
++<p role="alert" class="live-feedback">Ringkasan belum dapat disiapkan. Periksa status worker pada menu SAP / Riwayat, lalu muat ulang untuk mencoba kembali.</p>
++@elseif(!empty($dashboardDisplay['prepared_at']))
++<p class="control-caption" data-dashboard-display-prepared>Ringkasan disiapkan {{ \Carbon\CarbonImmutable::parse($dashboardDisplay['prepared_at'])->timezone('Asia/Jakarta')->format('d M Y H:i:s') }} WIB. Hak akses dan perubahan bukti diperiksa setiap halaman dibuka.</p>
++@endif
+--- /dev/null
++++ b/faros-app/tests/Feature/DashboardDisplayPerformanceTest.php
+@@ -0,0 +1,217 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Jobs\WarmDashboardDisplay;
++use App\Models\ArDocumentResult;
++use App\Services\Reconciliation\{ArAnalysis, DashboardDocumentPortfolio};
++use App\Services\Reporting\{DashboardDisplayProjection, DashboardDisplayVersion, ManagementReports};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{Cache, DB, Http, Queue};
++use Illuminate\Support\Str;
++use Tests\Support\{ArFixture, ReconciliationFixture};
++use Tests\TestCase;
++
++class DashboardDisplayPerformanceTest extends TestCase
++{
++    use DatabaseTransactions, ArFixture, ReconciliationFixture;
++
++    protected function setUp(): void
++    {
++        parent::setUp();$this->financeFixture();$this->give($this->maker,'finance_accounting_manager');
++        config(['v2.ar_workspace'=>true,'v2.ap_workspace'=>false,'v2.dashboard_async_display'=>true,'queue.default'=>'database']);
++    }
++
++    private function input(array $extra=[]): array
++    {
++        return array_replace(['company_ids'=>[$this->company->id],'source_id'=>$this->source->id,'environment'=>'Testing','currency'=>'IDR','cutoff'=>'2026-11-02'],$extra);
++    }
++
++    private function analyze()
++    {
++        $objects=$this->arObjects();$objects['Invoices'][0]['PaidToDate']='100000';$objects['Invoices'][0]['DocumentStatus']='bost_Open';
++        $this->sap=$this->snapshot($objects);$service=app(ArAnalysis::class);
++        $run=$service->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);
++        $service->execute($run->id);return $run->fresh();
++    }
++
++    public function test_cold_dashboard_defers_existing_calculation_without_financial_writes_or_sap(): void
++    {
++        $this->analyze();Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
++        $before=$this->financeCounts();$data=app(DashboardDocumentPortfolio::class)->read($this->maker,$this->input());
++        $this->assertNull($data['ar']['display_amount']);$this->assertContains('DISPLAY_PREPARING',$data['ar']['issues']);
++        Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='portfolio'&&$job->input==$this->input()&&$job->queue===config('v2.batch_queue'));
++        $this->assertSame($before,$this->financeCounts());Http::assertNothingSent();
++    }
++
++    public function test_ready_cache_equals_existing_verified_portfolio_without_repeating_analysis_verification(): void
++    {
++        $this->analyze();$reader=app(DashboardDocumentPortfolio::class);$expected=$reader->read($this->maker,$this->input(),true);
++        $projection=app(DashboardDisplayProjection::class)->read('portfolio',$this->maker,$this->input(),true);
++        $this->assertSame('READY',$projection['status']);$this->assertSame($expected,$projection['data']);
++        $this->mock(ArAnalysis::class)->shouldNotReceive('verify');
++        $this->assertSame($expected,$reader->read($this->maker,$this->input()));
++    }
++
++    public function test_unsigned_result_index_change_cannot_reuse_old_amount(): void
++    {
++        $run=$this->analyze();$projection=app(DashboardDisplayProjection::class);
++        $old=$projection->read('portfolio',$this->maker,$this->input(),true);$this->assertSame('100000.0000',$old['data']['ar']['display_amount']);
++        try { ArDocumentResult::where('ar_analysis_run_id',$run->id)->where('family','Invoices')->update(['open_amount'=>'1.0000']);$this->fail('SQL immutability guard must refuse index updates'); }
++        catch (\Illuminate\Database\QueryException $e) { $this->assertSame('45000',$e->errorInfo[0]); }
++        $row=(array)DB::table('ar_document_results')->where('ar_analysis_run_id',$run->id)->where('family','Invoices')->first();
++        $row['id']=(string)Str::uuid();$row['source_key']='999999';DB::table('ar_document_results')->insert($row);
++        $new=$projection->read('portfolio',$this->maker,$this->input(),true);
++        $this->assertNotSame($old['scope'],$new['scope']);$this->assertNull($new['data']['ar']['display_amount']);$this->assertContains('ANALYSIS_UNVERIFIED',$new['data']['ar']['issues']);
++    }
++
++    public function test_new_pending_analysis_invalidates_completed_display_and_never_falls_back(): void
++    {
++        $run=$this->analyze();$projection=app(DashboardDisplayProjection::class);$old=$projection->read('portfolio',$this->maker,$this->input(),true);
++        app(ArAnalysis::class)->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);
++        $new=$projection->read('portfolio',$this->maker,$this->input(),true);$this->assertNotSame($old['scope'],$new['scope']);
++        $this->assertNull($new['data']['ar']['display_amount']);$this->assertContains('ANALYSIS_PENDING',$new['data']['ar']['issues']);
++    }
++
++    public function test_permission_revocation_source_version_and_foreign_scope_never_reuse_display(): void
++    {
++        $this->analyze();$projection=app(DashboardDisplayProjection::class);$projection->read('portfolio',$this->maker,$this->input(),true);
++        foreach([['source_id'=>999999999],['environment'=>'Production'],['currency'=>'USD'],['cutoff'=>'2026-11-03']] as $extra){$new=$projection->read('portfolio',$this->maker,$this->input($extra),true);$this->assertNull($new['data']['ar']['display_amount']);}
++        DB::table('sap_data_sources')->where('id',$this->source->id)->increment('version');
++        $this->assertNull($projection->read('portfolio',$this->maker,$this->input(),true)['data']['ar']['display_amount']);
++        DB::table('user_company_access')->where('user_id',$this->maker->id)->update(['can_view'=>false]);
++        $this->assertSame('NOT_AUTHORIZED',app(DashboardDocumentPortfolio::class)->read($this->maker,$this->input())['ar']['status']);
++        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);$projection->read('portfolio',$this->maker,$this->input());
++    }
++
++    public function test_corrupted_encrypted_cache_is_rejected_and_read_is_deferred(): void
++    {
++        $this->analyze();$projection=app(DashboardDisplayProjection::class);$old=$projection->read('portfolio',$this->maker,$this->input(),true);
++        Cache::store('file')->put('faros:dashboard:display:'.$old['scope'],'tampered display',900);
++        $next=$projection->read('portfolio',$this->maker,$this->input());$this->assertSame('PREPARING',$next['status']);$this->assertNull($next['data']);
++    }
++
++    public function test_financial_dashboard_get_never_runs_heavy_calculation_on_cold_cache(): void
++    {
++        $this->analyze();$this->partialMock(ManagementReports::class)->shouldNotReceive('calculate');
++        $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
++        $before=$this->financeCounts();
++        $response=$this->get('/dashboard?mode=operational&monitoring=0')->assertOk()->assertSee('data-dashboard-display-pending',false)->assertSee('Menyiapkan ringkasan');
++        $this->assertNull($response->viewData('analysis'));Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='financial');
++        $this->assertSame($before,$this->financeCounts());
++    }
++
++    public function test_worker_required_does_not_synchronously_fall_back(): void
++    {
++        $this->analyze();config(['queue.default'=>'sync']);$this->mock(ArAnalysis::class)->shouldNotReceive('verify');
++        $value=app(DashboardDisplayProjection::class)->read('portfolio',$this->maker,$this->input());$this->assertSame('WORKER_REQUIRED',$value['status']);$this->assertNull($value['data']);
++    }
++
++    public function test_equivalent_parameter_order_reuses_the_same_prepared_display(): void
++    {
++        $this->analyze();$projection=app(DashboardDisplayProjection::class);$old=$projection->read('portfolio',$this->maker,$this->input(),true);
++        $reordered=array_reverse($this->input(),true);$reordered['source_id']=(string)$reordered['source_id'];$reordered['company_ids']=array_map('strval',$reordered['company_ids']);$next=$projection->read('portfolio',$this->maker,$reordered);
++        $this->assertSame($old['scope'],$next['scope']);$this->assertSame('READY',$next['status']);
++    }
++
++    public function test_financial_source_filter_survives_report_base_validation(): void
++    {
++        $input=$this->input(['source_id'=>999999999])+['period_start'=>'2026-11-01','sla_hours'=>48];
++        $analysis=app(ManagementReports::class)->calculate($this->maker,$input);
++        $this->assertSame(999999999,$analysis['parameters']['source_id']);$this->assertSame([],$analysis['banks']);$this->assertSame([],$analysis['documents']);
++    }
++
++    public function test_missing_same_date_bank_closing_does_not_prepare_unused_gl_accounts(): void
++    {
++        $this->mock(\App\Services\Reconciliation\BankBalanceOverview::class)->shouldNotReceive('read');
++        $result=app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($this->maker,$this->input(['cutoff'=>'2026-11-01']));
++        $this->assertNull($result['value']);$this->assertFalse($result['pending']);Queue::assertNotPushed(\App\Jobs\WarmBankWorkspaceProjection::class);
++    }
++
++    public function test_paired_dashboard_read_skips_gl_jobs_for_accounts_without_statements(): void
++    {
++        $extra=\App\Models\BankAccount::create(array_replace($this->account->getAttributes(),['id'=>null,'account_number'=>'QA00005678','account_hash'=>hash('sha256',random_bytes(16)),'last_four'=>'5678','gl_account'=>'OTHER_BANK_GL']));
++        app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($this->maker,$this->input());
++        Queue::assertNotPushed(\App\Jobs\WarmBankWorkspaceProjection::class,fn($job)=>$job->accountId===$extra->id);
++    }
++
++    public function test_delayed_job_rechecks_revoked_permissions_and_sanitizes_failure(): void
++    {
++        $this->analyze();DB::table('user_company_access')->where('user_id',$this->maker->id)->update(['can_view'=>false]);
++        $job=new WarmDashboardDisplay($this->maker->id,'portfolio',$this->input(),hash('sha256','fixture'));
++        $this->expectException(\RuntimeException::class);$this->expectExceptionMessage('DASHBOARD_DISPLAY_PREPARATION_FAILED');$job->handle();
++    }
++
++    public function test_financial_version_binds_workflow_and_file_evidence_but_ignores_read_audits(): void
++    {
++        $this->analyze();$version=app(DashboardDisplayVersion::class);$input=$this->input()+['period_start'=>'2026-11-01','sla_hours'=>48];
++        $before=$version->read('financial',$input);
++        app(\App\Services\AuditTrailService::class)->append('reports','reports.viewed','dashboard',actorId:$this->maker->id,after:['counts'=>['companies'=>1]]);
++        $this->assertSame($before,$version->read('financial',$input));
++        $path=DB::table('statement_imports')->where('company_id',$this->company->id)->value('private_path');
++        $original=\Illuminate\Support\Facades\Storage::disk('statements')->get($path);
++        try { \Illuminate\Support\Facades\Storage::disk('statements')->put($path,$original.'tampered fixture');$this->assertNotSame($before,$version->read('financial',$input)); }
++        finally { \Illuminate\Support\Facades\Storage::disk('statements')->put($path,$original); }
++        DB::table('bank_accounts')->where('id',$this->account->id)->increment('version');
++        $this->assertNotSame($before,$version->read('financial',$input));
++    }
++
++    public function test_unpublished_opening_progress_does_not_create_a_new_display_version_per_poll(): void
++    {
++        $this->analyze();$version=app(DashboardDisplayVersion::class);$input=$this->input()+['period_start'=>'2026-11-01','sla_hours'=>48];
++        $key='faros:bank-gl-opening:'.hash('sha256',json_encode([app()->environment(),config('database.connections.mysql.host'),config('database.connections.mysql.port'),config('database.connections.mysql.database'),$this->sap->id]));
++        $cache=Cache::store('file');$state=['status'=>'running','run_id'=>(string)Str::uuid(),'progress'=>1,'updated_at'=>time()];
++        $path='sap-bank-gl/'.hash('sha256',$key).'/'.$state['run_id'].'/checkpoint-fixture.enc';
++        try{
++            $cache->put($key.':state',$state,60);$before=$version->read('financial',$input);
++            $cache->put($key.':state',array_replace($state,['progress'=>70,'updated_at'=>time()+1,'lease_owner'=>'fixture-lease']),60);
++            \Illuminate\Support\Facades\Storage::disk('local')->put($path,'unpublished checkpoint');
++            $this->assertSame($before,$version->read('financial',$input));
++            $cache->put($key.':state',array_replace($state,['status'=>'completed','verified_through'=>'2026-11-02']),60);
++            $this->assertNotSame($before,$version->read('financial',$input));
++        }finally{$cache->forget($key.':state');\Illuminate\Support\Facades\Storage::disk('local')->delete($path);}
++    }
++
++    public function test_dashboard_job_respects_the_existing_cooperative_display_budget(): void
++    {
++        $queue='dashboard_budget_'.bin2hex(random_bytes(8));$now=time();$before=$this->financeCounts();
++        $payload=json_encode(['uuid'=>(string)Str::uuid(),'displayName'=>WarmDashboardDisplay::class]);
++        $id=DB::table('jobs')->insertGetId(['queue'=>$queue,'payload'=>$payload,'attempts'=>1,'reserved_at'=>$now,'available_at'=>$now,'created_at'=>$now]);
++        $record=new \Illuminate\Queue\Jobs\DatabaseJobRecord((object)['id'=>$id,'queue'=>$queue,'payload'=>$payload,'attempts'=>1,'reserved_at'=>$now,'available_at'=>$now,'created_at'=>$now]);
++        $driver=new \Illuminate\Queue\DatabaseQueue(DB::connection(),'jobs',$queue,1200,false);$driver->setContainer($this->app);
++        $job=new \Illuminate\Queue\Jobs\DatabaseJob($this->app,$driver,$record,'database',$queue);
++        $lease=new class extends \App\Services\ManagedJobLease{public int $clock;protected function now():int{return $this->clock;}};
++        $lease->clock=$now;$lease->begin($job);$lease->clock=$now+481;
++        try{$lease->pulse();$this->fail('Display preparation must stop at its cooperative budget');}
++        catch(\DomainException $e){$this->assertSame('BANK_DISPLAY_PREPARATION_TIMEOUT',$e->getMessage());}
++        finally{$lease->finish(true);DB::table('jobs')->where('id',$id)->where('queue',$queue)->delete();}
++        $this->assertSame($before,$this->financeCounts());
++    }
++
++    public function test_a_malformed_child_namespace_cannot_hide_a_new_transaction_from_the_display_version(): void
++    {
++        $other=\App\Models\Company::create(array_replace($this->company->getAttributes(),['id'=>null,'company_code'=>'QPAR_'.bin2hex(random_bytes(5))]));
++        $version=app(DashboardDisplayVersion::class);$input=$this->input()+['period_start'=>'2026-11-01','sla_hours'=>48];$before=$version->read('financial',$input);
++        $row=(array)DB::table('bank_transactions')->where('bank_account_id',$this->account->id)->first();
++        $row['id']=(string)Str::uuid();$row['company_id']=$other->id;$row['fingerprint']=hash('sha256',random_bytes(16));$row['native_id_hash']=hash('sha256',random_bytes(16));
++        DB::table('bank_transactions')->insert($row);
++        $this->assertNotSame($before,$version->read('financial',$input));
++    }
++
++    public function test_foreign_audit_namespace_cannot_hide_a_new_proof_for_a_scoped_import(): void
++    {
++        $other=\App\Models\Company::create(array_replace($this->company->getAttributes(),['id'=>null,'company_code'=>'QAUD_'.bin2hex(random_bytes(5))]));
++        $version=app(DashboardDisplayVersion::class);$input=$this->input()+['period_start'=>'2026-11-01','sla_hours'=>48];$before=$version->read('financial',$input);
++        $event=(array)DB::table('audit_events')->orderByDesc('sequence')->first();
++        $event['id']=(string)Str::uuid();$event['sequence']++;$event['action']='import.scanned';$event['entity_type']='statement_import';
++        $event['entity_id']=DB::table('statement_imports')->where('bank_account_id',$this->account->id)->value('id');$event['company_id']=$other->id;$event['event_hash']=str_repeat('0',64);
++        DB::table('audit_events')->insert($event);
++        $this->assertNotSame($before,$version->read('financial',$input));
++        // Entire deliberately invalid proof is rolled back by DatabaseTransactions.
++    }
++
++    private function financeCounts(): array
++    {
++        $counts=[];foreach(['reconciliation_cases','reconciliation_snapshots','bank_allocations','ar_allocation_claims','ap_allocation_claims','ar_settlements','ap_settlements','cash_plan_lines'] as $table){$counts[$table]=DB::table($table)->count();}return $counts;
++    }
++}

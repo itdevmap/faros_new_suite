@@ -1,0 +1,125 @@
+{
+    "at": "2026-12-13T17:38:16+00:00",
+    "migrations": 35,
+    "executor_id": 4,
+    "sources": [
+        {
+            "id": 1,
+            "company_id": 1,
+            "environment": "Testing",
+            "company_db": "SMA",
+            "version": 3,
+            "permissions": {
+                "view": true,
+                "reconcile": true,
+                "submit": true,
+                "review": true,
+                "approve": true
+            },
+            "run": {
+                "id": "573361e6-b83c-43fb-9d3a-4213f77021ac",
+                "status": "completed",
+                "sap_snapshot_id": "115e3b7b-e5ea-4474-b570-101db2ff7c08",
+                "cutoff": "2026-11-23",
+                "currency_code": "IDR",
+                "reason_code": null
+            },
+            "counts": {
+                "MATCHED": 90,
+                "WAITING_SOURCE": 75
+            },
+            "existing_cases": 0,
+            "fresh": {
+                "verified": true
+            }
+        },
+        {
+            "id": 2,
+            "company_id": 1,
+            "environment": "Production",
+            "company_db": "SMA",
+            "version": 4,
+            "permissions": {
+                "view": true,
+                "reconcile": true,
+                "submit": true,
+                "review": true,
+                "approve": true
+            },
+            "run": {
+                "id": "54f966ee-bf73-4077-a043-1fcd95ceaf46",
+                "status": "completed",
+                "sap_snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+                "cutoff": "2026-12-12",
+                "currency_code": "IDR",
+                "reason_code": null
+            },
+            "counts": {
+                "DISCREPANCY": 89,
+                "EXCLUDED": 32,
+                "MATCHED": 2252,
+                "WAITING_SOURCE": 537
+            },
+            "existing_cases": 0,
+            "fresh": {
+                "verified": true
+            }
+        },
+        {
+            "id": 3,
+            "company_id": 3,
+            "environment": "Production",
+            "company_db": "PMI",
+            "version": 4,
+            "permissions": {
+                "view": true,
+                "reconcile": true,
+                "submit": true,
+                "review": true,
+                "approve": true
+            },
+            "run": {
+                "id": "8676b640-c169-4c9b-bc05-ffb9d59a38bb",
+                "status": "completed",
+                "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+                "cutoff": "2026-12-12",
+                "currency_code": "IDR",
+                "reason_code": null
+            },
+            "counts": {
+                "DISCREPANCY": 6,
+                "EXCLUDED": 142,
+                "MATCHED": 2576,
+                "WAITING_SOURCE": 2791
+            },
+            "existing_cases": 0,
+            "fresh": {
+                "verified": true
+            }
+        },
+        {
+            "id": 4,
+            "company_id": 4,
+            "environment": "Production",
+            "company_db": "MAP",
+            "version": 4,
+            "permissions": {
+                "view": false,
+                "reconcile": false,
+                "submit": false,
+                "review": false,
+                "approve": false
+            },
+            "run": null,
+            "counts": [],
+            "existing_cases": 0,
+            "fresh": null
+        }
+    ],
+    "jobs": [
+        {
+            "queue": "reconciliation_dashboard",
+            "n": 6
+        }
+    ]
+}

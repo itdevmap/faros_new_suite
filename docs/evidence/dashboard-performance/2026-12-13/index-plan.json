@@ -1,0 +1,44 @@
+{
+    "ar": {
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "ar_document_results",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "ar_doc_identity",
+                "key": "ar_doc_identity",
+                "key_len": "144",
+                "ref": "const",
+                "rows": 1975,
+                "filtered": 100,
+                "Extra": "Using index"
+            }
+        ],
+        "seconds": 0.05081796646118164,
+        "rows": 6535,
+        "sha256": "650fb11213b2e61da142ad07f33d8a148535ccc92d0b5de9151eefb74fe4f5ea"
+    },
+    "ap": {
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "ap_document_results",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "ap_doc_identity",
+                "key": "ap_doc_identity",
+                "key_len": "144",
+                "ref": "const",
+                "rows": 512,
+                "filtered": 100,
+                "Extra": "Using index"
+            }
+        ],
+        "seconds": 0.01665210723876953,
+        "rows": 2239,
+        "sha256": "611280832b4d0de9484d4c5cc4665cddcda1bda384b69c05013ea76a2a62a1a7"
+    }
+}

@@ -1,0 +1,786 @@
+--- before/faros-app/app/Services/Parsing/CsvAutoMapper.php
++++ after/faros-app/app/Services/Parsing/CsvAutoMapper.php
+@@ -53,28 +53,38 @@
+         return isset($columns['date'],$columns['balance']) && (isset($columns['debit'],$columns['credit']) || isset($columns['amount'])) ? $columns : null;
+     }
+ 
+-    public function resolve(#[\SensitiveParameter] string $path, array $mapping, callable $progress): array
++    public function resolve(#[\SensitiveParameter] string $path, array $mapping, callable $progress, string $format = 'csv'): array
+     {
+         $inventory = ($mapping['inventory_errors'] ?? false) === true;
+         $candidates = [];
+-        foreach (['comma' => ',', 'semicolon' => ';', 'tab' => "\t"] as $label => $separator) {
+-            $h = fopen($path, 'rb');
+-            try {
+-                for ($n = 0; $n < 100 && ($cells = fgetcsv($h, null, $separator, '"', '')) !== false; $n++) {
+-                    if ($columns = $this->columns(array_map(fn ($v) => (string) $v, $cells))) {
+-                        $candidates[] = [$label, $n, $columns];
+-                        break;
++        if (in_array($format, ['xlsx', 'xls'], true)) {
++            $source = app(SourceExtractor::class)->extract($path, $format, $mapping, $progress);
++            foreach (array_slice($source['grid'], 0, 100) as $index => $record) {
++                if ($columns = $this->columns($record['cells'])) {
++                    $candidates[] = ['worksheet', $index, $columns];
++                    break;
++                }
++            }
++        } elseif ($format === 'csv') {
++            foreach (['comma' => ',', 'semicolon' => ';', 'tab' => "\t"] as $label => $separator) {
++                $h = fopen($path, 'rb');
++                try {
++                    for ($n = 0; $n < 100 && ($cells = fgetcsv($h, null, $separator, '"', '')) !== false; $n++) {
++                        if ($columns = $this->columns(array_map(fn ($v) => (string) $v, $cells))) {
++                            $candidates[] = [$label, $n, $columns];
++                            break;
++                        }
+                     }
+-                }
+-            } finally {
+-                fclose($h);
+-            }
+-        }
++                } finally {
++                    fclose($h);
++                }
++            }
++        } else { throw new DomainException('PARSER_FORMAT_UNSUPPORTED'); }
+         if (count($candidates) !== 1) {
+             throw new DomainException(count($candidates) ? 'PARSER_AMBIGUOUS_COLUMNS' : 'PARSER_MAPPING_REQUIRED');
+         }
+         [$delimiter,$header,$columns] = $candidates[0];
+-        $source = app(SourceExtractor::class)->extract($path, 'csv', ['delimiter' => $delimiter], $progress);
++        $source ??= app(SourceExtractor::class)->extract($path, 'csv', ['delimiter' => $delimiter], $progress);
+         $grid = $source['grid'];
+         $text = $this->sourceMetadata($grid, $header);
+         foreach ($grid as $record) {
+@@ -96,6 +106,9 @@
+             if (app(CsvRecordKind::class)->isContext($row['cells'],$columns['date'])) {
+                 continue;
+             }
++            if (in_array($format, ['xlsx', 'xls'], true) && count($row['cells']) < count($originalHeaders)) {
++                $row['cells'] = array_pad($row['cells'], count($originalHeaders), '');
++            }
+             if (count($row['cells']) !== count($originalHeaders) && ! $inventory) {
+                 throw new DomainException('PARSER_CSV_ROW_SHAPE');
+             }
+@@ -135,6 +148,10 @@
+         $period = $this->period($text, $dateFormat);
+         // Excel's text marker is removed only from an otherwise complete date, never references or narratives.
+         $rawDates = array_map(fn ($r) => preg_replace("/^'(?=(?:\\d{2}[\\/-]\\d{2}[\\/-]\\d{4}|\\d{4}-\\d{2}-\\d{2})$)/", '', trim($r['cells'][$columns['date']] ?? '')), $transactions);
++        if (in_array($format, ['xlsx', 'xls'], true)) {
++            $rawDates = array_map(fn ($value) => preg_match('/^[0-9]{1,6}(?:\.[0-9]+)?$/D', $value)
++                ? CarbonImmutable::parse(app(StatementParser::class)->date($value, 'excel', $source['date1904']))->format($dateFormat ?? 'Y-m-d') : $value, $rawDates);
++        }
+         try {
+             $dates = $this->dates($rawDates, $period, $dateFormat);
+         } catch (DomainException $e) {
+@@ -244,7 +261,7 @@
+ 
+         return ['source' => $source, 'source_records' => $grid, 'mapping' => array_merge($mapping, ['columns' => [], 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'order' => $order]),
+             'metadata_mapping' => ['date_format' => 'Y-m-d', 'amount_locale' => $locale],
+-            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'date_order' => $mapping['date_order'] ?? 'auto', 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
++            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'source_format' => $format, 'sheet' => in_array($format, ['xlsx', 'xls'], true) ? (int)($mapping['sheet'] ?? 1) : null, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'date_order' => $mapping['date_order'] ?? 'auto', 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
+     }
+ 
+     private function direction(string $value): string
+--- before/faros-app/app/Services/Parsing/StatementParser.php
++++ after/faros-app/app/Services/Parsing/StatementParser.php
+@@ -13,8 +13,8 @@
+     public function parse(#[\SensitiveParameter] string $path, string $format, array $mapping, callable $progress): array
+     {
+         $auto = null;
+-        if ($format === 'csv' && ($mapping['mode'] ?? ($mapping === [] ? 'auto' : 'manual')) === 'auto') {
+-            $auto = app(CsvAutoMapper::class)->resolve($path, $mapping, $progress);
++        if (in_array($format, ['csv', 'xlsx', 'xls'], true) && ($mapping['mode'] ?? ($mapping === [] ? 'auto' : 'manual')) === 'auto') {
++            $auto = app(CsvAutoMapper::class)->resolve($path, $mapping, $progress, $format);
+             $source = $auto['source'];
+             $mapping = $auto['mapping'];
+         } else {
+--- before/faros-app/app/Services/Parsing/StatementParsing.php
++++ after/faros-app/app/Services/Parsing/StatementParsing.php
+@@ -24,11 +24,11 @@
+     {
+         $i = StatementImport::findOrFail($id);
+         app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $i->company_id);
+-        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order,period'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80'], 'mapping.period' => ['sometimes', 'required', 'array:start,end,confirmed'], 'mapping.period.start' => ['required_with:mapping.period', 'date_format:Y-m-d'], 'mapping.period.end' => ['required_with:mapping.period', 'date_format:Y-m-d', 'after_or_equal:mapping.period.start', 'before_or_equal:'.now('Asia/Jakarta')->toDateString()], 'mapping.period.confirmed' => ['required_with:mapping.period', 'accepted']])->validate();
++        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order,period'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80'], 'mapping.period' => ['sometimes', 'required', 'array:start,end,confirmed'], 'mapping.period.start' => ['required_with:mapping.period', 'date_format:Y-m-d'], 'mapping.period.end' => ['required_with:mapping.period', 'date_format:Y-m-d', 'after_or_equal:mapping.period.start', 'before_or_equal:'.now('Asia/Jakarta')->toDateString()], 'mapping.period.confirmed' => ['exclude_without:mapping.period', 'required', 'accepted']])->validate();
+         $mapping = array_merge(['delimiter' => 'comma', 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'sheet' => 1, 'pdf_mode' => 'auto', 'order' => 'ascending', 'columns' => []], $d['mapping'] ?? []);
+-        $mapping['mode'] = $d['mapping']['mode'] ?? ($i->format === 'csv' && empty($d['mapping']) ? 'auto' : 'manual');
+-        if (($mapping['date_order'] ?? 'auto') !== 'auto' && ($i->format !== 'csv' || $mapping['mode'] !== 'auto')) {
+-            throw \Illuminate\Validation\ValidationException::withMessages(['mapping.date_order' => 'Urutan tanggal terkonfirmasi hanya untuk CSV otomatis.']);
++        $mapping['mode'] = $d['mapping']['mode'] ?? (in_array($i->format, ['csv', 'xlsx', 'xls'], true) && empty($d['mapping']) ? 'auto' : 'manual');
++        if (($mapping['date_order'] ?? 'auto') !== 'auto' && (!in_array($i->format, ['csv', 'xlsx', 'xls'], true) || $mapping['mode'] !== 'auto')) {
++            throw \Illuminate\Validation\ValidationException::withMessages(['mapping.date_order' => 'Urutan tanggal terkonfirmasi hanya untuk CSV atau Excel otomatis.']);
+         }
+         if (isset($mapping['period'])) {
+             if ($i->format !== 'csv' || $mapping['mode'] !== 'auto'
+@@ -68,11 +68,11 @@
+             if (StatementParseRun::where('statement_import_id', $id)->whereIn('status', ['queued', 'running'])->exists()) {
+                 throw new DomainException('PARSER_ALREADY_PENDING');
+             }
+-            $parserVersion = config('v2.inventory') && in_array($i->format, ['csv', 'xlsx'], true) ? ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-inventory-v2.3' : 'faros-inventory-v2.2') : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.3' : 'faros-parser-v1');
++            $parserVersion = in_array($i->format, ['xlsx','xls'], true) && $mapping['mode'] === 'auto' ? 'faros-'.$i->format.'-auto-v2.1' : (config('v2.inventory') && in_array($i->format, ['csv', 'xlsx', 'xls'], true) ? ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-inventory-v2.3' : 'faros-inventory-v2.2') : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.3' : 'faros-parser-v1'));
+             $run = StatementParseRun::create(['id' => (string) Str::uuid(), 'statement_import_id' => $id, 'actor_id' => $actor->id, 'source_checksum' => $source->checksum, 'idempotency_key' => $key, 'mapping' => $mapping, 'status' => 'queued', 'parser_version' => $parserVersion]);
+             app(AuditTrailService::class)->append('statements', 'parse.queued', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['status' => 'queued', 'checksum' => $source->checksum]);
+             if (isset($mapping['date_order']) && $mapping['mode'] === 'auto') {
+-                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => $this->mappingChecksum($mapping)]);
++                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => $this->mappingChecksum($mapping)]);
+             }
+             if (isset($mapping['period'])) {
+                 app(AuditTrailService::class)->append('statements', 'parse.period_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_EXPORT_PERIOD_CONFIRMED', 'reason_code' => 'bank_download_selection', 'checksum' => $this->mappingChecksum($mapping)]);
+@@ -149,7 +149,7 @@
+                 throw new DomainException('PARSER_SOURCE_CHANGED');
+             }
+             $parseMapping = $run->mapping;
+-            $parseMapping['inventory_errors'] = config('v2.inventory') === true && in_array($source->format, ['csv', 'xlsx'], true);
++            $parseMapping['inventory_errors'] = config('v2.inventory') === true && in_array($source->format, ['csv', 'xlsx', 'xls'], true);
+             $result = app(StatementParser::class)->parse(app(StatementIntake::class)->privatePath($source), $source->format, $parseMapping, function ($done, $total, ?array $rows = null) use ($run, $actor, $source) {
+                 app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $source->company_id);
+                 if ($done < 0 || $done > $total || $total > config('parsing.max_pages')) {
+--- before/faros-app/app/Services/Parsing/SourceExtractor.php
++++ after/faros-app/app/Services/Parsing/SourceExtractor.php
+@@ -13,7 +13,7 @@
+     public function extract(#[\SensitiveParameter] string $path, string $format, array $mapping, callable $progress): array
+     {
+         $result = match ($format) {
+-            'csv' => $this->csv($path, $mapping, $progress),'xlsx' => $this->xlsx($path, $mapping, $progress),'pdf' => $this->pdf($path, $mapping, $progress),default => throw new DomainException('PARSER_FORMAT_UNSUPPORTED')
++            'xls' => app(LegacyExcelReader::class)->extract($path, $mapping, $progress), 'csv' => $this->csv($path, $mapping, $progress),'xlsx' => $this->xlsx($path, $mapping, $progress),'pdf' => $this->pdf($path, $mapping, $progress),default => throw new DomainException('PARSER_FORMAT_UNSUPPORTED')
+         };
+         if (strlen($result['text']) > config('parsing.max_text_bytes')) {
+             throw new DomainException('PARSER_TEXT_LIMIT');
+--- before/faros-app/app/Services/Intake/FileValidator.php
++++ after/faros-app/app/Services/Intake/FileValidator.php
+@@ -11,7 +11,7 @@
+     {
+         $size = filesize($path);
+         $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+-        if (! $size || $size > config('intake.max_bytes') || ! in_array($extension, ['csv', 'pdf', 'xlsx'], true)) {
++        if (! $size || $size > config('intake.max_bytes') || ! in_array($extension, ['csv', 'pdf', 'xlsx', 'xls'], true)) {
+             throw new DomainException('INTAKE_TYPE_OR_SIZE');
+         }
+         $bytes = file_get_contents($path);
+@@ -23,6 +23,8 @@
+             if (! str_starts_with($bytes, '%PDF-') || ! str_contains(substr($bytes, -2048), '%%EOF') || preg_match('~/(JavaScript|JS|Launch|EmbeddedFile|Encrypt|OpenAction)\b~i', $bytes)) {
+                 throw new DomainException('INTAKE_PDF_UNSAFE_OR_INVALID');
+             }
++        } elseif ($extension === 'xls') {
++            app(\App\Services\Parsing\LegacyExcelReader::class)->inspect($path);
+         } else {
+             $zip = new ZipArchive;
+             if ($zip->open($path) !== true) {
+--- before/faros-app/app/Services/Intake/StatementIntake.php
++++ after/faros-app/app/Services/Intake/StatementIntake.php
+@@ -143,7 +143,7 @@
+ 
+     public function privatePath(StatementImport $i): string
+     {
+-        if ($i->private_path !== 'statements/'.$i->company_id.'/'.$i->id.'.'.$i->format || ! in_array($i->format, ['csv', 'pdf', 'xlsx'], true)) {
++        if ($i->private_path !== 'statements/'.$i->company_id.'/'.$i->id.'.'.$i->format || ! in_array($i->format, ['csv', 'pdf', 'xlsx', 'xls'], true)) {
+             throw new DomainException('INTAKE_PATH_INVALID');
+         }
+         $path = Storage::disk('statements')->path($i->private_path);
+--- before/faros-app/app/Support/OperationMessage.php
++++ after/faros-app/app/Support/OperationMessage.php
+@@ -11,6 +11,9 @@
+         }
+ 
+         return match ($code) {
++            'INTAKE_XLS_INVALID','PARSER_XLS_INVALID' => 'File XLS tidak dapat dibaca sebagai workbook Excel lama yang valid. Periksa file asli dari bank.',
++            'INTAKE_XLS_UNSAFE' => 'Workbook XLS mengandung formula, macro, tautan luar, objek tertanam atau proteksi yang tidak didukung. Gunakan ekspor rekening koran berupa nilai saja.',
++            'PARSER_XLS_NUMBER_PRECISION' => 'Angka XLS melampaui ketelitian yang dapat dibuktikan. Gunakan ekspor bank dengan nominal teks yang tepat.',
+             'SAP_AP_COVERAGE_INVALID' => 'Permintaan refresh AP tidak sesuai cakupan atau izin sumber. Snapshot parsial tidak diterbitkan.',
+             'AP_CANDIDATES_AMBIGUOUS' => 'Ada beberapa kandidat pembayaran supplier. Sistem menunggu verifikasi relasi yang sah sebelum mencocokkan.',
+             'AP_PROPOSAL_RELATIONSHIP' => 'Supplier, invoice, outgoing payment atau akun kontrol tidak sesuai.',
+--- before/faros-app/resources/views/workspace/operations/statement-review.blade.php
++++ after/faros-app/resources/views/workspace/operations/statement-review.blade.php
+@@ -21,20 +21,21 @@
+     <form method="get" class="control-filter"><input type="hidden" name="mode" value="operational"><input type="hidden" name="environment" value="{{ $environment }}"><input type="hidden" name="tab" value="{{ $tab }}"><input type="hidden" name="import_id" value="{{ $selectedImport->id }}"><label>Halaman<input type="number" name="pdf_page" min="1" max="{{ $selectedEvidence['result']['pages']??50 }}" value="{{ $pdfPage }}"></label><button class="control-button" type="submit">Lihat Halaman</button></form>
+     @endif
+     @if($parseRuns->first())<div data-progress-only @if(in_array($parseRuns->first()->status,['queued','running'])) data-ops-job="{{ route('parsing.status',$parseRuns->first()->id) }}" @endif>@include('workspace.operations.parse-progress',['progressRun'=>$parseRuns->first()])</div>@endif
+-    @if($selectedImport->format==='csv')
++    @if(in_array($selectedImport->format,['csv','xlsx','xls'],true))
+     <p class="ops-note">Sistem mengenali kolom, pemisah, format tanggal/angka dan DB/CR dari dokumen. Periksa preview sebelum review; Jika parsing dan seluruh pemeriksaan wajib mencapai 100%, sistem mengajukan review otomatis. Approval keuangan tetap terpisah.</p>
+-    <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" data-pending-form>@csrf
++    <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" data-pending-form class="control-form">@csrf
+         <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="mapping[mode]" value="auto">
+         @if(isset($parseRuns->first()?->mapping['period']))
+         @foreach(['start','end'] as $periodField)<input type="hidden" name="mapping[period][{{ $periodField }}]" value="{{ $parseRuns->first()->mapping['period'][$periodField] }}">@endforeach
+         <input type="hidden" name="mapping[period][confirmed]" value="1">
+         <p class="control-caption">Periode unduhan yang sudah dikonfirmasi digunakan kembali dan dicatat pada attempt baru.</p>
+         @endif
+-        <label>Urutan tanggal CSV<select name="mapping[date_order]"><option value="auto">Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
++        @if(in_array($selectedImport->format,['xlsx','xls'],true))<label>Worksheet Excel (nomor tab)<input type="number" name="mapping[sheet]" min="1" max="20" value="{{ $parseRuns->first()?->mapping['sheet']??1 }}" required></label>@endif
++        <label>Urutan tanggal {{ strtoupper($selectedImport->format) }}<select name="mapping[date_order]"><option value="auto">Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
+         <p class="control-caption">Pilih urutan yang dikonfirmasi dari sumber jika tanggal ambigu. Pilihan dicatat pada riwayat parsing; nilai rekening, periode dan saldo tetap diperiksa.</p>
+-        <button type="submit" class="control-button control-primary" data-pending-label="Mengenali CSV..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved')>Baca CSV Otomatis & Tampilkan Preview</button>
++        <button type="submit" class="control-button control-primary" data-pending-label="Mengenali dokumen..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved')>Baca {{ in_array($selectedImport->format,['xlsx','xls'],true)?'Excel':'CSV' }} Otomatis & Tampilkan Preview</button>
+     </form>
+-    @if($selectedStatement && $selectedEvidence && ($selectedEvidence['result']['metadata']['period_start']===null || isset($selectedEvidence['result']['period_confirmation'])))
++    @if($selectedImport->format==='csv' && $selectedStatement && $selectedEvidence && ($selectedEvidence['result']['metadata']['period_start']===null || isset($selectedEvidence['result']['period_confirmation'])))
+     <details class="ops-details" id="csv-period-confirmation" @if($selectedStatement->period_start===null) open @endif>
+         <summary>Konfirmasi periode unduhan bank</summary>
+         <p class="ops-note">CSV ini tidak mencantumkan periode laporan. Isi tanggal awal dan akhir yang dipilih saat mengunduh dari bank. Sistem memeriksa seluruh tanggal transaksi dan saldo terhadap periode ini; tanggal tidak diisi dari transaksi pertama/terakhir.</p>
+@@ -44,23 +45,23 @@
+             <input type="hidden" name="mapping[date_order]" value="{{ $parseRuns->first()?->mapping['date_order']??'auto' }}">
+             <label>Tanggal awal unduhan<input type="date" name="mapping[period][start]" value="{{ old('mapping.period.start',$selectedEvidence['result']['period_confirmation']['start']??'') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
+             <label>Tanggal akhir unduhan<input type="date" name="mapping[period][end]" value="{{ old('mapping.period.end',$selectedEvidence['result']['period_confirmation']['end']??'') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
+-            <label><input type="checkbox" name="mapping[period][confirmed]" value="1" required> Saya memastikan periode ini sesuai pilihan unduhan bank.</label>
++            <label class="ops-period-consent"><input type="checkbox" name="mapping[period][confirmed]" value="1" required> Saya memastikan periode ini sesuai pilihan unduhan bank.</label>
+             <button type="submit" class="control-button control-primary" data-pending-label="Memvalidasi ulang..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement->status==='approved')>Simpan Periode & Validasi Ulang</button>
+         </form>
+         <p class="control-caption">Konfirmasi tercatat sebagai bukti tambahan beserta pengguna dan waktu. Dokumen asli tetap utuh; review dan approval tetap terpisah.</p>
+     </details>
+     @endif
+-    @if($selectedEvidence['result']['auto_mapping']??null)<p class="control-feedback" role="status">Kolom CSV berhasil dikenali otomatis. {{ count($selectedEvidence['rows']) }} baris terbaca. Periksa preview dan hasil validasi di bawah sebelum melanjutkan.</p>
+-    <p class="ops-note">Pemisah: {{ ['comma'=>'koma','semicolon'=>'titik koma','tab'=>'tab'][$selectedEvidence['result']['auto_mapping']['delimiter']] }}. @if($selectedEvidence['result']['auto_mapping']['combined_amount'])Nominal DB dibaca sebagai debit dan CR sebagai kredit.@endif @if($selectedEvidence['result']['auto_mapping']['year_from_source_period'])Tahun tanggal diambil dari periode pada dokumen sumber.@endif</p>@endif
++    @if($selectedEvidence['result']['auto_mapping']??null)<p class="control-feedback" role="status">Kolom {{ in_array($selectedImport->format,['xlsx','xls'],true)?'Excel':'CSV' }} berhasil dikenali otomatis. {{ count($selectedEvidence['rows']) }} baris terbaca. Periksa preview dan hasil validasi di bawah sebelum melanjutkan.</p>
++    <p class="ops-note">Pemisah: {{ ['comma'=>'koma','semicolon'=>'titik koma','tab'=>'tab','worksheet'=>'worksheet Excel'][$selectedEvidence['result']['auto_mapping']['delimiter']] }}. @if($selectedEvidence['result']['auto_mapping']['combined_amount'])Nominal DB dibaca sebagai debit dan CR sebagai kredit.@endif @if($selectedEvidence['result']['auto_mapping']['year_from_source_period'])Tahun tanggal diambil dari periode pada dokumen sumber.@endif</p>@endif
+     @endif
+-    <details class="ops-details" @if(!$selectedStatement&&$selectedImport->format!=='csv') open @endif><summary>Pengaturan lanjutan: mapping manual (jika diperlukan)</summary>
++    <details class="ops-details" @if(!$selectedStatement&&!in_array($selectedImport->format,['csv','xlsx','xls'],true)) open @endif><summary>Pengaturan lanjutan: mapping manual (jika diperlukan)</summary>
+     <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" data-pending-form class="control-form">@csrf
+         <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="mapping[mode]" value="manual">
+         <label>Delimiter CSV<select name="mapping[delimiter]"><option value="comma">Koma</option><option value="semicolon">Titik koma</option><option value="tab">Tab</option></select></label>
+         <label>Format tanggal<select name="mapping[date_format]"><option value="Y-m-d">YYYY-MM-DD</option><option value="d/m/Y">DD/MM/YYYY</option><option value="m/d/Y">MM/DD/YYYY</option><option value="d-m-Y">DD-MM-YYYY</option><option value="excel">Excel serial date</option></select></label>
+         <label>Format angka<select name="mapping[amount_locale]"><option value="plain">1234.56 (tanpa ribuan)</option><option value="id">1.234,56 (Indonesia)</option><option value="international">1,234.56 (internasional)</option></select></label>
+         <label>Urutan sumber<select name="mapping[order]"><option value="ascending">Terlama → terbaru</option><option value="descending">Terbaru → terlama</option></select></label>
+-        <label>Sheet XLSX<input type="number" name="mapping[sheet]" min="1" max="20" value="1"></label>
++        <label>Sheet Excel<input type="number" name="mapping[sheet]" min="1" max="20" value="1"></label>
+         <label>Mode PDF<select name="mapping[pdf_mode]"><option value="auto">Text layer, OCR jika diperlukan</option><option value="ocr">OCR seluruh halaman</option></select></label>
+         @foreach(['date'=>'Tanggal','reference'=>'Referensi','description'=>'Deskripsi','debit'=>'Debit','credit'=>'Kredit','balance'=>'Saldo','native_id'=>'ID transaksi bank (opsional)'] as $key=>$label)<label>Header {{ $label }}<input name="mapping[columns][{{ $key }}]" maxlength="80" placeholder="Otomatis dari header sumber"></label>@endforeach
+         <button type="submit" class="control-button control-primary" @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved') data-pending-label="Mengantrekan…">Jalankan Parsing</button>
+--- before/faros-app/resources/views/workspace/operations/statements.blade.php
++++ after/faros-app/resources/views/workspace/operations/statements.blade.php
+@@ -15,7 +15,7 @@
+ <form method="get" class="control-filter"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="{{ $tab }}"><label>Lingkungan data<select name="environment">@foreach(['Testing','Production'] as $env)<option @selected($environment===$env)>{{ $env }}</option>@endforeach</select></label><button type="submit" class="control-button">Pilih Lingkungan</button></form>
+ <p class="ops-note">Dokumen baru masuk karantina sampai scanner malware berhasil. Siap diparsing belum berarti disetujui atau matched dengan SAP.</p>
+ @if($tab==='Upload Manual')
+-<div class="ops-grid"><x-ui.card title="Upload Rekening Koran" icon="statement"><form method="post" action="{{ route('intake.upload') }}" enctype="multipart/form-data" data-ops-upload>@csrf<label class="ops-field">Akun bank<select name="bank_account_id" required><option value="">Pilih rekening sesuai company grant</option>@foreach($uploadAccounts as $a)<option value="{{ $a->id }}">{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} · ••••{{ $a->last_four }} · {{ $a->currency_code }} · {{ $a->environment }}</option>@endforeach</select></label><label class="ops-drop"><x-statements-icon name="upload" :size="45"/><strong>Pilih rekening koran</strong><span>Pilih PDF, CSV, atau XLSX</span><input name="file" type="file" accept=".pdf,.csv,.xlsx" required><small>Maksimal 10 MB. Format diperiksa di server; file aktif/berbahaya ditolak.</small></label><button class="control-button control-primary" type="submit" @disabled($uploadAccounts->isEmpty())>Upload & Periksa</button><div data-upload-progress hidden role="status"><progress max="100" value="0"></progress><span></span></div><p data-upload-feedback role="status" class="ops-note"></p></form>@if($uploadAccounts->isEmpty())<p class="ops-empty">Upload memerlukan role yang berhak dan company view grant. Admin konfigurasi tidak otomatis memiliki hak upload.</p>@endif</x-ui.card>
++<div class="ops-grid"><x-ui.card title="Upload Rekening Koran" icon="statement"><form method="post" action="{{ route('intake.upload') }}" enctype="multipart/form-data" data-ops-upload>@csrf<label class="ops-field">Akun bank<select name="bank_account_id" required><option value="">Pilih rekening sesuai company grant</option>@foreach($uploadAccounts as $a)<option value="{{ $a->id }}">{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} · ••••{{ $a->last_four }} · {{ $a->currency_code }} · {{ $a->environment }}</option>@endforeach</select></label><label class="ops-drop"><x-statements-icon name="upload" :size="45"/><strong>Pilih rekening koran</strong><span>Pilih PDF, CSV, XLS, atau XLSX</span><input name="file" type="file" accept=".pdf,.csv,.xls,.xlsx" required><small>Maksimal 10 MB. Format diperiksa di server; file aktif/berbahaya ditolak.</small></label><button class="control-button control-primary" type="submit" @disabled($uploadAccounts->isEmpty())>Upload & Periksa</button><div data-upload-progress hidden role="status"><progress max="100" value="0"></progress><span></span></div><p data-upload-feedback role="status" class="ops-note"></p></form>@if($uploadAccounts->isEmpty())<p class="ops-empty">Upload memerlukan role yang berhak dan company view grant. Admin konfigurasi tidak otomatis memiliki hak upload.</p>@endif</x-ui.card>
+ <x-ui.card title="Akun Bank & Identitas" icon="bank"><p class="control-caption">Identitas rekening disimpan terenkripsi; UI hanya menampilkan empat karakter terakhir. Perusahaan dan environment harus sesuai sumber SAP.</p><div class="control-scroll"><table><thead><tr><th>Company</th><th>Bank / Rekening</th><th>Mata Uang</th><th>Environment</th></tr></thead><tbody>@forelse($accounts as $a)<tr><td>{{ $companies->firstWhere('id',$a->company_id)?->company_code }}</td><td>{{ $a->bank_code }} · ••••{{ $a->last_four }}</td><td>{{ $a->currency_code }}</td><td>{{ $a->environment }}</td></tr>@empty<tr><td colspan="4" class="ops-empty">Belum ada rekening bank terdaftar.</td></tr>@endforelse</tbody></table></div>@if($manage)@include('workspace.operations.bank-account-form')@endif</x-ui.card></div>
+ @elseif($tab==='Email Inbox')
+ <div class="ops-grid"><x-ui.card title="Gmail OAuth — Read-only" icon="shield"><p class="ops-note">{{ app(\App\Services\Gmail\GmailOAuth::class)->configured()?'Konfigurasi OAuth tersedia. Hubungkan mailbox melalui consent Google.':'OAuth belum dikonfigurasi. Admin perlu menyiapkan client Google dan redirect URI pada server.' }}</p>@forelse($connections as $c)<section class="ops-mailbox"><h3>Mailbox #{{ substr($c->id,0,8) }} · rekening #{{ $c->bank_account_id }}</h3><span class="control-pill {{ $c->is_active?'yes':'' }}">{{ $c->is_active?'Terhubung readonly':'Belum terhubung' }}</span><p class="control-caption">{{ $c->environment }} · Jadwal {{ $c->schedule_enabled?'aktif':'nonaktif' }} · Terakhir fetch {{ $c->last_fetch_at?->timezone('Asia/Jakarta')->format('d M Y H:i') ?? 'belum ada' }}</p>@if($emailAdmin)<div class="control-actions"><form method="post" action="{{ route('gmail.authorize',$c->id) }}" data-pending-form>@csrf<button type="submit" class="control-button" @disabled(!app(\App\Services\Gmail\GmailOAuth::class)->configured()) data-pending-label="Membuka Google…">Hubungkan / Consent Ulang</button></form><form method="post" action="{{ route('gmail.disconnect',$c->id) }}" data-pending-form>@csrf<button type="submit" class="control-button" @disabled(!$c->is_active) data-pending-label="Memutuskan…">Putuskan Lokal</button></form></div>@endif @if(in_array($c->company_id,$uploadIds,true))<form method="post" action="{{ route('gmail.fetch',$c->id) }}" data-pending-form class="control-form">@csrf<input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><label>Dari<input type="date" name="period_start" required max="{{ now()->toDateString() }}"></label><label>Sampai<input type="date" name="period_end" required max="{{ now()->toDateString() }}"></label><button type="submit" class="control-button control-primary" @disabled(!$c->is_active) data-pending-label="Mengantrekan…">Ambil Lampiran</button></form><form method="post" action="{{ route('gmail.schedule',$c->id) }}" data-pending-form>@csrf<input type="hidden" name="enabled" value="{{ $c->schedule_enabled?0:1 }}"><button type="submit" class="control-button" @disabled(!$c->is_active) data-pending-label="Menyimpan…">{{ $c->schedule_enabled?'Nonaktifkan':'Aktifkan' }} Jadwal Per Jam</button></form>@endif</section>@empty<p class="ops-empty">Belum ada mailbox Gmail terdaftar. Tidak ada email atau lampiran contoh di mode operasional.</p>@endforelse</x-ui.card>
+--- before/faros-app/composer.json
++++ after/faros-app/composer.json
+@@ -15,6 +15,7 @@
+         "dompdf/dompdf": "~3.1.6",
+         "laravel/framework": "^13.0",
+         "laravel/tinker": "^3.0",
++        "phpoffice/phpspreadsheet": "~5.12.0",
+         "smalot/pdfparser": "^2.13"
+     },
+     "require-dev": {
+--- before/faros-app/composer.lock
++++ after/faros-app/composer.lock
+@@ -4,7 +4,7 @@
+         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+         "This file is @generated automatically"
+     ],
+-    "content-hash": "069c919441ec3ce4089350d1df74e877",
++    "content-hash": "f3ce5db86f067b1d783e0f73919e342c",
+     "packages": [
+         {
+             "name": "brick/math",
+@@ -139,6 +139,82 @@
+                 }
+             ],
+             "time": "2026-09-06T14:11:38+00:00"
++        },
++        {
++            "name": "composer/pcre",
++            "version": "3.4.0",
++            "source": {
++                "type": "git",
++                "url": "https://github.com/composer/pcre.git",
++                "reference": "d5a341b3fb61f3001970940afb1d332968a183ed"
++            },
++            "dist": {
++                "type": "zip",
++                "url": "https://api.github.com/repos/composer/pcre/zipball/d5a341b3fb61f3001970940afb1d332968a183ed",
++                "reference": "d5a341b3fb61f3001970940afb1d332968a183ed",
++                "shasum": ""
++            },
++            "require": {
++                "php": "^7.4 || ^8.0"
++            },
++            "conflict": {
++                "phpstan/phpstan": "<2.2.2"
++            },
++            "require-dev": {
++                "phpstan/phpstan": "^2",
++                "phpstan/phpstan-deprecation-rules": "^2",
++                "phpstan/phpstan-strict-rules": "^2",
++                "phpunit/phpunit": "^9"
++            },
++            "type": "library",
++            "extra": {
++                "phpstan": {
++                    "includes": [
++                        "extension.neon"
++                    ]
++                },
++                "branch-alias": {
++                    "dev-main": "3.x-dev"
++                }
++            },
++            "autoload": {
++                "psr-4": {
++                    "Composer\\Pcre\\": "src"
++                }
++            },
++            "notification-url": "https://packagist.org/downloads/",
++            "license": [
++                "MIT"
++            ],
++            "authors": [
++                {
++                    "name": "Jordi Boggiano",
++                    "email": "j.boggiano@seld.be",
++                    "homepage": "http://seld.be"
++                }
++            ],
++            "description": "PCRE wrapping library that offers type-safe preg_* replacements.",
++            "keywords": [
++                "PCRE",
++                "preg",
++                "regex",
++                "regular expression"
++            ],
++            "support": {
++                "issues": "https://github.com/composer/pcre/issues",
++                "source": "https://github.com/composer/pcre/tree/3.4.0"
++            },
++            "funding": [
++                {
++                    "url": "https://packagist.com",
++                    "type": "custom"
++                },
++                {
++                    "url": "https://github.com/composer",
++                    "type": "github"
++                }
++            ],
++            "time": "2026-06-07T11:47:49+00:00"
+         },
+         {
+             "name": "dflydev/dot-access-data",
+@@ -2196,6 +2272,191 @@
+             "time": "2026-11-04T12:45:07+00:00"
+         },
+         {
++            "name": "maennchen/zipstream-php",
++            "version": "3.2.2",
++            "source": {
++                "type": "git",
++                "url": "https://github.com/maennchen/ZipStream-PHP.git",
++                "reference": "77bebeb4c6c340bb3c11c843b2cffd8bbfde4d5e"
++            },
++            "dist": {
++                "type": "zip",
++                "url": "https://api.github.com/repos/maennchen/ZipStream-PHP/zipball/77bebeb4c6c340bb3c11c843b2cffd8bbfde4d5e",
++                "reference": "77bebeb4c6c340bb3c11c843b2cffd8bbfde4d5e",
++                "shasum": ""
++            },
++            "require": {
++                "ext-mbstring": "*",
++                "ext-zlib": "*",
++                "php-64bit": "^8.3"
++            },
++            "require-dev": {
++                "brianium/paratest": "^7.7",
++                "ext-zip": "*",
++                "friendsofphp/php-cs-fixer": "^3.86",
++                "guzzlehttp/guzzle": "^7.5",
++                "mikey179/vfsstream": "^1.6",
++                "php-coveralls/php-coveralls": "^2.5",
++                "phpunit/phpunit": "^12.0",
++                "vimeo/psalm": "^6.0"
++            },
++            "suggest": {
++                "guzzlehttp/psr7": "^2.4",
++                "psr/http-message": "^2.0"
++            },
++            "type": "library",
++            "autoload": {
++                "psr-4": {
++                    "ZipStream\\": "src/"
++                }
++            },
++            "notification-url": "https://packagist.org/downloads/",
++            "license": [
++                "MIT"
++            ],
++            "authors": [
++                {
++                    "name": "Paul Duncan",
++                    "email": "pabs@pablotron.org"
++                },
++                {
++                    "name": "Jonatan Männchen",
++                    "email": "jonatan@maennchen.ch"
++                },
++                {
++                    "name": "Jesse Donat",
++                    "email": "donatj@gmail.com"
++                },
++                {
++                    "name": "András Kolesár",
++                    "email": "kolesar@kolesar.hu"
++                }
++            ],
++            "description": "ZipStream is a library for dynamically streaming dynamic zip files from PHP without writing to the disk at all on the server.",
++            "keywords": [
++                "stream",
++                "zip"
++            ],
++            "support": {
++                "issues": "https://github.com/maennchen/ZipStream-PHP/issues",
++                "source": "https://github.com/maennchen/ZipStream-PHP/tree/3.2.2"
++            },
++            "funding": [
++                {
++                    "url": "https://github.com/maennchen",
++                    "type": "github"
++                }
++            ],
++            "time": "2026-04-11T18:38:28+00:00"
++        },
++        {
++            "name": "markbaker/complex",
++            "version": "3.0.2",
++            "source": {
++                "type": "git",
++                "url": "https://github.com/MarkBaker/PHPComplex.git",
++                "reference": "95c56caa1cf5c766ad6d65b6344b807c1e8405b9"
++            },
++            "dist": {
++                "type": "zip",
++                "url": "https://api.github.com/repos/MarkBaker/PHPComplex/zipball/95c56caa1cf5c766ad6d65b6344b807c1e8405b9",
++                "reference": "95c56caa1cf5c766ad6d65b6344b807c1e8405b9",
++                "shasum": ""
++            },
++            "require": {
++                "php": "^7.2 || ^8.0"
++            },
++            "require-dev": {
++                "dealerdirect/phpcodesniffer-composer-installer": "dev-master",
++                "phpcompatibility/php-compatibility": "^9.3",
++                "phpunit/phpunit": "^7.0 || ^8.0 || ^9.0",
++                "squizlabs/php_codesniffer": "^3.7"
++            },
++            "type": "library",
++            "autoload": {
++                "psr-4": {
++                    "Complex\\": "classes/src/"
++                }
++            },
++            "notification-url": "https://packagist.org/downloads/",
++            "license": [
++                "MIT"
++            ],
++            "authors": [
++                {
++                    "name": "Mark Baker",
++                    "email": "mark@lange.demon.co.uk"
++                }
++            ],
++            "description": "PHP Class for working with complex numbers",
++            "homepage": "https://github.com/MarkBaker/PHPComplex",
++            "keywords": [
++                "complex",
++                "mathematics"
++            ],
++            "support": {
++                "issues": "https://github.com/MarkBaker/PHPComplex/issues",
++                "source": "https://github.com/MarkBaker/PHPComplex/tree/3.0.2"
++            },
++            "time": "2022-12-06T16:21:08+00:00"
++        },
++        {
++            "name": "markbaker/matrix",
++            "version": "3.0.1",
++            "source": {
++                "type": "git",
++                "url": "https://github.com/MarkBaker/PHPMatrix.git",
++                "reference": "728434227fe21be27ff6d86621a1b13107a2562c"
++            },
++            "dist": {
++                "type": "zip",
++                "url": "https://api.github.com/repos/MarkBaker/PHPMatrix/zipball/728434227fe21be27ff6d86621a1b13107a2562c",
++                "reference": "728434227fe21be27ff6d86621a1b13107a2562c",
++                "shasum": ""
++            },
++            "require": {
++                "php": "^7.1 || ^8.0"
++            },
++            "require-dev": {
++                "dealerdirect/phpcodesniffer-composer-installer": "dev-master",
++                "phpcompatibility/php-compatibility": "^9.3",
++                "phpdocumentor/phpdocumentor": "2.*",
++                "phploc/phploc": "^4.0",
++                "phpmd/phpmd": "2.*",
++                "phpunit/phpunit": "^7.0 || ^8.0 || ^9.0",
++                "sebastian/phpcpd": "^4.0",
++                "squizlabs/php_codesniffer": "^3.7"
++            },
++            "type": "library",
++            "autoload": {
++                "psr-4": {
++                    "Matrix\\": "classes/src/"
++                }
++            },
++            "notification-url": "https://packagist.org/downloads/",
++            "license": [
++                "MIT"
++            ],
++            "authors": [
++                {
++                    "name": "Mark Baker",
++                    "email": "mark@demon-angel.eu"
++                }
++            ],
++            "description": "PHP Class for working with matrices",
++            "homepage": "https://github.com/MarkBaker/PHPMatrix",
++            "keywords": [
++                "mathematics",
++                "matrix",
++                "vector"
++            ],
++            "support": {
++                "issues": "https://github.com/MarkBaker/PHPMatrix/issues",
++                "source": "https://github.com/MarkBaker/PHPMatrix/tree/3.0.1"
++            },
++            "time": "2022-12-02T22:17:43+00:00"
++        },
++        {
+             "name": "masterminds/html5",
+             "version": "2.12.0",
+             "source": {
+@@ -2775,6 +3036,171 @@
+                 }
+             ],
+             "time": "2026-11-07T03:57:16+00:00"
++        },
++        {
++            "name": "phpoffice/phpspreadsheet",
++            "version": "5.12.0",
++            "source": {
++                "type": "git",
++                "url": "https://github.com/PHPOffice/PhpSpreadsheet.git",
++                "reference": "f03bcf6cbcae3a719b9b56c32077379b5cde2190"
++            },
++            "dist": {
++                "type": "zip",
++                "url": "https://api.github.com/repos/PHPOffice/PhpSpreadsheet/zipball/f03bcf6cbcae3a719b9b56c32077379b5cde2190",
++                "reference": "f03bcf6cbcae3a719b9b56c32077379b5cde2190",
++                "shasum": ""
++            },
++            "require": {
++                "composer/pcre": "^1||^2||^3",
++                "ext-ctype": "*",
++                "ext-dom": "*",
++                "ext-fileinfo": "*",
++                "ext-filter": "*",
++                "ext-gd": "*",
++                "ext-iconv": "*",
++                "ext-libxml": "*",
++                "ext-mbstring": "*",
++                "ext-simplexml": "*",
++                "ext-xml": "*",
++                "ext-xmlreader": "*",
++                "ext-xmlwriter": "*",
++                "ext-zip": "*",
++                "ext-zlib": "*",
++                "maennchen/zipstream-php": "^2.1 || ^3.0",
++                "markbaker/complex": "^3.0",
++                "markbaker/matrix": "^3.0",
++                "php": "^8.2",
++                "phpoffice/wmf": "^0.2.1",
++                "psr/simple-cache": "^1.0 || ^2.0 || ^3.0"
++            },
++            "require-dev": {
++                "cyclonedx/cyclonedx-php-composer": "^6.2",
++                "dealerdirect/phpcodesniffer-composer-installer": "dev-main",
++                "dompdf/dompdf": "^2.0 || ^3.0",
++                "ext-intl": "*",
++                "ext-openssl": "*",
++                "friendsofphp/php-cs-fixer": "^3.2",
++                "mitoteam/jpgraph": "^10.5",
++                "mpdf/mpdf": "^8.1.1",
++                "phpcompatibility/php-compatibility": "^9.3",
++                "phpstan/phpstan": "^1.1 || ^2.0",
++                "phpstan/phpstan-deprecation-rules": "^1.0 || ^2.0",
++                "phpstan/phpstan-phpunit": "^1.0 || ^2.0",
++                "phpunit/phpunit": "^10.5 || ^11.0",
++                "squizlabs/php_codesniffer": "^3.7",
++                "tecnickcom/tcpdf": ">=6.8.0 <7.0.0"
++            },
++            "suggest": {
++                "dompdf/dompdf": "Option for rendering PDF with PDF Writer",
++                "ext-intl": "PHP Internationalization Functions, required for NumberFormat Wizard and StringHelper::setLocale()",
++                "ext-openssl": "Handline Agile-encrypted Xlsx spreadsheets",
++                "mitoteam/jpgraph": "Option for rendering charts, or including charts with PDF or HTML Writers",
++                "mpdf/mpdf": "Option for rendering PDF with PDF Writer",
++                "tecnickcom/tcpdf": "Option for rendering PDF with PDF Writer"
++            },
++            "type": "library",
++            "autoload": {
++                "psr-4": {
++                    "PhpOffice\\PhpSpreadsheet\\": "src/PhpSpreadsheet"
++                }
++            },
++            "notification-url": "https://packagist.org/downloads/",
++            "license": [
++                "MIT"
++            ],
++            "authors": [
++                {
++                    "name": "Maarten Balliauw",
++                    "homepage": "https://blog.maartenballiauw.be"
++                },
++                {
++                    "name": "Mark Baker",
++                    "homepage": "https://markbakeruk.net"
++                },
++                {
++                    "name": "Franck Lefevre",
++                    "homepage": "https://rootslabs.net"
++                },
++                {
++                    "name": "Erik Tilt"
++                },
++                {
++                    "name": "Adrien Crivelli"
++                },
++                {
++                    "name": "Owen Leibman"
++                }
++            ],
++            "description": "PHPSpreadsheet - Read, Create and Write Spreadsheet documents in PHP - Spreadsheet engine",
++            "homepage": "https://github.com/PHPOffice/PhpSpreadsheet",
++            "keywords": [
++                "OpenXML",
++                "excel",
++                "gnumeric",
++                "ods",
++                "php",
++                "spreadsheet",
++                "xls",
++                "xlsx"
++            ],
++            "support": {
++                "issues": "https://github.com/PHPOffice/PhpSpreadsheet/issues",
++                "source": "https://github.com/PHPOffice/PhpSpreadsheet/tree/5.12.0"
++            },
++            "time": "2026-11-22T06:48:07+00:00"
++        },
++        {
++            "name": "phpoffice/wmf",
++            "version": "0.2.1",
++            "source": {
++                "type": "git",
++                "url": "https://github.com/PHPOffice/WMF.git",
++                "reference": "d1eafbab74509ee2adfcdda3888737cd8d349820"
++            },
++            "dist": {
++                "type": "zip",
++                "url": "https://api.github.com/repos/PHPOffice/WMF/zipball/d1eafbab74509ee2adfcdda3888737cd8d349820",
++                "reference": "d1eafbab74509ee2adfcdda3888737cd8d349820",
++                "shasum": ""
++            },
++            "require": {
++                "ext-gd": "*",
++                "php": "^7.1|^8.0"
++            },
++            "require-dev": {
++                "phpstan/phpstan": "^0.12.88 || ^1.0.0",
++                "phpunit/phpunit": "^7.0 || ^8.0 || ^9.0"
++            },
++            "type": "library",
++            "autoload": {
++                "psr-4": {
++                    "PhpOffice\\WMF\\": "src/WMF/"
++                }
++            },
++            "notification-url": "https://packagist.org/downloads/",
++            "license": [
++                "MIT"
++            ],
++            "authors": [
++                {
++                    "name": "Progi1984",
++                    "homepage": "https://lefevre.dev"
++                }
++            ],
++            "description": "WMF - Manipulate WMF Images",
++            "homepage": "https://phpoffice.github.io/WMF/",
++            "keywords": [
++                "emf",
++                "image",
++                "php",
++                "wmf"
++            ],
++            "support": {
++                "issues": "https://github.com/PHPOffice/WMF/issues",
++                "source": "https://github.com/PHPOffice/WMF/tree/0.2.1"
++            },
++            "time": "2026-10-08T19:34:28+00:00"
+         },
+         {
+             "name": "phpoption/phpoption",
+--- before/START_FAROS_APP.ps1
++++ after/START_FAROS_APP.ps1
+@@ -5,6 +5,16 @@
+ if (-not (Test-Path -LiteralPath (Join-Path $taskApp 'vendor/autoload.php'))) { throw 'Jalankan composer install di faros-app terlebih dahulu.' }
+ if (-not (Test-Path -LiteralPath (Join-Path $taskApp $(if($Environment -eq 'Testing'){'.env.testing'}else{'.env'})))) { throw 'Konfigurasi privat environment belum tersedia.' }
+ $taskPhp = (Get-Command php).Source
++# Supplemental project PHP extensions; machine php.ini remains untouched.
++$taskPreviousPhpScan = $env:PHP_INI_SCAN_DIR
++$taskGdLoaded = & $taskPhp -r "echo extension_loaded('gd') ? 'yes' : 'no';"
++if ($taskGdLoaded -ne 'yes') {
++    $taskPhpConf = Join-Path $PSScriptRoot 'config\php'
++    $env:PHP_INI_SCAN_DIR = if ($taskPreviousPhpScan) { $taskPreviousPhpScan + ';' + $taskPhpConf } else { $taskPhpConf }
++    $taskGdReady = & $taskPhp -r "echo extension_loaded('gd') ? 'yes' : 'no';"
++    if ($taskGdReady -ne 'yes') { $env:PHP_INI_SCAN_DIR = $taskPreviousPhpScan; throw 'PHP gd extension required by Excel reader is unavailable. See Excel setup guide.' }
++}
++
+ $taskWorker = $null
+ $taskReconciliationWorker = $null
+ $taskSapWorker = $null
+@@ -65,4 +75,5 @@
+     if ($taskWorker) { $taskWorker.Refresh(); if (!$taskWorker.HasExited) { Stop-Process -Id $taskWorker.Id } }
+     if ($taskReconciliationWorker) { $taskReconciliationWorker.Refresh(); if (!$taskReconciliationWorker.HasExited) { Stop-Process -Id $taskReconciliationWorker.Id } }
+     Pop-Location
++    $env:PHP_INI_SCAN_DIR = $taskPreviousPhpScan
+ }
+--- before/docs/guides/USER_MANUAL_BANK_STATEMENT.md
++++ after/docs/guides/USER_MANUAL_BANK_STATEMENT.md
+@@ -1,3 +1,7 @@
++## Pembacaan Excel ? 12 Desember 2026
++
++Upload dan baca otomatis `.xls` serta `.xlsx` kini memakai alur scan, mapping, persentase dan Submit Review existing. Panduan lengkap: [BANK_EXCEL_IMPORT.md](BANK_EXCEL_IMPORT.md). Approval tetap terpisah; gunakan file bank asli, jangan sekadar mengganti ekstensi.
++
+ # Latest behavior — progress and automatic submission
+ 
+ Parsing/validation percentages now shown separately;100/100 automatically submits to review with existing rights/policy. ExistingCSV1cf8ae3b259rows already submitted; no manual submit/reparse needed. Financial review and approval remain independent. See [user guide](PARSE_PROGRESS_AUTO_SUBMIT_USER_GUIDE.md). Older draft/manual-submit steps below are historical where automation now applies.
+--- before/docs/guides/WINDOWS_INTAKE_RUNTIME.md
++++ after/docs/guides/WINDOWS_INTAKE_RUNTIME.md
+@@ -1,3 +1,7 @@
++## Pembacaan Excel ? 12 Desember 2026
++
++Upload dan baca otomatis `.xls` serta `.xlsx` kini memakai alur scan, mapping, persentase dan Submit Review existing. Panduan lengkap: [BANK_EXCEL_IMPORT.md](BANK_EXCEL_IMPORT.md). Approval tetap terpisah; gunakan file bank asli, jangan sekadar mengganti ekstensi.
++
+ # Konfirmasi periode CSV ? 12 Desember 2026
+ 
+ CSV bank dapat tidak mencantumkan periode laporan. Buka **Rekening Koran -> Lihat Hasil / Preview -> Konfirmasi periode unduhan bank**, isi tanggal awal?akhir yang benar-benar dipilih saat mengunduh, centang konfirmasi, lalu **Simpan Periode & Validasi Ulang**. Tanggal tidak diisi dari transaksi pertama/terakhir. Sistem menyimpan pengguna/konfirmasi pada audit dan memeriksa seluruh transaksi serta saldo pada attempt baru. Dokumen asli tetap utuh. Formulir ini tersedia untuk CSV otomatis tanpa periode; periode asli yang sudah ada tetap digunakan.
+--- before/faros-app/resources/views/workspace/pages/statements.blade.php
++++ after/faros-app/resources/views/workspace/pages/statements.blade.php
+@@ -16,7 +16,7 @@
+ 
+ <p class="ops-note">Dokumen baru masuk karantina sampai scanner malware berhasil. Siap diparsing belum berarti disetujui atau matched dengan SAP.</p>
+ @if($tab==='Upload Manual')
+-<div class="ops-grid"><x-ui.card title="Upload Rekening Koran" icon="statement"><form method="post" action="{{ route('intake.upload') }}" enctype="multipart/form-data" data-ops-upload>@csrf<label class="ops-field">Akun bank<select name="bank_account_id" required><option value="">Pilih rekening sesuai company grant</option>@foreach($uploadAccounts as $a)<option value="{{ $a->id }}">{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} · ••••{{ $a->last_four }} · {{ $a->currency_code }} · {{ $a->environment }}</option>@endforeach</select></label>@if($uploadAccountLimitReached??false)<p class="ops-note" role="status">Lebih dari 500 rekening dapat diupload. Pilih perusahaan pada Sumber Global untuk mempersempit daftar.</p>@endif<label class="ops-drop"><x-statements-icon name="upload" :size="45"/><strong>Pilih rekening koran</strong><span>Pilih PDF, CSV, atau XLSX</span><input name="file" type="file" accept=".pdf,.csv,.xlsx" required><small>Maksimal 10 MB. Format diperiksa di server; file aktif/berbahaya ditolak.</small></label><button class="control-button control-primary" type="submit" @disabled($uploadAccounts->isEmpty())>Upload & Periksa</button><div data-upload-progress hidden role="status"><progress max="100" value="0"></progress><span></span></div><p data-upload-feedback role="status" class="ops-note"></p></form>@if($uploadAccounts->isEmpty())<p class="ops-empty">Upload memerlukan role yang berhak dan company view grant. Admin konfigurasi tidak otomatis memiliki hak upload.</p>@endif</x-ui.card>
++<div class="ops-grid"><x-ui.card title="Upload Rekening Koran" icon="statement"><form method="post" action="{{ route('intake.upload') }}" enctype="multipart/form-data" data-ops-upload>@csrf<label class="ops-field">Akun bank<select name="bank_account_id" required><option value="">Pilih rekening sesuai company grant</option>@foreach($uploadAccounts as $a)<option value="{{ $a->id }}">{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} · ••••{{ $a->last_four }} · {{ $a->currency_code }} · {{ $a->environment }}</option>@endforeach</select></label>@if($uploadAccountLimitReached??false)<p class="ops-note" role="status">Lebih dari 500 rekening dapat diupload. Pilih perusahaan pada Sumber Global untuk mempersempit daftar.</p>@endif<label class="ops-drop"><x-statements-icon name="upload" :size="45"/><strong>Pilih rekening koran</strong><span>Pilih PDF, CSV, XLS, atau XLSX</span><input name="file" type="file" accept=".pdf,.csv,.xls,.xlsx" required><small>Maksimal 10 MB. Format diperiksa di server; file aktif/berbahaya ditolak.</small></label><button class="control-button control-primary" type="submit" @disabled($uploadAccounts->isEmpty())>Upload & Periksa</button><div data-upload-progress hidden role="status"><progress max="100" value="0"></progress><span></span></div><p data-upload-feedback role="status" class="ops-note"></p></form>@if($uploadAccounts->isEmpty())<p class="ops-empty">Upload memerlukan role yang berhak dan company view grant. Admin konfigurasi tidak otomatis memiliki hak upload.</p>@endif</x-ui.card>
+ @include('workspace.pages.bank-master')</div>
+ @elseif($tab==='Email Inbox')
+ @include('workspace.pages.statement-inbox')

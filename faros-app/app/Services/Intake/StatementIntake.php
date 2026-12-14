@@ -143,7 +143,7 @@ class StatementIntake
 
     public function privatePath(StatementImport $i): string
     {
-        if ($i->private_path !== 'statements/'.$i->company_id.'/'.$i->id.'.'.$i->format || ! in_array($i->format, ['csv', 'pdf', 'xlsx'], true)) {
+        if ($i->private_path !== 'statements/'.$i->company_id.'/'.$i->id.'.'.$i->format || ! in_array($i->format, ['csv', 'pdf', 'xlsx', 'xls'], true)) {
             throw new DomainException('INTAKE_PATH_INVALID');
         }
         $path = Storage::disk('statements')->path($i->private_path);

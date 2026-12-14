@@ -1,0 +1,184 @@
+--- baseline/faros-app/routes/web.php
++++ faros-app/routes/web.php
+@@ -35,6 +35,7 @@
+     Route::get('/management/reports/{report}', [ManagementReportController::class, 'show'])->whereUuid('report')->name('management.show');
+     Route::get('/management/reports/{report}/export', [ManagementReportController::class, 'export'])->whereUuid('report')->name('management.export');
+     Route::get('/dashboard', [WorkspaceController::class, 'dashboard'])->name('dashboard');
++    Route::get('/dashboard/konsolidasi-saldo-bank', [\App\Http\Controllers\BankConsolidationController::class, 'index'])->name('dashboard.bank-consolidation');
+     Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
+     Route::get('/workspace/{module}/inventory/{run}', [ParsingController::class, 'inventory'])->whereIn('module', ['statements'])->whereUuid('run')->name('parsing.inventory');
+     Route::post('/capital/ar-plans', [WorkingCapitalController::class, 'submitArPlan'])->name('capital.ar-plan');
+--- baseline/faros-app/app/Http/Controllers/GlobalSourceController.php
++++ faros-app/app/Http/Controllers/GlobalSourceController.php
+@@ -30,7 +30,7 @@
+ 
+     public function update(Request $request)
+     {
+-        $data = $request->validate(['source_choice' => ['required', 'string', 'max:80'], 'context_company_id' => ['nullable', 'integer', 'min:1'], 'return_page' => ['nullable', Rule::in(['dashboard', 'workspace', 'reports', 'context'])], 'return_module' => ['nullable', Rule::in(array_keys(config('faros.modules')))], 'return_tab' => ['nullable', 'string', 'max:80']]);
++        $data = $request->validate(['source_choice' => ['required', 'string', 'max:80'], 'context_company_id' => ['nullable', 'integer', 'min:1'], 'return_page' => ['nullable', Rule::in(['dashboard', 'dashboard-bank', 'workspace', 'reports', 'context'])], 'return_module' => ['nullable', Rule::in(array_keys(config('faros.modules')))], 'return_tab' => ['nullable', 'string', 'max:80']]);
+         try {
+             $context = app(GlobalSourceContext::class)->select($request->user(), $data['source_choice'], isset($data['context_company_id']) ? (int) $data['context_company_id'] : null);
+         } catch (DomainException $error) {
+@@ -44,7 +44,7 @@
+ 
+         $page = $data['return_page'] ?? null;
+         $target = match ($page) {
+-            'dashboard' => 'dashboard','reports' => 'reports.index',default => $context['mode'] === 'preview' ? 'dashboard' : 'context.index'
++            'dashboard-bank' => 'dashboard.bank-consolidation','dashboard' => 'dashboard','reports' => 'reports.index',default => $context['mode'] === 'preview' ? 'dashboard' : 'context.index'
+         };
+         $parameters = [];
+         if ($page === 'workspace' && isset($data['return_module'])) {
+--- baseline/faros-app/app/Http/Middleware/ApplyGlobalSource.php
++++ faros-app/app/Http/Middleware/ApplyGlobalSource.php
+@@ -35,7 +35,7 @@
+             return $next($request);
+         }
+         $module = $request->route('module');
+-        $financialPage = $request->is('dashboard', 'reports', 'reports/*', 'management/*') || in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true);
++        $financialPage = $request->is('dashboard', 'dashboard/konsolidasi-saldo-bank', 'reports', 'reports/*', 'management/*') || in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true);
+         $financial = $financialPage || $request->is('intake/*', 'parsing/*', 'statements/*', 'bank/*', 'documents/*', 'reconciliation/*', 'working-capital/*', 'capital/*', 'cash/*', 'gmail/*', 'sap/runs/*', 'sap/sources/*/sync');
+         $request->attributes->set('faros.scope_financial', $financial && $context['mode'] === 'operational');
+         if ($financial && $context['mode'] === 'preview' && ! $request->isMethod('GET')) {
+--- baseline/faros-app/app/Services/Reporting/DashboardDisplayProjection.php
++++ faros-app/app/Services/Reporting/DashboardDisplayProjection.php
+@@ -14,7 +14,7 @@
+ {
+     public function read(string $kind, User $actor, array $input, bool $prepare = false): array
+     {
+-        if (!in_array($kind, ['portfolio', 'financial'], true)) { throw new DomainException('DASHBOARD_DISPLAY_KIND'); }
++        if (!in_array($kind, ['portfolio', 'financial', 'bank_consolidation'], true)) { throw new DomainException('DASHBOARD_DISPLAY_KIND'); }
+         $input['company_ids']=array_map('intval',$input['company_ids']);sort($input['company_ids']);
+         foreach(['source_id','sla_hours'] as $field){if(isset($input[$field]))$input[$field]=(int)$input[$field];}
+         $this->authorize($kind, $actor, $input);
+@@ -24,14 +24,14 @@
+             foreach (['reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view', 'working_capital.view', 'testing.workflow.single_actor'] as $right) { $rights[$right] = $access->companyIds($actor, $right); }
+             $scope = app(\App\Services\Reconciliation\MatchingEvidence::class)->hash([$kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
+                 $actor->id, $input, $rights, now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
+-                app(DashboardDisplayVersion::class)->read($kind, $input)]);
++                app(DashboardDisplayVersion::class)->read($kind === 'bank_consolidation' ? 'financial' : $kind, $input)]);
+             $key = 'faros:dashboard:display:'.$scope;
+             $cache = Cache::store('file');
+             if ($cached = $this->cached($key, $scope)) {
+                 if ($kind === 'financial' && $cached['status'] === 'READY') { app(ManagementReports::class)->scope($actor, $cached['data']['analysis']['access_company_ids']); }
+                 return $cached;
+             }
+-            if (!$prepare && config('v2.dashboard_async_display')) {
++            if (!$prepare && ($kind === 'bank_consolidation' || config('v2.dashboard_async_display'))) {
+                 if (config('queue.default') === 'sync') { return ['status' => 'WORKER_REQUIRED', 'data' => null, 'prepared_at' => null]; }
+                 \App\Jobs\WarmDashboardDisplay::dispatch($actor->id, $kind, $input, $scope)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
+                 return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null];
+@@ -40,7 +40,9 @@
+             if (!$lock->get()) { return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null]; }
+             try {
+                 if ($old = $this->cached($key, $scope)) { return $old; }
+-                if ($kind === 'portfolio') {
++                if ($kind === 'bank_consolidation') {
++                    $data = app(BankBalanceConsolidation::class)->build($actor, $input);
++                } elseif ($kind === 'portfolio') {
+                     $data = app(DashboardDocumentPortfolio::class)->read($actor, $input, true);
+                 } else {
+                     $analysis = app(ManagementReports::class)->calculate($actor, $input);
+@@ -54,7 +56,7 @@
+                 $value = ['scope' => $scope, 'status' => 'READY', 'data' => $data, 'prepared_at' => gmdate('c'), 'verified_at' => time()];
+                 $json = json_encode($value, JSON_THROW_ON_ERROR);
+                 if (strlen($json) > 8 * 1024 * 1024) { throw new DomainException('DASHBOARD_DISPLAY_SIZE'); }
+-                $cache->put($key, Crypt::encryptString($json), 900);
++                $cache->put($key, Crypt::encryptString($json), $kind === 'bank_consolidation' && !empty($data['pending']) ? 15 : 900);
+                 app(AuditTrailService::class)->append('reports', 'reports.dashboard_display_prepared', 'dashboard', actorId: $actor->id,
+                     after: ['environment' => $input['environment'], 'checksum' => $scope, 'status' => $kind]);
+                 return $value;
+@@ -69,6 +71,7 @@
+ 
+     private function authorize(string $kind, User $actor, array $input): void
+     {
++        if ($kind === 'bank_consolidation') { app(BankBalanceConsolidation::class)->authorize($actor, $input); return; }
+         if ($kind === 'financial') { app(ManagementReports::class)->scope($actor, $input['company_ids']); return; }
+         foreach ($input['company_ids'] as $id) {
+             foreach (['ar', 'ap'] as $module) {
+--- baseline/faros-app/resources/views/layouts/dashboard-v3.blade.php
++++ faros-app/resources/views/layouts/dashboard-v3.blade.php
+@@ -27,7 +27,7 @@
+ <script src="{{ asset('js/faros.js') }}" defer></script><script src="{{ asset('js/premium.js') }}" defer></script>
+ </head><body class="premium-page">
+ <a class="skip-link" href="#main-content">Lewati ke konten</a>
+-<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ filemtime(public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
++<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ ($dashboard2??false)?' v3-bank-consolidation':'' }}{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ filemtime(public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
+ <link rel="stylesheet" href="{{ asset('css/dashboard-v3.css') }}">
+ @if($isStatements)<link rel="stylesheet" href="{{ asset('css/statements-v3.css') }}">@endif
+ @if($isBank)<link rel="stylesheet" href="{{ asset('css/bank-v3.css') }}">@endif
+@@ -43,9 +43,13 @@
+ @if($isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/premium-dashboard.css') }}">@endif
+ <link rel="stylesheet" href="{{ asset('css/canonical-pages.css') }}">
+ @if(($v2Workspace ?? false) || (config('v2.batch_actions') && $isOperational && ($isBank || $isAr || $isAp)))<link rel="stylesheet" href="{{ asset('css/reconciliation-v2.css') }}?v={{ filemtime(public_path('css/reconciliation-v2.css')) }}">@endif
++<style>.v3-dashboard-subnav{padding:2px 8px 7px 38px;display:grid;gap:4px}.v3-dashboard-subnav a{color:#d5f5e4;font-size:10px;text-decoration:none;line-height:1.4}.v3-dashboard-subnav a[aria-current]{color:#fff;font-weight:700}</style>
+ <aside id="v3-sidebar" class="v3-sidebar" aria-label="Navigasi utama" data-geometry="sidebar">
+     <a class="v3-brand" href="{{ route('dashboard',$isOperational?['mode'=>'operational']:[]) }}" data-premium-nav aria-label="FAROS Dashboard"><svg class="v3-brand-symbol" viewBox="0 0 52 72" aria-hidden="true"><path d="m20 19-9 47 29-7-7-40Z" fill="#a4ebbd"/><path d="m16 42 20-16 2 10-24 18Z" fill="#09663f"/><path d="M16 13h20v9H16z" fill="#d8f4c4"/><path d="m12 13 14-10 14 10Z" fill="#7cca93"/><path d="M26 3V0M7 69l40-11" stroke="#d1f5d6" stroke-width="2"/></svg><span><strong>FAROS<sup>®</sup></strong><small>Finance Reconciliation &amp;<br>Working Capital Suite</small></span></a>
+     <nav id="v3-primary-nav"><a class="v3-nav{{ $isStatements || $isBank || $isAr || $isAp || $isWc || $isControl || $isSap || $isReportCenter ? '' : ' active' }}" href="{{ route('dashboard',$isOperational?['mode'=>'operational']:[]) }}" data-premium-nav @unless($isStatements || $isBank || $isAr || $isAp || $isWc || $isControl || $isSap || $isReportCenter) aria-current="page" @endunless title="Dashboard"><x-ui.icon name="home" :size="27"/><span>Dashboard</span></a>
++        @if(app(\App\Services\Reporting\BankBalanceConsolidation::class)->allowed(auth()->user()))
++        <div class="v3-dashboard-subnav"><a href="{{ route('dashboard',['mode'=>'operational']) }}" data-premium-nav>Dashboard 1 · Keuangan</a><a href="{{ route('dashboard.bank-consolidation') }}" data-premium-nav @if(request()->routeIs('dashboard.bank-consolidation')) aria-current="page" @endif>Dashboard 2 · Konsolidasi Saldo Bank</a></div>
++        @endif
+         @foreach(config('faros.modules') as $key=>$item)
+ @if($key==='sap' && $reportTabs)<a class="v3-nav{{ $isReportCenter?' active':'' }}" href="{{ route('reports.index') }}" data-premium-nav @if($isReportCenter) aria-current="page" @endif title="Laporan"><x-ui.icon name="chart" :size="27"/><span>Laporan</span></a>@endif
+ @if($key!=='administration'||$controlTabs)<a class="v3-nav{{ ($isStatements && $key==='statements') || ($isBank && $key==='bank') || ($isAr && $key==='ar') || ($isAp && $key==='ap') || ($isWc && $key==='working-capital') || ($isControl && $key==='administration') || ($isSap && $key==='sap') ? ' active' : '' }}" href="{{ route('workspace.show',$isOperational&&in_array($key,['statements','bank','ar','ap','working-capital'],true)?['module'=>$key,'mode'=>'operational']:$key) }}" @if(in_array($key,['bank','statements','ar','ap','working-capital','administration','sap'])) data-premium-nav @endif @if(($isStatements && $key==='statements') || ($isBank && $key==='bank') || ($isAr && $key==='ar') || ($isAp && $key==='ap') || ($isWc && $key==='working-capital') || ($isControl && $key==='administration') || ($isSap && $key==='sap')) aria-current="page" @endif title="{{ $item['label'] }}"><x-ui.icon :name="['statements'=>'statement','bank'=>'bank','ar'=>'users','ap'=>'coins','working-capital'=>'chart','sap'=>'sync','administration'=>'shield'][$key]" :size="27"/><span>{{ ['working-capital'=>'Working Capital & Budget Mingguan','administration'=>'Otorisasi & Audit'][$key] ?? $item['label'] }}</span></a>@endif @endforeach
+@@ -56,9 +60,10 @@
+ <div class="v3-workspace">
+     <header class="v3-topbar" data-geometry="topbar"><div class="v3-context">
+         @include('workspace.global-source-picker')
++        @if($dashboard2??false)<form method="get" action="{{ route('dashboard.bank-consolidation') }}" class="d2-header-period"><label>Cut-off <input aria-label="Cut-off Dashboard 2" type="date" name="cutoff" value="{{ $input['cutoff'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}"></label><input type="hidden" name="currency" value="{{ $currency }}"><input type="hidden" name="environment" value="{{ $input['environment'] }}">@if($input['source_id'])<input type="hidden" name="source_id" value="{{ $input['source_id'] }}">@endif @if(count($input['company_ids'])===1)<input type="hidden" name="company_id" value="{{ $input['company_ids'][0] }}">@endif<button type="submit" class="v3-global-apply">Terapkan</button></form>@endif
+ @if($arEnhanced??false)<a href="#ar-period-tools" class="ar-period-trigger" data-page-period><x-ui.icon name="calendar" :size="18"/><span>Periode <strong>{{ \Carbon\CarbonImmutable::parse($cutoff)->locale('id')->translatedFormat('F Y') }}</strong></span><x-ui.icon name="down" :size="14"/></a>@endif
+         @if($isFinanceDashboard && isset($dashboardPage))<button type="button" class="v3-dashboard-period-trigger" data-dashboard-period-open aria-controls="dashboard-period-details" aria-label="Buka filter periode Dashboard"><x-ui.icon name="calendar" :size="17"/><span>Periode <strong>{{ \Carbon\CarbonImmutable::parse($dashboardPage['input']['cutoff'])->format('M Y') }}</strong></span></button>@endif
+-    </div><div class="v3-top-actions"><span class="v3-sap-state"><x-ui.icon name="info" :size="17"/>{{ ($arEnhanced??false) ? 'SAP B1 · Read Only' : ($globalState ? ($globalState['mode']==='preview' ? 'Simulasi lokal' : ($globalState['source_id'] ? 'SAP · global' : 'FAROS · global')) : ($isOperational && $isStatements ? 'SAP · pilih sumber' : ($isSap && isset($selected) && $selected?->last_test_at && $selected->is_active ? 'SAP · metadata terbaca' : 'SAP belum terhubung'))) }}</span><button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber dan simulasi"><x-ui.icon name="bell" :size="23"/></button><div class="v3-profile"><button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil {{ auth()->user()->name }}"><span class="v3-avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span><x-ui.icon name="down" :size="14"/></button><div id="v3-profile-menu" class="v3-popover" hidden><strong>{{ auth()->user()->name }}</strong><p>Akun FAROS · sesi aktif</p>@if(app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'reports.view'))<a href="{{ route('dashboard',['mode'=>'operational']) }}">Laporan Management Operasional</a>@endif
++    </div><div class="v3-top-actions">@if($dashboard2??false)<span class="d2-last-sync">Terakhir sinkronisasi: {{ !empty($model['last_sync'])?\Carbon\CarbonImmutable::parse($model['last_sync'],'UTC')->setTimezone('Asia/Jakarta')->format('d M Y H:i').' WIB':'Belum tersedia' }}</span>@endif<span class="v3-sap-state"><x-ui.icon name="info" :size="17"/>{{ ($arEnhanced??false) ? 'SAP B1 · Read Only' : ($globalState ? ($globalState['mode']==='preview' ? 'Simulasi lokal' : ($globalState['source_id'] ? 'SAP · global' : 'FAROS · global')) : ($isOperational && $isStatements ? 'SAP · pilih sumber' : ($isSap && isset($selected) && $selected?->last_test_at && $selected->is_active ? 'SAP · metadata terbaca' : 'SAP belum terhubung'))) }}</span><button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber dan simulasi"><x-ui.icon name="bell" :size="23"/></button><div class="v3-profile"><button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil {{ auth()->user()->name }}"><span class="v3-avatar">{{ mb_strtoupper(mb_substr(auth()->user()->name,0,1)) }}</span><x-ui.icon name="down" :size="14"/></button><div id="v3-profile-menu" class="v3-popover" hidden><strong>{{ auth()->user()->name }}</strong><p>Akun FAROS · sesi aktif</p>@if(app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'reports.view'))<a href="{{ route('dashboard',['mode'=>'operational']) }}">Laporan Management Operasional</a>@endif
+ @if($isOperational&&app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'bank.match.view'))<a href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational']) }}">Bank Operasional</a>@endif
+ @if($opsAllowed)<a href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational']) }}">Rekening Koran Operasional</a>@endif<form method="post" action="{{ route('logout') }}" data-pending-form>@csrf<button type="submit" data-pending-label="Keluar…">Keluar dari FAROS</button></form></div></div></div></header>
+     <div class="premium-notice v3-notice" data-preview-notice hidden><p><strong>{{ $isReal ? ($isOperational ? 'DATA OPERASIONAL FAROS.' : 'DATA AKSES FAROS · Bukan data SAP.') : 'SIMULASI LOKAL · SAP belum terhubung.' }}</strong> @unless($isReal)Perusahaan berasal dari fixture, bukan scope akses riil. @endunless @if($isOperational)Dokumen dan proses berasal dari MySQL FAROS sesuai hak akses. Status scan/parse/approval terpisah dan tidak berarti SAP matched.@elseif($isStatements)Inbox, dokumen, skor dan hasil baca adalah contoh sintetis; tidak ada email fetch, OCR, import atau approval riil.@elseif($isBank)Mutasi, kandidat dan skor merupakan fixture; draft hanya di browser. Review/approval, duplikasi dan bukti SAP belum tersedia.@elseif($isAr)Invoice/payment adalah contoh sintetis. Aging memakai metadata due date contoh; draft browser bukan pelunasan atau approval SAP.@elseif($isAp)Tagihan/payment adalah fixture; due date sintetis, draft browser saja. Bukti SAP, duplikasi, diskon dan clearing Holding belum diverifikasi.@elseif($isWc)Budget, saldo dan rencana adalah fixture. Actual mendatang belum tersedia; status Approved/VERIFIED bukan bukti operasional. Funding Draft dikecualikan.@elseif($isSap)Konfigurasi SAP aktual. Status metadata mengikuti hasil uji sumber terpilih. Production nonaktif.@elseif($isControl)Role, permission, company access dan audit berasal dari MySQL FAROS. Admin konfigurasi tidak otomatis berhak menyetujui transaksi keuangan.@else KPI Bank/AR/AP contoh Oktober; kas dan budget W46–W50. Tidak ada posting SAP atau perubahan finansial.@endif</p></div>
+--- baseline/faros-app/resources/views/workspace/global-source-picker.blade.php
++++ faros-app/resources/views/workspace/global-source-picker.blade.php
+@@ -1,21 +1,26 @@
+ @php
+ $globalService = app(\App\Services\GlobalSourceContext::class);
+ $globalOptions = $globalService->options(auth()->user());
++if ($dashboard2??false) {
++    $eligibleDashboardCompanies=app(\App\Services\Reporting\BankBalanceConsolidation::class)->allowed(auth()->user());
++    $globalOptions['companies']=$globalOptions['companies']->whereIn('id',$eligibleDashboardCompanies);
++    $globalOptions['sources']=$globalOptions['sources']->whereIn('company_id',$eligibleDashboardCompanies);
++}
+ $globalContext = request()->attributes->get('faros.context');
+ $globalChoice = !$globalContext ? ($isReal ? 'faros:'.(app()->environment('production')?'Production':'Testing') : 'preview') : ($globalContext['mode']==='preview' ? 'preview' : ($globalContext['source_id'] ? 'sap:'.$globalContext['source_id'] : 'faros:'.$globalContext['environment']));
+ if (!$globalContext && session('faros.context_invalid')) $globalChoice = '';
+ @endphp
+ <form method="post" action="{{ route('context.update') }}" class="v3-global-source" data-global-source data-source-revision="{{ $globalContext['revision'] ?? '' }}" data-source-company="{{ $globalContext['company_id'] ?? '' }}" data-source-id="{{ $globalContext['source_id'] ?? '' }}" data-source-environment="{{ $globalContext['environment'] ?? '' }}" data-source-mode="{{ $globalContext['mode'] ?? '' }}">
+     @csrf
+-    <input type="hidden" name="return_page" value="{{ request()->routeIs('dashboard')?'dashboard':(request()->routeIs('workspace.show')?'workspace':(request()->routeIs('reports.index')?'reports':'context')) }}">
++    <input type="hidden" name="return_page" value="{{ request()->routeIs('dashboard.bank-consolidation')?'dashboard-bank':(request()->routeIs('dashboard')?'dashboard':(request()->routeIs('workspace.show')?'workspace':(request()->routeIs('reports.index')?'reports':'context'))) }}">
+     @if(request()->route('module'))<input type="hidden" name="return_module" value="{{ request()->route('module') }}">@endif
+     @if(is_string(request('tab')))<input type="hidden" name="return_tab" value="{{ request('tab') }}">@endif
+-    <label class="v3-context-select"><x-ui.icon name="bank" :size="18"/><span>Perusahaan</span><select name="context_company_id" aria-label="Perusahaan global"><option value="">Semua yang diizinkan</option>@foreach($globalOptions['companies'] as $company)<option value="{{ $company->id }}" @selected(($globalContext['company_id']??null)===$company->id)>{{ $company->company_code }}</option>@endforeach</select></label>
++    <label class="v3-context-select"><x-ui.icon name="bank" :size="18"/><span>Perusahaan</span><select name="context_company_id" aria-label="Perusahaan global"><option value="">{{ ($dashboard2??false)?'Semua ('.$globalOptions['companies']->count().' perusahaan)':'Semua yang diizinkan' }}</option>@foreach($globalOptions['companies'] as $company)<option value="{{ $company->id }}" @selected(($globalContext['company_id']??null)===$company->id)>{{ $company->company_code }}</option>@endforeach</select></label>
+     <label class="v3-context-select"><x-ui.icon name="database" :size="18"/><span>{{ ($arEnhanced??false)?'Database':'Sumber' }}</span><select name="source_choice" aria-label="Sumber global" data-v3-source required>
+         @if($globalChoice==='')<option value="" selected>Pilih ulang sumber global</option>@endif
+         @if(app()->environment(['local','testing']))<option value="preview" @selected($globalChoice==='preview')>Fixture lokal (SIMULASI)</option>@endif
+-        @if($globalOptions['companies']->isNotEmpty())<option value="faros:Testing" @selected($globalChoice==='faros:Testing')>FAROS · Testing · semua sumber</option><option value="faros:Production" @selected($globalChoice==='faros:Production')>FAROS · Production · semua sumber</option>@endif
++        @if($globalOptions['companies']->isNotEmpty())<option value="faros:Testing" @selected($globalChoice==='faros:Testing')>{{ ($dashboard2??false)?'Bank (Saldo & Rekonsiliasi) · Testing':'FAROS · Testing · semua sumber' }}</option><option value="faros:Production" @selected($globalChoice==='faros:Production')>{{ ($dashboard2??false)?'Bank (Saldo & Rekonsiliasi) · Production':'FAROS · Production · semua sumber' }}</option>@endif
+         @foreach($globalOptions['sources'] as $source)<option value="sap:{{ $source->id }}" data-company="{{ $source->company_id }}" @selected($globalChoice==='sap:'.$source->id)>SAP {{ $source->company_db }} · {{ $source->environment }}</option>@endforeach
+     </select></label>
+-    <button class="v3-global-apply" type="submit" data-pending-label="Menerapkan…">Terapkan Global</button>
++    <button class="v3-global-apply" type="submit" data-pending-label="Menerapkan…">{{ ($dashboard2??false)?'Tampilan Global':'Terapkan Global' }}</button>
+ </form>
+--- baseline/faros-app/tests/Feature/CanonicalFinancialPageTest.php
++++ faros-app/tests/Feature/CanonicalFinancialPageTest.php
+@@ -57,7 +57,13 @@
+         foreach (['preview', 'sap:'.$this->source->id] as $choice) {
+             $this->post('/context/source', ['source_choice' => $choice])->assertRedirect();
+             foreach (config('faros.modules.working-capital.tabs') as $tab) {
+-                $this->get('/workspace/working-capital?'.http_build_query(['tab' => $tab]))->assertOk()->assertViewIs(app(FinancialPage::class)->view('working-capital'))->assertSee('data-canonical-page="working-capital"', false)->assertDontSee('data-wc-module', false);
++                // Existing operational planning tabs use the delivered weekly
++                // workspace; preview and summary/report retain the canonical page.
++                $weekly=$choice!=='preview' && !in_array($tab,['Ringkasan','Laporan'],true);
++                $this->get('/workspace/working-capital?'.http_build_query(['tab' => $tab]))->assertOk()
++                    ->assertViewIs($weekly?'workspace.pages.weekly-workspace':app(FinancialPage::class)->view('working-capital'))
++                    ->assertSee($weekly?'data-weekly-workspace':'data-canonical-page="working-capital"', false)
++                    ->assertDontSee('data-wc-module', false);
+             }
+         }
+         $fixture = app(FinancialPage::class)->fixture('working-capital', config('faros.modules.working-capital'), 'Ringkasan', app(PremiumPreview::class)->data());

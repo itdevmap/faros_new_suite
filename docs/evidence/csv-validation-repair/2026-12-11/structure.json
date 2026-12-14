@@ -1,0 +1,213 @@
+{
+    "at": "2026-12-11T07:24:50+00:00",
+    "documents": [
+        {
+            "id": "90a5e2a8-edb3-4c44-a464-62ba166653bf",
+            "bank_account_id": 4,
+            "mapping": {
+                "mode": "auto"
+            },
+            "rows": 7,
+            "checks": {
+                "account_identity": true,
+                "currency": true,
+                "period": false,
+                "opening": true,
+                "closing": true,
+                "source_headers": true,
+                "source_environment": true,
+                "all_rows_read": true,
+                "pages_complete": true,
+                "row_values": false,
+                "running_balance": false,
+                "closing_equation": false,
+                "unique_transactions": true
+            },
+            "score": {
+                "validation_percent": 69,
+                "checks_passed": 9,
+                "checks_total": 13
+            },
+            "unresolved_rows": [
+                {
+                    "source_row": 6,
+                    "errors": [
+                        "invalid_date",
+                        "invalid_debit",
+                        "invalid_credit",
+                        "invalid_balance",
+                        "PARSER_DIRECTION_AMBIGUOUS"
+                    ]
+                },
+                {
+                    "source_row": 7,
+                    "errors": [
+                        "invalid_date",
+                        "invalid_debit",
+                        "invalid_credit",
+                        "invalid_balance",
+                        "PARSER_DIRECTION_AMBIGUOUS"
+                    ]
+                },
+                {
+                    "source_row": 8,
+                    "errors": [
+                        "invalid_date",
+                        "invalid_debit",
+                        "invalid_credit",
+                        "invalid_balance",
+                        "PARSER_DIRECTION_AMBIGUOUS"
+                    ]
+                },
+                {
+                    "source_row": 9,
+                    "errors": [
+                        "invalid_date",
+                        "invalid_debit",
+                        "invalid_credit",
+                        "invalid_balance",
+                        "PARSER_DIRECTION_AMBIGUOUS"
+                    ]
+                },
+                {
+                    "source_row": 10,
+                    "errors": [
+                        "invalid_date",
+                        "invalid_debit",
+                        "invalid_credit",
+                        "invalid_balance",
+                        "PARSER_DIRECTION_AMBIGUOUS"
+                    ]
+                },
+                {
+                    "source_row": 11,
+                    "errors": [
+                        "invalid_date",
+                        "invalid_debit",
+                        "invalid_credit",
+                        "invalid_balance",
+                        "PARSER_DIRECTION_AMBIGUOUS"
+                    ]
+                },
+                {
+                    "source_row": 12,
+                    "errors": [
+                        "invalid_date",
+                        "invalid_debit",
+                        "invalid_credit",
+                        "invalid_balance",
+                        "PARSER_DIRECTION_AMBIGUOUS"
+                    ]
+                }
+            ],
+            "source_metadata_present": {
+                "account": true,
+                "currency": true,
+                "period_start": false,
+                "period_end": false,
+                "opening": true,
+                "closing": true
+            },
+            "read_status": "completed",
+            "header_tokens": [
+                "Date",
+                "Description",
+                "Branch",
+                "Amount",
+                "unrecognized_header",
+                "Balance"
+            ],
+            "first_row_cell_shapes": {
+                "0": {
+                    "shape": "'99/99/9999",
+                    "direction_tokens": []
+                },
+                "2": {
+                    "shape": "'9999",
+                    "direction_tokens": []
+                },
+                "3": {
+                    "shape": "999999.99",
+                    "direction_tokens": []
+                },
+                "4": {
+                    "shape": "AA",
+                    "direction_tokens": [
+                        "DB"
+                    ]
+                },
+                "5": {
+                    "shape": "9999999.99",
+                    "direction_tokens": []
+                }
+            }
+        },
+        {
+            "id": "fc2ce206-897e-4abf-a365-4733644ada3d",
+            "bank_account_id": 3,
+            "mapping": {
+                "mode": "auto",
+                "date_order": "dmy"
+            },
+            "rows": 109,
+            "checks": {
+                "account_identity": true,
+                "currency": true,
+                "period": true,
+                "opening": true,
+                "closing": true,
+                "source_headers": true,
+                "source_environment": true,
+                "all_rows_read": true,
+                "pages_complete": true,
+                "row_values": true,
+                "running_balance": true,
+                "closing_equation": true,
+                "unique_transactions": true
+            },
+            "score": {
+                "validation_percent": 100,
+                "checks_passed": 13,
+                "checks_total": 13
+            },
+            "unresolved_rows": [],
+            "source_metadata_present": {
+                "account": true,
+                "currency": true,
+                "period_start": true,
+                "period_end": true,
+                "opening": true,
+                "closing": true
+            },
+            "read_status": "completed",
+            "header_tokens": [
+                "Tanggal Transaksi",
+                "Keterangan",
+                "Cabang",
+                "Jumlah",
+                "Saldo"
+            ],
+            "first_row_cell_shapes": {
+                "0": {
+                    "shape": "99/99/9999",
+                    "direction_tokens": []
+                },
+                "2": {
+                    "shape": "9999",
+                    "direction_tokens": []
+                },
+                "3": {
+                    "shape": "9,999,999.99 AA",
+                    "direction_tokens": [
+                        "CR"
+                    ]
+                },
+                "4": {
+                    "shape": "99,999,999.99",
+                    "direction_tokens": []
+                }
+            }
+        }
+    ],
+    "mode": "read-only-dry-run"
+}

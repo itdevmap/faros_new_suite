@@ -1,3 +1,10 @@
+<!-- PERFORMANCE_RUNTIME_20261213 -->
+## Performance runtime / physical index — 13 December 2026
+
+Additive non-unique BTREE `sap_rows_display_identity` on `sap_snapshot_rows(sap_snapshot_id,id,object_type,company_id,sap_data_source_id,environment,company_db,version_hash)`, migration `2026_12_12_000002_index_bank_display_row_identity`. No new table/column/FK or financial schema. Existing `jobs.reserved_at` receives owner/attempt-guarded activity renewal; no job payload credentials added. Full relationship, dictionary, guards and rollback: [FAROS_PERFORMANCE_RUNTIME](FAROS_PERFORMANCE_RUNTIME.md). Local and Testing only; no external Production migration.
+
+<!-- /PERFORMANCE_RUNTIME_20261213 -->
+
 ## Scan runtime delta — 17 November 2026
 
 Tiga telemetry nullable pada statement_imports; relasi dan tabel finansial tetap. Lihat [ERD, dictionary, state dan audit coverage](../reviews/INTAKE_SCAN_RUNTIME_ARCHITECTURE.md). Migrasi baru 000015 diterapkan setelah Testing; 17 migration sebelumnya dipertahankan. Tidak ada update SAP atau perubahan approval.
@@ -281,3 +288,23 @@ New ManagementReport/CashReport encrypted JSON captures may contain `global_sour
 ## Final Premium acceptance checkpoint - 18 November 2026
 
 No table/column/index/FK/migration change. Existing bank_accounts.is_active (boolean) now has a guarded configuration action: admin.companies, global source/revision/CSRF, company/source/account row locks and expected_active concurrency check. Activation requires active matching company/source/env and refuses another active mapping of the same source GL. Deactivation does not delete or change statement/import/approved finance history. Signed audit action intake/bank_account.status_changed records before.is_active and after.is_active/environment/source_id; encrypted account_number/account_hash are never included. Diagram and action coverage: reviews/FINAL_PREMIUM_DELIVERY.md. Existing18migrations retained.
+
+
+## Explicit company holding designation - 12 December 2026
+
+Additive `companies.is_holding` (nullable boolean, default NULL) and `companies.holding_version` (unsigned integer, default 1) support an explicit audited Admin choice. NULL preserves legacy configured ID defaults; false overrides them; inactive companies never qualify. No designation backfill or finance/source relation change. Canonical relationship diagram, dictionary, transactional locks and rollback guard: [Holding configuration](HOLDING_CONFIGURATION.md).
+
+## PMI confidence selection - 13 December 2026
+
+No schema change;35 migrations retained. Optional signed `bank_matching_runs.policy.confidence_threshold` (integer90..100) and `confidence_selection_version` (`bank-confidence-v1`) bind source-specific selection. New `bank_match_results.reason_code=CONFIDENCE_SCORE_PROVISIONAL` uses existing selected economic key, candidate evidence, current state and one active reservation; it does not imply financial approval. Existing relationships/financial tables unchanged. Dictionary and relationship flow: [Bank workbench automation](BANK_WORKBENCH_AUTOMATION.md#pmi-source-confidence-selection--13-december-2026).
+
+## AR Matched automatic source review - 14 December 2026
+
+No schema/migration change. Existing reconciliation_cases/snapshots and immutable ar_settlements publish selected verified matched invoice reviews; no new allocation claim or cash application. Signed payload.kind=ar_matched_review and matched_review(run_id,run_checksum,result_ids,version) retain original namespace and row evidence. Directive/request/case/three stage/checkpoint/blocked audit records authenticate the AR-only machine workflow, independently of manual actor independence or Bank policy. Selected review GL completeness/difference remain unknown. Full dictionary, diagram, cache/permission/duplicate boundaries and rollback: [AR automatic review](AR_MATCHED_AUTOMATIC_APPROVAL.md).
+
+
+<!-- AR_AP_READING_REPAIR_20261213 -->
+## AR/AP signed reading payload - 14December2026
+
+No tables, columns, migrations or relationships added. Existing matching_status VARCHAR supports EXCLUDED (cancel/cancellation; not Matched/approval). Optional signed result payload: source_header (native snapshot amount/due/document/cancel status and basis), reading_conflicts (technical IDs and exact cash/journal comparisons), portfolio.balance_evidence (exact closed, signed-closed bound instalment or verified single-instalment native residual). active_documents excludes cancelled matching work; historical cancellation effect stays unknown. Full field semantics and diagram: [AR_AP_READING_AND_CANCELLATION.md](AR_AP_READING_AND_CANCELLATION.md). Namespace, HMAC, immutable and allocation guards remain.
+<!-- /AR_AP_READING_REPAIR_20261213 -->

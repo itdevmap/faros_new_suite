@@ -21,6 +21,7 @@ Hasil uji koneksi terpisah dari kelengkapan snapshot dan verifikasi keuangan.</s
 @if(session('control_error'))<p role="alert" class="control-feedback error">{{ session('control_error') }}</p>@endif
 @if($errors->any())<div role="alert" class="control-feedback error">Data belum disimpan.<ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
+@include('workspace.pages.sap-worker')
 @if($tab==='Riwayat')@include('workspace.pages.sap-source-picker')@endif
 @if($tab!=='Riwayat')
 <div class="sap-setup-grid">

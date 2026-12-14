@@ -11,7 +11,7 @@ use DomainException;
 /** Presents already authorized evidence; never substitutes preview data. */
 class OperationalDashboard
 {
-    public function build(User $actor, ?array $analysis, array $input): array
+    public function build(User $actor, ?array $analysis, array $input, bool $prepareDocuments = false): array
     {
         $cash = null;
         $cashStatus = 'Bukti Working Capital belum tersedia';
@@ -34,17 +34,29 @@ class OperationalDashboard
         }
 
         $dashboard=$this->present($analysis, $input, $cash, $cashStatus);
+        if ($analysis && $ids && isset($input['period_start']) && config('v2.matching')) {
+            $dashboard['progress'][0] = app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($actor, $input);
+        }
+        if($analysis&&$ids&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
+            $portfolio=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($actor,$input,$prepareDocuments);
+            $dashboard=$this->withDocumentPortfolio($dashboard,$portfolio);
+        }
+        // Finish the expensive manifest verification before the first signed
+        // component-view audit takes the shared audit-stream lock.
         if ($analysis && $ids) {
-            $difference = app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($actor, $input);
+            $difference = app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($actor, array_replace($input,['balance_date_mode'=>'latest_available']));
             $dashboard['bank_difference_evidence'] = $difference;
             $dashboard['bank_difference'] = $difference['value'];
         }
-        if($analysis&&$ids&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
-            $portfolio=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->read($actor,$input);
-            $dashboard['document_portfolio']=$portfolio;
-            foreach(['ar','ap'] as $module){$p=$portfolio[$module];if(!$p['enabled'])continue;$dashboard[$module]=$p['display_amount'];
-                foreach($dashboard['progress'] as &$progress){if($progress['module']===$module){$progress['done']=$p['scope_complete']?$p['done']+$p['partial_matches']:null;$progress['total']=$p['scope_complete']?$p['documents']:null;$progress['unit']='invoice matched';}}unset($progress);
-            }
+        return $dashboard;
+    }
+
+    /** Pure presentation of already authorized native indices; no financial baseline. */
+    public function withDocumentPortfolio(array $dashboard,array $portfolio):array
+    {
+        $dashboard['document_portfolio']=$portfolio;
+        foreach(['ar','ap'] as $module){$p=$portfolio[$module];if(!$p['enabled'])continue;$dashboard[$module]=$p['display_amount'];
+            foreach($dashboard['progress'] as &$progress){if($progress['module']===$module){$progress['done']=$p['scope_complete']?$p['done']+$p['partial_matches']:null;$progress['total']=$p['scope_complete']?$p['documents']:null;$progress['unit']='invoice matched';}}unset($progress);
         }
         return $dashboard;
     }

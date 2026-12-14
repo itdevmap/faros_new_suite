@@ -1,0 +1,67 @@
+--- before/faros-app/app/Services/Parsing/ParsingProgress.php
++++ after/faros-app/app/Services/Parsing/ParsingProgress.php
+@@ -56,7 +56,7 @@
+ 
+     public function forRun(?StatementParseRun $run): array
+     {
+-        $base = ['parsing_percent' => 0, 'processed' => 0, 'total' => null, 'unit' => 'baris', 'validation_percent' => 0, 'checks_passed' => 0, 'checks_total' => count(StatementValidation::REQUIRED_CHECKS), 'validation_state' => 'Belum dinilai', 'submission_state' => 'Belum diajukan', 'poll_submission' => false, 'content_state' => 'Belum dinilai', 'period_state' => 'Belum dinilai', 'period_missing' => false];
++        $base = ['parse_status' => $run?->status ?? 'not_requested', 'parsing_percent' => 0, 'processed' => 0, 'total' => null, 'unit' => 'baris', 'validation_percent' => 0, 'checks_passed' => 0, 'checks_total' => count(StatementValidation::REQUIRED_CHECKS), 'validation_state' => 'Belum dinilai', 'submission_state' => 'Belum diajukan', 'poll_submission' => false, 'content_state' => 'Belum dinilai', 'period_state' => 'Belum dinilai', 'period_missing' => false];
+         if (! $run) {
+             return $base;
+         }
+--- before/faros-app/resources/views/workspace/operations/parse-progress.blade.php
++++ after/faros-app/resources/views/workspace/operations/parse-progress.blade.php
+@@ -4,8 +4,8 @@
+     <a class="control-link" data-premium-nav href="{{ route('parsing.inventory',['module'=>'statements','run'=>$progressRun->id]) }}">Inventaris Accepted / Rejected / Duplicate / Unresolved</a>
+     @endif
+     <strong data-parse-percent>Parsing: {{ $progress['parsing_percent'] }}%</strong>
+-    <progress data-parse-bar max="100" @if($progress['total']!==null) value="{{ $progress['parsing_percent'] }}" @endif aria-label="Persentase parsing"></progress>
+-    <small data-parse-count>{{ $progress['total']===null?'Menunggu jumlah data diketahui':$progress['processed'].'/'.$progress['total'].' '.$progress['unit'] }}</small>
++    <progress data-parse-bar max="100" @if($progress['total']!==null||$progress['parse_status']==='failed') value="{{ $progress['parsing_percent'] }}" @endif aria-label="Persentase parsing"></progress>
++    <small data-parse-count>{{ $progress['parse_status']==='failed'?'Parsing berhenti; periksa pesan error':($progress['total']===null?'Menunggu jumlah data diketahui':$progress['processed'].'/'.$progress['total'].' '.$progress['unit']) }}</small>
+     <strong data-validation-percent>Validasi: {{ $progress['validation_percent'] }}%</strong>
+     <progress data-validation-bar max="100" value="{{ $progress['validation_percent'] }}" aria-label="Persentase pemeriksaan wajib yang lulus"></progress>
+     <small data-validation-count>{{ $progress['checks_passed'] }}/{{ $progress['checks_total'] }} pemeriksaan wajib lulus</small>
+--- before/faros-app/public/js/operations-v3.js
++++ after/faros-app/public/js/operations-v3.js
+@@ -50,8 +50,8 @@
+         if(d.parsing_percent===undefined)return;
+         row.querySelectorAll('[data-parse-progress]').forEach(box=>{
+             box.querySelector('[data-parse-percent]').textContent='Parsing: '+d.parsing_percent+'%';
+-            const bar=box.querySelector('[data-parse-bar]');if(d.total===null)bar.removeAttribute('value');else bar.value=d.parsing_percent;
+-            box.querySelector('[data-parse-count]').textContent=d.total===null?'Menunggu jumlah data diketahui':d.processed+'/'+d.total+' '+d.unit+(d.parsing_percent===99?' (finalisasi)':'');
++            const bar=box.querySelector('[data-parse-bar]');if(d.total===null&&d.parse_status!=='failed')bar.removeAttribute('value');else bar.value=d.parsing_percent;
++            box.querySelector('[data-parse-count]').textContent=d.parse_status==='failed'?'Parsing berhenti; periksa pesan error':(d.total===null?'Menunggu jumlah data diketahui':d.processed+'/'+d.total+' '+d.unit+(d.parsing_percent===99?' (finalisasi)':''));
+             box.querySelector('[data-validation-percent]').textContent='Validasi: '+d.validation_percent+'%';
+             box.querySelector('[data-validation-bar]').value=d.validation_percent;
+             box.querySelector('[data-validation-count]').textContent=d.checks_passed+'/'+d.checks_total+' pemeriksaan wajib lulus';
+--- before/faros-app/tests/Feature/ParseProgressAutoSubmitTest.php
++++ after/faros-app/tests/Feature/ParseProgressAutoSubmitTest.php
+@@ -274,4 +274,15 @@
+         $this->assertSame('draft', $s->fresh()->status);
+         $this->assertSame(0, StatementApproval::where('bank_statement_id', $s->id)->count());
+     }
++    public function test_failed_parse_with_unknown_total_stops_indeterminate_progress(): void
++    {
++        $r=$this->runFixture(false);app(StatementParsing::class)->failed($r->id);
++        $r->refresh();$this->assertSame('failed',$r->status);
++        $p=app(ParsingProgress::class)->forRun($r);$this->assertSame('failed',$p['parse_status']);$this->assertNull($p['total']);
++        $html=view('workspace.operations.parse-progress',['progressRun'=>$r,'environment'=>'Testing'])->render();
++        $this->assertMatchesRegularExpression('/data-parse-bar[^>]*value="0"/',$html);
++        $this->assertStringContainsString('Parsing berhenti; periksa pesan error',$html);
++        $this->assertStringNotContainsString('Menunggu jumlah data diketahui',$html);
++    }
++
+ }
+--- before/docs/guides/BANK_EXCEL_IMPORT.md
++++ after/docs/guides/BANK_EXCEL_IMPORT.md
+@@ -1,3 +1,9 @@
++## Attempt Panin yang sudah diulang ? 12 Desember 2026
++
++Dokumen `f7283b98` sudah diparsing ulang menggunakan DD/MM/YYYY yang dikonfirmasi pengguna. Attempt terbaru selesai **39/39 transaksi, parsing100%, validasi76%(10/13)** dan tetap draft. Bukti konfirmasi tanggal disimpan melalui service/antrean resmi; attempt gagal sebelumnya tidak dihapus. Tidak perlu upload ulang untuk dokumen ini. Refresh Riwayat lalu **Lihat Hasil / Preview**.
++
++Proses selesai berbeda dengan validasi100%: saldo awal, saldo akhir dan persamaan saldo akhir masih memerlukan bukti sumber yang belum tersedia pada file. Jangan mengubahnya menjadi perkiraan agar lolos. Tidak ada review/approval/SAP posting otomatis untuk dokumen ini. Jika suatu attempt gagal dan jumlah baris belum diketahui, indikator kini berhenti dengan pesan error, bukan animasi antrean yang menyesatkan.
++
+ ## Koreksi XLS bergambar ? 12 Desember 2026
+ 
+ Gambar statis pada workbook kini dapat diabaikan oleh parser data. Macro, formula, kontrol, linked picture, hyperlink eksternal dan objek OLE tetap ditolak. Padding OLE setelah EOF seluruh worksheet tidak diperlakukan sebagai transaksi atau record aktif.

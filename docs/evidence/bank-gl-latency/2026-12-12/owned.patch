@@ -1,0 +1,409 @@
+--- before/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
++++ after/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
+@@ -15,7 +15,7 @@
+ {
+     private const MAX_AGE = 900;
+ 
+-    public function read(User $actor, int $accountId, string $snapshotId, string $cutoff, bool $dailyOnly = false, bool $deferBuild = false, bool $partnerOnly = false, bool $documentsOnly = false): array
++    public function read(User $actor, int $accountId, string $snapshotId, string $cutoff, bool $dailyOnly = false, bool $deferBuild = false, bool $partnerOnly = false, bool $documentsOnly = false, bool $linesOnly = false): array
+     {
+         $account = BankAccount::whereKey($accountId)->where('is_active', true)->firstOrFail();
+         app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
+@@ -39,12 +39,12 @@
+         ]);
+         $cache = Cache::store('file');
+         $key = 'faros:bank:workspace:'.$scope;
+-        $suffix = $documentsOnly ? ':documents' : ($partnerOnly ? ':partners' : ($dailyOnly ? ':daily' : ''));
++        $suffix = $linesOnly ? ':lines' : ($documentsOnly ? ':documents' : ($partnerOnly ? ':partners' : ($dailyOnly ? ':daily' : '')));
+         $payload = $this->cached($key.$suffix, $scope);
+         if (! $payload) {
+             if ($deferBuild) {
+                 if ($suffix !== '' && ($full = $this->cached($key, $scope))) {
+-                    $payload = $documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full));
++                    $payload = $linesOnly ? $this->linePayload($full) : ($documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full)));
+                     $cache->put($key.$suffix, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), self::MAX_AGE);
+                 } else {
+                     if (config('queue.default') === 'sync') { throw new \DomainException('BANK_PROJECTION_WORKER_REQUIRED'); }
+@@ -54,10 +54,10 @@
+             }
+         }
+         if (! $payload) {
+-            $payload = $cache->lock($key.':build', 90)->block(30, function () use ($key, $scope, $snapshotId, $cutoff, $account, $cache, $dailyOnly, $partnerOnly, $documentsOnly, $suffix) {
++            $payload = $cache->lock($key.':build', 90)->block(30, function () use ($key, $scope, $snapshotId, $cutoff, $account, $cache, $dailyOnly, $partnerOnly, $documentsOnly, $linesOnly, $suffix) {
+                 if ($old = $this->cached($key.$suffix, $scope)) { return $old; }
+                 if ($suffix !== '' && ($full = $this->cached($key, $scope))) {
+-                    $companion = $documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full));
++                    $companion = $linesOnly ? $this->linePayload($full) : ($documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full)));
+                     $cache->put($key.$suffix, Crypt::encryptString(json_encode($companion, JSON_THROW_ON_ERROR)), self::MAX_AGE);
+                     return $companion;
+                 }
+@@ -74,6 +74,9 @@
+                 if (strlen($json) <= 8 * 1024 * 1024) {
+                     $cache->put($key, Crypt::encryptString($json), self::MAX_AGE);
+                 }
++                $linePayload = $this->linePayload($payload);
++                $lineJson = json_encode($linePayload, JSON_THROW_ON_ERROR);
++                if (strlen($lineJson) <= 8 * 1024 * 1024) { $cache->put($key.':lines', Crypt::encryptString($lineJson), self::MAX_AGE); }
+                 $daily = $this->daily($payload);
+                 $dailyJson = json_encode($daily, JSON_THROW_ON_ERROR);
+                 if (strlen($dailyJson) <= 8 * 1024 * 1024) { $cache->put($key.':daily', Crypt::encryptString($dailyJson), self::MAX_AGE); }
+@@ -83,11 +86,17 @@
+                 $documents = $this->documentPayload($payload);
+                 $documentJson = json_encode($documents, JSON_THROW_ON_ERROR);
+                 if (strlen($documentJson) <= 8 * 1024 * 1024) { $cache->put($key.':documents', Crypt::encryptString($documentJson), self::MAX_AGE); }
+-                return $documentsOnly ? $documents : ($partnerOnly ? $partners : ($dailyOnly ? $daily : $payload));
++                return $linesOnly ? $linePayload : ($documentsOnly ? $documents : ($partnerOnly ? $partners : ($dailyOnly ? $daily : $payload)));
+             });
+         }
+ 
+         return ['evidence' => $context, 'lines' => $payload['lines'], 'payments' => $payload['payments'], 'documents' => $payload['documents'], 'partners' => $payload['partners'] ?? []];
++    }
++
++    private function linePayload(array $full): array
++    {
++        return ['scope' => $full['scope'], 'verified_at' => $full['verified_at'], 'projection_kind' => 'lines',
++            'lines' => $full['lines'], 'documents' => [], 'payments' => [], 'partners' => []];
+     }
+ 
+     private function documentPayload(array $full): array
+@@ -121,7 +130,7 @@
+         if (! is_string($value)) { return null; }
+         try {
+             $payload = json_decode(Crypt::decryptString($value), true, 512, JSON_THROW_ON_ERROR);
+-            $kind = str_ends_with($key, ':documents') ? 'documents' : (str_ends_with($key, ':partners') ? 'partners' : (str_ends_with($key, ':daily') ? 'daily' : 'full'));
++            $kind = str_ends_with($key, ':lines') ? 'lines' : (str_ends_with($key, ':documents') ? 'documents' : (str_ends_with($key, ':partners') ? 'partners' : (str_ends_with($key, ':daily') ? 'daily' : 'full')));
+             if (! is_array($payload) || ($payload['scope'] ?? null) !== $scope || ($payload['projection_kind'] ?? null) !== $kind || ! is_int($payload['verified_at'] ?? null) || $payload['verified_at'] > time() || time() - $payload['verified_at'] >= self::MAX_AGE || ! is_array($payload['lines'] ?? null) || ! is_array($payload['payments'] ?? null) || ($kind === 'partners' && !is_array($payload['partners'] ?? null))) { return null; }
+             return $payload;
+         } catch (DecryptException|\JsonException $e) {
+--- before/faros-app/app/Services/Reconciliation/BankGlAnalysis.php
++++ after/faros-app/app/Services/Reconciliation/BankGlAnalysis.php
+@@ -11,10 +11,10 @@
+ /** Read model only. Reuses authenticated cash lines and final allocations, never publishes matches. */
+ class BankGlAnalysis
+ {
+-    public function read(User $actor, BankAccount $account, string $snapshotId, string $cutoff, ?string $statementId=null, array $pages=[]): ?array
++    public function read(User $actor, BankAccount $account, string $snapshotId, string $cutoff, ?string $statementId=null, array $pages=[], bool $deferBuild=false): ?array
+     {
+         app(AccessControl::class)->authorize($actor,'bank.match.view',$account->company_id);
+-        return DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages){
++        return DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild){
+             $engine=app(BankReconciliation::class);
+             $context=app(SnapshotEvidence::class)->publishedContext($snapshotId,['JournalEntries','ChartOfAccounts'],$cutoff);
+             $engine->account($account->id,$context);
+@@ -22,8 +22,8 @@
+             $query=ApprovedStatementSnapshot::where('company_id',$account->company_id)->where('bank_account_id',$account->id)->where('environment',$account->environment)->where('currency_code',$account->currency_code)->where('period_start','>=',$start)->where('period_end','<=',$cutoff);
+             $statement=$statementId?(clone $query)->whereKey($statementId)->first():(clone $query)->orderByDesc('period_end')->orderByDesc('approved_at')->orderBy('id')->first();
+             if(!$statement){if($statementId)throw new DomainException('BANK_COMPARISON_WINDOW');return null;}
+-            $comparison=$engine->displayComparison($actor,$account->id,$snapshotId,$statement->id,$statement->period_end,$cutoff);
+-            $projection=app(BankWorkspaceProjection::class)->read($actor,$account->id,$snapshotId,$cutoff);
++            $projection=app(BankWorkspaceProjection::class)->read($actor,$account->id,$snapshotId,$cutoff,deferBuild:$deferBuild,linesOnly:true);
++            $comparison=$engine->displayComparison($actor,$account->id,$snapshotId,$statement->id,$statement->period_end,$cutoff,deferBuild:$deferBuild);
+             $lines=array_filter($projection['lines'],fn($l)=>$l['date']>=$statement->period_start&&$l['date']<=$statement->period_end);
+             $tx=BankTransaction::where('company_id',$account->company_id)->where('bank_account_id',$account->id)->where('environment',$account->environment)->whereIn('id',DB::table('statement_transaction_links')->where('approved_statement_snapshot_id',$statement->id)->select('bank_transaction_id'))->orderBy('transaction_date')->orderBy('id')->get();
+             $proof=app(StatementEvidence::class)->check(\App\Models\BankStatement::findOrFail($statement->bank_statement_id));
+@@ -72,13 +72,14 @@
+         $states=\App\Models\BankMatchCurrent::whereIn('bank_transaction_id',$ids)->get()->keyBy('bank_transaction_id');
+         app(BankMatchingState::class)->verifyMany($states);
+         $results=\App\Models\BankMatchResult::whereIn('id',$states->pluck('bank_match_result_id')->filter())->get()->keyBy('id');
++        $resultEvents=app(MatchingEvidence::class)->latestRecords('matching.evaluated',$results->keys());
+         $runs=\App\Models\BankMatchingRun::whereIn('id',$results->pluck('bank_matching_run_id')->unique())->get()->keyBy('id');
+         $engine=app(SmartBankMatching::class);foreach($runs as $run)$engine->runIntegrity($run);
+         $candidates=\App\Models\BankMatchCandidate::whereIn('bank_match_result_id',$results->keys())->where('rank',1)->get()->keyBy('bank_match_result_id');
+         $reference=app(BankReferenceException::class)->current();$out=$constraints=[];
+         foreach($ids as $id){$state=$states->get($id);$result=$state?$results->get($state->bank_match_result_id):null;$reason='NOT_ANALYZED';
+             if($state&&($state->company_id!==$account->company_id||$state->sap_data_source_id!==$account->sap_data_source_id||$state->bank_account_id!==$account->id||$state->environment!==$account->environment))throw new DomainException('BANK_MATCH_STATE_INTEGRITY');
+-            if($result){$p=$engine->resultIntegrity($result);$run=$runs->get($result->bank_matching_run_id);
++            if($result){$p=$engine->resultIntegrity($result,$resultEvents->get($result->id));$run=$runs->get($result->bank_matching_run_id);
+                 if(!$run||$result->bank_transaction_id!==$id||$run->company_id!==$account->company_id||$run->sap_data_source_id!==$account->sap_data_source_id||$run->environment!==$account->environment||$run->bank_account_id!==$account->id)throw new DomainException('BANK_MATCH_RESULT_INTEGRITY');
+                 $reason=$p['reason_code'];
+                 if($run->sap_snapshot_id!==$context['snapshot']->id||$run->cutoff!==$cutoff||$run->source_version!==$context['source']->version||!app(BankReferenceException::class)->same($run->policy['reference_exception']??null,$reference))$reason='STALE_ANALYSIS';
+--- before/faros-app/app/Services/Reconciliation/MatchingEvidence.php
++++ after/faros-app/app/Services/Reconciliation/MatchingEvidence.php
+@@ -25,10 +25,14 @@
+         return hash('sha256', json_encode($sort($value), JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE));
+     }
+ 
+-    public function event(string $action, string $id, string $hash): AuditEvent
++    public function event(string $action, string $id, string $hash, ?object $record = null): AuditEvent
+     {
+-        $event = AuditEvent::where('action', $action)->where('entity_id', $id)->orderByDesc('sequence')->first();
+-        if (! $event || ! hash_equals($event->after_data['checksum'] ?? '', $hash) || ! app(AuditTrailService::class)->authenticate($event->id)) {
++        // Optional raw record comes from latestRecords in this same read transaction.
++        // Authenticate every signature; this is batching, never a persisted trust cache.
++        $event = $record ? (new AuditEvent)->newFromBuilder((array) $record) : AuditEvent::where('action', $action)->where('entity_id', $id)->orderByDesc('sequence')->first();
++        if (! $event || $event->action !== $action || $event->entity_id !== $id
++            || ! hash_equals($event->after_data['checksum'] ?? '', $hash)
++            || ! app(AuditTrailService::class)->authenticateRecord($event->getRawOriginal())) {
+             throw new DomainException('BANK_MATCH_EVIDENCE_INTEGRITY');
+         }
+         return $event;
+--- before/faros-app/app/Services/Reconciliation/SmartBankMatching.php
++++ after/faros-app/app/Services/Reconciliation/SmartBankMatching.php
+@@ -106,11 +106,11 @@
+         app(BankReferenceException::class)->verify($run->policy['reference_exception'] ?? null);
+     }
+ 
+-    public function resultIntegrity(BankMatchResult $result): array
++    public function resultIntegrity(BankMatchResult $result, ?object $event = null): array
+     {
+         $p = $result->payload;
+         if (! hash_equals($result->content_hash, app(MatchingEvidence::class)->hash($p)) || $p['company_id'] !== $result->company_id || $p['source_id'] !== $result->sap_data_source_id || $p['environment'] !== $result->environment || $p['bank_transaction_id'] !== $result->bank_transaction_id || $p['run_id'] !== $result->bank_matching_run_id || $p['matching_status'] !== $result->matching_status || $p['reason_code'] !== $result->reason_code || count($p['candidate_hashes']) !== $result->candidate_count) { throw new DomainException('BANK_MATCH_RESULT_INTEGRITY'); }
+-        app(MatchingEvidence::class)->event('matching.evaluated', $result->id, $result->content_hash);
++        app(MatchingEvidence::class)->event('matching.evaluated', $result->id, $result->content_hash, $event);
+         return $p;
+     }
+ 
+--- before/faros-app/app/Http/Controllers/BankReconciliationController.php
++++ after/faros-app/app/Http/Controllers/BankReconciliationController.php
+@@ -163,6 +163,7 @@
+         $selected = isset($f['bank_transaction_id']) ? (clone $transactionQuery)->findOrFail($f['bank_transaction_id']) : $transactions->first();
+         $engine = app(BankReconciliation::class);
+         $evidence = $error = $comparison = $case = $bankGlAnalysis = $bankBalanceOverview = null;
++        $bankGlPending = false;
+         $allCandidates = [];
+         $context = [];
+         $workbench = null;
+@@ -170,10 +171,11 @@
+             try {
+                 if ($tab === 'Bank-to-GL') {
+                     $pages=$r->validate(['bank_gl_page'=>'nullable|integer|min:1|max:2500','gl_gl_page'=>'nullable|integer|min:1|max:2500','day_gl_page'=>'nullable|integer|min:1|max:2500']);
+-                    $bankGlAnalysis=app(\App\Services\Reconciliation\BankGlAnalysis::class)->read($r->user(),$account,$snapshot->id,$cutoff,$f['statement_snapshot_id']??null,['bank_page'=>$pages['bank_gl_page']??1,'gl_page'=>$pages['gl_gl_page']??1,'day_page'=>$pages['day_gl_page']??1]);
++                    $bankGlAnalysis=app(\App\Services\Reconciliation\BankGlAnalysis::class)->read($r->user(),$account,$snapshot->id,$cutoff,$f['statement_snapshot_id']??null,['bank_page'=>$pages['bank_gl_page']??1,'gl_page'=>$pages['gl_gl_page']??1,'day_page'=>$pages['day_gl_page']??1],deferBuild:(bool)config('v2.bank_async_display'));
+                     $comparison=$bankGlAnalysis['comparison']??null;
+                     $evidence=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$cutoff);
+                     $bankBalanceOverview=app(\App\Services\Reconciliation\BankBalanceOverview::class)->read($r->user(),$snapshot->id,$cutoff,$comparison['window'][1]??$cutoff);
++                    $bankGlPending = collect($bankBalanceOverview['groups'])->flatMap(fn($group) => $group['rows'])->contains(fn($row) => $row['pending']);
+                 } elseif (config('v2.matching_workbench') && config('v2.matching') && $tab === 'Matching') {
+                     $workbench = app(\App\Services\Reconciliation\BankMatchingWorkbench::class)->data($r->user(), $account, $snapshot->id, $cutoff, $transactions, $selected, $r->boolean('all_candidates'));
+                     $evidence = $workbench['context'];
+@@ -197,7 +199,8 @@
+                 }
+                 }
+             } catch (DomainException $ex) {
+-                $error = OperationMessage::forCode($ex->getMessage());
++                $bankGlPending = $tab === 'Bank-to-GL' && $ex->getMessage() === 'BANK_PROJECTION_PENDING';
++                $error = $bankGlPending ? null : OperationMessage::forCode($ex->getMessage());
+                 $evidence = null;
+             }
+         }
+@@ -228,14 +231,14 @@
+             $abilities[$action] = $account && $access->allows($r->user(), 'bank.match.'.$action, $account->company_id);
+         }
+         $summaryService = app(\App\Services\Reconciliation\BankWorkspaceSummary::class);
+-        try { $bankSummary = $summaryService->read($r->user(), $account, $snapshot, $cutoff, $f['statement_snapshot_id'] ?? null, deferBuild:$tab==='Matching' && (bool)config('v2.bank_async_display')); }
++        try { $bankSummary = $summaryService->read($r->user(), $account, $snapshot, $cutoff, $f['statement_snapshot_id'] ?? null, deferBuild:in_array($tab,['Matching','Bank-to-GL'],true) && (bool)config('v2.bank_async_display')); }
+         catch (DomainException $ex) { $bankSummary = $summaryService->empty(); $error ??= OperationMessage::forCode($ex->getMessage()); }
+         app(AuditTrailService::class)->append('bank', 'bank.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $transactions->count(), 'summary_total' => $bankSummary['counts']['total'], 'summary_matched' => $bankSummary['counts']['matched'], 'summary_review' => $bankSummary['counts']['review'], 'summary_unmatched' => $bankSummary['counts']['unmatched'], 'gl_compared' => $bankGlAnalysis['gl_allocation']['total']??0, 'bank_gl_open_bank' => $bankGlAnalysis['bank_allocation']['open_count']??0, 'bank_gl_open_journals' => $bankGlAnalysis['gl_allocation']['open_count']??0, 'balance_overview_accounts' => array_sum(array_column($bankBalanceOverview['groups']??[], 'account_count'))], 'environment' => $environment]);
+         $operational = true;
+         $module = 'bank';
+         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
+ 
+-        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlAnalysis', 'bankBalanceOverview', 'bankPeriodAlternative', 'bankPeriodDefaulted')));
++        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlPending', 'bankGlAnalysis', 'bankBalanceOverview', 'bankPeriodAlternative', 'bankPeriodDefaulted')));
+     }
+ 
+     public function create(Request $r)
+--- before/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
++++ after/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
+@@ -5,7 +5,11 @@
+     $gbase=['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$environment,'account_id'=>$account?->id,'snapshot_id'=>$snapshot?->id,'cutoff'=>$cutoff,'statement_snapshot_id'=>$ga['statement_id']??request('statement_snapshot_id')];
+ @endphp
+ <link rel="stylesheet" href="{{ asset('css/bank-gl-analysis.css') }}">
+-<section class="bank-gl-analysis" data-bank-gl-analysis>
++<section class="bank-gl-analysis" data-bank-gl-analysis data-source-revision="{{ request()->attributes->get('faros.context')['revision']??'' }}" @if($bankGlPending??false) data-bank-gl-pending data-refresh-url="{{ request()->fullUrl() }}" @endif>
++@if(!empty($error))<p class="control-feedback error" role="alert">{{ $error }}</p>@endif
++@if($bankGlPending??false)
++<div class="control-feedback" role="status" data-gl-preparation><span class="premium-spinner" aria-hidden="true"></span> <span data-gl-preparation-message>Menyiapkan bukti Bank-to-GL di latar belakang. Anda dapat berpindah tab; hasil akan tampil otomatis setelah siap.</span><progress aria-label="Persiapan bukti Bank-to-GL"></progress><button type="button" class="control-button" data-gl-preparation-retry hidden>Coba lagi</button></div>
++@endif
+ <x-ui.card title="Analisis Bank-to-GL" icon="layers">
+ <p class="ops-note">Sistem membandingkan rekening koran approved dengan baris jurnal rekening bank di SAP. IP/OP dan dokumen pendukung tidak dijumlahkan lagi sebagai arus kas.</p>
+ @include('workspace.pages.bank-gl-opening')
+@@ -30,7 +34,7 @@
+ @if($ga['offsets']['lines'])<p class="control-feedback" data-gl-offsets>Sistem menemukan {{ $ga['offsets']['lines'] }} baris dalam {{ $ga['offsets']['journals'] }} jurnal SAP yang saling meniadakan pada rekening dan tanggal yang sama: masuk {{ $gm($ga['offsets']['in']) }} dan keluar {{ $gm($ga['offsets']['out']) }}. Nilai netonya nol. Baris ini tetap tercantum pada sisa alokasi; temuan ini belum menetapkan Matched, pembatalan, atau penyelesaian SAP.</p>@endif
+ @if($ga['matching_reasons'])<div class="control-scroll"><table data-gl-matching-reasons><caption>Analisis sistem: mengapa mutasi belum dialokasikan final</caption><thead><tr><th>Hasil analisis</th><th>Jumlah mutasi</th></tr></thead><tbody>@foreach($ga['matching_reasons'] as $reason=>$count)<tr><td>{{ match($reason){'NOT_ANALYZED'=>'Belum ada hasil matching untuk mutasi ini.','STALE_ANALYSIS'=>'Hasil matching memakai snapshot, cut-off atau kebijakan yang berbeda.','MULTIPLE_EXACT_CANDIDATES'=>'Lebih dari satu kandidat cocok; relasi harus dipastikan sebelum alokasi.','FINAL_ALLOCATION_ALREADY_COMPLETE'=>'Hasil lama menyatakan penuh; sisa final saat ini tetap perlu diperiksa.',default=>\App\Support\OperationMessage::forCode($reason)} }}</td><td>{{ $count }}</td></tr>@endforeach</tbody></table></div>@endif
+ @if($ga['matching_constraints'])<p class="control-caption">Syarat yang belum terpenuhi pada kandidat teratas transaksi perlu review; satu kandidat dapat mempunyai beberapa alasan:</p><ul>@foreach($ga['matching_constraints'] as $key=>$count)<li>{{ match($key){'namespace_currency'=>'Perusahaan, sumber atau mata uang belum sesuai','direction'=>'Arah uang belum sesuai','within_seven_days_and_cutoff'=>'Tanggal di luar toleransi / cut-off','positive_capacity'=>'Sisa kapasitas tidak tersedia','exact_residual_amount'=>'Nominal sisa bank dan GL belum sama','strong_reference'=>'Referensi bank belum sesuai','verified_relationship'=>'Hubungan dokumen SAP belum terbukti','search_coverage_complete','candidate_search_complete'=>'Cakupan pencarian belum lengkap','previous_rejection_resolved'=>'Keputusan penolakan sebelumnya belum diselesaikan',default=>'Pemeriksaan bukti tambahan'} }}: {{ $count }} kandidat.</li>@endforeach</ul>@endif
+-@else
++@elseif(!($bankGlPending??false) && empty($error))
+ <p class="ops-empty">Belum ada rekening koran approved yang seluruh periodenya tercakup snapshot SAP pada cut-off ini. Periksa rekening, sumber, periode, dan bukti rekening koran. Nilai yang belum terbukti tidak dianggap nol.</p>
+ @endif
+ </x-ui.card>
+--- before/faros-app/public/js/operations-v3.js
++++ after/faros-app/public/js/operations-v3.js
+@@ -1,3 +1,4 @@
++import {mountBankGlAnalysis} from './bank-gl-analysis.js';
+ import {mountBankGlOpening} from './bank-gl-opening.js';
+ import {mountWeeklyWorkspace} from './weekly-workspace.js';
+ import {mount as mountBankGl} from './bank-gl.js';
+@@ -9,7 +10,8 @@
+ export function mount(root){
+     mountWeeklyWorkspace(root);
+     mountBankGlOpening(root);
+-    mountBankSummary(root);
++    mountBankGlAnalysis(root);
++    if (!root.querySelector('[data-bank-gl-pending]')) mountBankSummary(root);
+     mountBankGl(root);
+     mountAllocationEditor(root);
+     mountBankDocuments(root);
+--- /dev/null
++++ after/faros-app/public/js/bank-gl-analysis.js
+@@ -0,0 +1,69 @@
++import {mountBankGlOpening} from './bank-gl-opening.js';
++import {mountBankSummary} from './bank-summary-refresh.js';
++
++/* Bounded GET-only refresh; never repeats a financial action or changes global source. */
++export function mountBankGlAnalysis(root) {
++    let box = root.querySelector('[data-bank-gl-pending]');
++    if (!box || box.dataset.polling) return;
++    box.dataset.polling = 'true';
++    const revision = box.dataset.sourceRevision;
++    const url = box.dataset.refreshUrl;
++    let attempts = 0, running = false, timer;
++    const controller = new AbortController();
++    const current = () => root.isConnected && box.isConnected
++        && root.querySelector('[data-bank-gl-analysis]') === box
++        && !document.querySelector('#premium-shell[aria-busy="true"]')
++        && (!revision || document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision);
++    function fail(message) {
++        if (!current()) return;
++        box.querySelector('[data-gl-preparation-message]').textContent = message;
++        box.querySelector('[data-gl-preparation-retry]').hidden = false;
++        box.querySelector('progress').hidden = true;
++        box.querySelector('.premium-spinner').hidden = true;
++    }
++    function bindRetry() {
++        box.querySelector('[data-gl-preparation-retry]')?.addEventListener('click', () => {
++            if (running) return;
++            attempts = 0;
++            box.querySelector('[data-gl-preparation-retry]').hidden = true;
++            box.querySelector('progress').hidden = false;
++            box.querySelector('.premium-spinner').hidden = false;
++            void poll();
++        });
++    }
++    async function poll() {
++        if (!current() || running) return;
++        if (++attempts > 20) { fail('Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.'); return; }
++        running = true;
++        try {
++            const response = await fetch(url, {method: 'GET', credentials: 'same-origin', cache: 'no-store',
++                headers: {'X-Requested-With': 'XMLHttpRequest'},
++                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])});
++            if (!current()) return;
++            if (!response.ok || response.redirected) throw new Error('response');
++            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
++            if (!current()) return;
++            const next = page.querySelector('[data-bank-gl-analysis]');
++            if (!next || next.dataset.sourceRevision !== revision) throw new Error('context');
++            // Only replace display components from the same authorized page/context.
++            const oldSummary = root.querySelector('.bank-summary-wrap');
++            const nextSummary = page.querySelector('.bank-summary-wrap');
++            if (oldSummary && nextSummary) oldSummary.replaceWith(nextSummary);
++            box.replaceWith(next);
++            box = next;
++            mountBankGlOpening(root);
++            if (box.hasAttribute('data-bank-gl-pending')) {
++                box.dataset.polling = 'true';
++                bindRetry();
++                timer = setTimeout(poll, 3000);
++            } else {
++                mountBankSummary(root);
++            }
++        } catch {
++            fail('Bank-to-GL belum dapat dimuat. Periksa koneksi, sesi login, atau worker, lalu coba lagi.');
++        } finally { running = false; }
++    }
++    bindRetry();
++    timer = setTimeout(poll, 3000);
++    window.addEventListener('pagehide', () => { clearTimeout(timer); controller.abort(); }, {once: true});
++}
+--- /dev/null
++++ after/faros-app/tests/Feature/BankGlAsyncDisplayTest.php
+@@ -0,0 +1,88 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Jobs\WarmBankWorkspaceProjection;
++use App\Services\Reconciliation\{BankGlAnalysis, BankWorkspaceProjection};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{Cache, DB, Event, Http, Queue};
++use Tests\Support\ReconciliationFixture;
++use Tests\TestCase;
++
++class BankGlAsyncDisplayTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture;
++
++    protected function setUp(): void
++    {
++        parent::setUp();$this->financeFixture();
++        Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
++        config(['queue.default'=>'database','v2.bank_async_display'=>true,'v2.matching'=>true,'v2.matching_workbench'=>true,'v2.automatic_approval'=>false]);
++    }
++
++    private function url(): string
++    {
++        return '/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']);
++    }
++
++    public function test_cold_tab_shows_pending_without_any_raw_source_build_then_resolves(): void
++    {
++        $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
++        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-bank-gl-pending',false)->assertSee('Menyiapkan bukti Bank-to-GL')->assertDontSee('Belum ada rekening koran approved yang seluruh periodenya');
++        $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
++        Queue::assertPushed(WarmBankWorkspaceProjection::class);
++        (new WarmBankWorkspaceProjection($this->maker->id,$this->account->id,$this->sap->id,'2026-11-02'))->handle();
++        $this->get($this->url())->assertOk()->assertDontSee('data-bank-gl-pending',false)->assertSee('data-gl-metric=',false)->assertSee('data-bank-balance-overview',false);
++        $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());
++        $this->assertSame(0,DB::table('reconciliation_cases')->where('company_id',$this->company->id)->count());
++        Http::assertNothingSent();
++    }
++
++    public function test_lines_companion_survives_absent_full_catalog_and_preserves_exact_rows(): void
++    {
++        $keys=[];Event::listen(\Illuminate\Cache\Events\KeyWritten::class,function($event)use(&$keys){if(str_starts_with($event->key,'faros:bank:workspace:'))$keys[]=$event->key;});
++        $reader=app(BankWorkspaceProjection::class);
++        $full=$reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02');
++        foreach($keys as $key)if(!str_ends_with($key,':lines')&&!str_ends_with($key,':daily'))Cache::store('file')->forget($key);
++        $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
++        $lines=$reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02',deferBuild:true,linesOnly:true);
++        $this->assertSame($full['lines'],$lines['lines']);
++        foreach(['payments','documents','partners'] as $field)$this->assertSame([],$lines[$field]);
++        $actual=app(BankGlAnalysis::class)->read($this->maker,$this->account,$this->sap->id,'2026-11-02',deferBuild:true);
++        $this->assertSame('900000.0000',$actual['comparison']['gl_closing']);
++        $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
++    }
++
++    public function test_cached_lines_do_not_bypass_revoked_company_access(): void
++    {
++        app(BankWorkspaceProjection::class)->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02');
++        app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,false,false);
++        $this->actingAs($this->maker)->get($this->url())->assertForbidden();
++    }
++
++    public function test_synchronous_queue_configuration_returns_clear_error_without_inline_build(): void
++    {
++        config(['queue.default'=>'sync']);$queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
++        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertDontSee('data-bank-gl-pending',false)->assertDontSee('data-gl-metric=',false)->assertSee('Worker');
++        $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
++    }
++
++    public function test_batched_matching_proofs_preserve_payload_and_reject_wrong_or_tampered_events(): void
++    {
++        $engine=app(\App\Services\Reconciliation\SmartBankMatching::class);
++        $run=$engine->request($this->maker,['bank_account_id'=>$this->account->id,'sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','request_key'=>(string)\Illuminate\Support\Str::uuid()]);
++        $engine->execute($run->id);
++        $results=\App\Models\BankMatchResult::where('bank_matching_run_id',$run->id)->get();
++        $events=app(\App\Services\Reconciliation\MatchingEvidence::class)->latestRecords('matching.evaluated',$results->pluck('id'));
++        foreach($results as $result){
++            $expected=$engine->resultIntegrity($result);
++            $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
++            $this->assertSame($expected,$engine->resultIntegrity($result,$events->get($result->id)));
++            $this->assertCount(0,$queries);
++            $bad=clone $events->get($result->id);$bad->event_hash=str_repeat('0',64);
++            try{$engine->resultIntegrity($result,$bad);$this->fail('Tampered batch signature accepted');}catch(\DomainException $e){$this->assertSame('BANK_MATCH_EVIDENCE_INTEGRITY',$e->getMessage());}
++            $wrong=clone $events->get($result->id);$wrong->entity_id='another-result';
++            try{$engine->resultIntegrity($result,$wrong);$this->fail('Wrong identity accepted');}catch(\DomainException $e){$this->assertSame('BANK_MATCH_EVIDENCE_INTEGRITY',$e->getMessage());}
++        }
++    }
++}

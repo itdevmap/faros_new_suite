@@ -1,3 +1,11 @@
+## Source-bound account identity confirmation - 12 December 2026
+
+Explicit user-confirmed leading-zero identity uses StatementAccountConfirmation, authenticated existing audit_events and HMAC binding exact source checksum/full source and encrypted master identity/account/company/environment/bank/currency. Requires admin.companies and scoped bank.statement.upload, clean source integrity and absence of another active colliding bank account. No universal zero stripping, master edit, scan bypass or financial approval. StatementValidation strict equality remains default without this signed exact-source proof. No schema change. docs/reviews/STATEMENT_CONFIRMED_INPUTS_20261212.md.
+
+<!-- SIX_DIGIT_ACCOUNT_DISPLAY -->
+12December2026 user-authorized account display standard: last6characters from encrypted BankAccount.account_number, leading zeroes retained, full identity/account_hash hidden in model serialization; original stored last_four/hash and report evidence immutable. No role/source/permission relaxation or schema changes. Missing source never reconstructed from4digit metadata. Details: docs/reviews/BANK_ACCOUNT_LAST_SIX_20261212.md.
+<!-- /SIX_DIGIT_ACCOUNT_DISPLAY -->
+
 # Testing workflow exception — explicitly authorized 17 November 2026
 
 `testing.workflow.single_actor` is an opt-in company-scoped permission for active custom roles, configurable by admin.roles via the dedicated role setting (including own testing role). Only local/testing runtime AND persisted Testing environment permit repeated maker/reviewer/approver identities. It grants no stage permission or company scope and does not change financial evidence/version/cutoff/capacity/scan checks. Cross-company workflows require exception scope on all participating companies. Default system-role grants unchanged. Production always retains independent actors.
@@ -87,3 +95,8 @@ Source/currency/window/canonical/signed allocation integrity; company/source/acc
 ## Global source context security ? 2026-11-17
 
 Source selection is not a permission grant. Enforce active allowed company, Testing SAP source/version, actor binding, per-request revalidation, server-side query scopes and old-form revision. Original module/report/approval access controls remain mandatory. Signed metadata-only events: workspace/source_context.changed, .rejected and .invalidated. No provider credentials/response bodies/cookies added to audit. Full source-specific report payload/export access checks context; unknown-source legacy archives require all-source context. Native authenticated session mutex uses existing cache_locks (120s lease, 15s wait; timeout423); browser two-process race verified. No SAP business writes, Production activation, new schema or financial grants.
+
+
+## User-authorized AR matched automatic review - 14 December 2026
+
+Explicit signed AR-only directive delegates machine save/submit/review/approve to an existing executor with current AR/company approval rights and published role/amount policy. Manual independence remains; Bank/AP/Holding cannot inherit AR authority. Complete source, signed result, strict settlement, holds/manual cases/current reviews/all claim states validated. No account/grant or SAP write. Historical proof binds directive/case and three stages; denied-job audit uses authenticated automation requester, not an unrelated analysis requester. Full contract: [AR automatic review](AR_MATCHED_AUTOMATIC_APPROVAL.md).

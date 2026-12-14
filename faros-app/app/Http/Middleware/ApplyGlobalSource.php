@@ -35,7 +35,7 @@ class ApplyGlobalSource
             return $next($request);
         }
         $module = $request->route('module');
-        $financialPage = $request->is('dashboard', 'reports', 'reports/*', 'management/*') || in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true);
+        $financialPage = $request->is('dashboard', 'dashboard/konsolidasi-saldo-bank', 'reports', 'reports/*', 'management/*') || in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true);
         $financial = $financialPage || $request->is('intake/*', 'parsing/*', 'statements/*', 'bank/*', 'documents/*', 'reconciliation/*', 'working-capital/*', 'capital/*', 'cash/*', 'gmail/*', 'sap/runs/*', 'sap/sources/*/sync');
         $request->attributes->set('faros.scope_financial', $financial && $context['mode'] === 'operational');
         if ($financial && $context['mode'] === 'preview' && ! $request->isMethod('GET')) {

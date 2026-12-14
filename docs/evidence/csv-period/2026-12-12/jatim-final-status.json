@@ -1,0 +1,1116 @@
+﻿{
+    "at": "2026-12-12T02:45:06+00:00",
+    "import": {
+        "id": "6f42fb5c-9ca0-4925-b5da-8f17fdfd2f96",
+        "company_id": 1,
+        "actor_id": 4,
+        "bank_account_id": 5,
+        "environment": "Production",
+        "format": "csv",
+        "scan_status": "clean",
+        "status": "ready",
+        "error_code": null,
+        "checksum": "07bec94904cc05137b7af9b4dc7d6464c8a4babf4cb5b13fe8946fc3d955d0d4"
+    },
+    "presentation": {
+        "security_state": "CLEAN",
+        "security_label": "Bersih",
+        "queue_status": "Selesai / dihentikan",
+        "uploaded_at": "11 Dec 2026 15:36:38",
+        "scan_started_at": "11 Dec 2026 15:36:39",
+        "scan_finished_at": "11 Dec 2026 15:36:56",
+        "reason_code": null,
+        "error_message": "",
+        "retry_ready": false,
+        "poll": false,
+        "worker_running": true,
+        "parser_status": "completed",
+        "parser_message": "",
+        "parsing_percent": 100,
+        "processed": 21,
+        "total": 21,
+        "unit": "transaksi",
+        "validation_percent": 100,
+        "checks_passed": 13,
+        "checks_total": 13,
+        "validation_state": "Validasi Sistem Lulus",
+        "submission_state": "Diajukan review otomatis",
+        "poll_submission": false,
+        "content_state": "Valid",
+        "period_state": "Terbaca dari dokumen",
+        "period_missing": false,
+        "statement_status": "submitted"
+    },
+    "runs": [
+        {
+            "id": "c889e525-df1a-4bfd-814b-a259935108f2",
+            "status": "completed",
+            "parser_version": "faros-inventory-v2.3",
+            "mapping": {
+                "mode": "auto",
+                "order": "ascending",
+                "sheet": 1,
+                "columns": [],
+                "pdf_mode": "auto",
+                "delimiter": "comma",
+                "date_order": "dmy",
+                "date_format": "Y-m-d",
+                "amount_locale": "plain"
+            },
+            "error_code": null
+        },
+        {
+            "id": "c6bdba60-66df-4bc7-8dbe-31544cc7dbc9",
+            "status": "completed",
+            "parser_version": "faros-inventory-v2.3",
+            "mapping": {
+                "mode": "auto",
+                "order": "ascending",
+                "sheet": 1,
+                "columns": [],
+                "pdf_mode": "auto",
+                "delimiter": "comma",
+                "date_format": "Y-m-d",
+                "amount_locale": "plain"
+            },
+            "error_code": null
+        }
+    ],
+    "statements": [
+        {
+            "id": "e2aef890-6030-404f-a4b3-5b09b443fe22",
+            "status": "submitted",
+            "evidence_status": "validated_source",
+            "source_checks": {
+                "period": true,
+                "closing": true,
+                "opening": true,
+                "currency": true,
+                "row_values": true,
+                "all_rows_read": true,
+                "pages_complete": true,
+                "source_headers": true,
+                "running_balance": true,
+                "account_identity": true,
+                "closing_equation": true,
+                "source_environment": true,
+                "unique_transactions": true
+            },
+            "version": 2,
+            "rows": 21,
+            "row_errors": [],
+            "metadata_present": {
+                "account": true,
+                "currency": true,
+                "period_start": true,
+                "period_end": true,
+                "opening": true,
+                "closing": true
+            },
+            "result_headers": [
+                "No",
+                "Posting Date",
+                "Effective Date",
+                "Account",
+                "Name",
+                "Description",
+                "Crrency",
+                "Debit",
+                "Credit",
+                "Balance",
+                "Reference No"
+            ]
+        },
+        {
+            "id": "206a8238-fa41-4635-8cb7-a4c264557ba5",
+            "status": "superseded",
+            "evidence_status": "incomplete",
+            "source_checks": {
+                "period": false,
+                "closing": false,
+                "opening": false,
+                "currency": false,
+                "row_values": false,
+                "all_rows_read": true,
+                "pages_complete": true,
+                "source_headers": true,
+                "running_balance": false,
+                "account_identity": false,
+                "closing_equation": false,
+                "source_environment": true,
+                "unique_transactions": true
+            },
+            "version": 2,
+            "rows": 22,
+            "row_errors": [
+                {
+                    "source_row": 9,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 10,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 11,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 12,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 13,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 14,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 15,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 16,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 17,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 18,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 19,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 20,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 21,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 22,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 23,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 24,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 25,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 26,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 27,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 28,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 29,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                },
+                {
+                    "source_row": 30,
+                    "errors": [
+                        "invalid_date"
+                    ]
+                }
+            ],
+            "metadata_present": {
+                "account": true,
+                "currency": false,
+                "period_start": false,
+                "period_end": false,
+                "opening": false,
+                "closing": false
+            },
+            "result_headers": [
+                "No",
+                "Posting Date",
+                "Effective Date",
+                "Account",
+                "Name",
+                "Description",
+                "Crrency",
+                "Debit",
+                "Credit",
+                "Balance",
+                "Reference No"
+            ]
+        }
+    ],
+    "bank_code": "JATIM",
+    "original_checksum_valid": true,
+    "audit": [
+        {
+            "action": "import.received",
+            "authenticated": true
+        },
+        {
+            "action": "import.origin_recorded",
+            "authenticated": true
+        },
+        {
+            "action": "import.scan_started",
+            "authenticated": true
+        },
+        {
+            "action": "import.scanned",
+            "authenticated": true
+        },
+        {
+            "action": "parse.queued",
+            "authenticated": true
+        },
+        {
+            "action": "parse.started",
+            "authenticated": true
+        },
+        {
+            "action": "inventory.completed",
+            "authenticated": true
+        },
+        {
+            "action": "parse.mapping_detected",
+            "authenticated": true
+        },
+        {
+            "action": "parse.completed",
+            "authenticated": true
+        },
+        {
+            "action": "parse.queued",
+            "authenticated": true
+        },
+        {
+            "action": "parse.date_order_confirmed",
+            "authenticated": true
+        },
+        {
+            "action": "parse.started",
+            "authenticated": true
+        },
+        {
+            "action": "statement.superseded",
+            "authenticated": true
+        },
+        {
+            "action": "inventory.completed",
+            "authenticated": true
+        },
+        {
+            "action": "parse.mapping_detected",
+            "authenticated": true
+        },
+        {
+            "action": "parse.completed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.auto_submitted",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        },
+        {
+            "action": "statement.viewed",
+            "authenticated": true
+        }
+    ],
+    "inventory_counts": {
+        "accepted": 21,
+        "rejected": 0,
+        "duplicate": 0,
+        "unresolved": 0,
+        "identified": 21,
+        "source_records": 30
+    },
+    "source_structure": [
+        {
+            "source_row": 1,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "AAAAAAA : 99999999 - AAAAA AAAAAAA AAAAA AA",
+                    "length": 43
+                }
+            ]
+        },
+        {
+            "source_row": 2,
+            "cells": [
+                {
+                    "known_words": [
+                        "account"
+                    ],
+                    "shape": "AAAAAAA : 9999999999 / AAAAA AAAAAAA AAAAA AA ( AAA )",
+                    "length": 53
+                }
+            ]
+        },
+        {
+            "source_row": 3,
+            "cells": [
+                {
+                    "known_words": [
+                        "account"
+                    ],
+                    "shape": "AAAAAAA AAAAAAAAAAAA AAAA : 999 - AAAAAA AA AAAAAA",
+                    "length": 50
+                }
+            ]
+        },
+        {
+            "source_row": 4,
+            "cells": [
+                {
+                    "known_words": [
+                        "period"
+                    ],
+                    "shape": "AAAAAA  : 99/99/9999 - 99/99/9999",
+                    "length": 33
+                }
+            ]
+        },
+        {
+            "source_row": 5,
+            "cells": [
+                {
+                    "known_words": [
+                        "balance"
+                    ],
+                    "shape": "AAAAAAAA AAAAAAA : AAA 999999999.99",
+                    "length": 35
+                }
+            ]
+        },
+        {
+            "source_row": 6,
+            "cells": [
+                {
+                    "known_words": [
+                        "balance"
+                    ],
+                    "shape": "AAAAAA AAAAAAA : AAA 999999999.99",
+                    "length": 33
+                }
+            ]
+        },
+        {
+            "source_row": 7,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "",
+                    "length": 0
+                }
+            ]
+        },
+        {
+            "source_row": 8,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "AA",
+                    "length": 2
+                },
+                {
+                    "known_words": [
+                        "date"
+                    ],
+                    "shape": "AAAAAAA AAAA",
+                    "length": 12
+                },
+                {
+                    "known_words": [
+                        "date"
+                    ],
+                    "shape": "AAAAAAAAA AAAA",
+                    "length": 14
+                },
+                {
+                    "known_words": [
+                        "account"
+                    ],
+                    "shape": "AAAAAAA",
+                    "length": 7
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [
+                        "description"
+                    ],
+                    "shape": "AAAAAAAAAAA",
+                    "length": 11
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAAAAA",
+                    "length": 7
+                },
+                {
+                    "known_words": [
+                        "debit"
+                    ],
+                    "shape": "AAAAA",
+                    "length": 5
+                },
+                {
+                    "known_words": [
+                        "credit"
+                    ],
+                    "shape": "AAAAAA",
+                    "length": 6
+                },
+                {
+                    "known_words": [
+                        "balance"
+                    ],
+                    "shape": "AAAAAAA",
+                    "length": 7
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAAAAAAA AA",
+                    "length": 12
+                }
+            ]
+        },
+        {
+            "source_row": 9,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999 99:99:99",
+                    "length": 19
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAAAAAAAA AAAAA",
+                    "length": 16
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAA",
+                    "length": 3
+                },
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99999.99",
+                    "length": 8
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999.99",
+                    "length": 12
+                },
+                {
+                    "known_words": [],
+                    "shape": "9999999999AAA",
+                    "length": 13
+                }
+            ]
+        },
+        {
+            "source_row": 10,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999 99:99:99",
+                    "length": 19
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAAA",
+                    "length": 5
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAA",
+                    "length": 3
+                },
+                {
+                    "known_words": [],
+                    "shape": "99999.99",
+                    "length": 8
+                },
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999.99",
+                    "length": 12
+                },
+                {
+                    "known_words": [],
+                    "shape": "9999999999AAA",
+                    "length": 13
+                }
+            ]
+        },
+        {
+            "source_row": 11,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999 99:99:99",
+                    "length": 19
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "9999999999",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA AAA. AAAAAA",
+                    "length": 16
+                },
+                {
+                    "known_words": [],
+                    "shape": "AA9A 999999/AA/9.99.9.99.9.99.",
+                    "length": 30
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAA",
+                    "length": 3
+                },
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99999999.99",
+                    "length": 11
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999.99",
+                    "length": 12
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999999",
+                    "length": 12
+                }
+            ]
+        },
+        {
+            "source_row": 12,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999 99:99:99",
+                    "length": 19
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "9999999999",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA AAAA AAAAAAAA",
+                    "length": 18
+                },
+                {
+                    "known_words": [],
+                    "shape": "AA9A 999999/AA/9.99.9.99.9.99.",
+                    "length": 30
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAA",
+                    "length": 3
+                },
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99999999.99",
+                    "length": 11
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999.99",
+                    "length": 12
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999999",
+                    "length": 12
+                }
+            ]
+        },
+        {
+            "source_row": 13,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999 99:99:99",
+                    "length": 19
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAA AAAA AAAA (AAAA)",
+                    "length": 20
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAA",
+                    "length": 3
+                },
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "9999999.99",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999.99",
+                    "length": 12
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999999",
+                    "length": 12
+                }
+            ]
+        },
+        {
+            "source_row": 14,
+            "cells": [
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999 99:99:99",
+                    "length": 19
+                },
+                {
+                    "known_words": [],
+                    "shape": "99/99/9999",
+                    "length": 10
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAAA",
+                    "length": 4
+                },
+                {
+                    "known_words": [],
+                    "shape": "AA",
+                    "length": 2
+                },
+                {
+                    "known_words": [],
+                    "shape": "AAA",
+                    "length": 3
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999.99",
+                    "length": 12
+                },
+                {
+                    "known_words": [],
+                    "shape": "9",
+                    "length": 1
+                },
+                {
+                    "known_words": [],
+                    "shape": "99999999.99",
+                    "length": 11
+                },
+                {
+                    "known_words": [],
+                    "shape": "999999999999",
+                    "length": 12
+                }
+            ]
+        }
+    ],
+    "tail_structure": [
+        {
+            "source_row": 28,
+            "cells": [
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "99/99/9999 99:99:99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "99/99/9999"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "AAAA"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "AAAA"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "AAAAAAAA AA AAAA"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "AAA"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "9999.99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "9"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "999999999.99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "999999999999AAA"
+                }
+            ]
+        },
+        {
+            "source_row": 29,
+            "cells": [
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "99/99/9999 99:99:99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "99/99/9999"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "AAAA"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "AAAA"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "AAA AAAA AAAA (AAAAA)"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "AAA"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "9"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "9999999.99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "999999999.99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "999999999999"
+                }
+            ]
+        },
+        {
+            "source_row": 30,
+            "cells": [
+                {
+                    "is_total_label": false,
+                    "empty": true,
+                    "shape": ""
+                },
+                {
+                    "is_total_label": false,
+                    "empty": true,
+                    "shape": ""
+                },
+                {
+                    "is_total_label": false,
+                    "empty": true,
+                    "shape": ""
+                },
+                {
+                    "is_total_label": false,
+                    "empty": true,
+                    "shape": ""
+                },
+                {
+                    "is_total_label": false,
+                    "empty": true,
+                    "shape": ""
+                },
+                {
+                    "is_total_label": false,
+                    "empty": true,
+                    "shape": ""
+                },
+                {
+                    "is_total_label": false,
+                    "empty": true,
+                    "shape": ""
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "999999999.99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "999999999.99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": false,
+                    "shape": "999999999.99"
+                },
+                {
+                    "is_total_label": false,
+                    "empty": true,
+                    "shape": ""
+                }
+            ]
+        }
+    ]
+}

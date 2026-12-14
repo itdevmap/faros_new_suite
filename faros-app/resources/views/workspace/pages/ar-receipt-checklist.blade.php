@@ -2,7 +2,7 @@
 <p class="ops-note">Centang invoice yang diproyeksikan akan ditagih dan dibayar pelanggan minggu depan, lalu submit pengajuan.</p>
 @if($arPlan)
 <section data-ar-checklist data-currency="{{ $arPlan['currency'] }}">
-<div class="ar-plan-scope"><div><strong>Minggu penerimaan {{ $arPlan['week_start'] }} — {{ $arPlan['week_end'] }}</strong><small>Rekening tujuan {{ $arPlan['account']->bank_code }} · ••••{{ $arPlan['account']->last_four }} · {{ $arPlan['currency'] }}</small></div><span class="control-pill">Outstanding pada snapshot</span></div>
+<div class="ar-plan-scope"><div><strong>Minggu penerimaan {{ $arPlan['week_start'] }} — {{ $arPlan['week_end'] }}</strong><small>Rekening tujuan {{ $arPlan['account']->bank_code }} · ••••{{ $arPlan['account']->last_six }} · {{ $arPlan['currency'] }}</small></div><span class="control-pill">Outstanding pada snapshot</span></div>
 <p class="control-caption">Sumber AR cut-off {{ $arPlan['source_cutoff'] }} · pengambilan {{ \Carbon\CarbonImmutable::parse($arPlan['captured_at'],'UTC')->setTimezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB. Saldo outstanding mengikuti bukti saat pengambilan; tanggal jatuh tempo bukan janji pembayaran. Pilihan tidak dibatasi hanya invoice yang jatuh tempo minggu depan.</p>
 <form method="get" action="{{ route('workspace.show','working-capital') }}" class="control-filter ar-plan-search" data-ar-search>
 @foreach(request()->except('ar_search','ar_page','ar_selected','ar_history_page') as $key=>$value)@if(is_scalar($value))<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endif @endforeach

@@ -57,7 +57,13 @@ class CanonicalFinancialPageTest extends TestCase
         foreach (['preview', 'sap:'.$this->source->id] as $choice) {
             $this->post('/context/source', ['source_choice' => $choice])->assertRedirect();
             foreach (config('faros.modules.working-capital.tabs') as $tab) {
-                $this->get('/workspace/working-capital?'.http_build_query(['tab' => $tab]))->assertOk()->assertViewIs(app(FinancialPage::class)->view('working-capital'))->assertSee('data-canonical-page="working-capital"', false)->assertDontSee('data-wc-module', false);
+                // Existing operational planning tabs use the delivered weekly
+                // workspace; preview and summary/report retain the canonical page.
+                $weekly=$choice!=='preview' && !in_array($tab,['Ringkasan','Laporan'],true);
+                $this->get('/workspace/working-capital?'.http_build_query(['tab' => $tab]))->assertOk()
+                    ->assertViewIs($weekly?'workspace.pages.weekly-workspace':app(FinancialPage::class)->view('working-capital'))
+                    ->assertSee($weekly?'data-weekly-workspace':'data-canonical-page="working-capital"', false)
+                    ->assertDontSee('data-wc-module', false);
             }
         }
         $fixture = app(FinancialPage::class)->fixture('working-capital', config('faros.modules.working-capital'), 'Ringkasan', app(PremiumPreview::class)->data());

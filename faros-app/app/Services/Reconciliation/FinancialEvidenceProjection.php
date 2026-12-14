@@ -5,6 +5,26 @@ namespace App\Services\Reconciliation;
 /** Analysis fields only; called AFTER authenticating the complete original row. No coercion/defaults. */
 class FinancialEvidenceProjection
 {
+    /** Module analysis never consumes invoice item lines or journal narrative text.
+     * Full raw rows are authenticated before calling this method. Credit base links,
+     * all payment allocations and every monetary journal sibling remain intact.
+     */
+    public function documentRow(string $object, array $row): array
+    {
+        $result = $this->row($object, $row);
+        if (in_array($object, ['Invoices', 'PurchaseInvoices', 'DownPayments', 'PurchaseDownPayments'], true)) unset($result['DocumentLines']);
+        if ($object === 'JournalEntries') {
+            unset($result['Memo'], $result['Reference']);
+            if (is_array($result['JournalEntryLines'] ?? null)) {
+                foreach ($result['JournalEntryLines'] as &$line) {
+                    if (is_array($line)) unset($line['Reference1'], $line['LineMemo']);
+                }
+                unset($line);
+            }
+        }
+        return $result;
+    }
+
     public function row(string $object, array $row): array
     {
         if ($object === 'InternalReconciliations') {

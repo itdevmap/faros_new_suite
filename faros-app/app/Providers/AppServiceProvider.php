@@ -18,7 +18,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->scoped(\App\Services\Reconciliation\ArMatchedReviewEvidence::class);
+        $this->app->scoped(\App\Services\Reconciliation\BankDisplayReadScope::class);
+        $this->app->bind(\App\Services\Reconciliation\BankGlOpeningEvidence::class,fn()=>app(\App\Services\Reconciliation\BankDisplayReadScope::class)->remember('opening-proof-reader',fn()=>new \App\Services\Reconciliation\BankGlOpeningEvidence));
+        $this->app->singleton(\App\Services\ManagedJobLease::class);
     }
 
     /**
@@ -26,6 +29,26 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Fence a lost queue owner before a business query can execute, including
+        // a handler's catch/failure path. Reservation renewal uses independent PDO.
+        \Illuminate\Support\Facades\DB::connection()->beforeExecuting(fn()=>app(\App\Services\ManagedJobLease::class)->pulse());
+        \Illuminate\Support\Facades\DB::listen(function ($event) {
+            app(\App\Services\Reconciliation\BankDisplayReadScope::class)->query($event->sql);
+            app(\App\Services\ManagedJobLease::class)->query((float)$event->time);
+            if (app()->bound('faros.request.timing')) {
+                $timing=app('faros.request.timing'); $timing->queries++; $timing->queryMs+=(float)$event->time;
+            }
+        });
+        foreach([\Illuminate\Database\Events\TransactionRolledBack::class] as $transactionEvent){
+            \Illuminate\Support\Facades\Event::listen($transactionEvent,fn()=>app(\App\Services\Reconciliation\BankDisplayReadScope::class)->invalidate());
+        }
+        \Illuminate\Support\Facades\Queue::createPayloadUsing(function () {
+            $request=request(); $context=$request->attributes->get('faros.context',[]);
+            return ['faros_telemetry'=>['request_id'=>$request->attributes->get('request_id'),'company_id'=>$context['company_id']??null,'source_id'=>$context['source_id']??null,'environment'=>$context['environment']??null]];
+        });
+        \Illuminate\Support\Facades\Queue::before(fn($event)=>app(\App\Services\ManagedJobLease::class)->begin($event->job));
+        \Illuminate\Support\Facades\Queue::after(fn()=>app(\App\Services\ManagedJobLease::class)->finish());
+        \Illuminate\Support\Facades\Queue::exceptionOccurred(fn()=>app(\App\Services\ManagedJobLease::class)->finish(true));
         foreach (GlobalSourceContext::MODELS as $name => $kind) {
             $model = 'App\\Models\\'.$name;
             $model::addGlobalScope('workspace_source', fn ($query) => app(GlobalSourceContext::class)->scope($query, $kind));

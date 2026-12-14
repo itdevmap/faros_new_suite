@@ -1,0 +1,83 @@
+{
+    "at_utc": "2026-12-12T16:05:05+00:00",
+    "mode": "state",
+    "workers": {
+        "reconciliation": {
+            "running": true,
+            "queues": [
+                "bank_matching",
+                "reconciliation_batches"
+            ]
+        },
+        "sap": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "queues": [
+                "sap"
+            ]
+        },
+        "intake": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "supervised": true,
+            "queues": [
+                "intake",
+                "parsing"
+            ]
+        }
+    },
+    "jobs": [],
+    "preservation": {
+        "bank_allocations": {
+            "count": 313,
+            "sha256": "1826dfe7352469cd1fa9ad08949b57c17e3ce8dc1a466641688e47b8688c5176"
+        },
+        "reconciliation_cases": {
+            "count": 7,
+            "sha256": "21af4f19a802e638ca0ddca25fd53ba979b358134e51c24b8addea737d679800"
+        },
+        "reconciliation_snapshots": {
+            "count": 7,
+            "sha256": "d2422cfa8957acd1559172d6cda91bc2ef7482f5fb6fdfd6091d2971bc10b2ea"
+        },
+        "bank_transactions": {
+            "count": 435,
+            "sha256": "473f1935e4205667c7ab8bbd407f81dfab104bbe3f32a9b63b3e15c5b87c75dc"
+        },
+        "bank_match_current": {
+            "count": 435,
+            "sha256": "f4f6dcdedcf6d0e9d48f4253a6da1e530a627a889b3962c7813d2239f08f0186"
+        },
+        "bank_match_results": {
+            "count": 2903,
+            "sha256": "14696aa457b8d304b295f13330234ce436b4fc62cac1ce3f76753bc5de928c75"
+        },
+        "sap_snapshots": {
+            "count": 12,
+            "sha256": "e3446c95c3bce2e1877c6911226b3041691741d4d68faf7c2cda52535adf332a"
+        },
+        "sap_data_sources": {
+            "count": 4,
+            "sha256": "d2cb01ff5a0bc631b818bc284d2457a09b126a2e5e8e425bf7215bc4134a77d2"
+        },
+        "bank_accounts": {
+            "count": 15,
+            "sha256": "d75e8ca4d8a7f2f8f36c5104d24c2a8b156aedc45c91a88e003a3bd366a55bb0"
+        },
+        "user_company_access": {
+            "count": 15,
+            "sha256": "df29a654d9936a68e316fc9e00d7ec46c81ed27fc8a8f083c51eb04088932aef"
+        },
+        "user_roles": {
+            "count": 4,
+            "sha256": "65f58261f112d6db38e58221a6bdd9306103da8661e64716167f2ff0ee5bdbab"
+        },
+        "role_permissions": {
+            "count": 156,
+            "sha256": "4a942f01fd2f710a3c11ed453faea70094ad90b45b49ba61ac0b8f8d0049d0d7"
+        }
+    },
+    "migrations": 34
+}

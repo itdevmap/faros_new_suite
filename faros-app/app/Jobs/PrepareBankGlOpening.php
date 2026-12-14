@@ -13,7 +13,7 @@ class PrepareBankGlOpening implements ShouldQueue, ShouldBeUnique
     public int $timeout = 580;
     public int $uniqueFor = 14400;
     public function __construct(public int $actorId, public string $snapshotId, public string $runId) {}
-    public function uniqueId(): string { return hash('sha256', json_encode([app()->environment(), config('database.connections.mysql.database'), $this->snapshotId])); }
+    public function uniqueId(): string { return hash('sha256', json_encode([app()->environment(), config('database.connections.mysql.database'), $this->snapshotId, $this->runId])); }
     public function uniqueVia() { return Cache::store('file'); }
     public function handle(): void {
         $service=app(BankGlOpeningEvidence::class);

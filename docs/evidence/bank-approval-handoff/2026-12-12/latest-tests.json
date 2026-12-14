@@ -1,0 +1,134 @@
+{
+  "unique_cases": 21,
+  "passed": 21,
+  "assertions": 143,
+  "cases": [
+    {
+      "id": "Tests.Feature.BankApprovalHandoffTest::test_matched_handoff_creates_only_draft_then_existing_independent_stages_finalize",
+      "source": "redirect-final.xml",
+      "assertions": 25,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankApprovalHandoffTest::test_read_only_actor_has_no_draft_button_and_forged_post_is_forbidden",
+      "source": "final.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankApprovalHandoffTest::test_stale_context_does_not_offer_handoff_and_old_superseded_result_is_rejected",
+      "source": "final.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankApprovalHandoffTest::test_hold_does_not_offer_handoff_or_accept",
+      "source": "final.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_exclusive_counts_include_pending_approval_and_hold_without_double_counting",
+      "source": "focused.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_header_ignores_list_status_search_and_pagination_filters",
+      "source": "final.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_unprocessed_and_empty_windows_are_honest_and_do_not_divide_by_zero",
+      "source": "focused.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_display_difference_matches_original_engine_and_warm_switch_reads_no_raw_sap",
+      "source": "focused.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_projection_cutoff_cannot_pretend_to_cover_a_later_statement",
+      "source": "focused.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_corrupt_state_is_refused_even_after_a_successful_read",
+      "source": "focused.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_revoked_company_access_and_cross_source_snapshot_are_rejected",
+      "source": "focused.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_missing_statement_does_not_turn_into_a_zero_or_a_fabricated_trend",
+      "source": "focused.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_stale_matching_run_goes_to_review_after_reference_policy_changes",
+      "source": "focused.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_finalized_matches_keep_their_approved_status_after_reference_policy_changes",
+      "source": "focused.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_balanced_movement_does_not_claim_a_verified_historical_closing_balance",
+      "source": "focused.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_trend_compares_absolute_differences_from_two_verified_contiguous_periods",
+      "source": "focused.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_zero_prior_difference_does_not_create_an_infinite_percentage",
+      "source": "focused.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_daily_projection_preserves_signed_movements_without_document_or_payment_metadata",
+      "source": "focused.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_full_and_daily_encrypted_caches_cannot_be_replayed_into_each_other",
+      "source": "focused.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankWorkspaceSummaryTest::test_busy_display_cache_keeps_verified_counts_and_returns_a_retry_state",
+      "source": "focused.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankApprovalHandoffTest::test_accept_redirect_keeps_nonfirst_transaction_and_its_snapshot_selected",
+      "source": "redirect-final.xml",
+      "assertions": 11,
+      "passed": true
+    }
+  ],
+  "provenance": "Latest per-case merge; initial failures and corrected fixture provenance retained"
+}

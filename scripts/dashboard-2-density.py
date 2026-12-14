@@ -1,0 +1,8 @@
+﻿from pathlib import Path
+p=Path('faros-app/resources/views/workspace/pages/bank-consolidation.blade.php');s=p.read_text(encoding='utf-8').replace('<form method="get" class="d2-filters"','<details class="d2-filter-drawer" @if(!empty($data[\'q\'])||!empty($data[\'status\'])) open @endif><summary>Filter rekening, mata uang, pencarian & urutan · {{ $currency }}</summary><form method="get" class="d2-filters"').replace('</form>\n<div class="d2-main-grid">','</form></details>\n<div class="d2-main-grid">');p.write_text(s,encoding='utf-8')
+p=Path('faros-app/public/css/bank-consolidation.css');s=p.read_text();s+='''
+.d2-filter-drawer{margin-bottom:10px;font-size:10px}.d2-filter-drawer>summary{cursor:pointer;color:#087c46;padding:3px 1px}.d2-filter-drawer .d2-filters{margin:5px 0}.d2 .d2-header{height:72px;min-height:72px}.d2 .d2-header h1{margin:0}.d2 .d2-header p{margin:3px 0}.d2-pending{padding:7px 11px;font-size:10px}.d2-main-grid{align-items:stretch}.d2-right{grid-template-rows:auto auto}.d2-followups a{padding:9px 2px}.d2-company-panel{min-height:315px}.d2-trend>svg{max-height:185px}.d2-kpi{min-height:106px;padding-top:13px;padding-bottom:13px}.d2-provenance{padding:8px 2px}
+''';p.write_text(s)
+p=Path('scripts/dashboard-2-screenshot.py');s=p.read_text().replace("  mounted=c.call", "  time.sleep(.6)\n  mounted=c.call").replace("'captureBeyondViewport':True", "'captureBeyondViewport':False")
+s=s.replace("overflow:document.documentElement.scrollWidth>innerWidth", "overflow:document.documentElement.scrollWidth>innerWidth,contentAfterSidebar:innerWidth<761||document.querySelector('.d2').getBoundingClientRect().left>=document.querySelector('.v3-sidebar').getBoundingClientRect().right")
+p.write_text(s)

@@ -37,7 +37,7 @@ class BankCommandCenter
         if (! empty($f['company_id']) && ! in_array((int) $f['company_id'], $companyIds, true)) { abort(403); }
         $accountsQuery = BankAccount::whereIn('company_id', $companyIds)->where('environment', $environment)->where('is_active', true)->when($f['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->when($f['account_id'] ?? null, fn ($q, $id) => $q->whereKey($id))->when($f['bank'] ?? null, fn ($q, $bank) => $q->where('bank_code', $bank));
         if ($source !== null) { $accountsQuery->where('sap_data_source_id', $source); }
-        $all = (clone $accountsQuery)->get(['id', 'company_id', 'sap_data_source_id', 'environment', 'version', 'bank_code', 'last_four', 'currency_code', 'gl_account']);
+        $all = (clone $accountsQuery)->get(['id', 'company_id', 'sap_data_source_id', 'environment', 'version', 'bank_code', 'last_four', 'account_number', 'currency_code', 'gl_account']);
         if (! empty($f['account_id']) && $all->isEmpty()) { abort(404); }
         $accountIds = $all->pluck('id');
         $latestStatement = ApprovedStatementSnapshot::whereIn('bank_account_id', $accountIds)->orderByDesc('period_end')->first(['period_start', 'period_end']);
@@ -90,7 +90,7 @@ class BankCommandCenter
         $metrics['received_documents'] = array_sum($receipts);
         $metrics['accounts_without_documents'] = count(array_filter($receipts, fn($n) => $n === 0));
         $metrics['receipt_errors'] = $receiptErrors;
-        $accounts = (clone $accountsQuery)->orderBy('company_id')->orderBy('bank_code')->orderBy('id')->paginate(20, ['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'currency_code', 'gl_account'], 'accounts_page')->withQueryString();
+        $accounts = (clone $accountsQuery)->orderBy('company_id')->orderBy('bank_code')->orderBy('id')->paginate(20, ['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'account_number', 'currency_code', 'gl_account'], 'accounts_page')->withQueryString();
         $txCounts = collect($projection['transaction_accounts']);
         $stateCounts = collect($projection['account_groups'])->map(fn($g)=>(object)$g)->groupBy('bank_account_id');
         $snapshots = SapSnapshot::whereIn('company_id', $companyIds)->where('environment', $environment)->where('period_start', '<=', $start)->where('period_end', '>=', $end)->orderByDesc('period_end')->orderByDesc('captured_at')->get(['id', 'company_id', 'sap_data_source_id', 'period_start', 'period_end', 'captured_at']);

@@ -47,10 +47,10 @@ class BankGlOpeningEvidenceTest extends TestCase
         });
     }
 
-    private function prepare(): array
+    private function prepare(?string $through = null): array
     {
         $service = app(BankGlOpeningEvidence::class);
-        $state = $service->request($this->maker, $this->sap->id);
+        $state = $service->request($this->maker, $this->sap->id, $through);
         $service->execute($state['actor_id'], $this->sap->id, $state['run_id']);
         return $service->state($this->sap->id);
     }
@@ -177,5 +177,108 @@ class BankGlOpeningEvidenceTest extends TestCase
         (new \ReflectionMethod($s,'put'))->invoke($s,$id,['status'=>'completed','progress'=>100]);
         $e=app(SnapshotEvidence::class)->publishedContext($id,['JournalEntries','ChartOfAccounts'],'2026-11-02');
         $this->assertNull($s->opening($e,$this->account));
+    }
+
+    private function productionFixture(): void
+    {
+        config(['sap.production_enabled'=>true]);
+        $registry=app(\App\Services\Sap\SapRegistry::class);
+        $this->source=$registry->create($this->admin,['company_id'=>$this->company->id,'environment'=>'Production','company_db'=>'QA_GL_PROD_'.$this->company->id,'base_url'=>'https://erp.example.invalid:50000/b1s/v2'],['username'=>'synthetic-reader','password'=>'synthetic-only-production-gl']);
+        $registry->active($this->admin,$this->source->id,true);$this->source->refresh();
+        config(['sap.local_currencies.'.$this->source->id=>'IDR']);
+        $period=$this->objects;$period['JournalEntries']=array_slice($period['JournalEntries'],1);
+        $this->sap=$this->snapshot($period,'2026-11-01');
+        $this->account=app(\App\Services\Intake\StatementIntake::class)->account($this->admin,['company_id'=>$this->company->id,'sap_data_source_id'=>$this->source->id,'environment'=>'Production','bank_code'=>'QA_BANK','account_number'=>'QA00001234','currency_code'=>'IDR','gl_account'=>'BANK_GL']);
+        $this->fakeHistory();Queue::fake();
+    }
+
+    public function test_enabled_production_prepares_signed_opening_with_exact_source_and_no_sap_business_write(): void
+    {
+        $this->productionFixture();$hash=$this->sap->content_hash;
+        $this->assertSame('completed',$this->prepare()['status']);
+        $context=app(SnapshotEvidence::class)->publishedContext($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02');
+        $this->assertSame('1000000.0000',app(BankGlOpeningEvidence::class)->opening($context,$this->account));
+        $this->assertSame('Production',$context['snapshot']->environment);
+        $this->assertSame($hash,$this->sap->fresh()->content_hash);
+        Http::assertNotSent(fn($r)=>$r->method()!=='GET'&&!str_ends_with($r->url(),'/Login')&&!str_ends_with($r->url(),'/Logout'));
+    }
+
+    public function test_production_disabled_switch_blocks_request_even_with_existing_publication(): void
+    {
+        $this->productionFixture();config(['sap.production_enabled'=>false]);
+        try{app(BankGlOpeningEvidence::class)->request($this->maker,$this->sap->id);$this->fail('Production switch bypassed');}
+        catch(\DomainException $e){$this->assertSame('SAP_PRODUCTION_NOT_ENABLED',$e->getMessage());}
+        Queue::assertNotPushed(PrepareBankGlOpening::class,fn($j)=>$j->snapshotId===$this->sap->id);
+    }
+
+    public function test_production_worker_rechecks_switch_after_request_and_never_publishes(): void
+    {
+        $this->productionFixture();$service=app(BankGlOpeningEvidence::class);
+        $state=$service->request($this->maker,$this->sap->id);config(['sap.production_enabled'=>false]);
+        $service->execute($this->maker->id,$this->sap->id,$state['run_id']);
+        $this->assertSame('failed',$service->state($this->sap->id)['status']);
+        $this->assertSame(0,DB::table('audit_events')->where('entity_id',$this->sap->id)->where('action','bank.gl_opening_completed')->count());
+    }
+
+    public function test_opening_verifies_whole_snapshot_without_retaining_annual_financial_projection(): void
+    {
+        config(['sap.snapshot_financial_max_bytes'=>1]);
+        try{app(SnapshotEvidence::class)->readFinancial($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02');$this->fail('Financial budget bypassed');}
+        catch(\DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
+        $context=app(SnapshotEvidence::class)->readIntegrity($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02');
+        $this->assertSame($this->sap->content_hash,$context['snapshot']->content_hash);
+        foreach($context['objects'] as $rows)$this->assertSame([],$rows);
+        $this->assertSame('completed',$this->prepare()['status']);
+    }
+
+    public function test_historical_target_allows_later_changes_without_certifying_later_dates(): void
+    {
+        $this->objects['JournalEntries'][2]['Memo']='Changed on later date';
+        $this->objects['JournalEntries'][]=['JdtNum'=>4,'ReferenceDate'=>'2026-11-02','JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>'50000','Credit'=>'0']]];
+        $this->fakeHistory();
+        $state=$this->prepare('2026-11-01');$this->assertSame('completed',$state['status']);
+        $this->assertSame('2026-11-01',$state['verified_through']);
+        $e=app(SnapshotEvidence::class)->publishedContext($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02');
+        $svc=app(BankGlOpeningEvidence::class);
+        $this->assertSame('1000000.0000',$svc->opening($e,$this->account,'2026-11-01'));
+        $proofs=(new \ReflectionProperty($svc,'proofs'))->getValue($svc);
+        $this->assertSame('2026-11-01',$proofs[$this->sap->id]['cutoff']);
+        $this->assertSame('2026-11-02',$proofs[$this->sap->id]['snapshot_cutoff']);
+        $this->assertNull($svc->opening($e,$this->account,'2026-11-02'));
+        $this->assertNull($svc->opening($e,$this->account));
+        $this->assertNull($svc->closing($e,$this->account,[],'2026-11-02'));
+        $this->assertSame('1200000.0000',$svc->closing($e,$this->account,[['date'=>'2026-11-01','signed'=>'200000.0000']],'2026-11-01'));
+    }
+
+    public function test_changes_inside_requested_historical_target_still_block_publication(): void
+    {
+        $this->fakeHistory(changed:true);
+        $state=$this->prepare('2026-11-01');
+        $this->assertSame('failed',$state['status']);$this->assertSame('SAP_BANK_GL_PERIOD_CHANGED',$state['reason']);
+    }
+
+    public function test_cached_request_cannot_widen_the_signed_verification_date(): void
+    {
+        $svc=app(BankGlOpeningEvidence::class);$state=$svc->request($this->maker,$this->sap->id,'2026-11-01');
+        $state['verified_through']='2026-11-02';(new \ReflectionMethod($svc,'put'))->invoke($svc,$this->sap->id,$state);
+        $svc->execute($state['actor_id'],$this->sap->id,$state['run_id']);
+        $this->assertSame('failed',$svc->state($this->sap->id)['status']);
+        $this->assertSame('SAP_BANK_GL_REQUEST_INVALID',$svc->state($this->sap->id)['reason']);
+    }
+
+    public function test_failed_run_retry_is_not_suppressed_by_an_older_queued_job(): void
+    {
+        Queue::fake();$svc=app(BankGlOpeningEvidence::class);
+        $first=$svc->request($this->maker,$this->sap->id);
+        $svc->failed($this->maker->id,$this->sap->id,$first['run_id'],'SAP_BANK_GL_PERIOD_CHANGED');
+        $second=$svc->request($this->maker,$this->sap->id,'2026-11-01');
+        $this->assertNotSame($first['run_id'],$second['run_id']);
+        $old=new PrepareBankGlOpening($this->maker->id,$this->sap->id,$first['run_id']);
+        $new=new PrepareBankGlOpening($this->maker->id,$this->sap->id,$second['run_id']);
+        $this->assertNotSame($old->uniqueId(),$new->uniqueId());
+        $svc->execute($this->maker->id,$this->sap->id,$first['run_id']);
+        $this->assertSame($second['run_id'],$svc->state($this->sap->id)['run_id']);
+        $this->assertSame('queued',$svc->state($this->sap->id)['status']);
+        Queue::assertPushed(PrepareBankGlOpening::class,2);
     }
 }

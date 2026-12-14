@@ -1,0 +1,572 @@
+{
+  "unique_xml_cases": 112,
+  "all_xml_cases_pass": true,
+  "xml_assertions": 908,
+  "unit_cases_from_transport_text": 3,
+  "unit_assertions_from_transport_text": 25,
+  "total_unique_tests": 115,
+  "total_unique_assertions": 933,
+  "provenance": "Latest core and selectors XML, plus seven unchanged ExactDecimal/CompressedBuffer cases from14-test transport terminal text; adaptive cases counted once from latest selectors XML. Initial mismatched-code/interrupted-run results retained separately. Additional22worker/runtime tests157assertions from tests-worker.xml after concrete long-job heartbeat defect; no duplicate case identities. Capacity9/23 XML now includes previously text-only4CompressedBuffer cases; retain only3ExactDecimal/25assertions from earlier transport text. Three publication reruns replace same identities, not extra scenarios.",
+  "cases": {
+    "Tests.Feature.SapProductionTest::test_disabled_or_malformed_switch_rejects_activation_connection_and_global_selection": {
+      "assertions": 22,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_adaptive_retry_publishes_complete_snapshot_once_and_authenticates_audit": {
+      "assertions": 16,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_oversized_single_page_after_progress_fails_without_publishing_or_changing_previous_snapshot": {
+      "assertions": 21,
+      "passed": true,
+      "source": "tests-capacity-publication.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_explicit_activation_and_verified_tls_connection_are_audited_without_financial_writes": {
+      "assertions": 12,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_production_sync_publishes_isolated_snapshot_and_replay_is_idempotent": {
+      "assertions": 30,
+      "passed": true,
+      "source": "tests-capacity-publication.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_metadata_contract_is_persisted_with_production_identity": {
+      "assertions": 11,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_production_tls_opt_out_and_business_writes_remain_forbidden": {
+      "assertions": 27,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_global_production_context_and_financial_namespace_revision_guards": {
+      "assertions": 19,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_explicit_production_tls_opt_out_is_source_specific_versioned_and_kept_on_rotation": {
+      "assertions": 17,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_enabled_production_admin_controls_and_matching_global_sync_readiness": {
+      "assertions": 16,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_switch_disabled_after_enqueue_blocks_worker_without_partial_snapshot": {
+      "assertions": 7,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_cutoff_duplicate_and_source_version_checks_still_prevent_publication": {
+      "assertions": 21,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_inactive_untested_and_unauthorized_production_remain_rejected": {
+      "assertions": 8,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_oversized_http_sync_has_specific_recovery_message_without_queue_or_snapshot": {
+      "assertions": 16,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_sync_window_boundary_retains_existing_366_day_guard": {
+      "assertions": 9,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapProductionTest::test_large_sync_configuration_still_enforces_record_and_page_limits_atomically": {
+      "assertions": 14,
+      "passed": true,
+      "source": "tests-capacity-publication.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_exact_read_only_policy_rejects_all_business_writes_and_nested_auth_bypasses": {
+      "assertions": 57,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_endpoint_and_pagination_are_pinned_and_cannot_change_origin_object_or_period": {
+      "assertions": 15,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_credentials_encrypted_hidden_and_connection_test_never_grants_finance_permission": {
+      "assertions": 8,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_pagination_completes_atomic_encrypted_immutable_snapshot_and_repeat_is_idempotent": {
+      "assertions": 12,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_request_key_replay_conflict_pending_duplicate_and_new_resync_history": {
+      "assertions": 4,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_failure_retry_does_not_publish_partial_or_overwrite_prior_snapshot": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_redirect_duplicate_rows_and_login_failure_are_sanitized": {
+      "assertions": 9,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_safe_get_retries_transient_failure_and_source_change_discards_results": {
+      "assertions": 4,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_permission_revocation_and_wrong_company_cannot_sync_or_read_status": {
+      "assertions": 4,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_production_and_missing_test_credentials_remain_unusable": {
+      "assertions": 4,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_internal_reconciliation_requires_explicit_ids_and_uses_only_keyed_get": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_grouped_sync_form_uses_server_object_map_and_status_is_scoped": {
+      "assertions": 10,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_four_real_sap_tabs_admin_forms_and_unprivileged_negative": {
+      "assertions": 29,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_streamed_multiple_objects_keep_exact_historical_hash_and_decimal_evidence": {
+      "assertions": 7,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_temporary_buffer_failure_is_audited_and_never_publishes_partial_snapshot": {
+      "assertions": 7,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapPhase03Test::test_large_synthetic_buffer_and_json_guard_stay_safe_in_separate_128m_process": {
+      "assertions": 6,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapAdditionalEvidenceV2Test::test_additional_sources_are_read_only_and_nested_or_write_paths_stay_forbidden": {
+      "assertions": 15,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapAdditionalEvidenceV2Test::test_additional_snapshot_is_source_bound_immutable_and_does_not_certify_settlement": {
+      "assertions": 19,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapAdditionalEvidenceV2Test::test_deposit_uses_its_verified_date_and_rejects_out_of_window_rows": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_catalog_uses_real_service_layer_fields_paginates_and_returns_only_bank_master_fields": {
+      "assertions": 21,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_saving_verifies_actual_internal_code_and_keeps_private_account_encrypted": {
+      "assertions": 12,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_title_noncash_frozen_wrong_currency_and_forged_codes_cannot_be_saved": {
+      "assertions": 25,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_namespace_permission_auth_and_csrf_denials_send_no_sap_requests": {
+      "assertions": 8,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_source_change_during_sap_read_cannot_commit_bank_mapping": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_unmapped_accounts_work_but_partial_mapping_and_injection_do_not": {
+      "assertions": 9,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_empty_duplicate_and_unsafe_pagination_are_distinct_from_successful_choices": {
+      "assertions": 11,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_transport_errors_are_sanitized_and_catalog_can_retry": {
+      "assertions": 8,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_bank_admin_without_sap_setup_permission_cannot_use_stored_sap_credentials": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_malformed_or_incomplete_catalog_never_returns_partial_choices": {
+      "assertions": 8,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.SapBankGlTest::test_selected_sap_gl_works_with_actual_acctcurrency_in_bank_reconciliation": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-core-final.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_refresh_adds_old_open_and_payment_referenced_invoice_with_journal_without_claiming_gl_history": {
+      "assertions": 11,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_refresh_requires_ar_and_sync_permission_and_preserves_idempotency": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_mode_change_with_same_key_is_rejected": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_malformed_dependency_or_unexpected_source_identity_is_never_accepted": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_changed_duplicate_aborts_without_publishing_partial_snapshot": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_tampered_request_cannot_turn_into_a_different_source_query": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_cross_company_and_view_only_cannot_start_source_refresh": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_other_company_is_denied_even_with_both_action_roles": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_old_reference_missing_from_sap_stays_explicitly_missing": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_dependency_input_cannot_inject_odata_or_expand_scope": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_authorized_http_refresh_queues_once_and_redirects_to_same_source_cutoff": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_rollback_refuses_to_delete_populated_source_coverage_history": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_bank_matching_policy_uses_complete_activity_floor_not_old_ar_dependencies": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ArSourceCoverageTest::test_bank_movement_comparison_rejects_statement_before_actual_collection_floor": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_refresh_adds_old_open_and_payment_referenced_invoice_with_journal_without_claiming_gl_history": {
+      "assertions": 11,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_refresh_requires_ap_and_sync_permission_and_preserves_idempotency": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_mode_change_with_same_key_is_rejected": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_malformed_dependency_or_unexpected_source_identity_is_never_accepted": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_changed_duplicate_aborts_without_publishing_partial_snapshot": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_tampered_request_cannot_turn_into_a_different_source_query": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_cross_company_and_view_only_cannot_start_source_refresh": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_other_company_is_denied_even_with_both_action_roles": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_old_reference_missing_from_sap_stays_explicitly_missing": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_dependency_input_cannot_inject_odata_or_expand_scope": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_authorized_http_refresh_queues_once_and_redirects_to_same_source_cutoff": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_rollback_refuses_to_delete_populated_source_coverage_history": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_bank_matching_policy_uses_complete_activity_floor_not_old_ap_dependencies": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.ApSourceCoverageTest::test_bank_movement_comparison_rejects_statement_before_actual_collection_floor": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_oversized_middle_page_retries_identical_query_then_keeps_smaller_size_without_skips": {
+      "assertions": 13,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_server_ignoring_smaller_pages_stops_at_one_with_original_guard": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_invalid_data_and_http_authorization_errors_are_not_retried_as_page_size_errors": {
+      "assertions": 6,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_adaptive_page_still_rejects_changed_filters_duplicate_keys_and_outside_dates": {
+      "assertions": 3,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_shared_ar_and_ap_collections_keep_identity_selection_and_adapt": {
+      "assertions": 6,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_adaptation_does_not_bypass_record_or_page_limits": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Feature.SapAdaptivePaginationTest::test_real_response_budget_recovers_in_bounded_128m_subprocess_and_preserves_decimals": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-selectors.xml"
+    },
+    "Tests.Unit.SapRuntimeHeartbeatTest::test_actual_busy_activity_renews_expired_heartbeat_during_long_job": {
+      "assertions": 4,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapRuntimeHeartbeatTest::test_activity_is_throttled_and_idle_completion_never_renews_busy_state": {
+      "assertions": 4,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapRuntimeHeartbeatTest::test_unmanaged_activity_does_not_create_heartbeat_or_claim_an_unlocked_worker": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapRuntimeTest::test_startup_identity_binds_database_environment_and_queue_transport": {
+      "assertions": 6,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapRuntimeTest::test_environment_database_and_queue_are_isolated": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapRuntimeTest::test_stale_heartbeat_or_unlocked_file_is_not_an_active_worker": {
+      "assertions": 4,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapWorkerLauncherTest::test_cli_uses_the_installed_php_instead_of_compiled_bindir": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapWorkerLauncherTest::test_effective_queue_and_trusted_deployment_environment_are_preserved_without_request_headers": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapWorkerLauncherTest::test_detached_command_is_hidden_and_binds_the_expected_runtime": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_admin_can_start_and_observe_actual_lock_once_with_audit": {
+      "assertions": 20,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_running_get_does_not_launch_or_expose_runtime_internals": {
+      "assertions": 11,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_non_admin_with_company_access_can_view_but_cannot_start": {
+      "assertions": 7,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_guest_unprivileged_and_inactive_users_cannot_operate_worker": {
+      "assertions": 8,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_revoked_admin_permission_is_checked_in_service_too": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_csrf_is_required_before_launch": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_request_cannot_select_commands_queues_environment_or_binary": {
+      "assertions": 17,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_stale_held_worker_lock_cannot_be_replaced": {
+      "assertions": 6,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_recent_start_lease_and_concurrent_start_mutex_prevent_duplicates": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_expired_start_lease_allows_retry_and_launch_failure_is_sanitized_audited": {
+      "assertions": 9,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_launch_return_without_heartbeat_is_starting_not_running": {
+      "assertions": 7,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_invalid_queue_configuration_refuses_activation": {
+      "assertions": 7,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Feature.SapWorkerControlTest::test_admin_panel_exists_on_all_tabs_and_native_post_redirects_safely": {
+      "assertions": 22,
+      "passed": true,
+      "source": "tests-worker.xml"
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"default\"": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"deployment\"": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"minimum\"": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"maximum\"": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    },
+    "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"malformed\"": {
+      "assertions": 2,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    },
+    "Tests.Unit.SapCompressedBufferTest::test_compressed_encrypted_roundtrip_preserves_existing_canonical_digest_and_decimals": {
+      "assertions": 6,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    },
+    "Tests.Unit.SapCompressedBufferTest::test_more_than_256_mib_plain_rows_fit_bounded_spool_without_accumulating_rows": {
+      "assertions": 5,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    },
+    "Tests.Unit.SapCompressedBufferTest::test_encrypted_spool_limit_still_rejects_incompressible_data": {
+      "assertions": 1,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    },
+    "Tests.Unit.SapCompressedBufferTest::test_malformed_compressed_row_is_rejected_after_authenticated_decryption": {
+      "assertions": 1,
+      "passed": true,
+      "source": "tests-capacity.xml"
+    }
+  }
+}

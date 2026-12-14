@@ -1,0 +1,196 @@
+{
+  "tests": 37,
+  "assertions": 276,
+  "browser_checks": 22,
+  "all_passed": true,
+  "reverse_patch_checked": true,
+  "files": {
+    "faros-app/app/Services/Reconciliation/ArMatchedReviewEvidence.php": {
+      "before_sha256": null,
+      "after_sha256": "159dc9062905a678e49cb12235423b295f7039d9838b031d852a9c7f3fea7793"
+    },
+    "faros-app/app/Services/Reconciliation/ArMatchedApproval.php": {
+      "before_sha256": null,
+      "after_sha256": "69176a293fb4852c177eda728d8f7bd8a58af05f64bd06a1530e047236d96f6e"
+    },
+    "faros-app/app/Jobs/ApproveMatchedReceivables.php": {
+      "before_sha256": null,
+      "after_sha256": "5ce7ae801a97a2b43ca739ad6c045cc7f8009629d565dd4c3115d961c976e903"
+    },
+    "faros-app/app/Jobs/AnalyzeReceivables.php": {
+      "before_sha256": "178e040d8de8c3fefa46de6276a055a42d17efac8e992b3ba209c2d75d6bdaa2",
+      "after_sha256": "464ad85bc9d29157a16cd64231bfa19e60ca6f0d0bb0b702cdbc0cecec1eb54f"
+    },
+    "faros-app/app/Services/Reconciliation/ReconciliationWorkflow.php": {
+      "before_sha256": "d1967e857c83b412d460df4dd41259d0dc24c8edb23f2be65882b3656501f117",
+      "after_sha256": "05df7e7c8789ee8ffce6f6f0b471289b55092cc1b327e3439333b4c1617e9e2f"
+    },
+    "faros-app/app/Services/Reporting/ManagementReports.php": {
+      "before_sha256": "1c36305d16e6935a7edc9327215264394d4e4c8eb15934ddc79c3a5f1e095b07",
+      "after_sha256": "6e532f87e8afd98f358add83d091d87ea2ac54968f77ede1c2ef364987f6b576"
+    },
+    "faros-app/app/Providers/AppServiceProvider.php": {
+      "before_sha256": "55dbca91176b07cfec0b99971e427a9fd844fe0f9d91ea03f3410b48314507e5",
+      "after_sha256": "425271e8231977140fd57715fcc21a08d67a6d4318ea8617bf899a8f45cb6c80"
+    },
+    "faros-app/app/Support/OperationMessage.php": {
+      "before_sha256": "ef61e6076f2d406e6ded23608dd4e40d7664579dea6c135507de0757e374c826",
+      "after_sha256": "dfd06436b36599fd3b244520a1ffe044bc4010fac07f3f13ac67ac9603a1219b"
+    },
+    "faros-app/config/v2.php": {
+      "before_sha256": "9cb9c9a9945f7374d80942187db779eede4bd8b5177326c755225a72e15262aa",
+      "after_sha256": "df5d8fa71d6768c7a81363a571727f5c44bae2d8ef1a6048048a7b9764a8b7c6"
+    },
+    "faros-app/.env.example": {
+      "before_sha256": "ac459ae0b8894108a68b9321d038df3202738fe11963d49d93d09fbc0088aeef",
+      "after_sha256": "62e3501954bf9e2bc54331fd213a21b3b1c2a6dfb0ef17959c55989d65d81408"
+    },
+    "faros-app/public/css/ar-workspace.css": {
+      "before_sha256": "6c52a505155f1843e6b6c489b3b3ea4a601406ce66a6afea465c4e5eeeef322b",
+      "after_sha256": "236cb5a223bfb41e163f6bc122a933d11fbf07692ce3a8fc4450b3993c1a7744"
+    },
+    "faros-app/resources/views/workspace/pages/ar-workspace.blade.php": {
+      "before_sha256": "bcb29d6d8be2a4c8efb06223c3bcdce34f36009c2b58570091998342fe1e1b6b",
+      "after_sha256": "4dabb7fb6afcf3825766f12498d04c18c1beac215fba4ac25397958e0fb96693"
+    },
+    "faros-app/resources/views/workspace/pages/ar-detail.blade.php": {
+      "before_sha256": "6ef44f0046e816eb9370674ca4919f1580b5a6e1eb93f77a553d96c140256649",
+      "after_sha256": "6e349cc748d47119488d86cd310458aeca385eb698290ca525a258ca653aed48"
+    },
+    "faros-app/resources/views/workspace/pages/ar-detail-actions.blade.php": {
+      "before_sha256": "6a0562c3808a39f3bd1fbc42ca2e46435cfa58d97a8aedc577d892dc0636b203",
+      "after_sha256": "3a0b6b02cf00d799e56997353581b9f5ccf3bf81fb3b22d90755b0fad75d2a9b"
+    },
+    "faros-app/resources/views/workspace/pages/ar-automatic-approval.blade.php": {
+      "before_sha256": null,
+      "after_sha256": "1d8f2ad285dcfff83b1aa60963e5b457ce13061f7d1c9c68d5559ddaded73258"
+    },
+    "faros-app/tests/Feature/ArMatchedApprovalTest.php": {
+      "before_sha256": null,
+      "after_sha256": "c9d94784ef5ebeaa5bee95955f71b164308aa58f7ad3f8cad7f07fb746c9b5b6"
+    }
+  },
+  "preserved_tables": [
+    "bank_allocations",
+    "bank_match_current",
+    "bank_allocation_reservations",
+    "approved_statement_snapshots",
+    "sap_snapshots",
+    "sap_data_sources",
+    "bank_accounts",
+    "user_company_access",
+    "user_roles",
+    "role_permissions",
+    "ar_analysis_runs",
+    "ar_document_results",
+    "ar_allocation_claims",
+    "ap_settlements",
+    "ap_analysis_runs",
+    "ap_document_results",
+    "reconciliation_cases_non_ar",
+    "reconciliation_snapshots_non_ar"
+  ],
+  "migration_count": 35,
+  "directive": {
+    "at": "2026-12-13T17:54:38+00:00",
+    "policy_id": "6ac8c780-1bac-473d-bb32-bddf225e6dff",
+    "version": 1,
+    "enabled": true,
+    "authenticated": true
+  },
+  "live_authenticated": {
+    "at": "2026-12-14T02:22:19+00:00",
+    "verified_cases": 202,
+    "verified_invoice_rows": 1407,
+    "sources": {
+      "3": 904,
+      "2": 413,
+      "1": 90
+    }
+  },
+  "status_observed": {
+    "at": "2026-12-14T02:21:22+00:00",
+    "runs": [
+      {
+        "id": "8676b640-c169-4c9b-bc05-ffb9d59a38bb",
+        "source_id": 3,
+        "company_id": 3,
+        "environment": "Production",
+        "cutoff": "2026-12-12",
+        "currency": "IDR",
+        "queued": true,
+        "state": {
+          "status": "approving",
+          "counts": {
+            "total_groups": 483,
+            "processed_groups": 120
+          },
+          "reason_code": null,
+          "blocked_reasons": {
+            "AR_AUTOMATION_EVIDENCE": 4
+          }
+        },
+        "matched": 2576,
+        "approved": 904,
+        "cases": {
+          "approved": 116
+        },
+        "blocked_groups": 4
+      },
+      {
+        "id": "54f966ee-bf73-4077-a043-1fcd95ceaf46",
+        "source_id": 2,
+        "company_id": 1,
+        "environment": "Production",
+        "cutoff": "2026-12-12",
+        "currency": "IDR",
+        "queued": true,
+        "state": {
+          "status": "approving",
+          "counts": {
+            "total_groups": 189,
+            "processed_groups": 91
+          },
+          "reason_code": null,
+          "blocked_reasons": {
+            "AR_AUTOMATION_EVIDENCE": 4,
+            "SETTLEMENT_PAYMENT_CAPACITY": 10
+          }
+        },
+        "matched": 2252,
+        "approved": 413,
+        "cases": {
+          "approved": 77
+        },
+        "blocked_groups": 14
+      },
+      {
+        "id": "573361e6-b83c-43fb-9d3a-4213f77021ac",
+        "source_id": 1,
+        "company_id": 1,
+        "environment": "Testing",
+        "cutoff": "2026-11-23",
+        "currency": "IDR",
+        "queued": true,
+        "state": {
+          "status": "completed",
+          "counts": {
+            "total_groups": 9,
+            "processed_groups": 9
+          },
+          "reason_code": null,
+          "blocked_reasons": []
+        },
+        "matched": 90,
+        "approved": 90,
+        "cases": {
+          "approved": 9
+        },
+        "blocked_groups": 0
+      }
+    ],
+    "queue": 2
+  },
+  "remaining_work": "Background backfill continues in the managed worker; this manifest does not claim all4918 invoices approved. Current blocked groups remain held with explicit reasons. No new financial action required from users for valid matched records.",
+  "limits": "Focused synthetic Testing/Chrome checks and real local FAROS publication are not business UAT, live SAP report certification or deployment. No SAP business write, new account/grant or schema change."
+}

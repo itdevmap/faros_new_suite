@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="13" assertions="13" errors="2" failures="5" skipped="0" time="10.278182">
+    <testsuite name="Tests\Feature\MaybankHeaderlessParsingTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" tests="9" assertions="7" errors="2" failures="3" skipped="0" time="2.106887">
+      <testcase name="test_confirmed_layout_preserves_original_row_and_all_checks_pass" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="32" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="0" time="1.773850">
+        <error type="DomainException">Tests\Feature\MaybankHeaderlessParsingTest::test_confirmed_layout_preserves_original_row_and_all_checks_pass&#13;
+DomainException: PARSER_LAYOUT_SHAPE
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\MaybankCsvLayout.php:66
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\CsvAutoMapper.php:62
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementParser.php:17
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php:23
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php:34</error>
+      </testcase>
+      <testcase name="test_layout_is_never_guessed_without_explicit_selection" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="41" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="1" time="0.034730"/>
+      <testcase name="test_unconfirmed_mapping_is_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="45" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="1" time="0.035004"/>
+      <testcase name="test_truncated_columns_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="49" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="1" time="0.043698"/>
+      <testcase name="test_changed_summary_between_rows_is_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="53" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="1" time="0.041789">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\MaybankHeaderlessParsingTest::test_changed_summary_between_rows_is_rejected&#13;
+Failed asserting that exception message 'PARSER_LAYOUT_SHAPE' contains 'PARSER_AMBIGUOUS_COLUMNS'.</failure>
+      </testcase>
+      <testcase name="test_date_that_remains_ambiguous_is_not_assumed_dmy" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="57" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="1" time="0.042411">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\MaybankHeaderlessParsingTest::test_date_that_remains_ambiguous_is_not_assumed_dmy&#13;
+Failed asserting that exception message 'PARSER_LAYOUT_SHAPE' contains 'PARSER_DATE_AMBIGUOUS'.</failure>
+      </testcase>
+      <testcase name="test_wrong_balance_and_duplicate_transactions_do_not_validate" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="61" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="0" time="0.041833">
+        <error type="DomainException">Tests\Feature\MaybankHeaderlessParsingTest::test_wrong_balance_and_duplicate_transactions_do_not_validate&#13;
+DomainException: PARSER_LAYOUT_SHAPE
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\MaybankCsvLayout.php:66
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\CsvAutoMapper.php:62
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementParser.php:17
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php:23
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php:63</error>
+      </testcase>
+      <testcase name="test_missing_debit_is_not_assumed_zero" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="66" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="1" time="0.047764">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\MaybankHeaderlessParsingTest::test_missing_debit_is_not_assumed_zero&#13;
+Failed asserting that exception message 'PARSER_LAYOUT_SHAPE' contains 'PARSER_NUMBER_AMBIGUOUS'.</failure>
+      </testcase>
+      <testcase name="test_formula_like_account_identity_is_not_stripped_into_valid_identity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankHeaderlessParsingTest.php" line="70" class="Tests\Feature\MaybankHeaderlessParsingTest" classname="Tests.Feature.MaybankHeaderlessParsingTest" assertions="1" time="0.045808"/>
+    </testsuite>
+    <testsuite name="Tests\Feature\MaybankLayoutWorkflowTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankLayoutWorkflowTest.php" tests="4" assertions="6" errors="0" failures="2" skipped="0" time="8.171295">
+      <testcase name="test_confirmed_mapping_is_signed_repeat_safe_inventory_complete_and_auto_submitted_only" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankLayoutWorkflowTest.php" line="31" class="Tests\Feature\MaybankLayoutWorkflowTest" classname="Tests.Feature.MaybankLayoutWorkflowTest" assertions="3" time="6.152759">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\MaybankLayoutWorkflowTest::test_confirmed_mapping_is_signed_repeat_safe_inventory_complete_and_auto_submitted_only&#13;
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'completed'
++'failed'
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankLayoutWorkflowTest.php:37</failure>
+      </testcase>
+      <testcase name="test_missing_confirmation_is_rejected_before_dispatch" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankLayoutWorkflowTest.php" line="44" class="Tests\Feature\MaybankLayoutWorkflowTest" classname="Tests.Feature.MaybankLayoutWorkflowTest" assertions="1" time="0.741530"/>
+      <testcase name="test_wrong_bank_cannot_opt_into_layout" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankLayoutWorkflowTest.php" line="49" class="Tests\Feature\MaybankLayoutWorkflowTest" classname="Tests.Feature.MaybankLayoutWorkflowTest" assertions="1" time="0.620959"/>
+      <testcase name="test_forged_layout_audit_does_not_pass_evidence" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\MaybankLayoutWorkflowTest.php" line="54" class="Tests\Feature\MaybankLayoutWorkflowTest" classname="Tests.Feature.MaybankLayoutWorkflowTest" assertions="1" time="0.656047">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\MaybankLayoutWorkflowTest::test_forged_layout_audit_does_not_pass_evidence&#13;
+Failed asserting that exception message 'INTAKE_SCAN_EVIDENCE_MISSING' contains 'PARSER_LAYOUT_EVIDENCE_INVALID'.</failure>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

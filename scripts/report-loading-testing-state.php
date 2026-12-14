@@ -1,0 +1,3 @@
+﻿<?php
+putenv('APP_ENV=testing');require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();App\Services\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());
+foreach(Illuminate\Support\Facades\DB::select('SHOW FULL PROCESSLIST') as $r){if($r->db!==config('database.connections.mysql.database'))continue;preg_match_all('/(?:from|join|update|into) [`]?([a-z_]+)/i',$r->Info??'',$m);echo json_encode(['id'=>$r->Id,'seconds'=>$r->Time,'state'=>$r->State,'command'=>$r->Command,'tables'=>array_values(array_unique($m[1]))]).PHP_EOL;}

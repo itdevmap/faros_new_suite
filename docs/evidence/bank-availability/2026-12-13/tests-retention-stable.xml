@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tests\Feature\DisplayAvailabilityRetentionTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DisplayAvailabilityRetentionTest.php" tests="5" assertions="67" errors="1" failures="0" skipped="0" time="106.067167">
+    <testcase name="test_bank_expiry_preserves_explicit_last_verified_display_but_worker_and_guards_stay_strict" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DisplayAvailabilityRetentionTest.php" line="27" class="Tests\Feature\DisplayAvailabilityRetentionTest" classname="Tests.Feature.DisplayAvailabilityRetentionTest" assertions="19" time="13.430098"/>
+    <testcase name="test_dashboard_keeps_same_scope_last_ready_on_expiry_or_failure_and_rejects_scope_change" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DisplayAvailabilityRetentionTest.php" line="59" class="Tests\Feature\DisplayAvailabilityRetentionTest" classname="Tests.Feature.DisplayAvailabilityRetentionTest" assertions="18" time="31.795303"/>
+    <testcase name="test_background_dashboard_requests_missing_local_analysis_once_and_keeps_pending_explicit" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DisplayAvailabilityRetentionTest.php" line="86" class="Tests\Feature\DisplayAvailabilityRetentionTest" classname="Tests.Feature.DisplayAvailabilityRetentionTest" assertions="25" time="22.885354"/>
+    <testcase name="test_pending_document_index_keeps_polling_and_is_not_a_last_verified_ready_baseline" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DisplayAvailabilityRetentionTest.php" line="121" class="Tests\Feature\DisplayAvailabilityRetentionTest" classname="Tests.Feature.DisplayAvailabilityRetentionTest" assertions="5" time="37.956413"/>
+    <testcase name="test_verified_native_component_survives_cash_report_failure_and_bank_changes_but_not_source_changes" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DisplayAvailabilityRetentionTest.php" line="131" class="Tests\Feature\DisplayAvailabilityRetentionTest" classname="Tests.Feature.DisplayAvailabilityRetentionTest" assertions="0" time="0.000000">
+      <error type="Illuminate\Database\DeadlockException">Tests\Feature\DisplayAvailabilityRetentionTest::test_verified_native_component_survives_cash_report_failure_and_bank_changes_but_not_source_changes&#13;
+Illuminate\Database\DeadlockException: SQLSTATE[HY000]: General error: 1205 Lock wait timeout exceeded; try restarting transaction (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: select * from `audit_streams` where `id` = 1 limit 1 for update)
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:107
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:42
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\SecurityCatalog.php:15
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:61
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DisplayAvailabilityRetentionTest.php:16</error>
+    </testcase>
+  </testsuite>
+</testsuites>

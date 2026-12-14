@@ -1,0 +1,276 @@
+{
+    "at_utc": "2026-12-12T15:41:17+00:00",
+    "query_hash": "44770c7e829a32d2df89dd837c0d30ffa52064363871ea746e9af07c59e8e556",
+    "plan": [
+        {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "sap_snapshot_rows",
+            "partitions": null,
+            "type": "ref",
+            "possible_keys": "sap_rows_snapshot_object_key,sap_rows_snapshot_object_id",
+            "key": "sap_rows_snapshot_object_key",
+            "key_len": "144",
+            "ref": "const",
+            "rows": 52112,
+            "filtered": 100,
+            "Extra": "Using filesort"
+        }
+    ],
+    "indexes": [
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 0,
+            "Key_name": "PRIMARY",
+            "Seq_in_index": 1,
+            "Column_name": "id",
+            "Collation": "A",
+            "Cardinality": 286757,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 0,
+            "Key_name": "sap_rows_snapshot_object_key",
+            "Seq_in_index": 1,
+            "Column_name": "sap_snapshot_id",
+            "Collation": "A",
+            "Cardinality": 11,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 0,
+            "Key_name": "sap_rows_snapshot_object_key",
+            "Seq_in_index": 2,
+            "Column_name": "object_type",
+            "Collation": "A",
+            "Cardinality": 116,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 0,
+            "Key_name": "sap_rows_snapshot_object_key",
+            "Seq_in_index": 3,
+            "Column_name": "source_key",
+            "Collation": "A",
+            "Cardinality": 232237,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 1,
+            "Key_name": "sap_snapshot_rows_sap_data_source_id_foreign",
+            "Seq_in_index": 1,
+            "Column_name": "sap_data_source_id",
+            "Collation": "A",
+            "Cardinality": 2,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 1,
+            "Key_name": "sap_rows_scope_date",
+            "Seq_in_index": 1,
+            "Column_name": "company_id",
+            "Collation": "A",
+            "Cardinality": 1,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 1,
+            "Key_name": "sap_rows_scope_date",
+            "Seq_in_index": 2,
+            "Column_name": "sap_data_source_id",
+            "Collation": "A",
+            "Cardinality": 2,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 1,
+            "Key_name": "sap_rows_scope_date",
+            "Seq_in_index": 3,
+            "Column_name": "object_type",
+            "Collation": "A",
+            "Cardinality": 31,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 1,
+            "Key_name": "sap_rows_scope_date",
+            "Seq_in_index": 4,
+            "Column_name": "posting_date",
+            "Collation": "A",
+            "Cardinality": 5751,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "YES",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 1,
+            "Key_name": "sap_rows_snapshot_object_id",
+            "Seq_in_index": 1,
+            "Column_name": "sap_snapshot_id",
+            "Collation": "A",
+            "Cardinality": 11,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 1,
+            "Key_name": "sap_rows_snapshot_object_id",
+            "Seq_in_index": 2,
+            "Column_name": "object_type",
+            "Collation": "A",
+            "Cardinality": 98,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        },
+        {
+            "Table": "sap_snapshot_rows",
+            "Non_unique": 1,
+            "Key_name": "sap_rows_snapshot_object_id",
+            "Seq_in_index": 3,
+            "Column_name": "id",
+            "Collation": "A",
+            "Cardinality": 227485,
+            "Sub_part": null,
+            "Packed": null,
+            "Null": "",
+            "Index_type": "BTREE",
+            "Comment": "",
+            "Index_comment": "",
+            "Visible": "YES",
+            "Expression": null
+        }
+    ],
+    "row_counts": [
+        {
+            "sap_snapshot_id": "0bfd21fd-aa01-428b-96c0-9e09f451e2df",
+            "rows_count": 5554
+        },
+        {
+            "sap_snapshot_id": "115e3b7b-e5ea-4474-b570-101db2ff7c08",
+            "rows_count": 2993
+        },
+        {
+            "sap_snapshot_id": "1a661eb1-3ad6-4a73-9cdc-abb5a06851f7",
+            "rows_count": 61303
+        },
+        {
+            "sap_snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+            "rows_count": 34268
+        },
+        {
+            "sap_snapshot_id": "4d6ad081-2c20-4de0-bdad-2ff5c27cc88f",
+            "rows_count": 4681
+        },
+        {
+            "sap_snapshot_id": "54e43e72-d141-4101-85cf-1aa8bd83c84b",
+            "rows_count": 9865
+        },
+        {
+            "sap_snapshot_id": "6bc82a09-4426-4626-9063-930ad8109bed",
+            "rows_count": 35641
+        },
+        {
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "rows_count": 55549
+        },
+        {
+            "sap_snapshot_id": "a34a0cf2-8453-4c0a-b5e9-405a15e29026",
+            "rows_count": 11364
+        },
+        {
+            "sap_snapshot_id": "abed7e60-849a-41c3-99d3-9024afb63ae4",
+            "rows_count": 8786
+        },
+        {
+            "sap_snapshot_id": "d9602c22-daef-4bc7-9e10-7cf1d5302f10",
+            "rows_count": 4656
+        },
+        {
+            "sap_snapshot_id": "fa3c6228-42d5-45a1-968b-478916f8c382",
+            "rows_count": 10706
+        }
+    ]
+}

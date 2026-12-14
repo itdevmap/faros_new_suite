@@ -1,0 +1,88 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\WarmBankWorkspaceProjection;
+use App\Services\Reconciliation\{BankGlAnalysis, BankWorkspaceProjection};
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\{Cache, DB, Event, Http, Queue};
+use Tests\Support\ReconciliationFixture;
+use Tests\TestCase;
+
+class BankGlAsyncDisplayTest extends TestCase
+{
+    use DatabaseTransactions, ReconciliationFixture;
+
+    protected function setUp(): void
+    {
+        parent::setUp();$this->financeFixture();
+        Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
+        config(['queue.default'=>'database','v2.bank_async_display'=>true,'v2.matching'=>true,'v2.matching_workbench'=>true,'v2.automatic_approval'=>false]);
+    }
+
+    private function url(): string
+    {
+        return '/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']);
+    }
+
+    public function test_cold_tab_shows_pending_without_any_raw_source_build_then_resolves(): void
+    {
+        $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
+        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-bank-gl-pending',false)->assertSee('Menyiapkan bukti Bank-to-GL')->assertDontSee('Belum ada rekening koran approved yang seluruh periodenya');
+        $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
+        Queue::assertPushed(WarmBankWorkspaceProjection::class);
+        (new WarmBankWorkspaceProjection($this->maker->id,$this->account->id,$this->sap->id,'2026-11-02'))->handle();
+        $this->get($this->url())->assertOk()->assertDontSee('data-bank-gl-pending',false)->assertSee('data-gl-metric=',false)->assertSee('data-bank-balance-overview',false);
+        $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());
+        $this->assertSame(0,DB::table('reconciliation_cases')->where('company_id',$this->company->id)->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_lines_companion_survives_absent_full_catalog_and_preserves_exact_rows(): void
+    {
+        $keys=[];Event::listen(\Illuminate\Cache\Events\KeyWritten::class,function($event)use(&$keys){if(str_starts_with($event->key,'faros:bank:workspace:'))$keys[]=$event->key;});
+        $reader=app(BankWorkspaceProjection::class);
+        $full=$reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02');
+        foreach($keys as $key)if(!str_ends_with($key,':lines')&&!str_ends_with($key,':daily'))Cache::store('file')->forget($key);
+        $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
+        $lines=$reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02',deferBuild:true,linesOnly:true);
+        $this->assertSame($full['lines'],$lines['lines']);
+        foreach(['payments','documents','partners'] as $field)$this->assertSame([],$lines[$field]);
+        $actual=app(BankGlAnalysis::class)->read($this->maker,$this->account,$this->sap->id,'2026-11-02',deferBuild:true);
+        $this->assertSame('900000.0000',$actual['comparison']['gl_closing']);
+        $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
+    }
+
+    public function test_cached_lines_do_not_bypass_revoked_company_access(): void
+    {
+        app(BankWorkspaceProjection::class)->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02');
+        app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,false,false);
+        $this->actingAs($this->maker)->get($this->url())->assertForbidden();
+    }
+
+    public function test_synchronous_queue_configuration_returns_clear_error_without_inline_build(): void
+    {
+        config(['queue.default'=>'sync']);$queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
+        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertDontSee('data-bank-gl-pending',false)->assertDontSee('data-gl-metric=',false)->assertSee('Worker');
+        $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
+    }
+
+    public function test_batched_matching_proofs_preserve_payload_and_reject_wrong_or_tampered_events(): void
+    {
+        $engine=app(\App\Services\Reconciliation\SmartBankMatching::class);
+        $run=$engine->request($this->maker,['bank_account_id'=>$this->account->id,'sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','request_key'=>(string)\Illuminate\Support\Str::uuid()]);
+        $engine->execute($run->id);
+        $results=\App\Models\BankMatchResult::where('bank_matching_run_id',$run->id)->get();
+        $events=app(\App\Services\Reconciliation\MatchingEvidence::class)->latestRecords('matching.evaluated',$results->pluck('id'));
+        foreach($results as $result){
+            $expected=$engine->resultIntegrity($result);
+            $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
+            $this->assertSame($expected,$engine->resultIntegrity($result,$events->get($result->id)));
+            $this->assertCount(0,$queries);
+            $bad=clone $events->get($result->id);$bad->event_hash=str_repeat('0',64);
+            try{$engine->resultIntegrity($result,$bad);$this->fail('Tampered batch signature accepted');}catch(\DomainException $e){$this->assertSame('BANK_MATCH_EVIDENCE_INTEGRITY',$e->getMessage());}
+            $wrong=clone $events->get($result->id);$wrong->entity_id='another-result';
+            try{$engine->resultIntegrity($result,$wrong);$this->fail('Wrong identity accepted');}catch(\DomainException $e){$this->assertSame('BANK_MATCH_EVIDENCE_INTEGRITY',$e->getMessage());}
+        }
+    }
+}

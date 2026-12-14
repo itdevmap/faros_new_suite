@@ -1,0 +1,25 @@
+# Dashboard 2 availability repair — 14 December 2026
+
+Scope: Dashboard 2 consolidation and its directly shared display cache. Preserve independent Dashboard 1, bank finance, sources, approval and all dirty work. Phase remains unchanged.
+
+Ownership: narrow hunks in DashboardDisplayProjection, BankConsolidationController, bank-consolidation.js/Blade and BankBalanceConsolidationTest; task helper, guide, architecture, evidence and handover additions.
+
+Findings before edits: actual authorized global Production/cutoff 2026-12-12 READY at 17:39 UTC, 3 companies/9 accounts, provisional IDR1150973606.2500; exact-cutoff verified/GL unknown. No pending WarmDashboardDisplay jobs before read. Browser receives only PREPARING until all pending GL finishes, so available partial results never trigger reload. Consolidation display alone lacks last-verified retention across 15-second partial/900-second complete expiration, unlike Dashboard1.
+
+Acceptance: show available partial data independently of remaining GL; bounded GET polling detects changed results; preserve same-scope last prepared values with timestamp during refresh/failure, never cross source/permission/proof/currency/cutoff boundaries or age >24h. Focused bank/consolidation/related display tests plus actual render/screenshots. No unknown-to-zero or evidence promotion, SAP calls, finance writes or migration.
+
+Rollback: reverse owned contextual hunks against preimages only. Keep audit/queue/source/business history and other work. Existing 35 migrations recorded by local DB inspection; no schema/relationship change.
+
+## Implementation and verification
+
+Owned fixes: consolidation now reuses encrypted last prepared same-current-scope display through refresh/failure (24h max, original timestamp, existing source/ACL/code/evidence keys); no financial evidence upgrade. Revision-only no-store polling publishes changed partial models before all GL finishes; REFRESHING continues bounded GET polling. Existing missing/currency/approval/date rules are preserved. Original bank/AR/AP financial engines unchanged.
+
+One unreserved exact WarmDashboardDisplay(bank_consolidation) job571 was moved from occupied dashboard read queue to idle display read queue, via original DB queue and signed engineering audit. No reserved job, financial job, failed history or business record was changed/deleted. Workers remain managed and recycle normally. Full source verification can still take time after genuine evidence/code/scope changes.
+
+Actual global Production cut-off12Dec: READY,3companies/9accounts, provisional IDR1150973606.2500, verified/GL unknown because no same-date closing. Actual authorized controller+Blade5.366seconds, HTTP200, no non-audit SQLwrites; helper prevents SAPHTTP. Screenshots1440x940 and390x1000 visually inspected; original theme preserved, tables scroll internally on mobile, no page overflow. This is static authorized Blade +controlled browser lifecycle, not logged-in businessUAT or Production deployment.
+
+12 consolidation tests/149assertions PASS, including age901/86401 retention, failed refresh, changed cutoff/currency/environment/source and revoked rights; original amount/source/COA/route/export/security tests retained.27nativeChrome checks PASS, including changed partial revision while PREPARING, retained revision while REFRESHING, retries, visibility/navigation/source cancellation. Related Dashboard1 regression results and final signed manifest follow. Initial helper incomplete-object guard and shell/path quoting errors were corrected; these were diagnostic harness issues, not fabricated passes. Canonical UAT unchanged.35migrations remain Ran; no new migration, schema, ERD or business phase. Relationship is unchanged: current permissions/source -> signed bank/SAP evidence -> encrypted display -> revision-only polling -> authorized page.
+
+Related Dashboard1 regression:4tests/56assertions PASS. Total16unique tests/205assertions PASS. Repeated27browser checks also pass on actual10December cut-off. At10Dec(actual statement date),8/9bank balances verified IDR1133378166.2500,1provisional IDR17595440.0000;9/9GL available IDR1550978606.2500,8comparable differences subtotal-400005000.0000. The provisional account is excluded from paired bank/GL difference. This date is explicit and not substituted for the selected12Dec date. Actual10Dec controller/Blade3.574seconds, HTTP200, no non-audit writes. Latest screenshots under evidence/latest. Blank at12Dec must not be solved by silently changing the cut-off or promoting older proof.
+
+Five owned runtime/test files are recorded with before/afterSHA in delivery-manifest.json; contextual owned.patch passes git apply --reverse --check. PHP syntax and scoped whitespace clean. Guide and architecture updated. Signed engineering auditf4840af2-8e66-4078-8c7a-c90d063ec5b4 authenticates manifestcae971122de10c3360037be67fe6247266f75f2224c005bccf5a32e4af4e3e00. No SAP business writes, finance approval/source/security mutation, migration or new phase. No user approval pending for this authorized maintenance. Missing exact-date evidence and genuine cold rebuild duration remain disclosed limits.

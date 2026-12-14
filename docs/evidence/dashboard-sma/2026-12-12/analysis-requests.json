@@ -1,0 +1,51 @@
+﻿{
+    "mode": "request",
+    "at": "2026-12-12T10:06:57+00:00",
+    "source_id": 2,
+    "cutoff": "2026-12-12",
+    "requested": {
+        "ar": {
+            "id": "dcb4fd1e-be4e-4136-9a46-a730123cc31e",
+            "status": "queued"
+        },
+        "ap": {
+            "id": "59aaf493-ea7b-4e15-98ee-943a26278b23",
+            "status": "queued"
+        }
+    },
+    "runs": {
+        "ar": [
+            {
+                "id": "dcb4fd1e-be4e-4136-9a46-a730123cc31e",
+                "status": "queued",
+                "reason_code": null,
+                "currency_code": "IDR"
+            }
+        ],
+        "ap": [
+            {
+                "id": "59aaf493-ea7b-4e15-98ee-943a26278b23",
+                "status": "queued",
+                "reason_code": null,
+                "currency_code": "IDR"
+            }
+        ]
+    },
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "queues": [
+        {
+            "queue": "reconciliation_batches",
+            "pending": 2
+        },
+        {
+            "queue": "sap",
+            "pending": 1
+        }
+    ]
+}

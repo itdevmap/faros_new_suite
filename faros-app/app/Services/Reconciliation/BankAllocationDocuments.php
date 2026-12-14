@@ -19,6 +19,9 @@ class BankAllocationDocuments
     public function index(array $e, BankAccount $account, array $lines, string $cutoff): array
     {
         $journals = collect($e['objects']['JournalEntries'])->keyBy(fn ($j) => (string) $j['JdtNum']);
+        $partnerReader = app(BankBusinessPartnerEvidence::class);
+        $partnerIndex = $partnerReader->index($e, $cutoff);
+        $linePartners = $partnerReader->forLines($e, $account, $lines, $cutoff);
         $docs = $byJournal = [];
         foreach (self::FAMILIES as $family => [$type, $journalType]) {
             foreach ($e['objects'][$family] ?? [] as $doc) {
@@ -33,7 +36,7 @@ class BankAllocationDocuments
             [$family, $doc] = count($matches) === 1 ? $matches[0] : ['JournalEntries', $je];
             $type = self::FAMILIES[$family][0] ?? 'JE';
             $entry = (string) ($doc['DocEntry'] ?? $line['journal_key']);
-            $row = $this->row($family, $type, $entry, $doc, $line, 'parent', $account);
+            $row = $this->row($family, $type, $entry, $doc, $line, 'parent', $account, $linePartners[$line['key']] ?? []);
             if (count($matches) > 1) { $row['unavailable'] = 'Hubungan dokumen dan jurnal ambigu.'; }
             if ($family !== 'JournalEntries' && (($doc['Cancelled'] ?? null) !== 'tNO' || ($doc['DocCurrency'] ?? null) !== $account->currency_code)) {
                 $row['unavailable'] = 'Pembatalan atau mata uang dokumen belum sesuai bukti rekening.';
@@ -50,7 +53,7 @@ class BankAllocationDocuments
                 if (! $linkedFamily) { continue; }
                 $linkedId = (string) ($link['DocEntry'] ?? '');
                 $linked = $docs[$linkedFamily][$linkedId] ?? ['DocEntry' => $linkedId];
-                $child = $this->row($linkedFamily, self::FAMILIES[$linkedFamily][0], $linkedId, $linked, $line, 'child:'.$linkedFamily.':'.$linkedId.':'.($link['InstallmentId'] ?? 0), $account);
+                $child = $this->row($linkedFamily, self::FAMILIES[$linkedFamily][0], $linkedId, $linked, $line, 'child:'.$linkedFamily.':'.$linkedId.':'.($link['InstallmentId'] ?? 0), $account, $partnerReader->document($linked, $linkedFamily, $partnerIndex, $cutoff));
                 $child['parent_document'] = $row['document'];
                 $child['parent_id'] = $row['id'];
                 $child['unavailable'] = $row['unavailable'];
@@ -76,7 +79,7 @@ class BankAllocationDocuments
             foreach ($docs[$family] ?? [] as $id => $doc) {
                 if (isset($represented[$family.':'.$id]) || ($doc['DocCurrency'] ?? null) !== $account->currency_code || substr($doc['DocDate'] ?? '', 0, 10) > $cutoff) { continue; }
                 $line = ['key' => '', 'journal_key' => '', 'date' => substr($doc['DocDate'], 0, 10), 'amount' => '0.0000', 'signed' => '0.0000', 'currency' => $account->currency_code];
-                $row = $this->row($family, $type, (string) $id, $doc, $line, 'unlinked', $account);
+                $row = $this->row($family, $type, (string) $id, $doc, $line, 'unlinked', $account, $partnerReader->document($doc, $family, $partnerIndex, $cutoff));
                 try {
                     $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? 'DocTotal' : 'DocTotalFc';
                     $row['amount'] = D::of($doc[$field] ?? null, 'sap', false);
@@ -88,12 +91,14 @@ class BankAllocationDocuments
         return $out;
     }
 
-    private function row(string $family, string $type, string $id, array $doc, array $line, string $role, BankAccount $account): array
+    private function row(string $family, string $type, string $id, array $doc, array $line, string $role, BankAccount $account, array $partner = []): array
     {
         // Stable across snapshots for capacity, isolated across source/company/environment/account.
         $namespace = implode('|', [$account->company_id, $account->sap_data_source_id, $account->environment, $account->id]);
         return ['id' => hash('sha256', $namespace.'|'.$family.'|'.$id.'|'.$line['key'].'|'.$role), 'family' => $family, 'type' => $type,
-            'document' => $type.'-'.($doc['DocNum'] ?? $id), 'source_key' => $id, 'partner' => $doc['CardCode'] ?? '',
+            'document' => $type.'-'.($doc['DocNum'] ?? $id), 'source_key' => $id, 'partner' => $partner['code'] ?? '',
+            'partner_name' => $partner['name'] ?? null, 'partner_type' => $partner['type'] ?? 'unknown',
+            'partner_label' => app(BankBusinessPartnerEvidence::class)->label($partner),
             'date' => $line['date'], 'currency' => $line['currency'], 'amount' => $line['amount'], 'gl_key' => $line['key'],
             'signed' => $line['signed'], 'role' => str_starts_with($role, 'child:') ? 'child' : $role,
             'parent_id' => null, 'parent_document' => null, 'unavailable' => null];

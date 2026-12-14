@@ -1,3 +1,29 @@
+## Penjaga scan/parsing otomatis — 12 Desember 2026
+
+Perbaikan terbaru menggantikan perilaku lama cleanup worker intake saat jendela launcher ditutup. `START_FAROS_APP.ps1` kini memanggil `faros:intake:ensure`; penjaga terpisah menghidupkan kembali worker setelah recycle memori/waktu atau gangguan sementara terbatas. Rekening Koran menyediakan panel status dan tombol aktivasi bagi Admin. Stop tetap kooperatif melalui `faros:intake:stop`; tunggu status Tidak aktif sebelum memulai kembali. SAP/reconciliation tetap proses terpisah. Baca [panduan terbaru](INTAKE_WORKER_AUTOMATIC_RECOVERY.md) dan [bukti](../reviews/INTAKE_WORKER_RECURRENCE_20261212.md). Bagian startup/cleanup lama di bawah bersifat historis untuk intake yang belum memakai penjaga.
+
+## Pembacaan Excel ? 12 Desember 2026
+
+Upload dan baca otomatis `.xls` serta `.xlsx` kini memakai alur scan, mapping, persentase dan Submit Review existing. Panduan lengkap: [BANK_EXCEL_IMPORT.md](BANK_EXCEL_IMPORT.md). Approval tetap terpisah; gunakan file bank asli, jangan sekadar mengganti ekstensi.
+
+# Konfirmasi periode CSV ? 12 Desember 2026
+
+CSV bank dapat tidak mencantumkan periode laporan. Buka **Rekening Koran -> Lihat Hasil / Preview -> Konfirmasi periode unduhan bank**, isi tanggal awal?akhir yang benar-benar dipilih saat mengunduh, centang konfirmasi, lalu **Simpan Periode & Validasi Ulang**. Tanggal tidak diisi dari transaksi pertama/terakhir. Sistem menyimpan pengguna/konfirmasi pada audit dan memeriksa seluruh transaksi serta saldo pada attempt baru. Dokumen asli tetap utuh. Formulir ini tersedia untuk CSV otomatis tanpa periode; periode asli yang sudah ada tetap digunakan.
+
+Untuk BCA berakhiran2133/import#90a5e2a8, pengguna mengonfirmasi **1?10Desember2026**. Hasil terbaru **#b3ab0b2b:7transaksi,Parsing100%,Validasi100%(13/13),diajukan review otomatis**. Refresh Riwayat, tanpa upload ulang. Versi92% lama tetap riwayat. Label Isi transaksi dan Periode laporan membedakan validitas nilai dari kelengkapan bukti; persentase bukan probabilitas akurasi CSV. Review/approval tetap terpisah. [Laporan dan bukti](../reviews/CSV_PERIOD_CONFIRMATION_20261212.md).
+
+Catatan11Desember di bawah adalah keadaan sebelum konfirmasi periode ini tersedia.
+
+# Pembacaan CSV 11 Desember 2026
+
+Ekspor **Jatim** kini mengenali Posting Date `DD/MM/YYYY HH:mm:ss`, metadata Account/Period/Starting-Ending Balance, serta kolom bank `Crrency`. Pilih urutan tanggal DD/MM/YYYY sesuai konfirmasi sumber. Baris total akhir hanya dianggap bukti non-transaksi jika total debit, kredit dan saldo akhirnya cocok persis; file asli tetap utuh. Import `#6f42fb5c` sudah diproses ulang: **21 transaksi, parsing100%, validasi100% (13/13), diajukan review otomatis**. Refresh Riwayat lalu buka Lihat Hasil / Preview; review dan approval tetap tahap terpisah. Rincian dan bukti: [audit Jatim](../reviews/PANIN_CSV_VALIDATION_20261211.md) (nama file audit mengikuti nama investigasi awal sebelum koreksi bank).
+
+Pembaruan pemisahan validasi: CSV unduhan bank dapat berisi transaksi valid tanpa label periode laporan. FAROS menampilkan **Isi transaksi valid; periode ekspor belum tercatat** jika hanya metadata tersebut yang belum ada. Untuk90a5e2a8:7baris,Parsing100%,Validasi92%(12/13). Satu pemeriksaan periode tetap wajib untuk approval/cut-off; tidak ada penetapan periode dari tanggal transaksi pertama/terakhir. File asli tidak perlu diedit. Lihat [BANK_CSV_CONTENT_VALIDATION_20261211.md](../reviews/BANK_CSV_CONTENT_VALIDATION_20261211.md).
+
+Perbaikan lanjutan mengenali ekspor metadata `label,=,nilai`, Starting/Ending Balance, tanggal dengan apostrof Excel dan kolom DB/CR tanpa judul yang nilainya eksplisit. Ringkasan saldo tetap tersimpan dalam inventaris sebagai non-transaksi.
+
+Jika tanggal ambigu, buka **Lihat Hasil / Preview → Spreadsheet Mapping → Urutan tanggal CSV**, pilih konvensi yang telah dikonfirmasi dari sumber, kemudian **Baca CSV Otomatis**. Pilihan tersimpan dan diaudit per attempt; otomatis tetap tidak menebak tanggal. Pilihan format tidak menggantikan periode yang memang tidak tercantum pada sumber. Riwayat lama dan dokumen asli dipertahankan; approval tetap terpisah. Hasil aktual dan kendala tersisa: [CSV_VALIDATION_REPAIR_20261211.md](../reviews/CSV_VALIDATION_REPAIR_20261211.md).
+
 # Pemulihan 11 Desember 2026 — scan dan parser adalah tahap berbeda
 
 Jika Riwayat menampilkan `INTAKE_SCANNER_DEFINITIONS_STALE` dan `Worker berhenti`, perbarui definisi resmi lalu jalankan launcher dari root proyek:

@@ -1,0 +1,33 @@
+<?php
+// CLI-only component render from the retained, masked read evidence; no fixture database writes.
+require __DIR__.'/../faros-app/vendor/autoload.php';
+$app = require __DIR__.'/../faros-app/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if (PHP_SAPI !== 'cli' || !$app->environment('local') || config('database.connections.mysql.database') !== 'faros_phase01_local') exit(2);
+Illuminate\Support\Facades\Http::preventStrayRequests();
+$queries = [];
+Illuminate\Support\Facades\DB::listen(function ($query) use (&$queries) { $queries[] = strtok(ltrim($query->sql), ' '); });
+$out = __DIR__.'/../docs/evidence/bank-movement-visual/2026-12-13';
+$captured = json_decode(file_get_contents(__DIR__.'/../docs/evidence/bank-all-account-movement/2026-12-12/actual.json'), true, flags: JSON_THROW_ON_ERROR);
+$date = fn ($value) => Carbon\CarbonImmutable::parse($value)->locale('id')->translatedFormat('d M Y');
+$window = fn ($values) => $values[0] === $values[1] ? $date($values[0]) : (substr($values[0], 0, 7) === substr($values[1], 0, 7) ? substr($values[0], 8, 2).'–'.$date($values[1]) : $date($values[0]).' – '.$date($values[1]));
+$data = ['movement' => $captured['movement_overview'], 'bwindow' => $window, 'environment' => 'Production', 'cutoff' => '2026-12-12', 'snapshot' => (object) ['id' => '3841020c-a775-4abe-8b85-5a780a12f9fe']];
+$baseCss = file_get_contents(public_path('css/faros.css')).file_get_contents(public_path('css/premium.css'));
+$wrap = fn ($html, $css) => '<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bank movement visual verification</title><style>'.$baseCss.$css.'body{margin:0;padding:16px}.bank-summary-wrap{margin:0}</style></head><body class="premium-page"><div class="bank-summary-wrap"><section class="bank-summary" data-bank-summary>'.$html.'</section></div></body></html>';
+$before = Illuminate\Support\Facades\Blade::render(file_get_contents($out.'/preimages/faros-app/resources/views/workspace/pages/bank-movement-overview.blade.php'), $data);
+$after = view('workspace.pages.bank-movement-overview', $data)->render();
+file_put_contents($out.'/before.html', $wrap($before, file_get_contents($out.'/preimages/faros-app/public/css/bank-summary.css')));
+file_put_contents($out.'/after.html', $wrap($after, file_get_contents(public_path('css/bank-summary.css'))));
+$negative = $data;
+$negative['movement']['rows'][0]['difference'] = null;
+$negative['movement']['rows'][0]['reason'] = 'Bukti pembanding belum tersedia';
+$negative['movement']['rows'][1]['shared_coa'] = true;
+$negative['movement']['rows'][1]['reason'] = 'COA dipakai bersama; tidak dijumlah ulang';
+$negative['movement']['rows'][2]['bank'] = '<script>fixture</script> BANK NAMA PANJANG';
+$negative['movement']['rows'][2]['currency'] = 'USD';
+$negative['movement']['rows'][2]['difference'] = '-9999999999999999.9999';
+file_put_contents($out.'/negatives.html', $wrap(view('workspace.pages.bank-movement-overview', $negative)->render(), file_get_contents(public_path('css/bank-summary.css'))));
+Illuminate\Support\Facades\Http::assertNothingSent();
+if ($queries !== []) throw new RuntimeException('A component-only render unexpectedly queried the database.');
+file_put_contents($out.'/render.json', json_encode(['provenance' => 'Current real Blade + application CSS; masked retained 12 December read evidence; synthetic edge-case render separate. Component verification, not authenticated browser/business UAT.', 'blade_renders' => 3, 'database_queries' => $queries, 'http_requests' => 0], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+echo "Three real Blade renders complete; zero SQL / HTTP requests.\n";

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tests\Feature\BankBalanceConsolidationTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankBalanceConsolidationTest.php" tests="3" assertions="15" errors="1" failures="0" skipped="0" time="49.220618">
+    <testcase name="test_ready_page_has_actual_data_drilldowns_and_guarded_export" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankBalanceConsolidationTest.php" line="74" class="Tests\Feature\BankBalanceConsolidationTest" classname="Tests.Feature.BankBalanceConsolidationTest" assertions="8" time="12.721027"/>
+    <testcase name="test_pending_navigation_does_not_build_financial_read_model" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankBalanceConsolidationTest.php" line="83" class="Tests\Feature\BankBalanceConsolidationTest" classname="Tests.Feature.BankBalanceConsolidationTest" assertions="6" time="21.262235"/>
+    <testcase name="test_thirteen_authorized_companies_and_sixty_accounts_are_dynamic_without_dummy_balances" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankBalanceConsolidationTest.php" line="92" class="Tests\Feature\BankBalanceConsolidationTest" classname="Tests.Feature.BankBalanceConsolidationTest" assertions="1" time="15.237356">
+      <error type="Illuminate\Database\UniqueConstraintViolationException">Tests\Feature\BankBalanceConsolidationTest::test_thirteen_authorized_companies_and_sixty_accounts_are_dynamic_without_dummy_balances&#13;
+Illuminate\Database\UniqueConstraintViolationException: SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry 'FINANCE_QA' for key 'sap_data_sources.sap_data_sources_credential_reference_unique' (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: insert into `sap_data_sources` (`company_id`, `environment`, `company_db`, `base_url`, `credential_reference`, `credentials`, `version`, `is_active`, `last_test_at`, `created_at`, `updated_at`) values (16572, Testing, D2_SYNTHETIC_1, https://erp.example.invalid:50000/b1s/v2, FINANCE_QA, eyJpdiI6Ik5PNUl4dzRmRW5vbUF6MXJUM3Uzd2c9PSIsInZhbHVlIjoiQlNEaDgwTC80MGNjR3lxWGdSOVA3RnRnbkRIQUx4azU2aDFDaVA5azNSTWV6S2lWSUowWjFmRmg4dmRCM1U4SXJrUmVTU202SEZIcUwxamtWY1ZBUE1GWlRtelBPYnRrKzRxTzRTdW9EV3NTN01Bc0NGZ1NybmJoK2lYQ1B3VjRId1NXb1Y4WHA5TUYzcFVzeGd3S0FnYTI0NnAxWms0VFZONTNreS8raUV1TldoL2lvM2ZxL1I1Y2FFdmpvazV1cEd3WG94d1dHUmc3Q3dGZGVKVEVrSkloR083QVFFYWx6OU4vRGFwUXljNlBHOWJ4SVNzNFBIdW9FdnJrOW44R0owemlzUGF4L0dHeVVqeEUyV3VzaWZMRG81TW1BcEZDS1h6SGxCYmFoalhKMmkxWkE5N3dVTUc4bTEyQWJSQkJ0YUVhZ0UrSC8xVXRGVVlkUUZOV1kyM2MyRHVuYjhvNHdhSTljbVBqS1dTZ2tmMXQvZURHaEF2V0pZV1NNZUpIcVptamFPc3VxNEFjTXdkaXJ1QlRRVFZLV3c0cWtBcmpDem91QzFSTFhITVRrR0RGUVRQMDNBZjJXSWIrUjcvT2o5MmRiNGlXTEVCT2FwRS92eUNuTlE9PSIsIm1hYyI6IjcwOWE1ODUwMzFhYzQyOTQyMjgyZmViZDYwNTkyZTc3ZTBjZDcyNmVlMmQ4NmRhNmZmYTE3MGFmNDk0M2Q2NzciLCJ0YWciOiIifQ==, 2, 1, 2026-12-13 07:56:38, 2026-12-13 07:56:38, 2026-12-13 07:56:38))
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\MySqlConnection.php:44
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Processors\MySqlProcessor.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4324
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:2362
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1726
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1638
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:1440
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:1282
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\helpers.php:393
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:1281
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Traits\ForwardsCalls.php:23
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:2925
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Model.php:2941
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankBalanceConsolidationTest.php:98</error>
+    </testcase>
+  </testsuite>
+</testsuites>

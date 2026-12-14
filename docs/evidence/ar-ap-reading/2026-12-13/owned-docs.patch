@@ -1,0 +1,76 @@
+--- a/docs/HANDOVER_LOG.md
++++ b/docs/HANDOVER_LOG.md
+@@ -1249,3 +1249,16 @@
+ 
+ Review docs/reviews/DASHBOARD_2_AVAILABILITY_20261214.md; guide docs/guides/DASHBOARD_2_KONSOLIDASI_SALDO_BANK.md; architecture docs/architecture/DASHBOARD_2_BANK_CONSOLIDATION.md. Evidence/preimages/checked reverse-only owned.patch in docs/evidence/dashboard-2-availability/2026-12-14. Signed authenticated auditf4840af2-8e66-4078-8c7a-c90d063ec5b4 binds manifestcae971122de10c3360037be67fe6247266f75f2224c005bccf5a32e4af4e3e00. Rollback owned hunks only; retain finance/source/audit/queue history. No SAP write-back, bank transfer or financial approval; full cold validation can still take time and missing exact-date evidence remains unknown. Ctrl+F5 once loads updated browser module. No implementation approval pending.
+ <!-- /DASHBOARD_2_AVAILABILITY_20261214 -->
++
++
++<!-- AR_AP_READING_REPAIR_20261213 -->
++## AR/AP source reading maintenance
++
++Requested13December2026; delivered14December2026 WIB, local maintenance; business phase unchanged. Review docs/reviews/AR_AP_READING_REPAIR_20261213.md; guide docs/guides/AR_AP_READING_AND_REVIEW.md; relationship/payload dictionary docs/architecture/AR_AP_READING_AND_CANCELLATION.md. Source2SMA/source3PMI Production-labelled snapshot12December, IDR. Four fresh canonical analyses complete: native balance/aging unknown0, control-wide errors0. Native SMA AR2533420577.6700/AP897825198.6200; PMI AR10761242453.8800/AP8275089702.2200. Source Matched2252/672/2576/723 respectively, separate from approval.
++
++Reading repair isolates invalid payments to related targets, keeps default financial gates strict, separates header/native/historical fields, excludes both cancellation forms, binds drawn native residuals to exact source contracts, compacts authenticated projection and partitions controls without raising AR/AP resource limits.692excluded records have no graph/candidates/applications.124held invoices relate to61unique payments;1026active unmatched payments have known unapplied cash. Rounding/withholding/gross advance/IR remain guarded; no forced matching or historical zero. Detailed DocEntry report docs/reviews/AR_AP_DISCREPANCIES_20261213.md.
++
++202unique latest focused cases/1445assertions plus29native authenticated Chromium checks PASS;33PHP syntax checks,12Blade compilations, checked contextual reverse patches. Initial fixture date/narrative expectations and Testing lock failures retained; final66case follow-up passed. Latest browser passed via normal intended-AR login; failed landing attempt retained. Synthetic evidence is not business UAT; canonical checklist unchanged.14source/finance/security fingerprints unchanged;35migrations, no owned schema/SAP/finance/permission mutation.31owned runtime files and support/test/script hashes in docs/evidence/ar-ap-reading/2026-12-13/. Screenshots there under browser/.
++
++Concurrent ArMatchedApproval feature/config/tests are not owned or enabled by this task. Preserve its footer; owned ar-detail-actions rollback has only3cancellation edits. Never restore whole shared dirty files, remove immutable history, or undo other work. Worker reloaded cooperatively; current four run IDs in refresh-status.json. No external Production deployment or repeated implementation gate. Engineering event 18ad5fe6-4941-4a4f-a533-6354a07ecf67 authenticated, manifest 9d01cb25fff51b94537de07c8ddfddf81ab2f5a0d7d864baedfbcc85f0c34548; maintenance evidence, not approval. Ctrl+F5 and select the intended source/currency/cutoff.
++<!-- /AR_AP_READING_REPAIR_20261213 -->
+--- a/docs/DECISION_LOG.md
++++ b/docs/DECISION_LOG.md
+@@ -848,3 +848,8 @@
+ 
+ Review docs/reviews/DASHBOARD_2_AVAILABILITY_20261214.md; guide docs/guides/DASHBOARD_2_KONSOLIDASI_SALDO_BANK.md; architecture docs/architecture/DASHBOARD_2_BANK_CONSOLIDATION.md. Evidence/preimages/checked reverse-only owned.patch in docs/evidence/dashboard-2-availability/2026-12-14. Signed authenticated auditf4840af2-8e66-4078-8c7a-c90d063ec5b4 binds manifestcae971122de10c3360037be67fe6247266f75f2224c005bccf5a32e4af4e3e00. Rollback owned hunks only; retain finance/source/audit/queue history. No SAP write-back, bank transfer or financial approval; full cold validation can still take time and missing exact-date evidence remains unknown. Ctrl+F5 once loads updated browser module. No implementation approval pending.
+ <!-- /DASHBOARD_2_AVAILABILITY_20261214 -->
++
++
++<!-- AR_AP_READING_REPAIR_20261213 -->
++14December2026 WIB: authorized AR/AP reading repair keeps native snapshot balance separate from historical settlement, current cancellations outside matching, exact capacity gates and no rounding tolerance. Existing business phase unchanged; no schema/SAP/financial approval change. Review docs/reviews/AR_AP_READING_REPAIR_20261213.md. Preserve concurrent AR matched-approval work.
++<!-- /AR_AP_READING_REPAIR_20261213 -->
+--- a/docs/CURRENT_PHASE.md
++++ b/docs/CURRENT_PHASE.md
+@@ -770,3 +770,8 @@
+ 
+ Review docs/reviews/DASHBOARD_2_AVAILABILITY_20261214.md; guide docs/guides/DASHBOARD_2_KONSOLIDASI_SALDO_BANK.md; architecture docs/architecture/DASHBOARD_2_BANK_CONSOLIDATION.md. Evidence/preimages/checked reverse-only owned.patch in docs/evidence/dashboard-2-availability/2026-12-14. Signed authenticated auditf4840af2-8e66-4078-8c7a-c90d063ec5b4 binds manifestcae971122de10c3360037be67fe6247266f75f2224c005bccf5a32e4af4e3e00. Rollback owned hunks only; retain finance/source/audit/queue history. No SAP write-back, bank transfer or financial approval; full cold validation can still take time and missing exact-date evidence remains unknown. Ctrl+F5 once loads updated browser module. No implementation approval pending.
+ <!-- /DASHBOARD_2_AVAILABILITY_20261214 -->
++
++
++<!-- AR_AP_READING_REPAIR_20261213 -->
++14December2026 WIB: authorized AR/AP reading maintenance complete locally. Four SMA/PMI IDR analyses ready for12December snapshots.202latest focused cases/1445assertions+29native browserchecks passed. Existing business phase and35migrations unchanged; no owned financial approval or UAT certification. Read docs/reviews/AR_AP_READING_REPAIR_20261213.md.
++<!-- /AR_AP_READING_REPAIR_20261213 -->
+--- a/docs/architecture/ERD_AND_DATA_DICTIONARY.md
++++ b/docs/architecture/ERD_AND_DATA_DICTIONARY.md
+@@ -297,3 +297,10 @@
+ ## PMI confidence selection - 13 December 2026
+ 
+ No schema change;35 migrations retained. Optional signed `bank_matching_runs.policy.confidence_threshold` (integer90..100) and `confidence_selection_version` (`bank-confidence-v1`) bind source-specific selection. New `bank_match_results.reason_code=CONFIDENCE_SCORE_PROVISIONAL` uses existing selected economic key, candidate evidence, current state and one active reservation; it does not imply financial approval. Existing relationships/financial tables unchanged. Dictionary and relationship flow: [Bank workbench automation](BANK_WORKBENCH_AUTOMATION.md#pmi-source-confidence-selection--13-december-2026).
++
++
++<!-- AR_AP_READING_REPAIR_20261213 -->
++## AR/AP signed reading payload - 14December2026
++
++No tables, columns, migrations or relationships added. Existing matching_status VARCHAR supports EXCLUDED (cancel/cancellation; not Matched/approval). Optional signed result payload: source_header (native snapshot amount/due/document/cancel status and basis), reading_conflicts (technical IDs and exact cash/journal comparisons), portfolio.balance_evidence (exact closed, signed-closed bound instalment or verified single-instalment native residual). active_documents excludes cancelled matching work; historical cancellation effect stays unknown. Full field semantics and diagram: [AR_AP_READING_AND_CANCELLATION.md](AR_AP_READING_AND_CANCELLATION.md). Namespace, HMAC, immutable and allocation guards remain.
++<!-- /AR_AP_READING_REPAIR_20261213 -->
+--- a/docs/guides/AR_RECONCILIATION_V2.md
++++ b/docs/guides/AR_RECONCILIATION_V2.md
+@@ -3,3 +3,8 @@
+ Panduan operasional terbaru: [UI dan langkah penggunaan](../faros-v2/ar-reconciliation/07-ar-green-premium-ui.md), [rincian skor](../faros-v2/ar-reconciliation/05-ar-recommendation-engine.md), [exception dan approval](../faros-v2/ar-reconciliation/09-ar-exception-approval.md), [aging](../faros-v2/ar-reconciliation/08-ar-aging-design.md), [delivery dan batas bukti](../faros-v2/ar-reconciliation/PHASE_B_DELIVERY.md).
+ 
+ Pilih sumber global, cut-off dan mata uang, lalu jalankan Analisis bila belum tersedia. Matched FAROS, status SAP dan approval adalah tiga hal berbeda. Nilai belum terbukti bukan nol. Cocokkan/Simpan Usulan hanya mencatat FAROS; koreksi SAP dilakukan user SAP berwenang, lalu sync read-only dan analisis ulang.
++
++
++<!-- AR_AP_READING_REPAIR_20261213 -->
++14Desember2026: pembacaan nilai, cancel, outstanding native, jatuh tempo dan selisih terbaru: [panduan AR/AP](AR_AP_READING_AND_REVIEW.md). Snapshot delivery12Desember/IDR untuk SMA dan PMI. Nilai invoice tetap terbaca saat bukti historis belum cukup; cancel terlihat dengan status dokumen dan tidak dicari kandidatnya. Matched, approval dan SAP IR tetap terpisah.
++<!-- /AR_AP_READING_REPAIR_20261213 -->
+--- a/docs/guides/AP_RECONCILIATION_PARITY.md
++++ b/docs/guides/AP_RECONCILIATION_PARITY.md
+@@ -19,3 +19,8 @@
+ Batas yang harus diperhatikan: saldo invoice yang tertangkap bukan otomatis saldo net buku besar seluruh supplier; historical cutoff/IR lengkap, DP pajak/bruto/neto, kredit multi-base dan FX kompleks perlu bukti yang memadai. Bandingkan dengan laporan resmi SAP AP Aging/GL pada tanggal dan mata uang sama sebelum menganggap rekonsiliasi perusahaan final. Perusahaan lain hanya tersedia setelah konfigurasi dan izin diberikan.
+ 
+ Untuk operator teknis, pembanding laporan invoice resmi tersedia melalui `php scripts/ap-compare-sap-report.php <analysis-uuid> <report.json> <actor-id>`. Berkas JSON harus memakai namespace perusahaan/sumber/environment/CompanyDB, currency, as_of tanggal ekstraksi yang sama, basis SAP_OPEN_INVOICE_ROWS dan rows berisi DocEntry, ObjectType18 serta open positif. Hasil disimpan privat/terenkripsi dan diaudit. Total sama dengan identitas invoice berbeda tetap dinyatakan selisih; hasil SCOPED_MATCH tidak mengesahkan saldo buku besar seluruh supplier atau UAT bisnis. Laporan resmi belum tersedia, sehingga belum ada hasil pembandingan aktual yang diklaim.
++
++
++<!-- AR_AP_READING_REPAIR_20261213 -->
++14Desember2026: AR/AP memakai algoritma native yang sama untuk nilai, uang muka, cancel dan jatuh tempo. [Panduan terbaru](AR_AP_READING_AND_REVIEW.md), [laporan perbaikan](../reviews/AR_AP_READING_REPAIR_20261213.md). Saldo snapshot tidak membuktikan bruto/historis, withholding, IR atau approval. Cancel tetap terlihat dan dikecualikan dari pencocokan.
++<!-- /AR_AP_READING_REPAIR_20261213 -->

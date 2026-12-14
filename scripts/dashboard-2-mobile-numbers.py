@@ -1,0 +1,6 @@
+﻿from pathlib import Path
+p=Path('faros-app/public/css/bank-consolidation.css');s=p.read_text();s+='''
+@media(max-width:1150px){.d2-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.d2-kpi strong{font-size:clamp(16px,2.1vw,22px)}}
+@media(max-width:760px){.d2-kpi{display:block;position:relative;padding:12px 10px;min-height:123px}.d2-kpi>.d2-icon{position:absolute;left:10px;top:12px}.d2-kpi>div{min-width:0}.d2-kpi h2{padding-left:32px;min-height:33px;max-width:none}.d2-kpi strong{font-size:clamp(13px,3.7vw,16px);white-space:normal;overflow-wrap:anywhere;line-height:1.5;margin-top:7px}.d2 .d2-header{height:auto;min-height:132px;align-items:flex-start;padding:12px 0;overflow:visible}.d2 .d2-header h1{font-size:18px;line-height:1.2;white-space:normal}.d2 .d2-header p{font-size:10px;line-height:1.4}.d2 .d2-header small{font-size:8px;letter-spacing:0;white-space:normal}.d2 .d2-header>div{min-width:0}.d2 .d2-header>.v3-page-symbol{flex:0 0 45px;width:45px;height:45px}.d2 .d2-header .v3-refresh{top:4px}.d2 .d2-header h1{padding-right:22px}}
+''';p.write_text(s)
+p=Path('scripts/dashboard-2-screenshot.py');s=p.read_text().replace("currency:document.body.textContent.includes('IDR')", "currency:document.body.textContent.includes('IDR'),moneyNotClipped:[...document.querySelectorAll('.d2-kpi strong')].every(x=>x.scrollWidth<=x.clientWidth+1)");p.write_text(s)

@@ -1,0 +1,197 @@
+{
+    "source_id": 3,
+    "module": "ar",
+    "snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+    "raw_object_sizes": [
+        {
+            "object_type": "ChartOfAccounts",
+            "rows_count": 1101,
+            "encrypted_bytes": "4531696"
+        },
+        {
+            "object_type": "CreditNotes",
+            "rows_count": 61,
+            "encrypted_bytes": "5377624"
+        },
+        {
+            "object_type": "Deposits",
+            "rows_count": 40,
+            "encrypted_bytes": "86716"
+        },
+        {
+            "object_type": "DownPayments",
+            "rows_count": 79,
+            "encrypted_bytes": "9073272"
+        },
+        {
+            "object_type": "IncomingPayments",
+            "rows_count": 4293,
+            "encrypted_bytes": "27607912"
+        },
+        {
+            "object_type": "Invoices",
+            "rows_count": 5515,
+            "encrypted_bytes": "741255164"
+        },
+        {
+            "object_type": "JournalEntries",
+            "rows_count": 39194,
+            "encrypted_bytes": "360693984"
+        },
+        {
+            "object_type": "PurchaseCreditNotes",
+            "rows_count": 34,
+            "encrypted_bytes": "4117468"
+        },
+        {
+            "object_type": "PurchaseDownPayments",
+            "rows_count": 67,
+            "encrypted_bytes": "4599512"
+        },
+        {
+            "object_type": "PurchaseInvoices",
+            "rows_count": 1912,
+            "encrypted_bytes": "138365264"
+        },
+        {
+            "object_type": "VendorPayments",
+            "rows_count": 3253,
+            "encrypted_bytes": "22082644"
+        }
+    ],
+    "authenticated_read_seconds": 89.08,
+    "projection_bytes": {
+        "ChartOfAccounts": 186975,
+        "CreditNotes": 51000,
+        "Deposits": 2,
+        "DownPayments": 81345,
+        "IncomingPayments": 4946533,
+        "Invoices": 6144567,
+        "JournalEntries": 9281355,
+        "PurchaseCreditNotes": 2,
+        "PurchaseDownPayments": 2,
+        "PurchaseInvoices": 2,
+        "VendorPayments": 2
+    },
+    "original": {
+        "summary": {
+            "invoices": 5515,
+            "payments": 3750,
+            "controls": [
+                "1.1.2.12.21.03",
+                "1.1.2.11.21.02",
+                "100.112.101.01",
+                "1.1.2.12.21.09",
+                "1.1.2.12.21.01",
+                "1.1.2.11.21.04",
+                "1.1.2.12.21.08",
+                "111.02.03.98"
+            ],
+            "control_problems": {
+                "1.1.2.12.21.03": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.11.21.02": "SETTLEMENT_DOCUMENT_LIMIT",
+                "100.112.101.01": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.12.21.09": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.12.21.01": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.11.21.04": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.12.21.08": "SETTLEMENT_DOCUMENT_LIMIT",
+                "111.02.03.98": "SETTLEMENT_DOCUMENT_LIMIT"
+            },
+            "excluded_invoices": 142,
+            "excluded_payments": 85,
+            "automatic_matches": 0,
+            "automatic_amount": "0.0000"
+        },
+        "rows": {
+            "Invoices": {
+                "status": {
+                    "WAITING_SOURCE": 5373,
+                    "EXCLUDED": 142
+                },
+                "reasons": {
+                    "SETTLEMENT_DOCUMENT_LIMIT": 5373,
+                    "SAP_DOCUMENT_CANCELED": 142
+                },
+                "null": {
+                    "document_total": 5515,
+                    "open_amount": 5515,
+                    "due_date": 5515
+                }
+            },
+            "IncomingPayments": {
+                "status": {
+                    "WAITING_SOURCE": 3048,
+                    "UNMATCHED": 617,
+                    "EXCLUDED": 85
+                },
+                "reasons": {
+                    "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 3048,
+                    "SAP_DOCUMENT_CANCELED": 85
+                },
+                "null": {
+                    "open_amount": 3750,
+                    "due_date": 3750
+                }
+            }
+        }
+    },
+    "active_only": {
+        "summary": {
+            "invoices": 5373,
+            "payments": 3665,
+            "controls": [
+                "1.1.2.12.21.03",
+                "1.1.2.11.21.02",
+                "100.112.101.01",
+                "1.1.2.12.21.09",
+                "1.1.2.12.21.01",
+                "1.1.2.11.21.04",
+                "1.1.2.12.21.08",
+                "111.02.03.98"
+            ],
+            "control_problems": {
+                "1.1.2.12.21.03": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.11.21.02": "SETTLEMENT_DOCUMENT_LIMIT",
+                "100.112.101.01": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.12.21.09": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.12.21.01": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.11.21.04": "SETTLEMENT_DOCUMENT_LIMIT",
+                "1.1.2.12.21.08": "SETTLEMENT_DOCUMENT_LIMIT",
+                "111.02.03.98": "SETTLEMENT_DOCUMENT_LIMIT"
+            },
+            "excluded_invoices": 0,
+            "excluded_payments": 0,
+            "automatic_matches": 0,
+            "automatic_amount": "0.0000"
+        },
+        "rows": {
+            "Invoices": {
+                "status": {
+                    "WAITING_SOURCE": 5373
+                },
+                "reasons": {
+                    "SETTLEMENT_DOCUMENT_LIMIT": 5373
+                },
+                "null": {
+                    "document_total": 5373,
+                    "open_amount": 5373,
+                    "due_date": 5373
+                }
+            },
+            "IncomingPayments": {
+                "status": {
+                    "WAITING_SOURCE": 3048,
+                    "UNMATCHED": 617
+                },
+                "reasons": {
+                    "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 3048
+                },
+                "null": {
+                    "open_amount": 3665,
+                    "due_date": 3665
+                }
+            }
+        }
+    },
+    "peak_memory": 339738624
+}

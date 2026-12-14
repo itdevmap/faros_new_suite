@@ -22,11 +22,12 @@ class DashboardPage
         $bank = $dashboard['bank_difference_evidence'] ?? null;
         $bankNote = $bank ? ($bank['partial'] ? 'Parsial: ' : '').$bank['paired'].' / '.$bank['accounts'].' rekening · '.$bank['date']
             .($bank['value'] === null ? (!empty($bank['pending']) ? ' · menyiapkan saldo GL; muat ulang setelah selesai' : ' · belum ada pasangan saldo bank–GL') : '') : 'Selisih Bank vs GL · bukti dalam scope';
+        if (!empty($bank['historical'])) { $bankNote .= ' · saldo terakhir tersedia; batas SAP '.($bank['requested_date']??$input['cutoff']); }
         return $this->contract($dashboard, $input, [
             'label' => 'OPERASIONAL FAROS', 'badge' => 'FAROS', 'provenance' => $input['environment'].' · '.$input['currency'].' · cut-off '.$input['cutoff'],
             'bank_note' => $bankNote, 'ar_note' => $notes['ar'], 'ap_note' => $notes['ap'],
-            'cash_note' => 'Bukti saldo bank pada cut-off terpilih', 'average' => null, 'average_note' => 'Memerlukan rangkaian minggu aktual lengkap',
-            'progress_note' => isset($dashboard['document_portfolio'])?'Bank: mutasi terbukti. AR/AP: invoice matched dari analisis sumber; saldo dan approval terpisah.':'Bank: mutasi terbukti. AR/AP: cakupan control, bukan persentase invoice settled.',
+            'cash_note' => $dashboard['cash_balance'] === null ? 'Saldo terverifikasi belum tersedia pada cut-off; periksa cakupan rekening koran.' : 'Bukti saldo bank pada cut-off terpilih', 'average' => null, 'average_note' => 'Memerlukan rangkaian minggu aktual lengkap',
+            'progress_note' => isset($dashboard['document_portfolio'])?'Bank: hasil matching terakhir dalam periode; approval final terpisah. AR/AP: invoice matched dari analisis sumber; saldo dan approval terpisah.':'Bank: hasil matching dalam periode; approval final terpisah. AR/AP: cakupan control, bukan persentase invoice settled.',
             'activity_note' => 'Jejak review FAROS; bukan ilustrasi atau klaim aktivitas SAP.', 'details_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'details' => 1])),
             'alerts_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'tab' => 'Exceptions'])),
             'activity_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'tab' => 'SLA'])),

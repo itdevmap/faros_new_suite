@@ -1,0 +1,4 @@
+﻿import json,hashlib
+from pathlib import Path
+p=Path('docs/faros-v2/dashboard-2/07-performance-testing.md');s=p.read_text(encoding='utf-8').replace('scope preparation/read 9.964 seconds; full authorized Blade page render 6.169 seconds','scope preparation/read 5.512 seconds; full authorized Blade page render 9.017 seconds');p.write_text(s,encoding='utf-8')
+p=Path('docs/faros-v2/dashboard-2/06-visual-comparison.md');s=p.read_text(encoding='utf-8');s+='\nReference and actual screenshots have been visually inspected side by side through the image viewer. Final desktop retains the sidebar, four KPI row, company table/right donut and priority panels, and two bottom charts; account count, missing-history gaps, extra evidence notes and lower-panel position differ from illustrative reference data. No supplied final visual was invented.\n';p.write_text(s,encoding='utf-8')

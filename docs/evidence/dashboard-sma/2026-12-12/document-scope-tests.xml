@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="5" assertions="20" errors="0" failures="3" skipped="0" time="50.920823">
+    <testsuite name="Feature" tests="5" assertions="20" errors="0" failures="3" skipped="0" time="50.920823">
+      <testsuite name="Tests\Feature\DocumentScopedEvidenceTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php" tests="5" assertions="20" errors="0" failures="3" skipped="0" time="50.920823">
+        <testcase name="test_ar_and_ap_results_are_equivalent_to_full_projection_with_complete_related_journals" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php" line="18" class="Tests\Feature\DocumentScopedEvidenceTest" classname="Tests.Feature.DocumentScopedEvidenceTest" assertions="4" time="8.292338">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\DocumentScopedEvidenceTest::test_ar_and_ap_results_are_equivalent_to_full_projection_with_complete_related_journals&#13;
+Failed asserting that two arrays are identical.
+--- Expected
++++ Actual
+@@ @@
+ Array &amp;0 [
+     0 =&gt; Array &amp;1 [
+-        'JdtNum' =&gt; 1,
+-        'ReferenceDate' =&gt; '2026-10-31',
+-        'Memo' =&gt; 'SYNTHETIC OPENING',
+-        'JournalEntryLines' =&gt; Array &amp;2 [
+-            0 =&gt; Array &amp;3 [
+-                'Line_ID' =&gt; 0,
+-                'AccountCode' =&gt; 'BANK_GL',
+-                'Debit' =&gt; '1000000',
+-                'Credit' =&gt; '0',
+-            ],
+-            1 =&gt; Array &amp;4 [
+-                'Line_ID' =&gt; 1,
+-                'AccountCode' =&gt; 'EQUITY',
+-                'Debit' =&gt; '0',
+-                'Credit' =&gt; '1000000',
+-            ],
+-        ],
+-    ],
+-    1 =&gt; Array &amp;5 [
+         'JdtNum' =&gt; 2,
+         'ReferenceDate' =&gt; '2026-11-01',
+         'Reference' =&gt; 'REF01',
+-        'JournalEntryLines' =&gt; Array &amp;6 [
+-            0 =&gt; Array &amp;7 [
++        'JournalEntryLines' =&gt; Array &amp;2 [
++            0 =&gt; Array &amp;3 [
+                 'Line_ID' =&gt; 0,
+                 'AccountCode' =&gt; 'BANK_GL',
+                 'Debit' =&gt; '200000',
+                 'Credit' =&gt; '0',
+             ],
+-            1 =&gt; Array &amp;8 [
++            1 =&gt; Array &amp;4 [
+                 'Line_ID' =&gt; 1,
+                 'AccountCode' =&gt; 'AR_GL',
+                 'Debit' =&gt; '0',
+@@ @@
+         'OriginalJournal' =&gt; 'ttReceipt',
+         'Original' =&gt; 20,
+     ],
+-    2 =&gt; Array &amp;9 [
+-        'JdtNum' =&gt; 3,
+-        'ReferenceDate' =&gt; '2026-11-02',
+-        'Reference' =&gt; 'REF02',
+-        'JournalEntryLines' =&gt; Array &amp;10 [
+-            0 =&gt; Array &amp;11 [
+-                'Line_ID' =&gt; 0,
+-                'AccountCode' =&gt; 'BANK_GL',
+-                'Debit' =&gt; '0',
+-                'Credit' =&gt; '300000',
+-            ],
+-            1 =&gt; Array &amp;12 [
+-                'Line_ID' =&gt; 1,
+-                'AccountCode' =&gt; 'AP_GL',
+-                'Debit' =&gt; '300000',
+-                'Credit' =&gt; '0',
+-                'ShortName' =&gt; 'TEST_VENDOR',
+-            ],
+-        ],
+-    ],
+-    3 =&gt; Array &amp;13 [
++    1 =&gt; Array &amp;5 [
+         'JdtNum' =&gt; 10,
+         'ReferenceDate' =&gt; '2026-10-31',
+         'OriginalJournal' =&gt; 'ttARInvoice',
+         'Original' =&gt; 10,
+-        'JournalEntryLines' =&gt; Array &amp;14 [
+-            0 =&gt; Array &amp;15 [
++        'JournalEntryLines' =&gt; Array &amp;6 [
++            0 =&gt; Array &amp;7 [
+                 'Line_ID' =&gt; 0,
+                 'AccountCode' =&gt; 'AR_GL',
+                 'ShortName' =&gt; 'TEST_CUSTOMER',
+@@ @@
+                 'Debit' =&gt; '200000',
+                 'Credit' =&gt; '0',
+             ],
+-            1 =&gt; Array &amp;16 [
++            1 =&gt; Array &amp;8 [
+                 'Line_ID' =&gt; 1,
+                 'AccountCode' =&gt; 'REVENUE',
+                 'Debit' =&gt; '0',
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php:26</failure>
+        </testcase>
+        <testcase name="test_annual_unrelated_journals_do_not_consume_retained_budget" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php" line="32" class="Tests\Feature\DocumentScopedEvidenceTest" classname="Tests.Feature.DocumentScopedEvidenceTest" assertions="5" time="12.193171">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\DocumentScopedEvidenceTest::test_annual_unrelated_journals_do_not_consume_retained_budget&#13;
+Failed asserting that actual size 2 matches expected size 4.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php:38</failure>
+        </testcase>
+        <testcase name="test_tampered_or_added_unrelated_row_still_rejects_whole_source" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php" line="41" class="Tests\Feature\DocumentScopedEvidenceTest" classname="Tests.Feature.DocumentScopedEvidenceTest" assertions="3" time="11.764453"/>
+        <testcase name="test_control_adjustment_partner_manual_and_native_payment_journals_keep_all_siblings" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php" line="49" class="Tests\Feature\DocumentScopedEvidenceTest" classname="Tests.Feature.DocumentScopedEvidenceTest" assertions="2" time="10.652052">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\DocumentScopedEvidenceTest::test_control_adjustment_partner_manual_and_native_payment_journals_keep_all_siblings&#13;
+SAP_RECORD_OUTSIDE_WINDOW
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'completed'
++'failed'
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:179
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php:54</failure>
+        </testcase>
+        <testcase name="test_small_budget_unknown_module_cutoff_and_source_version_fail_closed" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DocumentScopedEvidenceTest.php" line="58" class="Tests\Feature\DocumentScopedEvidenceTest" classname="Tests.Feature.DocumentScopedEvidenceTest" assertions="6" time="8.018810"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

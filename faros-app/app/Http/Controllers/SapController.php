@@ -32,10 +32,11 @@ class SapController extends Controller
         $runs = SapSyncRun::query()->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids))->when($selected, fn ($q) => $q->where('sap_data_source_id', $selected->id))->orderByDesc('created_at')->paginate(5)->withQueryString();
         $companies = Company::where('is_active', true)->when(! $manage, fn ($q) => $q->whereIn('id', $ids))->orderBy('company_code')->limit(100)->get();
         $canSync = $selected && $access->allows($request->user(), 'sap.sync.execute', $selected->company_id);
+        $sapWorker = app(\App\Services\Sap\SapWorkerControl::class)->status();
         $module = 'sap';
         $preview = ['company' => $selected ? $companies->firstWhere('id', $selected->company_id)?->company_code ?? 'Sesuai scope' : 'Belum dipilih', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_sap_configuration'];
 
-        return view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync'));
+        return view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync', 'sapWorker'));
     }
 
     public function create(Request $r)

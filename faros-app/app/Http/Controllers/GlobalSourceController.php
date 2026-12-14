@@ -30,7 +30,7 @@ class GlobalSourceController extends Controller
 
     public function update(Request $request)
     {
-        $data = $request->validate(['source_choice' => ['required', 'string', 'max:80'], 'context_company_id' => ['nullable', 'integer', 'min:1'], 'return_page' => ['nullable', Rule::in(['dashboard', 'workspace', 'reports', 'context'])], 'return_module' => ['nullable', Rule::in(array_keys(config('faros.modules')))], 'return_tab' => ['nullable', 'string', 'max:80']]);
+        $data = $request->validate(['source_choice' => ['required', 'string', 'max:80'], 'context_company_id' => ['nullable', 'integer', 'min:1'], 'return_page' => ['nullable', Rule::in(['dashboard', 'dashboard-bank', 'workspace', 'reports', 'context'])], 'return_module' => ['nullable', Rule::in(array_keys(config('faros.modules')))], 'return_tab' => ['nullable', 'string', 'max:80']]);
         try {
             $context = app(GlobalSourceContext::class)->select($request->user(), $data['source_choice'], isset($data['context_company_id']) ? (int) $data['context_company_id'] : null);
         } catch (DomainException $error) {
@@ -44,7 +44,7 @@ class GlobalSourceController extends Controller
 
         $page = $data['return_page'] ?? null;
         $target = match ($page) {
-            'dashboard' => 'dashboard','reports' => 'reports.index',default => $context['mode'] === 'preview' ? 'dashboard' : 'context.index'
+            'dashboard-bank' => 'dashboard.bank-consolidation','dashboard' => 'dashboard','reports' => 'reports.index',default => $context['mode'] === 'preview' ? 'dashboard' : 'context.index'
         };
         $parameters = [];
         if ($page === 'workspace' && isset($data['return_module'])) {

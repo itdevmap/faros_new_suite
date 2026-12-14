@@ -1,0 +1,103 @@
+{
+    "source": 2,
+    "account": 3,
+    "production_switch": true,
+    "automatic_flag": true,
+    "policy": {
+        "id": "1b5f2711-a32f-4b22-9c9a-228c13b8bccd",
+        "enabled": true,
+        "executor": 4,
+        "production_exact": true
+    },
+    "available": true,
+    "run": {
+        "id": "98f25234-97b7-4279-9c41-5a7135eb188e",
+        "actor_id": 4,
+        "status": "completed",
+        "generation": 2,
+        "sap_snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+        "cutoff": "2026-12-12",
+        "total": 109,
+        "processed": 109,
+        "source_version": 4
+    },
+    "automation": {
+        "status": "completed",
+        "reason_code": null
+    },
+    "sync_pending": [],
+    "states": [
+        {
+            "matching_status": "MATCHED",
+            "workflow_status": "FINALIZED",
+            "total": 90
+        },
+        {
+            "matching_status": "NEEDS_REVIEW",
+            "workflow_status": "DRAFT",
+            "total": 11
+        },
+        {
+            "matching_status": "AMBIGUOUS",
+            "workflow_status": "DRAFT",
+            "total": 6
+        },
+        {
+            "matching_status": "UNMATCHED",
+            "workflow_status": "DRAFT",
+            "total": 2
+        }
+    ],
+    "cases": [
+        {
+            "status": "approved",
+            "total": 2
+        }
+    ],
+    "final_allocations": 90,
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "state_signatures_valid": true,
+    "automatic_snapshots": [
+        {
+            "id": "d0b57c59-8472-4310-b7ad-3704e1681338",
+            "case": "4dac6490-d9b2-4a31-9d37-1933b6958ff8",
+            "allocations": 82,
+            "authenticated": true,
+            "report_readable": true
+        },
+        {
+            "id": "433f99f4-08e0-4976-8a1e-93dda45244db",
+            "case": "e4fbc3e5-1b2d-4d53-b50a-abea41ac03a6",
+            "allocations": 8,
+            "authenticated": true,
+            "report_readable": true
+        }
+    ],
+    "matching_counts": {
+        "matched": 90,
+        "review": 17,
+        "unmatched": 2,
+        "pending_approval": 0,
+        "finalized": 90,
+        "total": 109
+    },
+    "same_original_run": true,
+    "bank_gl": {
+        "window": [
+            "2026-12-01",
+            "2026-12-10"
+        ],
+        "bank_final": 90,
+        "bank_open": 19,
+        "gl_final": 90,
+        "gl_open": 40,
+        "same_balance_difference": true
+    },
+    "allocations_equal_bank_amounts": true
+}

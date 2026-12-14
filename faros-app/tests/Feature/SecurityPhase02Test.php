@@ -192,6 +192,10 @@ class SecurityPhase02Test extends TestCase
 
     public function test_self_financial_escalation_and_last_admin_lockout_are_blocked(): void
     {
+        // Browser QA can retain other active admins in the shared Testing schema.
+        // Isolate the last-admin precondition inside this rolled-back transaction.
+        $otherAdmins = DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')->where('roles.code', 'system_admin')->where('user_roles.user_id', '<>', $this->admin->id)->pluck('user_roles.user_id');
+        User::whereIn('id', $otherAdmins)->update(['is_active' => false]);
         $service = app(SecurityAdministration::class); $company = $this->company();
         $adminRole = Role::where('code', 'system_admin')->sole(); $manager = Role::where('code', 'finance_accounting_manager')->sole();
         foreach ([fn () => $service->assignRole($this->admin, $this->admin->id, $manager->id, true), fn () => $service->grantCompany($this->admin, $this->admin->id, $company->id, true, true), fn () => $service->assignRole($this->admin, $this->admin->id, $adminRole->id, false), fn () => $service->active($this->admin, $this->admin->id, false)] as $action) {
@@ -235,7 +239,9 @@ class SecurityPhase02Test extends TestCase
     public function test_bootstrap_is_initial_only_idempotent_and_preserves_actor_history(): void
     {
         $role = Role::where('code', 'system_admin')->sole();
-        DB::table('user_roles')->where('user_id', $this->admin->id)->where('role_id', $role->id)->delete();
+        // Establish a genuinely initial fixture even when the guarded test schema retains an inactive admin.
+        // DatabaseTransactions restores every pre-existing assignment after this test.
+        DB::table('user_roles')->where('role_id', $role->id)->delete();
         $service = app(SecurityCatalog::class); $service->bootstrapAdmin($this->admin->id); $count = AuditEvent::count();
         $service->bootstrapAdmin($this->admin->id);
         $this->assertSame($count, AuditEvent::count());

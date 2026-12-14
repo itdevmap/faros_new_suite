@@ -10,7 +10,7 @@ use Tests\TestCase;
 class ApPortfolioWorkspaceTest extends TestCase
 {
     use DatabaseTransactions,ApParityFixture,ReconciliationFixture;
-    protected function setUp():void{parent::setUp();config(['v2.ap_workspace'=>true]);$this->financeFixture();}
+    protected function setUp():void{parent::setUp();$this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-20 08:00:00','UTC'));config(['v2.ap_workspace'=>true]);$this->financeFixture();}
     private function analyze(array $o):ApAnalysisRun{
         $this->sap=$this->snapshot($o);$r=app(ApAnalysis::class)->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);app(ApAnalysis::class)->execute($r->id);return $r->fresh();
     }
