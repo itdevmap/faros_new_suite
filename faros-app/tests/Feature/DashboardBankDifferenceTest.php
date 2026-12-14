@@ -80,6 +80,34 @@ class DashboardBankDifferenceTest extends TestCase
         $this->assertFalse($r['pending']);
     }
 
+    public function test_latest_available_mode_labels_actual_date_and_keeps_requested_cutoff_in_drill(): void
+    {
+        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');
+        app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($this->maker,$this->account->id,$this->sap->id,'2026-11-03');
+        $r=$this->read(['cutoff'=>'2026-11-03','balance_date_mode'=>'latest_available']);
+        $this->assertSame('0.0000',$r['value']);$this->assertSame('2026-11-02',$r['date']);
+        $this->assertSame('2026-11-03',$r['requested_date']);$this->assertTrue($r['historical']);$this->assertFalse($r['on_requested_date']);
+        $this->assertSame('HISTORICAL_COMPLETE',$r['status']);
+        parse_str(parse_url($r['detail_url'],PHP_URL_QUERY),$q);
+        $this->assertSame('2026-11-03',$q['cutoff']);$this->assertNotEmpty($q['statement_snapshot_id']);
+        $strict=$this->read(['cutoff'=>'2026-11-03']);$this->assertNull($strict['value']);$this->assertFalse($strict['historical']);
+        $this->extra();$partial=$this->read(['cutoff'=>'2026-11-03','balance_date_mode'=>'latest_available']);
+        $this->assertSame('HISTORICAL_PARTIAL',$partial['status']);$this->assertNull($partial['total']);$this->assertSame(1,$partial['paired']);
+        $dashboard=['bank_difference_evidence'=>$r,'bank_difference'=>$r['value']];
+        // The displayed note must disclose both dates; never imply historical balances are current.
+        $page=app(\App\Support\DashboardPage::class)->operational(array_replace(app(\App\Support\OperationalDashboard::class)->present(null,[]),$dashboard),
+            ['company_ids'=>[$this->company->id],'source_id'=>$this->source->id,'environment'=>'Testing','currency'=>'IDR','cutoff'=>'2026-11-03']);
+        $this->assertStringContainsString('2026-11-02',json_encode($page));$this->assertStringContainsString('batas SAP 2026-11-03',json_encode($page));
+    }
+
+    public function test_latest_available_mode_does_not_take_future_statements_or_other_currency(): void
+    {
+        $before=$this->read(['cutoff'=>'2026-11-01','balance_date_mode'=>'latest_available']);
+        $this->assertNull($before['value']);$this->assertSame('2026-11-01',$before['date']);
+        $usd=$this->read(['balance_date_mode'=>'latest_available','currency'=>'USD']);
+        $this->assertNull($usd['value']);$this->assertSame(0,$usd['accounts']);
+    }
+
     public function test_currency_environment_and_source_filters_do_not_mix_balance_pairs(): void
     {
         foreach ([['currency' => 'USD'], ['environment' => 'Production'], ['source_id' => 999999]] as $filter) {

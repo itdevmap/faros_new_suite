@@ -25,11 +25,73 @@ class BankBalanceOverviewTest extends TestCase
         return app(BankBalanceOverview::class)->read($this->maker, $this->sap->id, '2026-11-02', $date);
     }
 
+    public function test_opening_preparation_progress_does_not_certify_a_balance(): void
+    {
+        $objects=$this->objects;$objects['JournalEntries']=array_slice($objects['JournalEntries'],1);
+        $this->sap=$this->snapshot($objects,'2026-11-01');
+        $service=app(\App\Services\Reconciliation\BankGlOpeningEvidence::class);
+        $put=new \ReflectionMethod($service,'put');
+        $put->invoke($service,$this->sap->id,['status'=>'running','progress'=>37]);
+        $row=$this->read()['groups'][0]['rows'][0];
+        $this->assertNull($row['gl_balance']);$this->assertTrue($row['pending']);
+        $this->assertStringContainsString('37%',$row['gl_status']);
+        $put->invoke($service,$this->sap->id,['status'=>'failed','progress'=>0]);
+        $row=$this->read()['groups'][0]['rows'][0];
+        $this->assertNull($row['gl_balance']);$this->assertFalse($row['pending']);
+        $this->assertStringContainsString('belum berhasil',$row['gl_status']);
+    }
+
     private function extra(array $attributes = []): BankAccount
     {
         return BankAccount::create(array_replace($this->account->getAttributes(), ['id' => null,
             'account_number' => 'QA00005678', 'account_hash' => hash('sha256', random_bytes(16)),
             'last_four' => '5678', 'gl_account' => 'OTHER_BANK_GL'], $attributes));
+    }
+
+    public function test_explicit_statement_identity_is_shared_with_detail_instead_of_latest_same_date(): void
+    {
+        $original = \App\Models\ApprovedStatementSnapshot::where('bank_statement_id', $this->statement->id)->sole();
+        // A second genuine fixture document with the same canonical transactions,
+        // through the normal scan/parse/three-actor approval path (no unique bypass).
+        $path = storage_path('app/private/runtime/qa-same-period-'.\Illuminate\Support\Str::uuid().'.csv');
+        file_put_contents($path, file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'))."\n\n");
+        try {
+            $intake = app(\App\Services\Intake\StatementIntake::class);
+            $import = $intake->upload($this->maker, $this->account->id, $path, 'synthetic-second.csv');
+            $intake->scan($import->id);
+            $parser = app(\App\Services\Parsing\StatementParsing::class);
+            $run = $parser->request($this->maker, $import->id, ['request_key'=>(string)\Illuminate\Support\Str::uuid()]);
+            $parser->execute($run->id);
+            $statement = \App\Models\BankStatement::where('statement_parse_run_id', $run->id)->sole();
+            $workflow = app(\App\Services\Parsing\StatementWorkflow::class);
+            foreach ([[$this->maker,'submit'],[$this->reviewer,'review'],[$this->approver,'approve']] as [$actor,$action]) {
+                $workflow->$action($actor,$statement->id,$statement->version); $statement->refresh();
+            }
+            $other = \App\Models\ApprovedStatementSnapshot::where('bank_statement_id', $statement->id)->sole();
+        } finally { unlink($path); }
+        $default = $this->read()['groups'][0]['rows'][0];
+        $this->assertSame($other->id, $default['statement_id']);
+        $explicit = app(BankBalanceOverview::class)->read($this->maker, $this->sap->id, '2026-11-02', '2026-11-02', $original->id);
+        $this->assertSame($original->id, $explicit['groups'][0]['rows'][0]['statement_id']);
+        $response = $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
+            'mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,
+            'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','statement_snapshot_id'=>$original->id,
+        ]));
+        $response->assertOk()->assertViewHas('bankBalanceOverview', fn ($v) => $v['groups'][0]['rows'][0]['statement_id'] === $original->id)
+            ->assertViewHas('bankGlAnalysis', fn ($v) => $v['statement_id'] === $original->id)
+            ->assertViewHas('bankSummary', fn ($v) => $v['difference']['statement_id'] === $original->id);
+    }
+
+    public function test_explicit_overview_statement_outside_date_or_scope_never_falls_back(): void
+    {
+        $id = \App\Models\ApprovedStatementSnapshot::where('bank_statement_id', $this->statement->id)->value('id');
+        foreach (['2026-11-01', '2026-11-02'] as $date) {
+            try {
+                app(BankBalanceOverview::class)->read($this->maker, $this->sap->id, '2026-11-02', $date,
+                    $date === '2026-11-01' ? $id : (string) \Illuminate\Support\Str::uuid());
+                $this->fail('Invalid statement identity accepted');
+            } catch (\DomainException $e) { $this->assertSame('BANK_COMPARISON_WINDOW', $e->getMessage()); }
+        }
     }
 
     public function test_native_page_shows_company_totals_and_detail_before_original_kpis_without_finance_writes(): void

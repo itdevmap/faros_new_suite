@@ -1,0 +1,437 @@
+[
+    {
+        "source_id": 2,
+        "company_id": 1,
+        "environment": "Production",
+        "source_version": 4,
+        "local_currency": "IDR",
+        "ar": {
+            "run": {
+                "id": "dcb4fd1e-be4e-4136-9a46-a730123cc31e",
+                "cutoff": "2026-12-12",
+                "currency": "IDR",
+                "snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+                "source_version": 4,
+                "integrity": true
+            },
+            "rows": {
+                "IncomingPayments": {
+                    "total": 3625,
+                    "matching_status": {
+                        "WAITING_SOURCE": 3162,
+                        "UNMATCHED": 396,
+                        "NEEDS_REVIEW": 42,
+                        "MATCHED": 25
+                    },
+                    "sap_status": {
+                        "ACTIVE": 3583,
+                        "CANCELED": 42
+                    },
+                    "evidence_status": {
+                        "unknown": 3204,
+                        "source_verified": 421
+                    },
+                    "reasons": {
+                        "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 3204
+                    },
+                    "null": {
+                        "open_amount": 3625,
+                        "due_date": 3625
+                    }
+                },
+                "Invoices": {
+                    "total": 2910,
+                    "matching_status": {
+                        "DISCREPANCY": 2754,
+                        "WAITING_SOURCE": 128,
+                        "NEEDS_REVIEW": 16,
+                        "MATCHED": 12
+                    },
+                    "sap_status": {
+                        "CLOSED": 2640,
+                        "CANCELED": 16,
+                        "OPEN": 254
+                    },
+                    "evidence_status": {
+                        "unknown": 2805,
+                        "settled_evidenced": 12,
+                        "partial_evidence": 93
+                    },
+                    "reasons": {
+                        "SETTLEMENT_PAYMENT_CAPACITY": 2768,
+                        "IR_COVERAGE_NOT_EXHAUSTIVE": 130,
+                        "CANCELLATION_ASOF_UNPROVEN": 2,
+                        "DOCUMENT_CONTROL_TOTAL_CONFLICT": 1,
+                        "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 1
+                    },
+                    "null": {
+                        "document_total": 2768,
+                        "open_amount": 2898,
+                        "due_date": 2768
+                    },
+                    "portfolio_states": {
+                        "SETTLED": 2623,
+                        "CANCELED": 32,
+                        "OVERDUE": 125,
+                        "UNKNOWN": 1,
+                        "DUE_TODAY": 2,
+                        "DUE_SOON": 17,
+                        "NOT_YET_DUE": 110
+                    },
+                    "portfolio_reasons": {
+                        "AR_PORTFOLIO_DP_CONTRACT": 1
+                    }
+                }
+            },
+            "source": {
+                "snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+                "cutoff": "2026-12-12",
+                "captured_at": "2026-12-12 03:52:59.000000",
+                "total": 2910,
+                "values": {
+                    "DocCurrency": {
+                        "IDR": 2910
+                    },
+                    "Cancelled": {
+                        "tNO": 2878,
+                        "tYES": 16,
+                        "<missing>": 16
+                    },
+                    "CancelStatus": {
+                        "csNo": 2878,
+                        "csYes": 16,
+                        "csCancellation": 16
+                    },
+                    "DocumentStatus": {
+                        "bost_Close": 2656,
+                        "bost_Open": 254
+                    },
+                    "NumberOfInstallments": {
+                        "1": 2910
+                    }
+                },
+                "fields": {
+                    "DocTotal": {
+                        "present": 2910
+                    },
+                    "DocTotalFc": {
+                        "present": 2910
+                    },
+                    "PaidToDate": {
+                        "present": 2910
+                    },
+                    "PaidToDateFC": {
+                        "present": 2910
+                    },
+                    "DocDueDate": {
+                        "present": 2910
+                    },
+                    "ControlAccount": {
+                        "present": 2910
+                    },
+                    "UpdateDate": {
+                        "present": 2910
+                    },
+                    "DocumentInstallments": {
+                        "present": 2910
+                    },
+                    "DownPaymentsToDraw": {
+                        "empty_array": 2909,
+                        "present": 1
+                    }
+                }
+            }
+        },
+        "ap": {
+            "run": {
+                "id": "59aaf493-ea7b-4e15-98ee-943a26278b23",
+                "cutoff": "2026-12-12",
+                "currency": "IDR",
+                "snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+                "source_version": 4,
+                "integrity": true
+            },
+            "rows": {
+                "PurchaseInvoices": {
+                    "total": 1265,
+                    "matching_status": {
+                        "DISCREPANCY": 1163,
+                        "NEEDS_REVIEW": 60,
+                        "WAITING_SOURCE": 24,
+                        "MATCHED": 18
+                    },
+                    "sap_status": {
+                        "CLOSED": 1120,
+                        "CANCELED": 60,
+                        "OPEN": 85
+                    },
+                    "evidence_status": {
+                        "unknown": 1247,
+                        "settled_evidenced": 18
+                    },
+                    "reasons": {
+                        "SETTLEMENT_PAYMENT_CAPACITY": 1213,
+                        "PAYMENT_WITHHOLDING_UNSUPPORTED": 23,
+                        "IR_COVERAGE_NOT_EXHAUSTIVE": 34,
+                        "CANCELLATION_ASOF_UNPROVEN": 10,
+                        "DOCUMENT_CONTROL_TOTAL_CONFLICT": 5,
+                        "SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED": 1
+                    },
+                    "null": {
+                        "document_total": 1214,
+                        "open_amount": 1247,
+                        "due_date": 1213
+                    },
+                    "portfolio_states": {
+                        "SETTLED": 1058,
+                        "CANCELED": 120,
+                        "OVERDUE": 26,
+                        "UNKNOWN": 7,
+                        "NOT_YET_DUE": 33,
+                        "DUE_SOON": 19,
+                        "DUE_TODAY": 2
+                    },
+                    "portfolio_reasons": {
+                        "DECIMAL_NEGATIVE_NOT_ALLOWED": 2,
+                        "AP_PORTFOLIO_DP_CONTRACT": 5
+                    }
+                },
+                "VendorPayments": {
+                    "total": 974,
+                    "matching_status": {
+                        "WAITING_SOURCE": 933,
+                        "MATCHED": 12,
+                        "UNMATCHED": 8,
+                        "NEEDS_REVIEW": 21
+                    },
+                    "sap_status": {
+                        "ACTIVE": 953,
+                        "CANCELED": 21
+                    },
+                    "evidence_status": {
+                        "unknown": 954,
+                        "source_verified": 20
+                    },
+                    "reasons": {
+                        "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 954
+                    },
+                    "null": {
+                        "open_amount": 974,
+                        "due_date": 974
+                    }
+                }
+            },
+            "source": {
+                "snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+                "cutoff": "2026-12-12",
+                "captured_at": "2026-12-12 03:52:59.000000",
+                "total": 1272,
+                "values": {
+                    "DocCurrency": {
+                        "IDR": 1265,
+                        "CNY": 7
+                    },
+                    "Cancelled": {
+                        "tNO": 1152,
+                        "tYES": 60,
+                        "<missing>": 60
+                    },
+                    "CancelStatus": {
+                        "csNo": 1152,
+                        "csYes": 60,
+                        "csCancellation": 60
+                    },
+                    "DocumentStatus": {
+                        "bost_Close": 1180,
+                        "bost_Open": 92
+                    },
+                    "NumberOfInstallments": {
+                        "1": 1272
+                    }
+                },
+                "fields": {
+                    "DocTotal": {
+                        "present": 1272
+                    },
+                    "DocTotalFc": {
+                        "present": 1272
+                    },
+                    "PaidToDate": {
+                        "present": 1272
+                    },
+                    "PaidToDateFC": {
+                        "present": 1272
+                    },
+                    "DocDueDate": {
+                        "present": 1272
+                    },
+                    "ControlAccount": {
+                        "present": 1272
+                    },
+                    "UpdateDate": {
+                        "present": 1272
+                    },
+                    "DocumentInstallments": {
+                        "present": 1272
+                    },
+                    "DownPaymentsToDraw": {
+                        "empty_array": 1032,
+                        "present": 240
+                    }
+                }
+            }
+        }
+    },
+    {
+        "source_id": 3,
+        "company_id": 3,
+        "environment": "Production",
+        "source_version": 4,
+        "local_currency": "IDR",
+        "ar": {
+            "run": null,
+            "source_error": "RECON_SNAPSHOT_MEMORY_BUDGET"
+        },
+        "ap": {
+            "run": {
+                "id": "49293101-2c0d-4c4f-b967-54c0e9dfeac5",
+                "cutoff": "2026-12-12",
+                "currency": "IDR",
+                "snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+                "source_version": 4,
+                "integrity": true
+            },
+            "rows": {
+                "PurchaseInvoices": {
+                    "total": 1826,
+                    "matching_status": {
+                        "MATCHED": 305,
+                        "DISCREPANCY": 1125,
+                        "NEEDS_REVIEW": 115,
+                        "WAITING_SOURCE": 281
+                    },
+                    "sap_status": {
+                        "CLOSED": 1339,
+                        "CANCELED": 115,
+                        "OPEN": 372
+                    },
+                    "evidence_status": {
+                        "settled_evidenced": 305,
+                        "unknown": 1512,
+                        "partial_evidence": 9
+                    },
+                    "portfolio_states": {
+                        "SETTLED": 1224,
+                        "CANCELED": 230,
+                        "OVERDUE": 253,
+                        "DUE_SOON": 25,
+                        "NOT_YET_DUE": 93,
+                        "UNKNOWN": 1
+                    },
+                    "reasons": {
+                        "SETTLEMENT_PAYMENT_CAPACITY": 1099,
+                        "PAYMENT_WITHHOLDING_UNSUPPORTED": 145,
+                        "IR_COVERAGE_NOT_EXHAUSTIVE": 422,
+                        "CANCELLATION_ASOF_UNPROVEN": 138,
+                        "DOCUMENT_CONTROL_TOTAL_CONFLICT": 69,
+                        "SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED": 55,
+                        "CREDIT_CANCELLATION_ASOF_UNPROVEN": 1,
+                        "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 6
+                    },
+                    "null": {
+                        "document_total": 1154,
+                        "open_amount": 1521,
+                        "due_date": 1099
+                    },
+                    "portfolio_reasons": {
+                        "AP_PORTFOLIO_DP_CONTRACT": 1
+                    }
+                },
+                "VendorPayments": {
+                    "total": 917,
+                    "matching_status": {
+                        "WAITING_SOURCE": 628,
+                        "MATCHED": 264,
+                        "NEEDS_REVIEW": 20,
+                        "UNMATCHED": 5
+                    },
+                    "sap_status": {
+                        "ACTIVE": 897,
+                        "CANCELED": 20
+                    },
+                    "evidence_status": {
+                        "unknown": 648,
+                        "source_verified": 269
+                    },
+                    "reasons": {
+                        "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 648
+                    },
+                    "null": {
+                        "open_amount": 917,
+                        "due_date": 917
+                    }
+                }
+            },
+            "source": {
+                "snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+                "cutoff": "2026-12-12",
+                "captured_at": "2026-12-12 14:02:37.000000",
+                "total": 1912,
+                "values": {
+                    "DocCurrency": {
+                        "IDR": 1826,
+                        "CNY": 81,
+                        "USD": 5
+                    },
+                    "Cancelled": {
+                        "tNO": 1682,
+                        "tYES": 115,
+                        "<missing>": 115
+                    },
+                    "CancelStatus": {
+                        "csNo": 1682,
+                        "csYes": 115,
+                        "csCancellation": 115
+                    },
+                    "DocumentStatus": {
+                        "bost_Close": 1509,
+                        "bost_Open": 403
+                    },
+                    "NumberOfInstallments": {
+                        "1": 1912
+                    }
+                },
+                "fields": {
+                    "DocTotal": {
+                        "present": 1912
+                    },
+                    "DocTotalFc": {
+                        "present": 1912
+                    },
+                    "PaidToDate": {
+                        "present": 1912
+                    },
+                    "PaidToDateFC": {
+                        "present": 1912
+                    },
+                    "DocDueDate": {
+                        "present": 1912
+                    },
+                    "ControlAccount": {
+                        "present": 1912
+                    },
+                    "UpdateDate": {
+                        "present": 1912
+                    },
+                    "DocumentInstallments": {
+                        "present": 1912
+                    },
+                    "DownPaymentsToDraw": {
+                        "empty_array": 1852,
+                        "present": 60
+                    }
+                }
+            }
+        }
+    }
+]

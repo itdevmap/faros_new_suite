@@ -5,19 +5,17 @@
 $money=fn($v)=>$v===null?'Belum tersedia':app(\App\Support\OperationalDashboard::class)->money((string)$v,$currency);
 $displayOpen=fn($p)=>$currentBasis&&$p['family']==='Invoices'?($p['portfolio']['open']??null):$p['open_amount'];
 $displayDue=fn($p)=>$currentBasis&&$p['family']==='Invoices'?($p['portfolio']['due_date']??null):$p['due_date'];
-$displayTotal=fn($p)=>$currentBasis&&$p['family']==='Invoices'?($p['portfolio']['total']??null):$p['document_total'];
-$labels=['MATCHED'=>'Matched','PARTIAL_MATCH'=>'Partial Match','NEEDS_REVIEW'=>'Perlu Review','UNMATCHED'=>'Unmatched','DISCREPANCY'=>'Selisih','WAITING_SOURCE'=>'Menunggu Data SAP'];
+$displayTotal=fn($p)=>$p['family']==='Invoices'?($p['source_header']['total']??($currentBasis?($p['portfolio']['total']??null):$p['document_total'])):$p['document_total'];
+$labels=['MATCHED'=>'Matched','PARTIAL_MATCH'=>'Partial Match','NEEDS_REVIEW'=>'Perlu Review','UNMATCHED'=>'Unmatched','DISCREPANCY'=>'Selisih','WAITING_SOURCE'=>'Menunggu Data SAP','EXCLUDED'=>'Dikecualikan (Cancel)'];
 $bucketLabels=['not_due'=>'Belum jatuh tempo','0_30'=>'0–30 hari','31_60'=>'31–60 hari','61_90'=>'61–90 hari','90_plus'=>'>90 hari','unknown'=>'Tanggal belum terbukti'];
 $link=fn($extra)=>request()->fullUrlWithQuery(array_merge(['page'=>null,'selected'=>null,'task_id'=>null,'case_id'=>null],$extra));
-$done=$summary['counts']['MATCHED']+$summary['counts']['PARTIAL_MATCH'];$rate=$summary['documents']?(int)round(100*$done/$summary['documents']):null;
+$done=$summary['counts']['MATCHED']+$summary['counts']['PARTIAL_MATCH'];$rate=($summary['active_documents']??$summary['documents'])?(int)round(100*$done/($summary['active_documents']??$summary['documents'])):null;
 $caseStatus=['draft'=>'DRAFT','submitted'=>'IN REVIEW','reviewed'=>'PENDING APPROVAL','approved'=>'FINALIZED','changes_requested'=>'RETURNED','rejected'=>'REJECTED'];
-$canShowSubtotal = $summary['coverage_complete'] && (!$currentBasis || count($portfolioStats['as_of']) === 1);
-$knownBalances = $summary['documents'] - $summary['unknown_open'];
-$openPartial = $summary['open'] === null && $canShowSubtotal && $knownBalances > 0;
-$overduePartial = $summary['overdue'] === null && $canShowSubtotal && $knownBalances > $portfolioStats['unknown_due'];
-$kpiOpen = $summary['open'] ?? ($openPartial ? $summary['known_open'] : null);
-$kpiOverdue = $summary['overdue'] ?? ($overduePartial ? $summary['known_overdue'] : null);
-$subtotalNote = 'Subtotal diketahui. Total belum final.';
+$canShowSubtotal=$summary['coverage_complete']&&($summary['active_documents']??$summary['documents'])>$summary['unknown_open']&&(!$currentBasis||count($portfolioStats['as_of'])===1);
+$openPartial=$summary['open']===null&&$canShowSubtotal;
+$overduePartial=$summary['overdue']===null&&$canShowSubtotal;
+$kpiOpen=$summary['open']??($openPartial?$summary['known_open']:null);
+$kpiOverdue=$summary['overdue']??($overduePartial?$summary['known_overdue']:null);
 @endphp
 <link rel="stylesheet" href="{{ asset('css/ar-workspace.css') }}?v={{ filemtime(public_path('css/ar-workspace.css')) }}">
 <div class="ar-v2-workspace" data-ar-tab="{{ $tab }}" data-ar-workspace data-canonical-page="ar" data-page-contract="faros.ar.v2">
@@ -28,6 +26,7 @@ $subtotalNote = 'Subtotal diketahui. Total belum final.';
 @if($processing)<p class="ar-automation-status" role="status" data-ar-analysis-pending="{{ implode(',',$processing) }}">Sistem sedang menelusuri dan menganalisis dokumen SAP otomatis. Hasil diperbarui tanpa matching manual.</p>@endif
 @include('workspace.pages.bank-handoff-context')
 @include('workspace.pages.ar-portfolio-basis')
+@include('workspace.pages.ar-automatic-approval')
 <div class="ar-kpis" data-ar-kpis>
 @foreach([
  [$currentBasis?'Piutang Outstanding (SAP)':'Piutang Terbukti (Cut-off)',$money($kpiOpen),'coins','amber',($openPartial?$subtotalNote.' ':'').($summary['unknown_open'].' saldo invoice belum tersedia')],
@@ -38,7 +37,7 @@ $subtotalNote = 'Subtotal diketahui. Total belum final.';
  ['Unmatched / Selisih',($summary['counts']['UNMATCHED']+$summary['counts']['DISCREPANCY']).' invoice','shield','red','Exposure diketahui '.$money($summary['unmatched_exposure'])]
 ] as [$title,$value,$icon,$tone,$note])<article class="ar-kpi ar-tone-{{ $tone }}"><span class="ar-icon"><x-ui.icon :name="$icon" :size="24"/></span><div><h2>{{ $title }}</h2><strong>{{ $value }}</strong><small>{{ $note }}</small></div></article>@endforeach
 </div>
-<div class="ar-summary-row"><section class="ar-card ar-progress"><h2><x-ui.icon name="target" :size="20"/>Progres Rekonsiliasi AR</h2><div class="ar-progress-body"><div class="ar-ring" style="--ar-progress:{{ $rate??0 }}%"><strong>{{ $rate===null?'—':$rate.'%' }}</strong></div><div><strong>{{ $done }} / {{ $summary['documents'] }} invoice</strong><small>Alokasi sumber terbukti penuh / parsial</small><span class="ar-status">{{ $summary['strict_unknown_open']?'Bukti perlu dilengkapi':'Sesuai cakupan sumber' }}</span></div>@foreach(['MATCHED','PARTIAL_MATCH','NEEDS_REVIEW'] as $s)<a data-premium-nav href="{{ $link(['matching_status'=>$s,'tab'=>'Daftar Invoice']) }}"><strong>{{ $labels[$s] }}</strong><span>{{ $summary['counts'][$s] }} invoice</span><small>{{ $summary['documents']?number_format(100*$summary['counts'][$s]/$summary['documents'],1,',','.').' %':'Tidak berlaku' }}</small></a>@endforeach</div></section>
+<div class="ar-summary-row"><section class="ar-card ar-progress"><h2><x-ui.icon name="target" :size="20"/>Progres Rekonsiliasi AR</h2><div class="ar-progress-body"><div class="ar-ring" style="--ar-progress:{{ $rate??0 }}%"><strong>{{ $rate===null?'—':$rate.'%' }}</strong></div><div><strong>{{ $done }} / {{ $summary['active_documents']??$summary['documents'] }} invoice aktif</strong><small>Alokasi sumber terbukti penuh / parsial · {{ $summary['counts']['EXCLUDED']??0 }} cancel dikecualikan</small><span class="ar-status">{{ $summary['strict_unknown_open']?'Bukti perlu dilengkapi':'Sesuai cakupan sumber' }}</span></div>@foreach(['MATCHED','PARTIAL_MATCH','NEEDS_REVIEW'] as $s)<a data-premium-nav href="{{ $link(['matching_status'=>$s,'tab'=>'Daftar Invoice']) }}"><strong>{{ $labels[$s] }}</strong><span>{{ $summary['counts'][$s] }} invoice</span><small>{{ $summary['documents']?number_format(100*$summary['counts'][$s]/$summary['documents'],1,',','.').' %':'Tidak berlaku' }}</small></a>@endforeach</div></section>
 <section class="ar-card"><div class="ar-card-title"><h2><x-ui.icon name="clock" :size="20"/>Rangkuman Aging Piutang</h2><a data-premium-nav href="{{ $link(['tab'=>'AR Aging']) }}">Lihat Detail</a></div><div class="ar-aging-summary">@foreach(array_slice($bucketLabels,0,5,true) as $b=>$label)<a data-premium-nav href="{{ $link(['tab'=>'AR Aging','aging_bucket'=>$b]) }}"><strong>{{ $label }}</strong><span>{{ $money($currentBasis&&count($portfolioStats['as_of'])>1?null:$summary['aging'][$b]) }}</span><small>{{ $summary['aging_counts'][$b] }} invoice</small></a>@endforeach</div><small class="ar-muted ar-aging-warning">Saldo diketahui saja · {{ $summary['unknown_open'] }} saldo belum terbukti. Bukan total final bila cakupan belum lengkap.</small></section></div>
 <details class="ar-journeys"><summary aria-label="Navigasi halaman AR">{{ $tab }} <span aria-hidden="true">⌄</span></summary><nav class="control-tabs ar-tabs" aria-label="Rekonsiliasi AR">@foreach($definition['tabs'] as $name)<a data-premium-nav href="{{ $link(['tab'=>$name,'matching_status'=>null,'aging_bucket'=>null]) }}" @if($tab===$name) aria-current="page" @endif>{{ $name }}</a>@endforeach</nav></details>
 @if($pending||$issues||$summary['unknown_open'])<details class="ar-coverage" @if(!$runs) open @endif><summary>Analisis {{ $summary['coverage_complete']?'tersedia':'belum lengkap' }} · {{ $summary['unknown_open'] }} invoice belum dapat dipastikan</summary><p>{{ $currentBasis?'Outstanding di atas adalah saldo invoice SAP saat ekstraksi dalam cakupan snapshot.':'Outstanding final membutuhkan bukti aplikasi, pembatalan, dan riwayat yang lengkap.' }} Nilai belum diketahui tidak berarti nol atau belum dibayar. Approval FAROS tidak mengubah status SAP.</p>@foreach($issues as $issue)<p>Sumber #{{ $issue['source_id'] }}: {{ $issue['reason'] }}</p>@endforeach</details>@endif

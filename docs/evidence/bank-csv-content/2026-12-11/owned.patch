@@ -1,0 +1,53 @@
+diff --git "a/docs\\evidence\\bank-csv-content\\2026-12-11\\preimages\\StatementValidation.php" b/faros-app/app/Services/Parsing/StatementValidation.php
+index b378d3b..532a5eb 100644
+--- "a/docs\\evidence\\bank-csv-content\\2026-12-11\\preimages\\StatementValidation.php"
++++ b/faros-app/app/Services/Parsing/StatementValidation.php
+@@ -12,6 +12,7 @@ class StatementValidation
+     public function check(BankAccount $account, array $result, array $rows): array
+     {
+         $m = $result['metadata'];
++        $today = now('Asia/Jakarta')->toDateString();
+         $checks = [
+             'account_identity' => $m['account'] !== null && $m['account'] === strtoupper($account->account_number),
+             'currency' => $m['currency'] !== null && $m['currency'] === $account->currency_code,
+@@ -32,7 +33,10 @@ public function check(BankAccount $account, array $result, array $rows): array
+ 
+                 continue;
+             }
+-            if (! $checks['period'] || $row['date'] < $m['period_start'] || $row['date'] > $m['period_end'] || $previousDate !== null && $row['date'] < $previousDate) {
++            // Missing coverage is already a required period failure, not an invalid transaction value.
++            // When the source period is valid, membership must still be verified.
++            if ($row['date'] > $today || ($checks['period'] && ($row['date'] < $m['period_start'] || $row['date'] > $m['period_end']))
++                || ($previousDate !== null && $row['date'] < $previousDate)) {
+                 $checks['row_values'] = false;
+             }
+             $previousDate = $row['date'];
+diff --git "a/docs\\evidence\\bank-csv-content\\2026-12-11\\preimages\\ParsingProgress.php" b/faros-app/app/Services/Parsing/ParsingProgress.php
+index 451b4c5..8958163 100644
+--- "a/docs\\evidence\\bank-csv-content\\2026-12-11\\preimages\\ParsingProgress.php"
++++ b/faros-app/app/Services/Parsing/ParsingProgress.php
+@@ -73,6 +73,11 @@ public function forRun(?StatementParseRun $run): array
+             $s = BankStatement::where('statement_parse_run_id', $run->id)->firstOrFail();
+             $proof = $this->evidence($run, $s);
+             $score = $this->score($proof['validation']['checks']);
++            $failedChecks = array_keys(array_filter($proof['validation']['checks'], fn ($value) => $value !== true));
++            $periodOnly = $failedChecks === ['period'];
++            $missingPeriod = $proof['result']['metadata']['period_start'] === null || $proof['result']['metadata']['period_end'] === null;
++            $validationState = $score['validation_percent'] === 100 ? 'Validasi Sistem Lulus' : ($periodOnly
++                ? ($missingPeriod ? 'Isi transaksi valid; periode ekspor belum tercatat' : 'Isi transaksi valid; periode sumber perlu diperiksa') : 'Perlu diperiksa');
+             $count = count($proof['rows']);
+             $automatic = AuditEvent::where('action', 'statement.auto_submitted')->where('entity_id', $s->id)->exists();
+             $state = match ($s->status) {
+@@ -81,9 +86,11 @@ public function forRun(?StatementParseRun $run): array
+             $blocked = AuditEvent::where('action', 'statement.auto_submit_blocked')->where('entity_id', $s->id)->exists();
+             if ($s->status === 'draft' && $blocked) {
+                 $state = 'Pengajuan otomatis tertahan; periksa hak akses/kebijakan';
++            } elseif ($s->status === 'draft' && $periodOnly) {
++                $state = $missingPeriod ? 'Ditahan: cakupan periode ekspor belum terkonfirmasi' : 'Ditahan: periode sumber belum valid';
+             }
+ 
+-            return array_replace($base, $score, ['parsing_percent' => 100, 'processed' => $count, 'total' => $count, 'unit' => 'transaksi', 'validation_state' => $score['validation_percent'] === 100 ? 'Validasi Sistem Lulus' : 'Perlu diperiksa', 'submission_state' => $state, 'statement_status' => $s->status,
++            return array_replace($base, $score, ['parsing_percent' => 100, 'processed' => $count, 'total' => $count, 'unit' => 'transaksi', 'validation_state' => $validationState, 'submission_state' => $state, 'statement_status' => $s->status,
+                 'poll_submission' => $s->status === 'draft' && $score['validation_percent'] === 100 && ! $blocked && config('parsing.auto_submit_on_valid', true) && $run->completed_at?->gt(now('UTC')->subMinute())]);
+         } catch (\Throwable) {
+             return array_replace($base, ['validation_state' => 'Bukti sumber perlu diperiksa', 'submission_state' => 'Ditahan: integritas belum terverifikasi']);

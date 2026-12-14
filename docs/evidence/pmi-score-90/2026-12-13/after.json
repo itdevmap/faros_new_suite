@@ -1,0 +1,118 @@
+{
+    "at": "2026-12-13T16:16:48+00:00",
+    "source_id": 3,
+    "source_version": 4,
+    "migrations": 35,
+    "states": {
+        "MATCHED \/ FINALIZED": 83,
+        "MATCHED \/ READY_FOR_REVIEW": 66,
+        "NEEDS_REVIEW \/ DRAFT": 19,
+        "AMBIGUOUS \/ DRAFT": 12
+    },
+    "high_score": {
+        "MATCHED \/ FINALIZED": 82,
+        "MATCHED \/ READY_FOR_REVIEW": 65,
+        "AMBIGUOUS \/ DRAFT": 5,
+        "NEEDS_REVIEW \/ DRAFT": 1
+    },
+    "blockers": {
+        "MULTIPLE_EXACT_CANDIDATES \/ ": 5,
+        "HARD_CONSTRAINT_REVIEW \/ bank_partner_consistent": 1
+    },
+    "eligible_high_score_review": 5,
+    "preview_unique_high_score": 0,
+    "examples": [
+        {
+            "transaction_id": "1b4e041d-1cf8-455c-9195-95e71cc9c27b",
+            "account_id": 7,
+            "result_id": "070eb895-4bca-4bf4-94ec-d3be2ed13d5f",
+            "matching": "AMBIGUOUS",
+            "workflow": "DRAFT",
+            "score": 90,
+            "eligible": true,
+            "eligible_count": 4,
+            "top_ties": 2,
+            "failed": [],
+            "reason": "MULTIPLE_EXACT_CANDIDATES"
+        },
+        {
+            "transaction_id": "22f736dd-4bde-4b77-b3c1-01a0af1e73b7",
+            "account_id": 11,
+            "result_id": "da039443-fb76-46c2-9155-775279a9e6b4",
+            "matching": "AMBIGUOUS",
+            "workflow": "DRAFT",
+            "score": 90,
+            "eligible": true,
+            "eligible_count": 4,
+            "top_ties": 3,
+            "failed": [],
+            "reason": "MULTIPLE_EXACT_CANDIDATES"
+        },
+        {
+            "transaction_id": "4490953e-5128-40a9-91ec-7bd6154b0cdb",
+            "account_id": 11,
+            "result_id": "87ae7bd2-e2ec-47b9-ab4f-6a5549a2a72f",
+            "matching": "AMBIGUOUS",
+            "workflow": "DRAFT",
+            "score": 90,
+            "eligible": true,
+            "eligible_count": 4,
+            "top_ties": 3,
+            "failed": [],
+            "reason": "MULTIPLE_EXACT_CANDIDATES"
+        },
+        {
+            "transaction_id": "4dc64fdd-c598-4f64-b15c-427e829a2a1b",
+            "account_id": 11,
+            "result_id": "5ab9a6ce-450e-4773-bbde-90d8b31d585e",
+            "matching": "AMBIGUOUS",
+            "workflow": "DRAFT",
+            "score": 90,
+            "eligible": true,
+            "eligible_count": 4,
+            "top_ties": 3,
+            "failed": [],
+            "reason": "MULTIPLE_EXACT_CANDIDATES"
+        },
+        {
+            "transaction_id": "d95e249f-7d52-4f68-b55a-44e515713a80",
+            "account_id": 7,
+            "result_id": "fd7cbc2d-8fe5-4389-9839-2392588eff48",
+            "matching": "NEEDS_REVIEW",
+            "workflow": "DRAFT",
+            "score": 90,
+            "eligible": false,
+            "eligible_count": 0,
+            "top_ties": 1,
+            "failed": [
+                "bank_partner_consistent"
+            ],
+            "reason": "HARD_CONSTRAINT_REVIEW"
+        },
+        {
+            "transaction_id": "eb5d47a4-b9b2-4468-be2c-9da72373ad0d",
+            "account_id": 7,
+            "result_id": "15fc868a-b8de-445e-aa26-c637db1c65c0",
+            "matching": "AMBIGUOUS",
+            "workflow": "DRAFT",
+            "score": 90,
+            "eligible": true,
+            "eligible_count": 2,
+            "top_ties": 2,
+            "failed": [],
+            "reason": "MULTIPLE_EXACT_CANDIDATES"
+        }
+    ],
+    "accounts": [
+        7,
+        8,
+        9,
+        10,
+        11
+    ],
+    "latest_snapshot": {
+        "id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+        "period_start": "2026-01-01",
+        "period_end": "2026-12-12"
+    }
+}

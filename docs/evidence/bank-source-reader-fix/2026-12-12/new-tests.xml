@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="11" assertions="21" errors="4" failures="0" skipped="0" time="45.313735">
+    <testsuite name="Tests\Feature\BankScopedSourceReadTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankScopedSourceReadTest.php" tests="7" assertions="21" errors="0" failures="0" skipped="0" time="45.313735">
+      <testcase name="test_bank_projection_keeps_complete_related_journals_and_document_relationships" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankScopedSourceReadTest.php" line="35" class="Tests\Feature\BankScopedSourceReadTest" classname="Tests.Feature.BankScopedSourceReadTest" assertions="4" time="7.317082"/>
+      <testcase name="test_unrelated_annual_journals_do_not_consume_retained_budget_or_bank_scan_limit" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankScopedSourceReadTest.php" line="45" class="Tests\Feature\BankScopedSourceReadTest" classname="Tests.Feature.BankScopedSourceReadTest" assertions="6" time="7.663813"/>
+      <testcase name="test_tampered_unrelated_row_is_rejected_even_though_it_would_be_dropped" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankScopedSourceReadTest.php" line="61" class="Tests\Feature\BankScopedSourceReadTest" classname="Tests.Feature.BankScopedSourceReadTest" assertions="3" time="6.528884"/>
+      <testcase name="test_valid_extra_unrelated_row_still_invalidates_full_canonical_digest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankScopedSourceReadTest.php" line="74" class="Tests\Feature\BankScopedSourceReadTest" classname="Tests.Feature.BankScopedSourceReadTest" assertions="2" time="5.902414"/>
+      <testcase name="test_retained_projection_still_fails_closed_when_oversized" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankScopedSourceReadTest.php" line="89" class="Tests\Feature\BankScopedSourceReadTest" classname="Tests.Feature.BankScopedSourceReadTest" assertions="2" time="5.988111"/>
+      <testcase name="test_bank_projection_rejects_cross_source_mapping_before_reading" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankScopedSourceReadTest.php" line="96" class="Tests\Feature\BankScopedSourceReadTest" classname="Tests.Feature.BankScopedSourceReadTest" assertions="2" time="6.189069"/>
+      <testcase name="test_bank_projection_does_not_infer_missing_local_currency" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankScopedSourceReadTest.php" line="106" class="Tests\Feature\BankScopedSourceReadTest" classname="Tests.Feature.BankScopedSourceReadTest" assertions="2" time="5.724362"/>
+    </testsuite>
+    <testsuite name="Tests\Feature\BankProductionCandidateReadTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php" tests="4" assertions="0" errors="4" failures="0" skipped="0" time="0.000000">
+      <testcase name="test_production_candidates_are_provisional_and_cannot_bypass_independent_review" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php" line="50" class="Tests\Feature\BankProductionCandidateReadTest" classname="Tests.Feature.BankProductionCandidateReadTest" assertions="0" time="0.000000">
+        <error type="DomainException">Tests\Feature\BankProductionCandidateReadTest::test_production_candidates_are_provisional_and_cannot_bypass_independent_review&#13;
+DomainException: SAP_CREDENTIALS_NOT_CONFIGURED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapClient.php:58
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapRegistry.php:114
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:171
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php:31</error>
+      </testcase>
+      <testcase name="test_disabled_production_refuses_candidate_request" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php" line="71" class="Tests\Feature\BankProductionCandidateReadTest" classname="Tests.Feature.BankProductionCandidateReadTest" assertions="0" time="0.000000">
+        <error type="DomainException">Tests\Feature\BankProductionCandidateReadTest::test_disabled_production_refuses_candidate_request&#13;
+DomainException: SAP_CREDENTIALS_NOT_CONFIGURED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapClient.php:58
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapRegistry.php:114
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:171
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php:31</error>
+      </testcase>
+      <testcase name="test_disabling_production_after_enqueue_refuses_execution" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php" line="78" class="Tests\Feature\BankProductionCandidateReadTest" classname="Tests.Feature.BankProductionCandidateReadTest" assertions="0" time="0.000000">
+        <error type="DomainException">Tests\Feature\BankProductionCandidateReadTest::test_disabling_production_after_enqueue_refuses_execution&#13;
+DomainException: SAP_CREDENTIALS_NOT_CONFIGURED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapClient.php:58
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapRegistry.php:114
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:171
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php:31</error>
+      </testcase>
+      <testcase name="test_production_workbench_offers_candidate_analysis_without_autoapproval_or_get_mutation" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php" line="89" class="Tests\Feature\BankProductionCandidateReadTest" classname="Tests.Feature.BankProductionCandidateReadTest" assertions="0" time="0.000000">
+        <error type="DomainException">Tests\Feature\BankProductionCandidateReadTest::test_production_workbench_offers_candidate_analysis_without_autoapproval_or_get_mutation&#13;
+DomainException: SAP_CREDENTIALS_NOT_CONFIGURED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapClient.php:58
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Sap\SapRegistry.php:114
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:171
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankProductionCandidateReadTest.php:31</error>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

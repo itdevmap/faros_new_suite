@@ -6,6 +6,7 @@ use App\Support\Decimal as D;
 class ArRecommendations {
     public function ambiguous(array $candidates):bool{return count(array_filter($candidates,fn($c)=>$c['mode']==='UNAPPLIED_PROPOSAL'&&($c['proposal_allowed']??false)))>1;}
     public function candidates(array $invoice,array $payments,string $cutoff):array {
+        if(($invoice['cancelled']??false)||($invoice['matching_status']??null)==='EXCLUDED'){return [];}
         $pool=array_values(array_filter($payments,fn($p)=>$p['card_code']===$invoice['card_code']&&$p['currency']===$invoice['currency']));
         $sourceIds=array_column(array_filter($invoice['applications'],fn($a)=>$a['kind']==='payment'),'source_key');
         usort($pool,fn($a,$b)=>(in_array($b['source_key'],$sourceIds,true)<=>in_array($a['source_key'],$sourceIds,true))?:strcmp($a['source_key'],$b['source_key']));$truncated=count($pool)>200;$pool=array_slice($pool,0,200);$out=[];$parts=[];
@@ -14,7 +15,7 @@ class ArRecommendations {
             $exact=$available!==null&&$target!==null&&D::cmp($available,$target)===0;$partial=$available!==null&&$target!==null&&D::cmp($available,'0')>0&&D::cmp($available,$target)<=0;
             $days=$invoice['due_date']?abs((int)(new \DateTimeImmutable($invoice['due_date']))->diff(new \DateTimeImmutable($p['posting_date']))->format('%r%a')):null;
             $components=['customer'=>25,'relationship'=>$linked?25:0,'reference'=>$reference?20:0,'amount'=>$exact?20:($partial?10:0),'date'=>$linked?10:($days!==null&&$days<=7?(int)floor(10*(8-$days)/8):0)];
-            $gates=['customer'=>true,'currency'=>true,'source_active'=>$p['sap_status']==='ACTIVE','capacity_known'=>$available!==null&&D::cmp($available,'0')>0,'invoice_balance_known'=>$linked||$invoice['open_amount']!==null,'source_relationship'=>$linked,'search_complete'=>!$truncated];
+            $gates=['document_consistent'=>($invoice['matching_status']??null)!=='DISCREPANCY','customer'=>true,'currency'=>true,'source_active'=>$p['sap_status']==='ACTIVE','capacity_known'=>$available!==null&&D::cmp($available,'0')>0,'invoice_balance_known'=>$linked||$invoice['open_amount']!==null,'source_relationship'=>$linked,'search_complete'=>!$truncated];
             $out[]=['type'=>'Incoming Payment','source_keys'=>[$p['source_key']],'doc_num'=>$p['doc_num'],'date'=>$p['posting_date'],'amount'=>$p['document_total'],'available'=>$available,'suggested'=>$partial||$exact?$available:null,'mode'=>$linked?'SOURCE_ATTRIBUTION':'UNAPPLIED_PROPOSAL','score'=>array_sum($components),'components'=>$components,'gates'=>$gates,'eligible'=>!in_array(false,$gates,true),'reason'=>$linked?'Aplikasi aktual SAP; tidak menciptakan pelunasan baru.':'Usulan investigasi; relasi SAP belum terbukti.','truncated'=>$truncated];
             $last=array_key_last($out);$proposalGates=array_diff_key($gates,['source_relationship'=>true]);$out[$last]['proposal_allowed']=!$linked&&!in_array(false,$proposalGates,true)&&$target!==null&&D::cmp($target,'0')>0;
             if($out[$last]['proposal_allowed']){$out[$last]['suggested']=D::cmp($available,$target)>0?$target:$available;$out[$last]['allocations']=[$p['source_key']=>$out[$last]['suggested']];}

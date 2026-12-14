@@ -1,0 +1,429 @@
+{
+  "unique_cases": 84,
+  "passed": 83,
+  "skipped": 1,
+  "assertions": 493,
+  "failures": 0,
+  "cases": {
+    "Tests.Unit.IntakeWorkerSupervisorTest::test_clean_worker_recycle_starts_a_new_process_and_honors_cooperative_stop": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Unit.IntakeWorkerSupervisorTest::test_repeated_crash_stops_after_five_failures_without_deleting_or_replaying_jobs": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Unit.IntakeWorkerSupervisorTest::test_duplicate_supervisor_and_explicit_stop_do_not_spawn_children": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 2,
+      "status": "passed"
+    },
+    "Tests.Unit.IntakeWorkerSupervisorTest::test_runtime_namespace_memory_and_mismatched_target_are_guarded": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 12,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeWorkerControlTest::test_admin_starts_once_and_signed_request_is_required_before_launch": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 9,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeWorkerControlTest::test_unauthorized_and_command_injection_are_denied_before_launch": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeWorkerControlTest::test_failed_launcher_and_audit_failure_never_claim_active_or_skip_authorization": {
+      "source": "targeted-tests.xml",
+      "assertions": 6,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeWorkerControlTest::test_ui_controls_are_for_admin_and_preview_never_exposes_live_worker": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 10,
+      "status": "passed"
+    },
+    "Tests.Feature.RepeatedMetadataCsvTest::test_named_report_uses_explicit_posting_date_and_constant_source_metadata_without_discarding_rows": {
+      "source": "final-focused-tests.xml",
+      "assertions": 9,
+      "status": "passed"
+    },
+    "Tests.Feature.RepeatedMetadataCsvTest::test_conflicting_account_or_period_metadata_and_unknown_duplicate_headers_still_fail": {
+      "source": "final-focused-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Unit.IntakeWorkerLauncherTest::test_cli_uses_the_installed_php_instead_of_compiled_bindir": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 2,
+      "status": "passed"
+    },
+    "Tests.Unit.IntakeWorkerLauncherTest::test_effective_queue_and_trusted_deployment_environment_are_preserved_without_request_headers": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Unit.IntakeWorkerLauncherTest::test_detached_command_is_hidden_and_binds_the_expected_runtime": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvExportValidationTest::test_english_equals_export_and_apostrophe_dates_validate_with_original_row_coordinates": {
+      "source": "final-focused-tests.xml",
+      "assertions": 10,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvExportValidationTest::test_missing_period_stays_unknown_despite_valid_dates_and_balance_equation": {
+      "source": "final-focused-tests.xml",
+      "assertions": 8,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvExportValidationTest::test_explicit_db_cr_values_in_blank_header_column_are_read_without_guessing_direction": {
+      "source": "final-focused-tests.xml",
+      "assertions": 7,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvExportValidationTest::test_confirmed_date_order_resolves_short_period_without_changing_amount_or_other_checks": {
+      "source": "final-focused-tests.xml",
+      "assertions": 6,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvExportValidationTest::test_unconfirmed_short_period_remains_ambiguous": {
+      "source": "final-focused-tests.xml",
+      "assertions": 1,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvExportValidationTest::test_confirmed_order_cannot_accept_contradictory_dates": {
+      "source": "final-focused-tests.xml",
+      "assertions": 2,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvExportValidationTest::test_summary_labels_do_not_hide_transactions_or_malformed_unknown_rows": {
+      "source": "final-focused-tests.xml",
+      "assertions": 6,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvExportValidationTest::test_conflicting_identity_currency_and_balances_do_not_become_verified": {
+      "source": "final-focused-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvDateOrderWorkflowTest::test_confirmed_mapping_is_idempotent_signed_and_does_not_approve": {
+      "source": "final-focused-tests.xml",
+      "assertions": 9,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvDateOrderWorkflowTest::test_tampered_pending_mapping_cannot_be_executed_as_confirmed": {
+      "source": "final-focused-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvDateOrderWorkflowTest::test_completed_mapping_is_immutable_and_forged_mapping_fails_confirmation_proof": {
+      "source": "final-focused-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvDateOrderWorkflowTest::test_invalid_format_is_rejected_before_queueing": {
+      "source": "final-focused-tests.xml",
+      "assertions": 1,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvDateOrderWorkflowTest::test_unauthorized_actor_cannot_confirm_dates_or_request_parsing": {
+      "source": "final-focused-tests.xml",
+      "assertions": 1,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvDateOrderWorkflowTest::test_manual_mapping_cannot_claim_automatic_date_confirmation": {
+      "source": "final-focused-tests.xml",
+      "assertions": 1,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvDateOrderWorkflowTest::test_legacy_mapping_without_confirmation_needs_no_new_confirmation_evidence": {
+      "source": "final-focused-tests.xml",
+      "assertions": 1,
+      "status": "passed"
+    },
+    "Tests.Feature.CsvDateOrderWorkflowTest::test_jatim_totals_footer_is_signed_context_and_only_real_rows_are_accepted": {
+      "source": "final-focused-tests.xml",
+      "assertions": 13,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeWorkerControlTest::test_failed_launcher_never_claims_active_or_exposes_provider_output": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 6,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeWorkerControlTest::test_audit_failure_prevents_launch_and_unavailable_queue_has_no_start_button": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 6,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_stopped_worker_keeps_pending_and_parser_refuses_quarantine": {
+      "source": "final-focused-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_unavailable_retry_requires_repair_and_exposes_safe_state": {
+      "source": "final-focused-tests.xml",
+      "assertions": 6,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_timeout_retains_original_and_repaired_retry_dispatches_parser_once": {
+      "source": "final-focused-tests.xml",
+      "assertions": 10,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_duplicate_inflight_and_late_attempt_cannot_overwrite_clean_evidence": {
+      "source": "final-focused-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_infected_job_never_queues_parser_or_allows_download": {
+      "source": "final-focused-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_real_database_duplicate_dispatch_has_one_scan_job": {
+      "source": "final-focused-tests.xml",
+      "assertions": 1,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_real_clamav_clean_pdf_xlsx_csv": {
+      "source": "real-scanner-tests.xml",
+      "assertions": 7,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_real_clamav_eicar_if_host_antivirus_permits_fixture": {
+      "source": "real-scanner-tests.xml",
+      "assertions": 0,
+      "status": "skipped"
+    },
+    "Tests.Feature.IntakeScanRuntimeTest::test_real_clamav_process_timeout_is_fail_closed": {
+      "source": "real-scanner-tests.xml",
+      "assertions": 1,
+      "status": "passed"
+    },
+    "Tests.Feature.RepeatedMetadataCsvTest::test_leading_zero_identity_difference_is_not_silently_approved": {
+      "source": "final-focused-tests.xml",
+      "assertions": 2,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_completed_job_automatically_submits_once_without_approval_or_bank_posting": {
+      "source": "final-focused-tests.xml",
+      "assertions": 12,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_percentage_zero_partial_and_inflight_cannot_become_100_before_commit": {
+      "source": "final-focused-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_poll_continues_between_completed_parsing_and_automatic_submission": {
+      "source": "final-focused-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_missing_false_or_unknown_required_checks_never_score_100": {
+      "source": "final-focused-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_incomplete_source_stays_draft_despite_mutable_checks_or_live_cache": {
+      "source": "final-focused-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_valid_bank_csv_content_without_period_is_explained_and_cannot_submit_or_approve": {
+      "source": "final-focused-tests.xml",
+      "assertions": 14,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_tampered_or_quarantined_source_cannot_auto_submit": {
+      "source": "final-focused-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_revoked_company_scope_blocks_automatic_submit": {
+      "source": "final-focused-tests.xml",
+      "assertions": 2,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_changed_run_source_checksum_never_uses_old_completed_percentage": {
+      "source": "final-focused-tests.xml",
+      "assertions": 2,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_pending_reparse_holds_submission_and_preserves_version": {
+      "source": "final-focused-tests.xml",
+      "assertions": 2,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_existing_approval_policy_denial_is_not_bypassed": {
+      "source": "final-focused-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.ParseProgressAutoSubmitTest::test_failed_parse_with_unknown_total_stops_indeterminate_progress": {
+      "source": "final-focused-tests.xml",
+      "assertions": 6,
+      "status": "passed"
+    },
+    "Tests.Unit.IntakeWorkerLauncherTest::test_fresh_child_loads_project_gd_without_global_ini_changes": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 2,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_account_identity_encrypted_masked_and_namespace_duplicate_enforced": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_upload_private_checksum_provenance_and_duplicate_is_idempotent": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 8,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_scanner_missing_remains_quarantined_then_retry_can_be_clean_once": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 12,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_infected_scan_and_failed_scan_never_make_document_eligible": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_tampered_file_or_path_never_scanned_or_downloaded": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_file_validator_allows_real_supported_fixtures_and_rejects_active_content": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 9,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_xlsx_external_relationship_traversal_and_bomb_rejected": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_wrong_company_admin_no_finance_and_revoked_actor_block_upload_and_read": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 6,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_json_upload_status_and_admin_configuration_do_not_expose_private_fields": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 11,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_operational_tabs_empty_production_guards_and_accepted_preview_is_preserved": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 39,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_raw_sql_cannot_rewrite_source_provenance_or_remove_history": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 9,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_operational_environment_filter_never_mixes_testing_and_production": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 9,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakePhase04Test::test_audit_failure_rolls_back_import_and_removes_only_its_generated_private_file": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeIntegrityPhase08Test::test_raw_clean_flags_without_authenticated_scanner_evidence_cannot_download_or_parse": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.IntakeIntegrityPhase08Test::test_scanner_event_authentication_accepts_actual_service_event_and_rejects_forged_hmac": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 3,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_manual_statement_policy_keeps_null_sap_namespace_and_independent_stages": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 7,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_normal_independent_statement_snapshot_canonical_rows_and_repeat_approval": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 13,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_maker_cannot_review_or_approve_and_reviewer_cannot_approve_even_with_all_roles": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_correction_replays_from_original_source_and_stale_submission_is_rejected": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 10,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_missing_identity_or_opening_and_client_verified_flags_cannot_publish": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 8,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_structured_source_cannot_be_edited_to_force_a_valid_running_balance": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_overlapping_independent_documents_link_same_ledger_without_double_counting": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_conflicting_overlap_is_rejected_atomically_with_prior_snapshot_unchanged": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 8,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_unscanned_hash_tamper_reparse_approved_and_pending_parser_fail_closed": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_current_rows_cannot_be_changed_without_correction_chain_and_source_hash_must_match": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_unsigned_review_or_revoked_approver_company_scope_cannot_approve": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 4,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_approved_snapshot_ledger_links_events_and_completed_parsing_are_sql_immutable": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 11,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_audit_failure_rolls_back_financial_publication_and_retry_remains_possible": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 8,
+      "status": "passed"
+    },
+    "Tests.Feature.StatementWorkflowPhase05Test::test_return_for_correction_invalidates_review_and_requires_fresh_independent_review": {
+      "source": "security-workflow-tests.xml",
+      "assertions": 5,
+      "status": "passed"
+    },
+    "Tests.Unit.IntakeWorkerSupervisorTest::test_explicit_stop_is_not_misrepresented_as_automatic_recovery": {
+      "source": "final-runtime-tests.xml",
+      "assertions": 1,
+      "status": "passed"
+    }
+  }
+}

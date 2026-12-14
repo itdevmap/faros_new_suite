@@ -1,0 +1,40 @@
+{
+  "scope": "Synthetic Testing UI only: pending/GET refresh, errors/retry, stale response, no financial mutation. No Production browser HTTP claim.",
+  "checks": [
+    {
+      "name": "cold_tab_has_nonblocking_pending_state",
+      "passed": true
+    },
+    {
+      "name": "pending_is_not_mislabeled_missing_statement",
+      "passed": true
+    },
+    {
+      "name": "pending-desktop.png_no_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "one_unique_scope_job_before_worker",
+      "passed": true
+    },
+    {
+      "name": "actual_database_worker_consumes_job_and_prepares_signed_display",
+      "passed": true
+    }
+  ],
+  "screenshots": [
+    "pending-desktop.png"
+  ],
+  "actual_worker": {
+    "exit_code": 0,
+    "seconds": 3.05,
+    "queue": "performance_display_aba8d2369839d1fc"
+  },
+  "job_cleanup": {
+    "own_unreserved_display_jobs_removed": 0
+  },
+  "qa_retired": true,
+  "failure": "RuntimeError: Browser readiness timeout",
+  "javascript_errors": [],
+  "processes_stopped": true
+}

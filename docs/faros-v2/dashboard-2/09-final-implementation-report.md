@@ -1,0 +1,21 @@
+# Dashboard 2 implementation report — 13 December 2026
+
+Dashboard 2 is additive at `/dashboard/konsolidasi-saldo-bank`, using existing Green Premium shell and verified FAROS evidence. Original `/dashboard` route/default and financial engines are retained. Documentation 01–08 records audit, dependency matrix, exact source paths, calculations, UI guide, reference comparison, performance and test provenance.
+
+No migrations or data relationships changed; all 33 existing migrations were Ran at baseline. No duplicate balance table, hardcoded company/account count, SAP business write, sync-on-open, financial approval, role/grant change or external Production deployment.
+
+Actual authorized scope initially inspected: 3 companies / 9 Production accounts, not the reference's illustrative 13/60. At 10 December 2026, 8/9 approved bank closings total Rp1.133.378.166,25; one unapproved valid parsed MAYBANK closing Rp17.595.440 remains provisional. PTI has no active bank account in this scope. Source/bank suffixes stay masked. Missing/failed GL source evidence remains explicit; never force difference to zero. Later preparation results and exact coverage are in evidence JSON.
+
+Owned runtime additions: `app/Services/Reporting/BankBalanceConsolidation.php`, `app/Http/Controllers/BankConsolidationController.php`, new Blade/CSS/JS. Narrow shared deltas: routes/web.php; GlobalSourceController; ApplyGlobalSource; DashboardDisplayProjection; dashboard-v3 layout; global-source-picker; operations-v3 JS. Test file: `tests/Feature/BankBalanceConsolidationTest.php`. Helpers: scripts/dashboard-2-audit.php and screenshot.py; local edit scripts and preimages retained for provenance. Final inventory/hashes are in evidence manifest.
+
+Security/completeness: current user grants govern scope; separate native currencies; source/CompanyDB/environment guards; authenticated original statement/snapshot evidence; exact-date bank/GL pairing; unknown/partial coverage; no duplicate shared COA; permission-gated private CSV; signed view/export/preparation/denial events. Existing source proof failures are data completeness issues, not silently repaired approvals. SAP remains read-only and this feature itself makes no SAP HTTP request.
+
+Tests and visual comparison are documented with actual results in 08 and evidence. Screenshots are actual authorized Blade renders in isolated Chromium; no pixel-perfect or logged-in business UAT claim. Remaining visual deviations are documented in 06. Rollback only owned deltas against preserved dirty-file preimages; do not remove original finance/audit history or revert concurrent module work.
+
+## Final verified result
+
+19 unique focused engineering cases / 402 assertions PASS. Full latest outcomes and earlier failures/corrections are retained in evidence `test-summary.json`. Four cards and local expand/collapse interactions pass at desktop/tablet/mobile; financial KPI text is not clipped. Final data at 10 December: verified bank Rp1.133.378.166,25 (8/9); provisional Rp17.595.440 (1/9); proven GL Rp572.583.808,41 (4/9). Paired bank Rp572.578.808,41 minus paired GL Rp572.583.808,41 = **−Rp5.000**, only four SMA pairs. Four approved PMI account balances have no usable GL opening proof; one MAYBANK source awaits approval. These missing inputs are not fabricated or approved by this feature.
+
+Final code ownership: 12 runtime files and 2 tests (14 code files), including the narrow correction to the stale Working Capital positive-view regression contract. Seven shared preimages plus the exact owned shared patch are preserved. The new service and controller, existing cache branch and shared navigation are additive; no finance/SAP/parser/approval/AR/AP/WC engine changed. A local first GL cache warm took 262.309 seconds separately from responsive page navigation; this limitation and actual page timings are documented in 07.
+
+Audit completion binds the final owned-file manifest and test/visual evidence through the existing authenticated reports stream; see `docs/evidence/dashboard-2/2026-12-13/completion.json`. No canonical UAT revision is changed. Source completeness follow-up remains in existing Bank-to-GL / statement approval flows; no new authority to approve or sync is inferred from dashboard delivery.

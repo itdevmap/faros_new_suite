@@ -1,0 +1,316 @@
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/BankConfidenceSelection.php
+@@ -0,0 +1,40 @@
++<?php
++namespace App\Services\Reconciliation;
++
++use DomainException;
++
++/** Provisional matching only. Financial autoapproval still requires a unique exact candidate. */
++class BankConfidenceSelection
++{
++    public const VERSION = 'bank-confidence-v1';
++
++    public function threshold(int $sourceId): ?int
++    {
++        $thresholds=config('v2.confidence_match_thresholds',[]);
++        if(!is_array($thresholds))throw new DomainException('BANK_CONFIDENCE_POLICY_INVALID');
++        if(!array_key_exists($sourceId,$thresholds))return null;
++        $score=$thresholds[$sourceId];
++        if(!is_int($score)||$score<90||$score>100)throw new DomainException('BANK_CONFIDENCE_POLICY_INVALID');
++        return $score;
++    }
++
++    public function choose(array $candidates, ?int $minimum): ?array
++    {
++        if($minimum===null)return null;
++        if($minimum<90||$minimum>100)throw new DomainException('BANK_CONFIDENCE_POLICY_INVALID');
++        $eligible=array_values(array_filter($candidates,function($c)use($minimum){
++            if(($c['eligible']??false)!==true||!is_int($c['confidence']['score']??null)||$c['confidence']['score']<$minimum||$c['confidence']['score']>100)return false;
++            foreach(['namespace_currency','direction','within_seven_days_and_cutoff','positive_capacity','exact_residual_amount','strong_reference','verified_relationship','search_coverage_complete'] as $gate){if(($c['hard_constraints'][$gate]??false)!==true)return false;}
++            return !in_array(false,$c['hard_constraints'],true);
++        }));
++        if(!$eligible)return null;
++        $highest=max(array_column(array_column($eligible,'confidence'),'score'));
++        $best=array_values(array_filter($eligible,fn($c)=>$c['confidence']['score']===$highest));
++        return count($best)===1?$best[0]:null;
++    }
++
++    public function provisional(string $reason): bool
++    {
++        return in_array($reason,['UNIQUE_EXACT_PROVISIONAL','CONFIDENCE_SCORE_PROVISIONAL'],true);
++    }
++}
+--- a/faros-app/app/Services/Reconciliation/SmartBankMatching.php
++++ b/faros-app/app/Services/Reconciliation/SmartBankMatching.php
+@@ -43,7 +43,9 @@
+             $rows=BankTransaction::where('bank_account_id',$account->id)->whereBetween('transaction_date',[app(SapActivityWindow::class)->start($context),$d['cutoff']])->orderBy('id')->get(['id','fingerprint']);
+             $foreign=BankMatchingRun::where('bank_account_id',$account->id)->where(fn($q)=>$q->where('sap_snapshot_id','!=',$d['sap_snapshot_id'])->orWhere('cutoff','!=',$d['cutoff']))->max('generation')??0;
+             $rule=app(BankMatchingRules::class)->current($source->id);
+-            $key=\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,app(MatchingEvidence::class)->hash(['actor'=>$actor->id,'account'=>$account->id,'account_version'=>$account->version,'source_version'=>$source->version,'snapshot'=>$d['sap_snapshot_id'],'cutoff'=>$d['cutoff'],'engine'=>self::ENGINE,'rows'=>$rows->toArray(),'foreign_generation'=>(int)$foreign,'rule'=>$rule?->content_hash,'reference_exception'=>app(BankReferenceException::class)->current(),'retry'=>$retry?(string)Str::uuid():null]))->toString();
++            $threshold=app(BankConfidenceSelection::class)->threshold($source->id);
++            $confidence=$threshold===null?[]:['confidence_threshold'=>$threshold,'confidence_selection_version'=>BankConfidenceSelection::VERSION];
++            $key=\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,app(MatchingEvidence::class)->hash(['actor'=>$actor->id,'account'=>$account->id,'account_version'=>$account->version,'source_version'=>$source->version,'snapshot'=>$d['sap_snapshot_id'],'cutoff'=>$d['cutoff'],'engine'=>self::ENGINE,'rows'=>$rows->toArray(),'foreign_generation'=>(int)$foreign,'rule'=>$rule?->content_hash,'reference_exception'=>app(BankReferenceException::class)->current(),'retry'=>$retry?(string)Str::uuid():null]+$confidence))->toString();
+             return $this->request($actor,$d+['request_key'=>$key]);
+         },3);
+     }
+@@ -79,6 +81,8 @@
+             $policy['engine_version']=self::ENGINE;
+             $policy['partner_name_version']=BankPartnerNameMatcher::VERSION;
+             $policy['reference_exception']=app(BankReferenceException::class)->current(true);
++            $threshold=app(BankConfidenceSelection::class)->threshold($source->id);
++            if($threshold!==null){$policy+=['confidence_threshold'=>$threshold,'confidence_selection_version'=>BankConfidenceSelection::VERSION];}
+             $values = ['id' => (string) Str::uuid(), 'company_id' => $account->company_id, 'sap_data_source_id' => $source->id, 'bank_account_id' => $account->id, 'environment' => $source->environment, 'company_db' => $source->company_db, 'source_version' => $source->version, 'generation' => (int) BankMatchingRun::where('bank_account_id', $account->id)->max('generation') + 1, 'actor_id' => $actor->id, 'sap_snapshot_id' => $snapshot->id, 'cutoff' => $d['cutoff'], 'policy_version' => $rule ? 'bank-v2.r'.$rule->version : self::ENGINE, 'policy' => $policy, 'request_key' => $key];
+             $run = BankMatchingRun::create($values + ['status' => 'queued', 'content_hash' => app(MatchingEvidence::class)->hash($values)]);
+             app(AuditTrailService::class)->append('bank', 'matching.queued', 'bank_matching_run', $run->id, $actor->id, $account->company_id, after: ['checksum' => $run->content_hash, 'status' => 'queued', 'source_id' => $source->id]);
+@@ -131,6 +135,7 @@
+         if ($run->environment === 'Production' && config('sap.production_enabled') !== true) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
+         if (! $source->is_active || ! $account->is_active || $source->version !== $run->source_version || $source->company_id !== $run->company_id || $source->environment !== $run->environment || $source->company_db !== $run->company_db || $account->company_id !== $run->company_id || $account->sap_data_source_id !== $source->id || $account->environment !== $run->environment) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
+         if(isset($run->policy['account_version'])&&($account->version!==$run->policy['account_version']||$account->gl_account!==$run->policy['account_gl']||$account->currency_code!==$run->policy['account_currency'])){throw new DomainException('BANK_MATCH_SOURCE_CHANGED');}
++        if(isset($run->policy['confidence_threshold'])&&(($run->policy['confidence_selection_version']??null)!==BankConfidenceSelection::VERSION||$run->policy['confidence_threshold']!==app(BankConfidenceSelection::class)->threshold($source->id))){throw new DomainException('BANK_CONFIDENCE_POLICY_CHANGED');}
+         if(\App\Models\SapSyncRun::where('sap_data_source_id',$source->id)->whereIn('status',['queued','running'])->exists()||\App\Models\AuditEvent::where('action','sync.completed')->where('sequence','>',$run->policy['source_snapshot_sequence'])->whereIn('entity_id',SapSnapshot::select('id')->where('sap_data_source_id',$source->id)->where('period_start','<=',$run->policy['period_start'])->where('period_end','>=',$run->policy['period_end']))->exists()){throw new DomainException('BANK_MATCH_SOURCE_CHANGED');}
+         app(BankReferenceException::class)->assertCurrent($run->policy['reference_exception'] ?? null);
+         return $account;
+@@ -247,7 +252,11 @@
+                     if (D::cmp($remaining, '0') === 0) { $status = 'MATCHED'; $reason = 'FINAL_ALLOCATION_ALREADY_COMPLETE'; }
+                     elseif ($held) { $status = 'ON_HOLD'; $reason = 'ACTIVE_ALLOCATION_RESERVATION'; }
+                     elseif (count($eligible) === 1) { $status = 'MATCHED'; $reason = 'UNIQUE_EXACT_PROVISIONAL'; }
+-                    elseif (count($eligible) > 1) { $status = 'AMBIGUOUS'; $reason = 'MULTIPLE_EXACT_CANDIDATES'; }
++                    elseif (count($eligible) > 1) {
++                        $selected=app(BankConfidenceSelection::class)->choose($eligible,$run->policy['confidence_threshold']??null);
++                        if($selected){$eligible=[$selected];$status='MATCHED';$reason='CONFIDENCE_SCORE_PROVISIONAL';}
++                        else{$status = 'AMBIGUOUS'; $reason = 'MULTIPLE_EXACT_CANDIDATES';}
++                    }
+                     $this->persistResult($actor, $run, $account, $tx, $bank, $candidates, $status, $reason, $eligible, $previous,$truncated);
+                     $currentRun->increment('processed');
+                 }, 3);
+@@ -269,6 +278,7 @@
+ 
+     private function persistResult(User $actor, BankMatchingRun $run, BankAccount $account, BankTransaction $tx, array $bank, array $candidates, string $status, string $reason, array $eligible, ?BankMatchCurrent $previous,bool $searchTruncated=false): void
+     {
++        $provisional=app(BankConfidenceSelection::class)->provisional($reason);
+         $resultId = (string) Str::uuid();
+         $candidateRows = [];
+         $hashes = [];
+@@ -279,14 +289,14 @@
+             $hashes[$id] = $hash;
+             $candidateRows[] = ['id' => $id, 'bank_match_result_id' => $resultId, 'economic_key' => $candidate['economic_key'], 'rank' => $rank + 1, 'score' => $candidate['confidence']['score'], 'eligible' => $candidate['eligible'], 'document_type' => $candidate['document_type'], 'payload' => $candidate, 'content_hash' => $hash];
+         }
+-        $payload = ['run_id' => $run->id, 'bank_transaction_id' => $tx->id, 'company_id' => $run->company_id, 'source_id' => $run->sap_data_source_id, 'environment' => $run->environment, 'source_version' => $run->source_version, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff, 'policy_version' => $run->policy_version, 'matching_status' => $status, 'reason_code' => $reason, 'candidate_hashes' => $hashes, 'selected_economic_key' => $reason === 'UNIQUE_EXACT_PROVISIONAL' ? $eligible[0]['economic_key'] : null,'evaluated_candidate_count'=>$evaluated,'candidate_search_truncated'=>$searchTruncated,'candidate_display_truncated'=>$evaluated>count($candidates)];
++        $payload = ['run_id' => $run->id, 'bank_transaction_id' => $tx->id, 'company_id' => $run->company_id, 'source_id' => $run->sap_data_source_id, 'environment' => $run->environment, 'source_version' => $run->source_version, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff, 'policy_version' => $run->policy_version, 'matching_status' => $status, 'reason_code' => $reason, 'candidate_hashes' => $hashes, 'selected_economic_key' => $provisional ? $eligible[0]['economic_key'] : null,'evaluated_candidate_count'=>$evaluated,'candidate_search_truncated'=>$searchTruncated,'candidate_display_truncated'=>$evaluated>count($candidates)];
+         $result = BankMatchResult::create(['id' => $resultId, 'bank_matching_run_id' => $run->id, 'bank_transaction_id' => $tx->id, 'company_id' => $run->company_id, 'sap_data_source_id' => $run->sap_data_source_id, 'environment' => $run->environment, 'matching_status' => $status, 'reason_code' => $reason, 'candidate_count' => count($candidates), 'payload' => $payload, 'content_hash' => app(MatchingEvidence::class)->hash($payload), 'created_at' => now('UTC')]);
+         foreach ($candidateRows as $row) { BankMatchCandidate::create($row); }
+         app(AuditTrailService::class)->append('bank', 'matching.evaluated', 'bank_match_result', $result->id, $actor->id, $run->company_id, after: ['checksum' => $result->content_hash, 'status' => $status, 'counts' => ['candidates' => count($candidates)]]);
+-        if ($reason === 'UNIQUE_EXACT_PROVISIONAL') { app(BankReservations::class)->reserveResult($actor, $account, $result, $bank, $eligible[0]); }
++        if ($provisional) { app(BankReservations::class)->reserveResult($actor, $account, $result, $bank, $eligible[0]); }
+         // An older held proposal or already finalized state keeps its original allocation owner.
+         if ($previous && (in_array($reason,['ACTIVE_ALLOCATION_RESERVATION','HUMAN_HOLD_REVIEW','HUMAN_REJECTED_REVIEW','HUMAN_RETURNED_REVIEW','HUMAN_CASE_IN_REVIEW'],true)||($reason==='FINAL_ALLOCATION_ALREADY_COMPLETE'&&$previous->workflow_status==='FINALIZED'&&$previous->matching_status==='MATCHED'))) { return; }
+-        $change=['bank_match_result_id' => $result->id, 'matching_status' => $status, 'workflow_status' => $reason === 'UNIQUE_EXACT_PROVISIONAL' ? 'READY_FOR_REVIEW' : 'DRAFT', 'match_origin' => $reason === 'UNIQUE_EXACT_PROVISIONAL' ? 'AUTO' : 'NONE'];
++        $change=['bank_match_result_id' => $result->id, 'matching_status' => $status, 'workflow_status' => $provisional ? 'READY_FOR_REVIEW' : 'DRAFT', 'match_origin' => $provisional ? 'AUTO' : 'NONE'];
+         $change['reconciliation_case_id']=null;
+         if($reason==='HUMAN_REJECTED_REVIEW'){$change['workflow_status']='REJECTED';$change['reconciliation_case_id']=$previous?->reconciliation_case_id;}
+         if($reason==='FINAL_ALLOCATION_ALREADY_COMPLETE'){
+@@ -324,7 +334,7 @@
+                 $p = $this->resultIntegrity($result);
+                 $current = BankMatchCurrent::whereKey($result->bank_transaction_id)->lockForUpdate()->firstOrFail();
+                 app(BankMatchingState::class)->verify($current);
+-                if ($current->bank_match_result_id !== $result->id || $p['reason_code'] !== 'UNIQUE_EXACT_PROVISIONAL') { throw new DomainException('BANK_MATCH_SELECTION_STALE'); }
++                if ($current->bank_match_result_id !== $result->id || !app(BankConfidenceSelection::class)->provisional($p['reason_code'])) { throw new DomainException('BANK_MATCH_SELECTION_STALE'); }
+                 if ($current->workflow_status === 'ON_HOLD') { throw new DomainException('BANK_MATCH_ON_HOLD'); }
+                 if(in_array($current->workflow_status,['RETURNED','REJECTED'],true)){throw new DomainException('BANK_MATCH_SELECTION_STALE');}
+                 if (\Illuminate\Support\Facades\Schema::hasTable('reconciliation_tasks')) { app(ReconciliationTasks::class)->assertNotHeld([$result->bank_transaction_id]); }
+--- a/faros-app/app/Services/Reconciliation/ReconciliationTasks.php
++++ b/faros-app/app/Services/Reconciliation/ReconciliationTasks.php
+@@ -54,7 +54,7 @@
+         foreach (ReconciliationTask::where('bank_transaction_id', $result->bank_transaction_id)->where('state', '!=', 'CLOSED')->lockForUpdate()->get() as $old) {
+             $this->write($actor, ['state' => 'CLOSED', 'closed_at' => now('UTC')->format('Y-m-d H:i:s.u')], $old);
+         }
+-        $this->write($actor, ['id' => (string) Str::uuid(), 'company_id' => $result->company_id, 'sap_data_source_id' => $result->sap_data_source_id, 'bank_account_id' => $accountId, 'environment' => $result->environment, 'bank_match_result_id' => $result->id, 'bank_transaction_id' => $result->bank_transaction_id, 'assignee_id' => null, 'reason_code' => $result->reason_code === 'UNIQUE_EXACT_PROVISIONAL' ? 'MATCH_REVIEW_REQUIRED' : $result->reason_code, 'priority' => $result->matching_status === 'DISCREPANCY' ? 'High' : 'Normal', 'state' => 'OPEN', 'opened_at' => now('UTC')->format('Y-m-d H:i:s.u'), 'due_at' => null, 'closed_at' => null]);
++        $this->write($actor, ['id' => (string) Str::uuid(), 'company_id' => $result->company_id, 'sap_data_source_id' => $result->sap_data_source_id, 'bank_account_id' => $accountId, 'environment' => $result->environment, 'bank_match_result_id' => $result->id, 'bank_transaction_id' => $result->bank_transaction_id, 'assignee_id' => null, 'reason_code' => app(BankConfidenceSelection::class)->provisional($result->reason_code) ? 'MATCH_REVIEW_REQUIRED' : $result->reason_code, 'priority' => $result->matching_status === 'DISCREPANCY' ? 'High' : 'Normal', 'state' => 'OPEN', 'opened_at' => now('UTC')->format('Y-m-d H:i:s.u'), 'due_at' => null, 'closed_at' => null]);
+     }
+ 
+     public function change(User $actor, string $id, int $version, string $action, ?int $assignee = null): ReconciliationTask
+@@ -91,7 +91,7 @@
+                 app(BankMatchingState::class)->verify($state);$workflow='DRAFT';
+                 if($changed->state==='ON_HOLD'){$workflow='ON_HOLD';}
+                 elseif($state->reconciliation_case_id){$case=\App\Models\ReconciliationCase::findOrFail($state->reconciliation_case_id);app(ReconciliationWorkflow::class)->integrity($case);$workflow=match($case->status){'submitted'=>'IN_REVIEW','reviewed'=>'PENDING_APPROVAL','changes_requested'=>'RETURNED','rejected'=>'REJECTED','approved'=>'FINALIZED',default=>'DRAFT'};}
+-                elseif($state->bank_match_result_id){$result=BankMatchResult::findOrFail($state->bank_match_result_id);app(SmartBankMatching::class)->resultIntegrity($result);$workflow=$result->reason_code==='UNIQUE_EXACT_PROVISIONAL'?'READY_FOR_REVIEW':'DRAFT';}
++                elseif($state->bank_match_result_id){$result=BankMatchResult::findOrFail($state->bank_match_result_id);app(SmartBankMatching::class)->resultIntegrity($result);$workflow=app(BankConfidenceSelection::class)->provisional($result->reason_code)?'READY_FOR_REVIEW':'DRAFT';}
+                 app(BankMatchingState::class)->save($actor,\App\Models\BankTransaction::findOrFail($task->bank_transaction_id),['workflow_status'=>$workflow]);
+             }
+             return $changed;
+--- a/faros-app/app/Support/OperationMessage.php
++++ b/faros-app/app/Support/OperationMessage.php
+@@ -40,6 +40,9 @@
+             'HUMAN_REJECTED_REVIEW' => 'Kasus sebelumnya ditolak. Tinjau alasannya dan ajukan draft baru secara manual; pencarian otomatis tidak membatalkan keputusan reviewer.',
+             'HUMAN_HOLD_REVIEW' => 'Transaksi ditahan reviewer. Pencarian ulang mempertahankan hold sampai tugas dibuka kembali.',
+             'UNIQUE_EXACT_PROVISIONAL' => 'Satu kandidat memenuhi syarat exact. Kapasitas dicadangkan dan menunggu review serta approval FAROS.',
++            'CONFIDENCE_SCORE_PROVISIONAL' => 'Kandidat dengan skor tertinggi tunggal memenuhi ambang sumber dan seluruh validasi. Kapasitas dicadangkan untuk review serta approval FAROS.',
++            'BANK_CONFIDENCE_POLICY_CHANGED' => 'Ambang pencocokan sumber berubah. Jalankan analisis kandidat kembali dengan pengaturan terbaru.',
++            'BANK_CONFIDENCE_POLICY_INVALID' => 'Pengaturan ambang pencocokan sumber belum valid. Administrator perlu menetapkan skor bulat antara 90 dan 100.',
+             'SEARCH_WINDOW_INCOMPLETE' => 'Snapshot belum mencakup seluruh jendela pencarian. Lengkapi bukti sebelum menyimpulkan kecocokan.',
+             'HARD_CONSTRAINT_REVIEW' => 'Kandidat tersedia, tetapi masih ada syarat bukti yang belum terpenuhi.',
+             'NO_RELIABLE_CANDIDATE' => 'Belum ditemukan kandidat yang dapat dibuktikan pada jendela pencarian ini.',
+--- a/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
+@@ -83,14 +83,14 @@
+         @empty<p class="ops-empty">{{ $workbench['latest']&&in_array($workbench['latest']->status,['queued','running'])?'Sistem sedang menelusuri bukti SAP.':'Belum ada kandidat terverifikasi untuk mutasi ini.' }}</p>@endforelse
+         @if($workbench['partnerPending']??false)<p class="control-caption" role="status">Nama dan jenis pihak SAP sedang disiapkan. Gunakan Perbarui Status setelah worker selesai.</p>@endif
+         @if(request()->boolean('all_candidates')){{ $workbench['candidates']->links() }}@endif
+-        <p class="wb-footnote">Skor menjelaskan urutan rekomendasi. Hanya exact match unik dengan seluruh syarat terpenuhi yang diproses otomatis.</p>
++        <p class="wb-footnote">Skor menjelaskan urutan rekomendasi. Pencocokan otomatis mengikuti aturan sumber dan seluruh validasi wajib; review dan approval tetap ditampilkan terpisah.</p>
+     </section><aside class="wb-box wb-evidence" aria-label="Bukti dan referensi"><h3><x-ui.icon name="shield" :size="19"/> Bukti & Referensi</h3>
+         @if($workbench['original']&&app(\App\Services\AccessControl::class)->allows(auth()->user(),'bank.statement.view',$account->company_id))<a class="control-link" href="{{ route('intake.download',$workbench['original']->statement_import_id) }}">Rekening koran asli ↗</a>@endif
+         <details id="wb-evidence"><summary>Bukti SAP tersimpan</summary><p>Snapshot #{{ substr($snapshot->id,0,8) }}</p><p>{{ $snapshot->period_start }} – {{ $snapshot->period_end }}</p><p>Cut-off: {{ $cutoff }}</p><p>GL bank: {{ $account->gl_account }}</p><p>Company #{{ $account->company_id }} · Sumber #{{ $account->sap_data_source_id }} · {{ $environment }}</p></details>
+         @if($wbState?->reconciliation_case_id)<a data-premium-nav class="control-link" href="{{ request()->fullUrlWithQuery(['case_id'=>$wbState->reconciliation_case_id]) }}">Buka kasus & approval ↗</a>@endif
+         <p>Dokumen yang belum tersedia tidak dianggap sebagai bukti. Tidak ada posting ke SAP.</p>
+     </aside></div>
+-    @if($wbLabel['code']==='MATCHED')<section class="wb-box wb-system-allocation"><h3><x-ui.icon name="layers" :size="20"/> Alokasi Sistem</h3><p>{{ $wbState->workflow_status==='FINALIZED'?'Pencocokan dan approval FAROS telah selesai.':'Kandidat exact unik sudah dicocokkan dan kapasitasnya dicadangkan.' }}</p>@foreach($workbench['candidates'] as $candidate)@if(($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key)<div class="wb-system-line"><strong>{{ $candidate->payload['document_type'] }} #{{ $candidate->payload['doc_num']??$candidate->payload['doc_entry'] }}</strong><span>JE {{ $candidate->payload['key'] }}</span><strong>{{ $selected->currency_code }} {{ app(\App\Support\OperationalDashboard::class)->money($candidate->payload['suggested_amount'],'') }}</strong></div>@endif @endforeach</section>
++    @if($wbLabel['code']==='MATCHED')<section class="wb-box wb-system-allocation"><h3><x-ui.icon name="layers" :size="20"/> Alokasi Sistem</h3><p>{{ $wbState->workflow_status==='FINALIZED'?'Pencocokan dan approval FAROS telah selesai.':(($workbench['resultPayload']['reason_code']??null)==='CONFIDENCE_SCORE_PROVISIONAL'?'Kandidat berskor tertinggi sudah dicocokkan dan kapasitasnya dicadangkan.':'Kandidat exact unik sudah dicocokkan dan kapasitasnya dicadangkan.') }}</p>@foreach($workbench['candidates'] as $candidate)@if(($workbench['resultPayload']['selected_economic_key']??null)===$candidate->economic_key)<div class="wb-system-line"><strong>{{ $candidate->payload['document_type'] }} #{{ $candidate->payload['doc_num']??$candidate->payload['doc_entry'] }}</strong><span>JE {{ $candidate->payload['key'] }}</span><strong>{{ $selected->currency_code }} {{ app(\App\Support\OperationalDashboard::class)->money($candidate->payload['suggested_amount'],'') }}</strong></div>@endif @endforeach</section>
+         @if(!in_array($wbState->workflow_status,['ON_HOLD','RETURNED','REJECTED','FINALIZED'],true))
+         <section class="wb-box wb-allocation" data-bank-approval-handoff>
+             <h3>Pengajuan Review &amp; Approval</h3>
+@@ -99,7 +99,8 @@
+             @elseif($wbState->reconciliation_case_id)
+                 <p>Kasus sudah terbentuk. Lanjutkan tahap yang tersedia sesuai status dan hak akses.</p>
+                 <a class="control-button control-primary" href="{{ request()->fullUrlWithQuery(['case_id'=>$wbState->reconciliation_case_id]) }}#bank-review-approval">Buka Review &amp; Approval</a>
+-            @elseif($abilities['create'] && !$wbLabel['stale'] && ($workbench['resultPayload']['reason_code']??null)==='UNIQUE_EXACT_PROVISIONAL')
++            @elseif($abilities['create'] && !$wbLabel['stale'] && app(\App\Services\Reconciliation\BankConfidenceSelection::class)->provisional($workbench['resultPayload']['reason_code']??''))
++                @if(($workbench['resultPayload']['reason_code']??null)==='CONFIDENCE_SCORE_PROVISIONAL')<p role="status">Matched otomatis: skor tertinggi tunggal memenuhi ambang sumber (≥90), seluruh validasi wajib lulus. Review dan persetujuan rekonsiliasi tetap diperlukan.</p>@endif
+                 <p>Pasangan sudah matched, tetapi belum diajukan menjadi draft kasus untuk review dan approval.</p>
+                 <form method="post" action="{{ route('bank.matching.accept') }}" data-pending-form>
+                     @include('workspace.pages.v2.source-fields')
+--- a/faros-app/resources/views/workspace/pages/bank-matching-v2.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-matching-v2.blade.php
+@@ -20,7 +20,7 @@
+ <p class="control-caption">Draft mengikuti pemeriksaan reviewer dan approval FAROS.</p></form>
+ @endif
+ @if(!empty($p['group_allocations']) && app(\App\Services\AccessControl::class)->allows(auth()->user(),'bank.match.create',$selected->company_id))<form method="post" action="{{ route('bank.create') }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="kind" value="matching"><input type="hidden" name="bank_account_id" value="{{ $account->id }}"><input type="hidden" name="sap_snapshot_id" value="{{ $snapshot->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">@foreach($p['group_allocations'] as $n=>$part)@foreach($part as $field=>$value)<input type="hidden" name="allocations[{{ $n }}][{{ $field }}]" value="{{ $value }}">@endforeach @endforeach<button class="control-button" data-pending-label="Memeriksa ulang?">Review Grup ke Draft</button></form>@endif</article>@empty<p class="ops-empty">Tidak ada kandidat tersimpan dalam jendela pencarian.</p>@endforelse<div class="control-pagination">{{ $candidates->links() }}</div>@else<p class="ops-empty">Jalankan pencarian kandidat untuk menyimpan hasil yang dapat ditelusuri.</p>@endif</x-ui.card>
+-<x-ui.card title="Keputusan & Tindak Lanjut" icon="shield">@if($selected)<p>#{{ substr($selected->id,0,8) }} · {{ $selectedState?->matching_status ?? 'UNMATCHED' }}</p><p>Workflow: <strong>{{ $selectedState?->workflow_status ?? 'DRAFT' }}</strong></p>@if($result?->reason_code==='UNIQUE_EXACT_PROVISIONAL' && ($resultPayload['snapshot_id']??null)===$snapshot?->id && ($resultPayload['cutoff']??null)===$cutoff && $selectedState?->workflow_status!=='ON_HOLD' && !$selectedState?->reconciliation_case_id && app(\App\Services\AccessControl::class)->allows(auth()->user(),'bank.match.create',$selected->company_id))<form method="post" action="{{ route('bank.matching.accept') }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="result_ids[]" value="{{ $result->id }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="control-button control-primary" data-pending-label="Memeriksa…">Terima Saran ke Draft</button></form>@endif @if($selectedState?->reconciliation_case_id)<a class="control-link" data-premium-nav href="{{ request()->fullUrlWithQuery(['case_id'=>$selectedState->reconciliation_case_id]) }}">Buka kasus review</a>@endif
++<x-ui.card title="Keputusan & Tindak Lanjut" icon="shield">@if($selected)<p>#{{ substr($selected->id,0,8) }} · {{ $selectedState?->matching_status ?? 'UNMATCHED' }}</p><p>Workflow: <strong>{{ $selectedState?->workflow_status ?? 'DRAFT' }}</strong></p>@if(app(\App\Services\Reconciliation\BankConfidenceSelection::class)->provisional($result?->reason_code??'') && ($resultPayload['snapshot_id']??null)===$snapshot?->id && ($resultPayload['cutoff']??null)===$cutoff && $selectedState?->workflow_status!=='ON_HOLD' && !$selectedState?->reconciliation_case_id && app(\App\Services\AccessControl::class)->allows(auth()->user(),'bank.match.create',$selected->company_id))<form method="post" action="{{ route('bank.matching.accept') }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="result_ids[]" value="{{ $result->id }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><button class="control-button control-primary" data-pending-label="Memeriksa…">Terima Saran ke Draft</button></form>@endif @if($selectedState?->reconciliation_case_id)<a class="control-link" data-premium-nav href="{{ request()->fullUrlWithQuery(['case_id'=>$selectedState->reconciliation_case_id]) }}">Buka kasus review</a>@endif
+ @if($canDismiss)<form method="post" action="{{ route('bank.matching.dismiss',$result->id) }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="version" value="{{ $selectedState->version }}"><button class="control-button" data-pending-label="Memeriksa?">Tolak Saran / Lepas Cadangan</button></form>@endif<p class="control-caption">Approval dilakukan pada kasus di bawah. Kapasitas provisional tidak dihitung sebagai arus kas aktual.</p>@else<p class="ops-empty">Pilih transaksi untuk memeriksa bukti.</p>@endif</x-ui.card>
+ </div>
+ @include('workspace.pages.v2.case-review')
+--- a/faros-app/config/v2.php
++++ b/faros-app/config/v2.php
+@@ -12,6 +12,7 @@
+     'batch_actions' => env('FAROS_V2_BATCH_ACTIONS', env('APP_ENV') === 'local'),
+     'matching_workbench' => env('FAROS_BANK_WORKBENCH', env('APP_ENV') === 'local'),
+     'automatic_approval' => env('FAROS_BANK_AUTOMATIC_APPROVAL', env('APP_ENV') === 'local'),
++    'confidence_match_thresholds' => json_decode(env('FAROS_BANK_CONFIDENCE_MATCH_THRESHOLDS', '{}'), true, flags: JSON_THROW_ON_ERROR),
+     'matching_queue' => env('FAROS_BANK_MATCHING_QUEUE', 'bank_matching'),
+     'batch_queue' => env('FAROS_BANK_BATCH_QUEUE', 'reconciliation_batches'),
+     'date_tolerance_days' => 7,
+--- a/faros-app/.env.example
++++ b/faros-app/.env.example
+@@ -52,3 +52,6 @@
+ 
+ # Prepare /reports displays on the existing database reconciliation worker.
+ FAROS_REPORT_ASYNC_DISPLAY=false
++
++# Source ID -> inclusive provisional matching score; ties and hard constraints remain guarded.
++FAROS_BANK_CONFIDENCE_MATCH_THRESHOLDS={}
+--- /dev/null
++++ b/faros-app/tests/Unit/BankConfidenceSelectionTest.php
+@@ -0,0 +1,47 @@
++<?php
++namespace Tests\Unit;
++
++use App\Services\Reconciliation\BankConfidenceSelection;
++use DomainException;
++use Tests\TestCase;
++
++class BankConfidenceSelectionTest extends TestCase
++{
++    private function candidate(int $score=90,string $key='one'):array
++    {
++        return ['key'=>$key,'economic_key'=>$key,'eligible'=>true,'confidence'=>['score'=>$score],
++            'hard_constraints'=>array_fill_keys(['namespace_currency','direction','within_seven_days_and_cutoff','positive_capacity','exact_residual_amount','strong_reference','verified_relationship','search_coverage_complete'],true)];
++    }
++    public function test_inclusive_ninety_and_higher_with_a_unique_best_candidate():void
++    {
++        foreach([90,91,100] as $score)$this->assertSame('one',app(BankConfidenceSelection::class)->choose([$this->candidate(89,'other'),$this->candidate($score)],90)['key']);
++        $this->assertNull(app(BankConfidenceSelection::class)->choose([$this->candidate(89)],90));
++    }
++    public function test_equal_high_scores_never_use_order_or_key_to_break_the_tie():void
++    {
++        foreach([90,100] as $score){$a=$this->candidate($score,'one');$b=$this->candidate($score,'two');
++            $this->assertNull(app(BankConfidenceSelection::class)->choose([$a,$b],90));
++            $this->assertNull(app(BankConfidenceSelection::class)->choose([$b,$a],90));}
++    }
++    public function test_score_one_hundred_cannot_bypass_any_hard_gate_or_missing_proof():void
++    {
++        $valid=$this->candidate(100);
++        foreach(array_keys($valid['hard_constraints']) as $gate){$c=$valid;$c['hard_constraints'][$gate]=false;$this->assertNull(app(BankConfidenceSelection::class)->choose([$c],90));unset($c['hard_constraints'][$gate]);$this->assertNull(app(BankConfidenceSelection::class)->choose([$c],90));}
++        $valid['hard_constraints']['bank_partner_consistent']=false;
++        $this->assertNull(app(BankConfidenceSelection::class)->choose([$valid],90));
++    }
++    public function test_ineligible_and_invalid_scores_are_never_selected():void
++    {
++        $c=$this->candidate(100);$c['eligible']=false;$this->assertNull(app(BankConfidenceSelection::class)->choose([$c],90));
++        $c=$this->candidate(101);$this->assertNull(app(BankConfidenceSelection::class)->choose([$c],90));
++    }
++    public function test_threshold_is_source_scoped_and_disabled_by_default():void
++    {
++        config(['v2.confidence_match_thresholds'=>[3=>90]]);$p=app(BankConfidenceSelection::class);
++        $this->assertSame(90,$p->threshold(3));$this->assertNull($p->threshold(2));$this->assertNull($p->choose([$this->candidate()],null));
++    }
++    public function test_invalid_threshold_fails_closed():void
++    {
++        config(['v2.confidence_match_thresholds'=>[3=>89]]);$this->expectException(DomainException::class);app(BankConfidenceSelection::class)->threshold(3);
++    }
++}
+--- a/faros-app/tests/Feature/SmartBankMatchingV2Test.php
++++ b/faros-app/tests/Feature/SmartBankMatchingV2Test.php
+@@ -173,6 +173,51 @@
+         $result = BankMatchResult::where('bank_matching_run_id', $run->id)->where('bank_transaction_id', $this->tx[0]->id)->sole();
+         $this->assertSame('AMBIGUOUS', $result->matching_status);
+         $this->assertSame(0, BankAllocationReservation::where('bank_match_result_id', $result->id)->count());
++    }
++
++    public function test_source_threshold_selects_unique_score_ninety_and_reserves_without_financial_approval():void
++    {
++        config(['v2.confidence_match_thresholds'=>[$this->source->id=>90],'v2.command_center'=>true]);
++        $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=21;$copy['ReferenceDate']='2026-11-02';$this->objects['JournalEntries'][]=$copy;
++        $payment=$this->objects['IncomingPayments'][0];$payment['DocEntry']=21;$payment['DocDate']='2026-11-02';$this->objects['IncomingPayments'][]=$payment;
++        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');
++        $run=$this->runMatching();$result=BankMatchResult::where('bank_matching_run_id',$run->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();
++        $this->assertSame(90,$run->policy['confidence_threshold']);$this->assertSame('MATCHED',$result->matching_status);
++        $this->assertSame('CONFIDENCE_SCORE_PROVISIONAL',$result->reason_code);$this->assertSame($this->source->id.':2:0',$result->payload['selected_economic_key']);
++        $chosen=\App\Models\BankMatchCandidate::where('bank_match_result_id',$result->id)->where('economic_key',$result->payload['selected_economic_key'])->sole();
++        $this->assertSame(90,$chosen->score);$this->assertTrue($chosen->eligible);
++        $this->assertSame(1,BankAllocationReservation::where('bank_match_result_id',$result->id)->where('state','ACTIVE')->count());
++        $this->assertSame('READY_FOR_REVIEW',BankMatchCurrent::findOrFail($this->tx[0]->id)->workflow_status);
++        $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
++        $this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
++        config(['v2.matching_workbench'=>true,'v2.automatic_approval'=>false]);
++        $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
++        $page=$this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','bank_transaction_id'=>$this->tx[0]->id]))
++            ->assertOk()->assertSee('Matched otomatis: skor tertinggi tunggal')->assertSee('Terima Saran ke Draft')->assertSee('Kandidat dengan skor tertinggi tunggal memenuhi ambang sumber')->assertDontSee('Proses belum berhasil.')->assertDontSee('data-bank-automatic-finalization',false);
++        if(getenv('FAROS_PMI_SCORE_CAPTURE')==='1')file_put_contents(base_path('../docs/evidence/pmi-score-90/2026-12-13/testing-ranked.html'),$page->getContent());
++        config(['v2.matching_workbench'=>false]);
++        $this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','bank_transaction_id'=>$this->tx[0]->id]))->assertOk()->assertSee('Terima Saran ke Draft');
++        config(['v2.matching_workbench'=>true]);
++        $before=BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count();$this->runMatching();
++        $this->assertSame($before,BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count());
++        config(['v2.confidence_match_thresholds'=>[$this->source->id=>91]]);
++        try{app(SmartBankMatching::class)->accept($this->maker,[$result->id],(string)Str::uuid());$this->fail('Changed confidence policy must block acceptance');}
++        catch(\DomainException $e){$this->assertSame('BANK_CONFIDENCE_POLICY_CHANGED',$e->getMessage());}
++        $this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
++        config(['v2.confidence_match_thresholds'=>[$this->source->id=>90]]);
++        $case=app(SmartBankMatching::class)->accept($this->maker,[$result->id],(string)Str::uuid());
++        $this->assertSame('draft',$case->status);$this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
++    }
++
++    public function test_source_threshold_keeps_equal_score_candidates_ambiguous_without_a_reservation():void
++    {
++        config(['v2.confidence_match_thresholds'=>[$this->source->id=>90]]);
++        $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=21;$this->objects['JournalEntries'][]=$copy;
++        $payment=$this->objects['IncomingPayments'][0];$payment['DocEntry']=21;$this->objects['IncomingPayments'][]=$payment;
++        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');$run=$this->runMatching();
++        $result=BankMatchResult::where('bank_matching_run_id',$run->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();
++        $this->assertSame('AMBIGUOUS',$result->matching_status);$this->assertNull($result->payload['selected_economic_key']);
++        $this->assertSame(0,BankAllocationReservation::where('bank_match_result_id',$result->id)->count());
+     }
+ 
+     public function test_revoked_actor_cannot_finish_queued_matching(): void

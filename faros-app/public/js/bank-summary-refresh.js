@@ -1,29 +1,35 @@
-/* Read-only bounded evidence polling. Never replays a financial POST or changes source. */
+import {createDisplayPoller} from './display-poller.js';
+
 export function mountBankSummary(root) {
-    const box=root.querySelector('[data-bank-summary-pending]');
-    if(!box || box.dataset.polling)return;
-    box.dataset.polling='true';
-    const revision=box.dataset.sourceRevision;
-    let attempts=0,running=false;
-    const current=()=>box.isConnected && box.dataset.sourceRevision===revision && (!revision || document.querySelector('[data-global-source]')?.dataset.sourceRevision===revision);
-    const retry=box.querySelector('[data-summary-retry]'),message=box.querySelector('[data-summary-progress]'),progress=box.querySelector('progress');
-    function fail(text){if(!box.isConnected)return;message.textContent=text;progress.hidden=true;retry.hidden=false;}
-    async function poll(){
-        if(!current()||running)return;
-        if(++attempts>30){fail('Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.');return;}
-        running=true;
-        try{
-            const response=await fetch(box.dataset.summaryUrl,{headers:{Accept:'application/json'},credentials:'same-origin',signal:AbortSignal.timeout(15000)});
-            if(!current())return;
-            const data=await response.json();
-            if(!response.ok || data.source_revision!==revision && revision)throw new Error('Sumber atau sesi berubah. Muat ulang halaman.');
-            if(data.pending){setTimeout(poll,2000);return;}
-            const template=document.createElement('template');template.innerHTML=data.html;
-            const next=template.content.querySelector('.bank-summary-wrap');if(!next)throw new Error('Ringkasan belum tersedia.');
-            box.replaceWith(next);
-        }catch{fail('Ringkasan belum dapat dimuat. Periksa koneksi atau worker, lalu coba lagi.');}
-        finally{running=false;}
-    }
-    retry.addEventListener('click',()=>{attempts=0;retry.hidden=true;progress.hidden=false;message.textContent='Menyiapkan bukti sumber…';void poll();});
-    setTimeout(poll,2000);
+    const box = root.querySelector('[data-bank-summary-pending]');
+    if (!box || box.dataset.polling) return;
+    box.dataset.polling = 'true';
+    const revision = box.dataset.sourceRevision;
+    const current = () => box.isConnected && (!revision || document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision);
+    const poller = createDisplayPoller({current, attempts: 120, delay: 2000, timeout: 30000, failed: reason => {
+        if (!current()) return;
+        const retry = box.querySelector('[data-summary-retry]'), message = box.querySelector('[data-summary-progress]'), progress = box.querySelector('progress');
+        message.textContent = reason === 'limit' ? 'Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.' : 'Ringkasan belum dapat dimuat. Periksa koneksi atau worker, lalu coba lagi.';
+        progress.hidden = true; retry.hidden = false;
+    }, read: async signal => {
+        const response = await fetch(box.dataset.summaryUrl, {method: 'GET', headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', signal});
+        if (!current()) return false;
+        if (!response.ok || response.redirected) throw new Error('response');
+        const data = await response.json();
+        if (!current()) return false;
+        if (revision && data.source_revision !== revision) throw new Error('source');
+        const template = document.createElement('template'); template.innerHTML = data.html;
+        const next = template.content.querySelector('.bank-summary-wrap');
+        if (!next) throw new Error('summary');
+        // Show each verified account immediately; retain the polling root while others warm.
+        if (data.pending) { box.innerHTML = next.innerHTML; return true; }
+        box.replaceWith(next); return false;
+    }});
+    box.addEventListener('click', event => {
+        const retry = event.target.closest('[data-summary-retry]');
+        if (!retry) return;
+        retry.hidden = true; box.querySelector('progress').hidden = false;
+        box.querySelector('[data-summary-progress]').textContent = 'Menyiapkan bukti sumber…'; poller.start(true);
+    });
+    poller.start();
 }

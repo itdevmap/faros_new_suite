@@ -1,0 +1,308 @@
+{
+  "latest_unique_cases": 50,
+  "passed": 50,
+  "assertions": 341,
+  "cases": [
+    {
+      "id": "Tests.Feature.BankScopedSourceReadTest::test_bank_projection_keeps_complete_related_journals_and_document_relationships",
+      "provenance": "focused-final.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankScopedSourceReadTest::test_unrelated_annual_journals_do_not_consume_retained_budget_or_bank_scan_limit",
+      "provenance": "focused-final.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankScopedSourceReadTest::test_tampered_unrelated_row_is_rejected_even_though_it_would_be_dropped",
+      "provenance": "focused-final.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankScopedSourceReadTest::test_valid_extra_unrelated_row_still_invalidates_full_canonical_digest",
+      "provenance": "focused-final.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankScopedSourceReadTest::test_retained_projection_still_fails_closed_when_oversized",
+      "provenance": "focused-final.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankScopedSourceReadTest::test_bank_projection_rejects_cross_source_mapping_before_reading",
+      "provenance": "focused-final.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.BankScopedSourceReadTest::test_bank_projection_does_not_infer_missing_local_currency",
+      "provenance": "focused-final.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardBankProgressTest::test_dashboard_counts_provisional_matching_like_bank_monitoring_without_final_allocation",
+      "provenance": "progress-transaction-final.xml",
+      "assertions": 10,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardBankProgressTest::test_environment_source_currency_period_and_revoked_members_do_not_leak_counts",
+      "provenance": "progress-transaction-final.xml",
+      "assertions": 13,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardBankProgressTest::test_tampered_current_state_is_rejected_and_not_displayed_as_progress",
+      "provenance": "progress-transaction-final.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_native_balances_due_aging_and_progress_equal_existing_ar_ap_without_approved_reviews",
+      "provenance": "focused-final.xml",
+      "assertions": 15,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_closed_dp_zero_is_included_while_unsupported_open_dp_retains_labeled_subtotal",
+      "provenance": "focused-final.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_missing_due_date_keeps_balance_but_not_final_overdue_total",
+      "provenance": "focused-final.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_missing_cutoff_currency_source_or_newer_pending_analysis_never_reuses_old_totals",
+      "provenance": "focused-final.xml",
+      "assertions": 13,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_revoked_permission_or_source_version_never_leaks_balance",
+      "provenance": "focused-final.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_same_native_keys_in_two_sources_stay_isolated_and_wrong_company_has_no_rows",
+      "provenance": "focused-final.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_financial_dashboard_defaults_to_source_date_preserves_drillthrough_and_closing_guard",
+      "provenance": "focused-final.xml",
+      "assertions": 14,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_different_extraction_dates_are_not_summed_as_one_comparable_balance",
+      "provenance": "focused-final.xml",
+      "assertions": 9,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_default_monitoring_keeps_bank_statement_period_and_independent_current_portfolio_date_but_explicit_period_stays",
+      "provenance": "focused-final.xml",
+      "assertions": 13,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DashboardDocumentPortfolioTest::test_main_monitoring_dashboard_includes_portfolio_but_bank_workspace_does_not_and_no_finance_is_written",
+      "provenance": "focused-final.xml",
+      "assertions": 17,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DocumentScopedEvidenceTest::test_ar_and_ap_results_are_equivalent_to_full_projection_with_complete_related_journals",
+      "provenance": "focused-corrected.xml",
+      "assertions": 17,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DocumentScopedEvidenceTest::test_annual_unrelated_journals_do_not_consume_retained_budget",
+      "provenance": "focused-corrected.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DocumentScopedEvidenceTest::test_tampered_or_added_unrelated_row_still_rejects_whole_source",
+      "provenance": "focused-corrected.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DocumentScopedEvidenceTest::test_control_adjustment_partner_manual_and_native_payment_journals_keep_all_siblings",
+      "provenance": "focused-corrected.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.DocumentScopedEvidenceTest::test_small_budget_unknown_module_cutoff_and_source_version_fail_closed",
+      "provenance": "focused-corrected.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_unknown_evidence_never_becomes_zero_balances_percentages_or_chart_points",
+      "provenance": "focused-final.xml",
+      "assertions": 18,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_scoped_management_evidence_has_separate_bank_matching_and_control_coverage",
+      "provenance": "focused-final.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_future_actual_and_missing_company_do_not_create_budget_absorption_or_actual_cash",
+      "provenance": "focused-final.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_missing_wc_rights_never_calls_cash_service_or_external_provider",
+      "provenance": "focused-final.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.OperationalDashboardTest::test_disabled_document_workspaces_keep_legacy_dashboard_basis_without_reading_portfolio",
+      "provenance": "focused-final.xml",
+      "assertions": 3,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.SnapshotReadBudgetTest::test_oversized_snapshot_fails_closed_before_loading_rows_and_keeps_canonical_ui",
+      "provenance": "focused-final.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.SnapshotReadBudgetTest::test_bounded_row_iteration_preserves_content_and_rejects_tampering",
+      "provenance": "focused-final.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.SnapshotReadBudgetTest::test_financial_projection_verifies_full_content_but_does_not_retain_unused_payload",
+      "provenance": "focused-final.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.SnapshotReadBudgetTest::test_newer_capture_of_older_period_does_not_hide_current_bank_transactions",
+      "provenance": "focused-final.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Unit.DocumentEvidenceScopeTest::test_account_payments_do_not_turn_gl_codes_into_partners_or_controls",
+      "provenance": "scope-unit.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    {
+      "id": "Tests.Unit.DocumentEvidenceScopeTest::test_control_manual_partner_and_native_keys_are_preserved_but_unrelated_journals_are_dropped",
+      "provenance": "scope-unit.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Unit.DocumentEvidenceScopeTest::test_unknown_journal_shape_is_not_discarded_as_irrelevant",
+      "provenance": "scope-unit.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    {
+      "id": "Tests.Unit.DocumentEvidenceScopeTest::test_refund_role_is_not_inferred_from_payment_direction",
+      "provenance": "scope-unit.xml",
+      "assertions": 2,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ArSourceAutomationTest::test_native_standard_payment_without_poland_link_date_matches_automatically",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ArSourceAutomationTest::test_account_receipt_with_invoice_links_is_a_conflict_not_silently_matched",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ArSourceAutomationTest::test_cross_control_allocations_still_cannot_exceed_actual_payment_cash",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ArSourceAutomationTest::test_credit_memo_is_discovered_and_applied_without_user_matching",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ArSourceAutomationTest::test_manual_je_requires_native_internal_reconciliation_not_similar_amount",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ArSourceAutomationTest::test_view_only_actor_does_not_gain_automatic_mutation_permission",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 4,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_native_standard_payment_without_poland_link_date_matches_automatically",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 8,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_account_receipt_with_invoice_links_is_a_conflict_not_silently_matched",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_cross_control_allocations_still_cannot_exceed_actual_payment_cash",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 5,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_credit_memo_is_discovered_and_applied_without_user_matching",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 6,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_manual_je_requires_native_internal_reconciliation_not_similap_amount",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 7,
+      "passed": true
+    },
+    {
+      "id": "Tests.Feature.ApSourceAutomationTest::test_view_only_actor_does_not_gain_automatic_mutation_permission",
+      "provenance": "settlement-negatives.xml",
+      "assertions": 4,
+      "passed": true
+    }
+  ],
+  "provenance": "Latest per-case merge; initial failing attempts preserved separately. No summed duplicate test counts."
+}

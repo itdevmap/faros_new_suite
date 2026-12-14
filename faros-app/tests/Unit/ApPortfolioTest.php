@@ -35,7 +35,7 @@ class ApPortfolioTest extends TestCase
     public function test_foreign_currency_proof_uses_native_foreign_fields_not_local_equality():void{
         $i=$this->invoice();$i['DocCurrency']='USD';$i['DocTotalFc']='100';$i['PaidToDateFC']='80';$this->assertNull(app(ApPortfolio::class)->invoice($i,'USD','IDR','2026-11-21')['open']);$i['PaidToDateFC']='100';$this->assertSame('0.0000',app(ApPortfolio::class)->invoice($i,'USD','IDR','2026-11-21')['open']);unset($i['PaidToDateFC']);$this->assertNull(app(ApPortfolio::class)->invoice($i,'USD','IDR','2026-11-21')['open']);
     }
-    public function test_historical_and_ar_downpayment_guards_are_unchanged():void{
-        $i=$this->invoice();$this->assertNull(app(ArPortfolio::class)->invoice($i,'IDR','IDR','2026-11-21')['open']);$this->expectExceptionMessage('SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED');app(DocumentExposure::class)->assertSupported($i);
+    public function test_closed_exact_native_proof_has_ar_parity_without_changing_historical_downpayment_guard():void{
+        $i=$this->invoice();$this->assertSame('0.0000',app(ArPortfolio::class)->invoice($i,'IDR','IDR','2026-11-21')['open']);$this->expectExceptionMessage('SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED');app(DocumentExposure::class)->assertSupported($i);
     }
 }

@@ -1,0 +1,13 @@
+# Dashboard 2 audit and implementation contract — 13 December 2026
+
+User authorizes additive implementation and verification in the attached Dashboard 2 master prompt. No Production deployment or new finance workflow is authorized. Dashboard 1 route, data and default remain unchanged.
+
+Reference opened: `docs/ui-reference/FAROS_Dashboard_2_Reference.png`, 1672 × 941. Illustrative amounts and company/account counts are not actual source data.
+
+Existing paths: `faros-app/routes/web.php`, `app/Http/Controllers/WorkspaceController.php`, `ManagementReportController.php`, `GlobalSourceController.php`; `resources/views/layouts/dashboard-v3.blade.php`, `workspace/global-source-picker.blade.php`; `app/Services/AccessControl.php`, `GlobalSourceContext.php`, `Reporting/DashboardDisplayProjection.php`, `DashboardDisplayVersion.php`, `Reconciliation/BankBalanceOverview.php`, `SnapshotEvidence.php`, `DashboardBankProgress.php`, `WorkingCapital/CashEvidence.php`, `CashConsolidation.php`, `Parsing/StatementEvidence.php`; models BankAccount, BankStatement, ApprovedStatementSnapshot, SapDataSource, SapSnapshot. These paths are relative to faros-app unless stated otherwise.
+
+Scope/ownership: new Dashboard 2 controller, consolidation read service, Blade/CSS/JS, focused tests and documentation; narrow shared changes only to add sidebar children, retain source-selection return destination, classify new GETs as financial, and add a separate display-cache kind using existing worker. Existing dirty work is preserved; shared file preimages and git inventory are under `docs/evidence/dashboard-2/2026-12-13/`.
+
+Acceptance: authenticated authorized company intersection; all eligible active accounts dynamically; explicit environment/source/native currency; exact-cutoff approved verified balances separate from provisional latest parsed/approved balances; no invented zero/mixed-date GL comparison; canonical evidence checks and immutable source; shared COA not duplicated; four KPI cards, company/account detail, search/sort/status filters, export with permission, actual charts and action links; bounded asynchronous preparation; reference comparison at 1672 × 941 and mobile; no SAP requests/writes or financial mutations. Engineering tests do not certify business UAT.
+
+Rollback: remove owned new files/routes and revert only the narrowly documented shared hunks against these preimages after checking subsequent edits; do not restore entire dirty shared files, remove finance history, clear all caches or alter approvals. No table/migration is planned. All 33 existing migrations are Ran at baseline.

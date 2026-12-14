@@ -42,7 +42,7 @@ class BankCommandCenter
         $environment = $f['environment'] ?? (config('faros.data_partition'));
         $source = Validator::make($input, ['source_id' => ['nullable', 'integer', 'min:1']])->validate()['source_id'] ?? null;
         if (! empty($f['company_id']) && ! in_array((int) $f['company_id'], $companyIds, true)) { abort(403); }
-        $accountColumns = ['id', 'company_id', 'sap_data_source_id', 'environment', 'version', 'bank_code', 'last_four', 'currency_code', 'gl_account'];
+        $accountColumns = ['id', 'company_id', 'sap_data_source_id', 'environment', 'version', 'bank_code', 'last_four', 'account_number', 'currency_code', 'gl_account'];
         $availableAccounts = BankAccount::whereIn('company_id', $companyIds)
             ->where('environment', $environment)->where('is_active', true)
             ->when($f['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))
@@ -119,7 +119,7 @@ class BankCommandCenter
         $metrics['received_documents'] = array_sum($receipts);
         $metrics['accounts_without_documents'] = count(array_filter($receipts, fn($n) => $n === 0));
         $metrics['receipt_errors'] = $receiptErrors;
-        $accounts = (clone $accountsQuery)->orderBy('company_id')->orderBy('bank_code')->orderBy('id')->paginate(20, ['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'currency_code', 'gl_account'], 'accounts_page')->withQueryString();
+        $accounts = (clone $accountsQuery)->orderBy('company_id')->orderBy('bank_code')->orderBy('id')->paginate(20, ['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'account_number', 'currency_code', 'gl_account'], 'accounts_page')->withQueryString();
         $txCounts = collect($projection['transaction_accounts']);
         $stateCounts = collect($projection['account_groups'])->map(fn($g)=>(object)$g)->groupBy('bank_account_id');
         $snapshots = $snapshotScope->where('period_start', '<=', $start)->where('period_end', '>=', $end)->inPublicationOrder()->get();

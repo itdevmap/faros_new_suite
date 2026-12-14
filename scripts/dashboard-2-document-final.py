@@ -1,0 +1,29 @@
+﻿from pathlib import Path
+p=Path('faros-app/resources/views/workspace/pages/bank-consolidation.blade.php');s=p.read_text(encoding='utf-8').replace("{{ $r['gl_reason'] }}", "{{ str_replace('lihat status pengambilan GL di atas','buka Bank-to-GL untuk rincian bukti',$r['gl_reason']) }}");p.write_text(s,encoding='utf-8')
+out=Path('docs/faros-v2/dashboard-2')
+p=out/'08-regression-testing.md';s=p.read_text(encoding='utf-8');s+='''
+## Final outcome
+
+Latest unique outcomes: **19 tests / 402 assertions PASS**, merged by class/method with exact XML provenance in `test-summary.json`. The original combined run retained one obsolete positive Working Capital view expectation. Its test-only contract was updated to explicitly require the already-delivered weekly view/marker for operational planning tabs and the original canonical view for preview/summary/report. HTTP success, page markers, absence of old JS module, unknown future fixture actual and no-SAP assertions remain. No WC runtime or finance guard changed. Corrected contract and original dashboard async/corrupt-cache/worker-required regressions pass (`tests-regression-final.xml`). New current-weekly/SAP navigation test passes separately. Final new-page deferral test also passes with the older Dashboard async flag disabled (`tests-async-final.xml`), proving this page cannot silently fall back to heavy synchronous navigation in Production defaults.
+
+Final visual checks at 1672/768/390: all PASS for four KPIs, account detail expansion, source illustration, no page overflow, desktop content outside sidebar, and complete untrimmed KPI amounts. Initial mobile clipping was found by actual inspection and corrected before final captures.
+''';p.write_text(s,encoding='utf-8')
+p=out/'07-performance-testing.md';s=p.read_text(encoding='utf-8').replace('3.5–7.6 seconds','3.5–11.3 seconds');s+='''
+Final retained sample: scope preparation/read 9.964 seconds; full authorized Blade page render 6.169 seconds. Separate first-time canonical GL prewarming of four SMA accounts took **262.309 seconds** while shared report/projection work was active; this was CLI/background cache preparation, not a blocking page request, and it is not hidden as a fast GL rebuild. Earlier snapshots showed bank values immediately with GL preparing. Final prepared display has four GL pairs and no pending GL projection flag; PMI source proof remains unavailable. Existing source GL engine performance is not rewritten in this feature. Navigation stays asynchronous for Dashboard 2 even if the older Dashboard async feature flag is off. No actual 13-source/60-account SAP latency SLA is claimed.
+''';p.write_text(s,encoding='utf-8')
+p=out/'09-final-implementation-report.md';s=p.read_text(encoding='utf-8');s+='''
+## Final verified result
+
+19 unique focused engineering cases / 402 assertions PASS. Full latest outcomes and earlier failures/corrections are retained in evidence `test-summary.json`. Four cards and local expand/collapse interactions pass at desktop/tablet/mobile; financial KPI text is not clipped. Final data at 10 December: verified bank Rp1.133.378.166,25 (8/9); provisional Rp17.595.440 (1/9); proven GL Rp572.583.808,41 (4/9). Paired bank Rp572.578.808,41 minus paired GL Rp572.583.808,41 = **−Rp5.000**, only four SMA pairs. Four approved PMI account balances have no usable GL opening proof; one MAYBANK source awaits approval. These missing inputs are not fabricated or approved by this feature.
+
+Final code ownership: 12 runtime files and 2 tests (14 code files), including the narrow correction to the stale Working Capital positive-view regression contract. Seven shared preimages plus the exact owned shared patch are preserved. The new service and controller, existing cache branch and shared navigation are additive; no finance/SAP/parser/approval/AR/AP/WC engine changed. A local first GL cache warm took 262.309 seconds separately from responsive page navigation; this limitation and actual page timings are documented in 07.
+''';p.write_text(s,encoding='utf-8')
+p=out/'02-dependency-impact.md';s=p.read_text(encoding='utf-8');s+='''
+Test-only follow-up ownership: `tests/Feature/CanonicalFinancialPageTest.php`, positive WC view/marker expectation updated for its existing weekly operational tabs after the retained initial run exposed a stale expectation. Financial/security negatives and source/future-actual checks are preserved; no WC runtime change. Preimage is saved before this test edit. Runtime shared count: 7 files (six preimages plus two-line operations-v3 import/mount delta); with five new runtime files this is 12 runtime files total. Two tests bring code inventory to 14.
+''';p.write_text(s,encoding='utf-8')
+p=out/'04-consolidation-calculation.md';s=p.read_text(encoding='utf-8');s+='''
+Paired bank/GL bases are also shown below the footer: paired_bank − paired_gl = paired difference subtotal. This prevents subtracting independently available bank and GL subtotals with unequal account coverage. Priority nonzero-difference and missing-GL links use distinct server-side issue filters, so their counts and displayed detail lists agree.
+''';p.write_text(s,encoding='utf-8')
+p=out/'06-visual-comparison.md';s=p.read_text(encoding='utf-8');s+='''
+Final iteration moves the operational filter drawer inside the company panel and tightens right-panel spacing. Tablet uses two KPI columns; mobile KPI typography/layout retains the entire money string and allows the full page title to wrap. A browser check explicitly verifies monetary text scroll width fits its card. Financial amount clipping discovered in an earlier capture is resolved. The same actual desktop/mobile captures are copied to `docs/ui-reference/verification/dashboard-2-actual.png` and `dashboard-2-mobile-actual.png` for review.
+''';p.write_text(s,encoding='utf-8')

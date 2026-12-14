@@ -48,6 +48,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereUuid('document')->middleware('throttle:120,1')->name('card-document.status');
     Route::post('/credit-card-documents/{document}/{action}', [\App\Http\Controllers\CreditCardDocumentController::class, 'transition'])
         ->whereUuid('document')->whereIn('action', ['parse', 'correct', 'submit', 'review', 'return', 'approve'])->name('card-document.transition');
+    Route::get('/dashboard/konsolidasi-saldo-bank', [\App\Http\Controllers\BankConsolidationController::class, 'index'])->name('dashboard.bank-consolidation');
     Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
     Route::get('/workspace/{module}/inventory/{run}', [ParsingController::class, 'inventory'])->whereIn('module', ['statements'])->whereUuid('run')->name('parsing.inventory');
     Route::post('/capital/ar-plans', [WorkingCapitalController::class, 'submitArPlan'])->name('capital.ar-plan');
@@ -119,6 +120,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/{statement}/approve', [ParsingController::class, 'approve'])->whereUuid('statement')->name('approve');
     });
     Route::prefix('intake')->name('intake.')->group(function () {
+        Route::get('/worker/status', [\App\Http\Controllers\IntakeWorkerController::class, 'status'])->name('worker.status');
+        Route::post('/worker/start', [\App\Http\Controllers\IntakeWorkerController::class, 'start'])->middleware('throttle:6,1')->name('worker.start');
         Route::post('/sap-bank-gl', [IntakeController::class, 'bankGl'])->middleware('throttle:20,1')->name('bank-gl');
         Route::post('/accounts', [IntakeController::class, 'account'])->name('account');
         Route::post('/accounts/{account}/active', [IntakeController::class, 'accountActive'])->whereNumber('account')->name('account.active');
@@ -141,6 +144,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('/runs/{run}', [GmailController::class, 'status'])->whereUuid('run')->middleware('throttle:180,1')->name('status');
     });
     Route::prefix('sap')->name('sap.')->group(function () {
+        Route::get('/worker/status', [\App\Http\Controllers\SapWorkerController::class, 'status'])->name('worker.status');
+        Route::post('/worker/start', [\App\Http\Controllers\SapWorkerController::class, 'start'])->middleware('throttle:10,1')->name('worker.start');
         Route::post('/sources', [SapController::class, 'create'])->name('create');
         Route::post('/sources/{source}/active', [SapController::class, 'active'])->whereNumber('source')->name('active');
         Route::post('/sources/{source}/credentials', [SapController::class, 'credentials'])->whereNumber('source')->name('credentials');
@@ -163,6 +168,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('/roles/{role}/active', [AdministrationController::class, 'roleActive'])->whereNumber('role')->name('roles.active');
         Route::post('/companies', [AdministrationController::class, 'createCompany'])->name('companies.create');
         Route::post('/companies/{company}/active', [AdministrationController::class, 'companyActive'])->whereNumber('company')->name('companies.active');
+        Route::post('/companies/{company}/holding', [AdministrationController::class, 'companyHolding'])->whereNumber('company')->name('companies.holding');
         Route::post('/company-access', [AdministrationController::class, 'companyGrant'])->name('company-access');
         Route::post('/audit/verify', [AdministrationController::class, 'verifyAudit'])->name('audit.verify');
     });

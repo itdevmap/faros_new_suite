@@ -4,7 +4,8 @@ export function mountBankWorkbench(root) {
     page.dataset.mounted = 'true';
     const automatic = page.dataset.autoEnabled === '1';
     const searchRun = page.dataset.searchRun;
-    if (!automatic && !searchRun) return;
+    const candidateOnly = page.dataset.autoEnabled !== '1' && page.dataset.candidateEnabled === '1';
+    if (!automatic && !candidateOnly && !searchRun) return;
     const panel = page.querySelector('[data-auto-progress]');
     const message = page.querySelector('[data-auto-message]');
     const retry = page.querySelector('[data-auto-retry]');
@@ -51,20 +52,20 @@ export function mountBankWorkbench(root) {
     async function start(explicitRetry = false) {
         if (!current() || active) return;
         active = true;
-        show('Sistem menyiapkan pencocokan dan approval untuk pasangan exact yang terverifikasi…');
+        show(candidateOnly ? 'Sistem membaca pihak pada mutasi dan mencari pasangan SAP sesuai sumber serta cut-off…' : 'Sistem menyiapkan pencocokan dan approval untuk pasangan exact yang terverifikasi…');
         const body = new URLSearchParams({_token: document.querySelector('meta[name=csrf-token]').content, _source_revision: revision, bank_account_id: page.dataset.account, sap_snapshot_id: page.dataset.snapshot, cutoff: page.dataset.cutoff, retry: explicitRetry ? '1' : '0'});
+        if (candidateOnly) body.set('automatic_candidate', '1');
         try {
-            const data = await request(page.dataset.autoUrl, {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'}, body});
+            const data = await request(candidateOnly ? page.dataset.candidateUrl : page.dataset.autoUrl, {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'}, body});
             if (current()) await poll(data.status_url, data.wait_only === true);
         } catch (error) { if (current()) show(error.message || 'Otomatisasi belum dapat dijalankan.', true); }
         finally { active = false; }
     }
-    retry.addEventListener('click', () => { clearTimeout(timer); if (!automatic || controller.signal.aborted) { location.reload(); return; } void start(true); });
-    if (!automatic) {
-        show('Pencarian kandidat SAP sedang diproses oleh worker…');
-        void poll(searchRun, true);
-    } else if (page.dataset.autoNeedRequest === '1') void start();
-    else if (['queued', 'preparing_review'].includes(page.dataset.autoState) && page.dataset.autoRun) void poll(page.dataset.autoRun);
-    else if (page.dataset.autoState === 'blocked') show('Persiapan review otomatis tertahan. Periksa bukti, izin, hold, atau kebijakan sebelum mencoba lagi.', true);
+    retry.addEventListener('click', () => { clearTimeout(timer); if (controller.signal.aborted) { location.reload(); return; } void start(true); });
+    if (candidateOnly && page.dataset.candidateNeedRequest === '1') void start();
+    else if (candidateOnly && ['queued','running'].includes(page.dataset.candidateRunState) && page.dataset.autoRun) void poll(page.dataset.autoRun, true);
+    else if (!candidateOnly && page.dataset.autoNeedRequest === '1') void start();
+    else if (!candidateOnly && ['queued', 'approving'].includes(page.dataset.autoState) && page.dataset.autoRun) void poll(page.dataset.autoRun);
+    else if (!candidateOnly && page.dataset.autoState === 'blocked') show('Approval otomatis tertahan. Periksa bukti, izin, hold, atau kebijakan sebelum mencoba lagi.', true);
     window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); controller.abort(); }, {once: true});
 }

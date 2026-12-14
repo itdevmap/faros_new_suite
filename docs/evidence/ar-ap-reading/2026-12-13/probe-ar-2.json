@@ -1,0 +1,186 @@
+{
+    "source_id": 2,
+    "module": "ar",
+    "snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+    "raw_object_sizes": [
+        {
+            "object_type": "ChartOfAccounts",
+            "rows_count": 1004,
+            "encrypted_bytes": "4132584"
+        },
+        {
+            "object_type": "CreditNotes",
+            "rows_count": 8,
+            "encrypted_bytes": "324280"
+        },
+        {
+            "object_type": "Deposits",
+            "rows_count": 1,
+            "encrypted_bytes": "2192"
+        },
+        {
+            "object_type": "DownPayments",
+            "rows_count": 1,
+            "encrypted_bytes": "32288"
+        },
+        {
+            "object_type": "IncomingPayments",
+            "rows_count": 4392,
+            "encrypted_bytes": "27968352"
+        },
+        {
+            "object_type": "Invoices",
+            "rows_count": 2910,
+            "encrypted_bytes": "114308784"
+        },
+        {
+            "object_type": "JournalEntries",
+            "rows_count": 21228,
+            "encrypted_bytes": "215203388"
+        },
+        {
+            "object_type": "PurchaseCreditNotes",
+            "rows_count": 56,
+            "encrypted_bytes": "2074788"
+        },
+        {
+            "object_type": "PurchaseDownPayments",
+            "rows_count": 233,
+            "encrypted_bytes": "8260876"
+        },
+        {
+            "object_type": "PurchaseInvoices",
+            "rows_count": 1272,
+            "encrypted_bytes": "58379132"
+        },
+        {
+            "object_type": "VendorPayments",
+            "rows_count": 3163,
+            "encrypted_bytes": "20283492"
+        }
+    ],
+    "authenticated_read_seconds": 23.351,
+    "projection_bytes": {
+        "ChartOfAccounts": 170728,
+        "CreditNotes": 5346,
+        "Deposits": 2,
+        "DownPayments": 755,
+        "IncomingPayments": 4932955,
+        "Invoices": 2287606,
+        "JournalEntries": 6982567,
+        "PurchaseCreditNotes": 2,
+        "PurchaseDownPayments": 2,
+        "PurchaseInvoices": 2,
+        "VendorPayments": 2
+    },
+    "original": {
+        "summary": {
+            "invoices": 2910,
+            "payments": 3625,
+            "controls": [
+                "1.1.2.11.12.02",
+                "100.112.101.01",
+                "1.1.2.11.12.03",
+                "1.1.2.12.12.06",
+                "1.1.2.12.12.01",
+                "1.1.2.12.12.03"
+            ],
+            "control_problems": {
+                "1.1.2.11.12.02": "SETTLEMENT_PAYMENT_CAPACITY",
+                "100.112.101.01": "SETTLEMENT_PAYMENT_CAPACITY"
+            },
+            "automatic_matches": 12,
+            "automatic_amount": "738499.9500"
+        },
+        "rows": {
+            "Invoices": {
+                "status": {
+                    "DISCREPANCY": 2754,
+                    "WAITING_SOURCE": 128,
+                    "NEEDS_REVIEW": 16,
+                    "MATCHED": 12
+                },
+                "reasons": {
+                    "SETTLEMENT_PAYMENT_CAPACITY": 2768,
+                    "IR_COVERAGE_NOT_EXHAUSTIVE": 130,
+                    "CANCELLATION_ASOF_UNPROVEN": 2,
+                    "DOCUMENT_CONTROL_TOTAL_CONFLICT": 1,
+                    "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 1
+                },
+                "null": {
+                    "document_total": 2768,
+                    "open_amount": 2898,
+                    "due_date": 2768
+                }
+            },
+            "IncomingPayments": {
+                "status": {
+                    "WAITING_SOURCE": 3162,
+                    "UNMATCHED": 396,
+                    "NEEDS_REVIEW": 42,
+                    "MATCHED": 25
+                },
+                "reasons": {
+                    "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 3204
+                },
+                "null": {
+                    "open_amount": 3625,
+                    "due_date": 3625
+                }
+            }
+        }
+    },
+    "active_only": {
+        "summary": {
+            "invoices": 2878,
+            "payments": 3583,
+            "controls": [
+                "1.1.2.11.12.02",
+                "100.112.101.01",
+                "1.1.2.11.12.03",
+                "1.1.2.12.12.06",
+                "1.1.2.12.12.01",
+                "1.1.2.12.12.03"
+            ],
+            "control_problems": {
+                "1.1.2.11.12.02": "SETTLEMENT_PAYMENT_CAPACITY",
+                "100.112.101.01": "SETTLEMENT_PAYMENT_CAPACITY"
+            },
+            "automatic_matches": 13,
+            "automatic_amount": "775999.9500"
+        },
+        "rows": {
+            "Invoices": {
+                "status": {
+                    "DISCREPANCY": 2738,
+                    "WAITING_SOURCE": 127,
+                    "MATCHED": 13
+                },
+                "reasons": {
+                    "SETTLEMENT_PAYMENT_CAPACITY": 2738,
+                    "IR_COVERAGE_NOT_EXHAUSTIVE": 127
+                },
+                "null": {
+                    "document_total": 2738,
+                    "open_amount": 2865,
+                    "due_date": 2738
+                }
+            },
+            "IncomingPayments": {
+                "status": {
+                    "WAITING_SOURCE": 3162,
+                    "UNMATCHED": 396,
+                    "MATCHED": 25
+                },
+                "reasons": {
+                    "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 3162
+                },
+                "null": {
+                    "open_amount": 3583,
+                    "due_date": 3583
+                }
+            }
+        }
+    },
+    "peak_memory": 239075328
+}

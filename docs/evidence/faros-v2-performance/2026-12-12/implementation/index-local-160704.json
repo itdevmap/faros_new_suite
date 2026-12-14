@@ -1,0 +1,30 @@
+{
+    "mode": "local",
+    "at_utc": "2026-12-12T16:07:04+00:00",
+    "guards": [
+        {
+            "name": "sap_snapshot_rows_no_update",
+            "table": "sap_snapshot_rows",
+            "verb": "UPDATE",
+            "unconditional_rejection": true
+        },
+        {
+            "name": "sap_snapshot_rows_no_delete",
+            "table": "sap_snapshot_rows",
+            "verb": "DELETE",
+            "unconditional_rejection": true
+        },
+        {
+            "name": "sap_snapshots_no_update",
+            "table": "sap_snapshots",
+            "verb": "UPDATE",
+            "unconditional_rejection": true
+        },
+        {
+            "name": "sap_snapshots_no_delete",
+            "table": "sap_snapshots",
+            "verb": "DELETE",
+            "unconditional_rejection": true
+        }
+    ]
+}

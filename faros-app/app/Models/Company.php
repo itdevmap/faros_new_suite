@@ -12,6 +12,6 @@ class Company extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_active' => 'boolean', 'is_holding' => 'boolean', 'holding_version' => 'integer'];
     }
 }

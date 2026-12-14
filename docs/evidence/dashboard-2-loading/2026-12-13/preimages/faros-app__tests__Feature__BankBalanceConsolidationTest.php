@@ -1,0 +1,132 @@
+<?php
+namespace Tests\Feature;
+
+use App\Models\BankAccount;
+use App\Services\Reporting\{BankBalanceConsolidation, DashboardDisplayProjection};
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\{DB, Http, Queue};
+use Tests\Support\ReconciliationFixture;
+use Tests\TestCase;
+
+class BankBalanceConsolidationTest extends TestCase
+{
+    use DatabaseTransactions, ReconciliationFixture;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app(\Illuminate\Testing\ParallelTesting::class)->resolveTokenUsing(fn ()=>'bank-consolidation-'.getmypid());
+        $this->financeFixture(); $this->give($this->maker,'finance_accounting_manager');
+        Http::swap(new \Illuminate\Http\Client\Factory); Http::preventStrayRequests();
+        app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02');
+    }
+    private function input(array $overrides=[]): array
+    {
+        return array_replace(['company_ids'=>[$this->company->id],'source_id'=>$this->source->id,'environment'=>'Testing','currency'=>'IDR','cutoff'=>'2026-11-02'],$overrides);
+    }
+    private function build(array $overrides=[]): array
+    {
+        return app(BankBalanceConsolidation::class)->build($this->maker,$this->input($overrides));
+    }
+    private function extra(array $overrides=[]): BankAccount
+    {
+        return BankAccount::create(array_replace($this->account->getAttributes(),['id'=>null,'account_number'=>'QA00005678',
+            'account_hash'=>hash('sha256',random_bytes(16)),'last_four'=>'5678','gl_account'=>'OTHER_BANK_GL'],$overrides));
+    }
+    public function test_exact_verified_bank_and_same_date_gl_with_traceability_and_no_finance_or_sap_writes(): void
+    {
+        $before=[];foreach(['bank_allocations','reconciliation_cases','reconciliation_snapshots','approved_statement_snapshots'] as $t)$before[$t]=DB::table($t)->count();
+        $r=$this->build();$g=$r['groups']['IDR'];
+        $this->assertSame(1,$r['account_count']);$this->assertSame('0.0000',$g['difference']);
+        $this->assertNotNull($g['verified']);$this->assertNull($g['provisional']);$this->assertSame(1,$g['counts']['VALID']);
+        $this->assertSame($g['verified'],$g['paired_bank']);$this->assertSame($g['gl'],$g['paired_gl']);
+        $this->assertNotNull($r['rows'][0]['snapshot_id']);$this->assertStringContainsString('statement_snapshot_id=',$r['rows'][0]['url']);
+        $this->assertStringContainsString('import_id=',$r['rows'][0]['source_url']);
+        foreach($before as $t=>$n)$this->assertSame($n,DB::table($t)->count());Http::assertNothingSent();
+    }
+    public function test_historical_balance_is_provisional_and_missing_accounts_do_not_turn_into_zero(): void
+    {
+        $this->extra();$r=$this->build(['cutoff'=>'2026-11-03']);$g=$r['groups']['IDR'];
+        $this->assertNull($g['verified']);$this->assertNotNull($g['provisional']);$this->assertNull($g['difference']);
+        $this->assertSame(1,$g['counts']['PROVISIONAL']);$this->assertSame(1,$g['counts']['MISSING']);
+        $this->assertSame('2026-11-02',$r['rows'][0]['evidence_date']);$this->assertNull($r['rows'][1]['verified']);
+    }
+    public function test_shared_coa_never_duplicates_gl_or_hides_valid_bank_evidence(): void
+    {
+        $this->extra(['gl_account'=>$this->account->gl_account]);$r=$this->build();
+        $this->assertNotNull($r['groups']['IDR']['verified']);$this->assertNull($r['groups']['IDR']['difference']);
+        $this->assertNull($r['groups']['IDR']['gl']);$this->assertTrue($r['rows'][0]['shared_coa']);
+    }
+    public function test_currency_environment_and_source_isolation(): void
+    {
+        $this->extra(['currency_code'=>'USD']);$this->extra(['environment'=>'Production']);
+        $r=$this->build();$this->assertSame(2,$r['account_count']);$this->assertSame(1,$r['groups']['USD']['accounts']);
+        $this->assertNull($r['groups']['USD']['verified']);$this->assertNotNull($r['groups']['IDR']['verified']);
+        $r=$this->build(['source_id'=>999999999]);$this->assertSame(0,$r['account_count']);$this->assertSame(1,$r['company_count']);
+    }
+    public function test_permission_is_rechecked_for_service_and_route(): void
+    {
+        $this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',['company_id'=>999999999]))->assertForbidden();
+        $this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',['cutoff'=>'not-a-date']))->assertSessionHasErrors('cutoff');
+        $this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',['sort'=>'arbitrary']))->assertSessionHasErrors('sort');
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        app(BankBalanceConsolidation::class)->build($this->maker,$this->input(['company_ids'=>[999999999]]));
+    }
+    public function test_ready_page_has_actual_data_drilldowns_and_guarded_export(): void
+    {
+        $r=$this->build();
+        $this->mock(DashboardDisplayProjection::class)->shouldReceive('read')->andReturn(['status'=>'READY','data'=>$r,'prepared_at'=>gmdate('c')]);
+        $query=['company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-02','currency'=>'IDR'];
+        $this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',$query))->assertOk()
+            ->assertSee('Dashboard 2 — Konsolidasi Saldo Bank')->assertSee('data-d2-company',false)->assertSee('d2-donut',false)->assertSee($this->company->company_code);
+        $this->get(route('dashboard.bank-consolidation',$query+['format'=>'csv']))->assertOk()->assertDownload('faros-bank-consolidation-2026-11-02.csv');
+        $this->get(route('dashboard.bank-consolidation',$query+['issue'=>'difference']))->assertOk()->assertSee('Tidak ada perusahaan sesuai filter.');
+        $this->get(route('dashboard.bank-consolidation',['company_id'=>$this->company->id]))->assertOk()->assertSee('2026-11-02');
+        $this->post('/context/source',['source_choice'=>'sap:'.$this->source->id,'context_company_id'=>$this->company->id,'return_page'=>'dashboard-bank'])
+            ->assertRedirect(route('dashboard.bank-consolidation'));
+        $this->get(route('dashboard.bank-consolidation',['cutoff'=>'2026-11-02']))->assertOk()->assertSee($this->company->company_code);
+        $this->get(route('dashboard.bank-consolidation',['source_id'=>999999999]))->assertStatus(409);
+    }
+    public function test_pending_navigation_does_not_build_financial_read_model(): void
+    {
+        // This page must stay asynchronous even when the older dashboard's
+        // optional async flag is disabled (including default Production config).
+        Queue::fake();config(['v2.dashboard_async_display'=>false,'queue.default'=>'database']);
+        $this->mock(BankBalanceConsolidation::class)->makePartial()->shouldNotReceive('build');
+        $r=app(DashboardDisplayProjection::class)->read('bank_consolidation',$this->maker,$this->input(['cutoff'=>'2026-11-01']));
+        $this->assertSame('PREPARING',$r['status']);$this->assertNull($r['data']);
+        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($job)=>$job->kind==='bank_consolidation');
+        Http::assertNothingSent();
+    }
+    public function test_thirteen_authorized_companies_and_sixty_accounts_are_dynamic_without_dummy_balances(): void
+    {
+        $ids=[$this->company->id];
+        for($i=1;$i<=12;$i++) {
+            $c=app(\App\Services\SecurityAdministration::class)->company($this->admin,['company_code'=>'D2QA'.$i,'company_name'=>'Synthetic Dashboard 2 scale '.$i]);
+            app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$c->id,true,false);
+            $source=app(\App\Services\Sap\SapRegistry::class)->create($this->admin,['company_id'=>$c->id,'environment'=>'Testing',
+                'company_db'=>'D2_SYNTHETIC_'.$i,'base_url'=>'https://erp.example.invalid:50000/b1s/v2','credential_reference'=>'D2_QA_'.$i]);
+            $ids[]=$c->id;
+            for($j=0;$j<5;$j++)$this->extra(['company_id'=>$c->id,'sap_data_source_id'=>$source->id,'gl_account'=>'QA_GL_'.$j]);
+        }
+        $r=$this->build(['company_ids'=>$ids,'source_id'=>null]);
+        $this->assertSame(13,$r['company_count']);$this->assertSame(61,$r['account_count']);
+        $this->assertSame(61,$r['groups']['IDR']['accounts']);$this->assertSame(60,$r['groups']['IDR']['counts']['MISSING']);
+        $this->assertSame(1,$r['groups']['IDR']['verified_known']);
+        $this->assertSame(61,count(array_unique(array_column($r['rows'],'id'))));
+        Http::assertNothingSent();
+    }
+    public function test_current_weekly_workspace_and_sap_navigation_keep_existing_routes_and_approval_boundaries(): void
+    {
+        $this->actingAs($this->maker);
+        $this->post('/context/source',['source_choice'=>'sap:'.$this->source->id,'context_company_id'=>$this->company->id])->assertRedirect();
+        foreach(config('faros.modules.working-capital.tabs') as $tab) {
+            $expected=in_array($tab,['Ringkasan','Laporan'],true)?app(\App\Support\FinancialPage::class)->view('working-capital'):'workspace.pages.weekly-workspace';
+            $this->get('/workspace/working-capital?'.http_build_query(['tab'=>$tab]))->assertOk()->assertViewIs($expected);
+        }
+        $before=DB::table('approved_statement_snapshots')->count();
+        $this->get('/workspace/sap')->assertOk();
+        $this->assertSame($before,DB::table('approved_statement_snapshots')->count());
+        Http::assertNothingSent();
+    }
+}

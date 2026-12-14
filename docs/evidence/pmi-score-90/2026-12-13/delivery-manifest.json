@@ -1,0 +1,77 @@
+{
+  "tests": 22,
+  "assertions": 173,
+  "browser_checks": 14,
+  "all_passed": true,
+  "reverse_patch_checked": true,
+  "files": {
+    "faros-app/app/Services/Reconciliation/BankConfidenceSelection.php": {
+      "before_sha256": null,
+      "after_sha256": "9ea70d1ca4aead27d81980483fb6faa223d8e69155f3426c97f2846bfd2c6876"
+    },
+    "faros-app/app/Services/Reconciliation/SmartBankMatching.php": {
+      "before_sha256": "4fca834729cffd21dd5ba1d85dd7d700ab7465c031d1d6f5a86dee62b9d7592d",
+      "after_sha256": "c2fba5c48b84479a7efe92068a08affdcd6a3b48aef33bbe36a8bd4cdf20d737"
+    },
+    "faros-app/app/Services/Reconciliation/ReconciliationTasks.php": {
+      "before_sha256": "4a6adc17ea429bf50b5f49ace8a6a9625211dfe6bab7a4c82aaa0d0bf0e24b29",
+      "after_sha256": "e9d1c22a49dca30d3ef723d72fdcf521443bd2681c0fd0c20452727038b86cf3"
+    },
+    "faros-app/app/Support/OperationMessage.php": {
+      "before_sha256": "96685ae8b12159fbc608c3180dc7544c5662c8c46ad192a5e5b001445bb4f4b3",
+      "after_sha256": "aab7819f971ece413d810e472faf63cef7de5f649adaf2a761083850b02ff647"
+    },
+    "faros-app/resources/views/workspace/pages/bank-workbench.blade.php": {
+      "before_sha256": "439ffcd68f3aeb6b695714b07b99c7543ed5634dd983f8154bf339e96d1da95c",
+      "after_sha256": "29c853caeddc40bc73db0ce31ebeb145589ddf2aaf3e58ce1d03028ff3761f80"
+    },
+    "faros-app/resources/views/workspace/pages/bank-matching-v2.blade.php": {
+      "before_sha256": "ca242cecc639a2a746383bccce63f149d084df7bef4b69ea15f6c6ef9fb5ca67",
+      "after_sha256": "268a8b06732e88d16496fe4231043b50dd0abc0c351f1ea443295a9b3ca5da34"
+    },
+    "faros-app/config/v2.php": {
+      "before_sha256": "1cc89b46d440fe6d9f71716c65478f73e46afe366fd945e42377fa65445df6fd",
+      "after_sha256": "9cb9c9a9945f7374d80942187db779eede4bd8b5177326c755225a72e15262aa"
+    },
+    "faros-app/.env.example": {
+      "before_sha256": "71a8cf5a86f41988e97b9c209d2d783b8ad11fe18082ca6133b3dbbbd0abc653",
+      "after_sha256": "ac459ae0b8894108a68b9321d038df3202738fe11963d49d93d09fbc0088aeef"
+    },
+    "faros-app/tests/Unit/BankConfidenceSelectionTest.php": {
+      "before_sha256": null,
+      "after_sha256": "924c5104ac632234cedb84c365a28d93c73d336a430f3e3bef6e17e1a0bd9f0b"
+    },
+    "faros-app/tests/Feature/SmartBankMatchingV2Test.php": {
+      "before_sha256": "416c4618efe59c89df97b25e39a2de26d0b97ae7baa8e23903d1988f33e3371a",
+      "after_sha256": "e7a8520979314498567caf6b346a75ec0222de0a550915f7e00ed7112463f5d3"
+    }
+  },
+  "before_states": {
+    "MATCHED / READY_FOR_REVIEW": 138,
+    "AMBIGUOUS / DRAFT": 24,
+    "NEEDS_REVIEW / DRAFT": 18
+  },
+  "after_states": {
+    "MATCHED / FINALIZED": 83,
+    "MATCHED / READY_FOR_REVIEW": 66,
+    "NEEDS_REVIEW / DRAFT": 19,
+    "AMBIGUOUS / DRAFT": 12
+  },
+  "new_ranked_results": 8,
+  "preserved_finance_source_security_tables": [
+    "bank_allocations",
+    "reconciliation_cases",
+    "reconciliation_snapshots",
+    "bank_transactions",
+    "approved_statement_snapshots",
+    "sap_snapshots",
+    "sap_data_sources",
+    "bank_accounts",
+    "user_company_access",
+    "user_roles",
+    "role_permissions"
+  ],
+  "migrations": 35,
+  "scope": "PMI company3/source3/Production/CompanyDB PMI only; candidate matching, no new financial approval directive; prior job434 approvals completed before matching baseline",
+  "limitations": "Synthetic Testing tests/browser are technical evidence, not business UAT. Historical baseline includes independent prior exact-only approval job434."
+}

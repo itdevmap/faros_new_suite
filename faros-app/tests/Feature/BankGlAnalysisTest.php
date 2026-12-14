@@ -25,6 +25,32 @@ class BankGlAnalysisTest extends TestCase
         foreach([['4','50000','0'],['5','0','50000']] as [$id,$debit,$credit])$this->objects['JournalEntries'][]=['JdtNum'=>(int)$id,'ReferenceDate'=>'2026-11-01','JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>$debit,'Credit'=>$credit]]];
         $this->sap=$this->snapshot();$r=$this->read();$this->assertSame('0.0000',$r['comparison']['movement_difference']);$this->assertSame('-50000.0000',$r['movement']['in_difference']);$this->assertSame('-50000.0000',$r['movement']['out_difference']);$this->assertSame(4,$r['gl_allocation']['open_count']);$this->assertTrue($r['net_zero_only']);
     }
+    public function test_opening_difference_bridge_and_account_scope_explain_distinct_balance_and_movement():void{
+        $this->objects['JournalEntries'][0]['JournalEntryLines'][0]['Debit']='1050000';
+        $this->sap=$this->snapshot();$r=$this->read();
+        $this->assertSame('0.0000',$r['comparison']['movement_difference']);
+        $this->assertSame('-50000.0000',$r['comparison']['closing_difference']);
+        $response=$this->actingAs($this->maker)->get($this->url());
+        $response->assertOk()->assertSee('data-gl-account-scope',false)->assertSee('data-gl-balance-bridge',false)
+            ->assertSee('data-gl-opening-difference',false)->assertSee('Rp -50.000')->assertDontSee('Memerlukan baseline yang sah');
+    }
+
+    public function test_zero_net_with_nonzero_gross_difference_is_explicitly_explained():void{
+        foreach([['4','50000','0'],['5','0','50000']] as [$id,$debit,$credit])$this->objects['JournalEntries'][]=['JdtNum'=>(int)$id,'ReferenceDate'=>'2026-11-01','JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>$debit,'Credit'=>$credit]]];
+        $this->sap=$this->snapshot();
+        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-gl-gross-warning',false)
+            ->assertSee('Neto nol tidak berarti seluruh transaksi cocok.');
+    }
+
+    public function test_summary_drillthrough_preserves_snapshot_cutoff_and_names_movement_scope():void{
+        $this->sap=$this->snapshot($this->objects,'2026-10-31','2026-11-03');
+        $response=$this->actingAs($this->maker)->get($this->url(['cutoff'=>'2026-11-03']));
+        $response->assertOk()->assertSee('Selisih Mutasi Neto Bank–GL')->assertSee('bukan selisih saldo akhir');
+        $html=$response->getContent();preg_match('/class="bank-summary-link"[^>]*href="([^"]+)"/',$html,$matches);
+        parse_str(parse_url(html_entity_decode($matches[1]),PHP_URL_QUERY),$query);
+        $this->assertSame('2026-11-03',$query['cutoff']);
+        $this->assertSame($this->sap->id,$query['snapshot_id']);
+    }
     public function test_partial_and_multiple_final_allocations_count_once_while_draft_does_not():void{
         $w=app(ReconciliationWorkflow::class);$c=$w->createBank($this->maker,$this->bankInput([['bank_transaction_id'=>$this->tx[0]->id,'gl_key'=>'2:0','amount'=>'75000']]));$this->assertSame('200000.0000',$this->read()['bank_allocation']['remaining_in']);
         $this->approvedCase($c);$r=$this->read();$this->assertSame(1,$r['bank_allocation']['partial']);$this->assertSame('125000.0000',$r['bank_allocation']['remaining_in']);$this->assertSame('125000.0000',$r['gl_allocation']['remaining_in']);

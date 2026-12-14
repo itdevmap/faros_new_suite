@@ -42,9 +42,16 @@ class ReportCenterController extends Controller
         $cutoff = $kind === 'working_capital' ? $today->startOfWeek()->subDay()->toDateString() : $today->toDateString();
         $input = $analysis['parameters'] ?? array_replace(['company_ids' => [$ids[0]], 'environment' => config('faros.data_partition'), 'currency' => 'IDR', 'period_start' => $today->startOfMonth()->toDateString(), 'period_end' => $request->input('cutoff', $cutoff), 'cutoff' => $cutoff, 'sla_hours' => 48, 'source_id' => null, 'bank_account_id' => null, 'card_code' => null, 'status' => null, 'ar_control' => null, 'ap_control' => null, 'weeks' => 4, 'as_of' => $today->toDateString()], $request->only('company_ids', 'environment', 'currency', 'period_start', 'period_end', 'cutoff', 'sla_hours', 'source_id', 'bank_account_id', 'card_code', 'status', 'ar_control', 'ap_control', 'weeks', 'as_of'));
         $error = null;
+        $reportDisplay = null;
         try {
-            $analysis ??= $center->calculate($request->user(), $kind, $input);
-            $input = $analysis['parameters'];
+            if ($analysis === null && config('v2.report_async_display')) {
+                $reportDisplay = app(\App\Services\Reporting\ReportDisplayProjection::class)->read($kind, $request->user(), $input);
+                $analysis = $reportDisplay['data'];
+                $input = $reportDisplay['parameters'];
+            } else {
+                $analysis ??= $center->calculate($request->user(), $kind, $input);
+            }
+            $input = $analysis['parameters'] ?? $input;
         } catch (DomainException $e) {
             $error = 'Laporan belum dapat dihitung. Periksa periode, sumber dan kelengkapan bukti. Kode: '.$e->getMessage();
             app(AuditTrailService::class)->append('reports', 'report_center.rejected', 'report_workspace', actorId: $request->user()->id, after: ['status' => $kind, 'reason_code' => 'CALCULATION_REFUSED']);
@@ -63,7 +70,7 @@ class ReportCenterController extends Controller
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $today->toDateString()];
         app(AuditTrailService::class)->append('reports', 'report_center.viewed', 'report_workspace', actorId: $request->user()->id, after: ['status' => $kind, 'entity_ids' => $analysis['access_company_ids'] ?? []]);
 
-        return view(\App\Support\ReportPage::VIEW, app(\App\Support\ReportPage::class)->operational(compact('tabs', 'kind', 'analysis', 'input', 'error', 'companies', 'sources', 'accounts', 'rows', 'history', 'canExport', 'canCapture', 'report', 'preview', 'managementWorkspace', 'operational', 'reportCenterWorkspace')));
+        return view(\App\Support\ReportPage::VIEW, app(\App\Support\ReportPage::class)->operational(compact('tabs', 'kind', 'analysis', 'input', 'error', 'companies', 'sources', 'accounts', 'rows', 'history', 'canExport', 'canCapture', 'report', 'preview', 'managementWorkspace', 'operational', 'reportCenterWorkspace', 'reportDisplay')));
     }
 
     public function capture(Request $request)

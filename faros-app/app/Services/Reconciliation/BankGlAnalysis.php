@@ -11,10 +11,11 @@ use Illuminate\Support\Facades\DB;
 /** Read model only. Reuses authenticated cash lines and final allocations, never publishes matches. */
 class BankGlAnalysis
 {
-    public function read(User $actor, BankAccount $account, string $snapshotId, string $cutoff, ?string $statementId=null, array $pages=[]): ?array
+    public function read(User $actor, BankAccount $account, string $snapshotId, string $cutoff, ?string $statementId=null, array $pages=[], bool $deferBuild=false): ?array
     {
         app(AccessControl::class)->authorize($actor,'bank.match.view',$account->company_id);
-        return DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages){
+        $preparedAt=null;$refreshing=false;
+        $analysis=DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,&$preparedAt,&$refreshing){
             $engine=app(BankReconciliation::class);
             $context=app(SnapshotEvidence::class)->publishedContext($snapshotId,['JournalEntries','ChartOfAccounts'],$cutoff);
             $engine->account($account->id,$context);
@@ -22,8 +23,10 @@ class BankGlAnalysis
             $query=ApprovedStatementSnapshot::where('company_id',$account->company_id)->where('bank_account_id',$account->id)->where('environment',$account->environment)->where('currency_code',$account->currency_code)->where('period_start','>=',$start)->where('period_end','<=',$cutoff);
             $statement=$statementId?(clone $query)->whereKey($statementId)->first():(clone $query)->orderByDesc('period_end')->orderByDesc('approved_at')->orderBy('id')->first();
             if(!$statement){if($statementId)throw new DomainException('BANK_COMPARISON_WINDOW');return null;}
-            $comparison=$engine->displayComparison($actor,$account->id,$snapshotId,$statement->id,$statement->period_end,$cutoff);
-            $projection=app(BankWorkspaceProjection::class)->read($actor,$account->id,$snapshotId,$cutoff);
+            $projection=app(BankWorkspaceProjection::class)->read($actor,$account->id,$snapshotId,$cutoff,deferBuild:$deferBuild,linesOnly:true);
+            $preparedAt=$projection['prepared_at']??null;
+            $comparison=$engine->displayComparison($actor,$account->id,$snapshotId,$statement->id,$statement->period_end,$cutoff,deferBuild:$deferBuild);
+            $refreshing=!empty($projection['refreshing'])||!empty($comparison['refreshing']);
             $lines=array_filter($projection['lines'],fn($l)=>$l['date']>=$statement->period_start&&$l['date']<=$statement->period_end);
             $tx=BankTransaction::where('company_id',$account->company_id)->where('bank_account_id',$account->id)->where('environment',$account->environment)->whereIn('id',DB::table('statement_transaction_links')->where('approved_statement_snapshot_id',$statement->id)->select('bank_transaction_id'))->orderBy('transaction_date')->orderBy('id')->get();
             $proof=app(StatementEvidence::class)->check(\App\Models\BankStatement::findOrFail($statement->bank_statement_id));
@@ -38,6 +41,7 @@ class BankGlAnalysis
             $matching=$this->matchingReasons($account,$context,$cutoff,array_column($bankAllocation['open'],'id'));
             return ['statement_id'=>$statement->id,'cutoff'=>$cutoff,'currency'=>$account->currency_code,'comparison'=>$comparison,'movement'=>$movement,'offsets'=>$offsets,'matching_reasons'=>$matching['reasons'],'matching_constraints'=>$matching['constraints'],'daily'=>$this->page($daily,(int)($pages['day_page']??1)),'bank'=>$this->page($bankAllocation['open'],(int)($pages['bank_page']??1)),'gl'=>$this->page($glAllocation['open'],(int)($pages['gl_page']??1)),'bank_allocation'=>array_diff_key($bankAllocation,['open'=>true]),'gl_allocation'=>array_diff_key($glAllocation,['open'=>true]),'allocation_basis'=>'Current authenticated finalized FAROS allocations; not historical SAP reconciliation','net_zero_only'=>D::cmp($comparison['movement_difference'],'0')===0&&($bankAllocation['open_count']>0||$glAllocation['open_count']>0||!$comparison['history_complete'])];
         },3);
+        return $analysis===null?null:$analysis+['prepared_at'=>$preparedAt, 'refreshing'=>$refreshing];
     }
 
     /** Exact gross and daily movement. SAP bank-asset debit=in, credit=out. */
@@ -72,13 +76,14 @@ class BankGlAnalysis
         $states=\App\Models\BankMatchCurrent::whereIn('bank_transaction_id',$ids)->get()->keyBy('bank_transaction_id');
         app(BankMatchingState::class)->verifyMany($states);
         $results=\App\Models\BankMatchResult::whereIn('id',$states->pluck('bank_match_result_id')->filter())->get()->keyBy('id');
+        $resultEvents=app(MatchingEvidence::class)->latestRecords('matching.evaluated',$results->keys());
         $runs=\App\Models\BankMatchingRun::whereIn('id',$results->pluck('bank_matching_run_id')->unique())->get()->keyBy('id');
         $engine=app(SmartBankMatching::class);foreach($runs as $run)$engine->runIntegrity($run);
         $candidates=\App\Models\BankMatchCandidate::whereIn('bank_match_result_id',$results->keys())->where('rank',1)->get()->keyBy('bank_match_result_id');
         $reference=app(BankReferenceException::class)->current();$out=$constraints=[];
         foreach($ids as $id){$state=$states->get($id);$result=$state?$results->get($state->bank_match_result_id):null;$reason='NOT_ANALYZED';
             if($state&&($state->company_id!==$account->company_id||$state->sap_data_source_id!==$account->sap_data_source_id||$state->bank_account_id!==$account->id||$state->environment!==$account->environment))throw new DomainException('BANK_MATCH_STATE_INTEGRITY');
-            if($result){$p=$engine->resultIntegrity($result);$run=$runs->get($result->bank_matching_run_id);
+            if($result){$p=$engine->resultIntegrity($result,$resultEvents->get($result->id));$run=$runs->get($result->bank_matching_run_id);
                 if(!$run||$result->bank_transaction_id!==$id||$run->company_id!==$account->company_id||$run->sap_data_source_id!==$account->sap_data_source_id||$run->environment!==$account->environment||$run->bank_account_id!==$account->id)throw new DomainException('BANK_MATCH_RESULT_INTEGRITY');
                 $reason=$p['reason_code'];
                 if($run->sap_snapshot_id!==$context['snapshot']->id||$run->cutoff!==$cutoff||$run->source_version!==$context['source']->version||!app(BankReferenceException::class)->same($run->policy['reference_exception']??null,$reference))$reason='STALE_ANALYSIS';

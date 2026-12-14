@@ -1,0 +1,118 @@
+<?php
+
+namespace App\Services\Reconciliation;
+
+use App\Models\{ApprovedStatementSnapshot, BankAccount, BankStatement, Company, User};
+use App\Services\{AccessControl, Parsing\StatementEvidence};
+use App\Support\Decimal as D;
+use DomainException;
+use Illuminate\Support\Facades\DB;
+
+/** Display only: registered accounts of one authenticated company/source, at one date. */
+class BankBalanceOverview
+{
+    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate): array
+    {
+        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate) {
+            $context = app(SnapshotEvidence::class)->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+            $snapshot = $context['snapshot'];
+            app(AccessControl::class)->authorize($actor, 'bank.match.view', $snapshot->company_id);
+            $start = app(SapActivityWindow::class)->start($context);
+            if ($balanceDate < $start || $balanceDate > $cutoff) {
+                throw new DomainException('BANK_COMPARISON_WINDOW');
+            }
+            $accounts = BankAccount::where('company_id', $snapshot->company_id)
+                ->where('sap_data_source_id', $snapshot->sap_data_source_id)
+                ->where('environment', $snapshot->environment)->where('is_active', true)->orderBy('id')->get();
+            $statements = ApprovedStatementSnapshot::whereIn('bank_account_id', $accounts->modelKeys())
+                ->where('company_id', $snapshot->company_id)->where('environment', $snapshot->environment)
+                ->where('period_end', $balanceDate)->orderByDesc('approved_at')->orderBy('id')->get()->groupBy('bank_account_id');
+            $coverage = $context['coverage'];
+            $complete = ($coverage['journal_collection_checked'] ?? false) === true
+                && (($coverage['first_journal_date'] ?? null) === null || $snapshot->period_start <= $coverage['first_journal_date']);
+            $groups = []; $gl = [];
+            $openingEvidence = app(BankGlOpeningEvidence::class);
+            foreach ($accounts as $account) {
+                $currency = $account->currency_code;
+                $row = ['id' => $account->id, 'bank' => $account->bank_code, 'last_four' => $account->last_four,
+                    'coa' => $account->gl_account, 'bank_balance' => null, 'gl_balance' => null,
+                    'bank_status' => 'Belum ada rekening koran approved pada tanggal ini',
+                    'gl_status' => $account->gl_account ? 'Riwayat jurnal / saldo awal GL belum lengkap' : 'COA belum dipetakan',
+                    'shared_coa' => false, 'difference' => null, 'pending' => false];
+                $statement = ($statements[$account->id] ?? collect())->firstWhere('currency_code', $currency);
+                if ($statement) {
+                    try {
+                        $payload = $statement->payload;
+                        $original = BankStatement::findOrFail($statement->bank_statement_id);
+                        if ($original->status !== 'approved' || $original->bank_account_id !== $account->id
+                            || ! hash_equals($statement->content_hash, app(SnapshotEvidence::class)->hash($payload))
+                            || ! app(StatementEvidence::class)->check($original)['validation']['validated']) {
+                            throw new DomainException('BANK_STATEMENT_EVIDENCE');
+                        }
+                        $row['bank_balance'] = D::of($payload['closing_balance']);
+                        $row['bank_status'] = 'Rekening koran approved';
+                    } catch (DomainException $e) {
+                        $row['bank_status'] = 'Bukti rekening koran perlu diperiksa administrator';
+                    }
+                }
+                $opening = ! $complete && $account->gl_account ? $openingEvidence->opening($context, $account) : null;
+                if (($complete || $opening !== null) && $account->gl_account) {
+                    $key = $currency.'|'.$account->gl_account;
+                    if (! isset($gl[$key])) {
+                        try {
+                            // Other accounts never force a synchronous full-source rebuild on navigation.
+                            $p = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, dailyOnly: true, deferBuild: true);
+                            $gl[$key] = ['balance' => D::add($opening??'0.0000', D::sum(array_column(array_filter($p['lines'], fn ($l) => $l['date'] <= $balanceDate), 'signed'))), 'status' => 'Saldo awal dan mutasi GL terverifikasi'];
+                        } catch (DomainException $e) {
+                            $gl[$key] = ['balance' => null, 'status' => match ($e->getMessage()) {
+                                'BANK_PROJECTION_PENDING' => 'Menyiapkan saldo GL; muat ulang setelah worker selesai',
+                                'BANK_PROJECTION_WORKER_REQUIRED' => 'Worker tampilan belum tersedia',
+                                default => 'Bukti / mata uang COA belum dapat diverifikasi',
+                            }];
+                        }
+                    }
+                    $row['gl_balance'] = $gl[$key]['balance'];
+                    $row['gl_status'] = $gl[$key]['status'];
+                    $row['pending'] = str_starts_with($row['gl_status'], 'Menyiapkan saldo GL');
+                }
+                $groups[$currency][] = $row;
+            }
+            $result = [];
+            foreach ($groups as $currency => $rows) {
+                $frequency = array_count_values(array_filter(array_column($rows, 'coa')));
+                foreach ($rows as &$row) {
+                    $row['shared_coa'] = ($frequency[$row['coa'] ?? ''] ?? 0) > 1;
+                    if (! $row['shared_coa'] && $row['bank_balance'] !== null && $row['gl_balance'] !== null) {
+                        $row['difference'] = D::sub($row['bank_balance'], $row['gl_balance']);
+                    }
+                }
+                unset($row);
+                $result[] = $this->totals($currency, $rows);
+            }
+            return ['company' => Company::findOrFail($snapshot->company_id)->only(['company_code', 'company_name']),
+                'source_id' => $snapshot->sap_data_source_id, 'environment' => $snapshot->environment,
+                'date' => $balanceDate, 'snapshot_cutoff' => $cutoff, 'groups' => $result];
+        }, 3);
+    }
+
+    /** Unknown values remain null; a shared COA contributes once per currency. */
+    public function totals(string $currency, array $rows): array
+    {
+        $bank = []; $gl = []; $mapped = []; $unmapped = 0;
+        foreach ($rows as $row) {
+            if ($row['bank_balance'] !== null) { $bank[] = $row['bank_balance']; }
+            if ($row['coa']) {
+                $mapped[$row['coa']] = true;
+                if ($row['gl_balance'] !== null) { $gl[$row['coa']] = $row['gl_balance']; }
+            } else { $unmapped++; }
+        }
+        $bankTotal = count($bank) === count($rows) && count($rows) ? D::sum($bank) : null;
+        $glTotal = ! $unmapped && count($gl) === count($mapped) && count($mapped) ? D::sum($gl) : null;
+        $paired = array_values(array_filter(array_column($rows, 'difference'), fn ($v) => $v !== null));
+        return ['currency' => $currency, 'rows' => $rows, 'bank_total' => $bankTotal, 'gl_total' => $glTotal,
+            'paired_difference' => count($paired) ? D::sum($paired) : null, 'paired_count' => count($paired),
+            'bank_subtotal' => count($bank) ? D::sum($bank) : null, 'gl_subtotal' => count($gl) ? D::sum($gl) : null,
+            'bank_known' => count($bank), 'account_count' => count($rows), 'gl_known' => count($gl), 'coa_count' => count($mapped),
+            'unmapped' => $unmapped, 'difference' => $bankTotal !== null && $glTotal !== null ? D::sub($bankTotal, $glTotal) : null];
+    }
+}

@@ -148,7 +148,7 @@ class ReconciliationWorkflow
 
                 return $old;
             }
-            $e = app(SnapshotEvidence::class)->readFinancial($d['sap_snapshot_id'], ['JournalEntries', 'ChartOfAccounts'], $d['cutoff']);
+            $e = app(SnapshotEvidence::class)->readBank($d['sap_snapshot_id'], $account->id, $d['cutoff']);
             app(BankReconciliation::class)->account($account->id, $e);
             $s = $e['snapshot'];
             unset($e); // Release payload before independently preparing the draft.
@@ -216,6 +216,18 @@ class ReconciliationWorkflow
 
     public function transition(User $actor, string $id, string $action, int $version): ?ReconciliationSnapshot
     {
+        return $this->transitionCase($actor, $id, $action, $version, false);
+    }
+
+    /** Policy-authenticated machine decision, never a manual route parameter. */
+    public function transitionAutomatic(User $actor, string $id, string $action, int $version): ?ReconciliationSnapshot
+    {
+        if (!in_array($action, ['submit','review','approve'], true)) { throw new DomainException('RECON_ACTION_INVALID'); }
+        return $this->transitionCase($actor, $id, $action, $version, true);
+    }
+
+    private function transitionCase(User $actor, string $id, string $action, int $version, bool $automatic): ?ReconciliationSnapshot
+    {
         if (! in_array($action, ['submit', 'review', 'return', 'reject', 'approve', 'withdraw'], true)) {
             throw new DomainException('RECON_ACTION_INVALID');
         }
@@ -236,7 +248,7 @@ class ReconciliationWorkflow
             app(AccessControl::class)->authorize($actor, $permission, $company);
         }
         try {
-            return DB::transaction(function () use ($actor, $id, $action, $version, $permission, $companies) {
+            return DB::transaction(function () use ($actor, $id, $action, $version, $permission, $companies, $automatic) {
                 $this->locks($actor, $permission, $companies);
                 $c = ReconciliationCase::whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->integrity($c);
@@ -272,6 +284,8 @@ class ReconciliationWorkflow
 
                     return null;
                 }
+                $automation = $automatic ? ($c->module==='ar' ? app(ArMatchedApproval::class) : app(BankMatchingAutomation::class)) : null;
+                $automaticAuthority = $automation?->authorizeAutomaticCase($actor, $c);
                 if($action==='reject'){
                     if(!in_array($c->status,['submitted','reviewed'],true)||app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id])){throw new DomainException('RECON_INDEPENDENCE_REQUIRED');}
                     app(ApprovalPolicy::class)->enforce($c,$actor,'reviewer');$this->resourceLocks($c);
@@ -300,10 +314,10 @@ class ReconciliationWorkflow
                 if ($action === 'submit' && ($c->maker_id !== $actor->id || ! in_array($c->status, ['draft', 'changes_requested'], true))) {
                     throw new DomainException('RECON_MAKER_DRAFT_REQUIRED');
                 }
-                if ($action === 'review' && ($c->status !== 'submitted' || app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id]))) {
+                if ($action === 'review' && ($c->status !== 'submitted' || (!$automatic && app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id])))) {
                     throw new DomainException('RECON_INDEPENDENCE_REQUIRED');
                 }
-                if ($action === 'approve' && ($c->status !== 'reviewed' || app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id, $c->reviewer_id]))) {
+                if ($action === 'approve' && ($c->status !== 'reviewed' || (!$automatic && app(WorkflowIndependence::class)->overlaps($actor, [$c->maker_id, $c->reviewer_id])))) {
                     throw new DomainException('RECON_INDEPENDENCE_REQUIRED');
                 }
                 app(ApprovalPolicy::class)->enforce($c, $actor, match ($action) {
@@ -327,6 +341,7 @@ class ReconciliationWorkflow
                 if ($action !== 'approve') {
                     $c->update(['status' => $action === 'submit' ? 'submitted' : 'reviewed', 'reviewer_id' => $action === 'review' ? $actor->id : null, 'version' => $c->version + 1]);
                     $this->event($c, $actor, $action === 'submit' ? 'submitted' : 'reviewed');
+                    if ($automatic) { $automation->recordAutomaticStage($actor, $c, $automaticAuthority); }
                     if ($c->module === 'bank' && app(BankReservations::class)->required($c->sap_data_source_id)) { app(BankReservations::class)->workflow($actor, $c); }
 
                     return null;
@@ -371,6 +386,7 @@ class ReconciliationWorkflow
                 } elseif ($c->module === 'bank' && app(BankReservations::class)->required($c->sap_data_source_id)) {
                     app(BankReservations::class)->finalize($actor, $c, $s);
                 }
+                if ($automatic) { $automation->recordAutomaticStage($actor, $c, $automaticAuthority); }
 
                 return $s;
             }, 3);
@@ -413,6 +429,7 @@ class ReconciliationWorkflow
             return app(BankAllocationReversal::class)->prepare($original, $p['reason'])
                 + ['request_hash' => $p['request_hash'], 'namespace' => $p['namespace']];
         }
+        if($c->module==='ar'&&($p['kind']??null)==='ar_matched_review')return app(ArMatchedReviewEvidence::class)->revalidate($c);
         if($c->module==='ar'&&($p['kind']??null)==='ar_allocation'){
             $fresh=app(ArProposals::class)->revalidate($c);$fresh['request_hash']=$p['request_hash'];$fresh['namespace']=$p['namespace'];return $fresh;
         }

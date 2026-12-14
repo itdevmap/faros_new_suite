@@ -10,7 +10,7 @@ return [
     'phase' => 1,
     'display_timezone' => 'Asia/Jakarta',
     'navigation' => [
-        'utama' => ['label' => 'Utama', 'items' => ['dashboard']],
+        'utama' => ['label' => 'Utama', 'items' => ['dashboard', 'dashboard-bank']],
         'rekonsiliasi' => ['label' => 'Rekonsiliasi', 'items' => ['statements', 'bank', 'ar', 'ap']],
         'analisis' => ['label' => 'Analisis Keuangan', 'items' => ['working-capital', 'reports']],
         'integrasi' => ['label' => 'Konfigurasi & Integrasi', 'items' => ['sap']],

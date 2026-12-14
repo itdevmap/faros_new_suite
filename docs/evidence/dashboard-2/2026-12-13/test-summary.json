@@ -1,0 +1,183 @@
+{
+  "unique_cases": 19,
+  "passed": 19,
+  "assertions": 402,
+  "cases": [
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_exact_verified_bank_and_same_date_gl_with_traceability_and_no_finance_or_sap_writes",
+      "assertions": 16,
+      "passed": true,
+      "evidence": "tests-final-contract.xml"
+    },
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_historical_balance_is_provisional_and_missing_accounts_do_not_turn_into_zero",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "tests-latest-model.xml"
+    },
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_shared_coa_never_duplicates_gl_or_hides_valid_bank_evidence",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests-latest-model.xml"
+    },
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_currency_environment_and_source_isolation",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests-delivery.xml"
+    },
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_permission_is_rechecked_for_service_and_route",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests-latest-model.xml"
+    },
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_ready_page_has_actual_data_drilldowns_and_guarded_export",
+      "assertions": 17,
+      "passed": true,
+      "evidence": "tests-final-contract.xml"
+    },
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_pending_navigation_does_not_build_financial_read_model",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests-async-final.xml"
+    },
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_thirteen_authorized_companies_and_sixty_accounts_are_dynamic_without_dummy_balances",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "tests-latest-model.xml"
+    },
+    {
+      "class": "Tests.Feature.CanonicalDashboardTest",
+      "name": "test_fixture_and_operational_sources_share_page_contract_and_structural_panels",
+      "assertions": 57,
+      "passed": true,
+      "evidence": "tests-delivery.xml"
+    },
+    {
+      "class": "Tests.Feature.CanonicalDashboardTest",
+      "name": "test_missing_fixture_remains_canonical_empty_state_without_legacy_fallback",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests-delivery.xml"
+    },
+    {
+      "class": "Tests.Feature.CanonicalDashboardTest",
+      "name": "test_same_contract_shape_and_future_fixture_actual_remains_unknown",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests-delivery.xml"
+    },
+    {
+      "class": "Tests.Feature.CanonicalFinancialPageTest",
+      "name": "test_all_bank_tabs_share_canonical_page_and_fixture_does_not_query_bank_capacity",
+      "assertions": 52,
+      "passed": true,
+      "evidence": "tests-delivery.xml"
+    },
+    {
+      "class": "Tests.Feature.CanonicalFinancialPageTest",
+      "name": "test_ar_ap_tabs_share_normalized_page_without_operational_fixture_evidence",
+      "assertions": 84,
+      "passed": true,
+      "evidence": "tests-delivery.xml"
+    },
+    {
+      "class": "Tests.Feature.CanonicalFinancialPageTest",
+      "name": "test_wc_tabs_use_same_canonical_page_and_keep_unknown_future_actual",
+      "assertions": 79,
+      "passed": true,
+      "evidence": "tests-regression-final.xml"
+    },
+    {
+      "class": "Tests.Feature.CanonicalFinancialPageTest",
+      "name": "test_single_actor_bank_buttons_follow_existing_service_policy",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-delivery.xml"
+    },
+    {
+      "class": "Tests.Feature.BankBalanceConsolidationTest",
+      "name": "test_current_weekly_workspace_and_sap_navigation_keep_existing_routes_and_approval_boundaries",
+      "assertions": 23,
+      "passed": true,
+      "evidence": "tests-final-contract.xml"
+    },
+    {
+      "class": "Tests.Feature.DashboardDisplayPerformanceTest",
+      "name": "test_corrupted_encrypted_cache_is_rejected_and_read_is_deferred",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-regression-final.xml"
+    },
+    {
+      "class": "Tests.Feature.DashboardDisplayPerformanceTest",
+      "name": "test_financial_dashboard_get_never_runs_heavy_calculation_on_cold_cache",
+      "assertions": 10,
+      "passed": true,
+      "evidence": "tests-regression-final.xml"
+    },
+    {
+      "class": "Tests.Feature.DashboardDisplayPerformanceTest",
+      "name": "test_worker_required_does_not_synchronously_fall_back",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests-regression-final.xml"
+    }
+  ],
+  "runs": [
+    {
+      "file": "tests.xml",
+      "cases": 7,
+      "failures": 0
+    },
+    {
+      "file": "tests-final.xml",
+      "cases": 3,
+      "failures": 1
+    },
+    {
+      "file": "tests-scale-final.xml",
+      "cases": 1,
+      "failures": 0
+    },
+    {
+      "file": "tests-delivery.xml",
+      "cases": 15,
+      "failures": 1
+    },
+    {
+      "file": "tests-latest-model.xml",
+      "cases": 6,
+      "failures": 0
+    },
+    {
+      "file": "tests-final-contract.xml",
+      "cases": 3,
+      "failures": 0
+    },
+    {
+      "file": "tests-regression-final.xml",
+      "cases": 4,
+      "failures": 0
+    },
+    {
+      "file": "tests-async-final.xml",
+      "cases": 1,
+      "failures": 0
+    }
+  ],
+  "provenance": "Latest outcome by unique test class/method; earlier fixture/stale positive-contract failures retained. Engineering tests, not business UAT."
+}

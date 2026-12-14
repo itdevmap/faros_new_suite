@@ -1,0 +1,73 @@
+--- a/faros-app/resources/views/workspace/pages/bank-movement-overview.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-movement-overview.blade.php
+@@ -19,24 +19,27 @@
+ </article>
+ 
+ <article class="bank-summary-card bank-movement-detail" aria-label="Rincian selisih mutasi neto seluruh rekening">
+-    <div class="bank-summary-copy"><header><h2>Rincian Selisih Mutasi Neto Bank–GL · Seluruh Rekening</h2></header>
++    <div class="bank-summary-copy">
++        <header class="bank-movement-heading">
++            <div class="bank-movement-title"><span class="bank-movement-heading-icon" aria-hidden="true"><x-ui.icon name="coins" :size="20"/></span><h2>Rincian Selisih Mutasi Neto Bank–GL</h2></div>
++            <span class="bank-movement-scope">Seluruh rekening</span>
++        </header>
+         <ul class="bank-movement-accounts" aria-label="Selisih mutasi neto seluruh rekening">
+         @foreach($movement['rows'] as $row)
+             <li data-movement-account="{{ $row['account_id'] }}">
+                 @if($row['difference']!==null)
+-                <a class="bank-summary-link" data-premium-nav href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$environment,'account_id'=>$row['account_id'],'snapshot_id'=>$snapshot->id,'cutoff'=>$cutoff,'statement_snapshot_id'=>$row['statement_id']]) }}">
+-                    <span>{{ $row['bank'] }} · ••••{{ $row['last_six'] }}</span>
+-                    <b>{{ app(\App\Support\OperationalDashboard::class)->money($row['difference'],$row['currency']) }}</b>
+-                </a>
+-                <small>{{ $row['currency'] }} · {{ $bwindow($row['window']) }}@if($row['shared_coa']) · {{ $row['reason'] }}@endif</small>
++                <a class="bank-summary-link bank-movement-account" data-premium-nav aria-label="Lihat Bank-to-GL {{ $row['bank'] }} rekening ••••{{ $row['last_six'] }}" href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$environment,'account_id'=>$row['account_id'],'snapshot_id'=>$snapshot->id,'cutoff'=>$cutoff,'statement_snapshot_id'=>$row['statement_id']]) }}">
+                 @else
+-                <span>{{ $row['bank'] }} · ••••{{ $row['last_six'] }}</span><b>Belum tersedia</b>
+-                <small>{{ $row['currency'] }} · {{ $row['reason'] }}</small>
++                <div class="bank-movement-account bank-movement-unavailable">
+                 @endif
++                    <span class="bank-movement-identity"><span class="bank-movement-bank">{{ $row['bank'] }}</span><span class="bank-movement-number">••••{{ $row['last_six'] }}</span>@if($row['difference']!==null)<span class="bank-movement-arrow" aria-hidden="true">↗</span>@endif</span>
++                    <b class="bank-movement-amount">{{ $row['difference']!==null?app(\App\Support\OperationalDashboard::class)->money($row['difference'],$row['currency']):'Belum tersedia' }}</b>
++                    <small class="bank-movement-period">{{ $row['currency'] }} · @if($row['difference']!==null){{ $bwindow($row['window']) }}@if($row['shared_coa']) · {{ $row['reason'] }}@endif @else{{ $row['reason'] }}@endif</small>
++                @if($row['difference']!==null)</a>@else</div>@endif
+             </li>
+         @endforeach
+         </ul>
+-        <small>Subtotal hanya menjumlah rekening dengan periode dan mata uang yang sama. Bukti belum lengkap tetap ditampilkan.</small>
++        <div class="bank-movement-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg><small>Subtotal hanya menjumlah rekening dengan periode dan mata uang yang sama. Bukti belum lengkap tetap ditampilkan.</small></div>
+ 
+     </div>
+ </article>
+--- a/faros-app/public/css/bank-summary.css
++++ b/faros-app/public/css/bank-summary.css
+@@ -15,8 +15,29 @@
+ .bank-summary-link{font:inherit;color:inherit;text-decoration:none;text-underline-offset:3px}.bank-summary-link:hover{text-decoration:underline}.bank-summary-link:focus-visible{outline:2px solid #158454;outline-offset:3px;border-radius:2px}
+ .bank-summary-scope{font-size:11px;line-height:1.5;color:#5d776c;margin:7px 2px 0;overflow-wrap:anywhere}
+ .bank-movement-total{padding:5px 0;border-bottom:1px solid #d7ebe1}.bank-movement-accounts{list-style:none;margin:7px 0;padding:0;max-height:220px;overflow-y:auto;scrollbar-width:thin}.bank-movement-accounts li{padding:6px 0;border-bottom:1px solid #e0eee7;font-size:12px;line-height:1.5}.bank-movement-accounts a{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px 8px}.bank-movement-accounts b{font-variant-numeric:tabular-nums;white-space:nowrap}.bank-movement-accounts li> b{display:block}
+-.bank-movement-detail{grid-column:1/-1;display:block}.bank-movement-detail .bank-movement-accounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 16px;max-height:240px}.bank-movement-accounts li{min-width:0}
++.bank-movement-detail{grid-column:1/-1;display:block;padding:18px;background:var(--color-surface,#fff);box-shadow:0 2px 6px #164b3b08}
++.bank-movement-detail .bank-movement-heading{align-items:center;gap:12px;margin:0 0 16px}
++.bank-movement-title{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 280px}
++.bank-movement-heading-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:10px;background:var(--color-primary-soft,#e8f7ef);color:var(--color-primary,#158454)}
++.bank-movement-detail h2{font-size:15px;line-height:1.5;letter-spacing:-.15px}
++.bank-movement-scope{padding:4px 10px;border:1px solid var(--color-border,#d5e9df);border-radius:20px;font-size:11px;line-height:1.5;color:var(--color-muted,#5d776c);background:var(--color-bg,#f1faf4)}
++.bank-movement-detail .bank-movement-accounts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:stretch;gap:12px;max-height:320px;margin:0;padding:3px;scrollbar-gutter:stable}
++.bank-movement-detail .bank-movement-accounts li{display:flex;min-width:0;padding:0;border:0}
++.bank-movement-detail .bank-movement-account{box-sizing:border-box;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;width:100%;min-width:0;padding:14px;border:1px solid var(--color-border,#d5e9df);border-radius:10px;background:linear-gradient(145deg,var(--color-surface,#fff),#f7fcf9);text-decoration:none;transition:border-color .15s,background-color .15s}
++.bank-movement-detail a.bank-movement-account:hover{border-color:var(--color-primary,#158454);background:var(--color-bg,#f1faf4);text-decoration:none}
++.bank-movement-detail a.bank-movement-account:focus-visible{outline:2px solid var(--color-primary,#158454);outline-offset:1px;border-radius:10px}
++.bank-movement-identity{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;font-size:12px;line-height:1.5}
++.bank-movement-bank{font-weight:650;color:var(--color-text,#17372d)}
++.bank-movement-number{font-variant-numeric:tabular-nums;color:var(--color-muted,#5d776c);overflow-wrap:anywhere}
++.bank-movement-arrow{margin-left:auto;font-size:15px;line-height:1;color:var(--color-muted,#5d776c)}
++.bank-movement-detail .bank-movement-amount{margin:14px 0 6px;font-size:clamp(18px,1.5vw,22px);line-height:1.35;letter-spacing:-.4px;font-weight:700;color:var(--color-text,#17372d);white-space:normal;overflow-wrap:anywhere}
++.bank-movement-detail .bank-movement-period{margin:0;font-size:12px;line-height:1.6;color:var(--color-muted,#5d776c)}
++.bank-movement-detail .bank-movement-unavailable{background:var(--color-bg,#f1faf4)}
++.bank-movement-detail .bank-movement-unavailable .bank-movement-amount{font-size:16px;letter-spacing:0;color:var(--color-muted,#5d776c)}
++.bank-movement-note{display:flex;align-items:flex-start;gap:8px;margin:14px 3px 0;padding-top:12px;border-top:1px solid var(--color-border,#d5e9df);color:var(--color-muted,#5d776c)}
++.bank-movement-note svg{flex:0 0 16px;margin-top:2px}
++.bank-movement-detail .bank-movement-note small{margin:0;font-size:12px;line-height:1.6}
+ @container(max-width:900px){.bank-movement-detail .bank-movement-accounts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+-@container(max-width:480px){.bank-movement-detail .bank-movement-accounts{grid-template-columns:minmax(0,1fr);max-height:360px}}
++@container(max-width:480px){.bank-movement-detail .bank-movement-accounts{grid-template-columns:minmax(0,1fr);max-height:520px}.bank-movement-detail .bank-movement-heading{gap:8px;margin-bottom:12px}.bank-movement-scope{margin-left:46px}}
+ @container(max-width:900px){.bank-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @container(max-width:480px){.bank-summary{grid-template-columns:minmax(0,1fr)}.bank-summary-card{padding:13px 14px}.bank-summary-value{font-size:22px}.bank-summary-copy h2{font-size:14px}.bank-summary-badge{font-size:12px}}

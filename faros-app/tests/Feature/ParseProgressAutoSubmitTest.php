@@ -182,6 +182,41 @@ class ParseProgressAutoSubmitTest extends TestCase
         $this->assertSame(92, $p['validation_percent']);
     }
 
+    public function test_valid_bank_csv_content_without_period_is_explained_and_cannot_submit_or_approve(): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'faros-no-export-period-');
+        try {
+            $text = preg_replace('/^#Period (?:Start|End):[^\r\n]*\r?\n/m', '', file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));
+            file_put_contents($path, $text);
+            $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, $path, 'bank-export-synthetic.csv');
+        } finally {
+            unlink($path);
+        }
+        $transactions = BankTransaction::count();
+        $snapshots = ApprovedStatementSnapshot::count();
+        app(StatementIntake::class)->scan($i->id);
+        $r = app(StatementParsing::class)->request($this->maker, $i->id, ['request_key' => (string) Str::uuid()]);
+        (new ParseStatement($r->id))->handle();
+        $s = BankStatement::where('statement_parse_run_id', $r->id)->sole();
+        $p = app(ParsingProgress::class)->forRun($r->fresh());
+        $this->assertSame(100, $p['parsing_percent']);
+        $this->assertSame(92, $p['validation_percent']);
+        $this->assertSame('Isi transaksi valid; periode ekspor belum tercatat', $p['validation_state']);
+        $this->assertSame('Ditahan: cakupan periode ekspor belum terkonfirmasi', $p['submission_state']);
+        $this->assertFalse($p['poll_submission']);
+        $this->assertTrue($s->source_checks['row_values']);
+        $this->assertFalse($s->source_checks['period']);
+        app(StatementAutoSubmit::class)->attempt($r->id);
+        $this->assertSame('draft', $s->fresh()->status);
+        $this->assertNull($s->fresh()->approved_at);
+        $this->assertSame($transactions, BankTransaction::count());
+        $this->assertSame($snapshots, ApprovedStatementSnapshot::count());
+        $this->actingAs($this->maker)->get($this->page($s, 'Spreadsheet Mapping'))->assertOk()
+            ->assertSee('Isi transaksi valid; periode ekspor belum tercatat');
+        $this->expectExceptionMessage('STATEMENT_SOURCE_INCOMPLETE');
+        app(\App\Services\Parsing\StatementWorkflow::class)->submit($this->maker, $s->id, $s->version);
+    }
+
     public function test_tampered_or_quarantined_source_cannot_auto_submit(): void
     {
         $r = $this->runFixture();
@@ -239,4 +274,15 @@ class ParseProgressAutoSubmitTest extends TestCase
         $this->assertSame('draft', $s->fresh()->status);
         $this->assertSame(0, StatementApproval::where('bank_statement_id', $s->id)->count());
     }
+    public function test_failed_parse_with_unknown_total_stops_indeterminate_progress(): void
+    {
+        $r=$this->runFixture(false);app(StatementParsing::class)->failed($r->id);
+        $r->refresh();$this->assertSame('failed',$r->status);
+        $p=app(ParsingProgress::class)->forRun($r);$this->assertSame('failed',$p['parse_status']);$this->assertNull($p['total']);
+        $html=view('workspace.operations.parse-progress',['progressRun'=>$r,'environment'=>'Testing'])->render();
+        $this->assertMatchesRegularExpression('/data-parse-bar[^>]*value="0"/',$html);
+        $this->assertStringContainsString('Parsing berhenti; periksa pesan error',$html);
+        $this->assertStringNotContainsString('Menunggu jumlah data diketahui',$html);
+    }
+
 }

@@ -76,11 +76,23 @@ class ManagementReports
     public function calculate(User $u, array $input): array
     {
         $p = $this->parameters($u, $input);
+        // The Dashboard's selected source must survive base report validation.
+        // Captures and calculateScoped keep their existing separate entry points.
+        $source = Validator::make($input, ['source_id'=>['nullable','integer','min:1']])->validate()['source_id'] ?? null;
+        if ($source !== null) { $p['source_id'] = (int) $source; }
 
         return DB::transaction(fn () => $this->build($u, $p));
     }
 
     public function calculateScoped(User $u, string $kind, array $input): array
+    {
+        $p = $this->scopedParameters($u, $kind, $input);
+
+        return DB::transaction(fn () => $this->build($u, $p, $kind));
+    }
+
+    /** Validate a display scope without reading/decrypting financial evidence. */
+    public function scopedParameters(User $u, string $kind, array $input): array
     {
         if (! in_array($kind, ['bank', 'ar', 'ap', 'consolidated', 'audit_closing'], true)) {
             throw new DomainException('REPORT_KIND_INVALID');
@@ -114,7 +126,7 @@ class ManagementReports
             throw new DomainException('REPORT_FILTER_NOT_APPLICABLE');
         }
 
-        return DB::transaction(fn () => $this->build($u, $p, $kind));
+        return $p;
     }
 
     private function build(User $u, array $p, ?string $kind = null): array
@@ -135,7 +147,7 @@ class ManagementReports
         foreach ($accounts as $a) {
             $b = app(CashEvidence::class)->cutoff($a->id, $p['cutoff']);
             if ($kind !== null) {
-                $b['account_label'] = $a->bank_code.' · ••••'.mb_substr((string) $a->account_number, -4);
+                $b['account_label'] = $a->bank_code.' · ••••'.$a->last_six;
             }
             $b += ['company_id' => $a->company_id, 'currency' => $a->currency_code, 'source_id' => $a->sap_data_source_id];
             $bankSource = $sources->firstWhere('id', $a->sap_data_source_id);
@@ -338,7 +350,7 @@ class ManagementReports
                 throw new DomainException('REPORT_REVIEW_INTEGRITY');
             }
         }
-        if ($c->status !== 'approved' || (count(array_unique([$s->maker_id, $s->reviewer_id, $s->approver_id])) !== 3 && ! app(WorkflowIndependence::class)->recordedApproval($s->environment, $s->company_id, $c->id, $s->version, $s->maker_id, $s->reviewer_id, $s->approver_id)) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
+        if ($c->status !== 'approved' || (count(array_unique([$s->maker_id, $s->reviewer_id, $s->approver_id])) !== 3 && ! app(WorkflowIndependence::class)->recordedApproval($s->environment, $s->company_id, $c->id, $s->version, $s->maker_id, $s->reviewer_id, $s->approver_id) && ! app(\App\Services\Reconciliation\BankMatchingAutomation::class)->recordedApproval($c, $s) && ! app(\App\Services\Reconciliation\ArMatchedApproval::class)->recordedApproval($c, $s)) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
             throw new DomainException('REPORT_REVIEW_INTEGRITY');
         }
         app(CashEvidence::class)->event('recon.snapshot_completed', $s->id, $s->content_hash);

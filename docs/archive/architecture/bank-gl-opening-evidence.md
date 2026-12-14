@@ -1,5 +1,9 @@
 > **Arsip historis.** Lihat [indeks dokumentasi aktif](../../README.md) untuk kondisi implementasi terkini.
 
+<!-- PRODUCTION_GL_SOURCE_POLICY_20261212 -->
+12December2026: the historical Testing-only restriction below is superseded by the already-authorized central SapPolicy Production read-only deployment gate. Request/execution/publication all recheck bank.match.view, sap.sync.execute and enabled source environment. Default-off remains denied. BankGlOpeningEvidence uses readIntegrity: bounded full ordered source/per-row hash and namespace verification without retaining annual financial projections; original metadata-only publishedContext alone is insufficient. No financial projection limit was raised or signature check removed. Collector still compares every original-period journal hash with SAP, authenticates source archive and frozen snapshot identity. Read ../reviews/BANK_GL_PRODUCTION_20261212.md for scope/evidence/actual results.
+<!-- /PRODUCTION_GL_SOURCE_POLICY_20261212 -->
+
 # Bank GL opening evidence — 22 November 2026
 
 No migration or financial table change. An encrypted private sidecar, authenticated by existing audit_events, supplies bank-COA opening balances for an existing immutable SAP snapshot. Original snapshot, coverage, content hash and AR/AP coverage stay unchanged. Request, execution and publication require bank.match.view + sap.sync.execute and company grants. Display requires bank.match.view and fresh authenticated snapshot context. Production blocked.
@@ -33,7 +37,7 @@ Private root: storage/app/private/sap-bank-gl/{runtime+database+snapshot hash}/{
 | schema | version 1 |
 | snapshot_id / snapshot_hash | Exact immutable publication |
 | company_id / source_id / source_version / environment / company_db | Exact SAP identity |
-| activity_start / cutoff | Actual activity window, not dependency bound 1900 |
+| activity_start / cutoff / snapshot_cutoff | Activity start / exact proven-through date / original immutable snapshot end; not dependency bound 1900 |
 | local_currency | Confirmed arithmetic basis, rechecked on read |
 | balances[currency + COA] | COA/currency and signed opening before activity_start; unique COA |
 | basis / native_anchor / latest_posting_date | Native reverse calculation or first-journal fallback; original anchor retained encrypted |
@@ -45,3 +49,15 @@ Encrypted signed monthly checkpoints bind the same namespace/snapshot/mapping/cu
 Stopped-worker telemetry preserves the original queue identity; a re-reserved running job can resume after its lease expires. Failure releases only its captured lease owner. Audit actions: bank.gl_opening_queued/checkpoint/completed/failed/deferred. Status GET is authorized/scoped/no-store and strips lease-owner internals. Progress cache alone is never financial evidence.
 
 Partial overview difference includes only nonshared account rows with both same-date bank/GL balances. Whole-company difference remains null until complete; the partial card labels its coverage. Bank account2 missing evidence is never compared with account1 or replaced by zero. No matching, approval, AR/AP or Working Capital completion is implied.
+
+
+### Explicit historical comparison bound (12 December2026)
+
+An opening proof may be requested for an explicit comparison date within the authenticated snapshot activity window. Default remains the entire snapshot end. Request state `verified_through` and signed queued audit label bind that date; execution rejects a widened/tampered date. Collector retains every later journal needed for the native reverse calculation, but compares the exact original/source journal set only through the requested target. `period_verified_through` and `verified_journal_count` are additive signed encrypted proof fields, not schema changes. Legacy proofs without this field use original cutoff. `opening(..., through)` and `closing` reject dates later than the proof bound; overview passes its balanceDate. A completed progress cache alone still provides no evidence.
+
+Actual SMA snapshot ends12December, but customer compares10December. All21228original journals are unchanged;4additional SAP journals are dated12December. Strict full-period preparation remains blocked for12December until source refresh includes those rows. A signed proof explicitly through10December is valid, because its historical prefix is unchanged and native reverse balance includes later postings. No old snapshot is rewritten, no future journal is silently dropped from native balances, and no12December closing is certified. A signed checkpoint can be resumed only under the same original snapshot/source/native anchor/mappings; requested prefix hashes are recomputed from the authenticated encrypted archive, not trusted from an old checkpoint's hash map.
+
+
+### Historical proof rollback safety
+
+Final historical proof `cutoff` equals the proven comparison date (10 December in this case); `snapshot_cutoff` separately binds original immutable publication end (12 December). `period_verified_through` agrees with cutoff. New readers validate both identities and reject later requested dates. Pre-fix readers require cutoff=snapshot end and therefore reject these partial proofs safely. Legacy full proofs without snapshot_cutoff retain original full-end behavior. Request uniqueness includes signed run UUID, while active request and execution locks remain snapshot-scoped; an obsolete queued job cannot suppress retry or overwrite newest state.

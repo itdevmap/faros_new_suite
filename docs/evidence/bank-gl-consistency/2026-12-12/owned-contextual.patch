@@ -1,0 +1,259 @@
+--- preimage/faros-app/app/Services/Reconciliation/BankBalanceOverview.php
++++ faros-app/app/Services/Reconciliation/BankBalanceOverview.php
+@@ -11,9 +11,9 @@
+ /** Display only: registered accounts of one authenticated company/source, at one date. */
+ class BankBalanceOverview
+ {
+-    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate): array
++    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate, ?string $statementId = null): array
+     {
+-        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate) {
++        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate, $statementId) {
+             $context = app(SnapshotEvidence::class)->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+             $snapshot = $context['snapshot'];
+             app(AccessControl::class)->authorize($actor, 'bank.match.view', $snapshot->company_id);
+@@ -27,6 +27,16 @@
+             $statements = ApprovedStatementSnapshot::whereIn('bank_account_id', $accounts->modelKeys())
+                 ->where('company_id', $snapshot->company_id)->where('environment', $snapshot->environment)
+                 ->where('period_end', $balanceDate)->orderByDesc('approved_at')->orderBy('id')->get()->groupBy('bank_account_id');
++            // The selected account must use the exact same approved evidence as its detail.
++            // Other accounts continue to use their latest same-date approved statement.
++            if ($statementId !== null) {
++                $selected = $statements->flatten(1)->firstWhere('id', $statementId);
++                $selectedAccount = $selected ? $accounts->firstWhere('id', $selected->bank_account_id) : null;
++                if (! $selectedAccount || $selected->currency_code !== $selectedAccount->currency_code) {
++                    throw new DomainException('BANK_COMPARISON_WINDOW');
++                }
++                $statements->put($selected->bank_account_id, collect([$selected]));
++            }
+             $coverage = $context['coverage'];
+             $complete = ($coverage['journal_collection_checked'] ?? false) === true
+                 && (($coverage['first_journal_date'] ?? null) === null || $snapshot->period_start <= $coverage['first_journal_date']);
+@@ -39,7 +49,7 @@
+                     'coa' => $account->gl_account, 'bank_balance' => null, 'gl_balance' => null,
+                     'bank_status' => 'Belum ada rekening koran approved pada tanggal ini',
+                     'gl_status' => $account->gl_account ? 'Riwayat jurnal / saldo awal GL belum lengkap' : 'COA belum dipetakan',
+-                    'shared_coa' => false, 'difference' => null, 'pending' => false];
++                    'shared_coa' => false, 'difference' => null, 'pending' => false, 'statement_id' => null];
+                 $statement = ($statements[$account->id] ?? collect())->firstWhere('currency_code', $currency);
+                 if ($statement) {
+                     try {
+@@ -51,6 +61,7 @@
+                             throw new DomainException('BANK_STATEMENT_EVIDENCE');
+                         }
+                         $row['bank_balance'] = D::of($payload['closing_balance']);
++                        $row['statement_id'] = $statement->id;
+                         $row['bank_status'] = 'Rekening koran approved';
+                     } catch (DomainException $e) {
+                         $row['bank_status'] = 'Bukti rekening koran perlu diperiksa administrator';
+--- preimage/faros-app/app/Services/Reconciliation/BankWorkspaceSummary.php
++++ faros-app/app/Services/Reconciliation/BankWorkspaceSummary.php
+@@ -49,7 +49,7 @@
+                 }
+             }
+             $totals['unmatched'] += $totals['total'] - $known;
+-            $summary = ['verified' => true, 'counts' => $totals, 'difference' => $this->difference($actor, $account, $snapshot, $cutoff, $statementId, $deferBuild), 'window' => [$snapshot?->period_start, $cutoff]];
++            $summary = ['verified' => true, 'counts' => $totals, 'difference' => $this->difference($actor, $account, $snapshot, $cutoff, $statementId, $deferBuild, $context ? app(SapActivityWindow::class)->start($context) : null), 'window' => [$snapshot?->period_start, $cutoff]];
+             return $summary;
+         }, 3);
+     }
+@@ -59,12 +59,12 @@
+         return ['verified' => $verified, 'counts' => array_fill_keys(['matched', 'review', 'unmatched', 'pending_approval', 'finalized', 'total'], $verified ? 0 : null), 'difference' => ['available' => false, 'comparison' => null, 'trend' => null, 'reason' => 'Bukti bank dan SAP pada periode yang sama belum lengkap.'], 'window' => [null, null]];
+     }
+ 
+-    private function difference(User $actor, BankAccount $account, ?SapSnapshot $snapshot, string $cutoff, ?string $statementId, bool $deferBuild): array
++    private function difference(User $actor, BankAccount $account, ?SapSnapshot $snapshot, string $cutoff, ?string $statementId, bool $deferBuild, ?string $activityStart): array
+     {
+         $empty = $this->empty()['difference'];
+         if (! $snapshot) { return $empty; }
+-        $query = ApprovedStatementSnapshot::where('bank_account_id', $account->id)->where('company_id', $account->company_id)->where('environment', $account->environment)->where('currency_code', $account->currency_code)->where('period_start', '>=', $snapshot->period_start)->where('period_end', '<=', $cutoff);
+-        $statement = $statementId ? (clone $query)->whereKey($statementId)->first() : (clone $query)->orderByDesc('period_end')->orderByDesc('approved_at')->first();
++        $query = ApprovedStatementSnapshot::where('bank_account_id', $account->id)->where('company_id', $account->company_id)->where('environment', $account->environment)->where('currency_code', $account->currency_code)->where('period_start', '>=', $activityStart ?? $snapshot->period_start)->where('period_end', '<=', $cutoff);
++        $statement = $statementId ? (clone $query)->whereKey($statementId)->first() : (clone $query)->orderByDesc('period_end')->orderByDesc('approved_at')->orderBy('id')->first();
+         if (! $statement) { return $empty; }
+         try {
+             $engine = app(BankReconciliation::class);
+@@ -82,7 +82,7 @@
+         $start = C::parse($statement->period_start); $end = C::parse($statement->period_end);
+         $previousEnd = $start->subDay();
+         $previousStart = $start->day === 1 && $end->isLastOfMonth() && $start->format('Y-m') === $end->format('Y-m') ? $previousEnd->startOfMonth() : $previousEnd->subDays((int) $start->diffInDays($end));
+-        $previous = (clone $query)->where('period_start', $previousStart->toDateString())->where('period_end', $previousEnd->toDateString())->orderByDesc('approved_at')->first();
++        $previous = (clone $query)->where('period_start', $previousStart->toDateString())->where('period_end', $previousEnd->toDateString())->orderByDesc('approved_at')->orderBy('id')->first();
+         if ($previous) {
+             try {
+                 $before = $engine->displayComparison($actor, $account->id, $snapshot->id, $previous->id, $previous->period_end, $cutoff, deferBuild: $deferBuild);
+--- preimage/faros-app/app/Http/Controllers/BankReconciliationController.php
++++ faros-app/app/Http/Controllers/BankReconciliationController.php
+@@ -174,7 +174,7 @@
+                     $bankGlAnalysis=app(\App\Services\Reconciliation\BankGlAnalysis::class)->read($r->user(),$account,$snapshot->id,$cutoff,$f['statement_snapshot_id']??null,['bank_page'=>$pages['bank_gl_page']??1,'gl_page'=>$pages['gl_gl_page']??1,'day_page'=>$pages['day_gl_page']??1],deferBuild:(bool)config('v2.bank_async_display'));
+                     $comparison=$bankGlAnalysis['comparison']??null;
+                     $evidence=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$cutoff);
+-                    $bankBalanceOverview=app(\App\Services\Reconciliation\BankBalanceOverview::class)->read($r->user(),$snapshot->id,$cutoff,$comparison['window'][1]??$cutoff);
++                    $bankBalanceOverview=app(\App\Services\Reconciliation\BankBalanceOverview::class)->read($r->user(),$snapshot->id,$cutoff,$comparison['window'][1]??$cutoff,$bankGlAnalysis['statement_id']??null);
+                     $bankGlPending = collect($bankBalanceOverview['groups'])->flatMap(fn($group) => $group['rows'])->contains(fn($row) => $row['pending']);
+                 } elseif (config('v2.matching_workbench') && config('v2.matching') && $tab === 'Matching') {
+                     $workbench = app(\App\Services\Reconciliation\BankMatchingWorkbench::class)->data($r->user(), $account, $snapshot->id, $cutoff, $transactions, $selected, $r->boolean('all_candidates'));
+@@ -231,7 +231,7 @@
+             $abilities[$action] = $account && $access->allows($r->user(), 'bank.match.'.$action, $account->company_id);
+         }
+         $summaryService = app(\App\Services\Reconciliation\BankWorkspaceSummary::class);
+-        try { $bankSummary = $summaryService->read($r->user(), $account, $snapshot, $cutoff, $f['statement_snapshot_id'] ?? null, deferBuild:in_array($tab,['Matching','Bank-to-GL'],true) && (bool)config('v2.bank_async_display')); }
++        try { $bankSummary = $summaryService->read($r->user(), $account, $snapshot, $cutoff, $bankGlAnalysis['statement_id'] ?? $f['statement_snapshot_id'] ?? null, deferBuild:in_array($tab,['Matching','Bank-to-GL'],true) && (bool)config('v2.bank_async_display')); }
+         catch (DomainException $ex) { $bankSummary = $summaryService->empty(); $error ??= OperationMessage::forCode($ex->getMessage()); }
+         app(AuditTrailService::class)->append('bank', 'bank.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $transactions->count(), 'summary_total' => $bankSummary['counts']['total'], 'summary_matched' => $bankSummary['counts']['matched'], 'summary_review' => $bankSummary['counts']['review'], 'summary_unmatched' => $bankSummary['counts']['unmatched'], 'gl_compared' => $bankGlAnalysis['gl_allocation']['total']??0, 'bank_gl_open_bank' => $bankGlAnalysis['bank_allocation']['open_count']??0, 'bank_gl_open_journals' => $bankGlAnalysis['gl_allocation']['open_count']??0, 'balance_overview_accounts' => array_sum(array_column($bankBalanceOverview['groups']??[], 'account_count'))], 'environment' => $environment]);
+         $operational = true;
+--- preimage/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
++++ faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
+@@ -2,6 +2,9 @@
+     $ga=$bankGlAnalysis??null;
+     $gm=fn($n)=>$n===null?'Belum terbukti':app(\App\Support\OperationalDashboard::class)->money($n,$account?->currency_code??'');
+     $gc=$ga['comparison']??null;
++    $bankOpening=$gc?\App\Support\Decimal::sub($gc['bank_closing'],$gc['bank_movement']):null;
++    $glOpening=($gc['gl_closing']??null)===null?null:\App\Support\Decimal::sub($gc['gl_closing'],$gc['gl_movement']);
++    $openingDifference=$glOpening===null?null:\App\Support\Decimal::sub($bankOpening,$glOpening);
+     $gbase=['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$environment,'account_id'=>$account?->id,'snapshot_id'=>$snapshot?->id,'cutoff'=>$cutoff,'statement_snapshot_id'=>$ga['statement_id']??request('statement_snapshot_id')];
+ @endphp
+ <link rel="stylesheet" href="{{ asset('css/bank-gl-analysis.css') }}">
+@@ -16,6 +19,7 @@
+ <form method="get" class="control-filter"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Bank-to-GL"><input type="hidden" name="environment" value="{{ $environment }}"><input type="hidden" name="account_id" value="{{ $account?->id }}"><input type="hidden" name="snapshot_id" value="{{ $snapshot?->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><label>Rekening koran<select name="statement_snapshot_id"><option value="">Otomatis: periode terbaru yang tercakup</option>@foreach($statementSnapshots as $s)<option value="{{ $s->id }}" @selected(($ga['statement_id']??request('statement_snapshot_id'))===$s->id)>{{ $s->period_start }} — {{ $s->period_end }}</option>@endforeach</select></label><button type="submit" class="control-button">Terapkan</button></form>
+ @include('workspace.pages.bank-balance-overview')
+ @if($ga)
++<p class="control-feedback" data-gl-account-scope><strong>Detail rekening terpilih: {{ $account->bank_code }} · ••••{{ $account->last_four }}</strong> · COA {{ $account->gl_account }} · {{ $ga['currency'] }}. Angka di bawah hanya untuk rekening ini; posisi perusahaan di atas mencakup seluruh rekening pada tanggal yang sama.</p>
+ <p class="control-caption" data-gl-window>Periode perbandingan <strong>{{ $gc['window'][0] }} — {{ $gc['window'][1] }}</strong> · Batas snapshot SAP {{ $cutoff }} · {{ $ga['currency'] }}</p>
+ <div class="bank-gl-kpis">
+ @foreach(['movement_difference'=>'Selisih mutasi neto','bank_closing'=>'Saldo akhir bank','gl_closing'=>'Saldo akhir GL terbukti','closing_difference'=>'Selisih saldo akhir'] as $key=>$label)
+@@ -25,11 +29,16 @@
+ <p class="control-feedback" role="status">{{ \App\Support\Decimal::cmp($gc['movement_difference'],'0')===0?'Mutasi neto seimbang.':'Terdapat selisih mutasi neto.' }} {{ $gc['history_complete']?'Saldo GL dihitung dari riwayat jurnal yang cakupannya telah diverifikasi.':'Saldo akhir GL belum dapat dipastikan: bukti saldo awal / jurnal historis lengkap belum tersedia.' }}</p>
+ @if($ga['net_zero_only'])<p class="control-feedback" role="note">Selisih neto nol belum berarti rekonsiliasi selesai. Periksa sisa alokasi dan bukti saldo akhir di bawah.</p>@endif
+ <div class="control-scroll"><table><caption>Perhitungan arus kas pada periode yang sama</caption><thead><tr><th>Komponen</th><th>Bank</th><th>SAP GL</th><th>Bank − GL</th></tr></thead><tbody>
+-<tr><th>Saldo awal</th><td>{{ $gm(\App\Support\Decimal::sub($gc['bank_closing'],$gc['bank_movement'])) }}</td><td>{{ $gm($gc['gl_closing']===null?null:\App\Support\Decimal::sub($gc['gl_closing'],$gc['gl_movement'])) }}</td><td>Memerlukan baseline yang sah</td></tr>
++<tr data-gl-opening-bridge><th>Saldo awal periode</th><td>{{ $gm($bankOpening) }}</td><td>{{ $gm($glOpening) }}</td><td data-gl-opening-difference>{{ $gm($openingDifference) }}</td></tr>
+ <tr><th>Uang masuk</th><td>{{ $gm($ga['movement']['bank_in']) }}</td><td>{{ $gm($ga['movement']['gl_in']) }}</td><td>{{ $gm($ga['movement']['in_difference']) }}</td></tr>
+ <tr><th>Uang keluar</th><td>{{ $gm($ga['movement']['bank_out']) }}</td><td>{{ $gm($ga['movement']['gl_out']) }}</td><td>{{ $gm($ga['movement']['out_difference']) }}</td></tr>
+ <tr><th>Mutasi neto</th><td>{{ $gm($gc['bank_movement']) }}</td><td>{{ $gm($gc['gl_movement']) }}</td><td>{{ $gm($gc['movement_difference']) }}</td></tr>
++<tr data-gl-closing-bridge><th>Saldo akhir periode</th><td>{{ $gm($gc['bank_closing']) }}</td><td>{{ $gm($gc['gl_closing']) }}</td><td>{{ $gm($gc['closing_difference']) }}</td></tr>
+ </tbody></table></div>
++<p class="control-caption" data-gl-balance-bridge>Selisih saldo akhir = selisih saldo awal + selisih mutasi neto: {{ $gm($openingDifference) }} + {{ $gm($gc['movement_difference']) }} = {{ $gm($gc['closing_difference']) }}. Selisih saldo dan mutasi dapat berbeda jika sudah ada selisih pada saldo awal.</p>
++@if(\App\Support\Decimal::cmp($gc['movement_difference'],'0')===0 && (\App\Support\Decimal::cmp($ga['movement']['in_difference'],'0')!==0 || \App\Support\Decimal::cmp($ga['movement']['out_difference'],'0')!==0))
++<p class="control-feedback" data-gl-gross-warning>Mutasi neto seimbang, tetapi uang masuk dan keluar bank berbeda dari GL. Selisih kedua arah saling mengimbangi; periksa rincian harian dan sisa alokasi. Neto nol tidak berarti seluruh transaksi cocok.</p>
++@endif
+ <p class="control-caption">Bank: kredit − debit = saldo akhir − saldo awal. SAP rekening bank: debit − kredit. Selisih neto = mutasi bank − mutasi GL. Pembalikan jurnal tetap dihitung sesuai arah dan tanggal pencatatannya.</p>
+ @if($ga['offsets']['lines'])<p class="control-feedback" data-gl-offsets>Sistem menemukan {{ $ga['offsets']['lines'] }} baris dalam {{ $ga['offsets']['journals'] }} jurnal SAP yang saling meniadakan pada rekening dan tanggal yang sama: masuk {{ $gm($ga['offsets']['in']) }} dan keluar {{ $gm($ga['offsets']['out']) }}. Nilai netonya nol. Baris ini tetap tercantum pada sisa alokasi; temuan ini belum menetapkan Matched, pembatalan, atau penyelesaian SAP.</p>@endif
+ @if($ga['matching_reasons'])<div class="control-scroll"><table data-gl-matching-reasons><caption>Analisis sistem: mengapa mutasi belum dialokasikan final</caption><thead><tr><th>Hasil analisis</th><th>Jumlah mutasi</th></tr></thead><tbody>@foreach($ga['matching_reasons'] as $reason=>$count)<tr><td>{{ match($reason){'NOT_ANALYZED'=>'Belum ada hasil matching untuk mutasi ini.','STALE_ANALYSIS'=>'Hasil matching memakai snapshot, cut-off atau kebijakan yang berbeda.','MULTIPLE_EXACT_CANDIDATES'=>'Lebih dari satu kandidat cocok; relasi harus dipastikan sebelum alokasi.','FINAL_ALLOCATION_ALREADY_COMPLETE'=>'Hasil lama menyatakan penuh; sisa final saat ini tetap perlu diperiksa.',default=>\App\Support\OperationMessage::forCode($reason)} }}</td><td>{{ $count }}</td></tr>@endforeach</tbody></table></div>@endif
+--- preimage/faros-app/resources/views/workspace/pages/bank-summary.blade.php
++++ faros-app/resources/views/workspace/pages/bank-summary.blade.php
+@@ -27,10 +27,10 @@
+     @endforeach
+     <article class="bank-summary-card amber bank-summary-difference" data-summary-card="difference" data-difference="{{ $bd['comparison']['movement_difference']??'' }}">
+         <span class="bank-summary-icon" aria-hidden="true"><x-ui.icon name="coins" :size="30"/></span>
+-        <div class="bank-summary-copy"><header><h2>Bank-to-GL Difference</h2></header>
+-        <strong class="bank-summary-value">@if($bd['available'])<a class="bank-summary-link" data-premium-nav aria-label="Lihat perhitungan Bank-to-GL" title="Lihat perhitungan Bank-to-GL" href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$environment,'account_id'=>$account->id,'snapshot_id'=>$snapshot->id,'cutoff'=>$bd['comparison']['window'][1],'statement_snapshot_id'=>$bd['statement_id']]) }}">{{ app(\App\Support\OperationalDashboard::class)->money($bd['comparison']['movement_difference'],$bd['currency']) }}</a><span class="bank-summary-badge {{ $balanced?'balanced':'' }}">{{ $balanced?'Neto seimbang':'Ada selisih' }}</span>@else Belum tersedia @endif</strong>
++        <div class="bank-summary-copy"><header><h2>Selisih Mutasi Neto Bank–GL</h2></header>
++        <strong class="bank-summary-value">@if($bd['available'])<a class="bank-summary-link" data-premium-nav aria-label="Lihat perhitungan Bank-to-GL" title="Lihat perhitungan Bank-to-GL" href="{{ route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$environment,'account_id'=>$account->id,'snapshot_id'=>$snapshot->id,'cutoff'=>$cutoff,'statement_snapshot_id'=>$bd['statement_id']]) }}">{{ app(\App\Support\OperationalDashboard::class)->money($bd['comparison']['movement_difference'],$bd['currency']) }}</a><span class="bank-summary-badge {{ $balanced?'balanced':'' }}">{{ $balanced?'Neto seimbang':'Ada selisih' }}</span>@else Belum tersedia @endif</strong>
+         @if($bd['available'])
+-        <p>Mutasi neto {{ $bwindow($bd['comparison']['window']) }}</p>
++        <p>Mutasi neto {{ $bwindow($bd['comparison']['window']) }}</p><small>Rekening {{ $account->bank_code }} · ••••{{ $account->last_four }} · {{ $bd['currency'] }}; bukan selisih saldo akhir</small>
+         @unless($bd['comparison']['history_complete'])<small>Saldo akhir GL belum terbukti</small>@endunless
+         @if($bd['trend'])<small class="bank-summary-trend {{ $bd['trend']['direction']<0?'decrease':($bd['trend']['direction']>0?'increase':'') }}">{{ $bd['trend']['direction']<0?'▼':($bd['trend']['direction']>0?'▲':'•') }} {{ str_replace('.',',',$bd['trend']['percent']) }}% besar selisih vs {{ $bdate($bd['trend']['window'][0]) }} – {{ $bdate($bd['trend']['window'][1]) }}</small>@else<small>Tren sebelumnya belum tersedia</small>@endif
+         @else<p @if(($bd['reason_code']??null)==='BANK_PROJECTION_PENDING') role="status" aria-live="polite" data-summary-progress @endif>{{ $bd['reason'] }}</p>@if(($bd['reason_code']??null)==='BANK_PROJECTION_PENDING')<progress aria-label="Menyiapkan bukti Bank-to-GL"></progress><button type="button" class="control-button" data-summary-retry hidden>Coba lagi</button>@endif @endif
+--- preimage/faros-app/resources/views/workspace/pages/bank-balance-overview.blade.php
++++ faros-app/resources/views/workspace/pages/bank-balance-overview.blade.php
+@@ -17,7 +17,7 @@
+         </div>
+         <div class="control-scroll"><table><caption>Rincian rekening dan COA terkait · {{ $group['currency'] }}</caption><thead><tr><th>Rekening bank</th><th>COA / GL terkait</th><th>Saldo rekening</th><th>Saldo GL terbukti</th><th>Selisih</th><th>Keterangan</th></tr></thead><tbody>
+         @foreach($group['rows'] as $row)
+-        <tr data-balance-account="{{ $row['id'] }}"><th scope="row">{{ $row['bank'] }} · ••••{{ $row['last_four'] }}</th><td>{{ $row['coa'] ?: 'Belum dipetakan' }}@if($row['shared_coa'])<small>COA bersama · total dihitung sekali</small>@endif</td><td>{{ $row['bank_balance']===null?'Belum tersedia':$money($row['bank_balance']) }}</td><td>{{ $row['gl_balance']===null?'Belum terbukti':$money($row['gl_balance']) }}</td><td>{{ $row['shared_coa']?'COA bersama':($row['difference']===null?'Belum terbukti':$money($row['difference'])) }}</td><td><small>{{ $row['bank_status'] }}</small><small>{{ $row['gl_status'] }}</small></td></tr>
++        <tr data-balance-account="{{ $row['id'] }}" data-balance-statement="{{ $row['statement_id']??'' }}"><th scope="row">{{ $row['bank'] }} · ••••{{ $row['last_four'] }}</th><td>{{ $row['coa'] ?: 'Belum dipetakan' }}@if($row['shared_coa'])<small>COA bersama · total dihitung sekali</small>@endif</td><td>{{ $row['bank_balance']===null?'Belum tersedia':$money($row['bank_balance']) }}</td><td>{{ $row['gl_balance']===null?'Belum terbukti':$money($row['gl_balance']) }}</td><td>{{ $row['shared_coa']?'COA bersama':($row['difference']===null?'Belum terbukti':$money($row['difference'])) }}</td><td><small>{{ $row['bank_status'] }}</small><small>{{ $row['gl_status'] }}</small></td></tr>
+         @endforeach
+         </tbody></table></div>
+     </div>
+--- preimage/faros-app/tests/Feature/BankBalanceOverviewTest.php
++++ faros-app/tests/Feature/BankBalanceOverviewTest.php
+@@ -46,6 +46,52 @@
+         return BankAccount::create(array_replace($this->account->getAttributes(), ['id' => null,
+             'account_number' => 'QA00005678', 'account_hash' => hash('sha256', random_bytes(16)),
+             'last_four' => '5678', 'gl_account' => 'OTHER_BANK_GL'], $attributes));
++    }
++
++    public function test_explicit_statement_identity_is_shared_with_detail_instead_of_latest_same_date(): void
++    {
++        $original = \App\Models\ApprovedStatementSnapshot::where('bank_statement_id', $this->statement->id)->sole();
++        // A second genuine fixture document with the same canonical transactions,
++        // through the normal scan/parse/three-actor approval path (no unique bypass).
++        $path = storage_path('app/private/runtime/qa-same-period-'.\Illuminate\Support\Str::uuid().'.csv');
++        file_put_contents($path, file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'))."\n\n");
++        try {
++            $intake = app(\App\Services\Intake\StatementIntake::class);
++            $import = $intake->upload($this->maker, $this->account->id, $path, 'synthetic-second.csv');
++            $intake->scan($import->id);
++            $parser = app(\App\Services\Parsing\StatementParsing::class);
++            $run = $parser->request($this->maker, $import->id, ['request_key'=>(string)\Illuminate\Support\Str::uuid()]);
++            $parser->execute($run->id);
++            $statement = \App\Models\BankStatement::where('statement_parse_run_id', $run->id)->sole();
++            $workflow = app(\App\Services\Parsing\StatementWorkflow::class);
++            foreach ([[$this->maker,'submit'],[$this->reviewer,'review'],[$this->approver,'approve']] as [$actor,$action]) {
++                $workflow->$action($actor,$statement->id,$statement->version); $statement->refresh();
++            }
++            $other = \App\Models\ApprovedStatementSnapshot::where('bank_statement_id', $statement->id)->sole();
++        } finally { unlink($path); }
++        $default = $this->read()['groups'][0]['rows'][0];
++        $this->assertSame($other->id, $default['statement_id']);
++        $explicit = app(BankBalanceOverview::class)->read($this->maker, $this->sap->id, '2026-11-02', '2026-11-02', $original->id);
++        $this->assertSame($original->id, $explicit['groups'][0]['rows'][0]['statement_id']);
++        $response = $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
++            'mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,
++            'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','statement_snapshot_id'=>$original->id,
++        ]));
++        $response->assertOk()->assertViewHas('bankBalanceOverview', fn ($v) => $v['groups'][0]['rows'][0]['statement_id'] === $original->id)
++            ->assertViewHas('bankGlAnalysis', fn ($v) => $v['statement_id'] === $original->id)
++            ->assertViewHas('bankSummary', fn ($v) => $v['difference']['statement_id'] === $original->id);
++    }
++
++    public function test_explicit_overview_statement_outside_date_or_scope_never_falls_back(): void
++    {
++        $id = \App\Models\ApprovedStatementSnapshot::where('bank_statement_id', $this->statement->id)->value('id');
++        foreach (['2026-11-01', '2026-11-02'] as $date) {
++            try {
++                app(BankBalanceOverview::class)->read($this->maker, $this->sap->id, '2026-11-02', $date,
++                    $date === '2026-11-01' ? $id : (string) \Illuminate\Support\Str::uuid());
++                $this->fail('Invalid statement identity accepted');
++            } catch (\DomainException $e) { $this->assertSame('BANK_COMPARISON_WINDOW', $e->getMessage()); }
++        }
+     }
+ 
+     public function test_native_page_shows_company_totals_and_detail_before_original_kpis_without_finance_writes(): void
+--- preimage/faros-app/tests/Feature/BankGlAnalysisTest.php
++++ faros-app/tests/Feature/BankGlAnalysisTest.php
+@@ -24,6 +24,32 @@
+     public function test_equal_opposite_unmatched_journals_do_not_hide_gross_differences_behind_net_zero():void{
+         foreach([['4','50000','0'],['5','0','50000']] as [$id,$debit,$credit])$this->objects['JournalEntries'][]=['JdtNum'=>(int)$id,'ReferenceDate'=>'2026-11-01','JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>$debit,'Credit'=>$credit]]];
+         $this->sap=$this->snapshot();$r=$this->read();$this->assertSame('0.0000',$r['comparison']['movement_difference']);$this->assertSame('-50000.0000',$r['movement']['in_difference']);$this->assertSame('-50000.0000',$r['movement']['out_difference']);$this->assertSame(4,$r['gl_allocation']['open_count']);$this->assertTrue($r['net_zero_only']);
++    }
++    public function test_opening_difference_bridge_and_account_scope_explain_distinct_balance_and_movement():void{
++        $this->objects['JournalEntries'][0]['JournalEntryLines'][0]['Debit']='1050000';
++        $this->sap=$this->snapshot();$r=$this->read();
++        $this->assertSame('0.0000',$r['comparison']['movement_difference']);
++        $this->assertSame('-50000.0000',$r['comparison']['closing_difference']);
++        $response=$this->actingAs($this->maker)->get($this->url());
++        $response->assertOk()->assertSee('data-gl-account-scope',false)->assertSee('data-gl-balance-bridge',false)
++            ->assertSee('data-gl-opening-difference',false)->assertSee('Rp -50.000')->assertDontSee('Memerlukan baseline yang sah');
++    }
++
++    public function test_zero_net_with_nonzero_gross_difference_is_explicitly_explained():void{
++        foreach([['4','50000','0'],['5','0','50000']] as [$id,$debit,$credit])$this->objects['JournalEntries'][]=['JdtNum'=>(int)$id,'ReferenceDate'=>'2026-11-01','JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>$debit,'Credit'=>$credit]]];
++        $this->sap=$this->snapshot();
++        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-gl-gross-warning',false)
++            ->assertSee('Neto nol tidak berarti seluruh transaksi cocok.');
++    }
++
++    public function test_summary_drillthrough_preserves_snapshot_cutoff_and_names_movement_scope():void{
++        $this->sap=$this->snapshot($this->objects,'2026-10-31','2026-11-03');
++        $response=$this->actingAs($this->maker)->get($this->url(['cutoff'=>'2026-11-03']));
++        $response->assertOk()->assertSee('Selisih Mutasi Neto Bank–GL')->assertSee('bukan selisih saldo akhir');
++        $html=$response->getContent();preg_match('/class="bank-summary-link"[^>]*href="([^"]+)"/',$html,$matches);
++        parse_str(parse_url(html_entity_decode($matches[1]),PHP_URL_QUERY),$query);
++        $this->assertSame('2026-11-03',$query['cutoff']);
++        $this->assertSame($this->sap->id,$query['snapshot_id']);
+     }
+     public function test_partial_and_multiple_final_allocations_count_once_while_draft_does_not():void{
+         $w=app(ReconciliationWorkflow::class);$c=$w->createBank($this->maker,$this->bankInput([['bank_transaction_id'=>$this->tx[0]->id,'gl_key'=>'2:0','amount'=>'75000']]));$this->assertSame('200000.0000',$this->read()['bank_allocation']['remaining_in']);

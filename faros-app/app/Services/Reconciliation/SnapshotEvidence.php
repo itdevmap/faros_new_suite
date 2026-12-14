@@ -3,6 +3,7 @@
 namespace App\Services\Reconciliation;
 
 use App\Models\AuditEvent;
+use App\Models\BankAccount;
 use App\Models\SapDataSource;
 use App\Models\SapSnapshot;
 use App\Models\SapSnapshotRow;
@@ -32,6 +33,14 @@ class SnapshotEvidence
 
     /** Fresh publication context for a display projection; never a substitute for readFinancial(). */
     public function publishedContext(string $id, array $objects, string $cutoff): array
+    {
+        $context=app(BankDisplayReadScope::class)->remember('publication:'.hash('sha256',json_encode([$id,$objects,$cutoff])),fn()=>$this->publishedContextRead($id,$objects,$cutoff));
+        // Consumers receive independent model values; they cannot mutate the memo.
+        foreach(['snapshot','source','run'] as $key)$context[$key]=clone $context[$key];
+        return $context;
+    }
+
+    private function publishedContextRead(string $id, array $objects, string $cutoff): array
     {
         $s = SapSnapshot::findOrFail($id);
         $source = SapDataSource::findOrFail($s->sap_data_source_id);
@@ -63,13 +72,41 @@ class SnapshotEvidence
         return $this->read($id, ['ChartOfAccounts'], $cutoff, current: false, financial: true, coaDiscovery: true);
     }
 
-    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, bool $coaDiscovery = false): array
+    /** Authenticate the entire ordered publication, retaining no business payload arrays. */
+    public function readIntegrity(string $id, array $objects, string $cutoff): array
+    {
+        return $this->read($id, $objects, $cutoff, financial: true, retain: false);
+    }
+
+    /** Complete source authentication; preserve every sibling line of module-related journals. */
+    public function readDocuments(string $id, string $module, string $cutoff): array
+    {
+        $scope = new DocumentEvidenceScope($module);
+        $service = app($module === 'ar' ? ArReconciliation::class : ApReconciliation::class);
+        return $this->read($id, $service->requiredObjects(), $cutoff, financial: true, documentScope: $scope);
+    }
+
+    /** Authenticate the ENTIRE source; retain complete journals only for this bank GL.
+     * Supporting documents and every line of a retained journal remain available.
+     * This is account evidence, never a company-wide ledger projection.
+     */
+    public function readBank(string $id, int $accountId, string $cutoff, bool $current = true): array
+    {
+        $account = BankAccount::where('is_active', true)->findOrFail($accountId);
+        return $this->read($id, ['JournalEntries', 'ChartOfAccounts'], $cutoff, $current, financial: true, bankAccount: $account);
+    }
+
+    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null, ?DocumentEvidenceScope $documentScope = null, bool $retain = true, bool $coaDiscovery = false): array
     {
         $s = SapSnapshot::findOrFail($id);
         $source = SapDataSource::findOrFail($s->sap_data_source_id);
         $run = SapSyncRun::findOrFail($s->sap_sync_run_id);
         if (! $source->is_active || $source->company_id !== $s->company_id || $source->environment !== $s->environment || $source->company_db !== $s->company_db || $run->status !== 'completed' || $run->source_version !== $source->version || $run->sap_data_source_id !== $source->id || $run->company_id !== $s->company_id || $run->environment !== $s->environment || $run->company_db !== $s->company_db || $run->period_start !== $s->period_start || $run->period_end !== $s->period_end || $cutoff < $s->period_start || $cutoff > $s->period_end) {
             throw new DomainException('RECON_SOURCE_OR_CUTOFF');
+        }
+        if ($bankAccount) {
+            if (! $financial) { throw new DomainException('BANK_ACCOUNT_MAPPING_REQUIRED'); }
+            $bankAccount = app(BankReconciliation::class)->account($bankAccount->id, ['snapshot' => $s]);
         }
         if ($current && $this->pendingPublication($s)) {
             throw new DomainException('RECON_SNAPSHOT_STALE');
@@ -97,8 +134,24 @@ class SnapshotEvidence
         if ($largest * 32 > $available || (clone $rowQuery)->whereNotIn('object_type', $run->object_types)->exists()) {
             throw new DomainException($largest * 32 > $available ? 'RECON_SNAPSHOT_MEMORY_BUDGET' : 'RECON_SNAPSHOT_INTEGRITY');
         }
+        if ($documentScope) {
+            // Identify all native document control/partner/JE keys before the ordered hash scan.
+            // This is independent of the family's position in the signed publication order.
+            foreach (array_diff($documentScope->families(), ['JournalEntries', 'ChartOfAccounts', 'InternalReconciliations']) as $family) {
+            $identities = (clone $rowQuery)->where('object_type', $family);
+            if (\Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id')) { $identities->forceIndex('sap_rows_snapshot_object_id'); }
+            foreach ($identities->lazyById(25) as $row) {
+                $p = $row->payload;
+                if ($row->company_id !== $s->company_id || $row->sap_data_source_id !== $source->id || $row->environment !== $s->environment || $row->company_db !== $s->company_db || !hash_equals($row->version_hash, $this->hash($p))) {
+                    throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
+                }
+                $documentScope->identify($p, $family);
+                unset($p);
+            }
+            }
+        }
         $hash = hash_init('sha256');
-        $projection = $financial && ! $coaDiscovery ? app(FinancialEvidenceProjection::class) : null;
+        $projection = $financial && ! $coaDiscovery ? app($bankAccount ? BankFinancialProjection::class : FinancialEvidenceProjection::class) : null;
         $coaFields = $coaDiscovery ? array_flip(SapCoaAccount::METADATA) : [];
         $projectedBytes = 0;
         $orderedIndex = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'mysql'
@@ -117,7 +170,9 @@ class SnapshotEvidence
             // LIMIT. This range index keeps the identical ascending-id hash order.
             if ($orderedIndex) { $objectRows->forceIndex('sap_rows_snapshot_object_id'); }
             foreach ($objectRows->lazyById($batch) as $row) {
-                if ($limit !== null && memory_get_usage(false) + $largest * 32 + 16 * 1024 * 1024 > $limit) {
+                // Reserve decoder headroom for the current family, not a large
+                // invoice row while processing small journal/payment records.
+                if ($limit !== null && memory_get_usage(false) + $objectLargest * 32 + 16 * 1024 * 1024 > $limit) {
                     throw new DomainException('RECON_SNAPSHOT_MEMORY_BUDGET');
                 }
                 $p = $row->payload;
@@ -127,11 +182,27 @@ class SnapshotEvidence
                 }
                 hash_update($hash, ($firstRow ? '' : ',').$json);
                 $firstRow = false;
+                if (! $retain) {
+                    unset($p, $json);
+                    continue;
+                }
+                // Filtering occurs AFTER row authentication and canonical hashing.
+                if ($documentScope && (!in_array($object, $documentScope->families(), true) || ($object === 'JournalEntries' && !$documentScope->keepJournal($p)))) {
+                    unset($p, $json);
+                    continue;
+                }
+                // Unknown journal shape is retained so the original validator fails closed.
+                if ($bankAccount && $object === 'JournalEntries' && $this->unrelatedJournal($p, $bankAccount->gl_account)) {
+                    unset($p, $json);
+                    continue;
+                }
                 if ($coaDiscovery && $object !== 'ChartOfAccounts') {
                     unset($p, $json);
                     continue;
                 }
-                $view = $coaDiscovery ? array_intersect_key($p, $coaFields) : ($projection?->row($object, $p) ?? $p);
+                $view = $coaDiscovery
+                    ? array_intersect_key($p, $coaFields)
+                    : ($documentScope ? $projection->documentRow($object, $p) : ($projection?->row($object, $p) ?? $p));
                 if ($financial) {
                     $projectedBytes += strlen(json_encode($view, JSON_THROW_ON_ERROR));
                     if ($projectedBytes > (int) config('sap.snapshot_financial_max_bytes', 16 * 1024 * 1024)) {
@@ -157,7 +228,24 @@ class SnapshotEvidence
             throw new DomainException('RECON_COVERAGE_INTEGRITY');
         }
 
-        return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'objects' => $all, 'coverage' => $coverage];
+        if ($bankAccount) {
+            $fresh = app(BankReconciliation::class)->account($bankAccount->id, ['snapshot' => $s]);
+            $fields = ['company_id', 'sap_data_source_id', 'environment', 'gl_account', 'currency_code', 'version'];
+            if ($fresh->only($fields) !== $bankAccount->only($fields)) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
+        }
+
+        return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'objects' => $all, 'coverage' => $coverage]
+            + ($bankAccount ? ['bank_projection' => ['account_id' => $bankAccount->id, 'gl_account' => $bankAccount->gl_account, 'retained_bytes' => $projectedBytes]] : [])
+            + ($documentScope ? ['document_projection' => ['module' => $documentScope->module, 'retained_bytes' => $projectedBytes, 'scope' => 'Module documents and complete related journals; not a company-wide ledger']] : []);
+    }
+
+    private function unrelatedJournal(array $journal, string $glAccount): bool
+    {
+        if (! isset($journal['JdtNum'], $journal['ReferenceDate']) || ! is_array($journal['JournalEntryLines'] ?? null)) { return false; }
+        foreach ($journal['JournalEntryLines'] as $line) {
+            if (! is_array($line) || ! isset($line['AccountCode']) || $line['AccountCode'] === $glAccount) { return false; }
+        }
+        return true;
     }
 
     private function pendingPublication(SapSnapshot $snapshot): bool

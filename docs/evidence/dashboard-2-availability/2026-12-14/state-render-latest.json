@@ -1,0 +1,112 @@
+{
+    "at": "2026-12-13T17:48:46+00:00",
+    "migrations": 35,
+    "queue_counts": [],
+    "jobs": [],
+    "failures": [
+        {
+            "id": 25,
+            "kind": "financial",
+            "input": {
+                "environment": "Production",
+                "currency": "IDR",
+                "period_start": "2026-12-01",
+                "cutoff": "2026-12-12",
+                "ar_control": null,
+                "ap_control": null,
+                "sla_hours": 48,
+                "company_ids": [
+                    3
+                ],
+                "source_id": 3
+            },
+            "failed_at": "2026-12-13 16:00:22",
+            "reason": "DASHBOARD_DISPLAY_PREPARATION_FAILED"
+        },
+        {
+            "id": 4,
+            "kind": "financial",
+            "input": {
+                "environment": "Production",
+                "currency": "IDR",
+                "period_start": "2026-12-01",
+                "cutoff": "2026-12-12",
+                "ar_control": null,
+                "ap_control": null,
+                "sla_hours": 48,
+                "company_ids": [
+                    3
+                ],
+                "source_id": 3
+            },
+            "failed_at": "2026-12-13 05:28:58",
+            "reason": "DASHBOARD_IMMUTABILITY_REQUIRED"
+        },
+        {
+            "id": 3,
+            "kind": "portfolio",
+            "input": {
+                "source_id": 3,
+                "environment": "Production",
+                "currency": "IDR",
+                "cutoff": "2026-12-12",
+                "company_ids": [
+                    3
+                ]
+            },
+            "failed_at": "2026-12-13 05:28:58",
+            "reason": "DASHBOARD_IMMUTABILITY_REQUIRED"
+        }
+    ],
+    "display": {
+        "status": "READY",
+        "seconds": 4.402606010437012,
+        "scope": "da018bbcaa406bb9f20dac2372510b4ad92bb0c67b6f15e1b48827877198a027",
+        "prepared_at": "2026-12-13T17:47:54+00:00",
+        "accounts": 9,
+        "pending": false,
+        "groups": {
+            "IDR": {
+                "currency": "IDR",
+                "accounts": 9,
+                "counts": {
+                    "VALID": 3,
+                    "REVIEW": 5,
+                    "PROVISIONAL": 1,
+                    "MISSING": 0
+                },
+                "verified": "1133378166.2500",
+                "verified_known": 8,
+                "provisional": "17595440.0000",
+                "provisional_known": 1,
+                "gl": "1550978606.2500",
+                "gl_known": 9,
+                "difference": "-400005000.0000",
+                "difference_known": 8,
+                "paired_bank": "1133378166.2500",
+                "paired_gl": "1533383166.2500"
+            }
+        },
+        "companies": [
+            {
+                "id": 3,
+                "accounts": 5
+            },
+            {
+                "id": 2,
+                "accounts": 0
+            },
+            {
+                "id": 1,
+                "accounts": 4
+            }
+        ]
+    },
+    "render": {
+        "seconds": 3.573883056640625,
+        "http": 200,
+        "company_rows": 3,
+        "non_audit_writes": [],
+        "empty_wait_message": false
+    }
+}

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="11" assertions="34" errors="2" failures="0" skipped="0" time="4.365225">
+    <testsuite name="Tests\Feature\StatementAccountConfirmationTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\StatementAccountConfirmationTest.php" tests="3" assertions="2" errors="2" failures="0" skipped="0" time="1.848144">
+      <testcase name="test_explicit_signed_confirmation_is_scoped_repeat_safe_and_submits_without_approval" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\StatementAccountConfirmationTest.php" line="47" class="Tests\Feature\StatementAccountConfirmationTest" classname="Tests.Feature.StatementAccountConfirmationTest" assertions="1" time="0.932136">
+        <error type="Illuminate\Auth\Access\AuthorizationException">Tests\Feature\StatementAccountConfirmationTest::test_explicit_signed_confirmation_is_scoped_repeat_safe_and_submits_without_approval&#13;
+Illuminate\Auth\Access\AuthorizationException: Akses tidak diizinkan untuk tindakan/perusahaan ini.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\AccessControl.php:43
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementAccountConfirmation.php:47
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\StatementAccountConfirmationTest.php:52</error>
+      </testcase>
+      <testcase name="test_finance_maker_cannot_confirm_account_identity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\StatementAccountConfirmationTest.php" line="73" class="Tests\Feature\StatementAccountConfirmationTest" classname="Tests.Feature.StatementAccountConfirmationTest" assertions="1" time="0.429821"/>
+      <testcase name="test_tampered_proof_is_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\StatementAccountConfirmationTest.php" line="79" class="Tests\Feature\StatementAccountConfirmationTest" classname="Tests.Feature.StatementAccountConfirmationTest" assertions="0" time="0.486187">
+        <error type="Illuminate\Auth\Access\AuthorizationException">Tests\Feature\StatementAccountConfirmationTest::test_tampered_proof_is_rejected&#13;
+Illuminate\Auth\Access\AuthorizationException: Akses tidak diizinkan untuk tindakan/perusahaan ini.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\AccessControl.php:43
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementAccountConfirmation.php:47
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\StatementAccountConfirmationTest.php:82</error>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\CsvDateOrderWorkflowTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" tests="8" assertions="32" errors="0" failures="0" skipped="0" time="2.517081">
+      <testcase name="test_confirmed_mapping_is_idempotent_signed_and_does_not_approve" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" line="43" class="Tests\Feature\CsvDateOrderWorkflowTest" classname="Tests.Feature.CsvDateOrderWorkflowTest" assertions="9" time="0.424628"/>
+      <testcase name="test_tampered_pending_mapping_cannot_be_executed_as_confirmed" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" line="60" class="Tests\Feature\CsvDateOrderWorkflowTest" classname="Tests.Feature.CsvDateOrderWorkflowTest" assertions="3" time="0.298476"/>
+      <testcase name="test_completed_mapping_is_immutable_and_forged_mapping_fails_confirmation_proof" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" line="69" class="Tests\Feature\CsvDateOrderWorkflowTest" classname="Tests.Feature.CsvDateOrderWorkflowTest" assertions="3" time="0.410578"/>
+      <testcase name="test_invalid_format_is_rejected_before_queueing" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" line="85" class="Tests\Feature\CsvDateOrderWorkflowTest" classname="Tests.Feature.CsvDateOrderWorkflowTest" assertions="1" time="0.255110"/>
+      <testcase name="test_unauthorized_actor_cannot_confirm_dates_or_request_parsing" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" line="91" class="Tests\Feature\CsvDateOrderWorkflowTest" classname="Tests.Feature.CsvDateOrderWorkflowTest" assertions="1" time="0.220049"/>
+      <testcase name="test_manual_mapping_cannot_claim_automatic_date_confirmation" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" line="98" class="Tests\Feature\CsvDateOrderWorkflowTest" classname="Tests.Feature.CsvDateOrderWorkflowTest" assertions="1" time="0.253835"/>
+      <testcase name="test_legacy_mapping_without_confirmation_needs_no_new_confirmation_evidence" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" line="104" class="Tests\Feature\CsvDateOrderWorkflowTest" classname="Tests.Feature.CsvDateOrderWorkflowTest" assertions="1" time="0.242125"/>
+      <testcase name="test_jatim_totals_footer_is_signed_context_and_only_real_rows_are_accepted" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\CsvDateOrderWorkflowTest.php" line="111" class="Tests\Feature\CsvDateOrderWorkflowTest" classname="Tests.Feature.CsvDateOrderWorkflowTest" assertions="13" time="0.412280"/>
+    </testsuite>
+  </testsuite>
+</testsuites>

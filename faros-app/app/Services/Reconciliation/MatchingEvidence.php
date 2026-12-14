@@ -25,10 +25,14 @@ class MatchingEvidence
         return hash('sha256', json_encode($sort($value), JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES|JSON_UNESCAPED_UNICODE));
     }
 
-    public function event(string $action, string $id, string $hash): AuditEvent
+    public function event(string $action, string $id, string $hash, ?object $record = null): AuditEvent
     {
-        $event = AuditEvent::where('action', $action)->where('entity_id', $id)->orderByDesc('sequence')->first();
-        if (! $event || ! hash_equals($event->after_data['checksum'] ?? '', $hash) || ! app(AuditTrailService::class)->authenticate($event->id)) {
+        // Optional raw record comes from latestRecords in this same read transaction.
+        // Authenticate every signature; this is batching, never a persisted trust cache.
+        $event = $record ? (new AuditEvent)->newFromBuilder((array) $record) : AuditEvent::where('action', $action)->where('entity_id', $id)->orderByDesc('sequence')->first();
+        if (! $event || $event->action !== $action || $event->entity_id !== $id
+            || ! hash_equals($event->after_data['checksum'] ?? '', $hash)
+            || ! app(AuditTrailService::class)->authenticateRecord($event->getRawOriginal())) {
             throw new DomainException('BANK_MATCH_EVIDENCE_INTEGRITY');
         }
         return $event;

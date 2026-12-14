@@ -4,6 +4,7 @@ namespace App\Services\Parsing;
 
 use App\Jobs\ParseStatement;
 use App\Models\BankAccount;
+use App\Models\AuditEvent;
 use App\Models\BankStatement;
 use App\Models\StatementImport;
 use App\Models\StatementParseRun;
@@ -23,9 +24,26 @@ class StatementParsing
     {
         $i = StatementImport::findOrFail($id);
         app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $i->company_id);
-        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80']])->validate();
+        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order,period,layout,layout_confirmed'], 'mapping.layout' => ['sometimes', Rule::in([MaybankCsvLayout::NAME])], 'mapping.layout_confirmed' => ['exclude_without:mapping.layout','required','accepted'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80'], 'mapping.period' => ['sometimes', 'required', 'array:start,end,confirmed'], 'mapping.period.start' => ['required_with:mapping.period', 'date_format:Y-m-d'], 'mapping.period.end' => ['required_with:mapping.period', 'date_format:Y-m-d', 'after_or_equal:mapping.period.start', 'before_or_equal:'.now('Asia/Jakarta')->toDateString()], 'mapping.period.confirmed' => ['exclude_without:mapping.period', 'required', 'accepted']])->validate();
         $mapping = array_merge(['delimiter' => 'comma', 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'sheet' => 1, 'pdf_mode' => 'auto', 'order' => 'ascending', 'columns' => []], $d['mapping'] ?? []);
-        $mapping['mode'] = $d['mapping']['mode'] ?? ($i->format === 'csv' && empty($d['mapping']) ? 'auto' : 'manual');
+        $mapping['mode'] = $d['mapping']['mode'] ?? (in_array($i->format, ['csv', 'xlsx', 'xls'], true) && empty($d['mapping']) ? 'auto' : 'manual');
+        if (isset($mapping['layout'])) {
+            if ($i->format!=='csv' || $mapping['mode']!=='auto' || $this->ready($i)->bank_code!=='MAYBANK') {
+                throw \Illuminate\Validation\ValidationException::withMessages(['mapping.layout'=>'Layout ini hanya untuk CSV MAYBANK otomatis yang telah dikonfirmasi.']);
+            }
+            $mapping['layout_confirmed']=true;
+        }
+        if (($mapping['date_order'] ?? 'auto') !== 'auto' && (!in_array($i->format, ['csv', 'xlsx', 'xls'], true) || $mapping['mode'] !== 'auto')) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['mapping.date_order' => 'Urutan tanggal terkonfirmasi hanya untuk CSV atau Excel otomatis.']);
+        }
+        if (isset($mapping['period'])) {
+            if ($i->format !== 'csv' || $mapping['mode'] !== 'auto'
+                || \Carbon\CarbonImmutable::parse($mapping['period']['start'])->diffInDays(\Carbon\CarbonImmutable::parse($mapping['period']['end'])) > 366) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['mapping.period' => 'Konfirmasi periode hanya untuk CSV otomatis, maksimal 366 hari.']);
+            }
+            $mapping['period']['confirmed'] = true;
+            ksort($mapping['period']);
+        }
         $mapping['sheet'] = (int) $mapping['sheet'];
         if (($mapping['date_order'] ?? 'auto') === 'auto') {
             unset($mapping['date_order']); // Preserve normalized mapping identity of earlier requests.
@@ -40,6 +58,7 @@ class StatementParsing
             if ($old = StatementParseRun::where('statement_import_id', $id)->where('idempotency_key', $key)->first()) {
                 $oldMapping = $old->mapping;
                 $oldMapping['mode'] ??= 'manual';
+                if (isset($oldMapping['period'])) { ksort($oldMapping['period']); }
                 ksort($oldMapping['columns']);
                 ksort($oldMapping);
                 if ($oldMapping !== $mapping) {
@@ -55,11 +74,18 @@ class StatementParsing
             if (StatementParseRun::where('statement_import_id', $id)->whereIn('status', ['queued', 'running'])->exists()) {
                 throw new DomainException('PARSER_ALREADY_PENDING');
             }
-            $parserVersion = config('v2.inventory') && in_array($i->format, ['csv', 'xlsx'], true) ? ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-inventory-v2.3' : 'faros-inventory-v2.2') : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.3' : 'faros-parser-v1');
+            $parserVersion = in_array($i->format, ['xlsx','xls'], true) && $mapping['mode'] === 'auto' ? 'faros-'.$i->format.'-auto-v2.2' : (config('v2.inventory') && in_array($i->format, ['csv', 'xlsx', 'xls'], true) ? ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-inventory-v2.3' : 'faros-inventory-v2.2') : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.3' : 'faros-parser-v1'));
             $run = StatementParseRun::create(['id' => (string) Str::uuid(), 'statement_import_id' => $id, 'actor_id' => $actor->id, 'source_checksum' => $source->checksum, 'idempotency_key' => $key, 'mapping' => $mapping, 'status' => 'queued', 'parser_version' => $parserVersion]);
             app(AuditTrailService::class)->append('statements', 'parse.queued', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['status' => 'queued', 'checksum' => $source->checksum]);
+            if (isset($mapping['layout'])) {
+                app(AuditTrailService::class)->append('statements','parse.layout_confirmed','statement_parse_run',$run->id,$actor->id,$i->company_id,
+                    after:['label'=>MaybankCsvLayout::NAME,'checksum'=>app(MaybankCsvLayout::class)->checksum($run),'reason_code'=>'USER_CONFIRMED_HEADERLESS_LAYOUT']);
+            }
             if (isset($mapping['date_order']) && $mapping['mode'] === 'auto') {
-                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR))]);
+                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => $this->mappingChecksum($mapping)]);
+            }
+            if (isset($mapping['period'])) {
+                app(AuditTrailService::class)->append('statements', 'parse.period_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_EXPORT_PERIOD_CONFIRMED', 'reason_code' => 'bank_download_selection', 'checksum' => $this->mappingChecksum($mapping)]);
             }
             ParseStatement::dispatch($run->id)->onQueue('parsing')->afterCommit();
 
@@ -77,6 +103,34 @@ class StatementParsing
         app(StatementIntake::class)->privatePath($source);
 
         return $a;
+    }
+
+    public function mappingChecksum(array $mapping): string
+    {
+        if (isset($mapping['columns'])) { ksort($mapping['columns']); }
+        if (isset($mapping['period'])) { ksort($mapping['period']); }
+        ksort($mapping);
+
+        return hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR));
+    }
+
+    public function assertDateOrderEvidence(StatementParseRun $run): void
+    {
+        $mapping = $run->mapping;
+        $event = AuditEvent::where('entity_id', $run->id)->where('action', 'parse.date_order_confirmed')->first();
+        if (! isset($mapping['date_order']) && ! $event) {
+            return;
+        }
+        if (! isset($mapping['columns']) || ! is_array($mapping['columns'])) {
+            throw new DomainException('PARSER_DATE_ORDER_EVIDENCE_INVALID');
+        }
+        ksort($mapping['columns']);
+        ksort($mapping);
+        if (! $event || ($mapping['mode'] ?? '') !== 'auto'
+            || ! app(AuditTrailService::class)->authenticate($event->id)
+            || ($event->after_data['checksum'] ?? null) !== $this->mappingChecksum($mapping)) {
+            throw new DomainException('PARSER_DATE_ORDER_EVIDENCE_INVALID');
+        }
     }
 
     public function execute(string $id): void
@@ -103,11 +157,14 @@ class StatementParsing
             $source = StatementImport::findOrFail($run->statement_import_id);
             app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $source->company_id);
             $a = $this->ready($source);
+            $this->assertDateOrderEvidence($run);
+            app(MaybankCsvLayout::class)->assertEvidence($run);
+            app(CsvPeriodConfirmation::class)->assertMapping($run);
             if ($source->checksum !== $run->source_checksum) {
                 throw new DomainException('PARSER_SOURCE_CHANGED');
             }
             $parseMapping = $run->mapping;
-            $parseMapping['inventory_errors'] = config('v2.inventory') === true && in_array($source->format, ['csv', 'xlsx'], true);
+            $parseMapping['inventory_errors'] = config('v2.inventory') === true && in_array($source->format, ['csv', 'xlsx', 'xls'], true);
             $result = app(StatementParser::class)->parse(app(StatementIntake::class)->privatePath($source), $source->format, $parseMapping, function ($done, $total, ?array $rows = null) use ($run, $actor, $source) {
                 app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $source->company_id);
                 if ($done < 0 || $done > $total || $total > config('parsing.max_pages')) {
@@ -118,7 +175,8 @@ class StatementParsing
                     app(ParsingProgress::class)->record($run->id, $rows['done'] ?? $done, $rows['total'] ?? $total, $rows ? 'baris' : 'halaman');
                 }
             });
-            $validation = app(StatementValidation::class)->check($a, $result, $result['rows']);
+            $result = app(CsvPeriodConfirmation::class)->apply($run, $result);
+            $validation = app(StatementValidation::class)->check($a, $result, $result['rows'], $source->checksum);
             DB::transaction(function () use ($run, $source, $actor, $result, $validation) {
                 app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $source->company_id);
                 $i = StatementImport::whereKey($source->id)->lockForUpdate()->firstOrFail();

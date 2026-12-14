@@ -109,7 +109,7 @@ class BankReconciliation
         }
         $link = DB::table('statement_transaction_links')->where('approved_statement_snapshot_id', $snap->id)->where('bank_transaction_id', $tx->id)->first();
         $original = $link ? collect($checked['rows'])->firstWhere('source_row', $link->source_row) : null;
-        if (! $original || $original['date'] !== $tx->transaction_date || $original['debit'] !== $tx->debit_amount || $original['credit'] !== $tx->credit_amount || $original['balance'] !== $tx->running_balance || $original['reference'] !== $tx->reference || app(StatementValidation::class)->fingerprint($a, $original) !== $tx->fingerprint) {
+        if (! $original || $original['date'] !== $tx->transaction_date || $original['debit'] !== $tx->debit_amount || $original['credit'] !== $tx->credit_amount || $original['balance'] !== $tx->running_balance || $original['reference'] !== $tx->reference || ($original['description'] ?? '') !== $tx->description || app(StatementValidation::class)->fingerprint($a, $original) !== $tx->fingerprint) {
             throw new DomainException('BANK_CANONICAL_INTEGRITY');
         }
         $signed = D::sub($tx->credit_amount, $tx->debit_amount);
@@ -119,7 +119,7 @@ class BankReconciliation
 
     public function prepare(int $accountId, string $snapshotId, string $cutoff, array $input): array
     {
-        $e = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+        $e = app(SnapshotEvidence::class)->readBank($snapshotId, $accountId, $cutoff);
         $a = $this->account($accountId, $e);
         $documents = [];
         if (isset($input['document_allocations'])) {
@@ -203,7 +203,7 @@ class BankReconciliation
             }
             $position = $proofs[$sid]['links']->get($tx->id);
             $original = $proofs[$sid]['rows']->get($position);
-            if (! $original || $original['date'] !== $tx->transaction_date || $original['debit'] !== $tx->debit_amount || $original['credit'] !== $tx->credit_amount || $original['balance'] !== $tx->running_balance || $original['reference'] !== $tx->reference || app(StatementValidation::class)->fingerprint($a, $original) !== $tx->fingerprint) {
+            if (! $original || $original['date'] !== $tx->transaction_date || $original['debit'] !== $tx->debit_amount || $original['credit'] !== $tx->credit_amount || $original['balance'] !== $tx->running_balance || $original['reference'] !== $tx->reference || ($original['description'] ?? '') !== $tx->description || app(StatementValidation::class)->fingerprint($a, $original) !== $tx->fingerprint) {
                 throw new DomainException('BANK_CANONICAL_INTEGRITY');
             }
             $signed = D::sub($tx->credit_amount, $tx->debit_amount);
@@ -234,7 +234,7 @@ class BankReconciliation
                 $s = ReconciliationSnapshot::findOrFail($sid);
                 if ($s->cutoff > $cutoff || $s->module !== 'bank' || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($s->payload))) {
                     throw new DomainException('BANK_TRANSFER_EVIDENCE');
-                }app(SnapshotEvidence::class)->readFinancial($s->sap_snapshot_id, ['JournalEntries', 'ChartOfAccounts'], $s->cutoff);
+                }app(SnapshotEvidence::class)->readBank($s->sap_snapshot_id, $tx->bank_account_id, $s->cutoff);
             }
             $legs[] = $b + ['matching_snapshots' => $snapshots];
         }
@@ -328,7 +328,7 @@ class BankReconciliation
 
     public function compare(int $accountId, string $snapshotId, string $statementSnapshotId, string $cutoff): array
     {
-        $e = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+        $e = app(SnapshotEvidence::class)->readBank($snapshotId, $accountId, $cutoff);
         $a = $this->account($accountId, $e);
         return $this->comparison($a, $e, $this->lines($e, $a, $cutoff), $statementSnapshotId, $cutoff);
     }
@@ -340,7 +340,8 @@ class BankReconciliation
         $projection = app(BankWorkspaceProjection::class)->read($actor, $accountId, $snapshotId, $projectionCutoff, dailyOnly: true, deferBuild: $deferBuild);
         $a = $this->account($accountId, $projection['evidence']);
         $lines = array_filter($projection['lines'], fn ($line) => $line['date'] <= $cutoff);
-        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff);
+        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff)
+            + ['refreshing' => $projection['refreshing'] ?? false, 'prepared_at' => $projection['prepared_at'] ?? null];
     }
 
     private function comparison(BankAccount $a, array $e, array $lines, string $statementSnapshotId, string $cutoff): array

@@ -1,0 +1,5 @@
+<?php
+require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if(!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
+$r=App\Models\ApAnalysisRun::where('sap_data_source_id',3)->where('status','completed')->latest()->firstOrFail();$s=app(App\Services\Reconciliation\ApAnalysis::class);$p=$r->payload;$src=App\Models\SapDataSource::findOrFail(3);
+echo json_encode(['payload_hash'=>hash_equals($r->content_hash,$s->hash($p)),'namespace'=>($p['namespace']??[])===$r->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','cutoff','currency_code','actor_id','input_hash']),'code'=>($p['code']??null)===$s->code(),'input'=>hash_equals($r->input_hash,$s->hash([$r->sap_snapshot_id,$r->cutoff,$r->currency_code,$r->source_version,$s->code()])),'source_version'=>$src->version===$r->source_version,'namespace_diff'=>array_keys(array_diff_assoc($p['namespace']??[],$r->only(array_keys($p['namespace']??[]))))]);

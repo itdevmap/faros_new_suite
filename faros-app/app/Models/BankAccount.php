@@ -15,6 +15,18 @@ class BankAccount extends Model
         return $this->belongsTo(Bank::class);
     }
 
+    /** Display suffix only; never alter the stored identity or serialize the full number. */
+    public function getLastSixAttribute(): string
+    {
+        try {
+            $number = $this->account_number;
+        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            return '??????';
+        }
+
+        return is_string($number) && $number !== '' ? substr($number, -6) : '??????';
+    }
+
     protected function casts(): array
     {
         return ['account_number' => 'encrypted', 'is_active' => 'boolean'];

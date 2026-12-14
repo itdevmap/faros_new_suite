@@ -24,7 +24,7 @@ abstract class DocumentSettlement
 
     protected function validatePaymentTotal(array $payment, string $sum, ?string $capacity): void {}
 
-    protected function paymentAllocationCapacity(array $payment, ?string $cash, string $currency, string $lc, array $journals): ?string
+    public function paymentAllocationCapacity(array $payment, ?string $cash, string $currency, string $lc, array $journals): ?string
     {
         return $cash;
     }
@@ -48,7 +48,7 @@ abstract class DocumentSettlement
 
     /** @internal Read-only controller preview, using its freshly verified evidence.
      * Financial workflow mutations always call prepare() and independently re-read evidence. */
-    public function previewVerified(array $e, string $cutoff, string $currency, string $control, #[\SensitiveParameter] ?string $bp = null): array
+    public function previewVerified(array $e, string $cutoff, string $currency, string $control, #[\SensitiveParameter] ?string $bp = null, bool $isolatePaymentConflicts = false): array
     {
         $this->economicIndex = [];
         $snapshotId = $e['snapshot']->id;
@@ -106,6 +106,7 @@ abstract class DocumentSettlement
             $due = null;
             $advance = $advanceSettlements[$id] ?? null;
             $controlTotal = null;
+            $invoiceReading = null;
             try {
                 if ($advance === null) {
                     $controlTotal = $this->docAmount($invoice, $currency, $lc);
@@ -123,7 +124,7 @@ abstract class DocumentSettlement
                     $reasons[] = 'INVOICE_MASTER_INCOMPLETE';
                 }
                 if ($advance === null && !$reversal) {
-                    $this->documentJournal($invoice, $journals, $p['invoice_journal'], $control, $currency, $lc, $p['direction'], $controlTotal);
+                    $this->documentJournal($invoice, $journals, $p['invoice_journal'], $control, $currency, $lc, $p['direction'], $controlTotal, $invoiceReading);
                 } elseif (isset($advance['applications']) && !$reasons) {
                     $applications[$id] = $advance['applications'];
                 }
@@ -131,6 +132,7 @@ abstract class DocumentSettlement
                 $reasons[] = $ex->getMessage();
             }
             $invoiceRows[$id] = ['invoice_key' => $id, 'card_code' => $invoice['CardCode'] ?? '', 'currency' => $currency, 'posting_date' => $this->date($invoice['DocDate'] ?? null), 'due_date' => $due, 'document_total' => $total, 'known_applied' => '0.0000', 'residual_upper_bound' => $total, 'open_amount' => null, 'status' => 'unknown', 'aging_bucket' => $due ? $this->aging($due, $cutoff) : 'unknown', 'reasons' => $reasons, 'applications' => []];
+            $invoiceRows[$id]['reading_conflicts'] = $invoiceReading ? [$invoiceReading] : [];
             if (isset($advance['reason'])) {
                 $invoiceRows[$id]['exposure_basis'] = 'UNVERIFIED_DRAWN_DOWNPAYMENT';
                 try { $invoiceRows[$id]['source_document_net_total'] = $this->docAmount($invoice, $currency, $lc); }
@@ -166,6 +168,7 @@ abstract class DocumentSettlement
             $nativeSum = '0.0000';
             $globalComplete = true;
             $globalSeen = [];
+            $nativeFailure = null;
             foreach ($payment['PaymentInvoices'] ?? [] as $sourceLine) {
                 try {
                     $type = (string) ($sourceLine['InvoiceType'] ?? '');
@@ -186,9 +189,11 @@ abstract class DocumentSettlement
                         $globalSum = D::add($globalSum, $lineAmount);
                     }
                 } catch (DomainException $ex) {
-                    if ($ex->getMessage() === 'SETTLEMENT_DUPLICATE_APPLICATION') {
+                    if ($ex->getMessage() === 'SETTLEMENT_DUPLICATE_APPLICATION' && !$isolatePaymentConflicts) {
                         throw $ex;
-                    }$globalComplete = false;
+                    }
+                    if ($ex->getMessage() === 'SETTLEMENT_DUPLICATE_APPLICATION') $nativeFailure = $ex->getMessage();
+                    $globalComplete = false;
                 }
             }
             $globalCapacity = null;
@@ -205,8 +210,9 @@ abstract class DocumentSettlement
                 $globalComplete = false;
             }
             if (!$nativeFailure && $globalCapacity && D::cmp($globalSum, $globalCapacity['amount']) > 0) {
+                if (!$isolatePaymentConflicts) throw new DomainException('SETTLEMENT_PAYMENT_CAPACITY');
                 $nativeFailure = 'SETTLEMENT_PAYMENT_CAPACITY';
-                $globalComplete = false;
+                $globalComplete = $paymentKnown = false;
             }
             $paymentKnown = $paymentKnown && $globalComplete;
             foreach ($payment['PaymentInvoices'] ?? [] as $position => $line) {
@@ -263,8 +269,23 @@ abstract class DocumentSettlement
                     $viewLinks[] = ['invoice_key' => $id, 'amount' => $amount, 'date' => $linkDate, 'key' => $key];
                 } catch (DomainException $ex) {
                     $paymentKnown = false;
-                    if (str_starts_with($ex->getMessage(), 'SETTLEMENT_DUPLICATE')) {
-                        throw $ex;
+                    if (str_starts_with($ex->getMessage(), 'SETTLEMENT_DUPLICATE') || $ex->getMessage() === 'SETTLEMENT_PAYMENT_CAPACITY') {
+                        if (!$isolatePaymentConflicts) throw $ex;
+                        // Analysis retains the fault on every linked target, without
+                        // publishing partial capacity from this invalid payment.
+                        foreach ($payment['PaymentInvoices'] ?? [] as $target) {
+                            $targetId = (string) ($target['DocEntry'] ?? '');
+                            if (isset($invoiceRows[$targetId])) {
+                                $invoiceRows[$targetId]['reasons'][] = $ex->getMessage();
+                                $invoiceRows[$targetId]['reading_conflicts']['payment:'.$paymentId] = ['kind'=>'PAYMENT_CAPACITY','source_key'=>$paymentId,'reason'=>$ex->getMessage(),'allocated_in_control'=>$globalSum,'journal_capacity'=>$globalCapacity['amount']??null,'native_applied'=>$nativeSum,'native_total'=>$this->paymentCash($payment,$currency,$lc)];
+                            }
+                        }
+                        foreach ($applications as &$targetApplications) {
+                            $targetApplications = array_filter($targetApplications, fn ($a) => $a['kind'] !== 'payment' || $a['source_key'] !== $paymentId);
+                        }
+                        unset($targetApplications);
+                        $sum = '0.0000'; $viewLinks = [];
+                        $globalComplete = false; $nativeFailure = $ex->getMessage();
                     }$invoiceRows[$id]['reasons'][] = $ex->getMessage();
                 }
             }
@@ -448,9 +469,13 @@ abstract class DocumentSettlement
             if ($row['document_total'] !== null) {
                 $row['residual_upper_bound'] = D::sub($row['document_total'], $row['known_applied']);
                 if (D::cmp($row['residual_upper_bound'], '0') < 0) {
-                    throw new DomainException('SETTLEMENT_OVERAPPLIED');
+                    if (!$isolatePaymentConflicts) throw new DomainException('SETTLEMENT_OVERAPPLIED');
+                    $row['reasons'][] = 'SETTLEMENT_OVERAPPLIED';
+                    $row['reading_conflicts'][] = ['kind'=>'INVOICE_OVERAPPLIED','source_key'=>$row['invoice_key'],'document_total'=>$row['document_total'],'applied'=>$row['known_applied']];
+                    $row['residual_upper_bound'] = null;
+                    $amountsComplete = false;
                 }$total = D::add($total, $row['document_total']);
-                $residual = D::add($residual, $row['residual_upper_bound']);
+                if ($row['residual_upper_bound'] !== null) $residual = D::add($residual, $row['residual_upper_bound']);
             } else {
                 $amountsComplete = false;
             }
@@ -553,7 +578,7 @@ abstract class DocumentSettlement
         return D::sub($debit, $credit);
     }
 
-    private function documentJournal(#[\SensitiveParameter] array $doc, #[\SensitiveParameter] array $journals, string $type, string $control, string $currency, string $lc, int $direction, string $total): array
+    private function documentJournal(#[\SensitiveParameter] array $doc, #[\SensitiveParameter] array $journals, string $type, string $control, string $currency, string $lc, int $direction, string $total, ?array &$diagnostic = null): array
     {
         $id = (string) ($doc['TransNum'] ?? '');
         $je = $journals[$id] ?? throw new DomainException('DOCUMENT_JOURNAL_MISSING');
@@ -566,6 +591,7 @@ abstract class DocumentSettlement
             }
         }$sum = $direction === 1 ? $sum : D::sub('0', $sum);
         if (D::cmp($sum, $total) !== 0) {
+            $diagnostic = ['kind'=>'DOCUMENT_CONTROL_TOTAL','source_key'=>(string)$doc['DocEntry'],'journal_id'=>$id,'document_total'=>$total,'journal_total'=>$sum,'difference'=>D::sub($total,$sum)];
             throw new DomainException('DOCUMENT_CONTROL_TOTAL_CONFLICT');
         }
 

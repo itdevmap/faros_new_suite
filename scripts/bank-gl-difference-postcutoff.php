@@ -1,0 +1,13 @@
+<?php
+require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if(PHP_SAPI!=='cli'||!app()->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
+Illuminate\Support\Facades\Http::preventStrayRequests();$actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'bank.match.view',1);
+$id='3841020c-a775-4abe-8b85-5a780a12f9fe';$e=app(App\Services\Reconciliation\SnapshotEvidence::class)->publishedContext($id,['JournalEntries','ChartOfAccounts'],'2026-12-12');$a=App\Models\BankAccount::findOrFail(3);$svc=app(App\Services\Reconciliation\BankGlOpeningEvidence::class);if($svc->opening($e,$a,'2026-12-10')===null)throw new RuntimeException('SIGNED_PROOF_REQUIRED');
+$event=App\Models\AuditEvent::where('action','bank.gl_opening_completed')->where('entity_id',$id)->orderByDesc('sequence')->firstOrFail();$run=$event->after_data['entity_ids']['run_id'];$key=(new ReflectionMethod($svc,'key'))->invoke($svc,$id);$prefix='sap-bank-gl/'.hash('sha256',$key).'/'.$run;$disk=Illuminate\Support\Facades\Storage::disk('local');$proof=json_decode(Illuminate\Support\Facades\Crypt::decryptString($disk->get($prefix.'/proof.enc')),true,flags:JSON_THROW_ON_ERROR);
+$accounts=App\Models\BankAccount::where('company_id',1)->where('sap_data_source_id',2)->where('environment','Production')->where('is_active',true)->get()->keyBy('gl_account');$rows=[];$D=App\Support\Decimal::class;$stream=$disk->readStream($proof['archive']);
+while(($line=fgets($stream))!==false){$p=json_decode(gzdecode(Illuminate\Support\Facades\Crypt::decryptString(trim($line))),true,flags:JSON_THROW_ON_ERROR);$date=substr($p['ReferenceDate'],0,10);if($date<'2026-12-10'||$date>'2026-12-12')continue;
+ $bank=[];foreach($p['JournalEntryLines'] as $l)if(isset($accounts[$l['AccountCode']??''])){$coa=$l['AccountCode'];$signed=$D::sub((string)$l['Debit'],(string)$l['Credit']);$bank[]=['account_id'=>$accounts[$coa]->id,'coa'=>$coa,'signed'=>$signed];}
+ $large=false;foreach($bank as $l)if($D::cmp($D::abs($l['signed']),'50000000')>=0)$large=true;
+ if(($bank&&($large||$date>'2026-12-10'))||$date==='2026-12-12')$rows[]=['journal'=>(string)$p['JdtNum'],'date'=>$date,'bank_lines'=>$bank];
+}fclose($stream);
+$out=['source'=>'Authenticated immutable native GL evidence archive, no new SAP calls','proof_run'=>$run,'archive_sha256_verified'=>true,'postcutoff_or_large_rows'=>$rows];$dir=__DIR__.'/../docs/evidence/bank-gl-difference-analysis/2026-12-12';file_put_contents($dir.'/postcutoff.json',json_encode($out,JSON_PRETTY_PRINT));Illuminate\Support\Facades\Http::assertNothingSent();echo json_encode($out);

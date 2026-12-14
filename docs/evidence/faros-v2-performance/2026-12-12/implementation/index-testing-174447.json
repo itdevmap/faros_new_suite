@@ -1,0 +1,56 @@
+{
+    "mode": "testing",
+    "at_utc": "2026-12-12T17:44:45+00:00",
+    "guards": [
+        {
+            "name": "sap_snapshot_rows_no_update",
+            "table": "sap_snapshot_rows",
+            "verb": "UPDATE",
+            "unconditional_rejection": true
+        },
+        {
+            "name": "sap_snapshot_rows_no_delete",
+            "table": "sap_snapshot_rows",
+            "verb": "DELETE",
+            "unconditional_rejection": true
+        },
+        {
+            "name": "sap_snapshots_no_update",
+            "table": "sap_snapshots",
+            "verb": "UPDATE",
+            "unconditional_rejection": true
+        },
+        {
+            "name": "sap_snapshots_no_delete",
+            "table": "sap_snapshots",
+            "verb": "DELETE",
+            "unconditional_rejection": true
+        }
+    ],
+    "owned_index_down_verified": true,
+    "owned_index_up_verified": true,
+    "migration_history_unchanged": true,
+    "roundtrip_seconds": 1.6527431011199951,
+    "index_columns": [
+        "sap_snapshot_id",
+        "id",
+        "object_type",
+        "company_id",
+        "sap_data_source_id",
+        "environment",
+        "company_db",
+        "version_hash"
+    ],
+    "migrations": 35,
+    "index_size_stats": [
+        {
+            "stat_name": "n_leaf_pages",
+            "stat_value": 985
+        },
+        {
+            "stat_name": "size",
+            "stat_value": 1197
+        }
+    ],
+    "innodb_page_size": 16384
+}

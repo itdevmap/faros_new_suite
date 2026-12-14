@@ -1,0 +1,207 @@
+--- a/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
++++ b/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
+@@ -3,6 +3,7 @@
+ namespace App\Services\Reconciliation;
+ 
+ use App\Models\AuditEvent;
++use App\Models\BankAccount;
+ use App\Models\SapDataSource;
+ use App\Models\SapSnapshot;
+ use App\Models\SapSnapshotRow;
+@@ -40,13 +41,27 @@
+         return $this->read($id, $objects, $cutoff, $current, financial: true);
+     }
+ 
+-    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false): array
++    /** Authenticate the ENTIRE source; retain complete journals only for this bank GL.
++     * Supporting documents and every line of a retained journal remain available.
++     * This is account evidence, never a company-wide ledger projection.
++     */
++    public function readBank(string $id, int $accountId, string $cutoff, bool $current = true): array
++    {
++        $account = BankAccount::where('is_active', true)->findOrFail($accountId);
++        return $this->read($id, ['JournalEntries', 'ChartOfAccounts'], $cutoff, $current, financial: true, bankAccount: $account);
++    }
++
++    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null): array
+     {
+         $s = SapSnapshot::findOrFail($id);
+         $source = SapDataSource::findOrFail($s->sap_data_source_id);
+         $run = SapSyncRun::findOrFail($s->sap_sync_run_id);
+         if (! $source->is_active || $source->company_id !== $s->company_id || $source->environment !== $s->environment || $source->company_db !== $s->company_db || $run->status !== 'completed' || $run->source_version !== $source->version || $run->sap_data_source_id !== $source->id || $run->company_id !== $s->company_id || $run->environment !== $s->environment || $run->company_db !== $s->company_db || $run->period_start !== $s->period_start || $run->period_end !== $s->period_end || $cutoff < $s->period_start || $cutoff > $s->period_end) {
+             throw new DomainException('RECON_SOURCE_OR_CUTOFF');
++        }
++        if ($bankAccount) {
++            if (! $financial) { throw new DomainException('BANK_ACCOUNT_MAPPING_REQUIRED'); }
++            $bankAccount = app(BankReconciliation::class)->account($bankAccount->id, ['snapshot' => $s]);
+         }
+         if ($current && (SapSyncRun::where('sap_data_source_id', $source->id)->whereIn('status', ['queued', 'running'])->exists() || SapSnapshot::where('sap_data_source_id', $source->id)->where('period_start', $s->period_start)->where('period_end', $s->period_end)->where('captured_at', '>', $s->captured_at)->exists())) {
+             throw new DomainException('RECON_SNAPSHOT_STALE');
+@@ -93,7 +108,9 @@
+             // LIMIT. This range index keeps the identical ascending-id hash order.
+             if ($orderedIndex) { $objectRows->forceIndex('sap_rows_snapshot_object_id'); }
+             foreach ($objectRows->lazyById($batch) as $row) {
+-                if ($limit !== null && memory_get_usage(false) + $largest * 32 + 16 * 1024 * 1024 > $limit) {
++                // Reserve decoder headroom for the current family, not a large
++                // invoice row while processing small journal/payment records.
++                if ($limit !== null && memory_get_usage(false) + $objectLargest * 32 + 16 * 1024 * 1024 > $limit) {
+                     throw new DomainException('RECON_SNAPSHOT_MEMORY_BUDGET');
+                 }
+                 $p = $row->payload;
+@@ -103,6 +120,12 @@
+                 }
+                 hash_update($hash, ($firstRow ? '' : ',').$json);
+                 $firstRow = false;
++                // Filtering occurs AFTER row authentication and canonical hashing.
++                // Unknown journal shape is retained so the original validator fails closed.
++                if ($bankAccount && $object === 'JournalEntries' && $this->unrelatedJournal($p, $bankAccount->gl_account)) {
++                    unset($p, $json);
++                    continue;
++                }
+                 $view = $financial ? $projection->row($object, $p) : $p;
+                 if ($financial) {
+                     $projectedBytes += strlen(json_encode($view, JSON_THROW_ON_ERROR));
+@@ -130,7 +153,23 @@
+             throw new DomainException('RECON_COVERAGE_INTEGRITY');
+         }
+ 
+-        return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'objects' => $all, 'coverage' => $coverage];
++        if ($bankAccount) {
++            $fresh = app(BankReconciliation::class)->account($bankAccount->id, ['snapshot' => $s]);
++            $fields = ['company_id', 'sap_data_source_id', 'environment', 'gl_account', 'currency_code', 'version'];
++            if ($fresh->only($fields) !== $bankAccount->only($fields)) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
++        }
++
++        return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'objects' => $all, 'coverage' => $coverage]
++            + ($bankAccount ? ['bank_projection' => ['account_id' => $bankAccount->id, 'gl_account' => $bankAccount->gl_account, 'retained_bytes' => $projectedBytes]] : []);
++    }
++
++    private function unrelatedJournal(array $journal, string $glAccount): bool
++    {
++        if (! isset($journal['JdtNum'], $journal['ReferenceDate']) || ! is_array($journal['JournalEntryLines'] ?? null)) { return false; }
++        foreach ($journal['JournalEntryLines'] as $line) {
++            if (! is_array($line) || ! isset($line['AccountCode']) || $line['AccountCode'] === $glAccount) { return false; }
++        }
++        return true;
+     }
+ 
+     private function memoryLimit(): ?int
+--- a/faros-app/app/Services/Reconciliation/SmartBankMatching.php
++++ b/faros-app/app/Services/Reconciliation/SmartBankMatching.php
+@@ -39,7 +39,7 @@
+             $source = SapDataSource::whereKey($a->sap_data_source_id)->lockForUpdate()->firstOrFail();
+             $account = BankAccount::whereKey($a->id)->lockForUpdate()->firstOrFail();
+             $snapshot = SapSnapshot::findOrFail($d['sap_snapshot_id']);
+-            if (! $account->is_active || ! $source->is_active || $account->environment !== 'Testing' || $source->company_id !== $account->company_id || $source->environment !== $account->environment || $snapshot->sap_data_source_id !== $source->id || $snapshot->company_id !== $account->company_id || $snapshot->environment !== $account->environment || $snapshot->company_db !== $source->company_db || $d['cutoff'] < $snapshot->period_start || $d['cutoff'] > $snapshot->period_end) {
++            if (! $account->is_active || ! $source->is_active || ! in_array($account->environment, ['Testing', 'Production'], true) || ($account->environment === 'Production' && config('sap.production_enabled') !== true) || $source->company_id !== $account->company_id || $source->environment !== $account->environment || $snapshot->sap_data_source_id !== $source->id || $snapshot->company_id !== $account->company_id || $snapshot->environment !== $account->environment || $snapshot->company_db !== $source->company_db || $d['cutoff'] < $snapshot->period_start || $d['cutoff'] > $snapshot->period_end) {
+                 throw new DomainException('BANK_MATCH_NAMESPACE_OR_CUTOFF');
+             }
+             $key = hash('sha256', $d['request_key']);
+@@ -107,6 +107,7 @@
+         app(AccessControl::class)->lockForMutation($actor, 'bank.match.create', $run->company_id);
+         $source = SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();
+         $account = BankAccount::whereKey($run->bank_account_id)->lockForUpdate()->firstOrFail();
++        if ($run->environment === 'Production' && config('sap.production_enabled') !== true) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
+         if (! $source->is_active || ! $account->is_active || $source->version !== $run->source_version || $source->company_id !== $run->company_id || $source->environment !== $run->environment || $source->company_db !== $run->company_db || $account->company_id !== $run->company_id || $account->sap_data_source_id !== $source->id || $account->environment !== $run->environment) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
+         if(isset($run->policy['account_version'])&&($account->version!==$run->policy['account_version']||$account->gl_account!==$run->policy['account_gl']||$account->currency_code!==$run->policy['account_currency'])){throw new DomainException('BANK_MATCH_SOURCE_CHANGED');}
+         if(\App\Models\SapSyncRun::where('sap_data_source_id',$source->id)->whereIn('status',['queued','running'])->exists()||\App\Models\AuditEvent::where('action','sync.completed')->where('sequence','>',$run->policy['source_snapshot_sequence'])->whereIn('entity_id',SapSnapshot::select('id')->where('sap_data_source_id',$source->id)->where('period_start','<=',$run->policy['period_start'])->where('period_end','>=',$run->policy['period_end']))->exists()){throw new DomainException('BANK_MATCH_SOURCE_CHANGED');}
+@@ -129,7 +130,7 @@
+             }, 3);
+             if (! $run) { return; }
+             $actor = User::findOrFail($run->actor_id);
+-            $e = app(SnapshotEvidence::class)->readFinancial($run->sap_snapshot_id, ['JournalEntries', 'ChartOfAccounts'], $run->cutoff);
++            $e = app(SnapshotEvidence::class)->readBank($run->sap_snapshot_id, $run->bank_account_id, $run->cutoff);
+             if (! hash_equals($run->policy['source_snapshot_hash'], $e['snapshot']->content_hash)) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
+             $engine = app(BankReconciliation::class);
+             $account = $engine->account($run->bank_account_id, $e);
+--- a/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
++++ b/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
+@@ -60,7 +60,7 @@
+                     $cache->put($key.':daily', Crypt::encryptString(json_encode($daily, JSON_THROW_ON_ERROR)), self::MAX_AGE);
+                     return $daily;
+                 }
+-                $evidence = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
++                $evidence = app(SnapshotEvidence::class)->readBank($snapshotId, $account->id, $cutoff);
+                 $engine = app(BankReconciliation::class);
+                 $engine->account($account->id, $evidence);
+                 $lines = $engine->lines($evidence, $account, $cutoff);
+--- a/faros-app/app/Services/Reconciliation/BankReconciliation.php
++++ b/faros-app/app/Services/Reconciliation/BankReconciliation.php
+@@ -118,7 +118,7 @@
+ 
+     public function prepare(int $accountId, string $snapshotId, string $cutoff, array $input): array
+     {
+-        $e = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
++        $e = app(SnapshotEvidence::class)->readBank($snapshotId, $accountId, $cutoff);
+         $a = $this->account($accountId, $e);
+         $documents = [];
+         if (isset($input['document_allocations'])) {
+@@ -232,7 +232,7 @@
+                 $s = ReconciliationSnapshot::findOrFail($sid);
+                 if ($s->cutoff > $cutoff || $s->module !== 'bank' || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($s->payload))) {
+                     throw new DomainException('BANK_TRANSFER_EVIDENCE');
+-                }app(SnapshotEvidence::class)->readFinancial($s->sap_snapshot_id, ['JournalEntries', 'ChartOfAccounts'], $s->cutoff);
++                }app(SnapshotEvidence::class)->readBank($s->sap_snapshot_id, $tx->bank_account_id, $s->cutoff);
+             }
+             $legs[] = $b + ['matching_snapshots' => $snapshots];
+         }
+@@ -323,7 +323,7 @@
+ 
+     public function compare(int $accountId, string $snapshotId, string $statementSnapshotId, string $cutoff): array
+     {
+-        $e = app(SnapshotEvidence::class)->readFinancial($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
++        $e = app(SnapshotEvidence::class)->readBank($snapshotId, $accountId, $cutoff);
+         $a = $this->account($accountId, $e);
+         return $this->comparison($a, $e, $this->lines($e, $a, $cutoff), $statementSnapshotId, $cutoff);
+     }
+--- a/faros-app/app/Services/Reconciliation/ReconciliationWorkflow.php
++++ b/faros-app/app/Services/Reconciliation/ReconciliationWorkflow.php
+@@ -141,7 +141,7 @@
+ 
+                 return $old;
+             }
+-            $e = app(SnapshotEvidence::class)->readFinancial($d['sap_snapshot_id'], ['JournalEntries', 'ChartOfAccounts'], $d['cutoff']);
++            $e = app(SnapshotEvidence::class)->readBank($d['sap_snapshot_id'], $account->id, $d['cutoff']);
+             app(BankReconciliation::class)->account($account->id, $e);
+             $s = $e['snapshot'];
+             unset($e); // Release payload before independently preparing the draft.
+--- a/faros-app/app/Services/Reconciliation/BankMatchingWorkbench.php
++++ b/faros-app/app/Services/Reconciliation/BankMatchingWorkbench.php
+@@ -47,6 +47,7 @@
+             elseif ($stale && $state?->workflow_status !== 'FINALIZED') { $status = 'NEEDS_REVIEW'; }
+             $labels[$tx->id] = ['code' => $status, 'label' => match ($status) { 'MATCHED' => 'Matched', 'UNMATCHED' => 'Unmatched', 'PARTIAL_MATCH' => 'Sebagian', 'ON_HOLD' => 'Ditahan', default => 'Perlu Review' }, 'tone' => $status === 'MATCHED' ? 'green' : ($status === 'UNMATCHED' ? 'neutral' : 'amber'), 'stale' => (bool) $stale, 'workflow' => $state?->workflow_status ?? 'DRAFT'];
+             $labels[$tx->id]['automatic_approved'] = $state?->workflow_status === 'FINALIZED' && $autoProofs->has($state->reconciliation_case_id) && $cases->get($state->reconciliation_case_id)?->status === 'approved';
++            if ($status === 'UNMATCHED' && ! $result) { $labels[$tx->id]['label'] = 'Belum dianalisis'; }
+         }
+         $state = $selected ? $states->get($selected->id) : null;
+         $result = $state ? $results->get($state->bank_match_result_id) : null;
+--- a/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
+@@ -22,6 +22,27 @@
+     <form method="get" class="wb-search"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Matching"><input type="hidden" name="account_id" value="{{ $account->id }}"><input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><label><span class="sr-only">Cari ID transaksi bank</span><input name="q" value="{{ request('q') }}" maxlength="64" placeholder="Cari ID transaksi bank"></label><label><span class="sr-only">Filter status matching</span><select name="matching_status" aria-label="Filter status matching"><option value="">Semua status</option>@foreach(['MATCHED'=>'Matched','UNMATCHED'=>'Unmatched','NEEDS_REVIEW'=>'Perlu Review','PARTIAL_MATCH'=>'Sebagian','ON_HOLD'=>'Ditahan'] as $key=>$text)<option value="{{ $key }}" @selected(request('matching_status')===$key)>{{ $text }}</option>@endforeach</select></label><button type="submit" class="control-button">Terapkan</button></form>
+     <div class="wb-chips"><span>{{ $account->bank_code }} · ••••{{ $account->last_four }}</span><span>Sampai {{ \Carbon\Carbon::parse($cutoff)->translatedFormat('d M Y') }}</span><span>{{ $workbench['automatic']?'Matching & approval otomatis':'Bukti & approval sesuai hak akses' }}</span></div>
+     @include('workspace.pages.bank-filters')
++    @if(!$workbench['automatic'])
++    <div class="control-actions" data-bank-candidate-analysis>
++        @if($abilities['create'] && ($environment !== 'Production' || config('sap.production_enabled') === true))
++        <form method="post" action="{{ route('bank.matching.store') }}" data-pending-form>
++            @include('workspace.pages.v2.source-fields')
++            <input type="hidden" name="bank_account_id" value="{{ $account->id }}">
++            <input type="hidden" name="sap_snapshot_id" value="{{ $snapshot->id }}">
++            <input type="hidden" name="cutoff" value="{{ $cutoff }}">
++            <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
++            <button type="submit" class="control-button control-primary" data-pending-label="Mengantre analisis…" @disabled(in_array($workbench['latest']?->status,['queued','running'],true))>Analisis Kandidat SAP</button>
++        </form>
++        @endif
++        <a class="control-button" data-premium-nav href="{{ request()->fullUrl() }}">Perbarui Status</a>
++    </div>
++    <p class="control-caption" role="status">Analisis kandidat terpisah dari review dan approval.
++        @if($workbench['latest'])
++            {{ $workbench['latest']->status }} · {{ $workbench['latest']->processed }}/{{ $workbench['latest']->total ?? '…' }} transaksi.
++            @if($workbench['latest']->error_code){{ \App\Support\OperationMessage::forCode($workbench['latest']->error_code) }}@endif
++        @else Belum ada analisis pada sumber dan cut-off ini. @endif
++    </p>
++    @endif
+     <div class="control-scroll wb-table-wrap"><table data-bank-transactions><thead><tr><th>Tanggal</th><th>Deskripsi Mutasi</th><th>Nominal</th><th>Status</th></tr></thead><tbody>
+     @forelse($transactions as $tx)
+         @php($label=$workbench['labels'][$tx->id])

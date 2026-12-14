@@ -1,0 +1,501 @@
+ M START_FAROS_APP.ps1
+ M docs/CURRENT_PHASE.md
+ M docs/DECISION_LOG.md
+ M docs/HANDOVER_LOG.md
+ M docs/architecture/BANK_GL_OPENING_EVIDENCE.md
+ M docs/architecture/BANK_MATCHING_DISPLAY_LOADING.md
+ M docs/architecture/BANK_SUMMARY_CARDS.md
+ M docs/architecture/BANK_WORKBENCH_AUTOMATION.md
+ M docs/architecture/DASHBOARD_BANK_MONITORING.md
+ M docs/architecture/ERD_AND_DATA_DICTIONARY.md
+ M docs/architecture/SECURITY_AUTH_AUDIT.md
+ M docs/guides/BANK_GL_ANALYSIS.md
+ M docs/guides/USER_MANUAL_ADMINISTRATION.md
+ M docs/guides/USER_MANUAL_BANK_RECONCILIATION.md
+ M docs/guides/USER_MANUAL_BANK_STATEMENT.md
+ M docs/guides/WINDOWS_INTAKE_RUNTIME.md
+ M docs/reviews/CSV_VALIDATION_REPAIR_20261211.md
+ M faros-app/.env.example
+ M faros-app/app/Http/Controllers/AdministrationController.php
+ M faros-app/app/Http/Controllers/BankMatchingController.php
+ M faros-app/app/Http/Controllers/BankReconciliationController.php
+ M faros-app/app/Http/Controllers/IntakeController.php
+ M faros-app/app/Http/Controllers/ManagementReportController.php
+ M faros-app/app/Http/Controllers/ReportCenterController.php
+ M faros-app/app/Http/Controllers/SapController.php
+ M faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
+ M faros-app/app/Http/Middleware/RequestIdentifier.php
+ M faros-app/app/Jobs/PrepareBankGlOpening.php
+ M faros-app/app/Jobs/WarmBankWorkspaceProjection.php
+ M faros-app/app/Models/BankAccount.php
+ M faros-app/app/Models/Company.php
+ M faros-app/app/Providers/AppServiceProvider.php
+ M faros-app/app/Services/Intake/FileValidator.php
+ M faros-app/app/Services/Intake/IntakeRuntime.php
+ M faros-app/app/Services/Intake/StatementIntake.php
+ M faros-app/app/Services/Parsing/CsvAutoMapper.php
+ M faros-app/app/Services/Parsing/ParsingProgress.php
+ M faros-app/app/Services/Parsing/RowInventory.php
+ M faros-app/app/Services/Parsing/SourceExtractor.php
+ M faros-app/app/Services/Parsing/StatementEvidence.php
+ M faros-app/app/Services/Parsing/StatementParser.php
+ M faros-app/app/Services/Parsing/StatementParsing.php
+ M faros-app/app/Services/Parsing/StatementValidation.php
+ M faros-app/app/Services/Parsing/StatementWorkflow.php
+ M faros-app/app/Services/Reconciliation/ApAnalysis.php
+ M faros-app/app/Services/Reconciliation/ArAnalysis.php
+ M faros-app/app/Services/Reconciliation/BankAllocationDocuments.php
+ M faros-app/app/Services/Reconciliation/BankBalanceOverview.php
+ M faros-app/app/Services/Reconciliation/BankCandidateGraph.php
+ M faros-app/app/Services/Reconciliation/BankCommandCenter.php
+ M faros-app/app/Services/Reconciliation/BankGlAnalysis.php
+ M faros-app/app/Services/Reconciliation/BankGlOpeningEvidence.php
+ M faros-app/app/Services/Reconciliation/BankMatchingAutomation.php
+ M faros-app/app/Services/Reconciliation/BankMatchingWorkbench.php
+ M faros-app/app/Services/Reconciliation/BankReconciliation.php
+ M faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
+ M faros-app/app/Services/Reconciliation/BankWorkspaceSummary.php
+ M faros-app/app/Services/Reconciliation/DashboardBankDifference.php
+ M faros-app/app/Services/Reconciliation/DashboardDocumentPortfolio.php
+ M faros-app/app/Services/Reconciliation/MatchingEvidence.php
+ M faros-app/app/Services/Reconciliation/ReconciliationWorkflow.php
+ M faros-app/app/Services/Reconciliation/SmartBankMatching.php
+ M faros-app/app/Services/Reconciliation/SnapshotEvidence.php
+ M faros-app/app/Services/Reporting/ManagementReports.php
+ M faros-app/app/Services/Reporting/ReportCenter.php
+ M faros-app/app/Services/Sap/SapBankOpeningCollector.php
+ M faros-app/app/Services/Sap/SapClient.php
+ M faros-app/app/Services/Sap/SapRuntime.php
+ M faros-app/app/Services/WorkingCapital/CashConsolidation.php
+ M faros-app/app/Services/WorkingCapital/WeeklyPlanning.php
+ M faros-app/app/Support/DashboardPage.php
+ M faros-app/app/Support/OperationMessage.php
+ M faros-app/app/Support/OperationalDashboard.php
+ M faros-app/composer.json
+ M faros-app/composer.lock
+ M faros-app/config/sap.php
+ M faros-app/config/v2.php
+ M faros-app/public/css/bank-summary.css
+ M faros-app/public/css/bank-workbench.css
+ M faros-app/public/css/control-v3.css
+ M faros-app/public/css/operations-v3.css
+ M faros-app/public/css/sap-v3.css
+ M faros-app/public/js/bank-gl-opening.js
+ M faros-app/public/js/bank-multiple-allocation.js
+ M faros-app/public/js/bank-summary-refresh.js
+ M faros-app/public/js/bank-workbench.js
+ M faros-app/public/js/operations-v3.js
+ M faros-app/public/js/sap-v3.js
+ M faros-app/resources/views/workspace/operations/bank.blade.php
+ M faros-app/resources/views/workspace/operations/import-scan-history.blade.php
+ M faros-app/resources/views/workspace/operations/parse-progress.blade.php
+ M faros-app/resources/views/workspace/operations/statement-review.blade.php
+ M faros-app/resources/views/workspace/operations/statements.blade.php
+ M faros-app/resources/views/workspace/operations/working-capital.blade.php
+ M faros-app/resources/views/workspace/pages/administration.blade.php
+ M faros-app/resources/views/workspace/pages/ar-receipt-checklist.blade.php
+ M faros-app/resources/views/workspace/pages/bank-balance-overview.blade.php
+ M faros-app/resources/views/workspace/pages/bank-command-center.blade.php
+ M faros-app/resources/views/workspace/pages/bank-filters.blade.php
+ M faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
+ M faros-app/resources/views/workspace/pages/bank-gl-opening.blade.php
+ M faros-app/resources/views/workspace/pages/bank-master.blade.php
+ M faros-app/resources/views/workspace/pages/bank-matching-v2.blade.php
+ M faros-app/resources/views/workspace/pages/bank-score-breakdown.blade.php
+ M faros-app/resources/views/workspace/pages/bank-summary.blade.php
+ M faros-app/resources/views/workspace/pages/bank-workbench.blade.php
+ M faros-app/resources/views/workspace/pages/bank.blade.php
+ M faros-app/resources/views/workspace/pages/cash-consolidation.blade.php
+ M faros-app/resources/views/workspace/pages/dashboard-document-portfolio.blade.php
+ M faros-app/resources/views/workspace/pages/dashboard.blade.php
+ M faros-app/resources/views/workspace/pages/report-center.blade.php
+ M faros-app/resources/views/workspace/pages/sap.blade.php
+ M faros-app/resources/views/workspace/pages/statements.blade.php
+ M faros-app/resources/views/workspace/pages/weekly-workspace.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/cutoff.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/editor.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/forecast.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/funding-positions.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/funding.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/invoices.blade.php
+ M faros-app/resources/views/workspace/pages/working-capital.blade.php
+ M faros-app/resources/views/workspace/premium/administration.blade.php
+ M faros-app/routes/console.php
+ M faros-app/routes/intake-runtime.php
+ M faros-app/routes/reconciliation-runtime.php
+ M faros-app/routes/sap-runtime.php
+ M faros-app/routes/web.php
+ M faros-app/tests/Feature/BankBalanceOverviewTest.php
+ M faros-app/tests/Feature/BankGlAnalysisTest.php
+ M faros-app/tests/Feature/BankGlOpeningEvidenceTest.php
+ M faros-app/tests/Feature/BankWorkspaceSummaryTest.php
+ M faros-app/tests/Feature/CashConsolidationTest.php
+ M faros-app/tests/Feature/CsvExportValidationTest.php
+ M faros-app/tests/Feature/DashboardBankDifferenceTest.php
+ M faros-app/tests/Feature/ParseProgressAutoSubmitTest.php
+ M faros-app/tests/Feature/SapProductionTest.php
+ M faros-app/tests/Feature/SecurityPhase02Test.php
+ M faros-app/tests/Feature/WeeklyWorkspaceTest.php
+ M faros-app/tests/Unit/SapRuntimeTest.php
+?? config/
+?? docs/architecture/BANK_SNAPSHOT_CAPACITY.md
+?? docs/architecture/DASHBOARD_DISPLAY_PERFORMANCE.md
+?? docs/architecture/FAROS_PERFORMANCE_RUNTIME.md
+?? docs/architecture/HOLDING_CONFIGURATION.md
+?? docs/architecture/INTAKE_WORKER_LIFECYCLE.md
+?? docs/architecture/REPORT_DISPLAY_PERFORMANCE.md
+?? docs/evidence/bank-account-last-six/
+?? docs/evidence/bank-all-account-movement/
+?? docs/evidence/bank-approval-handoff/
+?? docs/evidence/bank-business-partner/
+?? docs/evidence/bank-candidate-typography/
+?? docs/evidence/bank-csv-content/
+?? docs/evidence/bank-gl-consistency/
+?? docs/evidence/bank-gl-difference-analysis/
+?? docs/evidence/bank-gl-latency/
+?? docs/evidence/bank-gl-production/
+?? docs/evidence/bank-gl-slow-request/
+?? docs/evidence/bank-partner-automatch/
+?? docs/evidence/bank-production-auto-approval/
+?? docs/evidence/bank-snapshot-capacity/
+?? docs/evidence/bank-source-reader-fix/
+?? docs/evidence/bank-unmatch-diagnosis/
+?? docs/evidence/csv-period/
+?? docs/evidence/csv-validation-repair/2026-12-11/account3-request.json
+?? docs/evidence/csv-validation-repair/2026-12-11/account4-confirmed-dry-run.json
+?? docs/evidence/csv-validation-repair/2026-12-11/account4-confirmed-final-status.json
+?? docs/evidence/csv-validation-repair/2026-12-11/account4-confirmed-progress.json
+?? docs/evidence/csv-validation-repair/2026-12-11/account4-confirmed-request.json
+?? docs/evidence/csv-validation-repair/2026-12-11/account4-confirmed-verification.json
+?? docs/evidence/csv-validation-repair/2026-12-11/adapter-workflow-final.txt
+?? docs/evidence/csv-validation-repair/2026-12-11/adapter-workflow-pass.txt
+?? docs/evidence/csv-validation-repair/2026-12-11/after-account3.json
+?? docs/evidence/csv-validation-repair/2026-12-11/before-account4-confirmation.json
+?? docs/evidence/csv-validation-repair/2026-12-11/browser-account4-confirmed/
+?? docs/evidence/csv-validation-repair/2026-12-11/browser/
+?? docs/evidence/csv-validation-repair/2026-12-11/date-proof-final.txt
+?? docs/evidence/csv-validation-repair/2026-12-11/date-workflow-corrected.txt
+?? docs/evidence/csv-validation-repair/2026-12-11/date-workflow-final.txt
+?? docs/evidence/csv-validation-repair/2026-12-11/dry-run-final.json
+?? docs/evidence/csv-validation-repair/2026-12-11/dry-run.json
+?? docs/evidence/csv-validation-repair/2026-12-11/final-processing.json
+?? docs/evidence/csv-validation-repair/2026-12-11/final-status.json
+?? docs/evidence/csv-validation-repair/2026-12-11/owned.patch
+?? docs/evidence/csv-validation-repair/2026-12-11/preimages/StatementEvidence.php
+?? docs/evidence/csv-validation-repair/2026-12-11/preimages/import-scan-history.blade.php
+?? docs/evidence/csv-validation-repair/2026-12-11/preimages/parse-progress.blade.php
+?? docs/evidence/csv-validation-repair/2026-12-11/related-final.txt
+?? docs/evidence/csv-validation-repair/2026-12-11/reparse-requests.json
+?? docs/evidence/csv-validation-repair/2026-12-11/structure.json
+?? docs/evidence/csv-validation-repair/2026-12-11/verification.json
+?? docs/evidence/csv-validation-repair/2026-12-11/worker-final-reload.json
+?? docs/evidence/csv-validation-repair/2026-12-11/worker-reload.json
+?? docs/evidence/csv-validation-repair/2026-12-11/workflow-tests.txt
+?? docs/evidence/dashboard-2/
+?? docs/evidence/dashboard-bank-date/
+?? docs/evidence/dashboard-performance/
+?? docs/evidence/dashboard-sma/
+?? docs/evidence/derived-statement-balances/
+?? docs/evidence/excel-auto/
+?? docs/evidence/faros-v2-performance/
+?? docs/evidence/intake-worker-recurrence/
+?? docs/evidence/maybank-48780d22/
+?? docs/evidence/memory-holding/
+?? docs/evidence/panin-date-retry/
+?? docs/evidence/panin-validation/
+?? docs/evidence/panin-xls-picture/
+?? docs/evidence/pmi-sync-recovery/
+?? docs/evidence/report-loading/
+?? docs/evidence/sap-queue-recovery/
+?? docs/evidence/sap-worker-ui/
+?? docs/evidence/statement-confirmed-inputs/
+?? docs/evidence/statement-parse-recurrence/
+?? docs/evidence/statement-review-bank/
+?? docs/evidence/statement-workflow-ui/
+?? docs/evidence/user-role-edit/
+?? docs/evidence/user-role-layout/
+?? docs/faros-v2/performance/
+?? docs/guides/BANK_APPROVAL_WORKFLOW.md
+?? docs/guides/BANK_CANDIDATE_TYPOGRAPHY.md
+?? docs/guides/BANK_CUSTOMER_VENDOR_EVIDENCE.md
+?? docs/guides/BANK_EXCEL_IMPORT.md
+?? docs/guides/BANK_PARTNER_AUTOMATCH.md
+?? docs/guides/BANK_SNAPSHOT_AND_CATALOG_RECOVERY.md
+?? docs/guides/BANK_SOURCE_READER_AND_CANDIDATES.md
+?? docs/guides/DASHBOARD_LOADING_AND_REFRESH.md
+?? docs/guides/DASHBOARD_SMA_DATA.md
+?? docs/guides/FAROS_PERFORMANCE_AND_WORKERS.md
+?? docs/guides/HOLDING_CONFIGURATION_AND_SAP_MEMORY.md
+?? docs/guides/INTAKE_WORKER_AUTOMATIC_RECOVERY.md
+?? docs/guides/PMI_SYNC_RECOVERY.md
+?? docs/guides/REPORT_LOADING_AND_REFRESH.md
+?? docs/guides/SAP_WORKER_CONTROL.md
+?? docs/guides/STATEMENT_REVIEW_APPROVAL_STATUS.md
+?? docs/reviews/BANK_ACCOUNT_LAST_SIX_20261212.md
+?? docs/reviews/BANK_ALL_ACCOUNT_MOVEMENT_20261212.md
+?? docs/reviews/BANK_APPROVAL_HANDOFF_20261212.md
+?? docs/reviews/BANK_BUSINESS_PARTNER_READ_20261212.md
+?? docs/reviews/BANK_CANDIDATE_TYPOGRAPHY_20261212.md
+?? docs/reviews/BANK_CSV_CONTENT_VALIDATION_20261211.md
+?? docs/reviews/BANK_GL_CONSISTENCY_20261212.md
+?? docs/reviews/BANK_GL_DIFFERENCE_ANALYSIS_20261212.md
+?? docs/reviews/BANK_GL_LATENCY_20261212.md
+?? docs/reviews/BANK_GL_PRODUCTION_20261212.md
+?? docs/reviews/BANK_GL_SLOW_REQUEST_20261212.md
+?? docs/reviews/BANK_PARTNER_AUTOMATCH_20261212.md
+?? docs/reviews/BANK_PRODUCTION_AUTO_APPROVAL_20261212.md
+?? docs/reviews/BANK_SNAPSHOT_CAPACITY_20261213.md
+?? docs/reviews/BANK_SOURCE_READER_FIX_20261212.md
+?? docs/reviews/BANK_UNMATCH_DIAGNOSIS_20261212.md
+?? docs/reviews/CSV_PERIOD_CONFIRMATION_20261212.md
+?? docs/reviews/DASHBOARD_BANK_BALANCE_DATE_20261213.md
+?? docs/reviews/DASHBOARD_PERFORMANCE_REPAIR_20261213.md
+?? docs/reviews/DASHBOARD_SMA_20261212.md
+?? docs/reviews/DERIVED_STATEMENT_BALANCES_20261212.md
+?? docs/reviews/EXCEL_AUTO_20261212.md
+?? docs/reviews/INTAKE_WORKER_RECURRENCE_20261212.md
+?? docs/reviews/MAYBANK_48780D22_20261213.md
+?? docs/reviews/MEMORY_HOLDING_CONFIGURATION_20261212.md
+?? docs/reviews/PANIN_CSV_VALIDATION_20261211.md
+?? docs/reviews/PANIN_DATE_RETRY_20261212.md
+?? docs/reviews/PANIN_XLS_PICTURE_20261212.md
+?? docs/reviews/PMI_SYNC_RECOVERY_20261212.md
+?? docs/reviews/REPORT_LOADING_REPAIR_20261213.md
+?? docs/reviews/SAP_QUEUE_RECOVERY_20261212.md
+?? docs/reviews/SAP_WORKER_UI_20261212.md
+?? docs/reviews/STATEMENT_CONFIRMED_INPUTS_20261212.md
+?? docs/reviews/STATEMENT_PARSE_RECURRENCE_20261212.md
+?? docs/reviews/STATEMENT_REVIEW_BANK_LABEL_20261212.md
+?? docs/reviews/STATEMENT_WORKFLOW_STATUS_UI_20261212.md
+?? docs/reviews/USER_ROLE_EDIT_20261212.md
+?? docs/reviews/USER_ROLE_LAYOUT_20261212.md
+?? docs/ui-reference/FAROS_Dashboard_2_Reference.png
+?? faros-app/app/Http/Controllers/IntakeWorkerController.php
+?? faros-app/app/Http/Controllers/SapWorkerController.php
+?? faros-app/app/Jobs/WarmDashboardDisplay.php
+?? faros-app/app/Jobs/WarmReportDisplay.php
+?? faros-app/app/Services/Intake/IntakeWorkerControl.php
+?? faros-app/app/Services/Intake/IntakeWorkerLauncher.php
+?? faros-app/app/Services/Intake/IntakeWorkerSupervisor.php
+?? faros-app/app/Services/ManagedJobLease.php
+?? faros-app/app/Services/ManagedWorkerLauncher.php
+?? faros-app/app/Services/ManagedWorkerSupervisor.php
+?? faros-app/app/Services/OperationalTelemetry.php
+?? faros-app/app/Services/Parsing/CsvPeriodConfirmation.php
+?? faros-app/app/Services/Parsing/DerivedStatementBalances.php
+?? faros-app/app/Services/Parsing/LegacyExcelReader.php
+?? faros-app/app/Services/Parsing/MaybankCsvLayout.php
+?? faros-app/app/Services/Parsing/StatementAccountConfirmation.php
+?? faros-app/app/Services/Parsing/StatementWorkflowView.php
+?? faros-app/app/Services/Reconciliation/BankBusinessPartnerEvidence.php
+?? faros-app/app/Services/Reconciliation/BankDisplayReadScope.php
+?? faros-app/app/Services/Reconciliation/BankFinancialProjection.php
+?? faros-app/app/Services/Reconciliation/BankPartnerNameMatcher.php
+?? faros-app/app/Services/Reconciliation/DashboardBankProgress.php
+?? faros-app/app/Services/Reconciliation/DocumentEvidenceScope.php
+?? faros-app/app/Services/Reporting/DashboardDisplayProjection.php
+?? faros-app/app/Services/Reporting/DashboardDisplayVersion.php
+?? faros-app/app/Services/Reporting/ReportDisplayProjection.php
+?? faros-app/app/Services/Sap/SapWorkerControl.php
+?? faros-app/app/Services/Sap/SapWorkerLauncher.php
+?? faros-app/app/Services/WorkingCapital/HoldingConfiguration.php
+?? faros-app/database/migrations/2026_12_12_000001_add_company_holding_designation.php
+?? faros-app/database/migrations/2026_12_12_000002_index_bank_display_row_identity.php
+?? faros-app/public/css/holding-configuration.css
+?? faros-app/public/js/bank-gl-analysis.js
+?? faros-app/public/js/dashboard-display.js
+?? faros-app/public/js/display-poller.js
+?? faros-app/public/js/report-display.js
+?? faros-app/resources/fixtures/parsing/statement-jatim-layout-synthetic.csv
+?? faros-app/resources/fixtures/parsing/statement-valid.xls
+?? faros-app/resources/views/workspace/operations/derived-balances.blade.php
+?? faros-app/resources/views/workspace/operations/intake-worker.blade.php
+?? faros-app/resources/views/workspace/operations/workflow-status.blade.php
+?? faros-app/resources/views/workspace/pages/bank-business-partner.blade.php
+?? faros-app/resources/views/workspace/pages/bank-movement-overview.blade.php
+?? faros-app/resources/views/workspace/pages/dashboard-display-status.blade.php
+?? faros-app/resources/views/workspace/pages/sap-worker.blade.php
+?? faros-app/resources/views/workspace/partials/
+?? faros-app/routes/managed-runtime.php
+?? faros-app/tests/Feature/BankAccountSuffixDisplayTest.php
+?? faros-app/tests/Feature/BankApprovalHandoffTest.php
+?? faros-app/tests/Feature/BankBusinessPartnerReadTest.php
+?? faros-app/tests/Feature/BankCsvContentValidationTest.php
+?? faros-app/tests/Feature/BankDisplayReadScopeTest.php
+?? faros-app/tests/Feature/BankGlAsyncDisplayTest.php
+?? faros-app/tests/Feature/BankPartnerAutomaticMatchingTest.php
+?? faros-app/tests/Feature/BankProductionAutomaticApprovalTest.php
+?? faros-app/tests/Feature/BankProductionCandidateReadTest.php
+?? faros-app/tests/Feature/BankScopedSourceReadTest.php
+?? faros-app/tests/Feature/BankSnapshotCapacityTest.php
+?? faros-app/tests/Feature/CsvDateOrderWorkflowTest.php
+?? faros-app/tests/Feature/CsvPeriodConfirmationTest.php
+?? faros-app/tests/Feature/DashboardBankProgressTest.php
+?? faros-app/tests/Feature/DashboardDisplayPerformanceTest.php
+?? faros-app/tests/Feature/DerivedStatementBalancesTest.php
+?? faros-app/tests/Feature/DocumentScopedEvidenceTest.php
+?? faros-app/tests/Feature/ExcelAutoMappingTest.php
+?? faros-app/tests/Feature/ExcelImportWorkflowTest.php
+?? faros-app/tests/Feature/HoldingConfigurationTest.php
+?? faros-app/tests/Feature/IntakeWorkerControlTest.php
+?? faros-app/tests/Feature/JatimCsvMappingTest.php
+?? faros-app/tests/Feature/ManagedJobLeaseTest.php
+?? faros-app/tests/Feature/ManagedWorkerSupervisorTest.php
+?? faros-app/tests/Feature/MaybankHeaderlessParsingTest.php
+?? faros-app/tests/Feature/MaybankLayoutWorkflowTest.php
+?? faros-app/tests/Feature/PerformanceTelemetryTest.php
+?? faros-app/tests/Feature/RepeatedMetadataCsvTest.php
+?? faros-app/tests/Feature/ReportDisplayPerformanceTest.php
+?? faros-app/tests/Feature/SapAdaptivePaginationTest.php
+?? faros-app/tests/Feature/SapWorkerControlTest.php
+?? faros-app/tests/Feature/StatementAccountConfirmationTest.php
+?? faros-app/tests/Feature/StatementWorkflowViewTest.php
+?? faros-app/tests/Feature/UserRoleEditingTest.php
+?? faros-app/tests/Unit/BankAccountSuffixTest.php
+?? faros-app/tests/Unit/BankBusinessPartnerEvidenceTest.php
+?? faros-app/tests/Unit/BankDocumentCachePackingTest.php
+?? faros-app/tests/Unit/BankMovementGroupsTest.php
+?? faros-app/tests/Unit/BankPartnerNameMatcherTest.php
+?? faros-app/tests/Unit/DocumentEvidenceScopeTest.php
+?? faros-app/tests/Unit/IntakeWorkerLauncherTest.php
+?? faros-app/tests/Unit/IntakeWorkerSupervisorTest.php
+?? faros-app/tests/Unit/SapBufferCapacityTest.php
+?? faros-app/tests/Unit/SapRuntimeHeartbeatTest.php
+?? faros-app/tests/Unit/SapWorkerLauncherTest.php
+?? faros-app/tests/Unit/SapWorkerMemoryTest.php
+?? scripts/bank-account-last-six-audit.php
+?? scripts/bank-account-last-six-delivery.py
+?? scripts/bank-account-last-six-edit.py
+?? scripts/bank-account-last-six-preview.php
+?? scripts/bank-account-last-six-screenshot.py
+?? scripts/bank-all-account-movement-screenshot.py
+?? scripts/bank-all-account-movement.php
+?? scripts/bank-approval-handoff-browser.py
+?? scripts/bank-auto-production-preimages.py
+?? scripts/bank-business-partner-browser.py
+?? scripts/bank-business-partner-delivery.php
+?? scripts/bank-business-partner-display-check.php
+?? scripts/bank-business-partner-probe.php
+?? scripts/bank-business-partner-worker-reload.ps1
+?? scripts/bank-candidate-typography-browser.py
+?? scripts/bank-gl-consistency-audit.php
+?? scripts/bank-gl-consistency-delivery.py
+?? scripts/bank-gl-consistency-preview.php
+?? scripts/bank-gl-consistency-runtime.php
+?? scripts/bank-gl-consistency-screenshot.py
+?? scripts/bank-gl-consistency-ui.py
+?? scripts/bank-gl-consistency.php
+?? scripts/bank-gl-difference-analysis.php
+?? scripts/bank-gl-difference-postcutoff.php
+?? scripts/bank-gl-difference-report.py
+?? scripts/bank-gl-latency-audit.php
+?? scripts/bank-gl-latency-browser.py
+?? scripts/bank-gl-latency-profile.php
+?? scripts/bank-gl-latency-state.php
+?? scripts/bank-gl-latency-worker-reload.ps1
+?? scripts/bank-gl-production-delivery.py
+?? scripts/bank-gl-production-drift.php
+?? scripts/bank-gl-production-execute.php
+?? scripts/bank-gl-production-screenshot.py
+?? scripts/bank-gl-production-state.php
+?? scripts/bank-gl-production.php
+?? scripts/bank-gl-slow-request.php
+?? scripts/bank-partner-automatch-browser.py
+?? scripts/bank-partner-automatch-delivery.php
+?? scripts/bank-partner-automatch-worker-reload.ps1
+?? scripts/bank-partner-automatch.php
+?? scripts/bank-production-auto-audit.php
+?? scripts/bank-production-auto-delivery.py
+?? scripts/bank-production-auto-preview.php
+?? scripts/bank-production-auto-screenshot.py
+?? scripts/bank-production-auto-worker-reload.ps1
+?? scripts/bank-production-auto.php
+?? scripts/bank-snapshot-capacity-browser.py
+?? scripts/bank-snapshot-capacity-delivery.py
+?? scripts/bank-snapshot-capacity.php
+?? scripts/bank-source-reader-browser.py
+?? scripts/bank-source-reader-check.php
+?? scripts/bank-source-reader-workflow.php
+?? scripts/bank-unmatch-diagnosis.php
+?? scripts/csv-period-browser.py
+?? scripts/csv-period-confirmation.php
+?? scripts/csv-validation-browser.py
+?? scripts/csv-validation-repair.php
+?? scripts/dashboard-bank-date-audit.php
+?? scripts/dashboard-bank-date-screenshot.py
+?? scripts/dashboard-bank-date-worker-start.ps1
+?? scripts/dashboard-performance-audit.php
+?? scripts/dashboard-performance-browser.py
+?? scripts/dashboard-performance-compare.php
+?? scripts/dashboard-performance-db-state.php
+?? scripts/dashboard-performance-delivery.py
+?? scripts/dashboard-performance-guards.php
+?? scripts/dashboard-performance-prepare.php
+?? scripts/dashboard-performance-profile.php
+?? scripts/dashboard-sma-browser.py
+?? scripts/dashboard-sma-diagnosis.php
+?? scripts/dashboard-sma-worker-reload.ps1
+?? scripts/dashboard-sma-workflow.php
+?? scripts/derived-balances-dry-check.php
+?? scripts/derived-balances-preview.php
+?? scripts/derived-balances-reparse.php
+?? scripts/derived-balances-screenshot.py
+?? scripts/derived-balances-status.php
+?? scripts/derived-balances-verify.php
+?? scripts/derived-balances-worker-reload.ps1
+?? scripts/derived-balances-worker-state.php
+?? scripts/excel-auto-runtime.php
+?? scripts/excel-auto-screenshot.py
+?? scripts/excel-auto-worker-reload.ps1
+?? scripts/faros-performance-audit.php
+?? scripts/faros-performance-browser.py
+?? scripts/faros-performance-delivery-audit.php
+?? scripts/faros-performance-delivery.py
+?? scripts/faros-performance-implementation.php
+?? scripts/faros-performance-index.php
+?? scripts/faros-performance-maintenance.ps1
+?? scripts/faros-performance-matching.php
+?? scripts/faros-performance-regressions.py
+?? scripts/faros-performance-scale.php
+?? scripts/holding-configuration-browser.py
+?? scripts/intake-worker-browser.py
+?? scripts/intake-worker-delivery.py
+?? scripts/intake-worker-recurrence.php
+?? scripts/jatim-csv-browser.py
+?? scripts/jatim-csv-reparse.php
+?? scripts/maybank-48780d22-audit.php
+?? scripts/maybank-48780d22-preview.php
+?? scripts/maybank-48780d22-screenshot.py
+?? scripts/memory-holding-delivery.php
+?? scripts/migrate-holding-configuration.php
+?? scripts/panin-confirmed-date-retry.php
+?? scripts/panin-date-retry-status.php
+?? scripts/panin-progress-preview.php
+?? scripts/panin-progress-screenshot.py
+?? scripts/panin-validation-status.php
+?? scripts/panin-xls-picture-check.php
+?? scripts/panin-xls-worker-reload.ps1
+?? scripts/panin-xls-worker-state.php
+?? scripts/pmi-sync-diagnosis.php
+?? scripts/pmi-sync-recovery.php
+?? scripts/pmi-sync-verify.php
+?? scripts/pmi-sync-worker-reload.ps1
+?? scripts/qa-bank-business-partner.php
+?? scripts/qa-bank-gl-latency.php
+?? scripts/qa-bank-partner-automatch.php
+?? scripts/qa-dashboard-sma.php
+?? scripts/qa-holding-configuration.php
+?? scripts/qa-statement-workflow-ui.php
+?? scripts/report-loading-browser.py
+?? scripts/report-loading-db-state.php
+?? scripts/report-loading-profile.php
+?? scripts/report-loading-runtime.php
+?? scripts/report-loading-testing-state.php
+?? scripts/sap-adaptive-page-probe.php
+?? scripts/sap-queue-recovery-status.php
+?? scripts/sap-worker-ui-browser.py
+?? scripts/statement-confirmed-inputs.php
+?? scripts/statement-parse-recurrence.php
+?? scripts/statement-workflow-ui-browser.py
+?? scripts/user-role-edit-browser.py
+?? scripts/user-role-layout-browser.py

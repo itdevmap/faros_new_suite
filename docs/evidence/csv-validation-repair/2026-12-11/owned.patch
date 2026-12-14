@@ -1,0 +1,280 @@
+diff --git "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\CsvAutoMapper.php" b/faros-app/app/Services/Parsing/CsvAutoMapper.php
+index 4517cf5..08c4dd9 100644
+--- "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\CsvAutoMapper.php"
++++ b/faros-app/app/Services/Parsing/CsvAutoMapper.php
+@@ -75,6 +75,16 @@ public function resolve(#[\SensitiveParameter] string $path, array $mapping, cal
+         [$delimiter,$header,$columns] = $candidates[0];
+         $source = app(SourceExtractor::class)->extract($path, 'csv', ['delimiter' => $delimiter], $progress);
+         $grid = $source['grid'];
++        $text = $source['text'];
++        foreach ($grid as $record) {
++            if ($meta = app(CsvRecordKind::class)->equalsMetadata($record['cells'])) {
++                $text .= "\n".$meta['label'].': '.$meta['value'];
++            }
++        }
++        $dateFormat = match ($mapping['date_order'] ?? 'auto') {
++            'dmy' => 'd/m/Y', 'mdy' => 'm/d/Y', 'ymd' => 'Y-m-d',
++            'auto' => null, default => throw new DomainException('PARSER_DATE_AMBIGUOUS')
++        };
+         $originalHeaders = $grid[$header]['cells'];
+         $transactions = [];
+         foreach (array_slice($grid, $header + 1) as $row) {
+@@ -93,17 +103,29 @@ public function resolve(#[\SensitiveParameter] string $path, array $mapping, cal
+         if (! $transactions) {
+             throw new DomainException('PARSER_MAPPING_REQUIRED');
+         }
+-        $period = $this->period($source['text']);
+-        $rawDates = array_map(fn ($r) => trim($r['cells'][$columns['date']] ?? ''), $transactions);
++        // Some bank exports leave only the DB/CR header blank, between Amount and Balance.
++        // Accept that precise layout only when every source value explicitly supplies the direction.
++        if (isset($columns['amount'], $columns['balance']) && ! isset($columns['direction'])
++            && ! isset($columns['debit'], $columns['credit'])) {
++            $directionColumn = $columns['amount'] + 1;
++            if ($columns['balance'] === $directionColumn + 1 && isset($originalHeaders[$directionColumn])
++                && trim($originalHeaders[$directionColumn]) === ''
++                && ! array_filter($transactions, fn ($r) => ! in_array(strtoupper(trim($r['cells'][$directionColumn] ?? '')), ['DB', 'CR', 'D', 'C', 'DEBIT', 'CREDIT', 'DEBET'], true))) {
++                $columns['direction'] = $directionColumn;
++            }
++        }
++        $period = $this->period($text, $dateFormat);
++        // Excel's text marker is removed only from an otherwise complete date, never references or narratives.
++        $rawDates = array_map(fn ($r) => preg_replace("/^'(?=(?:\\d{2}[\\/-]\\d{2}[\\/-]\\d{4}|\\d{4}-\\d{2}-\\d{2})$)/", '', trim($r['cells'][$columns['date']] ?? '')), $transactions);
+         try {
+-            $dates = $this->dates($rawDates, $period);
++            $dates = $this->dates($rawDates, $period, $dateFormat);
+         } catch (DomainException $e) {
+             if (! $inventory) {
+                 throw $e;
+             }
+-            $dates = array_map(function ($value) use ($period) {
++            $dates = array_map(function ($value) use ($period, $dateFormat) {
+                 try {
+-                    return $this->dates([$value], $period)[0];
++                    return $this->dates([$value], $period, $dateFormat)[0];
+                 } catch (DomainException) {
+                     return $value;
+                 }
+@@ -188,7 +210,7 @@ public function resolve(#[\SensitiveParameter] string $path, array $mapping, cal
+         }
+         $order = $orderedDates === $asc ? 'ascending' : 'descending';
+         // Metadata conversion is grounded solely in explicit source labels, never account defaults.
+-        $text = preg_replace_callback('/^\s*(?:(?:(?:Tipe|Kode)\s+)?Mata Uang|Currency)\s*:\s*(Rp|[A-Z]{3})\s*$/mi', fn ($m) => 'Currency: '.(strcasecmp($m[1], 'Rp') === 0 ? 'IDR' : strtoupper($m[1])), $source['text']);
++        $text = preg_replace_callback('/^\s*(?:(?:(?:Tipe|Kode)\s+)?Mata Uang|Currency)\s*:\s*(Rp|[A-Z]{3})\s*$/mi', fn ($m) => 'Currency: '.(strcasecmp($m[1], 'Rp') === 0 ? 'IDR' : strtoupper($m[1])), $text);
+         if ($period) {
+             $text .= "\nPeriod Start: ".$period[0]."\nPeriod End: ".$period[1];
+         }
+@@ -197,7 +219,7 @@ public function resolve(#[\SensitiveParameter] string $path, array $mapping, cal
+ 
+         return ['source' => $source, 'source_records' => $grid, 'mapping' => array_merge($mapping, ['columns' => [], 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'order' => $order]),
+             'metadata_mapping' => ['date_format' => 'Y-m-d', 'amount_locale' => $locale],
+-            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
++            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'date_order' => $mapping['date_order'] ?? 'auto', 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
+     }
+ 
+     private function direction(string $value): string
+@@ -224,7 +246,7 @@ private function locale(array $values): string
+         return array_key_first($valid);
+     }
+ 
+-    private function period(string $text): ?array
++    private function period(string $text, ?string $dateFormat = null): ?array
+     {
+         preg_match_all('/^\s*(?:#\s*)?Periode\s*:\s*(\d{2}\/\d{2}\/\d{4})\s*-\s*(\d{2}\/\d{2}\/\d{4})\s*$/mi', $text, $matches, PREG_SET_ORDER);
+         if (! $matches) {
+@@ -243,7 +265,7 @@ private function period(string $text): ?array
+         $ranges = [];
+         foreach ($matches as $m) {
+             $possible = [];
+-            foreach (['d/m/Y', 'm/d/Y'] as $format) {
++            foreach ($dateFormat ? [$dateFormat] : ['d/m/Y', 'm/d/Y'] as $format) {
+                 try {
+                     $a = $this->date($m[1], $format);
+                     $b = $this->date($m[2], $format);
+@@ -279,10 +301,10 @@ private function date(string $s, string $format): string
+         }
+     }
+ 
+-    private function dates(array $values, ?array $period): array
++    private function dates(array $values, ?array $period, ?string $dateFormat = null): array
+     {
+         $valid = [];
+-        foreach (['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y'] as $format) {
++        foreach ($dateFormat ? [$dateFormat] : ['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y'] as $format) {
+             try {
+                 $dates = array_map(fn ($s) => $this->date($s, $format), $values);
+                 if ($period && array_filter($dates, fn ($d) => $d < $period[0] || $d > $period[1])) {
+@@ -300,7 +322,7 @@ private function dates(array $values, ?array $period): array
+                 }
+                 $possibilities = [];
+                 for ($year = (int) substr($period[0], 0, 4); $year <= (int) substr($period[1], 0, 4); $year++) {
+-                    foreach (['d/m/Y', 'm/d/Y'] as $format) {
++                    foreach ($dateFormat ? [$dateFormat] : ['d/m/Y', 'm/d/Y'] as $format) {
+                         try {
+                             $date = $this->date($s.'/'.$year, $format);
+                             if ($date >= $period[0] && $date <= $period[1]) {
+diff --git "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\CsvRecordKind.php" b/faros-app/app/Services/Parsing/CsvRecordKind.php
+index b899692..1f9a89d 100644
+--- "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\CsvRecordKind.php"
++++ b/faros-app/app/Services/Parsing/CsvRecordKind.php
+@@ -2,10 +2,35 @@
+ namespace App\Services\Parsing;
+ 
+ class CsvRecordKind {
++    /** Recognized spreadsheet export metadata; original cells remain in the inventory. */
++    public function equalsMetadata(array $cells):?array
++    {
++        $cells=array_map(fn($v)=>trim((string)$v),$cells);
++        while($cells && end($cells)===''){array_pop($cells);}
++        if(count($cells)!==3 || $cells[1]!=='='){return null;}
++        $label=match(strtolower($cells[0])){
++            'account','account no','account no.','no. rekening','no rekening'=>'Account',
++            'currency','mata uang'=>'Currency',
++            'starting balance','opening balance','saldo awal'=>'Opening Balance',
++            'ending balance','closing balance','saldo akhir'=>'Closing Balance',
++            'credit','kredit'=>'Total Credit', 'debit','debet'=>'Total Debit', default=>null
++        };
++        if(!$label){return null;}
++        $value=$cells[2];
++        if($label==='Account'){
++            $value=preg_replace("/^'(?=[A-Za-z0-9])/",'', $value);
++            if(!preg_match('/^[A-Za-z0-9][A-Za-z0-9 -]*$/D',$value)){return null;}
++        }elseif($label==='Currency'){
++            if(!preg_match('/^(?:[A-Z]{3}|Rp)$/iD',$value)){return null;}
++        }elseif(!preg_match('/^-?\d[\d.,]*$/D',$value)){return null;}
++        return ['label'=>$label,'value'=>$value];
++    }
++
+     public function isContext(array $cells,?int $dateColumn=null):bool
+     {
+         // A reference beginning with # or a footer word can still be a real transaction.
+         if($dateColumn!==null&&$dateColumn!==0&&trim((string)($cells[$dateColumn]??''))!==''){return false;}
++        if($this->equalsMetadata($cells)!==null){return true;}
+         $first=trim((string)($cells[0]??''));
+         return (bool)preg_match('/^(?:#\s*(?:FAROS\b|Account\s*:|Currency\s*:|Period (?:Start|End)\s*:|Opening Balance\s*:|Closing Balance\s*:|No Transactions\s*:|Periode\s*:)|Saldo (?:Awal|Akhir)\s*:|Opening Balance\s*:|Closing Balance\s*:|(?:Total |Mutasi )(?:Debet|Debit|Kredit|Credit|Mutasi)\s*:)/i',$first);
+     }
+diff --git "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\StatementParsing.php" b/faros-app/app/Services/Parsing/StatementParsing.php
+index 017cf9b..9a8ceb1 100644
+--- "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\StatementParsing.php"
++++ b/faros-app/app/Services/Parsing/StatementParsing.php
+@@ -4,6 +4,7 @@
+ 
+ use App\Jobs\ParseStatement;
+ use App\Models\BankAccount;
++use App\Models\AuditEvent;
+ use App\Models\BankStatement;
+ use App\Models\StatementImport;
+ use App\Models\StatementParseRun;
+@@ -23,10 +24,16 @@ public function request(User $actor, string $id, array $input): StatementParseRu
+     {
+         $i = StatementImport::findOrFail($id);
+         app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $i->company_id);
+-        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,amount_locale,columns,sheet,pdf_mode,order'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80']])->validate();
++        $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80']])->validate();
+         $mapping = array_merge(['delimiter' => 'comma', 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'sheet' => 1, 'pdf_mode' => 'auto', 'order' => 'ascending', 'columns' => []], $d['mapping'] ?? []);
+         $mapping['mode'] = $d['mapping']['mode'] ?? ($i->format === 'csv' && empty($d['mapping']) ? 'auto' : 'manual');
++        if (($mapping['date_order'] ?? 'auto') !== 'auto' && ($i->format !== 'csv' || $mapping['mode'] !== 'auto')) {
++            throw \Illuminate\Validation\ValidationException::withMessages(['mapping.date_order' => 'Urutan tanggal terkonfirmasi hanya untuk CSV otomatis.']);
++        }
+         $mapping['sheet'] = (int) $mapping['sheet'];
++        if (($mapping['date_order'] ?? 'auto') === 'auto') {
++            unset($mapping['date_order']); // Preserve normalized mapping identity of earlier requests.
++        }
+         ksort($mapping['columns']);
+         ksort($mapping);
+ 
+@@ -52,9 +59,12 @@ public function request(User $actor, string $id, array $input): StatementParseRu
+             if (StatementParseRun::where('statement_import_id', $id)->whereIn('status', ['queued', 'running'])->exists()) {
+                 throw new DomainException('PARSER_ALREADY_PENDING');
+             }
+-            $parserVersion = config('v2.inventory') && in_array($i->format, ['csv', 'xlsx'], true) ? 'faros-inventory-v2.2' : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.1' : 'faros-parser-v1');
++            $parserVersion = config('v2.inventory') && in_array($i->format, ['csv', 'xlsx'], true) ? ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-inventory-v2.3' : 'faros-inventory-v2.2') : ($i->format === 'csv' && $mapping['mode'] === 'auto' ? 'faros-csv-auto-v2.3' : 'faros-parser-v1');
+             $run = StatementParseRun::create(['id' => (string) Str::uuid(), 'statement_import_id' => $id, 'actor_id' => $actor->id, 'source_checksum' => $source->checksum, 'idempotency_key' => $key, 'mapping' => $mapping, 'status' => 'queued', 'parser_version' => $parserVersion]);
+             app(AuditTrailService::class)->append('statements', 'parse.queued', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['status' => 'queued', 'checksum' => $source->checksum]);
++            if (isset($mapping['date_order']) && $mapping['mode'] === 'auto') {
++                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR))]);
++            }
+             ParseStatement::dispatch($run->id)->onQueue('parsing')->afterCommit();
+ 
+             return $run;
+@@ -73,6 +83,25 @@ public function ready(StatementImport $source): BankAccount
+         return $a;
+     }
+ 
++    public function assertDateOrderEvidence(StatementParseRun $run): void
++    {
++        $mapping = $run->mapping;
++        $event = AuditEvent::where('entity_id', $run->id)->where('action', 'parse.date_order_confirmed')->first();
++        if (! isset($mapping['date_order']) && ! $event) {
++            return;
++        }
++        if (! isset($mapping['columns']) || ! is_array($mapping['columns'])) {
++            throw new DomainException('PARSER_DATE_ORDER_EVIDENCE_INVALID');
++        }
++        ksort($mapping['columns']);
++        ksort($mapping);
++        if (! $event || ($mapping['mode'] ?? '') !== 'auto'
++            || ! app(AuditTrailService::class)->authenticate($event->id)
++            || ($event->after_data['checksum'] ?? null) !== hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR))) {
++            throw new DomainException('PARSER_DATE_ORDER_EVIDENCE_INVALID');
++        }
++    }
++
+     public function execute(string $id): void
+     {
+         $run = DB::transaction(function () use ($id) {
+@@ -93,6 +122,7 @@ public function execute(string $id): void
+             $source = StatementImport::findOrFail($run->statement_import_id);
+             app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $source->company_id);
+             $a = $this->ready($source);
++            $this->assertDateOrderEvidence($run);
+             if ($source->checksum !== $run->source_checksum) {
+                 throw new DomainException('PARSER_SOURCE_CHANGED');
+             }
+diff --git "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\StatementEvidence.php" b/faros-app/app/Services/Parsing/StatementEvidence.php
+index 6525cbb..a251bcb 100644
+--- "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\StatementEvidence.php"
++++ b/faros-app/app/Services/Parsing/StatementEvidence.php
+@@ -19,6 +19,7 @@ public function check(BankStatement $s): array
+             throw new DomainException('STATEMENT_SOURCE_NAMESPACE');
+         }
+         $run = StatementParseRun::whereKey($s->statement_parse_run_id)->where('statement_import_id', $source->id)->where('status', 'completed')->firstOrFail();
++        app(StatementParsing::class)->assertDateOrderEvidence($run);
+         $result = $run->result;
+         if (! $result || ! hash_equals($run->result_hash, hash('sha256', json_encode($result, JSON_THROW_ON_ERROR)))) {
+             throw new DomainException('STATEMENT_PARSE_TAMPERED');
+diff --git "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\statement-review.blade.php" b/faros-app/resources/views/workspace/operations/statement-review.blade.php
+index af09de9..6df4ee8 100644
+--- "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\statement-review.blade.php"
++++ b/faros-app/resources/views/workspace/operations/statement-review.blade.php
+@@ -25,6 +25,8 @@
+     <p class="ops-note">Sistem mengenali kolom, pemisah, format tanggal/angka dan DB/CR dari dokumen. Periksa preview sebelum review; Jika parsing dan seluruh pemeriksaan wajib mencapai 100%, sistem mengajukan review otomatis. Approval keuangan tetap terpisah.</p>
+     <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" data-pending-form>@csrf
+         <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="mapping[mode]" value="auto">
++        <label>Urutan tanggal CSV<select name="mapping[date_order]"><option value="auto">Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
++        <p class="control-caption">Pilih urutan yang dikonfirmasi dari sumber jika tanggal ambigu. Pilihan dicatat pada riwayat parsing; nilai rekening, periode dan saldo tetap diperiksa.</p>
+         <button type="submit" class="control-button control-primary" data-pending-label="Mengenali CSV..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved')>Baca CSV Otomatis & Tampilkan Preview</button>
+     </form>
+     @if($selectedEvidence['result']['auto_mapping']??null)<p class="control-feedback" role="status">Kolom CSV berhasil dikenali otomatis. {{ count($selectedEvidence['rows']) }} baris terbaca. Periksa preview dan hasil validasi di bawah sebelum melanjutkan.</p>
+diff --git "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\parse-progress.blade.php" b/faros-app/resources/views/workspace/operations/parse-progress.blade.php
+index 8b98d0f..16c7407 100644
+--- "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\parse-progress.blade.php"
++++ b/faros-app/resources/views/workspace/operations/parse-progress.blade.php
+@@ -1,6 +1,6 @@
+ @php($progress=app(\App\Services\Parsing\ParsingProgress::class)->forRun($progressRun))
+ <div data-parse-progress aria-live="polite">
+-    @if(config('v2.inventory') && $progressRun?->status==='completed' && $progressRun->parser_version==='faros-inventory-v2.2')
++    @if(config('v2.inventory') && $progressRun?->status==='completed' && in_array($progressRun->parser_version,['faros-inventory-v2.2','faros-inventory-v2.3'],true))
+     <a class="control-link" data-premium-nav href="{{ route('parsing.inventory',['module'=>'statements','run'=>$progressRun->id]) }}">Inventaris Accepted / Rejected / Duplicate / Unresolved</a>
+     @endif
+     <strong data-parse-percent>Parsing: {{ $progress['parsing_percent'] }}%</strong>
+diff --git "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\import-scan-history.blade.php" b/faros-app/resources/views/workspace/operations/import-scan-history.blade.php
+index 52cd0b6..288b000 100644
+--- "a/docs\\evidence\\csv-validation-repair\\2026-12-11\\preimages\\import-scan-history.blade.php"
++++ b/faros-app/resources/views/workspace/operations/import-scan-history.blade.php
+@@ -19,5 +19,5 @@
+ </tr>
+ @empty<tr><td colspan="5" class="ops-empty">Tidak ada dokumen sesuai akses/filter.</td></tr>@endforelse
+ </tbody></table></div><div class="control-pagination">{{ $imports->links() }}</div>
+-<p class="control-caption">Scanner belum siap: administrator memperbaiki konfigurasi/definisi virus dahulu, lalu muat ulang untuk retry. Approval dan rekonsiliasi tetap proses terpisah.</p>
++<p class="control-caption">Jika scanner belum siap, administrator perlu memperbaiki konfigurasi/definisi virus sebelum retry. Setelah scan bersih, periksa hasil parsing dan rincian validasi setiap dokumen. Approval dan rekonsiliasi tetap proses terpisah.</p>
+ </x-ui.card>

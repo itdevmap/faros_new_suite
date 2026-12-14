@@ -1,0 +1,16 @@
+{
+  "scope": "First broad regression invocation, not a complete pass",
+  "invocation": "php -d memory_limit=512M artisan test --filter=<focused classes>",
+  "last_reported_test": "Tests\\Feature\\BankScopedSourceReadTest::test_unrelated_annual_journals_do_not_consume_retained_budget_or_bank_scan_limit",
+  "failure": "Fatal error: Premature end of PHP process",
+  "junit": "focused-regression-interrupted.xml",
+  "junit_bytes": 0,
+  "cause_certainty": "No reliable underlying PHP fatal text was captured; do not claim the complete suite passed or definitively attribute the exit.",
+  "investigation": [
+    "Laravel collision test wrapper starts a new PHP_BINARY process without forwarding parent -d settings (vendor TestCommand::binary).",
+    "The exact failing test passed in a direct PHP512MiB subprocess; scoped-reader-diagnostic.xml retained.",
+    "Request fatal-hook closures retained completed request references; fixed registration once per process and clear active record in finally. WeakReference regression passes. This is a verified retention defect, not proof of the sole cause of the earlier process exit."
+  ],
+  "correction": "Run focused classes sequentially through direct PHP512MiB, preserving per-suite stdout/stderr and JUnit under regression-final. No runtime PHP/web timeout or global memory setting raised.",
+  "additional_safety_review": "Lease owner loss now fences business/failure queries before execution and prevents old delivery ack/release. Added meaningful owner-loss write negative and rerun affected suites."
+}

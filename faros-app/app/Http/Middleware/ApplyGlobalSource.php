@@ -47,7 +47,7 @@ class ApplyGlobalSource
         // Cross-company consolidation is explicit via FAROS/all permitted companies.
         $request->attributes->set('faros.context', $context);
         $module = $request->route('module');
-        $financial = $request->is('dashboard', 'reports', 'reports/*', 'management/*', 'master-data/rekening/*',
+        $financial = $request->is('dashboard', 'dashboard/konsolidasi-saldo-bank', 'reports', 'reports/*', 'management/*', 'master-data/rekening/*',
             'master-data/kartu', 'master-data/kartu/*', 'master-data/coa-discovery', 'master-data/coa-discovery/*', 'credit-card-documents/*', 'intake/*', 'parsing/*',
             'statements/*', 'bank/*', 'documents/*', 'reconciliation/*', 'working-capital/*', 'capital/*', 'cash/*',
             'gmail/*', 'control/approval/*', 'control/approval-policies', 'control/approval-policies/*', 'sap/runs/*', 'sap/sources/*/sync')

@@ -1,0 +1,244 @@
+{
+  "method": "Latest result per class/name, chronological evidence override; no skipped case counted as pass",
+  "tests": 30,
+  "assertions": 211,
+  "passed": 30,
+  "runs": [
+    {
+      "file": "opening-tests.xml",
+      "tests": 15
+    },
+    {
+      "file": "final-related.xml",
+      "tests": 25
+    },
+    {
+      "file": "progress-final.xml",
+      "tests": 1
+    },
+    {
+      "file": "date-bound-final.xml",
+      "tests": 25
+    },
+    {
+      "file": "proof-cutoff-final.xml",
+      "tests": 1
+    },
+    {
+      "file": "retry-final.xml",
+      "tests": 2
+    }
+  ],
+  "cases": [
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_historical_opening_completes_existing_snapshot_comparison_without_reposting_or_rewriting",
+      "assertions": 15,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_many_years_are_collected_in_monthly_windows_without_relaxing_normal_sync_limit",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_changed_period_or_duplicate_journals_never_publish_a_balance",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_duplicate_requests_enqueue_once_and_request_requires_actual_sync_permission",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "retry-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_archive_tampering_and_changed_account_source_fail_closed",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_missing_local_currency_keep_gl_unknown_and_allow_retry",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_checkpoint_continues_without_publishing_partial_or_double_counting",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_native_local_anchor_avoids_older_history_and_includes_future_posted_journals",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_changing_native_anchor_is_rejected_instead_of_publishing_an_inconsistent_balance",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_stopped_worker_preserves_original_queue_identity_and_recovers_without_duplicate",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_new_partial_period_sync_automatically_queues_opening_evidence_after_publication",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_completed_progress_cache_alone_never_certifies_a_gl_balance",
+      "assertions": 3,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_enabled_production_prepares_signed_opening_with_exact_source_and_no_sap_business_write",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_production_disabled_switch_blocks_request_even_with_existing_publication",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_production_worker_rechecks_switch_after_request_and_never_publishes",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_opening_verifies_whole_snapshot_without_retaining_annual_financial_projection",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankBalanceOverviewTest",
+      "name": "test_native_page_shows_company_totals_and_detail_before_original_kpis_without_finance_writes",
+      "assertions": 11,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankBalanceOverviewTest",
+      "name": "test_all_source_accounts_included_with_partial_bank_total_and_independent_proven_gl",
+      "assertions": 11,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankBalanceOverviewTest",
+      "name": "test_partial_history_never_builds_or_invents_gl_and_dates_and_currencies_are_separate",
+      "assertions": 12,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankBalanceOverviewTest",
+      "name": "test_shared_coa_is_counted_once_and_pending_projection_is_unknown",
+      "assertions": 14,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankBalanceOverviewTest",
+      "name": "test_permission_cutoff_and_stale_source_fail_closed",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SnapshotReadBudgetTest",
+      "name": "test_oversized_snapshot_fails_closed_before_loading_rows_and_keeps_canonical_ui",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "final-related.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SnapshotReadBudgetTest",
+      "name": "test_bounded_row_iteration_preserves_content_and_rejects_tampering",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "final-related.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SnapshotReadBudgetTest",
+      "name": "test_financial_projection_verifies_full_content_but_does_not_retain_unused_payload",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "final-related.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SnapshotReadBudgetTest",
+      "name": "test_newer_capture_of_older_period_does_not_hide_current_bank_transactions",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "final-related.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankBalanceOverviewTest",
+      "name": "test_opening_preparation_progress_does_not_certify_a_balance",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_historical_target_allows_later_changes_without_certifying_later_dates",
+      "assertions": 11,
+      "passed": true,
+      "evidence": "proof-cutoff-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_changes_inside_requested_historical_target_still_block_publication",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_cached_request_cannot_widen_the_signed_verification_date",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "date-bound-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\BankGlOpeningEvidenceTest",
+      "name": "test_failed_run_retry_is_not_suppressed_by_an_older_queued_job",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "retry-final.xml"
+    }
+  ]
+}

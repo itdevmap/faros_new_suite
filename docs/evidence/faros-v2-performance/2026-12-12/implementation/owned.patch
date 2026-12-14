@@ -1,0 +1,1472 @@
+--- a/faros-app/app/Http/Controllers/BankReconciliationController.php
++++ b/faros-app/app/Http/Controllers/BankReconciliationController.php
+@@ -44,6 +44,11 @@
+     }
+ 
+     public function summary(Request $r)
++    {
++        return app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn () => $this->summaryRead($r));
++    }
++
++    private function summaryRead(Request $r)
+     {
+         $f=$r->validate(['account_id'=>'required|integer|min:1','snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','statement_snapshot_id'=>'nullable|uuid']);
+         $account=BankAccount::where('is_active',true)->findOrFail($f['account_id']);
+@@ -107,6 +112,14 @@
+     }
+ 
+     public function page(Request $r, array $definition, string $tab)
++    {
++        if ($tab === 'Bank-to-GL') {
++            return app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn () => $this->pageRead($r, $definition, $tab));
++        }
++        return $this->pageRead($r, $definition, $tab);
++    }
++
++    private function pageRead(Request $r, array $definition, string $tab)
+     {
+         if (config('v2.command_center') && (in_array($tab, ['Command Center', 'Selisih & Issue'], true) || ! $r->filled('tab'))) {
+             return app(BankMatchingController::class)->center($r, $definition, $tab === 'Selisih & Issue' ? $tab : 'Command Center');
+--- a/faros-app/app/Http/Middleware/RequestIdentifier.php
++++ b/faros-app/app/Http/Middleware/RequestIdentifier.php
+@@ -9,11 +9,43 @@
+ 
+ final class RequestIdentifier
+ {
++    private static bool $shutdownRegistered = false;
++    private static ?Closure $fatalRecord = null;
++    private static ?string $emergencyMemory = null;
++
+     public function handle(Request $request, Closure $next): Response
+     {
+         $id = (string) Str::uuid();
+         $request->attributes->set('request_id', $id);
+-        $response = $next($request);
++        $timing=(object)['queries'=>0,'queryMs'=>0.0,'started'=>microtime(true),'done'=>false];
++        app()->instance('faros.request.timing',$timing);
++        $record=static function(string $event,int $status,?string $reason=null)use($request,$timing,$id){
++            $context=$request->attributes->get('faros.context',[]);
++            $module=$request->route('module');
++            if(!in_array($module,['bank','ar','ap','sap','statements','working-capital','administration'],true))$module=$request->is('bank/*')?'bank':($request->is('sap/*')?'sap':'http');
++            $cutoff=$request->input('cutoff');$cutoff=is_string($cutoff)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$cutoff)?$cutoff:null;
++            app(\App\Services\OperationalTelemetry::class)->record(['event'=>$event,'request_id'=>$id,'route'=>$request->route()?->getName()??'unrouted','method'=>$request->method(),
++                'company_id'=>$context['company_id']??null,'source_id'=>$context['source_id']??null,'environment'=>$context['environment']??null,'status'=>$status,'processing_type'=>$module,'period_end'=>$cutoff,
++                'duration_ms'=>round((microtime(true)-$timing->started)*1000,2),'query_count'=>$timing->queries,'query_ms'=>round($timing->queryMs,2),'reason'=>$reason]);
++        };
++        self::$emergencyMemory=str_repeat(' ',262144);
++        self::$fatalRecord=$record;
++        if(!self::$shutdownRegistered){
++            self::$shutdownRegistered=true;
++            // Register once per process; completed requests must not be retained
++            // by shutdown closures in long-running servers or test runners.
++            register_shutdown_function(static function(){
++                self::$emergencyMemory=null; $error=error_get_last();
++                if(self::$fatalRecord&&$error&&in_array($error['type'],[E_ERROR,E_PARSE,E_CORE_ERROR,E_COMPILE_ERROR],true)){
++                    $record=self::$fatalRecord;self::$fatalRecord=null;
++                    $record('request.fatal',500,str_contains($error['message'],'Maximum execution time')?'PHP_EXECUTION_TIMEOUT':'PHP_FATAL');
++                }
++            });
++        }
++        try { $response = $next($request); }
++        catch(\Throwable $error){$record('request.failed',method_exists($error,'getStatusCode')?$error->getStatusCode():500,'REQUEST_EXCEPTION');throw $error;}
++        finally { $timing->done=true; self::$fatalRecord=null; self::$emergencyMemory=null; app()->forgetInstance('faros.request.timing'); }
++        $record('request.completed',$response->getStatusCode());
+         $response->headers->set('X-Request-ID', $id);
+         $response->headers->set('X-Content-Type-Options', 'nosniff');
+         $response->headers->set('X-Frame-Options', 'DENY');
+--- a/faros-app/app/Jobs/WarmBankWorkspaceProjection.php
++++ b/faros-app/app/Jobs/WarmBankWorkspaceProjection.php
+@@ -13,15 +13,17 @@
+ {
+     use Queueable;
+     public int $tries = 1;
+-    public int $timeout = 120;
+-    public int $uniqueFor = 180;
+-    public function __construct(public int $actorId, public int $accountId, public string $snapshotId, public string $cutoff) {}
+-    public function uniqueId(): string { return hash('sha256', json_encode([app()->environment(),config('database.connections.mysql.database'),$this->actorId,$this->accountId,$this->snapshotId,$this->cutoff])); }
++    public int $timeout = 480;
++    public int $uniqueFor = 900;
++    public ?string $scopeVersion = null;
++    public function __construct(public int $actorId, public int $accountId, public string $snapshotId, public string $cutoff, ?string $scopeVersion = null) { $this->scopeVersion=$scopeVersion; }
++    public function uniqueId(): string { return hash('sha256', json_encode(['bank-display',app()->environment(),config('database.connections.mysql.host'),config('database.connections.mysql.port'),config('database.connections.mysql.database'),$this->accountId,$this->snapshotId,$this->cutoff,$this->scopeVersion])); }
+     public function uniqueVia() { return Cache::store('file'); }
+     public function handle(): void
+     {
+         try {
+             $p=app(BankWorkspaceProjection::class)->read(User::findOrFail($this->actorId),$this->accountId,$this->snapshotId,$this->cutoff);
++            app(\App\Services\ManagedJobLease::class)->counts(count($p['lines']));
+             app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_prepared','bank_account',$this->accountId,$this->actorId,$p['evidence']['snapshot']->company_id,after:['source_id'=>$p['evidence']['snapshot']->sap_data_source_id,'counts'=>['bank_lines'=>count($p['lines'])]]);
+         } catch (\Throwable $e) {
+             $code=$e instanceof \DomainException && preg_match('/^[A-Z_]+$/D',$e->getMessage())?$e->getMessage():'BANK_DISPLAY_PREPARATION_FAILED';
+--- a/faros-app/app/Providers/AppServiceProvider.php
++++ b/faros-app/app/Providers/AppServiceProvider.php
+@@ -18,7 +18,9 @@
+      */
+     public function register(): void
+     {
+-        //
++        $this->app->scoped(\App\Services\Reconciliation\BankDisplayReadScope::class);
++        $this->app->bind(\App\Services\Reconciliation\BankGlOpeningEvidence::class,fn()=>app(\App\Services\Reconciliation\BankDisplayReadScope::class)->remember('opening-proof-reader',fn()=>new \App\Services\Reconciliation\BankGlOpeningEvidence));
++        $this->app->singleton(\App\Services\ManagedJobLease::class);
+     }
+ 
+     /**
+@@ -26,6 +28,26 @@
+      */
+     public function boot(): void
+     {
++        // Fence a lost queue owner before a business query can execute, including
++        // a handler's catch/failure path. Reservation renewal uses independent PDO.
++        \Illuminate\Support\Facades\DB::connection()->beforeExecuting(fn()=>app(\App\Services\ManagedJobLease::class)->pulse());
++        \Illuminate\Support\Facades\DB::listen(function ($event) {
++            app(\App\Services\Reconciliation\BankDisplayReadScope::class)->query($event->sql);
++            app(\App\Services\ManagedJobLease::class)->query((float)$event->time);
++            if (app()->bound('faros.request.timing')) {
++                $timing=app('faros.request.timing'); $timing->queries++; $timing->queryMs+=(float)$event->time;
++            }
++        });
++        foreach([\Illuminate\Database\Events\TransactionRolledBack::class] as $transactionEvent){
++            \Illuminate\Support\Facades\Event::listen($transactionEvent,fn()=>app(\App\Services\Reconciliation\BankDisplayReadScope::class)->invalidate());
++        }
++        \Illuminate\Support\Facades\Queue::createPayloadUsing(function () {
++            $request=request(); $context=$request->attributes->get('faros.context',[]);
++            return ['faros_telemetry'=>['request_id'=>$request->attributes->get('request_id'),'company_id'=>$context['company_id']??null,'source_id'=>$context['source_id']??null,'environment'=>$context['environment']??null]];
++        });
++        \Illuminate\Support\Facades\Queue::before(fn($event)=>app(\App\Services\ManagedJobLease::class)->begin($event->job));
++        \Illuminate\Support\Facades\Queue::after(fn()=>app(\App\Services\ManagedJobLease::class)->finish());
++        \Illuminate\Support\Facades\Queue::exceptionOccurred(fn()=>app(\App\Services\ManagedJobLease::class)->finish(true));
+         foreach (GlobalSourceContext::MODELS as $name => $kind) {
+             $model = 'App\\Models\\'.$name;
+             $model::addGlobalScope('workspace_source', fn ($query) => app(GlobalSourceContext::class)->scope($query, $kind));
+--- a/faros-app/app/Services/Reconciliation/BankGlAnalysis.php
++++ b/faros-app/app/Services/Reconciliation/BankGlAnalysis.php
+@@ -14,7 +14,8 @@
+     public function read(User $actor, BankAccount $account, string $snapshotId, string $cutoff, ?string $statementId=null, array $pages=[], bool $deferBuild=false): ?array
+     {
+         app(AccessControl::class)->authorize($actor,'bank.match.view',$account->company_id);
+-        return DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild){
++        $preparedAt=null;
++        $analysis=DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,&$preparedAt){
+             $engine=app(BankReconciliation::class);
+             $context=app(SnapshotEvidence::class)->publishedContext($snapshotId,['JournalEntries','ChartOfAccounts'],$cutoff);
+             $engine->account($account->id,$context);
+@@ -23,6 +24,7 @@
+             $statement=$statementId?(clone $query)->whereKey($statementId)->first():(clone $query)->orderByDesc('period_end')->orderByDesc('approved_at')->orderBy('id')->first();
+             if(!$statement){if($statementId)throw new DomainException('BANK_COMPARISON_WINDOW');return null;}
+             $projection=app(BankWorkspaceProjection::class)->read($actor,$account->id,$snapshotId,$cutoff,deferBuild:$deferBuild,linesOnly:true);
++            $preparedAt=$projection['prepared_at']??null;
+             $comparison=$engine->displayComparison($actor,$account->id,$snapshotId,$statement->id,$statement->period_end,$cutoff,deferBuild:$deferBuild);
+             $lines=array_filter($projection['lines'],fn($l)=>$l['date']>=$statement->period_start&&$l['date']<=$statement->period_end);
+             $tx=BankTransaction::where('company_id',$account->company_id)->where('bank_account_id',$account->id)->where('environment',$account->environment)->whereIn('id',DB::table('statement_transaction_links')->where('approved_statement_snapshot_id',$statement->id)->select('bank_transaction_id'))->orderBy('transaction_date')->orderBy('id')->get();
+@@ -38,6 +40,7 @@
+             $matching=$this->matchingReasons($account,$context,$cutoff,array_column($bankAllocation['open'],'id'));
+             return ['statement_id'=>$statement->id,'cutoff'=>$cutoff,'currency'=>$account->currency_code,'comparison'=>$comparison,'movement'=>$movement,'offsets'=>$offsets,'matching_reasons'=>$matching['reasons'],'matching_constraints'=>$matching['constraints'],'daily'=>$this->page($daily,(int)($pages['day_page']??1)),'bank'=>$this->page($bankAllocation['open'],(int)($pages['bank_page']??1)),'gl'=>$this->page($glAllocation['open'],(int)($pages['gl_page']??1)),'bank_allocation'=>array_diff_key($bankAllocation,['open'=>true]),'gl_allocation'=>array_diff_key($glAllocation,['open'=>true]),'allocation_basis'=>'Current authenticated finalized FAROS allocations; not historical SAP reconciliation','net_zero_only'=>D::cmp($comparison['movement_difference'],'0')===0&&($bankAllocation['open_count']>0||$glAllocation['open_count']>0||!$comparison['history_complete'])];
+         },3);
++        return $analysis===null?null:$analysis+['prepared_at'=>$preparedAt];
+     }
+ 
+     /** Exact gross and daily movement. SAP bank-asset debit=in, credit=out. */
+--- a/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
++++ b/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
+@@ -24,18 +24,15 @@
+         app(BankReconciliation::class)->account($accountId, $context);
+         // Snapshot rows cannot be updated/deleted by the runtime (database triggers).
+         // Also bind every immutable row identity/version/namespace: an extra row must force a full rebuild.
+-        $rowHash = hash_init('sha256');
+-        foreach (SapSnapshotRow::where('sap_snapshot_id', $snapshotId)->orderBy('id')->select(['id', 'object_type', 'company_id', 'sap_data_source_id', 'environment', 'company_db', 'version_hash'])->toBase()->cursor() as $row) {
+-            hash_update($rowHash, json_encode((array) $row, JSON_THROW_ON_ERROR));
+-        }
++        $rowHash = app(BankDisplayReadScope::class)->fingerprint($snapshotId);
+         $scope = app(MatchingEvidence::class)->hash([
+             'schema' => 'bank-workspace-projection-v2-documents',
+             'runtime' => [app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database')],
+             'account' => $account->only(['id', 'company_id', 'sap_data_source_id', 'environment', 'currency_code', 'gl_account', 'version']),
+             'snapshot' => $context['snapshot']->getAttributes(), 'run' => $context['run']->getAttributes(),
+             'source_version' => $context['source']->version, 'cutoff' => $cutoff,
+-            'rows' => hash_final($rowHash), 'local_currency' => config('sap.local_currencies.'.$account->sap_data_source_id),
+-            'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankReconciliation::class, BankAllocationDocuments::class, BankBusinessPartnerEvidence::class]),
++            'rows' => $rowHash, 'local_currency' => config('sap.local_currencies.'.$account->sap_data_source_id),
++            'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, BankDisplayReadScope::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankReconciliation::class, BankAllocationDocuments::class, BankBusinessPartnerEvidence::class]),
+         ]);
+         $cache = Cache::store('file');
+         $key = 'faros:bank:workspace:'.$scope;
+@@ -48,13 +45,13 @@
+                     $cache->put($key.$suffix, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), self::MAX_AGE);
+                 } else {
+                     if (config('queue.default') === 'sync') { throw new \DomainException('BANK_PROJECTION_WORKER_REQUIRED'); }
+-                    \App\Jobs\WarmBankWorkspaceProjection::dispatch($actor->id, $accountId, $snapshotId, $cutoff)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
++                    \App\Jobs\WarmBankWorkspaceProjection::dispatch($actor->id, $accountId, $snapshotId, $cutoff, $scope)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
+                     throw new \DomainException('BANK_PROJECTION_PENDING');
+                 }
+             }
+         }
+         if (! $payload) {
+-            $payload = $cache->lock($key.':build', 90)->block(30, function () use ($key, $scope, $snapshotId, $cutoff, $account, $cache, $dailyOnly, $partnerOnly, $documentsOnly, $linesOnly, $suffix) {
++            $payload = $cache->lock($key.':build', 600)->block(30, function () use ($key, $scope, $snapshotId, $cutoff, $account, $cache, $dailyOnly, $partnerOnly, $documentsOnly, $linesOnly, $suffix) {
+                 if ($old = $this->cached($key.$suffix, $scope)) { return $old; }
+                 if ($suffix !== '' && ($full = $this->cached($key, $scope))) {
+                     $companion = $linesOnly ? $this->linePayload($full) : ($documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full)));
+@@ -90,7 +87,7 @@
+             });
+         }
+ 
+-        return ['evidence' => $context, 'lines' => $payload['lines'], 'payments' => $payload['payments'], 'documents' => $payload['documents'], 'partners' => $payload['partners'] ?? []];
++        return ['evidence' => $context, 'lines' => $payload['lines'], 'payments' => $payload['payments'], 'documents' => $payload['documents'], 'partners' => $payload['partners'] ?? [], 'prepared_at'=>gmdate('c',$payload['verified_at'])];
+     }
+ 
+     private function linePayload(array $full): array
+--- a/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
++++ b/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
+@@ -14,6 +14,14 @@
+ {
+     /** Fresh publication context for a display projection; never a substitute for readFinancial(). */
+     public function publishedContext(string $id, array $objects, string $cutoff): array
++    {
++        $context=app(BankDisplayReadScope::class)->remember('publication:'.hash('sha256',json_encode([$id,$objects,$cutoff])),fn()=>$this->publishedContextRead($id,$objects,$cutoff));
++        // Consumers receive independent model values; they cannot mutate the memo.
++        foreach(['snapshot','source','run'] as $key)$context[$key]=clone $context[$key];
++        return $context;
++    }
++
++    private function publishedContextRead(string $id, array $objects, string $cutoff): array
+     {
+         $s = SapSnapshot::findOrFail($id);
+         $source = SapDataSource::findOrFail($s->sap_data_source_id);
+--- a/faros-app/app/Services/Sap/SapClient.php
++++ b/faros-app/app/Services/Sap/SapClient.php
+@@ -121,6 +121,8 @@
+         }
+         $tries = $method === 'GET' ? 3 : 1;
+         for ($attempt = 1; $attempt <= $tries; $attempt++) {
++            app(\App\Services\ManagedJobLease::class)->pulse();
++            $requestStarted=microtime(true);
+             try {
+                 $request = Http::acceptJson()->connectTimeout(5)->timeout(30)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20), $pageSize ?? 100))]);
+                 $response = $method === 'GET' ? $request->get($source->base_url.'/'.$resource, $data) : $request->post($source->base_url.'/'.$resource, $data);
+@@ -137,6 +139,8 @@
+                 if ($attempt === $tries || in_array($code, ['SAP_RESPONSE_LIMIT', 'SAP_TLS_CERTIFICATE_UNTRUSTED', 'SAP_CA_FILE_INVALID', 'SAP_TLS_HANDSHAKE_FAILED'], true)) {
+                     throw new DomainException($code);
+                 }
++            } finally {
++                app(\App\Services\ManagedJobLease::class)->sap((microtime(true)-$requestStarted)*1000);
+             }
+             usleep($attempt * 100000);
+         }
+--- a/faros-app/app/Services/Sap/SapWorkerControl.php
++++ b/faros-app/app/Services/Sap/SapWorkerControl.php
+@@ -22,7 +22,14 @@
+             $state = 'starting';
+         }
+ 
+-        return $this->present($state);
++        $result=$this->present($state);
++        $actor=\Illuminate\Support\Facades\Auth::user();
++        if($actor&&app(AccessControl::class)->allows($actor,'sap.connection.manage')){
++            $result['monitoring']=app(\App\Services\OperationalTelemetry::class)->infrastructure();
++            $result['monitoring']['supervisor']=app(\App\Services\ManagedWorkerSupervisor::class)->state('sap');
++            $result['monitoring']['reconciliation']=app(\App\Services\Reconciliation\ReconciliationRuntime::class)->worker();
++        }
++        return $result;
+     }
+ 
+     public function start(User $actor): array
+--- a/faros-app/app/Services/Sap/SapWorkerLauncher.php
++++ b/faros-app/app/Services/Sap/SapWorkerLauncher.php
+@@ -1,31 +1,12 @@
+ <?php
+ 
+ namespace App\Services\Sap;
+-
+-use RuntimeException;
+-use Symfony\Component\Process\Process;
+ 
+ class SapWorkerLauncher
+ {
+     public function launch(): void
+     {
+         app(\App\Services\ManagedWorkerLauncher::class)->ensure('sap');
+-    }
+-
+-    protected function launchLegacy(): void
+-    {
+-        $binary = $this->binary();
+-        if (! is_file($binary) || ! in_array(app()->environment(), ['local', 'testing', 'production'], true)) {
+-            throw new RuntimeException('SAP_WORKER_LAUNCH_UNAVAILABLE');
+-        }
+-        $arguments = ['-d', 'memory_limit=512M', base_path('artisan'), 'faros:sap:work', '--env='.app()->environment(), '--runtime-key='.app(SapRuntime::class)->identity()];
+-        $log = app(SapRuntime::class)->path();
+-        $process = new Process($this->command($binary, $arguments, $log), base_path(), env: $this->environment(), timeout: 8);
+-        $process->run();
+-        if (! $process->isSuccessful()) {
+-            // Never propagate provider output, environment or executable paths to the UI/log.
+-            throw new RuntimeException('SAP_WORKER_LAUNCH_UNAVAILABLE');
+-        }
+     }
+ 
+     protected function binary(): string
+--- a/faros-app/public/js/bank-gl-analysis.js
++++ b/faros-app/public/js/bank-gl-analysis.js
+@@ -1,69 +1,46 @@
+ import {mountBankGlOpening} from './bank-gl-opening.js';
+ import {mountBankSummary} from './bank-summary-refresh.js';
++import {createDisplayPoller} from './display-poller.js';
+ 
+-/* Bounded GET-only refresh; never repeats a financial action or changes global source. */
+ export function mountBankGlAnalysis(root) {
+     let box = root.querySelector('[data-bank-gl-pending]');
+     if (!box || box.dataset.polling) return;
+     box.dataset.polling = 'true';
+-    const revision = box.dataset.sourceRevision;
+-    const url = box.dataset.refreshUrl;
+-    let attempts = 0, running = false, timer;
+-    const controller = new AbortController();
+-    const current = () => root.isConnected && box.isConnected
+-        && root.querySelector('[data-bank-gl-analysis]') === box
++    const revision = box.dataset.sourceRevision, url = box.dataset.refreshUrl;
++    const current = () => root.isConnected && box.isConnected && root.querySelector('[data-bank-gl-analysis]') === box
+         && !document.querySelector('#premium-shell[aria-busy="true"]')
+         && (!revision || document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision);
+-    function fail(message) {
++    function fail(reason) {
+         if (!current()) return;
+-        box.querySelector('[data-gl-preparation-message]').textContent = message;
+-        box.querySelector('[data-gl-preparation-retry]').hidden = false;
++        box.querySelector('[data-gl-preparation-message]').textContent = reason === 'limit'
++            ? 'Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.'
++            : 'Bank-to-GL belum dapat dimuat. Periksa koneksi, sesi login, atau worker, lalu coba lagi.';
+         box.querySelector('progress').hidden = true;
+         box.querySelector('.premium-spinner').hidden = true;
++        box.querySelector('[data-gl-preparation-retry]').hidden = false;
+     }
++    const poller = createDisplayPoller({current, failed: fail, attempts: 20, read: async signal => {
++        const response = await fetch(url, {method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: {'X-Requested-With': 'XMLHttpRequest'}, signal});
++        if (!current()) return false;
++        if (!response.ok || response.redirected) throw new Error('response');
++        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
++        if (!current()) return false;
++        const next = page.querySelector('[data-bank-gl-analysis]');
++        if (!next || next.dataset.sourceRevision !== revision) throw new Error('context');
++        const oldSummary = root.querySelector('.bank-summary-wrap'), nextSummary = page.querySelector('.bank-summary-wrap');
++        if (oldSummary && nextSummary) oldSummary.replaceWith(nextSummary);
++        box.replaceWith(next); box = next;
++        mountBankGlOpening(root);
++        if (box.hasAttribute('data-bank-gl-pending')) { box.dataset.polling = 'true'; bindRetry(); return true; }
++        mountBankSummary(root); return false;
++    }});
+     function bindRetry() {
+         box.querySelector('[data-gl-preparation-retry]')?.addEventListener('click', () => {
+-            if (running) return;
+-            attempts = 0;
+             box.querySelector('[data-gl-preparation-retry]').hidden = true;
+             box.querySelector('progress').hidden = false;
+             box.querySelector('.premium-spinner').hidden = false;
+-            void poll();
++            poller.start(true);
+         });
+     }
+-    async function poll() {
+-        if (!current() || running) return;
+-        if (++attempts > 20) { fail('Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.'); return; }
+-        running = true;
+-        try {
+-            const response = await fetch(url, {method: 'GET', credentials: 'same-origin', cache: 'no-store',
+-                headers: {'X-Requested-With': 'XMLHttpRequest'},
+-                signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])});
+-            if (!current()) return;
+-            if (!response.ok || response.redirected) throw new Error('response');
+-            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+-            if (!current()) return;
+-            const next = page.querySelector('[data-bank-gl-analysis]');
+-            if (!next || next.dataset.sourceRevision !== revision) throw new Error('context');
+-            // Only replace display components from the same authorized page/context.
+-            const oldSummary = root.querySelector('.bank-summary-wrap');
+-            const nextSummary = page.querySelector('.bank-summary-wrap');
+-            if (oldSummary && nextSummary) oldSummary.replaceWith(nextSummary);
+-            box.replaceWith(next);
+-            box = next;
+-            mountBankGlOpening(root);
+-            if (box.hasAttribute('data-bank-gl-pending')) {
+-                box.dataset.polling = 'true';
+-                bindRetry();
+-                timer = setTimeout(poll, 3000);
+-            } else {
+-                mountBankSummary(root);
+-            }
+-        } catch {
+-            fail('Bank-to-GL belum dapat dimuat. Periksa koneksi, sesi login, atau worker, lalu coba lagi.');
+-        } finally { running = false; }
+-    }
+-    bindRetry();
+-    timer = setTimeout(poll, 3000);
+-    window.addEventListener('pagehide', () => { clearTimeout(timer); controller.abort(); }, {once: true});
++    bindRetry(); poller.start();
+ }
+--- a/faros-app/public/js/bank-gl-opening.js
++++ b/faros-app/public/js/bank-gl-opening.js
+@@ -1,23 +1,24 @@
++import {createDisplayPoller} from './display-poller.js';
++
+ export function mountBankGlOpening(scope) {
+     const root = scope.querySelector('[data-gl-opening]');
+     if (!root || root.dataset.bound) return;
+     root.dataset.bound = 'true';
+     if (!['queued', 'running'].includes(root.dataset.status)) return;
+-    let attempts = 0;
+-    const poll = async () => {
+-        if (!document.contains(root)) return;
+-        try {
+-            const response = await fetch(root.dataset.statusUrl, {headers: {'Accept': 'application/json'}, credentials: 'same-origin', cache: 'no-store'});
+-            if (!response.ok) throw new Error('status');
+-            const state = await response.json();
+-            if (['completed', 'failed'].includes(state.status)) { location.reload(); return; }
+-            root.querySelector('[data-gl-opening-label]').textContent = (state.status === 'queued' ? 'Menunggu worker SAP' : 'Membaca riwayat jurnal SAP') + ' · ' + (state.progress || 0) + '%' + (state.through ? ' · hingga ' + state.through : '');
+-            const progress = root.querySelector('[data-gl-opening-progress]');
+-            if (progress) progress.value = state.progress || 0;
+-        } catch (_) {
+-            root.querySelector('[data-gl-opening-label]').textContent = 'Progres belum dapat diperbarui. Pemeriksaan tetap berjalan di worker; muat ulang untuk memeriksa status.';
+-        }
+-        if (++attempts < 300) setTimeout(poll, 3000);
+-    };
+-    setTimeout(poll, 3000);
++    const revision = document.querySelector('[data-global-source]')?.dataset.sourceRevision;
++    const current = () => root.isConnected && (!revision || document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision);
++    const poller = createDisplayPoller({current, attempts: 300, failed: () => {
++        if (current()) root.querySelector('[data-gl-opening-label]').textContent = 'Progres belum dapat diperbarui. Pemeriksaan tetap berjalan di worker; muat ulang untuk memeriksa status.';
++    }, read: async signal => {
++        const response = await fetch(root.dataset.statusUrl, {method: 'GET', headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', signal});
++        if (!current()) return false;
++        if (!response.ok || response.redirected) throw new Error('status');
++        const state = await response.json();
++        if (!current()) return false;
++        if (['completed', 'failed'].includes(state.status)) { location.reload(); return false; }
++        root.querySelector('[data-gl-opening-label]').textContent = (state.status === 'queued' ? 'Menunggu worker SAP' : 'Membaca riwayat jurnal SAP') + ' · ' + (state.progress || 0) + '%' + (state.through ? ' · hingga ' + state.through : '');
++        const progress = root.querySelector('[data-gl-opening-progress]'); if (progress) progress.value = state.progress || 0;
++        return true;
++    }});
++    poller.start();
+ }
+--- a/faros-app/public/js/bank-summary-refresh.js
++++ b/faros-app/public/js/bank-summary-refresh.js
+@@ -1,29 +1,29 @@
+-/* Read-only bounded evidence polling. Never replays a financial POST or changes source. */
++import {createDisplayPoller} from './display-poller.js';
++
+ export function mountBankSummary(root) {
+-    const box=root.querySelector('[data-bank-summary-pending]');
+-    if(!box || box.dataset.polling)return;
+-    box.dataset.polling='true';
+-    const revision=box.dataset.sourceRevision;
+-    let attempts=0,running=false;
+-    const current=()=>box.isConnected && box.dataset.sourceRevision===revision && (!revision || document.querySelector('[data-global-source]')?.dataset.sourceRevision===revision);
+-    const retry=box.querySelector('[data-summary-retry]'),message=box.querySelector('[data-summary-progress]'),progress=box.querySelector('progress');
+-    function fail(text){if(!box.isConnected)return;message.textContent=text;progress.hidden=true;retry.hidden=false;}
+-    async function poll(){
+-        if(!current()||running)return;
+-        if(++attempts>30){fail('Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.');return;}
+-        running=true;
+-        try{
+-            const response=await fetch(box.dataset.summaryUrl,{headers:{Accept:'application/json'},credentials:'same-origin',signal:AbortSignal.timeout(30000)});
+-            if(!current())return;
+-            const data=await response.json();
+-            if(!response.ok || data.source_revision!==revision && revision)throw new Error('Sumber atau sesi berubah. Muat ulang halaman.');
+-            if(data.pending){setTimeout(poll,2000);return;}
+-            const template=document.createElement('template');template.innerHTML=data.html;
+-            const next=template.content.querySelector('.bank-summary-wrap');if(!next)throw new Error('Ringkasan belum tersedia.');
+-            box.replaceWith(next);
+-        }catch{fail('Ringkasan belum dapat dimuat. Periksa koneksi atau worker, lalu coba lagi.');}
+-        finally{running=false;}
+-    }
+-    retry.addEventListener('click',()=>{attempts=0;retry.hidden=true;progress.hidden=false;message.textContent='Menyiapkan bukti sumber…';void poll();});
+-    setTimeout(poll,2000);
++    const box = root.querySelector('[data-bank-summary-pending]');
++    if (!box || box.dataset.polling) return;
++    box.dataset.polling = 'true';
++    const revision = box.dataset.sourceRevision;
++    const current = () => box.isConnected && (!revision || document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision);
++    const retry = box.querySelector('[data-summary-retry]'), message = box.querySelector('[data-summary-progress]'), progress = box.querySelector('progress');
++    const poller = createDisplayPoller({current, attempts: 30, delay: 2000, failed: reason => {
++        if (!current()) return;
++        message.textContent = reason === 'limit' ? 'Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.' : 'Ringkasan belum dapat dimuat. Periksa koneksi atau worker, lalu coba lagi.';
++        progress.hidden = true; retry.hidden = false;
++    }, read: async signal => {
++        const response = await fetch(box.dataset.summaryUrl, {method: 'GET', headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', signal});
++        if (!current()) return false;
++        if (!response.ok || response.redirected) throw new Error('response');
++        const data = await response.json();
++        if (!current()) return false;
++        if (revision && data.source_revision !== revision) throw new Error('source');
++        if (data.pending) return true;
++        const template = document.createElement('template'); template.innerHTML = data.html;
++        const next = template.content.querySelector('.bank-summary-wrap');
++        if (!next) throw new Error('summary');
++        box.replaceWith(next); return false;
++    }});
++    retry.addEventListener('click', () => { retry.hidden = true; progress.hidden = false; message.textContent = 'Menyiapkan bukti sumber…'; poller.start(true); });
++    poller.start();
+ }
+--- a/faros-app/public/js/sap-v3.js
++++ b/faros-app/public/js/sap-v3.js
+@@ -40,9 +40,20 @@
+         panel.querySelector('[data-worker-checked]').textContent = 'Terakhir diperiksa: ' + data.checked_at;
+         panel.dataset.workerState = data.state;
+         canStart = data.can_start;
++        const monitor = data.monitoring;
++        if (monitor && panel.querySelector('[data-worker-monitoring]')) {
++            const text = (key, value) => { const node = panel.querySelector('[data-monitor-' + key + ']'); if (node) node.textContent = value; };
++            const date = value => value ? new Date(value.includes('T') ? value : value.replace(' ', 'T') + 'Z').toLocaleString('id-ID', {timeZone: 'Asia/Jakarta'}) + ' WIB' : 'Belum ada sampel';
++            text('supervisor', monitor.supervisor?.running ? 'Aktif' : (monitor.supervisor?.state === 'unresponsive' ? 'Perlu pemeriksaan' : 'Tidak aktif'));
++            text('reconciliation', monitor.reconciliation?.running ? 'Aktif' : 'Tidak aktif');
++            text('pending', monitor.queues.reduce((total, row) => total + row.pending, 0));
++            text('failed', monitor.failed_jobs); text('slow', monitor.slow_requests);
++            text('average', monitor.average_job_ms === null ? 'Belum ada sampel' : (monitor.average_job_ms / 1000).toFixed(2) + ' detik');
++            text('last', date(monitor.last_processing_at)); text('sync', date(monitor.last_sync_at));
++        }
+     }
+     async function request(form = null) {
+-        if (busy || !root.isConnected) return;
++        if (busy || !root.isConnected || (!form && document.hidden)) return;
+         busy = true;
+         clearTimeout(timer);
+         panel.setAttribute('aria-busy', 'true');
+@@ -53,7 +64,7 @@
+         try {
+             const response = await fetch(form ? form.action : panel.dataset.statusUrl, {
+                 method: form ? 'POST' : 'GET', body: form ? new FormData(form) : undefined,
+-                headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', signal: controller.signal
++                headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
+             });
+             if (!response.ok || response.redirected) {
+                 const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
+@@ -76,9 +87,10 @@
+             refresh.disabled = false;
+             refresh.textContent = 'Periksa Status';
+             if (start) { start.disabled = !canStart; start.textContent = 'Aktifkan Worker'; }
+-            if (root.isConnected) timer = setTimeout(() => request(), 5000);
++            if (root.isConnected && !document.hidden) timer = setTimeout(() => request(), 5000);
+         }
+     }
++    document.addEventListener('visibilitychange', () => { clearTimeout(timer); if (!document.hidden && root.isConnected && !busy) void request(); }, {signal: controller.signal});
+     panel.querySelector('[data-sap-worker-start]')?.addEventListener('submit', event => {
+         event.preventDefault();
+         if (start.disabled) return;
+@@ -88,6 +100,6 @@
+     const observer = new MutationObserver(() => {
+         if (!root.isConnected) { clearTimeout(timer); controller.abort(); observer.disconnect(); }
+     });
+-    observer.observe(document.body, {childList: true});
++    observer.observe(document.body, {childList: true, subtree: true});
+     timer = setTimeout(() => request(), 5000);
+ }
+--- a/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-gl-analysis.blade.php
+@@ -21,6 +21,7 @@
+ @if($ga)
+ <p class="control-feedback" data-gl-account-scope><strong>Detail rekening terpilih: {{ $account->bank_code }} · ••••{{ $account->last_six }}</strong> · COA {{ $account->gl_account }} · {{ $ga['currency'] }}. Angka di bawah hanya untuk rekening ini; posisi perusahaan di atas mencakup seluruh rekening pada tanggal yang sama.</p>
+ <p class="control-caption" data-gl-window>Periode perbandingan <strong>{{ $gc['window'][0] }} — {{ $gc['window'][1] }}</strong> · Batas snapshot SAP {{ $cutoff }} · {{ $ga['currency'] }}</p>
++<p class="control-caption" data-gl-freshness>Data disiapkan: {{ !empty($ga['prepared_at']) ? \Carbon\CarbonImmutable::parse($ga['prepared_at'])->timezone('Asia/Jakarta')->format('d/m/Y H:i:s').' WIB' : 'Waktu belum tersedia' }} · Snapshot SAP: {{ \Carbon\CarbonImmutable::parse($snapshot->captured_at, 'UTC')->timezone('Asia/Jakarta')->format('d/m/Y H:i:s') }} WIB · {{ $ga['bank_allocation']['total'] }} mutasi bank / {{ $ga['gl_allocation']['total'] }} baris GL diperbandingkan.</p>
+ <div class="bank-gl-kpis">
+ @foreach(['movement_difference'=>'Selisih mutasi neto','bank_closing'=>'Saldo akhir bank','gl_closing'=>'Saldo akhir GL terbukti','closing_difference'=>'Selisih saldo akhir'] as $key=>$label)
+ <div><span>{{ $label }}</span><strong data-gl-metric="{{ $key }}">{{ $gm($gc[$key]) }}</strong></div>
+--- a/faros-app/resources/views/workspace/pages/sap-worker.blade.php
++++ b/faros-app/resources/views/workspace/pages/sap-worker.blade.php
+@@ -5,6 +5,18 @@
+         <p data-worker-message role="status" aria-live="polite">{{ $sapWorker['message'] }}</p>
+         <small>Satu worker melayani seluruh sumber SAP pada instalasi FAROS ini.</small>
+         <small data-worker-checked>Terakhir diperiksa: {{ $sapWorker['checked_at'] }}</small>
++        @if($manage && isset($sapWorker['monitoring']))
++        @php($monitor = $sapWorker['monitoring'])
++        <details data-worker-monitoring>
++            <summary>Kinerja &amp; Antrean</summary>
++            <p>Penjaga SAP: <strong data-monitor-supervisor>{{ $monitor['supervisor']['running'] ? 'Aktif' : (($monitor['supervisor']['state'] ?? '') === 'unresponsive' ? 'Perlu pemeriksaan' : 'Tidak aktif') }}</strong> · Rekonsiliasi: <strong data-monitor-reconciliation>{{ $monitor['reconciliation']['running'] ? 'Aktif' : 'Tidak aktif' }}</strong></p>
++            <p>Job menunggu/berjalan: <strong data-monitor-pending>{{ array_sum(array_column($monitor['queues'], 'pending')) }}</strong> · Job gagal: <strong data-monitor-failed>{{ $monitor['failed_jobs'] }}</strong></p>
++            <p>Rata-rata proses (sampel terbaru): <strong data-monitor-average>{{ $monitor['average_job_ms'] === null ? 'Belum ada sampel' : number_format($monitor['average_job_ms'] / 1000, 2).' detik' }}</strong> · Request ≥3 detik: <strong data-monitor-slow>{{ $monitor['slow_requests'] }}</strong></p>
++            <p>Proses berhasil terakhir: <span data-monitor-last>{{ $monitor['last_processing_at'] ? \Carbon\CarbonImmutable::parse($monitor['last_processing_at'])->timezone('Asia/Jakarta')->format('d/m/Y H:i:s').' WIB' : 'Belum ada sampel' }}</span></p>
++            <p>Sync SAP berhasil terakhir: <span data-monitor-sync>{{ $monitor['last_sync_at'] ? \Carbon\CarbonImmutable::parse($monitor['last_sync_at'], 'UTC')->timezone('Asia/Jakarta')->format('d/m/Y H:i:s').' WIB' : 'Belum ada sync berhasil' }}</span></p>
++            <small>Ringkasan infrastruktur. Job selesai berbeda dari approval finansial. Sampel maksimal 200 event terakhir; bukan seluruh histori.</small>
++        </details>
++        @endif
+         <p data-worker-feedback role="alert" hidden></p>
+     </div>
+     <div class="sap-worker-actions">
+--- a/faros-app/routes/reconciliation-runtime.php
++++ b/faros-app/routes/reconciliation-runtime.php
+@@ -71,7 +71,7 @@
+     try {
+         $pulse();
+ 
+-        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'bank_matching,reconciliation_batches', '--memory' => 384, '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
++        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'bank_matching,reconciliation_batches', '--memory' => 384, '--max-time'=>3600, '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
+             '--once' => (bool) $this->option('once'), '--stop-when-empty' => (bool) $this->option('stop-when-empty')], $this->output);
+     } finally {
+         app()->forgetInstance('faros.reconciliation.pulse');
+--- a/faros-app/routes/sap-runtime.php
++++ b/faros-app/routes/sap-runtime.php
+@@ -19,6 +19,6 @@
+     DB::listen(static fn()=>$runtime->keepAlive());
+     Queue::looping(function()use($path,$pulse){$pulse();if(is_file($path.'.stop')){app('queue.worker')->shouldQuit=true;return false;}});
+     Queue::before(fn()=>$pulse(610));Queue::after(fn()=>$pulse());Queue::exceptionOccurred(fn()=>$pulse());
+-    try{$pulse();return Artisan::call('queue:work',['connection'=>'database','--queue'=>'sap','--memory'=>384,'--sleep'=>2,'--tries'=>1,'--timeout'=>600,'--once'=>(bool)$this->option('once'),'--stop-when-empty'=>(bool)$this->option('stop-when-empty')],$this->output);}
++    try{$pulse();return Artisan::call('queue:work',['connection'=>'database','--queue'=>'sap','--memory'=>384,'--max-time'=>3600,'--sleep'=>2,'--tries'=>1,'--timeout'=>600,'--once'=>(bool)$this->option('once'),'--stop-when-empty'=>(bool)$this->option('stop-when-empty')],$this->output);}
+     finally{$pulse();flock($lock,LOCK_UN);fclose($lock);}
+ });
+--- a/START_FAROS_APP.ps1
++++ b/START_FAROS_APP.ps1
+@@ -15,9 +15,6 @@
+     if ($taskGdReady -ne 'yes') { $env:PHP_INI_SCAN_DIR = $taskPreviousPhpScan; throw 'PHP gd extension required by Excel reader is unavailable. See Excel setup guide.' }
+ }
+ 
+-$taskWorker = $null
+-$taskReconciliationWorker = $null
+-$taskSapWorker = $null
+ Push-Location $taskApp
+ try {
+     $taskEnv = '--env=' + $Environment.ToLowerInvariant()
+@@ -35,43 +32,26 @@
+     $taskReconciliationHealth = & $taskPhp artisan faros:reconciliation:health $taskEnv
+     if ($LASTEXITCODE -ne 0) { throw 'Queue rekonsiliasi belum siap.' }
+     $taskReconciliationState = $taskReconciliationHealth | ConvertFrom-Json
+-    if (($taskReconciliationState.enabled -or $taskReconciliationState.batch_enabled) -and !$taskReconciliationState.worker.running) {
+-        $taskReconciliationTag = [Guid]::NewGuid().ToString('N').Substring(0,8)
+-        $taskReconciliationWorker = Start-Process -FilePath $taskPhp -WorkingDirectory $taskApp -ArgumentList @('-d','memory_limit=512M','artisan','faros:reconciliation:work',$taskEnv) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $taskLogDir ('reconciliation-'+$taskReconciliationTag+'.out.log')) -RedirectStandardError (Join-Path $taskLogDir ('reconciliation-'+$taskReconciliationTag+'.err.log'))
++    if ($taskReconciliationState.enabled -or $taskReconciliationState.batch_enabled) {
++        & $taskPhp artisan faros:queue:ensure reconciliation $taskEnv
++        if ($LASTEXITCODE -ne 0) { throw 'Penjaga worker rekonsiliasi belum siap.' }
+     }
+     $taskSapHealth = & $taskPhp artisan faros:sap:health $taskEnv
+     if ($LASTEXITCODE -ne 0) { throw 'Queue sinkronisasi SAP belum siap.' }
+     $taskSapState = $taskSapHealth | ConvertFrom-Json
+-    if (!$taskSapState.worker.running) {
+-        $taskSapTag = [Guid]::NewGuid().ToString('N').Substring(0,8)
+-        $taskSapWorker = Start-Process -FilePath $taskPhp -WorkingDirectory $taskApp -ArgumentList @('-d','memory_limit=512M','artisan','faros:sap:work',$taskEnv) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $taskLogDir ('sap-'+$taskSapTag+'.out.log')) -RedirectStandardError (Join-Path $taskLogDir ('sap-'+$taskSapTag+'.err.log'))
+-    }
++    & $taskPhp artisan faros:queue:ensure sap $taskEnv
++    if ($LASTEXITCODE -ne 0) { throw 'Penjaga worker SAP belum siap.' }
+     Write-Host "FAROS Laravel lokal: http://127.0.0.1:$Port" -ForegroundColor Green
+     Write-Host 'Worker terpisah: intake/parsing, rekonsiliasi V2, dan sinkronisasi SAP read-only.'
+     if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+         Write-Host 'Port sudah aktif; server yang ada dipertahankan. Worker dijaga oleh lock per environment/database.'
+-        $taskOwnedWorkers = @($taskWorker, $taskReconciliationWorker, $taskSapWorker) | Where-Object { $null -ne $_ }
+-        if ($taskOwnedWorkers.Count -gt 0) {
+-            while ($true) {
+-                $taskAnyRunning = $false
+-                foreach ($taskOwnedProcess in $taskOwnedWorkers) {
+-                    $taskOwnedProcess.Refresh()
+-                    if ($taskOwnedProcess.HasExited) {
+-                        if ($taskOwnedProcess.ExitCode -ne 0) { throw 'Worker milik startup gagal. Periksa log privat.' }
+-                    } else { $taskAnyRunning = $true }
+-                }
+-                if (!$taskAnyRunning) { break }
+-                Start-Sleep -Seconds 2
+-            }
+-        }
+     } else {
+         & $taskPhp artisan serve --host=127.0.0.1 --port=$Port --tries=1 $taskEnv
+         if ($LASTEXITCODE -ne 0) { throw 'Server gagal dijalankan.' }
+     }
+ } finally {
+-    if ($taskSapWorker) { $taskSapWorker.Refresh(); if (!$taskSapWorker.HasExited) { & $taskPhp artisan faros:sap:stop $taskEnv } }
+-    # Intake supervisor is detached and survives launcher exit; explicit faros:intake:stop is cooperative.
+-    if ($taskReconciliationWorker) { $taskReconciliationWorker.Refresh(); if (!$taskReconciliationWorker.HasExited) { Stop-Process -Id $taskReconciliationWorker.Id } }
++    # Detached supervisors own worker lifetime. Console exit never kills a job.
++    # Explicit faros:{sap,reconciliation,intake}:stop remains cooperative.
+     Pop-Location
+     $env:PHP_INI_SCAN_DIR = $taskPreviousPhpScan
+ }
+--- a/faros-app/routes/console.php
++++ b/faros-app/routes/console.php
+@@ -93,7 +93,9 @@
+     $this->info('Credentials stored encrypted; connection must be tested again.');
+ });
+ Artisan::command('faros:sap:recover-stale', function () {
+-    SapSyncRun::whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(fn ($id) => app(SapSync::class)->failed($id, 'SAP_WORKER_STALE'));
++    SapSyncRun::whereIn('status', ['queued', 'running'])->where('updated_at', '<', now()->subMinutes(15))->pluck('id')->each(function ($id) {
++        if(!app(\App\Services\ManagedJobLease::class)->hasPendingSync($id))app(SapSync::class)->failed($id, 'SAP_WORKER_STALE');
++    });
+     $this->info('Stale runs marked failed; retry with a new period request key.');
+ });
+ Schedule::command('faros:sap:recover-stale')->everyFiveMinutes()->withoutOverlapping();
+@@ -127,3 +129,4 @@
+ 
+ require __DIR__.'/reconciliation-runtime.php';
+ require __DIR__.'/sap-runtime.php';
++require __DIR__.'/managed-runtime.php';
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/BankDisplayReadScope.php
+@@ -0,0 +1,64 @@
++<?php
++
++namespace App\Services\Reconciliation;
++
++use App\Models\SapSnapshotRow;
++use Illuminate\Support\Facades\DB;
++
++/** One consistent display read. Never shared across requests, transactions or queue jobs. */
++class BankDisplayReadScope
++{
++    private bool $active = false;
++    private array $identities = [];
++    private array $memo = [];
++    private int $level = 0;
++    private int $connection = 0;
++
++    public function run(callable $read): mixed
++    {
++        if ($this->active) { return $read(); }
++        return DB::transaction(function () use ($read) {
++            $this->active = true;
++            $this->level=DB::transactionLevel();$this->connection=spl_object_id(DB::connection()->getPdo());
++            try { return $read(); }
++            finally { $this->active = false; $this->invalidate(); }
++        });
++    }
++
++    public function fingerprint(string $snapshotId): string
++    {
++        $query = SapSnapshotRow::where('sap_snapshot_id', $snapshotId)->toBase();
++        if ($this->current() && isset($this->identities[$snapshotId])) { return $this->identities[$snapshotId]['hash']; }
++        $hash = hash_init('sha256'); $count = $max = 0;
++        foreach ($query->orderBy('id')->select(['id', 'object_type', 'company_id', 'sap_data_source_id', 'environment', 'company_db', 'version_hash'])->cursor() as $row) {
++            hash_update($hash, json_encode((array) $row, JSON_THROW_ON_ERROR));
++            $count++; $max = max($max, (int) $row->id);
++        }
++        $digest = hash_final($hash);
++        if ($this->current()) { $this->identities[$snapshotId] = ['hash' => $digest, 'count' => $count, 'max' => $max]; }
++        return $digest;
++    }
++
++    private function current(): bool
++    {
++        if(!$this->active)return false;
++        if(DB::transactionLevel()<$this->level||spl_object_id(DB::connection()->getPdo())!==$this->connection){$this->invalidate();return false;}
++        return true;
++    }
++
++    public function remember(string $key, callable $load): mixed
++    {
++        if(!$this->current())return $load();
++        if(!array_key_exists($key,$this->memo))$this->memo[$key]=$load();
++        return $this->memo[$key];
++    }
++
++    public function query(string $sql): void
++    {
++        // No reuse after any local write, including inserts, source/permission
++        // changes, corrections or raw prepared DML through another connection.
++        if($this->active&&preg_match('/\b(INSERT|UPDATE|DELETE|REPLACE|ALTER|DROP|TRUNCATE|CREATE)\b/i',$sql))$this->invalidate();
++    }
++
++    public function invalidate(): void { $this->identities=[];$this->memo=[]; }
++}
+--- /dev/null
++++ b/faros-app/app/Services/ManagedWorkerSupervisor.php
+@@ -0,0 +1,71 @@
++<?php
++
++namespace App\Services;
++
++use App\Services\Reconciliation\ReconciliationRuntime;
++use App\Services\Sap\SapRuntime;
++use Symfony\Component\Process\Process;
++
++/** Supervises existing commands; no queue/matching implementation of its own. */
++class ManagedWorkerSupervisor
++{
++    public function runtime(string $kind): SapRuntime|ReconciliationRuntime
++    {
++        return match($kind){'sap'=>app(SapRuntime::class),'reconciliation'=>app(ReconciliationRuntime::class),default=>throw new \DomainException('WORKER_KIND_INVALID')};
++    }
++
++    protected function child(string $kind): Process
++    {
++        $command=match($kind){'sap'=>'faros:sap:work','reconciliation'=>'faros:reconciliation:work',default=>throw new \DomainException('WORKER_KIND_INVALID')};
++        $process=new Process([PHP_BINARY,'-d','memory_limit=512M',base_path('artisan'),$command,'--env='.app()->environment()],base_path(),timeout:null);
++        $process->disableOutput();return $process;
++    }
++
++    protected function pause(int $milliseconds): void { usleep($milliseconds*1000); }
++    protected function now(): int { return time(); }
++
++    public function state(string $kind): array
++    {
++        $path=$this->runtime($kind)->path();
++        $lock=@fopen($path.'.supervisor.lock','c+');
++        if(!$lock)return ['running'=>false,'state'=>'unavailable'];
++        $free=flock($lock,LOCK_EX|LOCK_NB);if($free)flock($lock,LOCK_UN);fclose($lock);
++        $data=is_file($path.'.supervisor.json')?json_decode(file_get_contents($path.'.supervisor.json'),true):[];
++        $fresh=$this->now()-($data['heartbeat']??0)<30;
++        return ['running'=>!$free&&$fresh,'locked'=>!$free,'state'=>$free?'stopped':($fresh?($data['state']??'starting'):'unresponsive'),'failures'=>(int)($data['failures']??0)];
++    }
++
++    public function run(string $kind): int
++    {
++        $path=$this->runtime($kind)->path();$lock=fopen($path.'.supervisor.lock','c+');
++        if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){if($lock)fclose($lock);return 0;}
++        $failures=[];$child=null;
++        $pulse=function(string $state)use($path,&$child,&$failures){file_put_contents($path.'.supervisor.json',json_encode(['pid'=>getmypid(),'heartbeat'=>$this->now(),'state'=>$state,'child_pid'=>$child?->isRunning()?$child->getPid():null,'failures'=>count($failures)]),LOCK_EX);};
++        try{
++            $pulse('starting');
++            while(!is_file($path.'.stop')){
++                $workerLock=fopen($path.'.lock','c+');$free=flock($workerLock,LOCK_EX|LOCK_NB);if($free)flock($workerLock,LOCK_UN);fclose($workerLock);
++                if(!$free){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
++                try{
++                    $child=$this->child($kind);$child->start();
++                    do{$pulse('running');$this->pause(500);}while($child->isRunning());
++                    $exit=$child->getExitCode();
++                }catch(\Throwable){$child=null;$exit=1;}
++                if(is_file($path.'.stop'))break;
++                $failures=array_values(array_filter($failures,fn($t)=>$this->now()-$t<600));if($exit!==0)$failures[]=$this->now();
++                $circuit=count($failures)>=5;
++                app(AuditTrailService::class)->append($kind==='sap'?'sap':'bank',$circuit?'worker.restart_exhausted':'worker.restarted','managed_worker',after:['status'=>$circuit?'stopped':'restarting','counts'=>['recent_failures'=>count($failures)],'reason_code'=>$exit===0?'WORKER_RECYCLED':'WORKER_EXITED']);
++                $pulse($circuit?'failed':'restarting');if($circuit)return 1;
++                $wait=$exit===0?1000:min(16000,1000*(2**count($failures)));
++                for($elapsed=0;$elapsed<$wait&&!is_file($path.'.stop');$elapsed+=500){$pulse('restarting');$this->pause(500);}
++            }
++            $pulse('stopped');return 0;
++        }finally{
++            if($child?->isRunning()){
++                file_put_contents($path.'.stop','stop',LOCK_EX);
++                while($child->isRunning()){$pulse('stopping');$this->pause(500);}
++            }
++            flock($lock,LOCK_UN);fclose($lock);
++        }
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/ManagedWorkerLauncher.php
+@@ -0,0 +1,34 @@
++<?php
++
++namespace App\Services;
++
++use App\Services\Sap\SapWorkerLauncher;
++use Symfony\Component\Process\Process;
++
++class ManagedWorkerLauncher extends SapWorkerLauncher
++{
++    public function ensure(string $kind): array
++    {
++        if(!in_array(app()->environment(),['local','testing','production'],true)||config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){throw new \DomainException('WORKER_CONFIGURATION_INVALID');}
++        $service=app(ManagedWorkerSupervisor::class);$runtime=$service->runtime($kind);$path=$runtime->path();
++        $mutex=fopen($path.'.ensure.lock','c+');if(!$mutex)throw new \DomainException('WORKER_STORAGE_UNAVAILABLE');
++        if(!flock($mutex,LOCK_EX|LOCK_NB)){fclose($mutex);return $service->state($kind);}
++        try{
++            $supervisor=$service->state($kind);
++            if($supervisor['running']||($supervisor['locked']??false))return $supervisor;
++            $launch=$path.'.supervisor.launch';
++            if(is_file($launch)&&time()-(int)file_get_contents($launch)<10)return ['running'=>false,'state'=>'starting'];
++            // A cooperative stop in progress must finish; never cancel its owner's stop.
++            if(is_file($path.'.stop')){
++                $worker=fopen($path.'.lock','c+');$free=flock($worker,LOCK_EX|LOCK_NB);if($free)flock($worker,LOCK_UN);fclose($worker);
++                if(!$free)return ['running'=>false,'state'=>'stopping'];
++                unlink($path.'.stop');
++            }
++            $arguments=['-d','memory_limit=512M',base_path('artisan'),'faros:queue:supervise','--kind='.$kind,'--env='.app()->environment()];
++            file_put_contents($launch,(string)time(),LOCK_EX);
++            $process=new Process($this->command($this->binary(),$arguments,$path.'.supervisor'),base_path(),env:$this->environment(),timeout:8);
++            $process->run();if(!$process->isSuccessful()){@unlink($launch);throw new \DomainException('WORKER_SUPERVISOR_LAUNCH_FAILED');}
++            return ['running'=>false,'state'=>'starting'];
++        }finally{flock($mutex,LOCK_UN);fclose($mutex);}
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/ManagedJobLease.php
+@@ -0,0 +1,133 @@
++<?php
++
++namespace App\Services;
++
++use Illuminate\Queue\Jobs\DatabaseJob;
++use Illuminate\Support\Facades\DB;
++
++/** Owner-bound database reservation renewal on real activity, independent of finance transactions. */
++class ManagedJobLease
++{
++    private ?DatabaseJob $job = null;
++    private int $reservedAt = 0;
++    private int $lastPulse = 0;
++    private float $started = 0;
++    private int $startedAt = 0;
++    private bool $renewing = false;
++    private bool $lost = false;
++    private int $queries = 0;
++    private float $queryMs = 0;
++    private float $sapMs = 0;
++    private array $context = [];
++
++    protected function now(): int { return time(); }
++
++    public function hasPendingSync(string $runId): bool
++    {
++        if(!\Illuminate\Support\Str::isUuid($runId))return false;
++        foreach(DB::table(config('queue.connections.database.table','jobs'))->where('queue','sap')->get(['payload','reserved_at']) as $row){
++            $payload=json_decode($row->payload,true);
++            if(($payload['displayName']??null)!==\App\Jobs\SyncSapPeriod::class)continue;
++            $command=$payload['data']['command']??'';
++            if(!is_string($command)||!str_contains($command,'s:5:"runId";s:36:"'.$runId.'";'))continue;
++            if($row->reserved_at===null||$this->now()-(int)$row->reserved_at<(int)config('queue.connections.database.retry_after',900))return true;
++        }
++        return false;
++    }
++
++    public function begin($job): void
++    {
++        $this->finish();
++        if (!$job instanceof DatabaseJob) return;
++        $this->job=$job; $this->reservedAt=(int)$job->getJobRecord()->reserved_at;
++        $this->lastPulse=$this->startedAt=$this->now(); $this->started=microtime(true); $this->queries=0; $this->queryMs=$this->sapMs=0;
++        $payload=$job->payload(); $meta=$payload['faros_telemetry']??[];
++        $this->context=['job_id'=>(string)$job->getJobId(),'processing_type'=>$payload['displayName']??'unknown','attempt'=>$job->attempts(),
++            'request_id'=>$meta['request_id']??null,'company_id'=>$meta['company_id']??null,'source_id'=>$meta['source_id']??null,
++            'environment'=>$meta['environment']??null,'queue_wait_ms'=>max(0,($this->now()-(int)$job->getJobRecord()->created_at)*1000),'started_at'=>gmdate('c')];
++        $command=$payload['data']['command']??'';
++        if(is_string($command)&&preg_match('/s:5:"runId";s:36:"([a-f0-9-]{36})";/i',$command,$match)){
++            $this->context['run_id']=$match[1];$this->runMetadata();
++        }
++        if(is_string($command)&&preg_match('/s:9:"accountId";i:([1-9][0-9]*);/',$command,$match)){
++            $this->context['account_id']=(int)$match[1];
++            $account=DB::table('bank_accounts')->where('id',(int)$match[1])->first(['company_id','sap_data_source_id','environment']);
++            if($account){
++                $this->context=array_replace($this->context,['company_id'=>$account->company_id,'source_id'=>$account->sap_data_source_id,'environment'=>$account->environment]);
++                $companyDb=DB::table('sap_data_sources')->where('id',$account->sap_data_source_id)->where('company_id',$account->company_id)->where('environment',$account->environment)->value('company_db');
++                if(is_string($companyDb))$this->context['company_db_hash']=hash('sha256',$companyDb);
++            }
++        }
++        if(is_string($command)&&preg_match('/s:6:"cutoff";s:10:"(\d{4}-\d{2}-\d{2})";/',$command,$match))$this->context['period_end']=$match[1];
++        app(OperationalTelemetry::class)->record($this->context+['event'=>'job.started']);
++    }
++
++    public function query(float $milliseconds): void
++    {
++        if (!$this->job || $this->renewing) return;
++        $this->queries++; $this->queryMs+=$milliseconds; $this->pulse();
++    }
++
++    public function sap(float $milliseconds): void { $this->sapMs+=$milliseconds; $this->pulse(); }
++
++    public function pulse(): void
++    {
++        if($this->lost)throw new \DomainException('QUEUE_LEASE_LOST');
++        if (!$this->job || $this->renewing || $this->job->isDeleted() || $this->job->isReleased() || $this->now()-$this->lastPulse<15) return;
++        if(($this->context['processing_type']??null)===\App\Jobs\WarmBankWorkspaceProjection::class && $this->now()-$this->startedAt>480){
++            throw new \DomainException('BANK_DISPLAY_PREPARATION_TIMEOUT');
++        }
++        $this->renewing=true;
++        try {
++            $name='faros_queue_lease';
++            $connection=config('queue.connections.database.connection')?:config('database.default');
++            config(['database.connections.'.$name=>config('database.connections.'.$connection)]);
++            $table=config('queue.connections.database.table','jobs');
++            if(!preg_match('/^[a-zA-Z0-9_]+$/D',$table))throw new \DomainException('QUEUE_TABLE_INVALID');
++            $now=$this->now();
++            $pdo=DB::connection($name)->getPdo();
++            $statement=$pdo->prepare('UPDATE `'.$table.'` SET reserved_at=? WHERE id=? AND reserved_at=? AND attempts=?');
++            $statement->execute([$now,$this->job->getJobId(),$this->reservedAt,$this->job->attempts()]);
++            if($statement->rowCount()!==1){
++                $this->lost=true;
++                $this->context['reason']='QUEUE_LEASE_LOST';
++                // Base Job::delete only marks this in-memory delivery as deleted.
++                // DatabaseJob::delete would acknowledge the successor's reservation.
++                (new \ReflectionMethod(\Illuminate\Queue\Jobs\Job::class,'delete'))->invoke($this->job);
++                $this->job->markAsFailed();
++                throw new \DomainException('QUEUE_LEASE_LOST');
++            }
++            $this->reservedAt=$now; $this->lastPulse=$now;
++            app(\App\Services\Reconciliation\ReconciliationRuntime::class)->heartbeat();
++        } finally { $this->renewing=false; }
++    }
++
++    public function finish(bool $failed=false): void
++    {
++        if($this->job){
++            $run=$this->lost?null:$this->runMetadata();$failed=$failed||($run?->status==='failed')||($this->context['reason']??null)==='QUEUE_LEASE_LOST';
++            app(OperationalTelemetry::class)->record($this->context+['event'=>$failed?'job.failed':'job.completed','duration_ms'=>round((microtime(true)-$this->started)*1000,2),'query_count'=>$this->queries,'query_ms'=>round($this->queryMs,2),'sap_ms'=>round($this->sapMs,2),'reason'=>$failed?($run?->error_code??'JOB_EXCEPTION'):null]);
++        }
++        $this->job=null; $this->context=[]; $this->lost=false;
++    }
++
++    public function counts(int $processed, ?int $matched=null, ?int $review=null): void
++    {
++        if($this->job)$this->context=array_replace($this->context,['processed'=>$processed,'matched'=>$matched,'review'=>$review]);
++    }
++
++    private function runMetadata(): ?object
++    {
++        if(empty($this->context['run_id']))return null;
++        $table=match($this->context['processing_type']??null){\App\Jobs\SyncSapPeriod::class=>'sap_sync_runs',\App\Jobs\MatchBankAccount::class=>'bank_matching_runs',default=>null};
++        if(!$table)return null;
++        $columns=['id','company_id','sap_data_source_id','environment','company_db','status','error_code'];
++        $columns=array_merge($columns,$table==='sap_sync_runs'?['period_start','period_end','fetched_count']:['cutoff','processed','bank_account_id']);
++        $run=DB::table($table)->where('id',$this->context['run_id'])->first($columns);if(!$run)return null;
++        $this->context=array_replace($this->context,['company_id'=>$run->company_id,'source_id'=>$run->sap_data_source_id,'environment'=>$run->environment,
++            'company_db_hash'=>hash('sha256',$run->company_db),'period_start'=>$run->period_start??null,'period_end'=>$run->period_end??$run->cutoff??null,
++            'processed'=>$run->fetched_count??$run->processed??null]);
++        if(isset($run->bank_account_id))$this->context['account_id']=$run->bank_account_id;
++        return $run;
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/OperationalTelemetry.php
+@@ -0,0 +1,57 @@
++<?php
++
++namespace App\Services;
++
++use Illuminate\Support\Facades\{Cache, DB, Log};
++
++/** Operational metadata only. No URLs, SQL, binds, provider bodies or financial amounts. */
++class OperationalTelemetry
++{
++    private const KEYS = ['event','request_id','job_id','run_id','company_id','source_id','account_id','environment','company_db_hash','period_start','period_end','processing_type','route','method','status','started_at','completed_at','duration_ms','query_count','query_ms','sap_ms','queue_wait_ms','processed','matched','review','failed','reason','attempt'];
++
++    private function key(): string
++    {
++        return 'faros:operational:'.hash('sha256', json_encode([app()->environment(),config('database.connections.mysql.host'),config('database.connections.mysql.port'),config('database.connections.mysql.database')]));
++    }
++
++    public function record(array $metadata): void
++    {
++        $safe = array_intersect_key($metadata, array_flip(self::KEYS));
++        foreach ($safe as $key => $value) {
++            if (is_string($value) && !preg_match('/^[A-Za-z0-9_.:+\\\\-]{0,180}$/D', $value)) { unset($safe[$key]); }
++            elseif (!is_scalar($value) && $value !== null) { unset($safe[$key]); }
++        }
++        $safe['completed_at'] ??= gmdate('c');
++        try {
++            Log::build(['driver'=>'daily','path'=>storage_path('logs/performance.log'),'days'=>14,'level'=>'info','permission'=>0600])->info('faros.performance', $safe);
++            $cache=Cache::store('file');
++            $cache->lock($this->key().':lock', 5)->block(1, function()use($cache,$safe){
++                $rows=$cache->get($this->key(),[]);$rows[]= $safe;
++                $cache->put($this->key(),array_slice($rows,-200),86400);
++            });
++        } catch (\Throwable) { /* Telemetry cannot change a business result or approval. */ }
++    }
++
++    public function infrastructure(): array
++    {
++        $queues=[];
++        foreach(DB::table('jobs')->selectRaw('queue,COUNT(*) AS pending,SUM(reserved_at IS NOT NULL) AS reserved,MIN(created_at) AS oldest')->groupBy('queue')->get() as $row){
++            if(!in_array($row->queue,['sap','bank_matching','reconciliation_batches','intake','parsing'],true))continue;
++            $queues[]=['queue'=>$row->queue,'pending'=>(int)$row->pending,'reserved'=>(int)$row->reserved,'oldest_wait_seconds'=>max(0,time()-(int)$row->oldest)];
++        }
++        $rows=Cache::store('file')->get($this->key(),[]);
++        $requests=array_values(array_filter($rows,fn($r)=>($r['event']??null)==='request.completed'));
++        $jobs=array_values(array_filter($rows,fn($r)=>($r['event']??null)==='job.completed'));
++        $durations=array_column($jobs,'duration_ms');
++        $slow=[];
++        foreach($requests as $request){$name=($request['route']??'unrouted').':'.($request['processing_type']??'http');$slow[$name]??=['route'=>$name,'count'=>0,'total_ms'=>0,'max_ms'=>0];$slow[$name]['count']++;$slow[$name]['total_ms']+=$request['duration_ms']??0;$slow[$name]['max_ms']=max($slow[$name]['max_ms'],$request['duration_ms']??0);}
++        foreach($slow as &$row){$row['average_ms']=round($row['total_ms']/$row['count'],2);unset($row['total_ms']);}unset($row);
++        usort($slow,fn($a,$b)=>$b['max_ms']<=>$a['max_ms']);
++        // Infrastructure-only summary: never returns individual company/account/run rows.
++        return ['queues'=>$queues,'failed_jobs'=>DB::table('failed_jobs')->count(),'request_samples'=>count($requests),'job_samples'=>count($jobs),
++            'average_job_ms'=>$durations?round(array_sum($durations)/count($durations),2):null,
++            'slow_requests'=>count(array_filter($requests,fn($r)=>($r['duration_ms']??0)>=3000)),
++            'last_processing_at'=>$jobs?end($jobs)['completed_at']:null,'slow_endpoints'=>array_slice($slow,0,5),
++            'last_sync_at'=>\App\Models\SapSyncRun::where('status','completed')->max('completed_at')];
++    }
++}
+--- /dev/null
++++ b/faros-app/routes/managed-runtime.php
+@@ -0,0 +1,14 @@
++<?php
++
++use Illuminate\Support\Facades\Artisan;
++use App\Services\{ManagedWorkerLauncher,ManagedWorkerSupervisor};
++
++Artisan::command('faros:queue:supervise {--kind=}',function(){
++    $kind=(string)$this->option('kind');
++    if(!in_array($kind,['sap','reconciliation'],true)||config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){$this->error('Fixed managed queue and database retry_after > 600 required.');return 1;}
++    return app(ManagedWorkerSupervisor::class)->run($kind);
++});
++Artisan::command('faros:queue:ensure {kind}',function(){
++    try{$state=app(ManagedWorkerLauncher::class)->ensure((string)$this->argument('kind'));$this->line(json_encode($state));return ($state['state']??null)==='stopping'?1:0;}
++    catch(\Throwable){$this->error('Managed supervisor unavailable; inspect private runtime status.');return 1;}
++});
+--- /dev/null
++++ b/faros-app/public/js/display-poller.js
+@@ -0,0 +1,43 @@
++/* Lifecycle for display GETs only. Never replays a financial action. */
++export function createDisplayPoller({current, read, failed, attempts: limit, delay = 3000, timeout = 15000}) {
++    let timer, controller, attempts = 0, running = false, stopped = true, disposed = false;
++    const observer = new MutationObserver(() => { if (!current()) dispose(); });
++    observer.observe(document.documentElement, {subtree: true, childList: true, attributes: true, attributeFilter: ['data-source-revision']});
++    function dispose() {
++        disposed = true; stopped = true; clearTimeout(timer); controller?.abort(); observer.disconnect();
++        document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', dispose);
++    }
++    function schedule(wait = delay) {
++        clearTimeout(timer); timer = undefined;
++        if (!disposed && !stopped && !document.hidden) timer = setTimeout(() => { timer = undefined; void poll(); }, wait);
++    }
++    async function poll() {
++        if (disposed || stopped || running || document.hidden) return;
++        if (!current()) { dispose(); return; }
++        if (++attempts > limit) { stopped = true; failed('limit'); return; }
++        running = true; controller = new AbortController();
++        try {
++            const pending = await read(AbortSignal.any([controller.signal, AbortSignal.timeout(timeout)]));
++            if (!current()) { dispose(); return; }
++            if (pending) schedule(); else dispose();
++        } catch {
++            if (disposed || !current()) { dispose(); return; }
++            if (document.hidden) return;
++            stopped = true; failed('request');
++        } finally {
++            running = false; controller = undefined;
++            if (!stopped && !disposed && !document.hidden && !timer) schedule();
++        }
++    }
++    function visibility() {
++        clearTimeout(timer); timer = undefined;
++        if (document.hidden) controller?.abort(); else if (!stopped) schedule();
++    }
++    document.addEventListener('visibilitychange', visibility);
++    window.addEventListener('pagehide', dispose, {once: true});
++    return {start(reset = false) {
++        if (disposed || running || !current()) return;
++        if (reset) attempts = 0;
++        stopped = false; schedule(reset ? 0 : delay);
++    }, dispose};
++}
+--- /dev/null
++++ b/faros-app/database/migrations/2026_12_12_000002_index_bank_display_row_identity.php
+@@ -0,0 +1,19 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration {
++    public function up(): void
++    {
++        Schema::table('sap_snapshot_rows', function (Blueprint $table) {
++            $table->index(['sap_snapshot_id', 'id', 'object_type', 'company_id', 'sap_data_source_id', 'environment', 'company_db', 'version_hash'], 'sap_rows_display_identity');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('sap_snapshot_rows', fn (Blueprint $table) => $table->dropIndex('sap_rows_display_identity'));
++    }
++};
+--- /dev/null
++++ b/faros-app/tests/Feature/BankDisplayReadScopeTest.php
+@@ -0,0 +1,100 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\SapSnapshotRow;
++use App\Services\Reconciliation\{BankDisplayReadScope, BankWorkspaceProjection};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{DB, Http};
++use Tests\Support\ReconciliationFixture;
++use Tests\TestCase;
++
++class BankDisplayReadScopeTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture;
++
++    protected function setUp(): void
++    {
++        parent::setUp(); $this->financeFixture();
++        Http::swap(new \Illuminate\Http\Client\Factory); Http::preventStrayRequests();
++        config(['queue.default'=>'database','v2.bank_async_display'=>true,'v2.matching'=>true,'v2.matching_workbench'=>true,'v2.automatic_approval'=>false]);
++    }
++
++    private function fullScans(array $queries): array
++    {
++        return array_values(array_filter($queries, fn($sql)=>str_contains($sql, 'sap_snapshot_rows') && str_contains($sql, '`version_hash`') && str_contains($sql, '`company_db`') && !str_contains($sql, 'payload')));
++    }
++
++    public function test_one_full_hash_is_shared_only_within_one_consistent_read(): void
++    {
++        $scope=app(BankDisplayReadScope::class); $queries=[];
++        DB::listen(function($event)use(&$queries){$queries[]=$event->sql;});
++        $first=$scope->run(function()use($scope){$a=$scope->fingerprint($this->sap->id);$this->assertSame($a,$scope->fingerprint($this->sap->id));return $a;});
++        $this->assertCount(1,$this->fullScans($queries));
++        $this->assertSame($first,$scope->run(fn()=>$scope->fingerprint($this->sap->id)));
++        $this->assertCount(2,$this->fullScans($queries));
++        $this->assertSame($first,$scope->fingerprint($this->sap->id));
++        $this->assertCount(3,$this->fullScans($queries));
++    }
++
++    public function test_foreign_namespace_insert_cannot_hide_behind_a_shared_fingerprint(): void
++    {
++        $scope=app(BankDisplayReadScope::class);
++        $scope->run(function()use($scope){
++            $before=$scope->fingerprint($this->sap->id);
++            $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail();
++            $extra=$row->replicate(); $extra->source_key='foreign-display-scope-'.bin2hex(random_bytes(5)); $extra->company_db='FOREIGN_NAMESPACE'; $extra->save();
++            $this->assertNotSame($before,$scope->fingerprint($this->sap->id));
++            try { app(BankWorkspaceProjection::class)->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02'); $this->fail('Foreign inserted row accepted'); }
++            catch(\DomainException $e){$this->assertNotEmpty($e->getMessage());}
++        });
++        Http::assertNothingSent();
++    }
++
++    public function test_failure_discards_scope_and_immutable_update_guard_remains(): void
++    {
++        $scope=app(BankDisplayReadScope::class);$queries=[];
++        DB::listen(function($event)use(&$queries){$queries[]=$event->sql;});
++        try{$scope->run(function()use($scope){$scope->fingerprint($this->sap->id);throw new \RuntimeException('OWNED_READ_FAILURE');});}
++        catch(\RuntimeException $e){$this->assertSame('OWNED_READ_FAILURE',$e->getMessage());}
++        $scope->fingerprint($this->sap->id);$this->assertCount(2,$this->fullScans($queries));
++        $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail();
++        try{DB::table('sap_snapshot_rows')->where('id',$row->id)->update(['version_hash'=>str_repeat('0',64)]);$this->fail('Immutable update accepted');}
++        catch(\Illuminate\Database\QueryException $e){$this->assertStringContainsString('immutable',$e->getMessage());}
++    }
++
++    public function test_ready_page_hashes_metadata_once_and_keeps_financial_state(): void
++    {
++        app(BankWorkspaceProjection::class)->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02');
++        $queries=[];DB::listen(function($event)use(&$queries){$queries[]=$event->sql;});
++        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']))->assertOk()->assertDontSee('data-bank-gl-pending',false)->assertSee('data-gl-metric=',false);
++        $this->assertCount(1,$this->fullScans($queries));
++        $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());
++        $this->assertSame(0,DB::table('reconciliation_cases')->where('company_id',$this->company->id)->count());
++        Http::assertNothingSent();
++    }
++
++    public function test_source_change_invalidates_publication_memo_inside_scope(): void
++    {
++        app(BankDisplayReadScope::class)->run(function(){
++            $reader=app(\App\Services\Reconciliation\SnapshotEvidence::class);
++            $context=$reader->publishedContext($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02');
++            $context['source']->version=99999;
++            $this->assertNotSame(99999,$reader->publishedContext($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02')['source']->version);
++            DB::table('sap_data_sources')->where('id',$this->source->id)->increment('version');
++            try{$reader->publishedContext($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02');$this->fail('Changed source accepted');}
++            catch(\DomainException $e){$this->assertSame('RECON_SOURCE_OR_CUTOFF',$e->getMessage());}
++        });
++    }
++
++    public function test_savepoint_rollback_cannot_keep_a_rolled_back_row_fingerprint(): void
++    {
++        $scope=app(BankDisplayReadScope::class);
++        $scope->run(function()use($scope){
++            $before=$scope->fingerprint($this->sap->id);DB::beginTransaction();
++            $extra=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail()->replicate();$extra->source_key='own-savepoint-'.bin2hex(random_bytes(5));$extra->save();
++            $this->assertNotSame($before,$scope->fingerprint($this->sap->id));DB::rollBack();
++            $this->assertSame($before,$scope->fingerprint($this->sap->id));
++        });
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/ManagedJobLeaseTest.php
+@@ -0,0 +1,100 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Services\ManagedJobLease;
++use Illuminate\Queue\Jobs\{DatabaseJob,DatabaseJobRecord};
++use Illuminate\Support\Facades\DB;
++use Tests\TestCase;
++
++class ManagedJobLeaseTest extends TestCase
++{
++    private array $owned=[];
++
++    private function ownedJob(string $class='App\\Jobs\\SyncSapPeriod'): array
++    {
++        config(['queue.default'=>'database']);
++        $queue='owned_lease_test_'.bin2hex(random_bytes(6));$now=time();
++        $pdo=DB::connection()->getPdo();
++        $payload=json_encode(['uuid'=>(string)\Illuminate\Support\Str::uuid(),'displayName'=>$class]);
++        $s=$pdo->prepare('INSERT INTO jobs(queue,payload,attempts,reserved_at,available_at,created_at) VALUES(?,?,1,?,?,?)');$s->execute([$queue,$payload,$now,$now,$now]);
++        $id=(int)$pdo->lastInsertId();$this->owned[$id]=$queue;
++        $row=(object)['id'=>$id,'queue'=>$queue,'payload'=>$payload,'attempts'=>1,'reserved_at'=>$now,'available_at'=>$now,'created_at'=>$now];
++        $job=new DatabaseJob($this->app,app('queue')->connection('database'),new DatabaseJobRecord($row),'database',$queue);
++        $lease=new class extends ManagedJobLease{public int $clock;public function __construct(){$this->clock=time();}protected function now():int{return $this->clock;}};
++        $lease->begin($job);return [$job,$lease,$now];
++    }
++
++    protected function tearDown(): void
++    {
++        while(DB::transactionLevel()>0)DB::rollBack();
++        foreach($this->owned as $id=>$queue)DB::table('jobs')->where('id',$id)->where('queue',$queue)->delete();
++        parent::tearDown();
++    }
++
++    public function test_active_job_renews_its_own_reservation_beyond_initial_retry_window(): void
++    {
++        [$job,$lease,$start]=$this->ownedJob();
++        for($elapsed=15;$elapsed<=1200;$elapsed+=15){$lease->clock=$start+$elapsed;$lease->pulse();}
++        $this->assertSame($start+1200,(int)DB::table('jobs')->where('id',$job->getJobId())->value('reserved_at'));
++        $this->assertSame(1,(int)DB::table('jobs')->where('id',$job->getJobId())->value('attempts'));
++        $lease->finish();
++    }
++
++    public function test_lease_renewal_survives_financial_transaction_rollback(): void
++    {
++        [$job,$lease,$start]=$this->ownedJob();
++        DB::beginTransaction();DB::table('jobs')->where('id',$job->getJobId())->first();
++        $lease->clock=$start+30;$lease->pulse();DB::rollBack();
++        $this->assertSame($start+30,(int)DB::table('jobs')->where('id',$job->getJobId())->value('reserved_at'));
++        $lease->finish();
++    }
++
++    public function test_successor_attempt_is_never_extended_by_previous_owner(): void
++    {
++        [$job,$lease,$start]=$this->ownedJob();
++        DB::table('jobs')->where('id',$job->getJobId())->update(['attempts'=>2,'reserved_at'=>$start+10]);
++        $lease->clock=$start+30;
++        try{$lease->pulse();$this->fail('Stolen lease accepted');}catch(\DomainException $e){$this->assertSame('QUEUE_LEASE_LOST',$e->getMessage());}
++        $this->assertTrue($job->isDeleted());$this->assertTrue($job->hasFailed());
++        $row=DB::table('jobs')->where('id',$job->getJobId())->first();$this->assertSame(2,(int)$row->attempts);$this->assertSame($start+10,(int)$row->reserved_at);
++        $lease->finish(true);
++    }
++
++    public function test_display_job_exits_its_cooperative_budget_without_an_allocation(): void
++    {
++        $before=DB::table('bank_allocations')->count();[$job,$lease,$start]=$this->ownedJob(\App\Jobs\WarmBankWorkspaceProjection::class);
++        $lease->clock=$start+481;
++        try{$lease->pulse();$this->fail('Display deadline ignored');}catch(\DomainException $e){$this->assertSame('BANK_DISPLAY_PREPARATION_TIMEOUT',$e->getMessage());}
++        $this->assertSame($before,DB::table('bank_allocations')->count());$lease->finish(true);
++    }
++
++    public function test_lost_owner_is_fenced_before_business_or_failure_path_writes(): void
++    {
++        [$job,$lease,$start]=$this->ownedJob();
++        DB::table('jobs')->where('id',$job->getJobId())->update(['attempts'=>2,'reserved_at'=>$start+10]);
++        app()->instance(ManagedJobLease::class,$lease);$lease->clock=$start+30;
++        try{
++            foreach([1,2] as $attempt){
++                try{DB::table('jobs')->where('id',$job->getJobId())->update(['attempts'=>9]);$this->fail('Lost owner write accepted');}
++                catch(\DomainException $e){$this->assertSame('QUEUE_LEASE_LOST',$e->getMessage());}
++            }
++        }finally{$lease->finish(true);}
++        $this->assertSame(2,(int)DB::table('jobs')->where('id',$job->getJobId())->value('attempts'));
++    }
++
++    public function test_recovery_preserves_queued_and_fresh_reserved_sync_deliveries_only(): void
++    {
++        [$job,$lease,$start]=$this->ownedJob();$run=(string)\Illuminate\Support\Str::uuid();
++        $payload=json_encode(['displayName'=>\App\Jobs\SyncSapPeriod::class,'data'=>['command'=>serialize(new \App\Jobs\SyncSapPeriod($run))]]);
++        // Keep the SAP-queue variant uncommitted so no unrelated Testing worker can take it.
++        DB::beginTransaction();
++        try{
++            DB::table('jobs')->where('id',$job->getJobId())->update(['queue'=>'sap','payload'=>$payload,'reserved_at'=>null]);
++            $this->assertTrue($lease->hasPendingSync($run));
++            DB::table('jobs')->where('id',$job->getJobId())->update(['reserved_at'=>$start]);$this->assertTrue($lease->hasPendingSync($run));
++            $lease->clock=$start+901;$this->assertFalse($lease->hasPendingSync($run));
++            $this->assertFalse($lease->hasPendingSync((string)\Illuminate\Support\Str::uuid()));
++        }finally{DB::rollBack();$lease->finish();}
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/ManagedWorkerSupervisorTest.php
+@@ -0,0 +1,58 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Services\{ManagedWorkerSupervisor,ManagedWorkerLauncher};
++use App\Services\Reconciliation\ReconciliationRuntime;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Symfony\Component\Process\Process;
++use Tests\TestCase;
++
++class ManagedWorkerSupervisorTest extends TestCase
++{
++    use DatabaseTransactions;
++    private string $path;
++
++    protected function setUp(): void
++    {
++        parent::setUp();$this->path=sys_get_temp_dir().'/faros-performance-supervisor-'.bin2hex(random_bytes(8));
++        app()->instance(ReconciliationRuntime::class,new class($this->path)extends ReconciliationRuntime{public function __construct(private string $testPath){}public function path():string{return $this->testPath;}});
++    }
++    protected function tearDown(): void
++    {
++        foreach(['.lock','.stop','.supervisor.lock','.supervisor.json','.ensure.lock','.supervisor.launch'] as $suffix)if(is_file($this->path.$suffix))unlink($this->path.$suffix);
++        parent::tearDown();
++    }
++    private function supervisor(int $exit,int $stopAfter=0): ManagedWorkerSupervisor
++    {
++        return new class($this->path,$exit,$stopAfter) extends ManagedWorkerSupervisor{
++            public int $children=0;public array $waits=[];public $release=null;
++            public function __construct(private string $testPath,private int $exit,private int $stopAfter){}
++            protected function child(string $kind):Process{$this->children++;return new Process([PHP_BINARY,'-r','exit('.$this->exit.');'],timeout:5);}
++            protected function pause(int $milliseconds):void{$this->waits[]=$milliseconds;if($this->release){($this->release)();$this->release=null;}if($this->stopAfter&&$this->children>=$this->stopAfter)file_put_contents($this->testPath.'.stop','stop');usleep(1000);}
++        };
++    }
++    public function test_clean_worker_recycle_starts_a_replacement_and_stops_cooperatively(): void
++    {
++        $supervisor=$this->supervisor(0,2);$this->assertSame(0,$supervisor->run('reconciliation'));$this->assertSame(2,$supervisor->children);
++        $this->assertSame('stopped',json_decode(file_get_contents($this->path.'.supervisor.json'),true)['state']);
++    }
++    public function test_five_crashes_open_a_bounded_restart_circuit(): void
++    {
++        $supervisor=$this->supervisor(1);$this->assertSame(1,$supervisor->run('reconciliation'));$this->assertSame(5,$supervisor->children);
++        $state=json_decode(file_get_contents($this->path.'.supervisor.json'),true);$this->assertSame('failed',$state['state']);$this->assertSame(5,$state['failures']);
++    }
++    public function test_existing_worker_is_retained_until_its_lock_is_released(): void
++    {
++        $lock=fopen($this->path.'.lock','c+');flock($lock,LOCK_EX);
++        try{$supervisor=$this->supervisor(0,1);$supervisor->release=function()use($lock){flock($lock,LOCK_UN);};$this->assertSame(0,$supervisor->run('reconciliation'));$this->assertSame(1,$supervisor->children);}
++        finally{flock($lock,LOCK_UN);fclose($lock);}
++    }
++    public function test_duplicate_supervisor_and_arbitrary_kind_are_refused(): void
++    {
++        $lock=fopen($this->path.'.supervisor.lock','c+');flock($lock,LOCK_EX);
++        try{$supervisor=$this->supervisor(0,1);$this->assertSame(0,$supervisor->run('reconciliation'));$this->assertSame(0,$supervisor->children);}
++        finally{flock($lock,LOCK_UN);fclose($lock);}
++        $this->expectException(\DomainException::class);app(ManagedWorkerLauncher::class)->ensure('sap;arbitrary-command');
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/PerformanceTelemetryTest.php
+@@ -0,0 +1,51 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{Role,User};
++use App\Services\{OperationalTelemetry,SecurityCatalog};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\DB;
++use Tests\TestCase;
++
++class PerformanceTelemetryTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    public function test_request_id_timing_and_secret_free_admin_infrastructure_are_available(): void
++    {
++        app(SecurityCatalog::class)->install();$admin=User::factory()->create();
++        DB::table('user_roles')->insert(['user_id'=>$admin->id,'role_id'=>Role::where('code','system_admin')->value('id')]);
++        $response=$this->actingAs($admin)->getJson('/sap/worker/status')->assertOk()->assertHeader('X-Request-ID');
++        $data=$response->json('monitoring');$this->assertIsArray($data);$this->assertArrayHasKey('failed_jobs',$data);$this->assertArrayHasKey('slow_endpoints',$data);
++        foreach(['company_id','account_id','company_db','credentials','password','token','payload'] as $key)$this->assertArrayNotHasKey($key,$data);
++        $rows=app(OperationalTelemetry::class)->infrastructure();$this->assertGreaterThanOrEqual(1,$rows['request_samples']);
++    }
++
++    public function test_unprivileged_user_cannot_read_infrastructure_status(): void
++    {
++        $this->actingAs(User::factory()->create())->getJson('/sap/worker/status')->assertForbidden();
++    }
++
++    public function test_display_uniqueness_is_source_revision_bound_and_shared_across_actors(): void
++    {
++        $a=new \App\Jobs\WarmBankWorkspaceProjection(1,10,'snapshot','2026-12-12','frozen-scope-a');
++        $b=new \App\Jobs\WarmBankWorkspaceProjection(2,10,'snapshot','2026-12-12','frozen-scope-a');
++        $c=new \App\Jobs\WarmBankWorkspaceProjection(2,10,'snapshot','2026-12-12','frozen-scope-b');
++        $this->assertSame($a->uniqueId(),$b->uniqueId());$this->assertNotSame($b->uniqueId(),$c->uniqueId());
++        $this->assertLessThan(config('queue.connections.database.retry_after'),$a->timeout);
++    }
++
++    public function test_completed_requests_are_not_retained_by_fatal_logging_hook(): void
++    {
++        $middleware=new \App\Http\Middleware\RequestIdentifier;
++        $references=[];
++        for($i=0;$i<20;$i++){
++            $request=\Illuminate\Http\Request::create('/up');$references[]=\WeakReference::create($request);
++            $middleware->handle($request,fn()=>new \Symfony\Component\HttpFoundation\Response('ok'));
++            unset($request);
++        }
++        gc_collect_cycles();
++        foreach($references as $reference)$this->assertNull($reference->get());
++    }
++}

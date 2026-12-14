@@ -17,7 +17,7 @@
         </div>
         <div class="control-scroll"><table><caption>Rincian rekening dan COA terkait · {{ $group['currency'] }}</caption><thead><tr><th>Rekening bank</th><th>COA / GL terkait</th><th>Saldo rekening</th><th>Saldo GL terbukti</th><th>Selisih</th><th>Keterangan</th></tr></thead><tbody>
         @foreach($group['rows'] as $row)
-        <tr data-balance-account="{{ $row['id'] }}"><th scope="row">{{ $row['bank'] }} · ••••{{ $row['last_four'] }}</th><td>{{ $row['coa'] ?: 'Belum dipetakan' }}@if($row['shared_coa'])<small>COA bersama · total dihitung sekali</small>@endif</td><td>{{ $row['bank_balance']===null?'Belum tersedia':$money($row['bank_balance']) }}</td><td>{{ $row['gl_balance']===null?'Belum terbukti':$money($row['gl_balance']) }}</td><td>{{ $row['shared_coa']?'COA bersama':($row['difference']===null?'Belum terbukti':$money($row['difference'])) }}</td><td><small>{{ $row['bank_status'] }}</small><small>{{ $row['gl_status'] }}</small></td></tr>
+        <tr data-balance-account="{{ $row['id'] }}" data-balance-statement="{{ $row['statement_id']??'' }}"><th scope="row">{{ $row['bank'] }} · ••••{{ $row['last_six'] }}</th><td>{{ $row['coa'] ?: 'Belum dipetakan' }}@if($row['shared_coa'])<small>COA bersama · total dihitung sekali</small>@endif</td><td>{{ $row['bank_balance']===null?'Belum tersedia':$money($row['bank_balance']) }}</td><td>{{ $row['gl_balance']===null?'Belum terbukti':$money($row['gl_balance']) }}</td><td>{{ $row['shared_coa']?'COA bersama':($row['difference']===null?'Belum terbukti':$money($row['difference'])) }}</td><td><small>{{ $row['bank_status'] }}</small><small>{{ $row['gl_status'] }}</small></td></tr>
         @endforeach
         </tbody></table></div>
     </div>

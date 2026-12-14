@@ -1,0 +1,153 @@
+<?php
+namespace App\Services\Reconciliation;
+
+use App\Models\{ArAnalysisRun,ApAnalysisRun,SapDataSource,SapSnapshot,AuditEvent,User};
+use App\Services\{AccessControl,AuditTrailService};
+use App\Support\Decimal as D;
+use DomainException;
+use Illuminate\Support\Facades\{DB,Validator};
+use Illuminate\Validation\Rule;
+
+/** Display-only bridge to existing authenticated AR/AP analysis. Never settlement/forecast evidence. */
+class DashboardDocumentPortfolio
+{
+    /** Worker preflight: start missing local indexes before the heavier cash report. */
+    public function preparationPending(User $actor,array $f):bool
+    {
+        $sources=SapDataSource::whereIn('company_id',$f['company_ids'])->where('environment',$f['environment'])->where('is_active',true)
+            ->when($f['source_id']??null,fn($q,$id)=>$q->whereKey($id))->limit(101)->get();
+        if($sources->count()>100)throw new DomainException('DASHBOARD_SOURCE_LIMIT');
+        foreach(['ar'=>ArAnalysisRun::class,'ap'=>ApAnalysisRun::class] as $module=>$class){
+            if(!config('v2.'.$module.'_workspace'))continue;
+            foreach($sources as $source){
+                if(!app(AccessControl::class)->allows($actor,$module.'.view',$source->company_id)||!app(AccessControl::class)->allows($actor,$module.'.reconcile',$source->company_id))continue;
+                $snapshot=SapSnapshot::where('sap_data_source_id',$source->id)->where('period_end','>=',$f['cutoff'])->where('period_start','<=',$f['cutoff'])
+                    ->select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id','sap_snapshots.id')->where('action','sync.completed')->orderByDesc('sequence')->limit(1),'publication_sequence')
+                    ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
+                if(!$snapshot)continue;
+                $run=$class::where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])
+                    ->select($module.'_analysis_runs.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$module.'_analysis_runs.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
+                if(!$run||in_array($run->status,['queued','running'],true)||$this->capacityRetry($module,$run))return true;
+            }
+        }
+        return false;
+    }
+    public function read(User $actor,array $input,bool $prepare=false):array
+    {
+        $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])->validate();
+        $f['company_ids']=array_map('intval',$f['company_ids']);
+        if(!$prepare&&config('v2.dashboard_async_display')){
+            $authorized=true;
+            foreach($f['company_ids'] as $id)foreach(['ar','ap'] as $module)if(config('v2.'.$module.'_workspace')&&!app(AccessControl::class)->allows($actor,$module.'.view',$id))$authorized=false;
+            if($authorized){
+                $display=app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('portfolio',$actor,$f);
+                if($display['status']==='READY')return $display['data'];
+                $pending=[];foreach(['ar','ap'] as $module){$pending[$module]=$this->empty($module);$pending[$module]['enabled']=(bool)config('v2.'.$module.'_workspace');$pending[$module]['status']='WAITING_SOURCE';$pending[$module]['display_status']=$display['status'];$pending[$module]['issues']=['DISPLAY_PREPARING'];}
+                return $pending;
+            }
+        }
+        return DB::transaction(function()use($actor,$f,$prepare){
+            $out=[];foreach(['ar','ap'] as $module){
+                $out[$module]=$this->empty($module);
+                if(!config('v2.'.$module.'_workspace'))continue;
+                $out[$module]['enabled']=true;
+                foreach($f['company_ids'] as $id){if(!app(AccessControl::class)->allows($actor,$module.'.view',$id)){$out[$module]['status']='NOT_AUTHORIZED';continue 2;}}
+                $out[$module]=$this->module($actor,$f,$module,prepare:$prepare);
+            }
+            app(AuditTrailService::class)->append('reports','reports.document_portfolio_viewed','dashboard',actorId:$actor->id,after:['environment'=>$f['environment'],'counts'=>['ar_sources'=>$out['ar']['verified_sources'],'ap_sources'=>$out['ap']['verified_sources']]]);
+            return $out;
+        },3);
+    }
+
+    public function defaultCutoff(User $actor,array $input):?string
+    {
+        $ids=array_map('intval',$input['company_ids']??[]);if(!$ids)return null;
+        foreach($ids as $id){foreach(['ar.view','ap.view','reports.view'] as $right)if(!app(AccessControl::class)->allows($actor,$right,$id))return null;}
+        $sources=SapDataSource::whereIn('company_id',$ids)->where('environment',$input['environment'])->where('is_active',true)->when($input['source_id']??null,fn($q,$id)=>$q->whereKey($id))->pluck('id');
+        return SapSnapshot::whereIn('sap_data_source_id',$sources)->max('period_end');
+    }
+
+    private function empty(string $module):array
+    {
+        return ['module'=>$module,'enabled'=>false,'status'=>'DISABLED','amount'=>null,'display_amount'=>null,'known_amount'=>'0.0000','overdue'=>null,'display_overdue'=>null,'known_overdue'=>'0.0000','due_soon'=>'0.0000','due_today'=>'0.0000','future'=>'0.0000','documents'=>0,'open_count'=>0,'unknown'=>0,'unknown_due'=>0,'overdue_count'=>0,'due_soon_count'=>0,'done'=>0,'partial_matches'=>0,'waiting'=>0,'review'=>0,'discrepancy'=>0,'unmatched'=>0,'strict_unknown'=>0,'aging'=>array_fill_keys(ArPortfolio::BUCKETS,'0.0000'),'as_of'=>[],'expected_sources'=>0,'verified_sources'=>0,'issues'=>[],'runs'=>[],'partial'=>false,'overdue_partial'=>false,'scope_complete'=>false];
+    }
+
+    private function module(User $actor,array $f,string $module,bool $prepare=false):array
+    {
+        $out=$this->empty($module);$out['enabled']=true;
+        $sources=SapDataSource::whereIn('company_id',$f['company_ids'])->where('environment',$f['environment'])->where('is_active',true)->when($f['source_id']??null,fn($q,$id)=>$q->whereKey($id))->orderBy('id')->limit(101)->get();
+        if($sources->count()>100)throw new DomainException('DASHBOARD_SOURCE_LIMIT');
+        $out['expected_sources']=$sources->count();
+        if(!$sources->count()||array_diff($f['company_ids'],$sources->pluck('company_id')->all()))$out['issues'][]='SOURCE_MISSING';
+        $runClass=$module==='ar'?ArAnalysisRun::class:ApAnalysisRun::class;$service=app($module==='ar'?ArAnalysis::class:ApAnalysis::class);$family=$module==='ar'?'Invoices':'PurchaseInvoices';$table=$module.'_document_results';$runColumn=$module.'_analysis_run_id';$unclassified=0;
+        foreach($sources as $source){
+            $snapshot=SapSnapshot::where('sap_data_source_id',$source->id)->where('period_start','<=',$f['cutoff'])->where('period_end','>=',$f['cutoff'])->select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id','sap_snapshots.id')->where('action','sync.completed')->orderByDesc('sequence')->limit(1),'publication_sequence')->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
+            if(!$snapshot){$out['issues'][]='SNAPSHOT_MISSING';continue;}
+            $run=$runClass::where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])->select($module.'_analysis_runs.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$module.'_analysis_runs.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
+            $capacityRetry=$run&&$this->capacityRetry($module,$run);
+            if((!$run||$capacityRetry)&&$prepare&&app(AccessControl::class)->allows($actor,$module.'.reconcile',$source->company_id)){
+                // Build the existing read-only analysis from the local mirror once;
+                // source synchronization alone does not create this signed index.
+                $key=\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,$module.'-dashboard-analysis|'.$snapshot->id.'|'.$source->version.'|'.$f['cutoff'].'|'.$f['currency'].'|'.$service->code().($capacityRetry?'|capacity-'.app('faros.dashboard.read_capacity'):''))->toString();
+                try{
+                    $run=$service->request($actor,['sap_snapshot_id'=>$snapshot->id,'cutoff'=>$f['cutoff'],'currency'=>$f['currency'],'request_key'=>$key],dispatch:false);
+                    if($run->wasRecentlyCreated){
+                        $job=$module==='ar'?\App\Jobs\AnalyzeReceivables::class:\App\Jobs\AnalyzePayables::class;
+                        $job::dispatch($run->id)->onQueue(config('v2.dashboard_queue','reconciliation_dashboard'))->afterCommit();
+                        app(DashboardRuntime::class)->ensure();
+                    }
+                }
+                catch(DomainException){$out['issues'][]='ANALYSIS_MISSING';continue;}
+            }
+            if($run&&$run->status==='queued'&&$prepare&&!$run->wasRecentlyCreated&&$run->created_at->lt(now()->subSeconds(30))&&app(AccessControl::class)->allows($actor,$module.'.reconcile',$source->company_id)){
+                if(!$this->recoverQueuedAnalysis($module,$run,$actor)){$out['issues'][]='ANALYSIS_QUEUE_RETRY_EXHAUSTED';continue;}
+            }
+            if(!$run||$run->status!=='completed'){$out['issues'][]=$run&&in_array($run->status,['queued','running'],true)?'ANALYSIS_PENDING':'ANALYSIS_MISSING';continue;}
+            try{$p=$service->verify($actor,$run);$index=app(ArPortfolioView::class)->index([$run]);$rows=DB::table($table)->where($runColumn,$run->id)->where('family',$family)->get(['id','matching_status','open_amount']);if($rows->count()!==count($index))throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');}
+            catch(DomainException){$out['issues'][]='ANALYSIS_UNVERIFIED';continue;}
+            $out['verified_sources']++;$out['as_of'][]=\Carbon\CarbonImmutable::parse($snapshot->captured_at,'UTC')->timezone('Asia/Jakarta')->toDateString();$out['runs'][]=['source_id'=>$source->id,'company_id'=>$source->company_id,'id'=>$run->id,'snapshot_id'=>$snapshot->id];$unclassified+=(int)($p['coverage']['unclassified_currency']['invoices']??0);
+            foreach($rows as $row){$v=$index[$row->id]??null;if(!$v)throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');$out['documents']++;$out['as_of'][]=$v['as_of'];if($row->open_amount===null)$out['strict_unknown']++;
+                $key=match($row->matching_status){'MATCHED'=>'done','PARTIAL_MATCH'=>'partial_matches','WAITING_SOURCE'=>'waiting','NEEDS_REVIEW'=>'review','DISCREPANCY'=>'discrepancy',default=>'unmatched'};$out[$key]++;
+                if($v['open']===null){$out['unknown']++;continue;}$out['known_amount']=D::add($out['known_amount'],$v['open']);if(D::cmp($v['open'],'0')<=0)continue;$out['open_count']++;
+                foreach($v['aging'] as $bucket=>$amount)$out['aging'][$bucket]=D::add($out['aging'][$bucket],$amount);
+                foreach(['overdue'=>'known_overdue','due_soon'=>'due_soon','due_today'=>'due_today','not_due'=>'future'] as $from=>$to)$out[$to]=D::add($out[$to],$v[$from]);
+                if(D::cmp($v['overdue'],'0')>0)$out['overdue_count']++;if(D::cmp($v['due_soon'],'0')>0)$out['due_soon_count']++;if(D::cmp($v['aging']['unknown'],'0')>0)$out['unknown_due']++;
+            }
+        }
+        $out['as_of']=array_values(array_unique($out['as_of']));if(count($out['as_of'])>1)$out['issues'][]='EXTRACTION_DATES_DIFFER';if($unclassified)$out['issues'][]='CURRENCY_UNCLASSIFIED';$out['issues']=array_values(array_unique($out['issues']));
+        $out['scope_complete']=!$out['issues']&&$out['expected_sources']>0&&$out['verified_sources']===$out['expected_sources'];
+        if($out['scope_complete']){
+            $out['amount']=$out['unknown']?null:$out['known_amount'];$out['overdue']=$out['unknown']||$out['unknown_due']?null:$out['known_overdue'];
+            $hasKnown=$out['documents']>$out['unknown'];$out['display_amount']=$out['amount']??($hasKnown?$out['known_amount']:null);$out['display_overdue']=$out['overdue']??($hasKnown?$out['known_overdue']:null);
+            $out['partial']=$out['amount']===null&&$out['display_amount']!==null;$out['overdue_partial']=$out['overdue']===null&&$out['display_overdue']!==null;
+        }
+        $out['status']=!$out['scope_complete']?'WAITING_SOURCE':($out['unknown']||$out['unknown_due']?'PARTIAL':'AVAILABLE');return $out;
+    }
+    private function capacityRetry(string $module,$run):bool
+    {
+        if(!$run||$run->status!=='failed'||!app()->bound('faros.dashboard.read_capacity'))return false;
+        if($run->reason_code==='RECON_SNAPSHOT_MEMORY_BUDGET')return true;
+        if($run->reason_code!==strtoupper($module).'_ANALYSIS_FAILED')return false;
+        // Older failed-delivery hooks could replace the typed reason. Only an
+        // authenticated original memory failure permits the one capacity revision.
+        $event=AuditEvent::where('action',$module.'.analysis_failed')->where('entity_id',$run->id)->where('after_data->reason_code','RECON_SNAPSHOT_MEMORY_BUDGET')->orderByDesc('sequence')->first();
+        return $event&&$event->company_id===$run->company_id&&app(AuditTrailService::class)->authenticate($event->id);
+    }
+    private function recoverQueuedAnalysis(string $module,$run,User $actor):bool
+    {
+        $job=$module==='ar'?\App\Jobs\AnalyzeReceivables::class:\App\Jobs\AnalyzePayables::class;
+        $pending=fn()=>DB::table(config('queue.connections.database.table','jobs'))->where('payload->data->commandName',$job)->where('payload','like','%'.$run->id.'%')->exists();
+        if($pending())return true;
+        $key='faros:dashboard:analysis-recover:'.hash('sha256',json_encode([app()->environment(),config('database.connections.mysql.database'),$run->id]));
+        $cache=\Illuminate\Support\Facades\Cache::store('file');
+        if(!$cache->add($key,true,60))return true;
+        $retries=AuditEvent::where('action','reports.dashboard_analysis_requeued')->where('entity_id',$run->id)->count();
+        if($retries>=2)return false;
+        if($pending())return true;
+        app(AuditTrailService::class)->append('reports','reports.dashboard_analysis_requeued',$module.'_analysis_run',$run->id,
+            after:['reason_code'=>'QUEUE_DELIVERY_MISSING','entity_ids'=>['requested_by'=>$actor->id,'source_id'=>$run->sap_data_source_id],'counts'=>['retry'=>$retries+1]]);
+        $job::dispatch($run->id)->onQueue(config('v2.dashboard_queue','reconciliation_dashboard'))->afterCommit();
+        app(DashboardRuntime::class)->ensure();
+        return true;
+    }
+}

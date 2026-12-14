@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="8" assertions="39" errors="1" failures="0" skipped="0" time="3.506223">
+    <testsuite name="Tests\Feature\BankSnapshotCapacityTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSnapshotCapacityTest.php" tests="5" assertions="29" errors="1" failures="0" skipped="0" time="2.998071">
+      <testcase name="test_bank_omits_unused_settlement_detail_with_exact_candidate_catalog_and_partner_parity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSnapshotCapacityTest.php" line="52" class="Tests\Feature\BankSnapshotCapacityTest" classname="Tests.Feature.BankSnapshotCapacityTest" assertions="15" time="1.213333"/>
+      <testcase name="test_omitted_invoice_detail_is_still_authenticated_and_extra_valid_rows_break_canonical_hash" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSnapshotCapacityTest.php" line="75" class="Tests\Feature\BankSnapshotCapacityTest" classname="Tests.Feature.BankSnapshotCapacityTest" assertions="2" time="0.436818"/>
+      <testcase name="test_bank_retention_guard_remains_finite_and_tampered_discarded_detail_fails" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSnapshotCapacityTest.php" line="85" class="Tests\Feature\BankSnapshotCapacityTest" classname="Tests.Feature.BankSnapshotCapacityTest" assertions="3" time="0.444373"/>
+      <testcase name="test_source_cutoff_and_unconfirmed_local_currency_guards_remain_enforced" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSnapshotCapacityTest.php" line="97" class="Tests\Feature\BankSnapshotCapacityTest" classname="Tests.Feature.BankSnapshotCapacityTest" assertions="4" time="0.426049"/>
+      <testcase name="test_display_job_carries_requested_projection_and_legacy_jobs_reuse_document_companion" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSnapshotCapacityTest.php" line="111" class="Tests\Feature\BankSnapshotCapacityTest" classname="Tests.Feature.BankSnapshotCapacityTest" assertions="5" time="0.477498">
+        <error type="RuntimeException">Tests\Feature\BankSnapshotCapacityTest::test_display_job_carries_requested_projection_and_legacy_jobs_reuse_document_companion&#13;
+RuntimeException: BANK_DISPLAY_PREPARATION_FAILED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Jobs\WarmBankWorkspaceProjection.php:33
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\BankSnapshotCapacityTest.php:122</error>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Unit\BankDocumentCachePackingTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\BankDocumentCachePackingTest.php" tests="3" assertions="10" errors="0" failures="0" skipped="0" time="0.508152">
+      <testcase name="test_large_document_catalog_round_trips_below_existing_eight_mib_cap_without_losing_values" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\BankDocumentCachePackingTest.php" line="24" class="Tests\Unit\BankDocumentCachePackingTest" classname="Tests.Unit.BankDocumentCachePackingTest" assertions="4" time="0.355214"/>
+      <testcase name="test_heterogeneous_rows_use_lossless_legacy_representation_and_empty_catalog_is_valid" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\BankDocumentCachePackingTest.php" line="35" class="Tests\Unit\BankDocumentCachePackingTest" classname="Tests.Unit.BankDocumentCachePackingTest" assertions="2" time="0.064021"/>
+      <testcase name="test_malformed_column_counts_wrong_scope_and_stale_evidence_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\BankDocumentCachePackingTest.php" line="42" class="Tests\Unit\BankDocumentCachePackingTest" classname="Tests.Unit.BankDocumentCachePackingTest" assertions="4" time="0.088916"/>
+    </testsuite>
+  </testsuite>
+</testsuites>

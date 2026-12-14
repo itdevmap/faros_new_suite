@@ -1,0 +1,220 @@
+--- before/faros-app/app/Services/Parsing/LegacyExcelReader.php
++++ after/faros-app/app/Services/Parsing/LegacyExcelReader.php
+@@ -24,18 +24,49 @@
+             }
+             $ole=new OLERead; $ole->read($path); $stream=$ole->getStream($ole->wrkbook);
+             if(!$stream || strlen($stream)>config('intake.max_expanded_bytes'))throw new DomainException('INTAKE_XLS_INVALID');
++            $drawings=false;$pictures=0;$sheetOffsets=[];$finishedSheets=[];$activeSheet=null;
+             for($offset=0,$length=strlen($stream);$offset+4<=$length;){
++                $recordOffset=$offset;
+                 $header=unpack('vtype/vsize',substr($stream,$offset,4));
+                 if($header['type']===0 && $header['size']===0)break; // OLE sector padding.
+                 $offset+=4;
+                 if($offset+$header['size']>$length)throw new DomainException('INTAKE_XLS_INVALID');
+                 $body=substr($stream,$offset,$header['size']);$offset+=$header['size'];
+-                if(in_array($header['type'],[0x0006,0x002f,0x0023,0x005d,0x00eb,0x00ec,0x01b8],true))throw new DomainException('INTAKE_XLS_UNSAFE');
++                if($header['type']===0x0085){
++                    if(strlen($body)<6)throw new DomainException('INTAKE_XLS_INVALID');
++                    $sheetOffset=unpack('V',substr($body,0,4))[1];
++                    if($sheetOffset<=$recordOffset || $sheetOffset>=$length || isset($sheetOffsets[$sheetOffset]))throw new DomainException('INTAKE_XLS_INVALID');
++                    $sheetOffsets[$sheetOffset]=true;
++                }
++                if(isset($sheetOffsets[$recordOffset])){
++                    if($header['type']!==0x0809 || strlen($body)<4 || unpack('v',substr($body,2,2))[1]!==0x0010)throw new DomainException('INTAKE_XLS_UNSAFE');
++                    $activeSheet=$recordOffset;
++                }
++                if(in_array($header['type'],[0x0006,0x002f,0x0023,0x01b8],true))throw new DomainException('INTAKE_XLS_UNSAFE');
++                if(in_array($header['type'],[0x00eb,0x00ec],true))$drawings=true;
++                if($header['type']===0x005d){$this->assertStaticPicture($body);$pictures++;}
+                 if($header['type']===0x0085 && (strlen($body)<6 || ord($body[5])!==0))throw new DomainException('INTAKE_XLS_UNSAFE');
+                 if($header['type']===0x01ae && (strlen($body)!==4 || substr($body,2,2)!=="\x01\x04"))throw new DomainException('INTAKE_XLS_UNSAFE');
++                if($header['type']===0x000a && $activeSheet!==null){
++                    $finishedSheets[$activeSheet]=true;$activeSheet=null;
++                    // The OLE stream may contain sector padding after the last sheet EOF.
++                    if(count($finishedSheets)===count($sheetOffsets))break;
++                }
+             }
++            if(!$sheetOffsets || count($finishedSheets)!==count($sheetOffsets))throw new DomainException('INTAKE_XLS_INVALID');
++            if($drawings && !$pictures)throw new DomainException('INTAKE_XLS_UNSAFE');
+         } catch (DomainException $e) { throw $e; }
+         catch (\Throwable) { throw new DomainException('INTAKE_XLS_INVALID'); }
++    }
++
++    /** A plain picture CMO + END only; controls, linked pictures and OLE remain blocked. */
++    private function assertStaticPicture(string $body): void
++    {
++        if(strlen($body)!==26)throw new DomainException('INTAKE_XLS_UNSAFE');
++        $common=unpack('vtype/vsize/vobject',substr($body,0,6));
++        $end=unpack('vtype/vsize',substr($body,22,4));
++        if($common['type']!==0x0015 || $common['size']!==18 || $common['object']!==8
++            || $end['type']!==0 || $end['size']!==0)throw new DomainException('INTAKE_XLS_UNSAFE');
+     }
+ 
+     public function extract(string $path, array $mapping, callable $progress): array
+--- before/faros-app/app/Services/Parsing/CsvAutoMapper.php
++++ after/faros-app/app/Services/Parsing/CsvAutoMapper.php
+@@ -86,7 +86,25 @@
+         [$delimiter,$header,$columns] = $candidates[0];
+         $source ??= app(SourceExtractor::class)->extract($path, 'csv', ['delimiter' => $delimiter], $progress);
+         $grid = $source['grid'];
++        if (in_array($format, ['xlsx','xls'], true)) {
++            foreach ($grid as $index => &$record) {
++                if ($index <= $header) continue;
++                $cells=$record['cells'];$nonempty=array_values(array_filter(array_map('trim',$cells),fn($v)=>$v!==''));
++                $sameHeader=array_map('trim',$cells)===array_map('trim',$grid[$header]['cells']);
++                $dateEmpty=trim($cells[$columns['date']]??'')==='';
++                $reportContext=$dateEmpty && ((count($nonempty)===1 && preg_match('/^(?:Page\s*:?\s*\d+(?:\s*(?:of|\/)\s*\d+)?|(?:Total Mutasi|Frekuensi) (?:Debet|Kredit)\s*:\s*[0-9.,]+)$/iD',$nonempty[0]))
++                    || (count($nonempty)===2 && in_array($nonempty[0],['Tanggal Cetak:','Dicetak Oleh:'],true)));
++                if ($sameHeader || $reportContext) $record['verified_context']='EXCEL_REPORT_CONTEXT';
++            }
++            unset($record);
++        }
+         $text = $this->sourceMetadata($grid, $header);
++        if (in_array($format, ['xlsx','xls'], true)) {
++            $text=preg_replace('/^\s*Nomor\s+Rekening\s*:/mi','Account:',$text);
++            $text=preg_replace_callback('/(\bPeriode\s*:\s*)(\d{1,2})\/(\d{1,2})\/(\d{4})(\s*-\s*)(\d{1,2})\/(\d{1,2})\/(\d{4})/i',
++                fn($m)=>$m[1].str_pad($m[2],2,'0',STR_PAD_LEFT).'/'.str_pad($m[3],2,'0',STR_PAD_LEFT).'/'.$m[4].$m[5].str_pad($m[6],2,'0',STR_PAD_LEFT).'/'.str_pad($m[7],2,'0',STR_PAD_LEFT).'/'.$m[8],$text);
++        }
++
+         foreach ($grid as $record) {
+             if ($meta = app(CsvRecordKind::class)->equalsMetadata($record['cells'])) {
+                 $text .= "\n".$meta['label'].': '.$meta['value'];
+@@ -99,6 +117,7 @@
+         $originalHeaders = $grid[$header]['cells'];
+         $transactions = [];
+         foreach (array_slice($grid, $header + 1) as $row) {
++            if (($row['verified_context']??null)==='EXCEL_REPORT_CONTEXT') continue;
+             if (! array_filter($row['cells'], fn ($v) => trim($v) !== '')) {
+                 continue;
+             }
+@@ -149,6 +168,7 @@
+         // Excel's text marker is removed only from an otherwise complete date, never references or narratives.
+         $rawDates = array_map(fn ($r) => preg_replace("/^'(?=(?:\\d{2}[\\/-]\\d{2}[\\/-]\\d{4}|\\d{4}-\\d{2}-\\d{2})$)/", '', trim($r['cells'][$columns['date']] ?? '')), $transactions);
+         if (in_array($format, ['xlsx', 'xls'], true)) {
++            $rawDates=array_map(fn($value)=>preg_replace_callback('/^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/D',fn($m)=>str_pad($m[1],2,'0',STR_PAD_LEFT).'/'.str_pad($m[2],2,'0',STR_PAD_LEFT).'/'.$m[3].$m[4],$value),$rawDates);
+             $rawDates = array_map(fn ($value) => preg_match('/^[0-9]{1,6}(?:\.[0-9]+)?$/D', $value)
+                 ? CarbonImmutable::parse(app(StatementParser::class)->date($value, 'excel', $source['date1904']))->format($dateFormat ?? 'Y-m-d') : $value, $rawDates);
+         }
+--- before/faros-app/app/Services/Parsing/RowInventory.php
++++ after/faros-app/app/Services/Parsing/RowInventory.php
+@@ -47,7 +47,7 @@
+             } elseif ($position === $header) {
+                 $kind = 'HEADER';
+                 $disposition = 'NON_TRANSACTION';
+-            } elseif ($position < $header || ($n===null && (app(CsvRecordKind::class)->isContext($cells) || ($record['verified_context'] ?? null) === 'RECONCILED_TOTALS_FOOTER'))) {
++            } elseif ($position < $header || ($n===null && (app(CsvRecordKind::class)->isContext($cells) || in_array($record['verified_context'] ?? null, ['RECONCILED_TOTALS_FOOTER','EXCEL_REPORT_CONTEXT'], true)))) {
+                 $kind = 'CONTEXT';
+                 $disposition = 'NON_TRANSACTION';
+             } elseif ($n !== null) {
+--- before/faros-app/tests/Feature/ExcelAutoMappingTest.php
++++ after/faros-app/tests/Feature/ExcelAutoMappingTest.php
+@@ -42,18 +42,24 @@
+         return [['FAROS SYNTHETIC TEST ONLY'],['Account: QA00001234'],['Currency: IDR'],['Period Start: 2026-11-01'],['Period End: 2026-11-16'],['Opening Balance: 1000'],['Closing Balance: 1500'],['Tanggal','Keterangan','Debit','Credit','Saldo'],['2026-11-02','QA withdrawal',200,0,800],['2026-11-13','QA deposit',0,700,1500]];
+     }
+ 
+-    private function xls(array $rows, bool $date1904 = false): array
++    private function xls(array $rows, bool $date1904 = false, bool $picture = false, bool $hyperlink = false): array
+     {
+-        $path=tempnam(sys_get_temp_dir(),'faros-biff-qa-');
++        $path=tempnam(sys_get_temp_dir(),'faros-biff-qa-');$png=null;
+         $book=new \PhpOffice\PhpSpreadsheet\Spreadsheet;
+         try {
+             if($date1904)$book->setExcelCalendar(1904);
+             $sheet=$book->getActiveSheet();$sheet->setTitle('Mutasi');
+             foreach($rows as $r=>$cells)foreach($cells as $c=>$value){if($value!==null)$sheet->setCellValue([$c+1,$r+1],$value);}
++            if($picture){
++                $png=tempnam(sys_get_temp_dir(),'faros-image-');
++                file_put_contents($png,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7XkAAAAASUVORK5CYII='));
++                $image=new \PhpOffice\PhpSpreadsheet\Worksheet\Drawing;$image->setPath($png);$image->setCoordinates('G1');$image->setWorksheet($sheet);
++            }
++            if($hyperlink)$sheet->getCell('G2')->setValue('External')->getHyperlink()->setUrl('https://example.invalid');
+             $writer=new \PhpOffice\PhpSpreadsheet\Writer\Xls($book);$writer->setPreCalculateFormulas(false);$writer->save($path);
+             $this->assertSame('xls',app(FileValidator::class)->inspect($path,'bank.xls'));
+             return app(StatementParser::class)->parse($path,'xls',['mode'=>'auto','inventory_errors'=>true],static fn()=>null);
+-        }finally{$book->disconnectWorksheets();unlink($path);}
++        }finally{$book->disconnectWorksheets();unlink($path);if($png&&is_file($png))unlink($png);}
+     }
+ 
+     public function test_genuine_biff_xls_auto_reads_and_validates(): void
+@@ -82,6 +88,43 @@
+     {
+         $rows=$this->rows();$rows[8][0]=46328.42013888889;$rows[9][0]=46339.99999;
+         $r=$this->xls($rows);$this->assertSame('2026-11-02',$r['rows'][0]['date']);$this->assertTrue($this->quality($r)['validated']);
++    }
++
++    public function test_xls_static_picture_is_ignored_without_losing_transactions(): void
++    {
++        $r=$this->xls($this->rows(),false,true);$this->assertCount(2,$r['rows']);$this->assertSame('200.0000',$r['rows'][0]['debit']);$this->assertTrue($this->quality($r)['validated']);
++    }
++
++    public function test_xls_picture_does_not_bypass_formula_rejection(): void
++    {
++        $rows=$this->rows();$rows[8][2]='=100+100';$this->expectException(DomainException::class);$this->expectExceptionMessage('INTAKE_XLS_UNSAFE');$this->xls($rows,false,true);
++    }
++
++    public function test_xls_picture_does_not_bypass_external_link_rejection(): void
++    {
++        $this->expectException(DomainException::class);$this->expectExceptionMessage('INTAKE_XLS_UNSAFE');$this->xls($this->rows(),false,true,true);
++    }
++
++    private function printedBankRows(bool $unknown = false): array
++    {
++        $header=[1=>'No',2=>'Tanggal',3=>'Deskripsi',5=>'Debet',7=>'Kredit',9=>'Saldo'];
++        $rows=[[1=>'FAROS SYNTHETIC TEST ONLY'],[1=>'Nomor Rekening : QA00001234'],[1=>'Mata Uang : IDR'],[1=>'Periode : 1/11/2026 - 16/11/2026'],[1=>'Opening Balance: 1000'],[1=>'Closing Balance: 1500'],$header,
++            [1=>1,2=>'2/11/2026',3=>'Synthetic withdrawal',5=>200,9=>800],
++            [1=>2,2=>'13/11/2026',3=>'Synthetic deposit',7=>700,9=>1500],
++            [9=>'Page 1 of 1'],$header,[1=>'Total Mutasi Debet : 200'],[1=>'Frekuensi Debet : 1'],[1=>'Total Mutasi Kredit : 700'],[1=>'Frekuensi Kredit : 1'],[6=>'Tanggal Cetak:',8=>'16/11/2026'],[6=>'Dicetak Oleh:',8=>'SYNTHETIC TEST ONLY']];
++        if($unknown)$rows[]=[1=>'Unknown report line'];return $rows;
++    }
++
++    public function test_printed_xls_headers_unpadded_dates_and_footer_are_context_not_transactions(): void
++    {
++        $r=$this->xls($this->printedBankRows());$this->assertCount(2,$r['rows']);$this->assertTrue($this->quality($r)['validated']);
++        $this->assertSame('2026-11-02',$r['rows'][0]['date']);$this->assertSame('2/11/2026',$r['source_records'][7]['cells'][2]);
++        $this->assertSame('EXCEL_REPORT_CONTEXT',$r['source_records'][10]['verified_context']);
++    }
++
++    public function test_unknown_xls_report_line_is_not_silently_discarded(): void
++    {
++        $r=$this->xls($this->printedBankRows(true));$this->assertFalse($this->quality($r)['validated']);$this->assertCount(3,$r['rows']);
+     }
+ 
+     private function quality(array $r): array
+--- before/faros-app/tests/Feature/ExcelImportWorkflowTest.php
++++ after/faros-app/tests/Feature/ExcelImportWorkflowTest.php
+@@ -133,4 +133,21 @@
+         app(StatementParsing::class)->execute($r->id);$this->assertSame('completed',$r->fresh()->status);
+     }
+ 
++    public function test_repeated_excel_header_is_audited_as_context_not_an_unresolved_transaction(): void
++    {
++        $path=tempnam(sys_get_temp_dir(),'faros-repeat-');$book=\PhpOffice\PhpSpreadsheet\IOFactory::load(resource_path('fixtures/parsing/statement-valid.xlsx'));
++        try{
++            $sheet=$book->getActiveSheet();$row=$sheet->getHighestDataRow()+1;
++            for($column=1;$column<=7;$column++)$sheet->setCellValue([$column,$row],$sheet->getCell([$column,8])->getValue());
++            $writer=new \PhpOffice\PhpSpreadsheet\Writer\Xls($book);$writer->setPreCalculateFormulas(false);$writer->save($path);
++            $i=app(StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic-repeat.xls');app(StatementIntake::class)->scan($i->id);
++            $r=app(StatementParsing::class)->request($this->maker,$i->id,['request_key'=>(string)Str::uuid()]);(new ParseStatement($r->id))->handle();
++            $this->assertSame('completed',$r->fresh()->status);
++            $record=\App\Models\StatementImportRow::where('statement_parse_run_id',$r->id)->where('source_row',$row)->sole();
++            $this->assertSame('CONTEXT',$record->record_kind);$this->assertSame('NON_TRANSACTION',$record->disposition);
++            $this->assertSame(2,\App\Models\StatementImportRow::where('statement_parse_run_id',$r->id)->where('disposition','ACCEPTED')->count());
++            $this->assertSame(100,app(ParsingProgress::class)->forRun($r->fresh())['validation_percent']);
++        }finally{$book->disconnectWorksheets();unlink($path);}
++    }
++
+ }
+--- before/docs/guides/BANK_EXCEL_IMPORT.md
++++ after/docs/guides/BANK_EXCEL_IMPORT.md
+@@ -1,3 +1,11 @@
++## Koreksi XLS bergambar ? 12 Desember 2026
++
++Gambar statis pada workbook kini dapat diabaikan oleh parser data. Macro, formula, kontrol, linked picture, hyperlink eksternal dan objek OLE tetap ditolak. Padding OLE setelah EOF seluruh worksheet tidak diperlakukan sebagai transaksi atau record aktif.
++
++Ekspor dengan kolom kosong, `Nomor Rekening`, tanggal d/m/YYYY tanpa nol awal, header identik berulang dan footer Page/Total Mutasi/Frekuensi/Tanggal Cetak/Dicetak Oleh dikenali sebagai layout laporan Excel. Baris konteks tetap tercatat pada inventaris dengan source_row asli; baris asing tetap perlu diperiksa. Perubahan ini tidak mengarang saldo awal/akhir yang tidak ada pada ekspor.
++
++Untuk PANIN SMA.xls yang diperiksa: pengguna mengonfirmasi DD/MM/YYYY. Upload ulang file asli, lalu pada Spreadsheet Mapping pilih **Hari/Bulan/Tahun (DD/MM/YYYY)** dan **Baca Excel Otomatis & Tampilkan Preview**. Konfirmasi baru dicatat sebagai bukti attempt saat Anda mengirim form; pemeriksaan teknis ini tidak membuat transaksi/approval.39baris transaksi terbaca; file asli tidak berubah. Bukti saldo awal/akhir eksplisit masih diperlukan untuk validasi finansial lengkap.
++
+ # Membaca rekening koran Excel (.xls dan .xlsx)
+ 
+ Buka **Rekening Koran ? Upload Manual**, pilih rekening/perusahaan/sumber yang sesuai, lalu pilih file asli `.xls` atau `.xlsx` (maksimal10MB) dan **Upload & Periksa**. Tidak perlu mengganti ekstensi atau mengonversi menjadi CSV. File masuk karantina; hanya hasil scan bersih dengan bukti sah yang dapat diparsing. Worker intake/parsing memproses alur existing.

@@ -54,7 +54,7 @@ class ReconciliationTasks
         foreach (ReconciliationTask::where('bank_transaction_id', $result->bank_transaction_id)->where('state', '!=', 'CLOSED')->lockForUpdate()->get() as $old) {
             $this->write($actor, ['state' => 'CLOSED', 'closed_at' => now('UTC')->format('Y-m-d H:i:s.u')], $old);
         }
-        $this->write($actor, ['id' => (string) Str::uuid(), 'company_id' => $result->company_id, 'sap_data_source_id' => $result->sap_data_source_id, 'bank_account_id' => $accountId, 'environment' => $result->environment, 'bank_match_result_id' => $result->id, 'bank_transaction_id' => $result->bank_transaction_id, 'assignee_id' => null, 'reason_code' => $result->reason_code === 'UNIQUE_EXACT_PROVISIONAL' ? 'MATCH_REVIEW_REQUIRED' : $result->reason_code, 'priority' => $result->matching_status === 'DISCREPANCY' ? 'High' : 'Normal', 'state' => 'OPEN', 'opened_at' => now('UTC')->format('Y-m-d H:i:s.u'), 'due_at' => null, 'closed_at' => null]);
+        $this->write($actor, ['id' => (string) Str::uuid(), 'company_id' => $result->company_id, 'sap_data_source_id' => $result->sap_data_source_id, 'bank_account_id' => $accountId, 'environment' => $result->environment, 'bank_match_result_id' => $result->id, 'bank_transaction_id' => $result->bank_transaction_id, 'assignee_id' => null, 'reason_code' => app(BankConfidenceSelection::class)->provisional($result->reason_code) ? 'MATCH_REVIEW_REQUIRED' : $result->reason_code, 'priority' => $result->matching_status === 'DISCREPANCY' ? 'High' : 'Normal', 'state' => 'OPEN', 'opened_at' => now('UTC')->format('Y-m-d H:i:s.u'), 'due_at' => null, 'closed_at' => null]);
     }
 
     public function change(User $actor, string $id, int $version, string $action, ?int $assignee = null): ReconciliationTask
@@ -91,7 +91,7 @@ class ReconciliationTasks
                 app(BankMatchingState::class)->verify($state);$workflow='DRAFT';
                 if($changed->state==='ON_HOLD'){$workflow='ON_HOLD';}
                 elseif($state->reconciliation_case_id){$case=\App\Models\ReconciliationCase::findOrFail($state->reconciliation_case_id);app(ReconciliationWorkflow::class)->integrity($case);$workflow=match($case->status){'submitted'=>'IN_REVIEW','reviewed'=>'PENDING_APPROVAL','changes_requested'=>'RETURNED','rejected'=>'REJECTED','approved'=>'FINALIZED',default=>'DRAFT'};}
-                elseif($state->bank_match_result_id){$result=BankMatchResult::findOrFail($state->bank_match_result_id);app(SmartBankMatching::class)->resultIntegrity($result);$workflow=$result->reason_code==='UNIQUE_EXACT_PROVISIONAL'?'READY_FOR_REVIEW':'DRAFT';}
+                elseif($state->bank_match_result_id){$result=BankMatchResult::findOrFail($state->bank_match_result_id);app(SmartBankMatching::class)->resultIntegrity($result);$workflow=app(BankConfidenceSelection::class)->provisional($result->reason_code)?'READY_FOR_REVIEW':'DRAFT';}
                 app(BankMatchingState::class)->save($actor,\App\Models\BankTransaction::findOrFail($task->bank_transaction_id),['workflow_status'=>$workflow]);
             }
             return $changed;

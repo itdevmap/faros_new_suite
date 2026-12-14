@@ -76,7 +76,7 @@ class BankMatchingController extends Controller
         $ids = $this->ids($r);
         $f = $r->validate(['account_id' => ['nullable', 'integer'], 'environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'PARTIAL_MATCH', 'UNMATCHED', 'DISCREPANCY', 'AMBIGUOUS', 'NEEDS_REVIEW', 'ON_HOLD'])], 'q' => ['nullable', 'string', 'max:64']]);
         $environment = $f['environment'] ?? (config('faros.data_partition'));
-        $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('bank_code')->orderBy('id')->get(['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'currency_code']);
+        $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('bank_code')->orderBy('id')->get(['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'account_number', 'currency_code']);
         $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
         if (isset($f['account_id']) && ! $account) { abort(404); }
         $snapshots = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)
@@ -140,9 +140,21 @@ class BankMatchingController extends Controller
     {
         $this->ids($r, 'bank.match.create');
         try {
-            $run = app(SmartBankMatching::class)->request($r->user(), $r->only('bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key'));
+            $run = $r->expectsJson() && $r->boolean('automatic_candidate')
+                ? app(SmartBankMatching::class)->refresh($r->user(), $r->only('bank_account_id','sap_snapshot_id','cutoff'), $r->boolean('retry'))
+                : app(SmartBankMatching::class)->request($r->user(), $r->only('bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key'));
+            if ($r->expectsJson()) { return response()->json(['id'=>$run->id,'status'=>$run->status,'status_url'=>route('bank.matching.status',$run->id),'wait_only'=>true,'source_revision'=>$r->attributes->get('faros.context')['revision']??null])->header('Cache-Control','private, no-store'); }
             return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $run->bank_account_id, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff])->with('status', 'Pencarian kandidat mengantre. Hasil dan progres mengikuti worker; approval tetap terpisah.');
-        } catch (DomainException $e) { return $this->refused($e); }
+        } catch (DomainException $e) {
+            if ($r->expectsJson()) {
+                if ($e->getMessage()==='BANK_MATCH_ALREADY_PENDING' && ($pending=app(SmartBankMatching::class)->pending((int)$r->input('bank_account_id'))) && in_array($pending->company_id,$this->ids($r),true)) {
+                    app(SmartBankMatching::class)->runIntegrity($pending);
+                    return response()->json(['id'=>$pending->id,'status'=>$pending->status,'status_url'=>route('bank.matching.status',$pending->id),'wait_only'=>true,'source_revision'=>$r->attributes->get('faros.context')['revision']??null])->header('Cache-Control','private, no-store');
+                }
+                return response()->json(['message'=>OperationMessage::forCode($e->getMessage())],409)->header('Cache-Control','private, no-store');
+            }
+            return $this->refused($e);
+        }
     }
 
     public function status(Request $r, string $run)
@@ -193,7 +205,7 @@ class BankMatchingController extends Controller
         $d = $r->validate(['result_ids' => ['required', 'array', 'min:1', 'max:100'], 'result_ids.*' => ['required', 'uuid', 'distinct'], 'request_key' => ['required', 'uuid']]);
         try {
             $case = app(SmartBankMatching::class)->accept($r->user(), $d['result_ids'], $d['request_key']);
-            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $case->bank_account_id, 'case_id' => $case->id, 'cutoff' => $case->cutoff])->with('status', 'Saran menjadi draft FAROS. Lanjutkan submit, review, dan approval sesuai hak akses.');
+            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $case->bank_account_id, 'case_id' => $case->id, 'snapshot_id' => $case->sap_snapshot_id, 'bank_transaction_id' => $case->payload['allocations'][0]['bank_transaction_id'] ?? null, 'cutoff' => $case->cutoff])->with('status', 'Saran menjadi draft FAROS. Lanjutkan submit, review, dan approval sesuai hak akses.');
         } catch (DomainException $e) { return $this->refused($e); }
     }
 

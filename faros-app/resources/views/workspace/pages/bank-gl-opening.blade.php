@@ -5,7 +5,7 @@
     <strong>Saldo awal GL dari SAP</strong>
     <p role="status" data-gl-opening-label>
         @if($openingState['status']==='completed')
-            Saldo awal GL berhasil diperiksa. Perbandingan memakai saldo awal ditambah mutasi periode.
+            Bukti saldo GL berhasil diperiksa sampai {{ $openingState['verified_through'] ?? $snapshot->period_end }}.
         @elseif($openingBusy)
             {{ $openingState['status']==='queued'?'Menunggu worker SAP':'Membaca riwayat jurnal SAP' }} · {{ $openingState['progress']??0 }}%
         @elseif($openingState['status']==='failed')
@@ -23,6 +23,7 @@
         @include('workspace.pages.v2.source-fields')
         <input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}">
         <input type="hidden" name="account_id" value="{{ $account->id }}">
+        <input type="hidden" name="balance_date" value="{{ $bankGlAnalysis['comparison']['window'][1] ?? $cutoff }}">
         <button class="control-button control-primary" type="submit" data-pending-label="Mengantrekan…" @disabled($openingBusy)>{{ $openingState['status']==='failed'?'Coba Lagi':'Ambil Saldo GL dari SAP' }}</button>
     </form>
     @endif

@@ -30,7 +30,7 @@ $opsAllowed = app(\App\Services\AccessControl::class)->allows(auth()->user(),'ad
 <script src="{{ asset('js/responsive-tables.js') }}?v={{ filemtime(public_path('js/responsive-tables.js')) }}" defer></script>
 </head><body class="premium-page">
 <a class="skip-link" href="#main-content">Lewati ke konten</a>
-<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ filemtime(public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
+<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ ($dashboard2??false)?' v3-bank-consolidation':'' }}{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ filemtime(public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
 <link rel="stylesheet" href="{{ asset('css/dashboard-v3.css') }}">
 @if($isStatements)<link rel="stylesheet" href="{{ asset('css/statements-v3.css') }}">@endif
 @if($isBank)<link rel="stylesheet" href="{{ asset('css/bank-v3.css') }}">@endif

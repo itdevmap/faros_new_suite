@@ -81,7 +81,7 @@ class StatementWorkflow
             }$next = $s->version + 1;
             $hash = hash('sha256', json_encode(['before' => $before, 'after' => $after, 'reason' => $d['reason_code'], 'version' => $next], JSON_THROW_ON_ERROR));
             $c = StatementCorrection::create(['id' => (string) Str::uuid(), 'bank_statement_id' => $s->id, 'actor_id' => $actor->id, 'version' => $next, 'reason_code' => $d['reason_code'], 'before_data' => $before, 'after_data' => $after, 'change_hash' => $hash, 'occurred_at' => now('UTC')]);
-            $quality = app(StatementValidation::class)->check($e['account'], $e['result'], $rows);
+            $quality = app(StatementValidation::class)->check($e['account'], $e['result'], $rows, $s->source_checksum);
             $s->update(['normalized_rows' => $rows, 'source_checks' => $quality['checks'], 'evidence_status' => $quality['validated'] ? 'validated_source' : 'incomplete', 'version' => $next, 'status' => 'draft', 'reviewer_id' => null, 'reviewed_at' => null]);
             app(AuditTrailService::class)->append('statements', 'statement.corrected', 'statement_correction', $c->id, $actor->id, $s->company_id, after: ['checksum' => $hash, 'version' => $next, 'entity_ids' => [$s->id], 'changed_fields' => array_keys($after)]);
         });

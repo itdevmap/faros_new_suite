@@ -33,6 +33,8 @@ class WorkspaceNavigation
             'sap' => [config('faros.modules.sap.label'), 'sync', $workspace('sap'), $canView('sap.view')],
             'administration' => ['Otorisasi & Audit', 'shield', $workspace('administration'), (bool) app(AdministrationController::class)->allowedTabs($user)],
             'master-data' => [config('faros.modules.master-data.label'), config('faros.modules.master-data.icon'), $workspace('master-data'), (bool) MasterDataController::allowedTabs($user)],
+            'dashboard-bank' => ['Konsolidasi Saldo Bank', 'bank', route('dashboard.bank-consolidation'),
+                app(\App\Services\Reporting\BankBalanceConsolidation::class)->allowed($user)],
         ];
 
         $groups = [];
@@ -56,6 +58,9 @@ class WorkspaceNavigation
     {
         if ($reportCenter || $request->routeIs('reports.*')) {
             return 'reports';
+        }
+        if ($request->routeIs('dashboard.bank-consolidation')) {
+            return 'dashboard-bank';
         }
         if ($request->routeIs('dashboard', 'management.*')) {
             return 'dashboard';

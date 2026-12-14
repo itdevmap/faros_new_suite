@@ -1,0 +1,71 @@
+{
+    "snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+    "activity_start": "2026-01-01",
+    "snapshot_end": "2026-12-12",
+    "production_enabled": true,
+    "sync_permission": true,
+    "complete_history": false,
+    "state": {
+        "status": "running",
+        "progress": 91,
+        "records": 19485,
+        "through": "2026-11-30",
+        "run_id": "29d33c0b-783a-4ac4-aecf-61047b401da3",
+        "updated_at": 1797071229
+    },
+    "accounts": [
+        {
+            "id": 3,
+            "currency": "IDR",
+            "mapped": true,
+            "opening_proven": false
+        },
+        {
+            "id": 4,
+            "currency": "IDR",
+            "mapped": true,
+            "opening_proven": false
+        },
+        {
+            "id": 5,
+            "currency": "IDR",
+            "mapped": true,
+            "opening_proven": false
+        },
+        {
+            "id": 6,
+            "currency": "IDR",
+            "mapped": true,
+            "opening_proven": false
+        }
+    ],
+    "jobs": [
+        {
+            "id": 217,
+            "type": "App\\Jobs\\SyncSapPeriod",
+            "reserved_at": 1797069847,
+            "attempts": 1,
+            "created_at": 1797069846
+        },
+        {
+            "id": 223,
+            "type": "App\\Jobs\\PrepareBankGlOpening",
+            "reserved_at": null,
+            "attempts": 0,
+            "created_at": 1797070622
+        }
+    ],
+    "sap_worker": {
+        "running": false,
+        "locked": true,
+        "state": "unresponsive",
+        "queues": [
+            "sap"
+        ]
+    },
+    "sap_worker_metadata": {
+        "pid": 1684,
+        "heartbeat": 1797069847,
+        "busy_until": 1797070457
+    }
+}

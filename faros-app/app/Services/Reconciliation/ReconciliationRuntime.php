@@ -11,7 +11,7 @@ class ReconciliationRuntime {
     public function worker():array {
         $path=$this->path();$handle=fopen($path.'.lock','c+');if(!$handle){return ['running'=>false];}
         $free=flock($handle,LOCK_EX|LOCK_NB);if($free){flock($handle,LOCK_UN);}fclose($handle);
-        $data=is_file($path.'.json')?json_decode(file_get_contents($path.'.json'),true):[];
+        $data=is_file($path.'.json')?(json_decode(@file_get_contents($path.'.json')?:'{}',true)??[]):[];
         $fresh=time()-($data['heartbeat']??0)<30||($data['busy_until']??0)>time();
         return ['running'=>!$free&&$fresh,'queues'=>['bank_matching','reconciliation_batches']];
     }

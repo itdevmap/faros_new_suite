@@ -1,0 +1,157 @@
+{
+  "all_passed": true,
+  "tests": 16,
+  "assertions": 205,
+  "browser_checks": 27,
+  "reverse_patch_checked": true,
+  "migrations": 35,
+  "non_audit_writes": [],
+  "actual": {
+    "status": "READY",
+    "seconds": 5.2049620151519775,
+    "scope": "c78c3109273ab314d2e6b91e641c23d6799e3f11e83014a11154e8242f7ec7f5",
+    "prepared_at": "2026-12-13T17:45:17+00:00",
+    "accounts": 9,
+    "pending": false,
+    "groups": {
+      "IDR": {
+        "currency": "IDR",
+        "accounts": 9,
+        "counts": {
+          "VALID": 0,
+          "REVIEW": 0,
+          "PROVISIONAL": 9,
+          "MISSING": 0
+        },
+        "verified": null,
+        "verified_known": 0,
+        "provisional": "1150973606.2500",
+        "provisional_known": 9,
+        "gl": null,
+        "gl_known": 0,
+        "difference": null,
+        "difference_known": 0,
+        "paired_bank": null,
+        "paired_gl": null
+      }
+    },
+    "companies": [
+      {
+        "id": 3,
+        "accounts": 5
+      },
+      {
+        "id": 2,
+        "accounts": 0
+      },
+      {
+        "id": 1,
+        "accounts": 4
+      }
+    ]
+  },
+  "files": {
+    "faros-app/app/Services/Reporting/DashboardDisplayProjection.php": {
+      "before_sha256": "311c187e20c20b8c35cbd68c537e0449608175eb8fc9b706703275dc111997ba",
+      "after_sha256": "f3484cc90d565e9fd41e2b7cbad186955c84b17f1dd06e0925b5e4beed0ddb49"
+    },
+    "faros-app/app/Http/Controllers/BankConsolidationController.php": {
+      "before_sha256": "1cba1544f1b0c9e8dd1f63f91d2fa13e6271b576e52c7534d7bd2687aefe4b8d",
+      "after_sha256": "a894134b3fff71d7930af21601374fc3b1363f4c02e6c7f75979fee2180d8ec3"
+    },
+    "faros-app/public/js/bank-consolidation.js": {
+      "before_sha256": "b0988ef06c0f9a1364ffdb51af5094e9833e0a4ae62ad3280167579a8653dba8",
+      "after_sha256": "b510370a65b09a56d098c0d08e80d5c093467ca1629ffb2e071e7f172e200a34"
+    },
+    "faros-app/resources/views/workspace/pages/bank-consolidation.blade.php": {
+      "before_sha256": "11447f7a9236afa83eb64c04e50e618f8c281b64e31fc52ee6f01d7a8ecaaca6",
+      "after_sha256": "569a1b7026601cf3d598ff458c069f383a1a091b4080dfb59f3db82acc07af49"
+    },
+    "faros-app/tests/Feature/BankBalanceConsolidationTest.php": {
+      "before_sha256": "16f906e9890b44376f5c4c032d0751dc97ab562b7eceee7792918791259e000d",
+      "after_sha256": "910413751718a1001fb01f86dcaf70a15e7abbc61cefddf401ebff806787b838"
+    }
+  },
+  "cases": [
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_exact_verified_bank_and_same_date_gl_with_traceability_and_no_finance_or_sap_writes",
+      "assertions": 16,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_historical_balance_is_provisional_and_missing_accounts_do_not_turn_into_zero",
+      "assertions": 8,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_shared_coa_never_duplicates_gl_or_hides_valid_bank_evidence",
+      "assertions": 5,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_currency_environment_and_source_isolation",
+      "assertions": 7,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_permission_is_rechecked_for_service_and_route",
+      "assertions": 7,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_ready_page_has_actual_data_drilldowns_and_guarded_export",
+      "assertions": 17,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_pending_navigation_does_not_build_financial_read_model",
+      "assertions": 6,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_cold_page_shows_authorized_account_metadata_without_fabricating_balances",
+      "assertions": 17,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_refresh_reports_worker_state_without_returning_financial_payload",
+      "assertions": 21,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_consolidation_retains_same_scope_values_during_refresh_but_not_expired_or_changed_source",
+      "assertions": 14,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_thirteen_authorized_companies_and_sixty_accounts_are_dynamic_without_dummy_balances",
+      "assertions": 8,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.BankBalanceConsolidationTest::test_current_weekly_workspace_and_sap_navigation_keep_existing_routes_and_approval_boundaries",
+      "assertions": 23,
+      "evidence": "tests.xml"
+    },
+    {
+      "name": "Tests.Feature.DashboardDisplayPerformanceTest::test_ready_dashboard_keeps_valid_report_and_polls_pending_bank_component",
+      "assertions": 14,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "name": "Tests.Feature.DashboardDisplayPerformanceTest::test_status_get_reads_current_bank_progress_and_publishes_only_revision_metadata",
+      "assertions": 18,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "name": "Tests.Feature.DashboardDisplayPerformanceTest::test_verified_bank_can_display_while_the_full_report_is_still_preparing",
+      "assertions": 16,
+      "evidence": "tests-related.xml"
+    },
+    {
+      "name": "Tests.Feature.DashboardDisplayPerformanceTest::test_bank_status_read_cannot_bypass_revoked_company_rights",
+      "assertions": 8,
+      "evidence": "tests-related.xml"
+    }
+  ]
+}

@@ -5,6 +5,12 @@ use Tests\TestCase;
 
 class SapRuntimeTest extends TestCase
 {
+    public function test_startup_identity_binds_database_environment_and_queue_transport():void {
+        $runtime=app(SapRuntime::class);$before=$runtime->identity();
+        foreach(['queue.connections.database.table'=>'other_jobs','database.connections.mysql.database'=>'other_schema','queue.connections.database.retry_after'=>901] as $key=>$value){$old=config($key);config([$key=>$value]);$this->assertNotSame($before,$runtime->identity());config([$key=>$old]);}
+        $this->assertSame($before,$runtime->identity());
+        $this->artisan('faros:sap:work',['--runtime-key'=>str_repeat('0',64),'--once'=>true])->expectsOutput('Worker runtime target differs; startup refused.')->assertExitCode(1);
+    }
     public function test_environment_database_and_queue_are_isolated():void {
         $a=app(SapRuntime::class)->path();$original=config('database.connections.mysql.database');config(['database.connections.mysql.database'=>$original.'_other']);$b=app(SapRuntime::class)->path();$this->assertNotSame($a,$b);$this->assertSame(['sap'],app(SapRuntime::class)->worker()['queues']);config(['database.connections.mysql.database'=>$original]);
     }

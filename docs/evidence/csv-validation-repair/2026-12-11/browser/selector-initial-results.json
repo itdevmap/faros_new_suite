@@ -1,0 +1,65 @@
+{
+  "checks": [
+    {
+      "name": "production_source_applied",
+      "passed": true
+    },
+    {
+      "name": "both_original_uploads_visible",
+      "passed": true
+    },
+    {
+      "name": "actual_scans_clean",
+      "passed": true
+    },
+    {
+      "name": "both_current_parsers_completed",
+      "passed": true
+    },
+    {
+      "name": "account3_actual_validation100",
+      "passed": true
+    },
+    {
+      "name": "desktop_no_page_overflow",
+      "passed": true
+    },
+    {
+      "name": "mobile_no_page_overflow",
+      "passed": true
+    }
+  ],
+  "scope": "Production upload history GET; owned login/global-context only, no financial POST",
+  "rows": [
+    {
+      "prefix": "#90a5e2a8",
+      "security": "Bersih",
+      "parser": "Parser: completed "
+    },
+    {
+      "prefix": "#fc2ce206",
+      "security": "Bersih",
+      "parser": "Parser: completed "
+    }
+  ],
+  "failure_page": {
+    "path": "/workspace/statements",
+    "title": "Rekening Koran \u2014 Data Operasional \u00b7 FAROS",
+    "heading": "Rekening Koran",
+    "selects": [
+      "context_company_id",
+      "source_choice",
+      "import_id",
+      "mapping[date_order]",
+      "mapping[delimiter]",
+      "mapping[date_format]",
+      "mapping[amount_locale]",
+      "mapping[order]",
+      "mapping[pdf_mode]"
+    ],
+    "shell": "true"
+  },
+  "failure": "RuntimeError:UI_READINESS_TIMEOUT",
+  "javascript_errors": [],
+  "own_browser_stopped": true
+}

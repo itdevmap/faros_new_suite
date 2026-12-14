@@ -1,0 +1,159 @@
+--- a/faros-app/app/Http/Controllers/BankConsolidationController.php
++++ b/faros-app/app/Http/Controllers/BankConsolidationController.php
+@@ -39,8 +39,12 @@
+             if($latest)$input['cutoff']=$latest;
+         }
+         $companies = Company::whereIn('id', $allowed)->orderBy('company_code')->get();
+-        $currencies = BankAccount::whereIn('company_id',$ids)->where('environment',$input['environment'])->where('is_active',true)
+-            ->when($input['source_id'],fn($q,$id)=>$q->where('sap_data_source_id',$id))->distinct()->orderBy('currency_code')->pluck('currency_code')->all();
++        // Account metadata is cheap and authorized independently of financial proof.
++        // Keep the workspace useful while the worker verifies monetary values.
++        $accountSummary = BankAccount::whereIn('company_id',$ids)->where('environment',$input['environment'])->where('is_active',true)
++            ->when($input['source_id'],fn($q,$id)=>$q->where('sap_data_source_id',$id))
++            ->selectRaw('company_id, currency_code, COUNT(*) AS account_count')->groupBy('company_id','currency_code')->get();
++        $currencies = $accountSummary->pluck('currency_code')->unique()->sort()->values()->all();
+         $currency = $data['currency'] ?? ($currencies[0] ?? 'IDR');
+         try { $display = app(DashboardDisplayProjection::class)->read('bank_consolidation', $request->user(), $input); }
+         catch (\DomainException) { $display = ['status'=>'FAILED','data'=>null,'prepared_at'=>null]; }
+@@ -79,7 +83,7 @@
+         app(AuditTrailService::class)->append('reports','reports.bank_consolidation_viewed','dashboard',actorId:$request->user()->id,
+             after:['environment'=>$input['environment'],'status'=>$display['status'],'counts'=>['companies'=>count($ids)],'description'=>'Exact cutoff '.$input['cutoff']]);
+         $operational=true;$dashboard2=true;$dashboardWorkspace=true;$preview=[];
+-        return response()->view('workspace.pages.bank-consolidation',compact('input','display','model','visible','currency','currencies','companies','data','canExport','operational','dashboard2','dashboardWorkspace','preview'))->header('Cache-Control','private, no-store');
++        return response()->view('workspace.pages.bank-consolidation',compact('input','display','model','visible','currency','currencies','companies','accountSummary','data','canExport','operational','dashboard2','dashboardWorkspace','preview'))->header('Cache-Control','private, no-store');
+     }
+ 
+     private function matches(array $company,array $r,array $data): bool
+--- a/faros-app/public/js/bank-consolidation.js
++++ b/faros-app/public/js/bank-consolidation.js
+@@ -22,18 +22,30 @@
+     if (panel.dataset.displayStatus !== 'PREPARING') return;
+     const href = location.href;
+     const revision = document.querySelector('[data-global-source]')?.dataset.sourceRevision;
+-    const poller = createDisplayPoller({attempts:30, delay:5000,
+-        current: () => panel.isConnected && location.href === href && revision === document.querySelector('[data-global-source]')?.dataset.sourceRevision,
++    const retry = panel.querySelector('[data-d2-retry]');
++    const message = panel.querySelector('[data-d2-message]');
++    const poller = createDisplayPoller({attempts:120, delay:5000,
++        current: () => panel.isConnected && location.href === href && !document.querySelector('#premium-shell[aria-busy="true"]') && revision === document.querySelector('[data-global-source]')?.dataset.sourceRevision,
+         read: async signal => {
+             const url = new URL(href); url.searchParams.set('refresh','1');
+             const response = await fetch(url, {signal, credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}});
+             if (!response.ok || response.redirected) throw new Error('display');
+             const state = await response.json();
+-            if (state.status === 'READY') { location.reload(); return false; }
++            if (['READY','FAILED','WORKER_REQUIRED'].includes(state.status)) { location.reload(); return false; }
+             if (state.status !== 'PREPARING') throw new Error('preparation');
+             return true;
+         },
+-        failed: () => { panel.querySelector('[data-d2-message]').textContent = 'Ringkasan belum siap. Periksa worker rekonsiliasi atau muat ulang untuk mencoba kembali.'; }
++        failed: reason => {
++            message.textContent = reason === 'limit'
++                ? 'Pemeriksaan masih menunggu worker. Pilih Coba lagi untuk melanjutkan pemantauan, atau periksa worker di System.'
++                : 'Koneksi pembaruan terputus. Pilih Coba lagi untuk memeriksa hasil tanpa mengubah data.';
++            if (retry) retry.hidden = false;
++        }
++    });
++    retry?.addEventListener('click', () => {
++        retry.hidden = true;
++        message.textContent = 'Memeriksa hasil worker. Halaman diperbarui setelah siap.';
++        poller.start(true);
+     });
+     poller.start();
+ }
+--- a/faros-app/resources/views/workspace/pages/bank-consolidation.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-consolidation.blade.php
+@@ -6,7 +6,7 @@
+ $group=$model['groups'][$currency]??[];
+ $money=fn($v)=>$v===null?'N/A':app(\App\Support\OperationalDashboard::class)->money($v,$currency);
+ $labels=['VALID'=>'Saldo valid / terverifikasi','REVIEW'=>'Perlu review (saldo / GL)','PROVISIONAL'=>'Data sementara','MISSING'=>'Belum tersedia'];
+-$counts=$group['counts']??array_fill_keys(array_keys($labels),0);$n=$group['accounts']??0;
++$counts=$group['counts']??array_fill_keys(array_keys($labels),0);$n=$group['accounts']??(int)$accountSummary->where('currency_code',$currency)->sum('account_count');
+ $link=fn($extra)=>route('dashboard.bank-consolidation',array_merge(request()->except(['refresh','format','status','issue']),$extra));
+ $sum=fn($rows,$key)=>count($values=array_values(array_filter(array_column($rows,$key),fn($v)=>$v!==null)))?\App\Support\Decimal::sum($values):null;
+ $scopeRows=array_values(array_filter($model['rows']??[],fn($r)=>$r['currency']===$currency));
+@@ -22,16 +22,16 @@
+ @if(!empty($data['issue']))<p class="d2-table-note">Detail difilter: {{ $data['issue']==='difference'?'hanya selisih Bank–GL yang terukur':'saldo bank terverifikasi dengan GL belum tersedia' }}. <a href="{{ $link([]) }}">Hapus filter</a></p>@endif
+ @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
+ @if($display['status']!=='READY' || !empty($model['pending']))
+-<div class="d2-pending" role="status" aria-live="polite"><strong>{{ ($display['status']==='PREPARING' || !empty($model['pending']))?'Menyiapkan konsolidasi saldo…':'Ringkasan belum tersedia' }}</strong><span data-d2-message>{{ ($display['status']==='PREPARING' || !empty($model['pending']))?'Pemeriksaan bukti berlangsung di worker. Halaman diperbarui setelah siap.':'Periksa worker rekonsiliasi dan bukti sumber, lalu coba muat ulang.' }}</span><a href="{{ $link([]) }}">Muat ulang</a></div>
++<div class="d2-pending" role="status" aria-live="polite"><strong>{{ ($display['status']==='PREPARING' || !empty($model['pending']))?'Menyiapkan konsolidasi saldo…':'Ringkasan belum tersedia' }}</strong><span data-d2-message>{{ ($display['status']==='PREPARING' || !empty($model['pending']))?'Pemeriksaan bukti berlangsung di worker. Halaman diperbarui setelah siap.':'Periksa worker rekonsiliasi dan bukti sumber, lalu coba muat ulang.' }}</span><button type="button" class="v3-global-apply" data-d2-retry hidden>Coba lagi</button><a href="{{ $link([]) }}">Muat ulang</a></div>
+ @endif
+ <section class="d2-kpis" aria-label="Indikator konsolidasi">
+-@foreach([['bank','Total Saldo Bank (Terverifikasi)',$money($group['verified']??null),($group['verified_known']??0).' / '.$n.' rekening tepat cut-off'],['coins','Saldo Sementara (Belum Terverifikasi)',$money($group['provisional']??null),($group['provisional_known']??0).' rekening · dikecualikan dari saldo valid'],['bank','Total Perusahaan',(string)count($input['company_ids']),'Seluruh perusahaan dalam scope'],['statement','Total Rekening Aktif',isset($model['account_count'])?(string)$model['account_count']:'—','Semua mata uang · '. $n.' rekening '.$currency]] as [$icon,$title,$value,$note])
++@foreach([['bank','Total Saldo Bank (Terverifikasi)',$money($group['verified']??null),$model?($group['verified_known']??0).' / '.$n.' rekening tepat cut-off':'Bukti saldo sedang diperiksa'],['coins','Saldo Sementara (Belum Terverifikasi)',$money($group['provisional']??null),$model?($group['provisional_known']??0).' rekening · dikecualikan dari saldo valid':'Bukti saldo sedang diperiksa'],['bank','Total Perusahaan',(string)count($input['company_ids']),'Seluruh perusahaan dalam scope'],['statement','Total Rekening Aktif',(string)($model['account_count']??$accountSummary->sum('account_count')),'Semua mata uang · '. $n.' rekening '.$currency]] as [$icon,$title,$value,$note])
+ <article class="d2-card d2-kpi"><span class="d2-icon"><x-ui.icon :name="$icon" :size="32"/></span><div><h2>{{ $title }}</h2><strong>{{ $value }}</strong><small>{{ $note }}</small></div></article>
+ @endforeach
+ </section>
+ 
+ <div class="d2-main-grid">
+-<section class="d2-card d2-company-panel"><header><h2><x-ui.icon name="bank"/>Konsolidasi Saldo Bank per Perusahaan</h2><div class="d2-panel-actions"><button type="button" data-d2-expand>Saldo per Rekening</button>@if($canExport && $model)<a href="{{ $link(['format'=>'csv','status'=>$data['status']??null,'issue'=>$data['issue']??null]) }}">↓ Ekspor</a>@endif</div></header>
++<section class="d2-card d2-company-panel"><header><h2><x-ui.icon name="bank"/>Konsolidasi Saldo Bank per Perusahaan</h2><div class="d2-panel-actions"><button type="button" data-d2-expand @disabled(!$model)>Saldo per Rekening</button>@if($canExport && $model)<a href="{{ $link(['format'=>'csv','status'=>$data['status']??null,'issue'=>$data['issue']??null]) }}">↓ Ekspor</a>@endif</div></header>
+ <details class="d2-filter-drawer" @if(!empty($data['q'])||!empty($data['status'])||!empty($data['issue'])) open @endif><summary>Filter rekening, mata uang, pencarian & urutan · {{ $currency }}</summary><form method="get" class="d2-filters" action="{{ route('dashboard.bank-consolidation') }}">
+ <label>Cut-off<input type="date" name="cutoff" value="{{ $input['cutoff'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}"></label>
+ @if(!empty($data['issue']))<input type="hidden" name="issue" value="{{ $data['issue'] }}">@endif<input type="hidden" name="environment" value="{{ $input['environment'] }}">@if($input['source_id'])<input type="hidden" name="source_id" value="{{ $input['source_id'] }}">@endif @if(count($input['company_ids'])===1)<input type="hidden" name="company_id" value="{{ $input['company_ids'][0] }}">@endif
+@@ -49,7 +49,15 @@
+ <tr id="d2-company-{{ $company['id'] }}" class="d2-detail" hidden><td colspan="9"><strong>{{ $company['name'] }} · {{ $currency }}</strong><table><thead><tr><th>Bank / Rekening</th><th>COA</th><th>Terverifikasi</th><th>Sementara / tanggal bukti</th><th>GL / selisih</th><th>Bukti / status</th></tr></thead><tbody>
+ @forelse($company['visible_rows'] as $r)<tr><td><a href="{{ $r['url'] }}">{{ $r['bank'] }} · {{ $r['account'] }}</a><small>{{ $r['currency'] }} · Sumber #{{ $r['source_id'] }}</small></td><td>{{ $r['coa']??'Belum dipetakan' }}</td><td>{{ $money($r['verified']) }}</td><td>{{ $money($r['provisional']) }}<small>{{ $r['evidence_date']??'Tidak tersedia' }}</small></td><td>{{ $money($r['gl']) }}<small>Selisih {{ $money($r['difference']) }}</small></td><td><span class="d2-badge">{{ $labels[$r['status']] }}</span><small>{{ $r['reason'] }}</small><small>{{ str_replace('lihat status pengambilan GL di atas','buka Bank-to-GL untuk rincian bukti',$r['gl_reason']) }}</small><small>Batas snapshot SAP {{ $r['snapshot_cutoff']??'Tidak tersedia' }}</small><small>Sync {{ $r['last_sync']??'Belum tersedia' }} UTC</small>@if($r['source_url'])<a href="{{ $r['source_url'] }}">Dokumen sumber ↗</a>@endif<small>{{ $r['unfinished']===null?'Finalisasi transaksi belum dapat diperiksa':$r['unfinished'].' matched belum final (bulan terpilih)' }}</small></td></tr>@empty<tr><td colspan="6">Tidak ada rekening dalam mata uang/filter ini.</td></tr>@endforelse
+ </tbody></table></td></tr>
+-@empty<tr><td colspan="9">{{ $model?'Tidak ada perusahaan sesuai filter.':'Menunggu ringkasan terverifikasi dari worker.' }}</td></tr>@endforelse
++@empty
++@if(!$model)
++@foreach($companies->whereIn('id',$input['company_ids']) as $company)
++<tr data-d2-company-pending><td>{{ $loop->iteration }}</td><td>{{ $company->company_code }}</td><td>{{ $accountSummary->where('company_id',$company->id)->sum('account_count') }}</td><td colspan="5">Bukti saldo sedang diperiksa · {{ $currency }} · belum ada nilai terverifikasi</td><td>—</td></tr>
++@endforeach
++@else
++<tr><td colspan="9">Tidak ada perusahaan sesuai filter.</td></tr>
++@endif
++@endforelse
+ </tbody><tfoot><tr><td colspan="3">Subtotal tersedia · {{ count($input['company_ids']) }} perusahaan · {{ $currency }}</td><td>{{ $money($group['verified']??null) }}</td><td>{{ $money($group['provisional']??null) }}</td><td>{{ $money($group['gl']??null) }}</td><td>{{ $money($group['difference']??null) }}</td><td colspan="2">{{ $group['difference_known']??0 }}/{{ $n }} pasangan</td></tr></tfoot></table></div>
+ <p class="d2-table-note">KPI dan total mencakup scope perusahaan; pencarian/status menyaring detail. Rekening dalam mata uang lain tetap dapat dipilih melalui filter. COA bersama tidak dijumlah ganda. Selisih hanya dari pasangan lengkap; bukan pengurangan subtotal dengan cakupan berbeda. @if(($group['difference_known']??0)>0) Bank berpasangan {{ $money($group['paired_bank']??null) }} − GL berpasangan {{ $money($group['paired_gl']??null) }} = {{ $money($group['difference']) }}.@endif</p>
+ </section>
+--- a/faros-app/tests/Feature/BankBalanceConsolidationTest.php
++++ b/faros-app/tests/Feature/BankBalanceConsolidationTest.php
+@@ -98,6 +98,45 @@
+         Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($job)=>$job->kind==='bank_consolidation');
+         Http::assertNothingSent();
+     }
++    public function test_cold_page_shows_authorized_account_metadata_without_fabricating_balances(): void
++    {
++        Queue::fake();config(['queue.default'=>'database']);
++        $this->extra(['environment'=>'Production']);$this->extra(['currency_code'=>'USD']);
++        $this->mock(BankBalanceConsolidation::class)->makePartial()->shouldNotReceive('build');
++        $response=$this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',[
++            'company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-01','currency'=>'IDR']));
++        $response->assertOk()->assertSee('data-d2-company-pending',false)->assertSee($this->company->company_code)
++            ->assertSee('Bukti saldo sedang diperiksa')->assertSee('data-d2-retry',false)
++            ->assertDontSee('0 / 0 rekening tepat cut-off')->assertDontSee('format=csv',false);
++        $this->assertNull($response->viewData('model'));
++        $this->assertMatchesRegularExpression('/Total Rekening Aktif<\/h2><strong>2<\/strong>/', $response->getContent());
++        $response->assertDontSee('0 rekening · dikecualikan dari saldo valid');
++        $summary=$response->viewData('accountSummary');
++        $this->assertSame(2,(int)$summary->sum('account_count'));
++        $this->assertSame(1,(int)$summary->where('currency_code','IDR')->sum('account_count'));
++        $this->assertSame([$this->company->id],$summary->pluck('company_id')->unique()->all());
++        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class);
++        Http::assertNothingSent();
++    }
++    public function test_refresh_reports_worker_state_without_returning_financial_payload(): void
++    {
++        $projection=$this->mock(DashboardDisplayProjection::class);
++        foreach(['PREPARING','FAILED','WORKER_REQUIRED'] as $status){
++            $projection->shouldReceive('read')->once()->andReturn(['status'=>$status,'data'=>null,'prepared_at'=>null]);
++            $this->actingAs($this->maker)->getJson(route('dashboard.bank-consolidation',[
++                'company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-02','refresh'=>1]))
++                ->assertOk()->assertExactJson(['status'=>$status]);
++        }
++        $data=$this->build();
++        foreach([true,false] as $pending){
++            $data['pending']=$pending;
++            $projection->shouldReceive('read')->once()->andReturn(['status'=>'READY','data'=>$data,'prepared_at'=>gmdate('c')]);
++            $this->getJson(route('dashboard.bank-consolidation',[
++                'company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-02','refresh'=>1]))
++                ->assertOk()->assertExactJson(['status'=>$pending?'PREPARING':'READY']);
++        }
++        Http::assertNothingSent();
++    }
+     public function test_thirteen_authorized_companies_and_sixty_accounts_are_dynamic_without_dummy_balances(): void
+     {
+         $ids=[$this->company->id];

@@ -1,0 +1,85 @@
+{
+    "at": "2026-12-13T13:26:12+00:00",
+    "migrations": 35,
+    "jobs": [],
+    "failures": [
+        {
+            "id": 4,
+            "kind": "financial",
+            "input": {
+                "environment": "Production",
+                "currency": "IDR",
+                "period_start": "2026-12-01",
+                "cutoff": "2026-12-12",
+                "ar_control": null,
+                "ap_control": null,
+                "sla_hours": 48,
+                "company_ids": [
+                    3
+                ],
+                "source_id": 3
+            },
+            "failed_at": "2026-12-13 05:28:58",
+            "reason": "DASHBOARD_IMMUTABILITY_REQUIRED"
+        },
+        {
+            "id": 3,
+            "kind": "portfolio",
+            "input": {
+                "source_id": 3,
+                "environment": "Production",
+                "currency": "IDR",
+                "cutoff": "2026-12-12",
+                "company_ids": [
+                    3
+                ]
+            },
+            "failed_at": "2026-12-13 05:28:58",
+            "reason": "DASHBOARD_IMMUTABILITY_REQUIRED"
+        }
+    ],
+    "display": {
+        "status": "READY",
+        "seconds": 2.8303470611572266,
+        "scope": "b2b27f9fc16beddcb773224e241e5d9ba10f20a187819b18750fd7e6683efaaa",
+        "prepared_at": "2026-12-13T13:23:34+00:00",
+        "accounts": 9,
+        "pending": false,
+        "groups": {
+            "IDR": {
+                "currency": "IDR",
+                "accounts": 9,
+                "counts": {
+                    "VALID": 0,
+                    "REVIEW": 0,
+                    "PROVISIONAL": 9,
+                    "MISSING": 0
+                },
+                "verified": null,
+                "verified_known": 0,
+                "provisional": "1150973606.2500",
+                "provisional_known": 9,
+                "gl": null,
+                "gl_known": 0,
+                "difference": null,
+                "difference_known": 0,
+                "paired_bank": null,
+                "paired_gl": null
+            }
+        },
+        "companies": [
+            {
+                "id": 3,
+                "accounts": 5
+            },
+            {
+                "id": 2,
+                "accounts": 0
+            },
+            {
+                "id": 1,
+                "accounts": 4
+            }
+        ]
+    }
+}

@@ -1,0 +1,7 @@
+<?php
+require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if(!$app->environment('local')||PHP_SAPI!=='cli')exit(1);Illuminate\Support\Facades\Http::preventStrayRequests();
+$i=App\Models\StatementImport::findOrFail('f7283b98-5bb0-4811-be1b-4a7cadae3493');$actor=App\Models\User::findOrFail($i->actor_id);$a=app(App\Services\Parsing\StatementParsing::class)->ready($i);
+if($i->company_id!==1||$i->bank_account_id!==6||$i->environment!=='Production'||$i->format!=='xls'||$i->actor_id!==4||$a->bank_code!=='PANIN'||$a->last_four!=='0421'||$i->checksum!=='7480ae34fad10d52d937d84ed746a9c691471050b4adacf5201f1fd33496d56f')throw new RuntimeException('EXACT_SOURCE_SCOPE_REFUSED');
+$r=app(App\Services\Parsing\StatementParsing::class)->request($actor,$i->id,['request_key'=>(string)Ramsey\Uuid\Uuid::uuid5(Ramsey\Uuid\Uuid::NAMESPACE_URL,'faros:panin-user-confirmed-dmy:20261212:'.$i->id),'mapping'=>['mode'=>'auto','date_order'=>'dmy']]);
+Illuminate\Support\Facades\Http::assertNothingSent();$out=['import_id'=>$i->id,'run_id'=>$r->id,'status'=>$r->status,'date_order'=>'dmy','basis'=>'User explicitly confirmed DD/MM/YYYY in this conversation'];file_put_contents(__DIR__.'/../docs/evidence/panin-date-retry/2026-12-12/request.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);

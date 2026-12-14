@@ -1,0 +1,229 @@
+{
+    "module": "ap",
+    "source_id": 2,
+    "snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+    "cutoff": "2026-12-12",
+    "source_version": 4,
+    "normal_projection_budget": 16777216,
+    "projection_bytes": {
+        "ChartOfAccounts": 170728,
+        "CreditNotes": 2,
+        "Deposits": 2,
+        "DownPayments": 2,
+        "IncomingPayments": 2,
+        "Invoices": 2,
+        "JournalEntries": 1659001,
+        "PurchaseCreditNotes": 37052,
+        "PurchaseDownPayments": 161519,
+        "PurchaseInvoices": 1269744,
+        "VendorPayments": 2842471
+    },
+    "authenticated_read_seconds": 29.97,
+    "calculation_seconds": 2.831,
+    "peak_memory": 117440512,
+    "summary": {
+        "invoices": 1265,
+        "payments": 974,
+        "controls": [
+            "2.1.2.11.12.02",
+            "200.112.101.01",
+            "2.1.2.12.12.13",
+            "2.1.2.12.12.01",
+            "2.1.2.12.12.11",
+            "2.1.2.11.12.04"
+        ],
+        "control_problems": [],
+        "excluded_invoices": 120,
+        "excluded_payments": 21,
+        "automatic_matches": 672,
+        "automatic_amount": "3073737256.8900"
+    },
+    "rows": {
+        "PurchaseInvoices": {
+            "count": 1265,
+            "matching_status": {
+                "MATCHED": 672,
+                "EXCLUDED": 120,
+                "WAITING_SOURCE": 468,
+                "DISCREPANCY": 5
+            },
+            "sap_status": {
+                "CLOSED": 1060,
+                "CANCELED": 120,
+                "OPEN": 85
+            },
+            "portfolio_states": {
+                "SETTLED": 1058,
+                "CANCELED": 120,
+                "OVERDUE": 26,
+                "UNKNOWN": 7,
+                "NOT_YET_DUE": 33,
+                "DUE_SOON": 19,
+                "DUE_TODAY": 2
+            },
+            "known_native_open": "715351074.0000",
+            "known_native_overdue": "350760658.0000",
+            "reasons": {
+                "SAP_DOCUMENT_CANCELED": 120,
+                "PAYMENT_WITHHOLDING_UNSUPPORTED": 156,
+                "IR_COVERAGE_NOT_EXHAUSTIVE": 473,
+                "SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED": 224,
+                "SETTLEMENT_PAYMENT_CAPACITY": 5,
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 4
+            },
+            "null": {
+                "document_total": 344,
+                "open_amount": 593,
+                "due_date": 120
+            },
+            "portfolio_reasons": {
+                "DECIMAL_NEGATIVE_NOT_ALLOWED": 2,
+                "AP_PORTFOLIO_DP_CONTRACT": 5
+            },
+            "unknown_native": [
+                {
+                    "source_key": "12166",
+                    "reasons": [
+                        "DECIMAL_NEGATIVE_NOT_ALLOWED"
+                    ],
+                    "header": {
+                        "basis": "SAP_EXTRACT_DOCUMENT_HEADER",
+                        "total": "-211866.6200",
+                        "total_basis": "SAP_NET_DOCUMENT_TOTAL",
+                        "due_date": "2026-01-05",
+                        "document_status": "CLOSED",
+                        "cancellation_status": "ACTIVE"
+                    },
+                    "DocTotal": "-211866.620",
+                    "PaidToDate": "-211866.620",
+                    "DownPaymentAmount": "211866.620"
+                },
+                {
+                    "source_key": "13919",
+                    "reasons": [
+                        "AP_PORTFOLIO_DP_CONTRACT"
+                    ],
+                    "header": {
+                        "basis": "SAP_EXTRACT_DOCUMENT_HEADER",
+                        "total": "128760000.0000",
+                        "total_basis": "SAP_NET_DOCUMENT_TOTAL",
+                        "due_date": "2026-05-25",
+                        "document_status": "OPEN",
+                        "cancellation_status": "ACTIVE"
+                    },
+                    "DocTotal": "128760000.0",
+                    "PaidToDate": "0.0",
+                    "DownPaymentAmount": "464000000.0"
+                },
+                {
+                    "source_key": "14742",
+                    "reasons": [
+                        "AP_PORTFOLIO_DP_CONTRACT"
+                    ],
+                    "header": {
+                        "basis": "SAP_EXTRACT_DOCUMENT_HEADER",
+                        "total": "156000000.0000",
+                        "total_basis": "SAP_NET_DOCUMENT_TOTAL",
+                        "due_date": "2026-11-24",
+                        "document_status": "OPEN",
+                        "cancellation_status": "ACTIVE"
+                    },
+                    "DocTotal": "156000000.0",
+                    "PaidToDate": "116365115.380",
+                    "DownPaymentAmount": "562162162.40"
+                },
+                {
+                    "source_key": "14795",
+                    "reasons": [
+                        "AP_PORTFOLIO_DP_CONTRACT"
+                    ],
+                    "header": {
+                        "basis": "SAP_EXTRACT_DOCUMENT_HEADER",
+                        "total": "1340880.0000",
+                        "total_basis": "SAP_NET_DOCUMENT_TOTAL",
+                        "due_date": "2026-12-16",
+                        "document_status": "OPEN",
+                        "cancellation_status": "ACTIVE"
+                    },
+                    "DocTotal": "1340880.0",
+                    "PaidToDate": "0.0",
+                    "DownPaymentAmount": "1208000.0"
+                },
+                {
+                    "source_key": "14797",
+                    "reasons": [
+                        "AP_PORTFOLIO_DP_CONTRACT"
+                    ],
+                    "header": {
+                        "basis": "SAP_EXTRACT_DOCUMENT_HEADER",
+                        "total": "3352200.0000",
+                        "total_basis": "SAP_NET_DOCUMENT_TOTAL",
+                        "due_date": "2026-12-16",
+                        "document_status": "OPEN",
+                        "cancellation_status": "ACTIVE"
+                    },
+                    "DocTotal": "3352200.0",
+                    "PaidToDate": "0.0",
+                    "DownPaymentAmount": "3020000.0"
+                },
+                {
+                    "source_key": "14799",
+                    "reasons": [
+                        "AP_PORTFOLIO_DP_CONTRACT"
+                    ],
+                    "header": {
+                        "basis": "SAP_EXTRACT_DOCUMENT_HEADER",
+                        "total": "9386160.0000",
+                        "total_basis": "SAP_NET_DOCUMENT_TOTAL",
+                        "due_date": "2026-12-16",
+                        "document_status": "OPEN",
+                        "cancellation_status": "ACTIVE"
+                    },
+                    "DocTotal": "9386160.0",
+                    "PaidToDate": "0.0",
+                    "DownPaymentAmount": "8456000.0"
+                },
+                {
+                    "source_key": "14855",
+                    "reasons": [
+                        "DECIMAL_NEGATIVE_NOT_ALLOWED"
+                    ],
+                    "header": {
+                        "basis": "SAP_EXTRACT_DOCUMENT_HEADER",
+                        "total": "-5000.0000",
+                        "total_basis": "SAP_NET_DOCUMENT_TOTAL",
+                        "due_date": "2026-11-12",
+                        "document_status": "CLOSED",
+                        "cancellation_status": "ACTIVE"
+                    },
+                    "DocTotal": "-5000.0",
+                    "PaidToDate": "-5000.0",
+                    "DownPaymentAmount": "64200.0"
+                }
+            ]
+        },
+        "VendorPayments": {
+            "count": 974,
+            "matching_status": {
+                "WAITING_SOURCE": 403,
+                "MATCHED": 541,
+                "UNMATCHED": 8,
+                "EXCLUDED": 21,
+                "PARTIAL_MATCH": 1
+            },
+            "sap_status": {
+                "ACTIVE": 953,
+                "CANCELED": 21
+            },
+            "reasons": {
+                "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 403,
+                "SAP_DOCUMENT_CANCELED": 21
+            },
+            "null": {
+                "open_amount": 974,
+                "due_date": 974
+            }
+        }
+    },
+    "writes": []
+}

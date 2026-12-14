@@ -1,0 +1,286 @@
+﻿{
+    "observed_at_wib": "2026-12-12T13:54:58+07:00",
+    "mode": "request",
+    "worker": {
+        "running": false,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "runs": [
+        {
+            "id": "ed971dd3-dbfe-4a2c-820b-6a89d020ee57",
+            "bank_account_id": 3,
+            "sap_snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+            "cutoff": "2026-12-10",
+            "status": "queued",
+            "processed": 0,
+            "total": null,
+            "error_code": null
+        },
+        {
+            "id": "d86a44d3-9a42-4776-bcdf-b51bb4e92be6",
+            "bank_account_id": 4,
+            "sap_snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+            "cutoff": "2026-12-10",
+            "status": "queued",
+            "processed": 0,
+            "total": null,
+            "error_code": null
+        },
+        {
+            "id": "7ba1429b-16df-485d-9ccc-9c3d00ab7585",
+            "bank_account_id": 5,
+            "sap_snapshot_id": "3841020c-a775-4abe-8b85-5a780a12f9fe",
+            "cutoff": "2026-12-10",
+            "status": "queued",
+            "processed": 0,
+            "total": null,
+            "error_code": null
+        }
+    ],
+    "states": [
+        {
+            "sap_data_source_id": 1,
+            "bank_account_id": 1,
+            "matching_status": "AMBIGUOUS",
+            "workflow_status": "DRAFT",
+            "transactions": 28
+        },
+        {
+            "sap_data_source_id": 2,
+            "bank_account_id": 3,
+            "matching_status": "UNMATCHED",
+            "workflow_status": "DRAFT",
+            "transactions": 109
+        },
+        {
+            "sap_data_source_id": 1,
+            "bank_account_id": 1,
+            "matching_status": "MATCHED",
+            "workflow_status": "FINALIZED",
+            "transactions": 223
+        },
+        {
+            "sap_data_source_id": 2,
+            "bank_account_id": 5,
+            "matching_status": "UNMATCHED",
+            "workflow_status": "DRAFT",
+            "transactions": 21
+        },
+        {
+            "sap_data_source_id": 1,
+            "bank_account_id": 1,
+            "matching_status": "NEEDS_REVIEW",
+            "workflow_status": "DRAFT",
+            "transactions": 8
+        },
+        {
+            "sap_data_source_id": 2,
+            "bank_account_id": 4,
+            "matching_status": "UNMATCHED",
+            "workflow_status": "DRAFT",
+            "transactions": 7
+        }
+    ],
+    "job_summary": [
+        {
+            "queue": "bank_matching",
+            "pending": 3,
+            "reserved": "0"
+        },
+        {
+            "queue": "reconciliation_batches",
+            "pending": 25,
+            "reserved": "0"
+        }
+    ],
+    "job_scopes": [
+        {
+            "id": 156,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 157,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 158,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 2
+        },
+        {
+            "id": 159,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 160,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 161,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 2
+        },
+        {
+            "id": 162,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 163,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 164,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 165,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 2
+        },
+        {
+            "id": 166,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 2
+        },
+        {
+            "id": 167,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 168,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 2
+        },
+        {
+            "id": 169,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 1
+        },
+        {
+            "id": 170,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 2
+        },
+        {
+            "id": 173,
+            "type": "App\\Jobs\\ProcessBankAutomationPublication",
+            "source_id": 2,
+            "account_id": null
+        },
+        {
+            "id": 187,
+            "type": "App\\Jobs\\ProcessBankAutomationPublication",
+            "source_id": 2,
+            "account_id": 5
+        },
+        {
+            "id": 191,
+            "type": "App\\Jobs\\ProcessBankAutomationPublication",
+            "source_id": 2,
+            "account_id": 3
+        },
+        {
+            "id": 192,
+            "type": "App\\Jobs\\ProcessBankAutomationPublication",
+            "source_id": 2,
+            "account_id": 4
+        },
+        {
+            "id": 195,
+            "type": "App\\Jobs\\ProcessBankAutomationPublication",
+            "source_id": 2,
+            "account_id": null
+        },
+        {
+            "id": 197,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 3
+        },
+        {
+            "id": 198,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 3
+        },
+        {
+            "id": 199,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 3
+        },
+        {
+            "id": 200,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 3
+        },
+        {
+            "id": 201,
+            "type": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "source_id": null,
+            "account_id": 3
+        },
+        {
+            "id": 202,
+            "type": "App\\Jobs\\MatchBankAccount",
+            "source_id": null,
+            "account_id": null
+        },
+        {
+            "id": 203,
+            "type": "App\\Jobs\\MatchBankAccount",
+            "source_id": null,
+            "account_id": null
+        },
+        {
+            "id": 204,
+            "type": "App\\Jobs\\MatchBankAccount",
+            "source_id": null,
+            "account_id": null
+        }
+    ],
+    "counts": {
+        "reconciliation_cases": 5,
+        "reconciliation_snapshots": 5,
+        "bank_allocations": 223,
+        "bank_transactions": 396,
+        "sap_snapshots": 10,
+        "sap_sync_runs": 18
+    },
+    "fingerprints": {
+        "bank_allocations": "f9ee96d8181e7ef7d1ac9594955e3c01b7884871850460d2bb1ce6f673e2638b",
+        "reconciliation_snapshots": "e9cdb8d43682ac20ba6a97446776db342e7c4a438e2ab2fa4b8d2eebe0ae5415",
+        "user_company_access": "a75a12138497cbeda6efabcd398c2b82c38bdb5adc7ad1b998bc5faa12d7caa6",
+        "user_roles": "086e0003c97ffd338c908d9ce8af4ddce199a8d6f28e3e1609237c78c6986f07",
+        "role_permissions": "68835cc3e4da9b3135ba9e8661334eb53f93ff20e3fcbc919a80cc669c46a67e",
+        "sap_data_sources": "b0c726fadaec99d280215cf82e4d6c36bb995c45a99d25317aca157b47df5725",
+        "bank_accounts": "ab3acc8221278f45ecb46e44b414d6d7db346c52ea906ff1029456b82c744ffe"
+    }
+}

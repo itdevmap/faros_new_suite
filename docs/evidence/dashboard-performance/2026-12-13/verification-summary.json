@@ -1,0 +1,65 @@
+{
+  "unique_tests": 100,
+  "assertions": 884,
+  "tests_passed": true,
+  "static_checks": 14,
+  "static_passed": true,
+  "browser": {
+    "checks": 27,
+    "passed": true,
+    "failure": null,
+    "qa_retired": true,
+    "processes_stopped": true
+  },
+  "monitoring": {
+    "file": "sealed-monitoring-monitoring.json",
+    "samples": 30,
+    "ready": 30,
+    "p95_seconds": 0.44801998138427734,
+    "min_seconds": 0.33812594413757324,
+    "max_seconds": 0.9256839752197266,
+    "evidence_hashes": [
+      "39674c8a3cceacd19028878a8c922c75f570d68ca4451a5d6e164cf646494e60"
+    ]
+  },
+  "financial": {
+    "file": "sealed-financial-financial.json",
+    "samples": 30,
+    "ready": 30,
+    "p95_seconds": 1.4003348350524902,
+    "min_seconds": 0.9382791519165039,
+    "max_seconds": 1.4708750247955322,
+    "evidence_hashes": [
+      "3abc11e6bbea11c86a1422cd44fd978f313ea5aa656245e9abf01d42fbd4f828"
+    ]
+  },
+  "canonical_comparison": {
+    "at_utc": "2026-12-13T06:52:40+00:00",
+    "scope": "Current retained local company1/source2/Production-labelled cutoff2026-12-12; canonical engines versus prepared display",
+    "canonical_seconds": 45.69175601005554,
+    "version_stable": true,
+    "display_hash": "d2d4ac3559bd90bf75b2e1b6c5d1b6eb3dcadc4f2f9139b4ea22642f1907d7a7",
+    "canonical_hash": "d2d4ac3559bd90bf75b2e1b6c5d1b6eb3dcadc4f2f9139b4ea22642f1907d7a7",
+    "equal": true,
+    "peak_bytes": 153092096,
+    "writes": [
+      {
+        "operation": "INSERT INTO",
+        "table": "audit_events"
+      },
+      {
+        "operation": "UPDATE",
+        "table": "audit_streams"
+      },
+      {
+        "operation": "INSERT INTO",
+        "table": "audit_events"
+      },
+      {
+        "operation": "UPDATE",
+        "table": "audit_streams"
+      }
+    ],
+    "non_audit_writes": []
+  }
+}

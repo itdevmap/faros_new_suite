@@ -175,6 +175,51 @@ class SmartBankMatchingV2Test extends TestCase
         $this->assertSame(0, BankAllocationReservation::where('bank_match_result_id', $result->id)->count());
     }
 
+    public function test_source_threshold_selects_unique_score_ninety_and_reserves_without_financial_approval():void
+    {
+        config(['v2.confidence_match_thresholds'=>[$this->source->id=>90],'v2.command_center'=>true]);
+        $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=21;$copy['ReferenceDate']='2026-11-02';$this->objects['JournalEntries'][]=$copy;
+        $payment=$this->objects['IncomingPayments'][0];$payment['DocEntry']=21;$payment['DocDate']='2026-11-02';$this->objects['IncomingPayments'][]=$payment;
+        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');
+        $run=$this->runMatching();$result=BankMatchResult::where('bank_matching_run_id',$run->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();
+        $this->assertSame(90,$run->policy['confidence_threshold']);$this->assertSame('MATCHED',$result->matching_status);
+        $this->assertSame('CONFIDENCE_SCORE_PROVISIONAL',$result->reason_code);$this->assertSame($this->source->id.':2:0',$result->payload['selected_economic_key']);
+        $chosen=\App\Models\BankMatchCandidate::where('bank_match_result_id',$result->id)->where('economic_key',$result->payload['selected_economic_key'])->sole();
+        $this->assertSame(90,$chosen->score);$this->assertTrue($chosen->eligible);
+        $this->assertSame(1,BankAllocationReservation::where('bank_match_result_id',$result->id)->where('state','ACTIVE')->count());
+        $this->assertSame('READY_FOR_REVIEW',BankMatchCurrent::findOrFail($this->tx[0]->id)->workflow_status);
+        $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
+        $this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
+        config(['v2.matching_workbench'=>true,'v2.automatic_approval'=>false]);
+        $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
+        $page=$this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','bank_transaction_id'=>$this->tx[0]->id]))
+            ->assertOk()->assertSee('Matched otomatis: skor tertinggi tunggal')->assertSee('Terima Saran ke Draft')->assertSee('Kandidat dengan skor tertinggi tunggal memenuhi ambang sumber')->assertDontSee('Proses belum berhasil.')->assertDontSee('data-bank-automatic-finalization',false);
+        if(getenv('FAROS_PMI_SCORE_CAPTURE')==='1')file_put_contents(base_path('../docs/evidence/pmi-score-90/2026-12-13/testing-ranked.html'),$page->getContent());
+        config(['v2.matching_workbench'=>false]);
+        $this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','bank_transaction_id'=>$this->tx[0]->id]))->assertOk()->assertSee('Terima Saran ke Draft');
+        config(['v2.matching_workbench'=>true]);
+        $before=BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count();$this->runMatching();
+        $this->assertSame($before,BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count());
+        config(['v2.confidence_match_thresholds'=>[$this->source->id=>91]]);
+        try{app(SmartBankMatching::class)->accept($this->maker,[$result->id],(string)Str::uuid());$this->fail('Changed confidence policy must block acceptance');}
+        catch(\DomainException $e){$this->assertSame('BANK_CONFIDENCE_POLICY_CHANGED',$e->getMessage());}
+        $this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
+        config(['v2.confidence_match_thresholds'=>[$this->source->id=>90]]);
+        $case=app(SmartBankMatching::class)->accept($this->maker,[$result->id],(string)Str::uuid());
+        $this->assertSame('draft',$case->status);$this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
+    }
+
+    public function test_source_threshold_keeps_equal_score_candidates_ambiguous_without_a_reservation():void
+    {
+        config(['v2.confidence_match_thresholds'=>[$this->source->id=>90]]);
+        $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=21;$this->objects['JournalEntries'][]=$copy;
+        $payment=$this->objects['IncomingPayments'][0];$payment['DocEntry']=21;$this->objects['IncomingPayments'][]=$payment;
+        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');$run=$this->runMatching();
+        $result=BankMatchResult::where('bank_matching_run_id',$run->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();
+        $this->assertSame('AMBIGUOUS',$result->matching_status);$this->assertNull($result->payload['selected_economic_key']);
+        $this->assertSame(0,BankAllocationReservation::where('bank_match_result_id',$result->id)->count());
+    }
+
     public function test_revoked_actor_cannot_finish_queued_matching(): void
     {
         $run = app(SmartBankMatching::class)->request($this->maker, $this->matchInput());

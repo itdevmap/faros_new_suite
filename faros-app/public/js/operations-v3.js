@@ -1,3 +1,4 @@
+import {mountBankGlAnalysis} from './bank-gl-analysis.js';
 import {mountBankGlOpening} from './bank-gl-opening.js';
 import {mountWeeklyWorkspace} from './weekly-workspace.js';
 import {mount as mountBankGl} from './bank-gl.js';
@@ -5,6 +6,9 @@ import {mountAllocationEditor} from './allocation-editor.js';
 import {mountBankDocuments} from './bank-multiple-allocation.js';
 import {mountBankWorkbench} from './bank-workbench.js';
 import {mountBankSummary} from './bank-summary-refresh.js';
+import {mountReportDisplay} from './report-display.js';
+import {mountDashboardDisplay} from './dashboard-display.js';
+import {mountBankConsolidation} from './bank-consolidation.js';
 
 function mountStatementUpload(form) {
     const type = form.elements.document_type;
@@ -70,13 +74,17 @@ function openGmailDetails(dialog) {
 }
 
 export function mount(root){
+    mountBankConsolidation(root);
+    mountReportDisplay(root);
+    mountDashboardDisplay(root);
     root.querySelectorAll('[data-statement-upload]').forEach(mountStatementUpload);
     root.querySelectorAll('[data-gmail-dialog]').forEach(button => {
         button.addEventListener('click', () => openGmailDetails(root.querySelector('#'+CSS.escape(button.dataset.gmailDialog))));
     });
     mountWeeklyWorkspace(root);
     mountBankGlOpening(root);
-    mountBankSummary(root);
+    mountBankGlAnalysis(root);
+    if (!root.querySelector('[data-bank-gl-pending]')) mountBankSummary(root);
     mountBankGl(root);
     mountAllocationEditor(root);
     mountBankDocuments(root);
@@ -122,12 +130,15 @@ export function mount(root){
         if(d.parsing_percent===undefined)return;
         row.querySelectorAll('[data-parse-progress]').forEach(box=>{
             box.querySelector('[data-parse-percent]').textContent='Parsing: '+d.parsing_percent+'%';
-            const bar=box.querySelector('[data-parse-bar]');if(d.total===null)bar.removeAttribute('value');else bar.value=d.parsing_percent;
-            box.querySelector('[data-parse-count]').textContent=d.total===null?'Menunggu jumlah data diketahui':d.processed+'/'+d.total+' '+d.unit+(d.parsing_percent===99?' (finalisasi)':'');
+            const bar=box.querySelector('[data-parse-bar]');if(d.total===null&&d.parse_status!=='failed')bar.removeAttribute('value');else bar.value=d.parsing_percent;
+            box.querySelector('[data-parse-count]').textContent=d.parse_status==='failed'?'Parsing berhenti; periksa pesan error':(d.total===null?'Menunggu jumlah data diketahui':d.processed+'/'+d.total+' '+d.unit+(d.parsing_percent===99?' (finalisasi)':''));
             box.querySelector('[data-validation-percent]').textContent='Validasi: '+d.validation_percent+'%';
             box.querySelector('[data-validation-bar]').value=d.validation_percent;
             box.querySelector('[data-validation-count]').textContent=d.checks_passed+'/'+d.checks_total+' pemeriksaan wajib lulus';
             box.querySelector('[data-validation-state]').textContent=d.validation_state;
+            const explanation=box.querySelector('[data-validation-explanation]');
+            if(explanation){explanation.hidden=!(d.checks_passed>0);explanation.querySelector('[data-content-state]').textContent='Isi transaksi: '+(d.content_state||'Belum dinilai');explanation.querySelector('[data-period-state]').textContent='Periode laporan: '+(d.period_state||'Belum dinilai');explanation.querySelector('[data-validation-meaning]').hidden=!d.period_missing;explanation.querySelector('[data-confirm-period-link]').hidden=!d.period_missing;}
+
             box.querySelector('[data-submission-state]').textContent=d.submission_state;
         });
     }

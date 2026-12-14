@@ -1,0 +1,66 @@
+{
+    "at_utc": "2026-12-12T15:41:37+00:00",
+    "original": {
+        "seconds": 2.3702850341796875,
+        "count": 34268,
+        "digest": "d318ea682bc8bff4cebaf12ed60e513a813a9fb15096b4829d1c18a63d356305",
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "sap_snapshot_rows",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "sap_rows_snapshot_object_key,sap_rows_snapshot_object_id",
+                "key": "sap_rows_snapshot_object_key",
+                "key_len": "144",
+                "ref": "const",
+                "rows": 52112,
+                "filtered": 100,
+                "Extra": "Using filesort"
+            }
+        ]
+    },
+    "index-same-order": {
+        "seconds": 2.445988178253174,
+        "count": 34268,
+        "digest": "d318ea682bc8bff4cebaf12ed60e513a813a9fb15096b4829d1c18a63d356305",
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "sap_snapshot_rows",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "sap_rows_snapshot_object_id",
+                "key": "sap_rows_snapshot_object_id",
+                "key_len": "144",
+                "ref": "const",
+                "rows": 57656,
+                "filtered": 100,
+                "Extra": "Using filesort"
+            }
+        ]
+    },
+    "index-object-order": {
+        "seconds": 2.2256438732147217,
+        "count": 34268,
+        "digest": "d318ea682bc8bff4cebaf12ed60e513a813a9fb15096b4829d1c18a63d356305",
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "sap_snapshot_rows",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "sap_rows_snapshot_object_id",
+                "key": "sap_rows_snapshot_object_id",
+                "key_len": "144",
+                "ref": "const",
+                "rows": 26072,
+                "filtered": 100,
+                "Extra": null
+            }
+        ]
+    }
+}

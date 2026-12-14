@@ -23,7 +23,7 @@ class BankGlOpeningEvidence
         if ($cutoff < $start || $cutoff > $e['snapshot']->period_end) { throw new DomainException('BANK_COMPARISON_WINDOW'); }
         $full = ($e['coverage']['journal_collection_checked'] ?? false) === true
             && (($e['coverage']['first_journal_date'] ?? null) === null || $e['snapshot']->period_start <= $e['coverage']['first_journal_date']);
-        $opening = $full ? '0.0000' : $this->opening($e, $a);
+        $opening = $full ? '0.0000' : $this->opening($e, $a, $cutoff);
         return $opening === null ? null : D::add($opening, D::sum(array_column(array_filter($lines, fn ($l) => $l['date'] >= $start && $l['date'] <= $cutoff), 'signed')));
     }
 
@@ -42,18 +42,20 @@ class BankGlOpeningEvidence
         return $state ?? ['status' => 'idle', 'progress' => 0];
     }
 
-    public function request(User $actor, string $id): array
+    public function request(User $actor, string $id, ?string $verifiedThrough = null): array
     {
         $context = app(SnapshotEvidence::class)->publishedContext($id, ['JournalEntries', 'ChartOfAccounts'], \App\Models\SapSnapshot::findOrFail($id)->period_end);
         $this->authorize($actor, $context);
+        $verifiedThrough ??= $context['snapshot']->period_end;
+        $this->assertComparisonDate($context, $verifiedThrough);
         if (config('queue.default') === 'sync') { throw new DomainException('SAP_BANK_GL_WORKER_REQUIRED'); }
-        return Cache::store('file')->lock($this->key($id).':request', 20)->block(5, function () use ($actor, $id, $context) {
+        return Cache::store('file')->lock($this->key($id).':request', 20)->block(5, function () use ($actor, $id, $context, $verifiedThrough) {
             $state = Cache::store('file')->get($this->key($id).':state') ?? $this->state($id);
             if (in_array($state['status'], ['queued', 'running'], true)) { return $state; }
             $run = (string) Str::uuid();
-            $this->put($id, ['status' => 'queued', 'progress' => 0, 'run_id' => $run, 'actor_id' => $actor->id]);
+            $this->put($id, ['status' => 'queued', 'progress' => 0, 'run_id' => $run, 'actor_id' => $actor->id, 'verified_through' => $verifiedThrough]);
             app(AuditTrailService::class)->append('bank', 'bank.gl_opening_queued', 'sap_snapshot', $id, $actor->id, $context['snapshot']->company_id,
-                after: ['source_id' => $context['source']->id, 'entity_ids' => ['run_id' => $run], 'checksum' => $context['snapshot']->content_hash]);
+                after: ['source_id' => $context['source']->id, 'entity_ids' => ['run_id' => $run], 'checksum' => $context['snapshot']->content_hash, 'label' => $verifiedThrough]);
             PrepareBankGlOpening::dispatch($actor->id, $id, $run)->onQueue('sap')->afterCommit();
             return $this->state($id);
         });
@@ -64,6 +66,15 @@ class BankGlOpeningEvidence
         app(AccessControl::class)->authorize($actor, 'bank.match.view', $e['snapshot']->company_id);
         app(AccessControl::class)->authorize($actor, 'sap.sync.execute', $e['snapshot']->company_id);
         if ($e['source']->environment !== config('faros.data_partition')) { throw new DomainException('SAP_SOURCE_OUTSIDE_RUNTIME'); }
+        app(\App\Services\Sap\SapPolicy::class)->assertEnvironment($e['source']->environment);
+    }
+
+    private function assertComparisonDate(array $context, string $date): void
+    {
+        $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+        if (! $parsed || $parsed->format('Y-m-d') !== $date || $date < app(SapActivityWindow::class)->start($context) || $date > $context['snapshot']->period_end) {
+            throw new DomainException('SAP_BANK_GL_COMPARISON_DATE');
+        }
     }
 
     private function put(string $id, array $state): void
@@ -80,18 +91,23 @@ class BankGlOpeningEvidence
             if (($state['run_id'] ?? null) !== $run || !in_array($state['status'], ['queued','running'],true)) { return; }
             $actor = User::findOrFail($actorId);
             $snapshot = \App\Models\SapSnapshot::findOrFail($id);
-            $context = app(SnapshotEvidence::class)->readFinancial($id, ['JournalEntries', 'ChartOfAccounts'], $snapshot->period_end);
+            $context = app(SnapshotEvidence::class)->readIntegrity($id, ['JournalEntries', 'ChartOfAccounts'], $snapshot->period_end);
             $context['opening_actor_id']=$actorId; $context['opening_run_id']=$run;
             $this->authorize($actor, $context);
+            $verifiedThrough = $state['verified_through'] ?? $snapshot->period_end;
+            $this->assertComparisonDate($context, $verifiedThrough);
+            $context['opening_verified_through'] = $verifiedThrough;
             $queued = AuditEvent::where('action', 'bank.gl_opening_queued')->where('entity_id', $id)->orderByDesc('sequence')->first();
             if (! $queued || $queued->actor_id !== $actorId || ($queued->after_data['entity_ids']['run_id'] ?? null) !== $run
-                || ($queued->after_data['checksum'] ?? null) !== $snapshot->content_hash || ! app(AuditTrailService::class)->authenticate($queued->id)) { throw new DomainException('SAP_BANK_GL_REQUEST_INVALID'); }
+                || ($queued->after_data['checksum'] ?? null) !== $snapshot->content_hash
+                || ($queued->after_data['label'] ?? $snapshot->period_end) !== $verifiedThrough
+                || ! app(AuditTrailService::class)->authenticate($queued->id)) { throw new DomainException('SAP_BANK_GL_REQUEST_INVALID'); }
             $lease=$lock->owner();
-            $this->put($id, ['status' => 'running', 'progress' => max(1,$state['progress']??0), 'run_id' => $run, 'actor_id' => $actorId, 'lease_owner'=>$lease]);
+            $this->put($id, ['status' => 'running', 'progress' => max(1,$state['progress']??0), 'run_id' => $run, 'actor_id' => $actorId, 'lease_owner'=>$lease, 'verified_through'=>$verifiedThrough]);
             $prefix = 'sap-bank-gl/'.hash('sha256', $this->key($id)).'/'.$run;
-            $proof = app(SapClient::class)->session($context['source'], fn ($client) => app(SapBankOpeningCollector::class)->collect($client, $context, $prefix.'/journals.enc', function ($date, $first, $end, $count) use ($id, $run, $actorId, $lease) {
+            $proof = app(SapClient::class)->session($context['source'], fn ($client) => app(SapBankOpeningCollector::class)->collect($client, $context, $prefix.'/journals.enc', function ($date, $first, $end, $count) use ($id, $run, $actorId, $lease, $verifiedThrough) {
                 $percent = max(1, min(95, (int) ((strtotime($date)-strtotime($first)+86400) / max(86400, strtotime($end)-strtotime($first)+86400) * 95)));
-                $this->put($id, ['status' => 'running', 'progress' => $percent, 'records' => $count, 'through' => $date, 'run_id' => $run, 'actor_id' => $actorId, 'lease_owner'=>$lease]);
+                $this->put($id, ['status' => 'running', 'progress' => $percent, 'records' => $count, 'through' => $date, 'run_id' => $run, 'actor_id' => $actorId, 'lease_owner'=>$lease, 'verified_through'=>$verifiedThrough]);
             }));
             DB::transaction(function () use ($actor, $id, $proof, $run, $prefix) {
                 app(AccessControl::class)->lockForMutation($actor, 'sap.sync.execute', $proof['company_id']);
@@ -102,9 +118,9 @@ class BankGlOpeningEvidence
                 $encrypted = Crypt::encryptString(json_encode($proof, JSON_THROW_ON_ERROR));
                 if (! Storage::disk('local')->put($prefix.'/proof.enc', $encrypted)) { throw new DomainException('SAP_BUFFER_UNAVAILABLE'); }
                 app(AuditTrailService::class)->append('bank', 'bank.gl_opening_completed', 'sap_snapshot', $id, $actor->id, $proof['company_id'],
-                    after: ['source_id' => $proof['source_id'], 'checksum' => hash('sha256', $encrypted), 'entity_ids' => ['run_id' => $run], 'counts' => ['journals' => $proof['records'], 'coa' => count($proof['balances'])]]);
+                    after: ['source_id' => $proof['source_id'], 'checksum' => hash('sha256', $encrypted), 'entity_ids' => ['run_id' => $run], 'label' => $proof['period_verified_through'], 'counts' => ['journals' => $proof['records'], 'coa' => count($proof['balances'])]]);
             });
-            $this->put($id, ['status' => 'completed', 'progress' => 100, 'run_id' => $run, 'records' => $proof['records']]);
+            $this->put($id, ['status' => 'completed', 'progress' => 100, 'run_id' => $run, 'records' => $proof['records'], 'verified_through' => $proof['period_verified_through']]);
         } catch (\Throwable $e) {
             if ($e instanceof DomainException && $e->getMessage()==='SAP_BANK_GL_CONTINUE') {
                 $state=$this->state($id); unset($state['updated_at']); $state['status']='queued'; $this->put($id,$state); return;
@@ -123,7 +139,7 @@ class BankGlOpeningEvidence
             after: ['reason_code' => $reason, 'entity_ids' => ['run_id' => $run]]);
     }
 
-    public function opening(array $e, BankAccount $a): ?string
+    public function opening(array $e, BankAccount $a, ?string $through = null): ?string
     {
         $s = $e['snapshot'];
         if ($a->company_id !== $s->company_id || $a->sap_data_source_id !== $s->sap_data_source_id || $a->environment !== $s->environment) { throw new DomainException('BANK_ACCOUNT_MAPPING_REQUIRED'); }
@@ -144,15 +160,19 @@ class BankGlOpeningEvidence
                 };
                 foreach (['company_id' => $s->company_id, 'source_id' => $s->sap_data_source_id, 'source_version' => $e['source']->version,
                     'environment' => $s->environment, 'company_db' => $s->company_db, 'snapshot_id' => $s->id, 'snapshot_hash' => $s->content_hash,
-                    'activity_start' => app(SapActivityWindow::class)->start($e), 'local_currency'=>app(SapLocalCurrency::class)->resolve($e['source']), 'cutoff' => $s->period_end, 'period_verified' => true, 'archive' => $prefix.'/'.$archiveName] as $key => $value) {
+                    'activity_start' => app(SapActivityWindow::class)->start($e), 'local_currency'=>app(SapLocalCurrency::class)->resolve($e['source']), 'cutoff' => $p['period_verified_through'] ?? $s->period_end, 'period_verified' => true, 'archive' => $prefix.'/'.$archiveName] as $key => $value) {
                     if (($p[$key] ?? null) !== $value) { throw new DomainException('SAP_BANK_GL_PROOF_INVALID'); }
                 }
+                if (($p['snapshot_cutoff'] ?? $s->period_end) !== $s->period_end) { throw new DomainException('SAP_BANK_GL_PROOF_INVALID'); }
+                $this->assertComparisonDate($e, $p['cutoff']);
                 $file = Storage::disk('local')->path($p['archive']);
                 if (! is_file($file) || ! hash_equals($p['archive_sha256'], hash_file('sha256', $file))) { throw new DomainException('SAP_BANK_GL_PROOF_INVALID'); }
             }
             $this->proofs[$s->id] = $p;
         }
-        $item = $this->proofs[$s->id]['balances'][$a->currency_code.'|'.$a->gl_account] ?? null;
+        $proof = $this->proofs[$s->id];
+        if ($proof !== null && ($through ?? $s->period_end) > ($proof['period_verified_through'] ?? $proof['cutoff'])) { return null; }
+        $item = $proof['balances'][$a->currency_code.'|'.$a->gl_account] ?? null;
         return $item === null ? null : D::of($item['opening']);
     }
 }

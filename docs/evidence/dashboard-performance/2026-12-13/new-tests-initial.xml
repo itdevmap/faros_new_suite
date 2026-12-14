@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tests\Feature\DashboardDisplayPerformanceTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" tests="10" assertions="54" errors="2" failures="2" skipped="0" time="108.918252">
+    <testcase name="test_cold_dashboard_defers_existing_calculation_without_financial_writes_or_sap" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="38" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="5" time="23.629919">
+      <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\DashboardDisplayPerformanceTest::test_cold_dashboard_defers_existing_calculation_without_financial_writes_or_sap&#13;
+The expected [App\Jobs\WarmDashboardDisplay] job was not pushed.
+Failed asserting that false is true.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Testing\Fakes\QueueFake.php:155
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php:43</failure>
+    </testcase>
+    <testcase name="test_ready_cache_equals_existing_verified_portfolio_without_repeating_analysis_verification" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="47" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="6" time="7.510157">
+      <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\DashboardDisplayPerformanceTest::test_ready_cache_equals_existing_verified_portfolio_without_repeating_analysis_verification&#13;
+Failed asserting that two arrays are identical.
+--- Expected
++++ Actual
+@@ @@
+     'ar' =&gt; Array &amp;1 [
+         'module' =&gt; 'ar',
+         'enabled' =&gt; true,
+-        'status' =&gt; 'PARTIAL',
+-        'amount' =&gt; '100000.0000',
+-        'display_amount' =&gt; '100000.0000',
+-        'known_amount' =&gt; '100000.0000',
++        'status' =&gt; 'WAITING_SOURCE',
++        'amount' =&gt; null,
++        'display_amount' =&gt; null,
++        'known_amount' =&gt; '0.0000',
+         'overdue' =&gt; null,
+-        'display_overdue' =&gt; '0.0000',
++        'display_overdue' =&gt; null,
+         'known_overdue' =&gt; '0.0000',
+         'due_soon' =&gt; '0.0000',
+         'due_today' =&gt; '0.0000',
+         'future' =&gt; '0.0000',
+-        'documents' =&gt; 1,
+-        'open_count' =&gt; 1,
++        'documents' =&gt; 0,
++        'open_count' =&gt; 0,
+         'unknown' =&gt; 0,
+-        'unknown_due' =&gt; 1,
++        'unknown_due' =&gt; 0,
+         'overdue_count' =&gt; 0,
+         'due_soon_count' =&gt; 0,
+-        'done' =&gt; 1,
++        'done' =&gt; 0,
+         'partial_matches' =&gt; 0,
+         'waiting' =&gt; 0,
+         'review' =&gt; 0,
+@@ @@
+             '31_60' =&gt; '0.0000',
+             '61_90' =&gt; '0.0000',
+             '90_plus' =&gt; '0.0000',
+-            'unknown' =&gt; '100000.0000',
++            'unknown' =&gt; '0.0000',
+         ],
+-        'as_of' =&gt; Array &amp;3 [
+-            0 =&gt; '2026-12-13',
++        'as_of' =&gt; Array &amp;3 [],
++        'expected_sources' =&gt; 0,
++        'verified_sources' =&gt; 0,
++        'issues' =&gt; Array &amp;4 [
++            0 =&gt; 'DISPLAY_PREPARING',
+         ],
+-        'expected_sources' =&gt; 1,
+-        'verified_sources' =&gt; 1,
+-        'issues' =&gt; Array &amp;4 [],
+-        'runs' =&gt; Array &amp;5 [
+-            0 =&gt; Array &amp;6 [
+-                'source_id' =&gt; 12089,
+-                'company_id' =&gt; 16123,
+-                'id' =&gt; 'ff2d09a7-5f5a-42ab-a234-cf6882dcb506',
+-                'snapshot_id' =&gt; '4edde271-acf4-4c8f-90ec-1ddf2404fc7b',
+-            ],
+-        ],
++        'runs' =&gt; Array &amp;5 [],
+         'partial' =&gt; false,
+-        'overdue_partial' =&gt; true,
+-        'scope_complete' =&gt; true,
++        'overdue_partial' =&gt; false,
++        'scope_complete' =&gt; false,
++        'display_status' =&gt; 'PREPARING',
+     ],
+-    'ap' =&gt; Array &amp;7 [
++    'ap' =&gt; Array &amp;6 [
+         'module' =&gt; 'ap',
+         'enabled' =&gt; false,
+-        'status' =&gt; 'DISABLED',
++        'status' =&gt; 'WAITING_SOURCE',
+         'amount' =&gt; null,
+         'display_amount' =&gt; null,
+         'known_amount' =&gt; '0.0000',
+@@ @@
+         'discrepancy' =&gt; 0,
+         'unmatched' =&gt; 0,
+         'strict_unknown' =&gt; 0,
+-        'aging' =&gt; Array &amp;8 [
++        'aging' =&gt; Array &amp;7 [
+             'not_due' =&gt; '0.0000',
+             '0_30' =&gt; '0.0000',
+             '31_60' =&gt; '0.0000',
+@@ @@
+             '90_plus' =&gt; '0.0000',
+             'unknown' =&gt; '0.0000',
+         ],
+-        'as_of' =&gt; Array &amp;9 [],
++        'as_of' =&gt; Array &amp;8 [],
+         'expected_sources' =&gt; 0,
+         'verified_sources' =&gt; 0,
+-        'issues' =&gt; Array &amp;10 [],
+-        'runs' =&gt; Array &amp;11 [],
++        'issues' =&gt; Array &amp;9 [
++            0 =&gt; 'DISPLAY_PREPARING',
++        ],
++        'runs' =&gt; Array &amp;10 [],
+         'partial' =&gt; false,
+         'overdue_partial' =&gt; false,
+         'scope_complete' =&gt; false,
++        'display_status' =&gt; 'PREPARING',
+     ],
+ ]
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php:53</failure>
+    </testcase>
+    <testcase name="test_unsigned_result_index_change_cannot_reuse_old_amount" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="56" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="3" time="10.020857">
+      <error type="Illuminate\Database\QueryException">Tests\Feature\DashboardDisplayPerformanceTest::test_unsigned_result_index_change_cannot_reuse_old_amount&#13;
+Illuminate\Database\QueryException: SQLSTATE[45000]: &lt;&lt;Unknown error&gt;&gt;: 1644 Immutable AR analysis result (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: update `ar_document_results` set `open_amount` = 1.0000 where `ar_analysis_run_id` = 9f4415ec-ca16-4ef2-8cce-d47cc2ca3de8 and `family` = Invoices)
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:621
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4391
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Eloquent\Builder.php:1329
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php:60</error>
+    </testcase>
+    <testcase name="test_new_pending_analysis_invalidates_completed_display_and_never_falls_back" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="65" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="5" time="12.038130"/>
+    <testcase name="test_permission_revocation_source_version_and_foreign_scope_never_reuse_display" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="73" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="9" time="10.954255"/>
+    <testcase name="test_corrupted_encrypted_cache_is_rejected_and_read_is_deferred" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="84" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="4" time="9.471932"/>
+    <testcase name="test_financial_dashboard_get_never_runs_heavy_calculation_on_cold_cache" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="91" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="10" time="9.917905"/>
+    <testcase name="test_worker_required_does_not_synchronously_fall_back" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="101" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="5" time="8.179399"/>
+    <testcase name="test_delayed_job_rechecks_revoked_permissions_and_sanitizes_failure" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="107" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="4" time="7.642281"/>
+    <testcase name="test_financial_version_binds_workflow_and_file_evidence_but_ignores_read_audits" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php" line="114" class="Tests\Feature\DashboardDisplayPerformanceTest" classname="Tests.Feature.DashboardDisplayPerformanceTest" assertions="3" time="9.553417">
+      <error type="Illuminate\Database\QueryException">Tests\Feature\DashboardDisplayPerformanceTest::test_financial_version_binds_workflow_and_file_evidence_but_ignores_read_audits&#13;
+Illuminate\Database\QueryException: SQLSTATE[45000]: &lt;&lt;Unknown error&gt;&gt;: 1644 Approved evidence and history are immutable (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: update `bank_transactions` set `credit_amount` = 1.0000 where `bank_account_id` = 13291)
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:621
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4391
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\DashboardDisplayPerformanceTest.php:120</error>
+    </testcase>
+  </testsuite>
+</testsuites>

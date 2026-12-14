@@ -1,0 +1,164 @@
+--- a/faros-app/app/Services/Reporting/DashboardDisplayProjection.php
++++ b/faros-app/app/Services/Reporting/DashboardDisplayProjection.php
+@@ -53,8 +53,8 @@
+             $key = 'faros:dashboard:display:'.$scope;
+             $cache = Cache::store('file');
+             if ($cached = $this->cached($key, $scope)) {
+-                if (!$prepare && $kind === 'financial' && $cached['status'] === 'FAILED'
+-                    && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids']))) {
++                if (!$prepare && in_array($kind, ['financial','bank_consolidation'], true) && $cached['status'] === 'FAILED'
++                    && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids'],$kind))) {
+                     return $last + ['refresh_error' => true];
+                 }
+                 if (!$prepare && $kind === 'financial' && $cached['status'] === 'FAILED'
+@@ -72,7 +72,7 @@
+                 if (config('queue.default') === 'sync') { return ['status' => 'WORKER_REQUIRED', 'data' => null, 'prepared_at' => null]; }
+                 \App\Jobs\WarmDashboardDisplay::dispatch($actor->id, $kind, $input, $scope)->onQueue($kind==='components'?config('v2.display_queue','reconciliation_display'):config('v2.dashboard_queue', 'reconciliation_dashboard'))->afterCommit();
+                 app($kind==='components'?\App\Services\Reconciliation\DisplayRuntime::class:\App\Services\Reconciliation\DashboardRuntime::class)->ensure();
+-                if ($kind === 'financial' && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids']))) {
++                if (in_array($kind, ['financial','bank_consolidation'], true) && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids'],$kind))) {
+                     return $last;
+                 }
+                 if ($kind === 'financial' && ($partial = $this->componentDisplay($actor, $input))) { return $partial; }
+@@ -108,7 +108,7 @@
+                 $json = json_encode($value, JSON_THROW_ON_ERROR);
+                 if (strlen($json) > 8 * 1024 * 1024) { throw new DomainException('DASHBOARD_DISPLAY_SIZE'); }
+                 $cache->put($key, Crypt::encryptString($json), $kind === 'bank_consolidation' && !empty($data['pending']) ? 15 : 900);
+-                if ($kind === 'financial' && !$pendingDocuments) {
++                if (($kind === 'financial' && !$pendingDocuments) || $kind === 'bank_consolidation') {
+                     $cache->put($key.':last-verified', Crypt::encryptString($json), 86400);
+                 }
+                 app(AuditTrailService::class)->append('reports', 'reports.dashboard_display_prepared', 'dashboard', actorId: $actor->id,
+@@ -170,10 +170,12 @@
+         }
+     }
+ 
+-    private function lastVerifiedDisplay(User $actor, string $key, string $scope,array $companies): ?array
++    private function lastVerifiedDisplay(User $actor, string $key, string $scope,array $companies,string $kind='financial'): ?array
+     {
+         if (!$last = $this->cached($key.':last-verified', $scope, lastVerified: true)) { return null; }
+-        app(ManagementReports::class)->scope($actor, $last['data']['analysis']['access_company_ids']??$companies);
++        // read() already reauthorizes the current consolidation scope. Its
++        // prepared display may contain provisional balances, never proof upgrades.
++        if($kind==='financial')app(ManagementReports::class)->scope($actor, $last['data']['analysis']['access_company_ids']??$companies);
+         return array_replace($last, ['status' => 'REFRESHING']);
+     }
+ 
+--- a/faros-app/app/Http/Controllers/BankConsolidationController.php
++++ b/faros-app/app/Http/Controllers/BankConsolidationController.php
+@@ -79,11 +79,14 @@
+             if($x===null||$y===null)return $x===$y?0:($x===null?1:-1);
+             return $direction*\App\Support\Decimal::cmp($x,$y);
+         });
+-        if($request->boolean('refresh'))return response()->json(['status'=>!empty($model['pending'])?'PREPARING':$display['status']]);
++        $revision=$model?hash('sha256',json_encode($model,JSON_THROW_ON_ERROR)):null;
++        if($request->boolean('refresh'))return response()->json([
++            'status'=>!empty($model['pending'])?'PREPARING':$display['status'],'revision'=>$revision,
++        ])->header('Cache-Control','private, no-store');
+         app(AuditTrailService::class)->append('reports','reports.bank_consolidation_viewed','dashboard',actorId:$request->user()->id,
+             after:['environment'=>$input['environment'],'status'=>$display['status'],'counts'=>['companies'=>count($ids)],'description'=>'Exact cutoff '.$input['cutoff']]);
+         $operational=true;$dashboard2=true;$dashboardWorkspace=true;$preview=[];
+-        return response()->view('workspace.pages.bank-consolidation',compact('input','display','model','visible','currency','currencies','companies','accountSummary','data','canExport','operational','dashboard2','dashboardWorkspace','preview'))->header('Cache-Control','private, no-store');
++        return response()->view('workspace.pages.bank-consolidation',compact('input','display','model','visible','currency','currencies','companies','accountSummary','data','canExport','operational','dashboard2','dashboardWorkspace','preview','revision'))->header('Cache-Control','private, no-store');
+     }
+ 
+     private function matches(array $company,array $r,array $data): bool
+--- a/faros-app/public/js/bank-consolidation.js
++++ b/faros-app/public/js/bank-consolidation.js
+@@ -19,7 +19,7 @@
+         all.textContent = open ? 'Saldo per Perusahaan' : 'Saldo per Rekening';
+     });
+     panel.querySelector('[data-d2-finalization]')?.addEventListener('click', () => { panel.querySelector('#d2-finalization').open = true; });
+-    if (panel.dataset.displayStatus !== 'PREPARING') return;
++    if (!['PREPARING','REFRESHING'].includes(panel.dataset.displayStatus)) return;
+     const href = location.href;
+     const revision = document.querySelector('[data-global-source]')?.dataset.sourceRevision;
+     const retry = panel.querySelector('[data-d2-retry]');
+@@ -31,8 +31,9 @@
+             const response = await fetch(url, {signal, credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}});
+             if (!response.ok || response.redirected) throw new Error('display');
+             const state = await response.json();
++            if (state.revision && state.revision !== panel.dataset.displayRevision) { location.reload(); return false; }
+             if (['READY','FAILED','WORKER_REQUIRED'].includes(state.status)) { location.reload(); return false; }
+-            if (state.status !== 'PREPARING') throw new Error('preparation');
++            if (!['PREPARING','REFRESHING'].includes(state.status)) throw new Error('preparation');
+             return true;
+         },
+         failed: reason => {
+--- a/faros-app/resources/views/workspace/pages/bank-consolidation.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-consolidation.blade.php
+@@ -15,7 +15,7 @@
+ $stops=['#0bc34d','#ffc027','#2794ee','#b5bfc1'];$offset=0;$stopsText=[];
+ foreach(array_values($counts) as $i=>$count){$end=$offset+($n?$count/$n*100:0);$stopsText[]=$stops[$i].' '.$offset.'% '.$end.'%';$offset=$end;}
+ @endphp
+-<div class="d2" data-bank-consolidation data-display-status="{{ !empty($model['pending'])?'PREPARING':$display['status'] }}">
++<div class="d2" data-bank-consolidation data-display-revision="{{ $revision }}" data-display-status="{{ !empty($model['pending'])?'PREPARING':$display['status'] }}">
+ <section class="v3-page-header d2-header"><button type="button" class="v3-page-symbol" data-v3-sidebar-toggle aria-controls="v3-primary-nav" aria-expanded="true" aria-label="Ciutkan navigasi"><x-ui.icon name="chart" :size="36"/></button><div><h1>Dashboard 2 — Konsolidasi Saldo Bank</h1><p>Saldo bank, bukti sumber, dan tindak lanjut seluruh perusahaan dalam scope.</p><small>DATA OPERASIONAL FAROS · {{ $input['environment'] }} · Cut-off {{ $input['cutoff'] }} · SAP read-only</small></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"><a class="v3-refresh" href="{{ $link([]) }}" aria-label="Muat ulang ringkasan"><x-ui.icon name="sync" :size="18"/></a></section>
+ <div class="d2-disclosure"><x-ui.icon name="info" :size="16"/> Tampilan {{ count($input['company_ids'])>1?'global':'perusahaan terpilih' }}. Saldo terverifikasi hanya pada cut-off yang dipilih; saldo sementara terpisah. Mata uang {{ $currency }}.</div>
+ @if(session('status'))<p role="status">{{ session('status') }}</p>@endif
+@@ -24,6 +24,7 @@
+ @if($display['status']!=='READY' || !empty($model['pending']))
+ <div class="d2-pending" role="status" aria-live="polite"><strong>{{ ($display['status']==='PREPARING' || !empty($model['pending']))?'Menyiapkan konsolidasi saldo…':'Ringkasan belum tersedia' }}</strong><span data-d2-message>{{ ($display['status']==='PREPARING' || !empty($model['pending']))?'Pemeriksaan bukti berlangsung di worker. Halaman diperbarui setelah siap.':'Periksa worker rekonsiliasi dan bukti sumber, lalu coba muat ulang.' }}</span><button type="button" class="v3-global-apply" data-d2-retry hidden>Coba lagi</button><a href="{{ $link([]) }}">Muat ulang</a></div>
+ @endif
++@if($model && $display['status']==='REFRESHING')<p class="d2-table-note">Menampilkan hasil terakhir yang disiapkan {{ $display['prepared_at'] }} UTC sambil memperbarui bukti. Status sementara dan N/A tetap berlaku.</p>@endif
+ <section class="d2-kpis" aria-label="Indikator konsolidasi">
+ @foreach([['bank','Total Saldo Bank (Terverifikasi)',$money($group['verified']??null),$model?($group['verified_known']??0).' / '.$n.' rekening tepat cut-off':'Bukti saldo sedang diperiksa'],['coins','Saldo Sementara (Belum Terverifikasi)',$money($group['provisional']??null),$model?($group['provisional_known']??0).' rekening · dikecualikan dari saldo valid':'Bukti saldo sedang diperiksa'],['bank','Total Perusahaan',(string)count($input['company_ids']),'Seluruh perusahaan dalam scope'],['statement','Total Rekening Aktif',(string)($model['account_count']??$accountSummary->sum('account_count')),'Semua mata uang · '. $n.' rekening '.$currency]] as [$icon,$title,$value,$note])
+ <article class="d2-card d2-kpi"><span class="d2-icon"><x-ui.icon :name="$icon" :size="32"/></span><div><h2>{{ $title }}</h2><strong>{{ $value }}</strong><small>{{ $note }}</small></div></article>
+--- a/faros-app/tests/Feature/BankBalanceConsolidationTest.php
++++ b/faros-app/tests/Feature/BankBalanceConsolidationTest.php
+@@ -125,7 +125,7 @@
+             $projection->shouldReceive('read')->once()->andReturn(['status'=>$status,'data'=>null,'prepared_at'=>null]);
+             $this->actingAs($this->maker)->getJson(route('dashboard.bank-consolidation',[
+                 'company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-02','refresh'=>1]))
+-                ->assertOk()->assertExactJson(['status'=>$status]);
++                ->assertOk()->assertExactJson(['status'=>$status,'revision'=>null]);
+         }
+         $data=$this->build();
+         foreach([true,false] as $pending){
+@@ -133,8 +133,44 @@
+             $projection->shouldReceive('read')->once()->andReturn(['status'=>'READY','data'=>$data,'prepared_at'=>gmdate('c')]);
+             $this->getJson(route('dashboard.bank-consolidation',[
+                 'company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-02','refresh'=>1]))
+-                ->assertOk()->assertExactJson(['status'=>$pending?'PREPARING':'READY']);
+-        }
++                ->assertOk()->assertExactJson(['status'=>$pending?'PREPARING':'READY',
++                    'revision'=>hash('sha256',json_encode($data,JSON_THROW_ON_ERROR))])
++                ->assertHeader('Cache-Control','no-store, private');
++        }
++        Http::assertNothingSent();
++    }
++    public function test_consolidation_retains_same_scope_values_during_refresh_but_not_expired_or_changed_source(): void
++    {
++        Queue::fake();config(['queue.default'=>'database']);
++        $service=app(DashboardDisplayProjection::class);
++        $old=$service->read('bank_consolidation',$this->maker,$this->input(),true);
++        $cache=\Illuminate\Support\Facades\Cache::store('file');
++        $key='faros:dashboard:display:'.$old['scope'];
++        $this->assertNotNull($cache->get($key.':last-verified'));
++        $cache->forget($key);
++        $retained=$old;$retained['verified_at']=time()-901;
++        $cache->put($key.':last-verified',\Illuminate\Support\Facades\Crypt::encryptString(json_encode($retained)),86400);
++        $fresh=$service->read('bank_consolidation',$this->maker,$this->input());
++        $this->assertSame('REFRESHING',$fresh['status']);
++        $this->assertSame($old['data'],$fresh['data']);
++        $this->assertSame($old['prepared_at'],$fresh['prepared_at']);
++        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($job)=>$job->version===$old['scope']);
++        $failed=['scope'=>$old['scope'],'status'=>'FAILED','data'=>null,'prepared_at'=>null,'verified_at'=>time()];
++        $cache->put($key,\Illuminate\Support\Facades\Crypt::encryptString(json_encode($failed)),60);
++        $this->assertTrue($service->read('bank_consolidation',$this->maker,$this->input())['refresh_error']);
++        $cache->forget($key);
++        $retained['verified_at']=time()-86401;
++        $cache->put($key.':last-verified',\Illuminate\Support\Facades\Crypt::encryptString(json_encode($retained)),86400);
++        $this->assertNull($service->read('bank_consolidation',$this->maker,$this->input())['data']);
++        $cache->put($key.':last-verified',\Illuminate\Support\Facades\Crypt::encryptString(json_encode($old)),86400);
++        foreach([['cutoff'=>'2026-11-03'],['environment'=>'Production'],['currency'=>'USD']] as $scope){
++            $this->assertNull($service->read('bank_consolidation',$this->maker,$this->input($scope))['data']);
++        }
++        DB::table('sap_data_sources')->where('id',$this->source->id)->increment('version');
++        $this->assertNull($service->read('bank_consolidation',$this->maker,$this->input())['data']);
++        DB::table('user_company_access')->where('user_id',$this->maker->id)->update(['can_view'=>false]);
++        try{$service->read('bank_consolidation',$this->maker,$this->input());$this->fail('Revoked scope accepted');}
++        catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(403,$e->getStatusCode());}
+         Http::assertNothingSent();
+     }
+     public function test_thirteen_authorized_companies_and_sixty_accounts_are_dynamic_without_dummy_balances(): void

@@ -1,0 +1,45 @@
+--- a/docs/guides/BANK_GL_ANALYSIS.md
++++ b/docs/guides/BANK_GL_ANALYSIS.md
+@@ -94,3 +94,12 @@
+ - Neto0 dapat menyembunyikan selisih uang masuk/keluar yang saling mengimbangi. Peringatan ditampilkan; periksa arus bruto, analisis harian dan sisa alokasi. Matched sementara berbeda dari alokasi approved final.
+ 
+ Contoh aktual SMA10Desember: total selisih -Rp5.000 berasal dari empat rekening dengan selisih +Rp150juta,0,-Rp300.005.000,+Rp150juta. BCA2133 neto0, tetapi selisih uang masuk dan keluar masing-masingRp46.466.000. Kondisi ini perlu ditelusuri lewat bukti transaksi; sistem tidak membuat jurnal atau mengubah angka agar seimbang. Laporan audit: ../reviews/BANK_GL_CONSISTENCY_20261212.md.
++
++
++<!-- BANK_MOVEMENT_VISUAL_20261213 -->
++## Kartu rincian rekening ? 13 Desember 2026
++
++Buka Bank pada mode operasional. Panel **Rincian Selisih Mutasi Neto Bank?GL** menampilkan nama bank/rekening, nominal, lalu mata uang dan periode pada setiap kartu. Klik kartu atau gunakan Tab lalu Enter untuk membuka Bank-to-GL dengan rekening dan bukti yang sama. Pada layar kecil kartu tersusun vertikal; daftar rekening panjang dapat digulir. Gunakan Ctrl+F5 bila tampilan lama masih tersimpan di browser.
++
++Nominal negatif tetap menunjukkan arah selisih, bukan keputusan approval. **Belum tersedia** beserta alasan tetap ditampilkan tanpa tautan. Subtotal hanya mencakup mata uang dan periode yang sama; angka neto nol tidak menyatakan semua transaksi sudah direkonsiliasi.
++<!-- /BANK_MOVEMENT_VISUAL_20261213 -->
+--- a/docs/architecture/BANK_SUMMARY_CARDS.md
++++ b/docs/architecture/BANK_SUMMARY_CARDS.md
+@@ -40,3 +40,10 @@
+ GET audits reuse bank.workspace_viewed with visible and summary_total/matched/review/unmatched counts plus environment/account/company scope only. No search strings, PII, provider payload, password or token added. Tests exercise original capacity/approval/source negatives through focused related suites. No canonical UAT mutation; technical fixture pass is not business UAT.
+ 
+ Rollback restores only owned source delta after comparing current hashes. Preserve all existing allocations, immutable snapshots, policy events, ongoing allocation editor changes and audit. No worker reload is needed for these view-only methods; original worker processes stay active. Cold GL projection build and explicit fresh Bank-to-GL reads can cost more than warm transaction switching; evidence distinguishes cold/concurrent from final isolated warm timings.
++
++
++<!-- BANK_MOVEMENT_VISUAL_20261213 -->
++## Detail presentation ? 13 December 2026
++
++The shared movement detail now uses scoped mint account panels with a full-panel existing GET drill-through, accessible labels/focus, separated amount and period, and four/two/one container-responsive columns. The upper total article, summary selectors and async replacement contract remain unchanged. Unknown rows remain unlinked; shared-COA explanations remain visible. No calculation, authorization, source relationship, data dictionary, schema or migration change. Review `../reviews/BANK_MOVEMENT_VISUAL_20261213.md`.
++<!-- /BANK_MOVEMENT_VISUAL_20261213 -->
+--- a/docs/HANDOVER_LOG.md
++++ b/docs/HANDOVER_LOG.md
+@@ -1176,3 +1176,14 @@
+ <!-- /REPORT_LOADING_REPAIR_20261213 -->
+ 
+ Final ready-state verification: source2/SMA 10/10 ready, p95 4.317s; source3/PMI 10/10 ready, p95 3.088s (range 2.551?3.088s). Each scope retained one identical evidence hash through its ten controller+Blade reads at128MiB. PMI current display READY at08:31UTC; managed worker running and pending queue count0 at final checkpoint. Cold preparation/expiry/version invalidation limitations above still apply.
++
++
++<!-- BANK_MOVEMENT_VISUAL_20261213 -->
++## Bank movement detail visual maintenance ? 13 December 2026
++
++User-authorized elegance refinement delivered locally for the Bank shared summary (Matching, Bank-to-GL and related Bank tabs). Two runtime files: detail article in `bank-movement-overview.blade.php` and scoped `bank-summary.css` rules. Account panels separate identity, prominent tabular amount and period, use canonical mint, responsive 4/2/1 columns, full-panel exact GET links and keyboard focus. Missing/shared-COA reasons and all figures retained. Other menu engines, existing upper total article and async summary reader unchanged.
++
++Evidence: 3 existing arithmetic tests/11 assertions PASS; 18 native Chromium component checks PASS at1366/1126/768/683/390/320px and narrow container, including exact scope links/amount parity, unavailable/shared-COA/escaped-name/long-value negatives, keyboard focus, no overflow and async DOM replacement. Three real Blade renders: zero SQL/HTTP. Captures visually reviewed at1126/390px. Masked retained read evidence and isolated synthetic negatives; no authenticated navigation, live SAP or business UAT claim. Canonical UAT untouched. Long lists retain vertical scroll. No schema/migration change (35 files), data/finance/permission changes or worker restart.
++
++Review `docs/reviews/BANK_MOVEMENT_VISUAL_20261213.md`; screenshots/tests/preimages and checked reverse runtime patch in `docs/evidence/bank-movement-visual/2026-12-13/`. Guide `docs/guides/BANK_GL_ANALYSIS.md`. Signed engineering event `4b9d3058-c3fb-4616-a710-36f5a38d18ab` authenticated; manifest SHA256 `b12e635c77fc42ec395439529e3588358a051d63583dc3081662f4863663f5e7`. Preserve all concurrent Dashboard/Reports/bank changes and finance history. Rollback owned hunks only. Business phase unchanged; current maintenance was explicitly authorized, no new implementation gate.
++<!-- /BANK_MOVEMENT_VISUAL_20261213 -->

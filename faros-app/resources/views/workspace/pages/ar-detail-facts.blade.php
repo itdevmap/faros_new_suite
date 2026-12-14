@@ -4,7 +4,7 @@
 <dt>Customer</dt><dd data-ar-private>{{ $selectedData['card_name'] }}</dd><dt>Jatuh Tempo</dt><dd>{{ $displayDue($selectedData)??'Belum terbukti' }}</dd>
 <dt>Nilai {{ $selectedData['family']==='IncomingPayments'?'Payment':'Invoice' }}</dt><dd>{{ $money($displayTotal($selectedData)) }}</dd><dt>Mata Uang</dt><dd>{{ $currency }}</dd>
 <dt>Outstanding</dt><dd>{{ $money($displayOpen($selectedData)) }}</dd><dt>Matching FAROS</dt><dd><span class="ar-status ar-status-{{ strtolower($selectedData['matching_status']) }}">{{ $labels[$selectedData['matching_status']] }}</span></dd>
-@if($currentBasis&&$selectedData['family']==='Invoices')<dt>Dibayar / diterapkan SAP</dt><dd>{{ $money($selectedData['portfolio']['paid']??null) }}</dd><dt>Days Overdue</dt><dd>{{ $selectedData['portfolio']['days_overdue']??'Belum tersedia' }} hari</dd><dt>Saldo terbukti cut-off</dt><dd>{{ $money($selectedData['open_amount']) }}</dd><dt>Basis saldo SAP</dt><dd>{{ $selectedData['portfolio']['as_of']??'Belum tersedia' }} ? snapshot</dd>@endif
+@if($currentBasis&&$selectedData['family']==='Invoices'&&!($selectedData['cancelled']??false))<dt>Dibayar / diterapkan SAP</dt><dd>{{ $money($selectedData['portfolio']['paid']??null) }}</dd><dt>Days Overdue</dt><dd>{{ $selectedData['portfolio']['days_overdue']??'Belum tersedia' }} hari</dd><dt>Saldo terbukti cut-off</dt><dd>{{ $money($selectedData['open_amount']) }}</dd><dt>Basis saldo SAP</dt><dd>{{ $selectedData['portfolio']['as_of']??'Belum tersedia' }} ? snapshot</dd>@endif
 @if(($selectedData['bank_charge_amount'] ?? null) !== null)
 <dt>Biaya bank di jurnal SAP</dt><dd>{{ $money($selectedData['bank_charge_amount']) }}</dd>
 <dt>Nominal dialokasikan</dt><dd>{{ $money($selectedData['applied_amount']) }}</dd>

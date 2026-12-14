@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
 use App\Services\SecurityAdministration;
+use App\Services\WorkingCapital\HoldingConfiguration;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
@@ -79,9 +80,16 @@ class AdministrationController extends Controller
         $roles = $abilities['admin.roles'] ? Role::with('permissions')->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q->where('label', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%')))->withCount(['users' => fn ($q) => $q->where('is_active', true)])->orderBy('id')->paginate(10, ['*'], 'roles_page')->withQueryString() : null;
         $matrixRoles = $abilities['admin.roles'] ? Role::with('permissions')->where('is_system', true)->orderBy('id')->get() : collect();
         $selectedRole = $abilities['admin.roles'] && ! empty($filters['role_id']) ? Role::with('permissions')->findOrFail($filters['role_id']) : null;
-        $roleChoices = $abilities['admin.users'] && $tab === 'Pengguna' ? Role::orderBy('id')->limit(100)->get(['id', 'label']) : collect();
+        $roleChoices = $abilities['admin.users'] && $tab === 'Pengguna' ? Role::where('is_active', true)->orderBy('id')->limit(100)->get(['id', 'label']) : collect();
+        $protectedAdminUserId = null;
+        if ($abilities['admin.users'] && $tab === 'Pengguna') {
+            $activeAdmins = DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')->join('users', 'users.id', '=', 'user_roles.user_id')->where('roles.code', 'system_admin')->where('users.is_active', true)->limit(2)->pluck('users.id');
+            $protectedAdminUserId = $activeAdmins->count() === 1 ? (int) $activeAdmins->first() : null;
+        }
         $users = $abilities['admin.users'] && $tab === 'Pengguna' ? User::select('id', 'name', 'email', 'is_active')->with('roles')->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$term.'%')->orWhere('email', 'like', '%'.$term.'%')))->orderBy('id')->paginate(10)->withQueryString() : null;
         $companies = $abilities['admin.companies'] || $abilities['admin.access'] || $abilities['admin.audit'] ? Company::orderBy('company_code')->limit(100)->get() : Company::whereIn('id', $auditIds)->orderBy('company_code')->get();
+        $holdingCompanies = $abilities['admin.companies'] && $tab === 'Company Access' ? Company::when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q->where('company_code', 'like', '%'.$term.'%')->orWhere('company_name', 'like', '%'.$term.'%')))->orderBy('company_code')->paginate(10, ['*'], 'holding_page')->withQueryString() : null;
+        $holdingCompanyIds = $holdingCompanies ? app(HoldingConfiguration::class)->ids() : [];
         $accessCompanies = $abilities['admin.access'] && $tab === 'Company Access' ? Company::where('is_active', true)->orderBy('company_code')->limit(100)->get() : collect();
         $choices = $abilities['admin.access'] ? User::select('id', 'name', 'is_active')->where('is_active', true)->orderBy('id')->limit(100)->get() : collect();
         $grants = $abilities['admin.access'] && $tab === 'Company Access' ? DB::table('user_company_access')->join('users', 'users.id', '=', 'user_company_access.user_id')->join('companies', 'companies.id', '=', 'user_company_access.company_id')->select('user_company_access.*', 'users.name', 'companies.company_code')->orderBy('user_id')->paginate(20)->withQueryString() : null;
@@ -120,7 +128,7 @@ class AdministrationController extends Controller
             app(AuditTrailService::class)->append('security', 'audit.viewed', 'audit_events', actorId: $user->id, companyId: ! empty($filters['company_id']) ? (int) $filters['company_id'] : null, after: ['entity_ids' => $abilities['admin.audit'] ? [] : $auditIds, 'counts' => ['visible' => $audit->count()]]);
         }
 
-        return view('workspace.pages.administration', compact('preview', 'definition', 'module', 'tab', 'abilities', 'stats', 'roles', 'matrixRoles', 'selectedRole', 'users', 'companies', 'accessCompanies', 'choices', 'grants', 'audit', 'recentAudit', 'permissions', 'filters', 'roleChoices', 'inspectedUser', 'policyWorkflows', 'policyRoles', 'policyEditing', 'policyDrafts'));
+        return view('workspace.pages.administration', compact('preview', 'definition', 'module', 'tab', 'abilities', 'stats', 'roles', 'matrixRoles', 'selectedRole', 'users', 'companies', 'accessCompanies', 'choices', 'grants', 'audit', 'recentAudit', 'permissions', 'filters', 'roleChoices', 'protectedAdminUserId', 'inspectedUser', 'policyWorkflows', 'policyRoles', 'policyEditing', 'policyDrafts', 'holdingCompanies', 'holdingCompanyIds'));
     }
 
     public function createUser(Request $request): RedirectResponse
@@ -195,6 +203,13 @@ class AdministrationController extends Controller
         $data = $request->validate(['is_active' => ['required', 'boolean']]);
 
         return $this->change($request, 'Company Access', 'company_active', fn () => app(SecurityAdministration::class)->companyActive($request->user(), $company, (bool) $data['is_active']));
+    }
+
+    public function companyHolding(Request $request, int $company): RedirectResponse
+    {
+        app(AccessControl::class)->authorize($request->user(), 'admin.companies');
+        $data = $request->validate(['is_holding' => ['required', 'boolean'], 'version' => ['required', 'integer', 'min:1']]);
+        return $this->change($request, 'Company Access', 'company_holding', fn () => app(HoldingConfiguration::class)->set($request->user(), $company, (bool) $data['is_holding'], (int) $data['version']));
     }
 
     public function verifyAudit(Request $request): RedirectResponse

@@ -1,0 +1,110 @@
+﻿{
+    "mode": "status",
+    "at": "2026-12-12T10:19:10+00:00",
+    "source_id": 2,
+    "cutoff": "2026-12-12",
+    "runs": {
+        "ar": [
+            {
+                "id": "dcb4fd1e-be4e-4136-9a46-a730123cc31e",
+                "status": "completed",
+                "reason_code": null,
+                "currency_code": "IDR"
+            }
+        ],
+        "ap": [
+            {
+                "id": "59aaf493-ea7b-4e15-98ee-943a26278b23",
+                "status": "completed",
+                "reason_code": null,
+                "currency_code": "IDR"
+            }
+        ]
+    },
+    "analysis_coverage": {
+        "ar": {
+            "object_counts": {
+                "ChartOfAccounts": 1004,
+                "CreditNotes": 8,
+                "Deposits": 0,
+                "DownPayments": 1,
+                "IncomingPayments": 4392,
+                "Invoices": 2910,
+                "JournalEntries": 7633,
+                "PurchaseCreditNotes": 0,
+                "PurchaseDownPayments": 0,
+                "PurchaseInvoices": 0,
+                "VendorPayments": 0
+            },
+            "control_problem_counts": {
+                "SETTLEMENT_PAYMENT_CAPACITY": 2
+            },
+            "readiness": {
+                "invoice_waiting": 128,
+                "invoice_conflicts": 2770,
+                "payment_unknown": 3204,
+                "reasons": {
+                    "SETTLEMENT_PAYMENT_CAPACITY": 2768,
+                    "IR_COVERAGE_NOT_EXHAUSTIVE": 130,
+                    "CANCELLATION_ASOF_UNPROVEN": 2,
+                    "DOCUMENT_CONTROL_TOTAL_CONFLICT": 1,
+                    "PAYMENT_TOTAL_COVERAGE_UNPROVEN": 1
+                },
+                "old_open_scan": false,
+                "missing_dependencies": null,
+                "historical_ir_complete": false,
+                "official_report_comparison": "WAITING_FOR_SAP_REPORT",
+                "business_uat": "NOT_CERTIFIED"
+            }
+        },
+        "ap": {
+            "object_counts": {
+                "ChartOfAccounts": 1004,
+                "CreditNotes": 0,
+                "Deposits": 0,
+                "DownPayments": 0,
+                "IncomingPayments": 0,
+                "Invoices": 0,
+                "JournalEntries": 2596,
+                "PurchaseCreditNotes": 56,
+                "PurchaseDownPayments": 233,
+                "PurchaseInvoices": 1272,
+                "VendorPayments": 3163
+            },
+            "control_problem_counts": {
+                "SETTLEMENT_PAYMENT_CAPACITY": 2
+            },
+            "readiness": {
+                "invoice_waiting": 24,
+                "invoice_conflicts": 1223,
+                "payment_unknown": 954,
+                "reasons": {
+                    "SETTLEMENT_PAYMENT_CAPACITY": 1213,
+                    "IR_COVERAGE_NOT_EXHAUSTIVE": 34,
+                    "PAYMENT_WITHHOLDING_UNSUPPORTED": 23,
+                    "CANCELLATION_ASOF_UNPROVEN": 10,
+                    "DOCUMENT_CONTROL_TOTAL_CONFLICT": 5,
+                    "SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED": 1
+                },
+                "old_open_scan": false,
+                "missing_dependencies": null,
+                "historical_ir_complete": false,
+                "official_report_comparison": "WAITING_FOR_SAP_REPORT",
+                "business_uat": "NOT_CERTIFIED"
+            }
+        }
+    },
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "queues": [
+        {
+            "queue": "sap",
+            "pending": 2
+        }
+    ]
+}

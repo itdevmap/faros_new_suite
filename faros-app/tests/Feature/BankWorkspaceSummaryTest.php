@@ -32,6 +32,30 @@ class BankWorkspaceSummaryTest extends TestCase
         app(BankMatchingState::class)->save($this->maker, $this->tx[$index], ['matching_status'=>$status, 'workflow_status'=>$workflow]);
     }
 
+    public function test_all_scoped_accounts_are_shown_and_missing_evidence_is_not_zero(): void
+    {
+        $other=$this->account->replicate();$other->account_number='QA00005678';$other->account_hash=hash('sha256',(string)Str::uuid());
+        $other->bank_code='QA_SECOND';$other->gl_account='OTHER_GL';$other->save();
+        $foreign=$other->replicate();$foreign->account_hash=hash('sha256',(string)Str::uuid());$foreign->sap_data_source_id=null;$foreign->bank_code='OTHER_SOURCE';$foreign->save();
+        $differentEnvironment=$other->replicate();$differentEnvironment->account_hash=hash('sha256',(string)Str::uuid());$differentEnvironment->environment='Production';$differentEnvironment->bank_code='OTHER_ENV';$differentEnvironment->save();
+        $s=$this->summary();$m=$s['movement_overview'];
+        $this->assertSame(2,$m['count']);$this->assertSame(1,$m['available']);
+        $row=collect($m['rows'])->firstWhere('account_id',$other->id);
+        $this->assertNull($row['difference']);$this->assertSame('005678',$row['last_six']);
+        $this->assertFalse($m['groups'][0]['complete']);
+        $this->assertSame($s['difference']['comparison']['movement_difference'],$m['groups'][0]['net']);
+        $html=view('workspace.pages.bank-summary',['bankSummary'=>$s,'account'=>$this->account,'snapshot'=>$this->sap,'cutoff'=>'2026-11-02','environment'=>'Testing'])->render();
+        $this->assertStringContainsString('data-all-account-movement',$html);
+        $this->assertStringContainsString('QA_SECOND',$html);$this->assertStringContainsString('Subtotal tersedia',$html);
+        $this->assertStringNotContainsString('OTHER_SOURCE',$html);$this->assertStringNotContainsString('OTHER_ENV',$html);
+        $this->assertStringNotContainsString('QA00005678',$html);
+        $deferred=app(BankWorkspaceSummary::class)->read($this->maker,$this->account,$this->sap,'2026-11-02',deferOtherAccounts:true);
+        $this->assertFalse($deferred['movement_overview']['pending']);
+        $this->assertSame($m, $deferred['movement_overview']);
+        $this->assertSame(2,$deferred['movement_overview']['count']);
+        $this->assertSame($s['counts'],$deferred['counts']);
+    }
+
     public function test_exclusive_counts_include_pending_approval_and_hold_without_double_counting(): void
     {
         $this->state(0, 'MATCHED', 'PENDING_APPROVAL'); $this->state(1, 'AMBIGUOUS');
@@ -48,7 +72,7 @@ class BankWorkspaceSummaryTest extends TestCase
         $this->state(0,'MATCHED','PENDING_APPROVAL');$this->state(1,'NEEDS_REVIEW');
         $url='/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','matching_status'=>'UNMATCHED','q'=>substr($this->tx[0]->id,0,10),'per_page'=>50]);
         $response=$this->actingAs($this->maker)->get($url);
-        $response->assertOk()->assertSee('data-bank-summary',false)->assertSee('data-summary-total="2"',false)->assertSee('50,0%')->assertSee('masih menunggu approval');
+        $response->assertOk()->assertSee('data-bank-summary',false)->assertSee('data-summary-total="2"',false)->assertSee('50,0%')->assertSee('belum final; lanjutkan pengajuan/review/approval');
         $this->assertSame(0,$response->viewData('transactions')->total());
         $this->assertSame(1,$response->viewData('bankSummary')['counts']['matched']);
         $this->assertSame(1,$response->viewData('bankSummary')['counts']['review']);
@@ -67,9 +91,9 @@ class BankWorkspaceSummaryTest extends TestCase
         $statement=ApprovedStatementSnapshot::where('bank_statement_id',$this->statement->id)->sole();
         $original=app(BankReconciliation::class)->compare($this->account->id,$this->sap->id,$statement->id,'2026-11-02');
         $summary=$this->summary();
-        $this->assertTrue($summary['difference']['available']);$this->assertSame($original,$summary['difference']['comparison']);
+        $this->assertTrue($summary['difference']['available']);$this->assertSame($original,array_intersect_key($summary['difference']['comparison'],$original));
         $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
-        $this->assertSame($original,$this->summary()['difference']['comparison']);
+        $this->assertSame($original,array_intersect_key($this->summary()['difference']['comparison'],$original));
         $this->assertCount(0,array_filter($queries,fn($sql)=>str_contains($sql,'sap_snapshot_rows')&&(str_contains($sql,'payload')||str_contains($sql,'select *'))));
         $this->assertNull($summary['difference']['trend']);
     }

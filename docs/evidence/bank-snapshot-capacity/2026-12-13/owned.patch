@@ -1,0 +1,598 @@
+--- a/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
++++ b/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
+@@ -128,7 +128,7 @@
+             }
+         }
+         $hash = hash_init('sha256');
+-        $projection = $financial ? app(FinancialEvidenceProjection::class) : null;
++        $projection = $financial ? app($bankAccount ? BankFinancialProjection::class : FinancialEvidenceProjection::class) : null;
+         $projectedBytes = 0;
+         $orderedIndex = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'mysql'
+             && \Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id');
+--- a/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
++++ b/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
+@@ -32,7 +32,7 @@
+             'snapshot' => $context['snapshot']->getAttributes(), 'run' => $context['run']->getAttributes(),
+             'source_version' => $context['source']->version, 'cutoff' => $cutoff,
+             'rows' => $rowHash, 'local_currency' => config('sap.local_currencies.'.$account->sap_data_source_id),
+-            'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, BankDisplayReadScope::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankReconciliation::class, BankAllocationDocuments::class, BankBusinessPartnerEvidence::class]),
++            'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, BankDisplayReadScope::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankFinancialProjection::class, BankReconciliation::class, BankAllocationDocuments::class, BankBusinessPartnerEvidence::class]),
+         ]);
+         $cache = Cache::store('file');
+         $key = 'faros:bank:workspace:'.$scope;
+@@ -45,7 +45,7 @@
+                     $cache->put($key.$suffix, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), self::MAX_AGE);
+                 } else {
+                     if (config('queue.default') === 'sync') { throw new \DomainException('BANK_PROJECTION_WORKER_REQUIRED'); }
+-                    \App\Jobs\WarmBankWorkspaceProjection::dispatch($actor->id, $accountId, $snapshotId, $cutoff, $scope)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
++                    \App\Jobs\WarmBankWorkspaceProjection::dispatch($actor->id, $accountId, $snapshotId, $cutoff, $scope, $suffix === '' ? 'full' : ltrim($suffix, ':'))->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit();
+                     throw new \DomainException('BANK_PROJECTION_PENDING');
+                 }
+             }
+@@ -81,8 +81,9 @@
+                 $partnerJson = json_encode($partners, JSON_THROW_ON_ERROR);
+                 if (strlen($partnerJson) <= 8 * 1024 * 1024) { $cache->put($key.':partners', Crypt::encryptString($partnerJson), self::MAX_AGE); }
+                 $documents = $this->documentPayload($payload);
+-                $documentJson = json_encode($documents, JSON_THROW_ON_ERROR);
+-                if (strlen($documentJson) <= 8 * 1024 * 1024) { $cache->put($key.':documents', Crypt::encryptString($documentJson), self::MAX_AGE); }
++                $documentJson = $this->encodeDocuments($documents);
++                if (strlen($documentJson) > 8 * 1024 * 1024) { throw new \DomainException('RECON_SNAPSHOT_MEMORY_BUDGET'); }
++                $cache->put($key.':documents', Crypt::encryptString($documentJson), self::MAX_AGE);
+                 return $linesOnly ? $linePayload : ($documentsOnly ? $documents : ($partnerOnly ? $partners : ($dailyOnly ? $daily : $payload)));
+             });
+         }
+@@ -100,6 +101,24 @@
+     {
+         return ['scope' => $full['scope'], 'verified_at' => $full['verified_at'], 'projection_kind' => 'documents',
+             'lines' => $full['lines'], 'documents' => $full['documents'], 'payments' => [], 'partners' => []];
++    }
++
++    /** Lossless shared-column encoding removes repeated JSON keys, never documents or values. */
++    private function encodeDocuments(array $payload): string
++    {
++        $fields = $payload['documents'] ? array_keys($payload['documents'][0]) : [];
++        if ($fields && count($fields) <= 64 && count(array_filter($fields, 'is_string')) === count($fields)) {
++            $packed = [];
++            foreach ($payload['documents'] as $row) {
++                // A future heterogeneous schema falls back to the complete original representation.
++                if (array_keys($row) !== $fields) { return json_encode($payload, JSON_THROW_ON_ERROR); }
++                $packed[] = array_values($row);
++            }
++            $payload['document_fields'] = $fields;
++            $payload['documents'] = $packed;
++        }
++
++        return json_encode($payload, JSON_THROW_ON_ERROR);
+     }
+ 
+     private function partnerPayload(array $full): array
+@@ -129,6 +148,15 @@
+             $payload = json_decode(Crypt::decryptString($value), true, 512, JSON_THROW_ON_ERROR);
+             $kind = str_ends_with($key, ':lines') ? 'lines' : (str_ends_with($key, ':documents') ? 'documents' : (str_ends_with($key, ':partners') ? 'partners' : (str_ends_with($key, ':daily') ? 'daily' : 'full')));
+             if (! is_array($payload) || ($payload['scope'] ?? null) !== $scope || ($payload['projection_kind'] ?? null) !== $kind || ! is_int($payload['verified_at'] ?? null) || $payload['verified_at'] > time() || time() - $payload['verified_at'] >= self::MAX_AGE || ! is_array($payload['lines'] ?? null) || ! is_array($payload['payments'] ?? null) || ($kind === 'partners' && !is_array($payload['partners'] ?? null))) { return null; }
++            if (array_key_exists('document_fields', $payload)) {
++                $fields = $payload['document_fields'];
++                if ($kind !== 'documents' || !is_array($fields) || !array_is_list($fields) || !$fields || count($fields) > 64 || count(array_filter($fields, 'is_string')) !== count($fields) || count(array_unique($fields)) !== count($fields) || !is_array($payload['documents'] ?? null)) { return null; }
++                foreach ($payload['documents'] as $index => $row) {
++                    if (!is_array($row) || !array_is_list($row) || count($row) !== count($fields)) { return null; }
++                    $payload['documents'][$index] = array_combine($fields, $row);
++                }
++                unset($payload['document_fields']);
++            }
+             return $payload;
+         } catch (DecryptException|\JsonException $e) {
+             return null;
+--- a/faros-app/public/js/bank-multiple-allocation.js
++++ b/faros-app/public/js/bank-multiple-allocation.js
+@@ -114,17 +114,31 @@
+             options.method='POST';options.headers['Content-Type']='application/x-www-form-urlencoded';options.body=parameters;
+         } else url.search=parameters.toString();
+         const activeController = controller;
+-        const timeout = setTimeout(() => activeController.abort(), 60000);
++        const preparationDeadline = Date.now() + 600000;
++        // A worker may legitimately spend several minutes authenticating a large source.
++        // Bound each HTTP request separately; do not abort healthy 202 preparation at 60s.
++        const waitForVisible = () => new Promise((resolve, reject) => {
++            if (!document.hidden) { resolve(); return; }
++            const clean = () => { document.removeEventListener('visibilitychange', visible); activeController.signal.removeEventListener('abort', aborted); };
++            const visible = () => { if (!document.hidden) { clean(); resolve(); } };
++            const aborted = () => { clean(); reject(new DOMException('Cancelled', 'AbortError')); };
++            if (activeController.signal.aborted) { reject(new DOMException('Cancelled', 'AbortError')); return; }
++            document.addEventListener('visibilitychange', visible);
++            activeController.signal.addEventListener('abort', aborted, {once:true});
++        });
+         try {
+             let response, data, attempts = 0;
+             do {
+-                response = await fetch(url, options);
++                await waitForVisible();
++                if (!current() || own !== requestId) return;
++                if (Date.now() >= preparationDeadline) throw new Error('Persiapan bukti belum selesai. Periksa status worker rekonsiliasi, lalu coba lagi. Pilihan alokasi tetap tersimpan.');
++                response = await fetch(url, {...options, signal:AbortSignal.any([activeController.signal, AbortSignal.timeout(20000)])});
+                 data = await response.json();
+                 if (!current() || own !== requestId) return;
+                 if (form.dataset.sourceRevision && data.source_revision !== form.dataset.sourceRevision) throw new Error('Sumber berubah. Muat ulang halaman sebelum memilih dokumen.');
+                 if (response.status === 202 && data.pending) {
+                     feedback('Bukti sumber sedang disiapkan oleh worker. Dokumen akan muncul otomatis.', false);
+-                    if (++attempts > 30) throw new Error('Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.');
++                    if (++attempts > 240) throw new Error('Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi. Pilihan alokasi tetap tersimpan.');
+                     await new Promise(resolve => setTimeout(resolve, 2000));
+                     if (!current() || own !== requestId) return;
+                     if (activeController.signal.aborted) throw new DOMException('Preparation timed out', 'AbortError');
+@@ -142,9 +156,8 @@
+             $('[data-ma-prev]').disabled = page <= 1;$('[data-ma-next]').disabled = page >= totalPages;
+             if (useGl) { const row = data.rows.find(row => row.gl_key === useGl && row.role === 'parent' && !row.unavailable);if(row){visible.add(row.id);toggle(row.id,true);}else{feedback('Kandidat tidak mempunyai dokumen/baris bank yang tersedia untuk alokasi ini.');} }
+         } catch (error) {
+-            if (own === requestId && current()) { loadFailed = true;feedback(error.name === 'AbortError' ? 'Waktu pemuatan habis. Coba lagi.' : error instanceof SyntaxError ? 'Respons atau sesi berubah. Muat ulang halaman dan masuk kembali bila diperlukan.' : error instanceof TypeError ? 'Koneksi dokumen terputus. Periksa koneksi lalu coba lagi.' : error.message);$('[data-ma-retry]').hidden = false; }
++            if (own === requestId && current()) { loadFailed = true;feedback(['AbortError','TimeoutError'].includes(error.name) ? 'Permintaan dokumen terlalu lama. Coba lagi; pilihan alokasi tetap tersimpan.' : error instanceof SyntaxError ? 'Respons atau sesi berubah. Muat ulang halaman dan masuk kembali bila diperlukan.' : error instanceof TypeError ? 'Koneksi dokumen terputus. Periksa koneksi lalu coba lagi.' : error.message);$('[data-ma-retry]').hidden = false; }
+         } finally {
+-            clearTimeout(timeout);
+             if (own === requestId && current()) { loading = false;$('[data-ma-loading]').hidden = true;form.removeAttribute('aria-busy');render(); }
+         }
+     }
+--- a/faros-app/app/Jobs/WarmBankWorkspaceProjection.php
++++ b/faros-app/app/Jobs/WarmBankWorkspaceProjection.php
+@@ -16,13 +16,16 @@
+     public int $timeout = 480;
+     public int $uniqueFor = 900;
+     public ?string $scopeVersion = null;
+-    public function __construct(public int $actorId, public int $accountId, public string $snapshotId, public string $cutoff, ?string $scopeVersion = null) { $this->scopeVersion=$scopeVersion; }
++    public string $projectionKind = 'documents';
++    public function __construct(public int $actorId, public int $accountId, public string $snapshotId, public string $cutoff, ?string $scopeVersion = null, string $projectionKind = 'documents') { $this->scopeVersion=$scopeVersion;$this->projectionKind=$projectionKind; }
+     public function uniqueId(): string { return hash('sha256', json_encode(['bank-display',app()->environment(),config('database.connections.mysql.host'),config('database.connections.mysql.port'),config('database.connections.mysql.database'),$this->accountId,$this->snapshotId,$this->cutoff,$this->scopeVersion])); }
+     public function uniqueVia() { return Cache::store('file'); }
+     public function handle(): void
+     {
+         try {
+-            $p=app(BankWorkspaceProjection::class)->read(User::findOrFail($this->actorId),$this->accountId,$this->snapshotId,$this->cutoff);
++            if(!in_array($this->projectionKind,['full','documents','lines','partners','daily'],true))throw new \DomainException('BANK_PROJECTION_KIND_INVALID');
++            $p=app(BankWorkspaceProjection::class)->read(User::findOrFail($this->actorId),$this->accountId,$this->snapshotId,$this->cutoff,
++                dailyOnly:$this->projectionKind==='daily',partnerOnly:$this->projectionKind==='partners',documentsOnly:$this->projectionKind==='documents',linesOnly:$this->projectionKind==='lines');
+             app(\App\Services\ManagedJobLease::class)->counts(count($p['lines']));
+             app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_prepared','bank_account',$this->accountId,$this->actorId,$p['evidence']['snapshot']->company_id,after:['source_id'=>$p['evidence']['snapshot']->sap_data_source_id,'counts'=>['bank_lines'=>count($p['lines'])]]);
+         } catch (\Throwable $e) {
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/BankFinancialProjection.php
+@@ -0,0 +1,24 @@
++<?php
++
++namespace App\Services\Reconciliation;
++
++/** Bank needs document headers, complete payment links and bank journals, not invoice settlement detail.
++ * Called only AFTER the original complete row has been authenticated and hashed.
++ * AR/AP keep using FinancialEvidenceProjection with all settlement collections.
++ */
++class BankFinancialProjection
++{
++    public function __construct(private readonly FinancialEvidenceProjection $financial) {}
++
++    public function row(string $object, array $row): array
++    {
++        if (in_array($object, ['Invoices', 'PurchaseInvoices', 'CreditNotes', 'PurchaseCreditNotes', 'DownPayments', 'PurchaseDownPayments'], true)) {
++            // Keep all identities/names (including conflicts), cancellation, cutoff,
++            // currency and nominal fields used by Bank's catalog and payment children.
++            // Invoice due/outstanding/installment/base-document fields belong to AR/AP.
++            return array_intersect_key($row, array_flip(['DocEntry', 'DocNum', 'DocDate', 'DocCurrency', 'CardCode', 'CardName', 'Cancelled', 'DocTotal', 'DocTotalFc']));
++        }
++
++        return $this->financial->row($object, $row);
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/BankSnapshotCapacityTest.php
+@@ -0,0 +1,127 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\SapSnapshotRow;
++use App\Services\Reconciliation\{BankAllocationDocuments, BankBusinessPartnerEvidence, BankCandidateGraph, BankReconciliation, SnapshotEvidence};
++use DomainException;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{Http, Queue};
++use App\Services\{SecurityCatalog, SecurityAdministration};
++use App\Services\Sap\SapRegistry;
++use App\Services\Intake\StatementIntake;
++use Tests\Support\ReconciliationFixture;
++use Tests\TestCase;
++
++class BankSnapshotCapacityTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        // This reader contract needs a signed SAP publication and registered GL,
++        // not an unrelated statement's entire submit/review/approve lifecycle.
++        Queue::fake();Http::preventStrayRequests();app(SecurityCatalog::class)->install();
++        config(['sap.endpoints'=>['erp.example.invalid:50000'=>['192.0.2.10']]]);
++        $this->admin=$this->actor('system_admin');$this->reviewer=$this->actor('accounting_supervisor');$this->give($this->reviewer,'finance_supervisor');
++        $code='CAPACITY_'.strtoupper(bin2hex(random_bytes(4)));
++        $this->company=app(SecurityAdministration::class)->company($this->admin,['company_code'=>$code,'company_name'=>'Synthetic bank capacity']);
++        app(SecurityAdministration::class)->grantCompany($this->admin,$this->reviewer->id,$this->company->id,true,false);
++        $this->source=app(SapRegistry::class)->create($this->admin,['company_id'=>$this->company->id,'environment'=>'Testing','company_db'=>'SYNTHETIC_'.$code,'base_url'=>'https://erp.example.invalid:50000/b1s/v2','credential_reference'=>$code]);
++        app(SapRegistry::class)->credentials($this->admin,$this->source->id,'synthetic-reader','synthetic-contract-only');$this->source->refresh();
++        config(['sap.local_currencies.'.$this->source->id=>'IDR']);
++        Http::fake(fn($request)=>str_ends_with($request->url(),'/Login')?Http::response(['SessionId'=>'synthetic-local-contract-session']):(str_ends_with($request->url(),'/Logout')?Http::response('',204):Http::response(['value'=>$this->bankCoaContract($request)])));
++        $this->account=app(StatementIntake::class)->account($this->admin,['company_id'=>$this->company->id,'sap_data_source_id'=>$this->source->id,'environment'=>'Testing','bank_code'=>'QA_BANK','account_number'=>'QACAPACITY1234','currency_code'=>'IDR','gl_account'=>'BANK_GL']);
++        $this->objects=['ChartOfAccounts'=>[['Code'=>'BANK_GL','Currency'=>'IDR']], 'JournalEntries'=>[
++            ['JdtNum'=>1,'ReferenceDate'=>'2026-10-31','JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>'10','Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'EQUITY','Debit'=>'0','Credit'=>'10']]],
++            ['JdtNum'=>2,'ReferenceDate'=>'2026-11-01','UseAutoStorno'=>'tNO','StornoDate'=>null,'JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>'200000','Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'AR_GL','Debit'=>'0','Credit'=>'200000','ShortName'=>'TEST_CUSTOMER']]],
++        ],'IncomingPayments'=>[['DocEntry'=>20,'DocDate'=>'2026-11-01','DocCurrency'=>'IDR','CardCode'=>'TEST_CUSTOMER','Cancelled'=>'tNO','DocType'=>'rCustomer','TransferAccount'=>'BANK_GL','TransferSum'=>'200000','PaymentInvoices'=>[['DocEntry'=>10,'InvoiceType'=>'it_Invoice','SumApplied'=>'200000']]]]];
++        $this->objects['JournalEntries'][1] += ['OriginalJournal'=>'ttReceipt', 'Original'=>20];
++        $this->objects['IncomingPayments'][0] += ['CardName'=>'Synthetic Customer', 'DocNum'=>1200];
++        foreach ([10, 11, 12] as $entry) {
++            $this->objects['Invoices'][] = ['DocEntry'=>$entry, 'DocNum'=>12000+$entry, 'DocDate'=>'2026-10-31', 'DocCurrency'=>'IDR',
++                'CardCode'=>'TEST_CUSTOMER', 'CardName'=>$entry===12?'Conflicting Synthetic Name':'Synthetic Customer', 'Cancelled'=>'tNO', 'DocTotal'=>'200000',
++                'DocumentLines'=>array_fill(0, 1500, ['BaseType'=>17,'BaseEntry'=>90]),
++                'DocumentInstallments'=>[['InstallmentId'=>1,'DueDate'=>'2026-11-10','Total'=>'200000','PaidToDate'=>'0']],
++                'DownPaymentsToDraw'=>[['DocEntry'=>2,'AmountToDraw'=>'10000']]];
++        }
++        $this->sap=$this->snapshot($this->objects);
++    }
++
++    public function test_bank_omits_unused_settlement_detail_with_exact_candidate_catalog_and_partner_parity(): void
++    {
++        $reader=app(SnapshotEvidence::class);$engine=app(BankReconciliation::class);
++        $full=$reader->readFinancial($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02');
++        $bank=$reader->readBank($this->sap->id,$this->account->id,'2026-11-02');
++        $this->assertCount(1500,$full['objects']['Invoices'][0]['DocumentLines']);
++        $this->assertArrayHasKey('DocumentInstallments',$full['objects']['Invoices'][0]);
++        $this->assertArrayHasKey('DownPaymentsToDraw',$full['objects']['Invoices'][0]);
++        foreach(['DocumentLines','DocumentInstallments','DownPaymentsToDraw'] as $unused)$this->assertArrayNotHasKey($unused,$bank['objects']['Invoices'][0]);
++        $this->assertSame($full['objects']['IncomingPayments'],$bank['objects']['IncomingPayments']);
++        $this->assertSame($full['objects']['JournalEntries'],$bank['objects']['JournalEntries']);
++        $lines=$engine->lines($full,$this->account,'2026-11-02');
++        $this->assertSame(app(BankCandidateGraph::class)->index($full,$this->account,'2026-11-02'),app(BankCandidateGraph::class)->index($bank,$this->account,'2026-11-02'));
++        $this->assertSame(app(BankAllocationDocuments::class)->index($full,$this->account,$lines,'2026-11-02'),app(BankAllocationDocuments::class)->index($bank,$this->account,$lines,'2026-11-02'));
++        $partners=app(BankBusinessPartnerEvidence::class)->index($bank,'2026-11-02');
++        $this->assertCount(2,$partners['TEST_CUSTOMER']['names']);
++        $this->assertLessThan(32000,$bank['bank_projection']['retained_bytes']);
++        config(['sap.snapshot_financial_max_bytes'=>32000]);
++        $this->assertSame($bank['objects'],$reader->readBank($this->sap->id,$this->account->id,'2026-11-02')['objects']);
++        try{$reader->readFinancial($this->sap->id,['JournalEntries','ChartOfAccounts'],'2026-11-02');$this->fail('AR/AP/general retention budget must remain enforced.');}
++        catch(DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
++    }
++
++    public function test_omitted_invoice_detail_is_still_authenticated_and_extra_valid_rows_break_canonical_hash(): void
++    {
++        $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->where('object_type','Invoices')->firstOrFail()->replicate();
++        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->payload=$p;$row->source_key='EXTRA_INVOICE_DETAIL';
++        // Valid per-row hash cannot replace the original publication digest.
++        $row->version_hash=app(SnapshotEvidence::class)->hash($p);$row->save();
++        $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
++        app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');
++    }
++
++    public function test_bank_retention_guard_remains_finite_and_tampered_discarded_detail_fails(): void
++    {
++        config(['sap.snapshot_financial_max_bytes'=>1]);
++        try{app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');$this->fail('Bank retention still needs a finite budget.');}
++        catch(DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
++        config(['sap.snapshot_financial_max_bytes'=>16*1024*1024]);
++        $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->where('object_type','Invoices')->firstOrFail()->replicate();
++        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->payload=$p;$row->source_key='BAD_INVOICE_DETAIL';$row->save();
++        $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
++        app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');
++    }
++
++    public function test_source_cutoff_and_unconfirmed_local_currency_guards_remain_enforced(): void
++    {
++        $reader=app(SnapshotEvidence::class);
++        try{$reader->readBank($this->sap->id,$this->account->id,'2026-11-03');$this->fail('Outside snapshot cutoff must fail.');}
++        catch(DomainException $e){$this->assertSame('RECON_SOURCE_OR_CUTOFF',$e->getMessage());}
++        $other=$this->account->replicate();$other->sap_data_source_id=null;$other->account_hash=hash('sha256','synthetic-unmapped-bank');$other->save();
++        try{$reader->readBank($this->sap->id,$other->id,'2026-11-02');$this->fail('Unmapped bank must fail.');}
++        catch(DomainException $e){$this->assertSame('BANK_ACCOUNT_MAPPING_REQUIRED',$e->getMessage());}
++        config(['sap.local_currencies.'.$this->source->id=>null]);
++        $bank=$reader->readBank($this->sap->id,$this->account->id,'2026-11-02');
++        $this->expectExceptionMessage('BANK_GL_CURRENCY_UNPROVEN');
++        app(BankReconciliation::class)->lines($bank,$this->account,'2026-11-02');
++    }
++
++    public function test_display_job_carries_requested_projection_and_legacy_jobs_reuse_document_companion(): void
++    {
++        config(['queue.default'=>'database']);
++        try{app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($this->reviewer,$this->account->id,$this->sap->id,'2026-11-02',deferBuild:true,linesOnly:true);$this->fail('Cold read must defer.');}
++        catch(DomainException $e){$this->assertSame('BANK_PROJECTION_PENDING',$e->getMessage());}
++        Queue::assertPushed(\App\Jobs\WarmBankWorkspaceProjection::class,fn($job)=>$job->projectionKind==='lines');
++        $legacy=new \App\Jobs\WarmBankWorkspaceProjection($this->reviewer->id,$this->account->id,$this->sap->id,'2026-11-02');
++        $this->assertSame('documents',$legacy->projectionKind);
++        $called=[];
++        $this->mock(\App\Services\Reconciliation\BankWorkspaceProjection::class)->shouldReceive('read')->once()
++            ->andReturnUsing(function(...$arguments)use(&$called){$called=$arguments;return ['lines'=>[],'evidence'=>['snapshot'=>(object)['company_id'=>$this->company->id,'sap_data_source_id'=>$this->source->id]]];});
++        $legacy->handle();
++        $this->assertSame($this->reviewer->id,$called[0]->id);
++        $this->assertTrue($called['documentsOnly']??$called[7]??false);
++        $this->assertFalse($called['linesOnly']??$called[8]??false);
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Unit/BankDocumentCachePackingTest.php
+@@ -0,0 +1,54 @@
++<?php
++
++namespace Tests\Unit;
++
++use App\Services\Reconciliation\BankWorkspaceProjection;
++use Illuminate\Support\Facades\{Cache, Crypt};
++use Tests\TestCase;
++
++class BankDocumentCachePackingTest extends TestCase
++{
++    private function payload(array $rows): array
++    {
++        return ['scope'=>'synthetic-packing','verified_at'=>time(),'projection_kind'=>'documents','lines'=>[], 'payments'=>[], 'partners'=>[], 'documents'=>$rows];
++    }
++
++    private function stored(array $payload, callable $assert): void
++    {
++        $reader=app(BankWorkspaceProjection::class);$encode=new \ReflectionMethod($reader,'encodeDocuments');$read=new \ReflectionMethod($reader,'cached');
++        $key='faros:bank:packing-test:'.bin2hex(random_bytes(12)).':documents';
++        try{$json=$encode->invoke($reader,$payload);Cache::store('file')->put($key,Crypt::encryptString($json),60);$assert($json,$read->invoke($reader,$key,$payload['scope']));}
++        finally{Cache::store('file')->forget($key);}
++    }
++
++    public function test_large_document_catalog_round_trips_below_existing_eight_mib_cap_without_losing_values(): void
++    {
++        $rows=[];
++        for($i=0;$i<15941;$i++)$rows[]=['id'=>'synthetic-'.$i,'family'=>'IncomingPayments','type'=>'IP','document'=>'IP-'.$i,'source_key'=>(string)$i,
++            'partner'=>'SYNTHETIC_CUSTOMER','partner_name'=>str_repeat('Synthetic ',15),'partner_type'=>'customer','partner_label'=>'Synthetic customer',
++            'date'=>'2026-11-01','currency'=>'IDR','amount'=>'9712800.0000','gl_key'=>'2:0','signed'=>'9712800.0000','role'=>'parent','parent_id'=>null,'parent_document'=>null,'unavailable'=>null];
++        $payload=$this->payload($rows);
++        $this->assertGreaterThan(8*1024*1024,strlen(json_encode($payload,JSON_THROW_ON_ERROR)));
++        $this->stored($payload,function($json,$restored)use($payload){$this->assertLessThan(8*1024*1024,strlen($json));$this->assertSame($payload,$restored);$this->assertCount(15941,$restored['documents']);});
++    }
++
++    public function test_heterogeneous_rows_use_lossless_legacy_representation_and_empty_catalog_is_valid(): void
++    {
++        foreach([[['id'=>'a','amount'=>null],['id'=>'b','extra'=>'retained','amount'=>'0.0000']],[]] as $rows){
++            $payload=$this->payload($rows);$this->stored($payload,fn($json,$restored)=>$this->assertSame($payload,$restored));
++        }
++    }
++
++    public function test_malformed_column_counts_wrong_scope_and_stale_evidence_are_rejected(): void
++    {
++        $reader=app(BankWorkspaceProjection::class);$read=new \ReflectionMethod($reader,'cached');$key='faros:bank:packing-test:'.bin2hex(random_bytes(12)).':documents';
++        try{
++            foreach([
++                $this->payload([['id','extra']])+['document_fields'=>['id']],
++                $this->payload([['id','value']])+['document_fields'=>['id','id']],
++                array_replace($this->payload([]),['scope'=>'different-scope']),
++                array_replace($this->payload([]),['verified_at'=>time()-901]),
++            ] as $payload){Cache::store('file')->put($key,Crypt::encryptString(json_encode($payload,JSON_THROW_ON_ERROR)),60);$this->assertNull($read->invoke($reader,$key,'synthetic-packing'));}
++        }finally{Cache::store('file')->forget($key);}
++    }
++}
+--- /dev/null
++++ b/scripts/bank-snapshot-capacity.php
+@@ -0,0 +1,85 @@
++<?php
++// Exact-local aggregate diagnostics; never print source documents, account identities or credentials.
++if(PHP_SAPI!=='cli')exit(2);
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++use Illuminate\Support\Facades\DB;
++use App\Models\{SapSnapshot,SapSnapshotRow,BankAccount};
++$c=config('database.connections.mysql');
++if(!app()->environment('local')||app()->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||$c['username']!=='faros_p01_local'||!empty($c['url']))throw new DomainException('EXACT_LOCAL_REQUIRED');
++$dir=__DIR__.'/../docs/evidence/bank-snapshot-capacity/2026-12-13/';if(!is_dir($dir))mkdir($dir,0700,true);$mode=$argv[1]??'state';
++if($mode==='record'){
++    $actor=App\Models\User::findOrFail(1);app(App\Services\AccessControl::class)->authorize($actor,'admin.companies');$hash=hash_file('sha256',$dir.'manifest.json');
++    $id=app(App\Services\AuditTrailService::class)->append('bank','maintenance.snapshot_capacity_delivered','maintenance','bank-snapshot-capacity-20261213',$actor->id,3,
++        after:['checksum'=>$hash,'source_id'=>3,'environment'=>'Production','status'=>'delivered','description'=>'Bank-only retained evidence, lossless catalog cache and bounded display polling; user-confirmed PMI local currency IDR; financial approval unchanged.']);
++    $r=['audit'=>$id,'manifest_sha256'=>$hash,'authenticated'=>app(App\Services\AuditTrailService::class)->authenticate($id)];
++}elseif($mode==='results'){
++    $r=[];foreach(json_decode(file_get_contents($dir.'recover.json'),true) as $request){
++        $run=App\Models\BankMatchingRun::findOrFail($request['run']??$request['retained_run']);app(App\Services\Reconciliation\SmartBankMatching::class)->runIntegrity($run);$verified=0;
++        foreach(App\Models\BankMatchResult::where('bank_matching_run_id',$run->id)->cursor() as $result){app(App\Services\Reconciliation\SmartBankMatching::class)->resultIntegrity($result);$verified++;}
++        $r[]=['account'=>$run->bank_account_id,'id'=>$run->id,'status'=>$run->status,'error_code'=>$run->error_code,'verified_results'=>$verified,
++            'counts'=>DB::table('bank_match_results')->where('bank_matching_run_id',$run->id)->selectRaw('matching_status,COUNT(*) AS count')->groupBy('matching_status')->get(),
++            'automatic_approval_link'=>App\Models\AuditEvent::where('entity_id',$run->id)->where('action','matching.automation_requested')->exists()];
++    }
++}elseif($mode==='configure-currency'){
++    // User explicitly confirmed PMI local currency IDR in this conversation on13December2026.
++    $actor=App\Models\User::findOrFail(1);app(App\Services\AccessControl::class)->authorize($actor,'admin.companies');
++    $source=App\Models\SapDataSource::findOrFail(3);if($source->company_id!==3||$source->environment!=='Production'||$source->company_db!=='PMI'||!$source->is_active)throw new DomainException('PMI_SCOPE_CHANGED');
++    $env=base_path('.env');$raw=file_get_contents($env);$pattern='/^FAROS_SAP_LOCAL_CURRENCIES_JSON=(.*)$/m';
++    if(preg_match_all($pattern,$raw,$matches)!==1)throw new DomainException('CURRENCY_KEY_NOT_UNIQUE');
++    $old=json_decode(trim(trim($matches[1][0]),"\"'"),true,flags:JSON_THROW_ON_ERROR);if(!is_array($old))throw new DomainException('CURRENCY_MAP_INVALID');
++    $new=$old;$new[3]='IDR';$line="FAROS_SAP_LOCAL_CURRENCIES_JSON='".json_encode($new,JSON_THROW_ON_ERROR)."'";
++    $changed=preg_replace_callback($pattern,fn()=>$line,$raw);if(file_put_contents($env,$changed,LOCK_EX)===false)throw new DomainException('CONFIGURATION_WRITE_FAILED');
++    $id=app(App\Services\AuditTrailService::class)->append('sap','source.local_currency_configured','sap_data_source',3,$actor->id,3,
++        after:['source_id'=>3,'environment'=>'Production','company_db'=>'PMI','changed_fields'=>['local_currency'],'description'=>'IDR; user confirmed PMI local currency in chat on13December2026; all other source mappings preserved','reason_code'=>'USER_CONFIRMED_LOCAL_CURRENCY']);
++    $r=['source'=>3,'local_currency'=>'IDR','prior_value'=>$old[3]??null,'other_mappings_preserved'=>array_diff_assoc($old,array_diff_key($new,[3=>true]))===[],'audit'=>$id,'authenticated'=>app(App\Services\AuditTrailService::class)->authenticate($id)];
++}elseif($mode==='catalog'){
++    $run=App\Models\BankMatchingRun::where('bank_account_id',7)->latest('generation')->firstOrFail();$actor=App\Models\User::findOrFail($run->actor_id);
++    $tx=App\Models\BankTransaction::where('bank_account_id',7)->where('transaction_date','2026-12-01')->where('credit_amount','9712800.0000')->sole();
++    $request=Illuminate\Http\Request::create('/bank/allocation-documents','GET',['account_id'=>7,'snapshot_id'=>'71908a44-119e-4ea3-8ed9-4ff841f91f8b','bank_transaction_id'=>$tx->id,'cutoff'=>'2026-12-10','page'=>(int)($argv[2]??1)]);
++    $request->setUserResolver(fn()=>$actor);$request->attributes->set('faros.context',['revision'=>'capacity-check-v1']);$start=microtime(true);
++    $response=app(App\Http\Controllers\BankReconciliationController::class)->allocationDocuments($request);$data=$response->getData(true);
++    $r=['transport'=>'Direct authorized controller request; no real user session impersonation or finance action','status'=>$response->status(),'rows'=>count($data['rows']??[]),'total'=>$data['total']??null,'page'=>$data['page']??null,'source_revision_matches'=>($data['source_revision']??null)==='capacity-check-v1','seconds'=>round(microtime(true)-$start,3),'peak_bytes'=>memory_get_peak_usage(true)];
++}elseif(in_array($mode,['prepare','warm'],true)){
++    $id=(int)($argv[2]??7);$account=BankAccount::findOrFail($id);if($account->sap_data_source_id!==3||$account->company_id!==3||$account->environment!=='Production')throw new DomainException('PMI_SCOPE_CHANGED');
++    $run=App\Models\BankMatchingRun::where('bank_account_id',$id)->latest('generation')->firstOrFail();$actor=App\Models\User::findOrFail($run->actor_id);$start=microtime(true);
++    $p=app(App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(App\Services\Reconciliation\BankWorkspaceProjection::class)->read($actor,$id,'71908a44-119e-4ea3-8ed9-4ff841f91f8b','2026-12-10',deferBuild:$mode==='warm',documentsOnly:true));
++    $r=['account'=>$id,'local_currency'=>config('sap.local_currencies.3'),'lines'=>count($p['lines']),'documents'=>count($p['documents']),'catalog_json_bytes'=>strlen(json_encode($p['documents'],JSON_THROW_ON_ERROR)),'prepared_at'=>$p['prepared_at'],'seconds'=>round(microtime(true)-$start,3),'peak_bytes'=>memory_get_peak_usage(true)];
++}elseif($mode==='recover'){
++    $r=[];$baseline=json_decode(file_get_contents($dir.'before.json'),true);
++    foreach([7,8,9,11] as $id){
++        $old=App\Models\BankMatchingRun::where('bank_account_id',$id)->where('sap_snapshot_id','71908a44-119e-4ea3-8ed9-4ff841f91f8b')->where('cutoff','2026-12-10')->latest('generation')->firstOrFail();
++        if($old->status!=='failed'){$r[]=['account'=>$id,'retained_run'=>$old->id,'status'=>$old->status];continue;}
++        if(!in_array($old->id,array_column($baseline['matching_runs'],'id'),true)){$r[]=['account'=>$id,'status'=>'newer_activity_preserved'];continue;}
++        $actor=App\Models\User::findOrFail($old->actor_id);
++        // Candidate-only refresh: no automatic-approval policy link is created.
++        $run=app(App\Services\Reconciliation\SmartBankMatching::class)->refresh($actor,['bank_account_id'=>$id,'sap_snapshot_id'=>$old->sap_snapshot_id,'cutoff'=>$old->cutoff],true);
++        if(App\Models\AuditEvent::where('entity_id',$run->id)->where('action','matching.automation_requested')->exists())throw new DomainException('UNEXPECTED_FINANCIAL_AUTOMATION');
++        $r[]=['account'=>$id,'run'=>$run->id,'status'=>$run->status,'automatic_approval_link'=>false];
++    }
++}elseif($mode==='worker'){
++    $kind=$argv[2]??'reconciliation';$rt=app(App\Services\ManagedWorkerSupervisor::class)->runtime($kind);$r=['path'=>$rt->path(),'worker'=>$rt->worker(),'supervisor'=>app(App\Services\ManagedWorkerSupervisor::class)->state($kind),'metadata'=>json_decode(file_get_contents($rt->path().'.json'),true),'supervisor_metadata'=>json_decode(file_get_contents($rt->path().'.supervisor.json'),true),'pending'=>DB::table('jobs')->whereIn('queue',$kind==='sap'?['sap']:['bank_matching','reconciliation_batches'])->count()];
++}elseif($mode==='state'||$mode==='before'||$mode==='after'){
++    $r=['at'=>now('Asia/Jakarta')->toIso8601String(),'php_memory'=>ini_get('memory_limit'),'retention_limit'=>config('sap.snapshot_financial_max_bytes'),
++        'accounts'=>BankAccount::where('company_id',3)->get(['id','company_id','sap_data_source_id','environment','currency_code','version','is_active']),
++        'snapshots'=>SapSnapshot::where('company_id',3)->orderByDesc('captured_at')->limit(4)->get(['id','sap_data_source_id','period_start','period_end','captured_at']),
++        'matching_runs'=>DB::table('bank_matching_runs')->where('company_id',3)->orderByDesc('created_at')->limit(8)->get(['id','bank_account_id','sap_snapshot_id','cutoff','status','error_code']),
++        'jobs'=>DB::table('jobs')->selectRaw('queue,COUNT(*) AS count,SUM(reserved_at IS NOT NULL) AS reserved')->groupBy('queue')->get(),'preservation'=>[]];
++    foreach(['sap_data_sources','sap_snapshots','bank_accounts','bank_transactions','bank_allocations','reconciliation_cases','reconciliation_snapshots','user_roles','user_company_access','role_permissions'] as $table){$q=DB::table($table);$cols=Illuminate\Support\Facades\Schema::getColumnListing($table);foreach($cols as $col)$q->orderBy($col);$rows=$q->get();$r['preservation'][$table]=['count'=>$rows->count(),'hash'=>hash('sha256',json_encode($rows,JSON_THROW_ON_ERROR))];}
++}elseif($mode==='gl'){
++    $snapshot=SapSnapshot::where('sap_data_source_id',3)->latest('captured_at')->firstOrFail();$accounts=BankAccount::where('sap_data_source_id',3)->get();$coa=[];
++    foreach(SapSnapshotRow::where('sap_snapshot_id',$snapshot->id)->where('object_type','ChartOfAccounts')->forceIndex('sap_rows_snapshot_object_id')->lazyById(50) as $row){$p=$row->payload;if(!hash_equals($row->version_hash,app(App\Services\Reconciliation\SnapshotEvidence::class)->hash($p)))throw new DomainException('RECON_SNAPSHOT_INTEGRITY');$coa[]=$p;}
++    $r=['local_currency'=>config('sap.local_currencies.3'),'accounts'=>$accounts->map(fn($a)=>['id'=>$a->id,'gl'=>$a->gl_account,'code_matches'=>array_values(array_map(fn($p)=>array_intersect_key($p,array_flip(['Code','FormatCode','AcctCurrency','Currency'])),array_filter($coa,fn($p)=>($p['Code']??null)===$a->gl_account))),'format_matches'=>array_values(array_map(fn($p)=>array_intersect_key($p,array_flip(['Code','FormatCode','AcctCurrency','Currency'])),array_filter($coa,fn($p)=>($p['FormatCode']??null)===$a->gl_account)))])];
++}elseif($mode==='probe'){
++    $account=BankAccount::findOrFail((int)($argv[2]??7));$snapshot=SapSnapshot::where('sap_data_source_id',$account->sap_data_source_id)->latest('captured_at')->firstOrFail();$cutoff=$argv[3]??'2026-12-10';
++    $start=microtime(true);$r=['account'=>$account->id,'snapshot'=>$snapshot->id,'cutoff'=>$cutoff,'sizes'=>DB::table('sap_snapshot_rows')->where('sap_snapshot_id',$snapshot->id)->selectRaw('object_type,COUNT(*) AS count,SUM(OCTET_LENGTH(payload)) AS encrypted_bytes,MAX(OCTET_LENGTH(payload)) AS largest')->groupBy('object_type')->get()];
++    try{$e=app(App\Services\Reconciliation\SnapshotEvidence::class)->readBank($snapshot->id,$account->id,$cutoff);$r+=['status'=>'valid','retained_bytes'=>$e['bank_projection']['retained_bytes'],'objects'=>array_map('count',$e['objects'])];
++        $coa=collect($e['objects']['ChartOfAccounts'])->firstWhere('Code',$account->gl_account);
++        $r['gl_proof']=['code_present'=>$coa!==null,'format_matches'=>collect($e['objects']['ChartOfAccounts'])->where('FormatCode',$account->gl_account)->count(),'account_currency'=>$coa['AcctCurrency']??null,'currency'=>$coa['Currency']??null,'local_currency'=>config('sap.local_currencies.'.$account->sap_data_source_id)];
++        try{$lines=app(App\Services\Reconciliation\BankReconciliation::class)->lines($e,$account,$cutoff);$r['lines']=count($lines);$docs=app(App\Services\Reconciliation\BankAllocationDocuments::class)->index($e,$account,$lines,$cutoff);$r['catalog']=['count'=>count($docs),'bytes'=>strlen(json_encode($docs,JSON_THROW_ON_ERROR))];}
++        catch(DomainException $error){$r['engine_code']=$error->getMessage();}
++    }
++    catch(DomainException $err){$r+=['status'=>'blocked','code'=>$err->getMessage()];}
++    $r+=['seconds'=>round(microtime(true)-$start,3),'peak_bytes'=>memory_get_peak_usage(true)];
++}else throw new DomainException('UNKNOWN_MODE');
++file_put_contents($dir.$mode.(isset($argv[2])?'-'.$argv[2]:'').'.json',json_encode($r,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($r,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);
+--- /dev/null
++++ b/scripts/bank-snapshot-capacity-browser.py
+@@ -0,0 +1,97 @@
++"""Canonical allocation partial + actual JS with synthetic transport/clock; no finance DB writes."""
++import ast, base64, functools, http.server, json, os, shutil, subprocess, tempfile, threading, time, urllib.request
++from pathlib import Path
++
++ROOT=Path(__file__).resolve().parents[1];APP=ROOT/'faros-app';OUT=ROOT/'docs/evidence/bank-snapshot-capacity/2026-12-13/browser';OUT.mkdir(parents=True,exist_ok=True)
++FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0);PHP=shutil.which('php');REQUESTS=[];ERRORS=[]
++result={'scope':'Synthetic transport and accelerated clock, canonical Blade partial/actual browser JS; no finance actions or DB writes','checks':[],'screenshots':[]}
++def check(name,value):
++    result['checks'].append({'name':name,'passed':bool(value)});print(('PASS ' if value else 'FAIL ')+name,flush=True)
++    if not value:raise RuntimeError(name)
++
++class Handler(http.server.SimpleHTTPRequestHandler):
++    html=''
++    def do_GET(self):
++        if self.path=='/harness':
++            self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.end_headers();self.wfile.write(self.html.encode());return
++        super().do_GET()
++    def log_message(self,*args):pass
++
++server=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Handler,directory=str(APP/'public')));port=server.server_address[1]
++boot="<?php putenv('APP_ENV=testing');require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());"
++code="Illuminate\\Support\\Facades\\URL::forceRootUrl('http://127.0.0.1:"+str(port)+"');request()->attributes->set('faros.context',['revision'=>'fixture-v1']);echo json_encode(view('workspace.pages.bank-workbench-allocation',['account'=>(object)['id'=>1,'currency_code'=>'IDR'],'snapshot'=>(object)['id'=>'11111111-1111-4111-8111-111111111111'],'selected'=>(object)['id'=>'22222222-2222-4222-8222-222222222222'],'cutoff'=>'2026-11-02','available'=>'200000.0000'])->render());"
++p=subprocess.run([PHP,'-d','memory_limit=512M'],input=boot+code,text=True,cwd=APP,capture_output=True,creationflags=FLAGS,timeout=60)
++if p.returncode:raise RuntimeError('Guarded view render failed')
++partial=json.loads(p.stdout)
++fixture_js=r"""
++window.fixture={calls:[],pending:35,revision:'fixture-v1',hidden:false,mode:'normal',time:Date.now()};
++Object.defineProperty(document,'hidden',{configurable:true,get:()=>fixture.hidden});
++Date.now=()=>fixture.time;
++const realTimer=window.setTimeout.bind(window);window.setTimeout=(fn,delay,...args)=>realTimer(fn,delay===2000?5:delay,...args);
++window.fetch=async(url,options)=>{
++ fixture.calls.push({url:String(url),method:options.method||'GET',body:options.body?String(options.body):null});
++ if(fixture.mode==='timeout')throw new DOMException('Fixture timeout','TimeoutError');
++ fixture.time+=fixture.mode==='limit'?601000:2000;
++ const pending=fixture.mode==='limit'||fixture.pending-->0;
++ return {status:pending?202:200,ok:!pending,json:async()=>pending?{pending:true,source_revision:fixture.revision}:{source_revision:fixture.revision,bank_remaining:'200000.0000',page:1,per_page:15,total:1,rows:[{id:'fixture-document',document:'IP-1200',type:'IP',family:'IncomingPayments',source_key:'20',date:'2026-11-01',currency:'IDR',partner_label:'Synthetic Customer',amount:'200000.0000',remaining:'200000.0000',gl_remaining:'200000.0000',gl_key:'2:0',role:'parent',unavailable:null}]} };
++};
++document.addEventListener('submit',e=>{e.preventDefault();fixture.submissions=(fixture.submissions||0)+1;});
++"""
++Handler.html='<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Technical allocation fixture</title><link rel="stylesheet" href="/css/control-v3.css"><link rel="stylesheet" href="/css/bank-workbench.css"><style>body{background:#effaf4;padding:20px;font:14px Arial;color:#073a35}main{max-width:1050px;margin:auto}</style><main><p>Technical Testing fixture — synthetic transport, no finance submission</p>'+partial+'</main><script>'+fixture_js+'</script><script type="module">import {mountBankDocuments} from "/js/bank-multiple-allocation.js";mountBankDocuments(document.querySelector("main"));</script>'
++(OUT/'harness.html').write_text(Handler.html,encoding='utf-8');threading.Thread(target=server.serve_forever,daemon=True).start()
++tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf-8'));nodes=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP'];exec(compile(ast.Module(body=nodes,type_ignores=[]),'<cdp>','exec'),globals())
++profile=Path(tempfile.mkdtemp(prefix='faros-bank-capacity-'));browser=cdp=None;failure=None
++try:
++    chrome=Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'
++    browser=subprocess.Popen([str(chrome),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=FLAGS)
++    for _ in range(100):
++        try:debug=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++        except (OSError,IndexError):time.sleep(.1)
++    pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json'));cdp=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'))
++    for method in ['Page.enable','Runtime.enable','Network.enable']:cdp.call(method)
++    def wait(expr,seconds=10):
++        deadline=time.monotonic()+seconds
++        while time.monotonic()<deadline:
++            try:
++                if cdp.js(expr):return
++            except RuntimeError:pass
++            time.sleep(.05)
++        raise RuntimeError('Browser readiness: '+expr)
++    cdp.call('Emulation.setDeviceMetricsOverride',{'width':1672,'height':941,'deviceScaleFactor':1,'mobile':False})
++    cdp.call('Page.navigate',{'url':f'http://127.0.0.1:{port}/harness'})
++    wait('!!document.querySelector("[data-ma-check]") && !document.querySelector("[data-ma-loading]").hidden===false')
++    check('healthy_preparation_survives_more_than_sixty_simulated_seconds',cdp.js('fixture.calls.length===36 && !document.querySelector("[data-ma-retry]").hidden===false'))
++    cdp.js('document.querySelector("[data-ma-check]").click();true')
++    check('loaded_document_can_be_selected_without_auto_submission',cdp.js('document.querySelector("[data-ma-total]").textContent.includes("200.000") && !document.querySelector("[data-ma-save]").disabled && !fixture.submissions'))
++    cdp.js('fixture.mode="timeout";document.querySelector("[data-ma-add]").click();true');wait('!document.querySelector("[data-ma-retry]").hidden')
++    check('request_timeout_preserves_selected_allocation',cdp.js('document.querySelector("[data-ma-total]").textContent.includes("200.000") && document.querySelector("[data-ma-error]").textContent.includes("pilihan alokasi tetap tersimpan") && document.querySelector("[data-ma-save]").disabled'))
++    cdp.js('document.querySelector("[data-ma-close]").click();fixture.mode="normal";fixture.hidden=true;window.hiddenCalls=fixture.calls.length;document.querySelector("[data-ma-retry]").click();true');time.sleep(.15)
++    check('hidden_tab_sends_no_polling_requests',cdp.js('fixture.calls.length===hiddenCalls'))
++    cdp.js('fixture.hidden=false;document.dispatchEvent(new Event("visibilitychange"));true');wait('!document.querySelector("[data-ma-save]").disabled')
++    check('visible_tab_resumes_and_retains_selection',cdp.js('fixture.calls.length>hiddenCalls && document.querySelector("[data-ma-total]").textContent.includes("200.000")'))
++    cdp.js('fixture.mode="limit";document.querySelector("[data-ma-retry]").click();true');wait('document.querySelector("[data-ma-error]").textContent.includes("Persiapan bukti belum selesai")')
++    check('overall_preparation_deadline_is_finite',cdp.js('document.querySelector("[data-ma-save]").disabled && document.querySelector("[data-ma-total]").textContent.includes("200.000")'))
++    cdp.js('fixture.mode="normal";fixture.revision="changed-source";document.querySelector("[data-ma-retry]").click();true');wait('document.querySelector("[data-ma-error]").textContent.includes("Sumber berubah")')
++    check('source_revision_change_rejects_response',cdp.js('document.querySelector("[data-ma-save]").disabled'))
++    cdp.js('fixture.revision="fixture-v1";document.querySelector("[data-ma-add]").click();document.querySelector("[data-ma-query]").value="PRIVATE_SEARCH";document.querySelector("[data-ma-search]").click();true');wait('fixture.calls.some(c=>c.method==="POST") && !document.querySelector("[data-ma-save]").disabled')
++    check('private_search_remains_body_only',cdp.js('fixture.calls.filter(c=>c.method==="POST").every(c=>!c.url.includes("PRIVATE_SEARCH") && c.body.includes("PRIVATE_SEARCH") && c.body.includes("_source_revision"))'))
++    cdp.js('document.querySelector("[data-ma-close]").click();true')
++    for name,width,height in [('desktop',1672,941),('mobile',390,844)]:
++        cdp.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':1,'mobile':width<600});time.sleep(.2)
++        (OUT/(name+'.png')).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']));result['screenshots'].append(name+'.png')
++        check(name+'_no_page_overflow',cdp.js('document.documentElement.scrollWidth<=innerWidth+1'))
++    check('no_financial_submission',cdp.js('!fixture.submissions'))
++    check('no_javascript_exceptions',not ERRORS)
++except Exception as e:
++    failure=type(e).__name__+': '+str(e)
++finally:
++    if cdp:
++        try:cdp.call('Browser.close')
++        except Exception:pass
++    if browser:
++        try:browser.wait(timeout=10)
++        except subprocess.TimeoutExpired:browser.terminate();browser.wait(timeout=10)
++    server.shutdown();server.server_close()
++    result.update(failure=failure,processes_stopped=browser is None or browser.poll() is not None)
++    (OUT/'results.json').write_text(json.dumps(result,indent=2),encoding='utf-8');print(json.dumps({'passed':sum(c['passed'] for c in result['checks']),'failure':failure}),flush=True)
++    if failure:raise SystemExit(1)
+--- /dev/null
++++ b/scripts/bank-snapshot-capacity-delivery.py
+@@ -0,0 +1,40 @@
++"""Scoped hashes/diffs and latest-per-test evidence; never restores shared dirty files."""
++from pathlib import Path
++import ast, difflib, hashlib, json, shutil, subprocess
++import xml.etree.ElementTree as ET
++
++ROOT=Path(__file__).resolve().parents[1];OUT=ROOT/'docs/evidence/bank-snapshot-capacity/2026-12-13'
++old=json.loads((OUT/'ownership.json').read_text())
++new=['faros-app/app/Services/Reconciliation/BankFinancialProjection.php','faros-app/tests/Feature/BankSnapshotCapacityTest.php',
++     'faros-app/tests/Unit/BankDocumentCachePackingTest.php','scripts/bank-snapshot-capacity.php',
++     'scripts/bank-snapshot-capacity-browser.py','scripts/bank-snapshot-capacity-delivery.py']
++manifest=[];patch=[];checks=[]
++for name in old+new:
++    raw=(ROOT/name).read_bytes();before=(OUT/'preimages'/name).read_bytes() if name in old else b''
++    manifest.append({'path':name,'sha256':hashlib.sha256(raw).hexdigest(),'preimage_sha256':hashlib.sha256(before).hexdigest() if name in old else None})
++    patch.extend(difflib.unified_diff(before.decode('utf-8-sig').splitlines(True),raw.decode('utf-8-sig').splitlines(True),fromfile='a/'+name if name in old else '/dev/null',tofile='b/'+name))
++    if name.endswith('.php'):
++        p=subprocess.run([r'C:\Program Files (x86)\PHP\php-8.5.10\php.exe','-l',str(ROOT/name)],capture_output=True,text=True)
++        checks.append({'path':name,'passed':p.returncode==0,'output':p.stdout.strip()})
++    elif name.endswith('.py'):
++        ast.parse(raw.decode());checks.append({'path':name,'passed':True,'output':'Python AST parsed'})
++    elif name.endswith('.js'):
++        if shutil.which('node'):
++            p=subprocess.run([shutil.which('node'),'--input-type=module','--check'],input=raw,capture_output=True)
++            checks.append({'path':name,'passed':p.returncode==0,'output':p.stderr.decode().strip()})
++        else:
++            browser=json.loads((OUT/'browser/results.json').read_text())
++            checks.append({'path':name,'passed':browser['failure'] is None and all(c['passed'] for c in browser['checks']),
++                           'output':'Actual ES module loaded/executed by Chrome; browser/results.json. Node unavailable.'})
++cases={}
++for name in ['reader-corrected.xml','packing-tests.xml','financial-negatives.xml','final-focused.xml','final-source-job-verified.xml']:
++    for c in ET.parse(OUT/name).iter('testcase'):
++        cases[c.get('classname')+'::'+c.get('name')]={'source':name,'assertions':int(c.get('assertions',0)),
++            'status':'failed' if c.find('error') is not None or c.find('failure') is not None else 'skipped' if c.find('skipped') is not None else 'passed'}
++summary={'unique_cases':len(cases),'passed':sum(c['status']=='passed' for c in cases.values()),'failures':sum(c['status']=='failed' for c in cases.values()),
++         'skipped':sum(c['status']=='skipped' for c in cases.values()),'assertions':sum(c['assertions'] for c in cases.values()),'cases':cases}
++for name,data in [('manifest.json',manifest),('static-checks.json',checks),('test-verification.json',summary)]:
++    (OUT/name).write_text(json.dumps(data,indent=2)+'\n',encoding='utf-8')
++(OUT/'owned.patch').write_text(''.join(patch),encoding='utf-8')
++assert all(c['passed'] for c in checks) and not summary['failures']
++print(json.dumps({'owned_files':len(manifest),'static_checks':len(checks),**{k:v for k,v in summary.items() if k!='cases'}}))

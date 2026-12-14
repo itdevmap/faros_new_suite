@@ -1,6 +1,12 @@
 <?php
 
 return [
+    'ar_automatic_approval' => env('FAROS_AR_AUTOMATIC_APPROVAL', env('APP_ENV') === 'local'),
+    'ar_approval_batch_groups' => 30,
+    'report_async_display' => env('FAROS_REPORT_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+    'dashboard_async_display' => env('FAROS_DASHBOARD_ASYNC_DISPLAY', env('APP_ENV') === 'local'),
+    'automatic_approval' => env('FAROS_BANK_AUTOMATIC_APPROVAL', env('APP_ENV') === 'local'),
+    'confidence_match_thresholds' => json_decode(env('FAROS_BANK_CONFIDENCE_MATCH_THRESHOLDS', '{}'), true, flags: JSON_THROW_ON_ERROR),
     'bank_async_display' => env('FAROS_BANK_ASYNC_DISPLAY', false),
     'ap_workspace' => true,
     'ar_workspace' => true,

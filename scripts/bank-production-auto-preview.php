@@ -1,0 +1,18 @@
+<?php
+require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if(PHP_SAPI!=='cli'||!app()->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
+Illuminate\Support\Facades\Http::preventStrayRequests();$actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'bank.match.view',1);Illuminate\Support\Facades\Auth::setUser($actor);
+$selected=App\Models\BankMatchCurrent::where('bank_account_id',3)->where('workflow_status','FINALIZED')->firstOrFail();
+$r=Illuminate\Http\Request::create('/workspace/bank','GET',['mode'=>'operational','tab'=>'Matching','environment'=>'Production','account_id'=>3,'snapshot_id'=>'3841020c-a775-4abe-8b85-5a780a12f9fe','cutoff'=>'2026-12-12','bank_transaction_id'=>$selected->bank_transaction_id]);$r->setUserResolver(fn()=>$actor);$r->setLaravelSession(app('session')->driver());app()->instance('request',$r);app('url')->setRequest($r);app('view')->share('errors',new Illuminate\Support\ViewErrorBag());
+$view=app(App\Http\Controllers\BankReconciliationController::class)->page($r,config('faros.modules.bank'),'Matching');$data=$view->getData();$wb=$data['workbench'];
+if(!$wb['automatic']||$wb['state']->workflow_status!=='FINALIZED'||!$wb['labels'][$selected->bank_transaction_id]['automatic_approved'])throw new RuntimeException('ACTUAL_APPROVAL_NOT_VERIFIED');
+$html=view('workspace.pages.bank-summary',$data)->render().view('workspace.pages.bank-workbench',$data)->render();
+// Keep private original HTML in memory; redact bank counterparty text before any file/screenshot.
+$doc=new DOMDocument();libxml_use_internal_errors(true);$doc->loadHTML('<?xml encoding="utf-8" ?>'.$html);libxml_clear_errors();$xp=new DOMXPath($doc);
+foreach($xp->query('//*[@data-bank-transactions]//tbody/tr/td[2] | //*[@data-bank-transactions]//tbody/tr/td[1]/small') as $node){while($node->firstChild)$node->removeChild($node->firstChild);$node->appendChild($doc->createTextNode('Detail pihak disamarkan untuk dokumentasi'));}
+// The selected transaction's original description and partner catalog are not needed in QA evidence.
+foreach($xp->query('//*[contains(concat(" ",normalize-space(@class)," ")," wb-detail ")]') as $node){$node->parentNode->removeChild($node);}
+$html=$doc->saveHTML();$html=preg_replace('/<script\b[^>]*>.*?<\/script\s*>/si','',$html);$html=preg_replace('/<input[^>]+name="_token"[^>]*>/i','',$html);$html=preg_replace('/<link[^>]+>/','',$html);
+$css='';foreach(['dashboard-v3','control-v3','bank-summary','bank-workbench'] as $style)$css.=file_get_contents(public_path('css/'.$style.'.css'));
+file_put_contents(__DIR__.'/../.runtime/bank-production-auto-components.html','<!doctype html><html><meta charset="utf-8"><style>*{box-sizing:border-box}body{font:14px Arial;background:#f1faf4;color:#17372d;margin:20px}.control-scroll{overflow:auto}.wb-detail{padding:18px}'.$css.'</style><p>Actual authorized SMA Production components; private party descriptions redacted. Static QA capture, not authenticated browser.</p>'.$html.'</html>');
+$out=['kind'=>'Actual authorized controller/Blade verification; partner descriptions redacted in saved display evidence','automatic'=>true,'selected_finalized'=>true,'label_automatic_approved'=>true,'summary'=>$data['bankSummary']['counts'],'forms_submitted'=>0,'sap_requests'=>0];$dir=__DIR__.'/../docs/evidence/bank-production-auto-approval/2026-12-12';file_put_contents($dir.'/actual-view.json',json_encode($out,JSON_PRETTY_PRINT));Illuminate\Support\Facades\Http::assertNothingSent();echo json_encode($out);

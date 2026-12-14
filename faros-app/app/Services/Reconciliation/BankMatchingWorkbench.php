@@ -53,11 +53,13 @@ class BankMatchingWorkbench
         foreach ($visible as $tx) {
             $state = $states->get($tx->id); $result = $state ? $results->get($state->bank_match_result_id) : null;
             $run = $result ? $runs->get($result->bank_matching_run_id) : null;
-            $stale = $run && ($run->sap_snapshot_id !== $snapshotId || $run->cutoff !== $cutoff || $run->source_version !== $context['source']->version || !app(BankReferenceException::class)->same($run->policy['reference_exception'] ?? null,$referenceException));
+            $stale = $run && ($run->sap_snapshot_id !== $snapshotId || $run->cutoff !== $cutoff || $run->source_version !== $context['source']->version || ($run->policy['engine_version']??null)!==SmartBankMatching::ENGINE || !app(BankReferenceException::class)->same($run->policy['reference_exception'] ?? null,$referenceException));
             $status = $state?->matching_status ?? 'UNMATCHED';
             if ($state?->workflow_status === 'ON_HOLD') { $status = 'ON_HOLD'; }
             elseif ($stale && $state?->workflow_status !== 'FINALIZED') { $status = 'NEEDS_REVIEW'; }
             $labels[$tx->id] = ['code' => $status, 'label' => match ($status) { 'MATCHED' => 'Matched', 'UNMATCHED' => 'Unmatched', 'PARTIAL_MATCH' => 'Sebagian', 'ON_HOLD' => 'Ditahan', default => 'Perlu Review' }, 'tone' => $status === 'MATCHED' ? 'green' : ($status === 'UNMATCHED' ? 'neutral' : 'amber'), 'stale' => (bool) $stale, 'workflow' => $state?->workflow_status ?? 'DRAFT'];
+            $labels[$tx->id]['automatic_approved'] = $state?->workflow_status === 'FINALIZED' && $autoProofs->has($state->reconciliation_case_id) && $cases->get($state->reconciliation_case_id)?->status === 'approved';
+            if ($status === 'UNMATCHED' && ! $result) { $labels[$tx->id]['label'] = 'Belum dianalisis'; }
             $labels[$tx->id]['automatic_proposal'] = $state?->workflow_status === 'FINALIZED' && $autoProofs->has($state->reconciliation_case_id) && $cases->get($state->reconciliation_case_id)?->status === 'approved';
         }
         $state = $selected ? $states->get($selected->id) : null;
@@ -77,6 +79,17 @@ class BankMatchingWorkbench
                 }
             }
         }
+        $partnerLabels = []; $partnerPending = false;
+        $resultRun = $result ? $runs->get($result->bank_matching_run_id) : null;
+        if ($candidates->isNotEmpty() && $resultRun?->sap_snapshot_id === $snapshotId && $resultRun->cutoff === $cutoff && $resultRun->source_version === $context['source']->version) {
+            try {
+                $projection = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, deferBuild: (bool) config('v2.bank_async_display'), partnerOnly: true);
+                $partnerLabels = $projection['partners'];
+            } catch (DomainException $error) {
+                if (! in_array($error->getMessage(), ['BANK_PROJECTION_PENDING', 'BANK_PROJECTION_WORKER_REQUIRED'], true)) { throw $error; }
+                $partnerPending = true;
+            }
+        }
         $task = $selected ? ReconciliationTask::where('bank_transaction_id', $selected->id)->where('state', '!=', 'CLOSED')->orderByDesc('created_at')->first() : null;
         if ($task) { app(ReconciliationTasks::class)->verify($task); }
         $latest = BankMatchingRun::where('bank_account_id', $account->id)->where('sap_snapshot_id', $snapshotId)->where('cutoff', $cutoff)->orderByDesc('generation')->first();
@@ -91,6 +104,11 @@ class BankMatchingWorkbench
         // snapshot/cutoff replaces them. Refresh reviewable rows on returning.
         $staleReview = collect($labels)->contains(fn ($label) => $label['stale'] && !in_array($label['workflow'], ['FINALIZED', 'ON_HOLD', 'RETURNED', 'REJECTED'], true));
         $needRequest = $automatic && ($staleReview || ! $link || ($link->after_data['entity_ids']['policy'] ?? null) !== $policy['event']->id || $latest?->source_version !== $context['source']->version || !app(BankReferenceException::class)->same($latest?->policy['reference_exception'] ?? null,$referenceException));
+        $candidateAutomatic = !$automatic && config('v2.matching') && ($account->environment!=='Production'||config('sap.production_enabled')===true) && app(AccessControl::class)->allows($actor,'bank.match.create',$account->company_id);
+        $needCandidateRequest = $candidateAutomatic && $visible->contains(function($tx)use($states,$labels){
+            $state=$states->get($tx->id);
+            return !$state || ((!$state->bank_match_result_id || $labels[$tx->id]['stale']) && !$state->reconciliation_case_id && !in_array($state->workflow_status,['FINALIZED','ON_HOLD','RETURNED','REJECTED'],true));
+        });
         $statement = $selected ? ApprovedStatementSnapshot::findOrFail($selected->approved_statement_snapshot_id) : null;
         $original = $statement ? BankStatement::findOrFail($statement->bank_statement_id) : null;
         $manualAllowed = $state && $result && ! $state->reconciliation_case_id && ! in_array($state->workflow_status, ['ON_HOLD', 'RETURNED', 'REJECTED', 'FINALIZED'], true) && ! ($labels[$selected->id]['stale'] ?? true) && app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
@@ -103,6 +121,6 @@ class BankMatchingWorkbench
                     && $access->allows($actor, 'bank.match.create', $account->company_id)));
         $linkedCase = $selected ? app(BankDocumentHandoff::class)->linkedCase($actor, $selected) : null;
 
-        return compact('context', 'states', 'labels', 'state', 'result', 'resultPayload', 'scoreWeights', 'referenceException', 'candidates', 'cardEvidence', 'task', 'latest', 'automatic', 'policy', 'original', 'manualAllowed', 'acceptAllowed', 'dismissAllowed', 'needRequest', 'autoState', 'linkedCase');
+        return compact('context', 'states', 'labels', 'state', 'result', 'resultPayload', 'scoreWeights', 'referenceException', 'candidates', 'cardEvidence', 'task', 'latest', 'automatic', 'policy', 'original', 'manualAllowed', 'acceptAllowed', 'dismissAllowed', 'needRequest', 'autoState', 'linkedCase', 'partnerLabels', 'partnerPending', 'candidateAutomatic', 'needCandidateRequest');
     }
 }

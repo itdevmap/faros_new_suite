@@ -11,7 +11,7 @@ class FileValidator
     {
         $size = filesize($path);
         $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
-        if (! $size || $size > config('intake.max_bytes') || ! in_array($extension, ['csv', 'pdf', 'xlsx'], true)) {
+        if (! $size || $size > config('intake.max_bytes') || ! in_array($extension, ['csv', 'pdf', 'xlsx', 'xls'], true)) {
             throw new DomainException('INTAKE_TYPE_OR_SIZE');
         }
         $bytes = file_get_contents($path);
@@ -23,6 +23,8 @@ class FileValidator
             if (! str_starts_with($bytes, '%PDF-') || ! str_contains(substr($bytes, -2048), '%%EOF') || preg_match('~/(JavaScript|JS|Launch|EmbeddedFile|Encrypt|OpenAction)\b~i', $bytes)) {
                 throw new DomainException('INTAKE_PDF_UNSAFE_OR_INVALID');
             }
+        } elseif ($extension === 'xls') {
+            app(\App\Services\Parsing\LegacyExcelReader::class)->inspect($path);
         } else {
             $zip = new ZipArchive;
             if ($zip->open($path) !== true) {

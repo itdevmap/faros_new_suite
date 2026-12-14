@@ -81,10 +81,11 @@ class SapController extends Controller
                 $currencyIssue = OperationMessage::forCode($e->getMessage());
             }
         }
+        $sapWorker = app(\App\Services\Sap\SapWorkerControl::class)->status();
         $module = 'sap';
         $preview = ['company' => $selected ? $companies->firstWhere('id', $selected->company_id)?->company_code ?? 'Sesuai scope' : 'Belum dipilih', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_sap_configuration'];
 
-        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue'))->header('Cache-Control', 'private, no-store');
+        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue', 'sapWorker'))->header('Cache-Control', 'private, no-store');
     }
 
     public function partner(Request $request)

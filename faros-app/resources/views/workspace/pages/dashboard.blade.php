@@ -16,6 +16,7 @@ $workspaceUrl=fn($module)=>route('workspace.show',['module'=>$module,...($detail
     <img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true">
     <button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data FAROS" title="Muat ulang; bukan sinkronisasi SAP"><x-ui.icon name="sync" :size="18"/></button>
 </section>
+@include('workspace.pages.dashboard-display-status')
 @if($error || session('report_error'))<p role="alert" class="live-feedback">{{ $error ?? session('report_error') }}</p>@endif
 @if($errors->any())<div role="alert" class="live-feedback live-feedback-error" id="dashboard-filter-errors">@foreach($errors->all() as $message)<p>{{ $message }}</p>@endforeach</div>@endif
 @if(session('status'))<p role="status" class="live-feedback">{{ session('status') }}</p>@endif
@@ -23,7 +24,7 @@ $workspaceUrl=fn($module)=>route('workspace.show',['module'=>$module,...($detail
     <a href="{{ $dashboard['bank_difference_evidence']['detail_url'] ?? $workspaceUrl('bank') }}" data-premium-nav aria-label="Rincian Bank Difference" data-bank-difference-kpi><x-ui.kpi-card title="Bank Difference" :value="$money($dashboard['bank_difference'])" icon="bank" :note="$meta['bank_note']" :badge="($dashboard['bank_difference_evidence']['partial'] ?? false) ? 'Parsial' : $meta['badge']"/></a>
     <a href="{{ $workspaceUrl('ar') }}" data-premium-nav aria-label="Rincian Piutang Outstanding"><x-ui.kpi-card title="Piutang Outstanding" :value="$money($dashboard['ar'])" icon="users" tone="amber" :note="$meta['ar_note']" :badge="$meta['badge']"/></a>
     <a href="{{ $workspaceUrl('ap') }}" data-premium-nav aria-label="Rincian Utang Outstanding"><x-ui.kpi-card title="Utang Outstanding" :value="$money($dashboard['ap'])" icon="coins" tone="amber" :note="$meta['ap_note']" :badge="$meta['badge']"/></a>
-    <a href="{{ $workspaceUrl('working-capital') }}" data-premium-nav aria-label="Rincian Projected Cash"><x-ui.kpi-card title="Projected Cash" :value="$money($dashboard['projected'])" icon="trend" note="Forecast mingguan · funding draft dikecualikan" badge="Proyeksi"/></a>
+    <a href="{{ $workspaceUrl('working-capital') }}" data-premium-nav aria-label="Rincian Projected Cash"><x-ui.kpi-card title="Projected Cash" :value="$money($dashboard['projected'])" icon="trend" :note="$dashboard['projected']===null ? 'Forecast memerlukan bukti cut-off dan rencana kas/budget disetujui' : 'Forecast mingguan; funding draft dikecualikan'" badge="Proyeksi"/></a>
 </section>
 @include('workspace.pages.dashboard-document-portfolio',['portfolios'=>$dashboard['document_portfolio']??[],'portfolioInput'=>$input])
 <div class="v3-middle-grid" data-geometry="middle">

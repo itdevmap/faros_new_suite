@@ -1,0 +1,119 @@
+--- before/faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
++++ faros-app/app/Services/Reconciliation/BankWorkspaceProjection.php
+@@ -62,6 +62,13 @@
+                 $engine = app(BankReconciliation::class);
+                 $engine->account($account->id, $evidence);
+                 $lines = $engine->lines($evidence, $account, $cutoff);
++                // A movement card needs signed daily totals, not the candidate catalog.
++                // Keep the same complete source authentication and scoped journal lines.
++                if ($dailyOnly && ! $partnerOnly && ! $documentsOnly && ! $linesOnly) {
++                    $daily = $this->daily(['scope' => $scope, 'verified_at' => time(), 'lines' => $lines]);
++                    $cache->put($key.':daily', Crypt::encryptString(json_encode($daily, JSON_THROW_ON_ERROR)), self::MAX_AGE);
++                    return $daily;
++                }
+                 $payload = ['scope' => $scope, 'verified_at' => time(), 'projection_kind' => 'full',
+                     'lines' => $lines,
+                     'partners' => app(BankBusinessPartnerEvidence::class)->forLines($evidence, $account, $lines, $cutoff),
+--- before/faros-app/app/Services/Reconciliation/BankWorkspaceSummary.php
++++ faros-app/app/Services/Reconciliation/BankWorkspaceSummary.php
+@@ -63,9 +63,10 @@
+         $frequency = $accounts->filter(fn($a) => $a->gl_account)->groupBy(fn($a) => $a->currency_code.'|'.$a->gl_account)->map->count();
+         $rows = []; $pending = false;
+         foreach ($accounts as $a) {
+-            $difference = $a->id === $selected->id ? $selectedDifference : ($deferOtherAccounts
+-                ? array_replace($this->empty()['difference'], ['reason_code'=>'BANK_PROJECTION_PENDING', 'reason'=>'Menyiapkan perbandingan rekening di latar belakang.'])
+-                : $this->difference($actor, $a, $snapshot, $cutoff, null, true, $activityStart, includeTrend: false));
++            // Probe authenticated daily evidence even on initial navigation. A cold
++            // read still queues its build; a warm account must not flash unavailable.
++            $difference = $a->id === $selected->id ? $selectedDifference
++                : $this->difference($actor, $a, $snapshot, $cutoff, null, true, $activityStart, includeTrend: false);
+             $pending = $pending || ($difference['reason_code'] ?? null) === 'BANK_PROJECTION_PENDING';
+             $shared = ($frequency[$a->currency_code.'|'.$a->gl_account] ?? 0) > 1;
+             $window = $difference['comparison']['window'] ?? null;
+--- before/faros-app/public/js/bank-summary-refresh.js
++++ faros-app/public/js/bank-summary-refresh.js
+@@ -6,9 +6,9 @@
+     box.dataset.polling = 'true';
+     const revision = box.dataset.sourceRevision;
+     const current = () => box.isConnected && (!revision || document.querySelector('[data-global-source]')?.dataset.sourceRevision === revision);
+-    const retry = box.querySelector('[data-summary-retry]'), message = box.querySelector('[data-summary-progress]'), progress = box.querySelector('progress');
+-    const poller = createDisplayPoller({current, attempts: 30, delay: 2000, failed: reason => {
++    const poller = createDisplayPoller({current, attempts: 120, delay: 2000, timeout: 30000, failed: reason => {
+         if (!current()) return;
++        const retry = box.querySelector('[data-summary-retry]'), message = box.querySelector('[data-summary-progress]'), progress = box.querySelector('progress');
+         message.textContent = reason === 'limit' ? 'Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi.' : 'Ringkasan belum dapat dimuat. Periksa koneksi atau worker, lalu coba lagi.';
+         progress.hidden = true; retry.hidden = false;
+     }, read: async signal => {
+@@ -18,12 +18,18 @@
+         const data = await response.json();
+         if (!current()) return false;
+         if (revision && data.source_revision !== revision) throw new Error('source');
+-        if (data.pending) return true;
+         const template = document.createElement('template'); template.innerHTML = data.html;
+         const next = template.content.querySelector('.bank-summary-wrap');
+         if (!next) throw new Error('summary');
++        // Show each verified account immediately; retain the polling root while others warm.
++        if (data.pending) { box.innerHTML = next.innerHTML; return true; }
+         box.replaceWith(next); return false;
+     }});
+-    retry.addEventListener('click', () => { retry.hidden = true; progress.hidden = false; message.textContent = 'Menyiapkan bukti sumber…'; poller.start(true); });
++    box.addEventListener('click', event => {
++        const retry = event.target.closest('[data-summary-retry]');
++        if (!retry) return;
++        retry.hidden = true; box.querySelector('progress').hidden = false;
++        box.querySelector('[data-summary-progress]').textContent = 'Menyiapkan bukti sumber…'; poller.start(true);
++    });
+     poller.start();
+ }
+--- before/faros-app/tests/Feature/BankGlAsyncDisplayTest.php
++++ faros-app/tests/Feature/BankGlAsyncDisplayTest.php
+@@ -23,6 +23,26 @@
+     private function url(): string
+     {
+         return '/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']);
++    }
++
++    public function test_cold_daily_projection_skips_candidate_catalog_and_matches_full_totals(): void
++    {
++        $this->mock(\App\Services\Reconciliation\BankBusinessPartnerEvidence::class)->shouldNotReceive('forLines');
++        $this->mock(\App\Services\Reconciliation\BankAllocationDocuments::class)->shouldNotReceive('index');
++        $reader=app(BankWorkspaceProjection::class);
++        $daily=$reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02',dailyOnly:true);
++        foreach(['payments','documents','partners'] as $field)$this->assertSame([],$daily[$field]);
++        $this->app->forgetInstance(\App\Services\Reconciliation\BankBusinessPartnerEvidence::class);
++        $this->app->forgetInstance(\App\Services\Reconciliation\BankAllocationDocuments::class);
++        $full=$reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02');
++        $expected=[];
++        foreach($full['lines'] as $line){$date=$line['date'];$expected[$date]??=['date'=>$date,'signed'=>'0.0000'];$expected[$date]['signed']=\App\Support\Decimal::add($expected[$date]['signed'],$line['signed']);}
++        ksort($expected);$this->assertSame($expected,$daily['lines']);
++        $cached=$reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02',dailyOnly:true,deferBuild:true);
++        $this->assertSame($daily['lines'],$cached['lines']);
++        app(\App\Services\SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,false,false);
++        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
++        $reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02',dailyOnly:true,deferBuild:true);
+     }
+ 
+     public function test_cold_tab_shows_pending_without_any_raw_source_build_then_resolves(): void
+--- before/faros-app/tests/Feature/BankWorkspaceSummaryTest.php
++++ faros-app/tests/Feature/BankWorkspaceSummaryTest.php
+@@ -50,7 +50,8 @@
+         $this->assertStringNotContainsString('OTHER_SOURCE',$html);$this->assertStringNotContainsString('OTHER_ENV',$html);
+         $this->assertStringNotContainsString('QA00005678',$html);
+         $deferred=app(BankWorkspaceSummary::class)->read($this->maker,$this->account,$this->sap,'2026-11-02',deferOtherAccounts:true);
+-        $this->assertTrue($deferred['movement_overview']['pending']);
++        $this->assertFalse($deferred['movement_overview']['pending']);
++        $this->assertSame($m, $deferred['movement_overview']);
+         $this->assertSame(2,$deferred['movement_overview']['count']);
+         $this->assertSame($s['counts'],$deferred['counts']);
+     }
+--- before/faros-app/public/js/control-v3.js
++++ faros-app/public/js/control-v3.js
+@@ -18,6 +18,8 @@
+     try{
+         // Start recovery before chart/other module setup can fail or delay it.
+         if(root.querySelector('[data-dashboard-display-pending]'))(await import('./dashboard-display.js?v=20261213-recovery')).mountDashboardDisplay(root);
++        if(root.querySelector('[data-bank-summary-pending]') && !root.querySelector('[data-bank-gl-pending]'))
++            (await import('./bank-summary-refresh.js?v=20261213-speed')).mountBankSummary(root);
+         if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js')).mount(root);
+         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
+         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);

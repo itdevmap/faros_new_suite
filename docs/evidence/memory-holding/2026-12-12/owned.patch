@@ -1,0 +1,725 @@
+--- a/faros-app/app/Services/Sap/SapRuntime.php
++++ b/faros-app/app/Services/Sap/SapRuntime.php
+@@ -5,6 +5,22 @@
+ {
+     private int $lastPulse = 0;
+     private int $busySeconds = 0;
++
++    /** Managed CLI workers need room for decoding; web/PHP configuration is untouched. */
++    public function prepareMemory(): bool
++    {
++        $minimum = 512 * 1024 * 1024;
++        $limit = ini_parse_quantity((string) ini_get('memory_limit'));
++        if ($limit < $minimum && !$this->setMemoryLimit('512M')) {
++            return false;
++        }
++        return ini_parse_quantity((string) ini_get('memory_limit')) >= $minimum;
++    }
++
++    protected function setMemoryLimit(string $limit): bool
++    {
++        return ini_set('memory_limit', $limit) !== false;
++    }
+ 
+     protected function timestamp(): int
+     {
+--- a/faros-app/routes/sap-runtime.php
++++ b/faros-app/routes/sap-runtime.php
+@@ -11,6 +11,7 @@
+     $expected=$this->option('runtime-key');
+     if($expected!==null&&!hash_equals(app(SapRuntime::class)->identity(),(string)$expected)){$this->error('Worker runtime target differs; startup refused.');return 1;}
+     if(config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){$this->error('Database queue with retry_after > 600 required.');return 1;}
++    if(!app(SapRuntime::class)->prepareMemory()){$this->error('SAP worker requires a finite PHP memory_limit of at least 512M; startup refused before consuming jobs.');return 1;}
+     $path=app(SapRuntime::class)->path();$lock=fopen($path.'.lock','c+');if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){$this->info('SAP worker already active.');return 0;}
+     if(is_file($path.'.stop'))unlink($path.'.stop');
+     $runtime=app(SapRuntime::class);
+--- a/faros-app/app/Models/Company.php
++++ b/faros-app/app/Models/Company.php
+@@ -12,6 +12,6 @@
+ 
+     protected function casts(): array
+     {
+-        return ['is_active' => 'boolean'];
++        return ['is_active' => 'boolean', 'is_holding' => 'boolean', 'holding_version' => 'integer'];
+     }
+ }
+--- a/faros-app/app/Http/Controllers/AdministrationController.php
++++ b/faros-app/app/Http/Controllers/AdministrationController.php
+@@ -11,6 +11,7 @@
+ use App\Services\AuditTrailService;
+ use App\Services\SecurityAdministration;
+ use App\Services\TestingWorkflowAccess;
++use App\Services\WorkingCapital\HoldingConfiguration;
+ use Carbon\CarbonImmutable;
+ use DomainException;
+ use Illuminate\Http\RedirectResponse;
+@@ -102,6 +103,8 @@
+         }
+         $users = $abilities['admin.users'] && $tab === 'Pengguna' ? User::select('id', 'name', 'email', 'is_active')->with('roles')->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$term.'%')->orWhere('email', 'like', '%'.$term.'%')))->orderBy('id')->paginate(10)->withQueryString() : null;
+         $companies = $abilities['admin.companies'] || $abilities['admin.access'] || $abilities['admin.audit'] ? Company::orderBy('company_code')->limit(100)->get() : Company::whereIn('id', $auditIds)->orderBy('company_code')->get();
++        $holdingCompanies = $abilities['admin.companies'] && $tab === 'Company Access' ? Company::when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q->where('company_code', 'like', '%'.$term.'%')->orWhere('company_name', 'like', '%'.$term.'%')))->orderBy('company_code')->paginate(10, ['*'], 'holding_page')->withQueryString() : null;
++        $holdingCompanyIds = $holdingCompanies ? app(HoldingConfiguration::class)->ids() : [];
+         $accessCompanies = $abilities['admin.access'] && $tab === 'Company Access' ? Company::where('is_active', true)->orderBy('company_code')->limit(100)->get() : collect();
+         $choices = $abilities['admin.access'] ? User::select('id', 'name', 'is_active')->where('is_active', true)->orderBy('id')->limit(100)->get() : collect();
+         $grants = $abilities['admin.access'] && $tab === 'Company Access' ? DB::table('user_company_access')->join('users', 'users.id', '=', 'user_company_access.user_id')->join('companies', 'companies.id', '=', 'user_company_access.company_id')->select('user_company_access.*', 'users.name', 'companies.company_code')->orderBy('user_id')->paginate(20)->withQueryString() : null;
+@@ -138,7 +141,7 @@
+             app(AuditTrailService::class)->append('security', 'audit.viewed', 'audit_events', actorId: $user->id, companyId: ! empty($filters['company_id']) ? (int) $filters['company_id'] : null, after: ['entity_ids' => $abilities['admin.audit'] ? [] : $auditIds, 'counts' => ['visible' => $audit->count()]]);
+         }
+ 
+-        return view('workspace.pages.administration', compact('preview', 'definition', 'module', 'tab', 'abilities', 'stats', 'roles', 'matrixRoles', 'selectedRole', 'users', 'companies', 'accessCompanies', 'choices', 'grants', 'audit', 'recentAudit', 'permissions', 'filters', 'roleChoices', 'protectedAdminUserId', 'inspectedUser', 'policyWorkflows', 'policyRoles', 'policyEditing', 'policyDrafts'));
++        return view('workspace.pages.administration', compact('preview', 'definition', 'module', 'tab', 'abilities', 'stats', 'roles', 'matrixRoles', 'selectedRole', 'users', 'companies', 'accessCompanies', 'choices', 'grants', 'audit', 'recentAudit', 'permissions', 'filters', 'roleChoices', 'protectedAdminUserId', 'inspectedUser', 'policyWorkflows', 'policyRoles', 'policyEditing', 'policyDrafts', 'holdingCompanies', 'holdingCompanyIds'));
+     }
+ 
+     public function createUser(Request $request): RedirectResponse
+@@ -215,6 +218,13 @@
+         return $this->change($request, 'Company Access', 'company_active', fn () => app(SecurityAdministration::class)->companyActive($request->user(), $company, (bool) $data['is_active']));
+     }
+ 
++    public function companyHolding(Request $request, int $company): RedirectResponse
++    {
++        app(AccessControl::class)->authorize($request->user(), 'admin.companies');
++        $data = $request->validate(['is_holding' => ['required', 'boolean'], 'version' => ['required', 'integer', 'min:1']]);
++        return $this->change($request, 'Company Access', 'company_holding', fn () => app(HoldingConfiguration::class)->set($request->user(), $company, (bool) $data['is_holding'], (int) $data['version']));
++    }
++
+     public function verifyAudit(Request $request): RedirectResponse
+     {
+         app(AccessControl::class)->authorize($request->user(), 'admin.audit');
+--- a/faros-app/routes/web.php
++++ b/faros-app/routes/web.php
+@@ -144,6 +144,7 @@
+         Route::post('/roles/{role}/active', [AdministrationController::class, 'roleActive'])->whereNumber('role')->name('roles.active');
+         Route::post('/companies', [AdministrationController::class, 'createCompany'])->name('companies.create');
+         Route::post('/companies/{company}/active', [AdministrationController::class, 'companyActive'])->whereNumber('company')->name('companies.active');
++        Route::post('/companies/{company}/holding', [AdministrationController::class, 'companyHolding'])->whereNumber('company')->name('companies.holding');
+         Route::post('/company-access', [AdministrationController::class, 'companyGrant'])->name('company-access');
+         Route::post('/audit/verify', [AdministrationController::class, 'verifyAudit'])->name('audit.verify');
+     });
+--- a/faros-app/app/Services/WorkingCapital/WeeklyPlanning.php
++++ b/faros-app/app/Services/WorkingCapital/WeeklyPlanning.php
+@@ -1,7 +1,7 @@
+ <?php
+ namespace App\Services\WorkingCapital;
+ 
+-use App\Models\{BankAccount,ApprovedStatementSnapshot,CashWorkflow,CashSnapshot,SapDataSource,User};
++use App\Models\{BankAccount,ApprovedStatementSnapshot,CashWorkflow,CashSnapshot,SapDataSource,User,Company};
+ use App\Services\{AccessControl,ApprovalPolicy,AuditTrailService,TestingWorkflowAccess};
+ use App\Services\Reconciliation\SnapshotEvidence;
+ use App\Support\Decimal as D;
+@@ -107,8 +107,12 @@
+     private function date(string $date,string $week):void { if($date<$week||$date>C::parse($week)->addDays(6)->toDateString())throw new DomainException('WEEKLY_DATE_OUTSIDE_WEEK'); }
+     public function holdingScope(BankAccount $a,BankAccount $b,array $d):void
+     {
+-        $holding=array_map('intval',config('weekly_workspace.holding_company_ids',[]));
+-        if(!$holding)throw new DomainException('WEEKLY_HOLDING_NOT_CONFIGURED');
++        // Current reads after company locks also see an Admin designation changed
++        // after an earlier REPEATABLE READ snapshot in this approval transaction.
++        $companies=Company::whereIn('id',[$a->company_id,$b->company_id])->orderBy('id');
++        if(DB::transactionLevel()>0)$companies->lockForUpdate();
++        $holding=$companies->get()->filter(fn($c)=>app(HoldingConfiguration::class)->isHolding($c))->modelKeys();
++        if(!$holding&&!app(HoldingConfiguration::class)->ids())throw new DomainException('WEEKLY_HOLDING_NOT_CONFIGURED');
+         if($a->company_id===$b->company_id||$a->environment!==$b->environment||$a->currency_code!==$b->currency_code||!in_array($d['leg']==='contribution'?$b->company_id:$a->company_id,$holding,true)||in_array($d['leg']==='contribution'?$a->company_id:$b->company_id,$holding,true))throw new DomainException('WEEKLY_HOLDING_LEG_INVALID');
+         if($d['mechanism']==='capital_contribution'&&empty($d['policy_reference']))throw new DomainException('WEEKLY_CAPITAL_POLICY_REFERENCE_REQUIRED');
+     }
+--- a/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
++++ b/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
+@@ -37,6 +37,8 @@
+         foreach($actualCases as $entry)app(CashEvidence::class)->workflow($entry);
+         $funding=CashWorkflow::where('kind','holding_leg')->whereIn('company_id',$ids)->whereIn('counterparty_company_id',$ids)->where('environment',$environment)->where('currency_code',$currency)->where('week_start',$week)->where('cutoff',$cutoff)->where(fn($q)=>$q->whereIn('company_id',$selected)->orWhereIn('counterparty_company_id',$selected))->orderByDesc('created_at')->paginate(20,['*'],'funding_page')->withQueryString();
+         foreach($funding as $leg)app(CashEvidence::class)->workflow($leg);
++        $holdingCompanyIds=app(\App\Services\WorkingCapital\HoldingConfiguration::class)->ids();
++        $canConfigureHolding=$access->allows($u,'admin.companies');
+         $effectiveFunding=$service->funding($u,$environment,$currency,$week,$cutoff);
+         $abilities=[];foreach(['plan','submit','review','approve','request_funding','funding.approve','export','classify'] as $right)$abilities[$right]=$account&&$access->allows($u,'working_capital.'.$right,$account->company_id);
+         $sum=function(string $key)use($accounts,$forecasts){$values=[];foreach($accounts as $a){$v=$forecasts[$a->id][$key]??null;if($v===null)return null;$values[]=$v;}return $values?D::sum($values):null;};
+@@ -49,7 +51,7 @@
+         $draft=$plan?->payload['data']??['selections'=>[],'expenses'=>[],'minimum_cash'=>null];$editable=$abilities['plan']&&(!$plan||($plan->maker_id===$u->id&&in_array($plan->status,['draft','changes_requested','withdrawn'],true))||$plan->status==='approved');
+         $operational=true;$module='working-capital';$preview=['company'=>'Sesuai hak akses','as_of'=>$cutoff];$financialPage=['schema'=>'faros.financial.v3.1','label'=>'DATA OPERASIONAL FAROS','note'=>'Perencanaan kas; sumber SAP read-only dan bukti bank lokal'];
+         app(AuditTrailService::class)->append('working_capital','cash.weekly_workspace_viewed','workspace',actorId:$u->id,after:['entity_ids'=>$selected,'environment'=>$environment,'counts'=>['accounts'=>$accounts->count(),'valid'=>$totals['valid']],'label'=>'Weekly '.$week.' / '.$tab]);
+-        return view('workspace.pages.weekly-workspace',compact('definition','tab','module','operational','preview','financialPage','companies','accounts','account','selection','selected','environment','currency','cutoff','week','f','positions','forecasts','companyForecasts','totals','plans','plan','case','draft','editable','warnings','catalog','catalogError','funding','effectiveFunding','snapshots','baseline','actual','actualCompany','actualTransactions','actualCases','abilities'));
++        return view('workspace.pages.weekly-workspace',compact('definition','tab','module','operational','preview','financialPage','companies','accounts','account','selection','selected','environment','currency','cutoff','week','f','positions','forecasts','companyForecasts','totals','plans','plan','case','draft','editable','warnings','catalog','catalogError','funding','effectiveFunding','snapshots','baseline','actual','actualCompany','actualTransactions','actualCases','abilities','holdingCompanyIds','canConfigureHolding'));
+     }
+     public function save(Request $r,string $kind)
+     {
+--- a/faros-app/resources/views/workspace/pages/weekly/funding.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly/funding.blade.php
+@@ -3,14 +3,14 @@
+ $fundingData=$fundingEdit?->payload['data']??[];
+ @endphp
+ <div class="wcw-funding-grid"><div class="wcw-stack"><section class="wcw-panel"><h2>Perusahaan Membutuhkan Dana</h2>@include('workspace.pages.weekly.funding-positions',['surplus'=>false])</section><section class="wcw-panel"><h2>Perusahaan Sumber Surplus</h2>@include('workspace.pages.weekly.funding-positions',['surplus'=>true])</section></div>
+-<section class="wcw-panel"><h2>Rencana Funding Holding</h2><p>Posisi merupakan proyeksi rencana aktif setelah funding approved. Kapasitas transfer diperiksa dari budget approved dan kas konservatif pada tanggal eksekusi; AR estimasi bukan dana pasti.</p>@if(!config('weekly_workspace.holding_company_ids'))<p class="control-feedback">Holding belum dikonfigurasi. Finance/Admin menetapkan FAROS_HOLDING_COMPANY_IDS sesuai perusahaan nyata. Sistem tidak menebak holding dari nama perusahaan.</p>@endif
+-<form method="post" action="{{ route('capital.weekly.save','holding_leg') }}" class="control-form" data-weekly-funding-form data-holding-banks="{{ json_encode($accounts->whereIn('company_id',config('weekly_workspace.holding_company_ids'))->pluck('id')->values()) }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><input type="hidden" name="week_start" value="{{ $week }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="return_tab" value="Funding Holding"><input type="hidden" name="base_id" value="{{ $fundingEdit?->id }}"><input type="hidden" name="revision" value="{{ $fundingEdit?->status==='approved'?1:0 }}">
++<section class="wcw-panel"><h2>Rencana Funding Holding</h2><p>Posisi merupakan proyeksi rencana aktif setelah funding approved. Kapasitas transfer diperiksa dari budget approved dan kas konservatif pada tanggal eksekusi; AR estimasi bukan dana pasti.</p>@if(!$holdingCompanyIds)<p class="control-feedback">Holding belum dikonfigurasi. @if($canConfigureHolding)<a class="control-link" href="{{ route('workspace.show',['module'=>'administration','tab'=>'Company Access']).'#holding-configuration' }}">Tetapkan perusahaan holding di Administrasi / Company Access</a>. @else Hubungi Admin untuk menetapkan perusahaan holding melalui Administrasi / Company Access. @endif</p>@endif
++<form method="post" action="{{ route('capital.weekly.save','holding_leg') }}" class="control-form" data-weekly-funding-form data-holding-banks="{{ json_encode($accounts->whereIn('company_id',$holdingCompanyIds)->pluck('id')->values()) }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><input type="hidden" name="week_start" value="{{ $week }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="return_tab" value="Funding Holding"><input type="hidden" name="base_id" value="{{ $fundingEdit?->id }}"><input type="hidden" name="revision" value="{{ $fundingEdit?->status==='approved'?1:0 }}">
+ <label>Leg pendanaan<select name="leg"><option value="contribution" @selected(($fundingData['leg']??'')==='contribution')>A · Perusahaan surplus → Holding</option><option value="distribution" @selected(($fundingData['leg']??'')==='distribution')>B · Holding → Perusahaan penerima</option></select></label>
+ <label>Rekening sumber<select name="bank_account_id" required><option value="">Pilih rekening</option>@foreach($accounts as $a)<option value="{{ $a->id }}" @selected($fundingEdit?->bank_account_id===$a->id)>{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} •{{ $a->last_four }}</option>@endforeach</select></label>
+ <label>Rekening tujuan<select name="target_account_id" required><option value="">Pilih rekening</option>@foreach($accounts as $a)<option value="{{ $a->id }}" @selected(($fundingData['target_account_id']??null)===$a->id)>{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} •{{ $a->last_four }}</option>@endforeach</select></label>
+ <label>Pool kontribusi approved (wajib leg B)<select name="pool_id"><option value="">Bukan leg distribusi</option>@foreach($effectiveFunding as $pool)@if($pool->payload['input']['data']['leg']==='contribution')<option value="{{ $pool->id }}" @selected(($fundingData['pool_id']??null)===$pool->id)>#{{ substr($pool->id,0,8) }} · {{ $money($pool->payload['input']['data']['amount']) }} · {{ $pool->payload['input']['data']['date'] }}</option>@endif @endforeach</select></label>
+ <label>Jenis mekanisme<select name="mechanism" required><option value="">Pilih mekanisme yang disahkan</option><option value="intercompany_loan" @selected(($fundingData['mechanism']??'')==='intercompany_loan')>Intercompany loan</option><option value="cash_pooling" @selected(($fundingData['mechanism']??'')==='cash_pooling')>Cash pooling</option><option value="capital_contribution" @selected(($fundingData['mechanism']??'')==='capital_contribution')>Capital contribution — perlu referensi approval kebijakan</option></select></label>
+ <label>Referensi kebijakan Finance/Legal (wajib untuk capital contribution)<input name="policy_reference" value="{{ $fundingData['policy_reference']??'' }}" maxlength="100" placeholder="Nomor kebijakan yang disahkan"></label>
+-<label>Tanggal transfer rencana<input type="date" name="date" value="{{ $fundingData['date']??'' }}" min="{{ $week }}" max="{{ $end }}" required></label><label>Nominal {{ $currency }}<input name="amount" value="{{ $fundingData['amount']??'' }}" inputmode="decimal" data-wc-amount required></label><label>Alasan / referensi kebijakan<textarea name="reason" minlength="3" maxlength="500" required>{{ $fundingData['reason']??'' }}</textarea></label><button class="control-button control-primary" @disabled(!$abilities['request_funding']||!config('weekly_workspace.holding_company_ids'))>Simpan Draft Funding</button></form></section>
++<label>Tanggal transfer rencana<input type="date" name="date" value="{{ $fundingData['date']??'' }}" min="{{ $week }}" max="{{ $end }}" required></label><label>Nominal {{ $currency }}<input name="amount" value="{{ $fundingData['amount']??'' }}" inputmode="decimal" data-wc-amount required></label><label>Alasan / referensi kebijakan<textarea name="reason" minlength="3" maxlength="500" required>{{ $fundingData['reason']??'' }}</textarea></label><button class="control-button control-primary" @disabled(!$abilities['request_funding']||!$holdingCompanyIds)>Simpan Draft Funding</button></form></section>
+ <aside class="wcw-stack"><section class="wcw-panel"><h3>Alur Proses Funding</h3><ol class="wcw-steps"><li>Surplus → Holding (leg A)</li><li>Review dan approval kontribusi</li><li>Holding → Defisit (leg B)</li><li>Realisasi dicocokkan ke bukti transfer</li></ol><p>Distribusi bergantung pada pool kontribusi approved dan tanggal ketersediaannya. Ini hanya rencana, bukan perintah transfer.</p></section><section class="wcw-panel"><h3>Validasi Kapasitas</h3><p>Reserve, AP dan biaya jatuh pada tanggal eksekusi mengurangi kapasitas. Estimasi AR tidak otomatis menyediakan dana untuk kontribusi. Akses kedua perusahaan wajib tersedia.</p></section></aside></div>
+ <section class="wcw-panel"><h3>Alokasi Funding — Dua Leg</h3><div class="control-scroll"><table><thead><tr><th>Leg</th><th>Sumber → Tujuan</th><th>Nominal</th><th>Tanggal</th><th>Pool</th><th>Mekanisme</th><th>Status</th><th>Aksi</th></tr></thead><tbody>@forelse($funding as $leg)@php($l=$leg->payload['data'])<tr><td>{{ $l['leg']==='contribution'?'A':'B' }}</td><td>#{{ $leg->bank_account_id }} → #{{ $l['target_account_id'] }}</td><td>{{ $money($l['amount']) }}</td><td>{{ $l['date'] }}</td><td>{{ $l['pool_id']?substr($l['pool_id'],0,8):'Kontribusi baru' }}</td><td>{{ $l['mechanism'] }}</td><td>{{ $leg->status }}</td><td><a class="control-link" data-premium-nav href="{{ request()->fullUrlWithQuery(['case_id'=>$leg->id,'company'=>'all']) }}">Review / Approval</a></td></tr>@empty<tr><td colspan="8">Belum ada rencana funding pada minggu dan cut-off ini.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $funding->links() }}</div></section>
+--- a/faros-app/resources/views/workspace/pages/weekly/funding-positions.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly/funding-positions.blade.php
+@@ -1 +1 @@
+-<div class="control-scroll"><table><thead><tr><th>Pilih</th><th>Perusahaan</th><th>Sebelum funding</th><th>Reserve</th><th>{{ $surplus?'Proyeksi dana bebas tersisa / Kontribusi':'Kebutuhan tersisa / Alokasi' }}</th></tr></thead><tbody>@php($n=0)@foreach($companyForecasts as $p)@if(!in_array($p['company_id'],array_map('intval',config('weekly_workspace.holding_company_ids')),true)&&isset($p['before_funding'],$p['reserve'],$p['free_cash']))@php($free=$p['free_cash'])@if($surplus?\App\Support\Decimal::cmp($free,'0')>0:\App\Support\Decimal::cmp($free,'0')<0)@php($n++)@php($bank=$accounts->firstWhere('company_id',$p['company_id']))<tr><td><input type="checkbox" data-weekly-funding-pick="{{ $surplus?'source':'target' }}" data-bank="{{ $bank?->id }}" aria-label="Gunakan perusahaan {{ $companies->firstWhere('id',$p['company_id'])?->company_code }} pada form"></td><td>{{ $companies->firstWhere('id',$p['company_id'])?->company_code }}<small>{{ $p['accounts'] }} rekening</small></td><td>{{ $money($p['before_funding']) }}</td><td>{{ $money($p['reserve']) }}</td><td>{{ $money(\App\Support\Decimal::abs($free)) }}<input data-weekly-funding-proposal inputmode="decimal" data-wc-amount value="{{ \App\Support\Decimal::abs($free) }}" aria-label="Nominal kontribusi atau alokasi"></td></tr>@endif @endif @endforeach @if(!$n)<tr><td colspan="5">Belum ada posisi {{ $surplus?'surplus':'defisit' }} yang dapat dihitung dari seluruh rekening perusahaan. Saldo atau rencana belum lengkap tidak dianggap nol.</td></tr>@endif</tbody></table></div>
++<div class="control-scroll"><table><thead><tr><th>Pilih</th><th>Perusahaan</th><th>Sebelum funding</th><th>Reserve</th><th>{{ $surplus?'Proyeksi dana bebas tersisa / Kontribusi':'Kebutuhan tersisa / Alokasi' }}</th></tr></thead><tbody>@php($n=0)@foreach($companyForecasts as $p)@if(!in_array($p['company_id'],$holdingCompanyIds,true)&&isset($p['before_funding'],$p['reserve'],$p['free_cash']))@php($free=$p['free_cash'])@if($surplus?\App\Support\Decimal::cmp($free,'0')>0:\App\Support\Decimal::cmp($free,'0')<0)@php($n++)@php($bank=$accounts->firstWhere('company_id',$p['company_id']))<tr><td><input type="checkbox" data-weekly-funding-pick="{{ $surplus?'source':'target' }}" data-bank="{{ $bank?->id }}" aria-label="Gunakan perusahaan {{ $companies->firstWhere('id',$p['company_id'])?->company_code }} pada form"></td><td>{{ $companies->firstWhere('id',$p['company_id'])?->company_code }}<small>{{ $p['accounts'] }} rekening</small></td><td>{{ $money($p['before_funding']) }}</td><td>{{ $money($p['reserve']) }}</td><td>{{ $money(\App\Support\Decimal::abs($free)) }}<input data-weekly-funding-proposal inputmode="decimal" data-wc-amount value="{{ \App\Support\Decimal::abs($free) }}" aria-label="Nominal kontribusi atau alokasi"></td></tr>@endif @endif @endforeach @if(!$n)<tr><td colspan="5">Belum ada posisi {{ $surplus?'surplus':'defisit' }} yang dapat dihitung dari seluruh rekening perusahaan. Saldo atau rencana belum lengkap tidak dianggap nol.</td></tr>@endif</tbody></table></div>
+--- a/faros-app/resources/views/workspace/pages/administration.blade.php
++++ b/faros-app/resources/views/workspace/pages/administration.blade.php
+@@ -30,6 +30,7 @@
+ <x-ui.card title="Pengguna FAROS" icon="users"><x-slot:action><button type="button" class="control-button control-primary" data-control-dialog="new-user">+ Buat Pengguna</button></x-slot:action><form method="get" class="control-filter"><input type="hidden" name="module" value="administration"><input type="hidden" name="tab" value="Pengguna"><label>Cari pengguna<input name="q" value="{{ $filters['q']??'' }}" maxlength="80" placeholder="Nama atau email"></label><button class="control-button" type="submit">Cari</button><a href="{{ route('workspace.show',['module'=>'administration','tab'=>'Pengguna']) }}" data-premium-nav class="control-link">Reset</a></form><div class="control-scroll"><table class="control-user-table"><colgroup><col class="control-user-identity"><col class="control-user-status"><col class="control-user-roles"><col class="control-user-add"><col class="control-user-account"></colgroup><thead><tr><th>Pengguna</th><th>Status</th><th>Role Terpasang</th><th>Tambah Role</th><th>Akses Akun</th></tr></thead><tbody>@forelse($users as $user)<tr><td>{{ $user->name }}<small>{{ $user->email }} · #{{ $user->id }}</small></td><td><span class="control-pill {{ $user->is_active?'yes':'no' }}">{{ $user->is_active?'Aktif':'Nonaktif' }}</span></td>@include('workspace.partials.user-role-controls')<td><form method="post" action="{{ route('control.users.active',$user->id) }}" data-pending-form>@csrf<input type="hidden" name="is_active" value="{{ $user->is_active?0:1 }}"><button type="submit" class="control-button" @disabled($user->id===auth()->id()) data-pending-label="Memperbarui…">{{ $user->is_active?'Nonaktifkan':'Aktifkan' }}</button></form></td></tr>@empty<tr><td colspan="5" class="control-empty">Tidak ada pengguna sesuai filter.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $users->links() }}</div><p class="control-caption">Cabut hanya menghapus role yang dipilih; role lain tetap terpasang. Perubahan dicatat pada audit. Penonaktifan mencabut sesi; admin aktif terakhir dilindungi.</p></x-ui.card>
+ <dialog id="new-user" class="control-dialog"><form method="post" action="{{ route('control.users.create') }}" data-pending-form>@csrf<h2>Buat Pengguna FAROS</h2><label>Nama<input name="name" maxlength="255" required autocomplete="off"></label><label>Email<input name="email" type="email" maxlength="254" required autocomplete="off"></label><label>Kata sandi awal<input name="password" type="password" minlength="12" maxlength="72" required autocomplete="new-password"></label><p>12–72 karakter, huruf besar/kecil dan angka. Akun baru tidak memperoleh role atau company grant otomatis.</p><div class="control-actions"><button type="submit" class="control-button control-primary" data-pending-label="Membuat…">Buat Pengguna</button><button type="button" class="control-button" data-control-close>Tutup</button></div></form></dialog>
+ @elseif($tab==='Company Access')
++@include('workspace.partials.holding-configuration')
+ <div class="control-company-grid"><x-ui.card title="Company Registry" icon="bank">@if($abilities['admin.companies'])<form method="post" action="{{ route('control.companies.create') }}" data-pending-form class="control-form">@csrf<label>Kode perusahaan<input name="company_code" pattern="[A-Z0-9_-]{1,32}" maxlength="32" required></label><label>Nama perusahaan<input name="company_name" maxlength="160" required></label><button class="control-button control-primary" type="submit" data-pending-label="Menyimpan…">Tambah Perusahaan</button></form>@endif<div class="control-scroll"><table><thead><tr><th>Kode</th><th>Perusahaan</th><th>Status</th></tr></thead><tbody>@forelse($companies as $company)<tr><td>{{ $company->company_code }}</td><td>{{ $company->company_name }}</td><td>{{ $company->is_active?'Aktif':'Nonaktif' }}@if($abilities['admin.companies'])<form method="post" action="{{ route('control.companies.active',$company->id) }}" data-pending-form>@csrf<input type="hidden" name="is_active" value="{{ $company->is_active?0:1 }}"><button type="submit" class="control-button" data-pending-label="Memperbarui…">{{ $company->is_active?'Nonaktifkan':'Aktifkan' }}</button></form>@endif</td></tr>@empty<tr><td colspan="3" class="control-empty">Belum ada perusahaan terdaftar. Tidak dibuat dari fixture.</td></tr>@endforelse</tbody></table></div></x-ui.card><x-ui.card title="Company Access & Approval Scope" icon="shield">@if($abilities['admin.access'])@include('workspace.premium.company-access-form')<p class="control-caption">Scope bukan permission. Approval perlu keduanya. Setiap kenaikan view/approval scope diri sendiri ditolak; gunakan Admin independen.</p>@if($grants)<div class="control-scroll"><table><thead><tr><th>Pengguna</th><th>Company</th><th>View</th><th>Approve Scope</th></tr></thead><tbody>@forelse($grants as $grant)<tr><td>{{ $grant->name }}</td><td>{{ $grant->company_code }}</td><td>{{ $grant->can_view?'Ya':'Tidak' }}</td><td>{{ $grant->can_approve?'Ya':'Tidak' }}</td></tr>@empty<tr><td colspan="4" class="control-empty">Belum ada grant perusahaan.</td></tr>@endforelse</tbody></table></div>{{ $grants->links() }}@endif @else<p class="control-empty">Pengelolaan grant memerlukan admin.access.</p>@endif</x-ui.card></div>
+ @elseif($tab==='Approval Matrix')
+ @include('workspace.premium.approval-policy')
+--- a/faros-app/resources/views/workspace/premium/administration.blade.php
++++ b/faros-app/resources/views/workspace/premium/administration.blade.php
+@@ -29,6 +29,7 @@
+ <x-ui.card title="Pengguna FAROS" icon="users"><x-slot:action><button type="button" class="control-button control-primary" data-control-dialog="new-user">+ Buat Pengguna</button></x-slot:action><form method="get" class="control-filter"><input type="hidden" name="module" value="administration"><input type="hidden" name="tab" value="Pengguna"><label>Cari pengguna<input name="q" value="{{ $filters['q']??'' }}" maxlength="80" placeholder="Nama atau email"></label><button class="control-button" type="submit">Cari</button><a href="{{ route('workspace.show',['module'=>'administration','tab'=>'Pengguna']) }}" data-premium-nav class="control-link">Reset</a></form><div class="control-scroll"><table class="control-user-table"><colgroup><col class="control-user-identity"><col class="control-user-status"><col class="control-user-roles"><col class="control-user-add"><col class="control-user-account"></colgroup><thead><tr><th>Pengguna</th><th>Status</th><th>Role Terpasang</th><th>Tambah Role</th><th>Akses Akun</th></tr></thead><tbody>@forelse($users as $user)<tr><td>{{ $user->name }}<small>{{ $user->email }} · #{{ $user->id }}</small></td><td><span class="control-pill {{ $user->is_active?'yes':'no' }}">{{ $user->is_active?'Aktif':'Nonaktif' }}</span></td>@include('workspace.partials.user-role-controls')<td><form method="post" action="{{ route('control.users.active',$user->id) }}" data-pending-form>@csrf<input type="hidden" name="is_active" value="{{ $user->is_active?0:1 }}"><button type="submit" class="control-button" @disabled($user->id===auth()->id()) data-pending-label="Memperbarui…">{{ $user->is_active?'Nonaktifkan':'Aktifkan' }}</button></form></td></tr>@empty<tr><td colspan="5" class="control-empty">Tidak ada pengguna sesuai filter.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $users->links() }}</div><p class="control-caption">Cabut hanya menghapus role yang dipilih; role lain tetap terpasang. Perubahan dicatat pada audit. Penonaktifan mencabut sesi; admin aktif terakhir dilindungi.</p></x-ui.card>
+ <dialog id="new-user" class="control-dialog"><form method="post" action="{{ route('control.users.create') }}" data-pending-form>@csrf<h2>Buat Pengguna FAROS</h2><label>Nama<input name="name" maxlength="255" required autocomplete="off"></label><label>Email<input name="email" type="email" maxlength="254" required autocomplete="off"></label><label>Kata sandi awal<input name="password" type="password" minlength="12" maxlength="72" required autocomplete="new-password"></label><p>12–72 karakter, huruf besar/kecil dan angka. Akun baru tidak memperoleh role atau company grant otomatis.</p><div class="control-actions"><button type="submit" class="control-button control-primary" data-pending-label="Membuat…">Buat Pengguna</button><button type="button" class="control-button" data-control-close>Tutup</button></div></form></dialog>
+ @elseif($tab==='Company Access')
++@include('workspace.partials.holding-configuration')
+ <div class="control-company-grid"><x-ui.card title="Company Registry" icon="bank">@if($abilities['admin.companies'])<form method="post" action="{{ route('control.companies.create') }}" data-pending-form class="control-form">@csrf<label>Kode perusahaan<input name="company_code" pattern="[A-Z0-9_-]{1,32}" maxlength="32" required></label><label>Nama perusahaan<input name="company_name" maxlength="160" required></label><button class="control-button control-primary" type="submit" data-pending-label="Menyimpan…">Tambah Perusahaan</button></form>@endif<div class="control-scroll"><table><thead><tr><th>Kode</th><th>Perusahaan</th><th>Status</th></tr></thead><tbody>@forelse($companies as $company)<tr><td>{{ $company->company_code }}</td><td>{{ $company->company_name }}</td><td>{{ $company->is_active?'Aktif':'Nonaktif' }}@if($abilities['admin.companies'])<form method="post" action="{{ route('control.companies.active',$company->id) }}" data-pending-form>@csrf<input type="hidden" name="is_active" value="{{ $company->is_active?0:1 }}"><button type="submit" class="control-button" data-pending-label="Memperbarui…">{{ $company->is_active?'Nonaktifkan':'Aktifkan' }}</button></form>@endif</td></tr>@empty<tr><td colspan="3" class="control-empty">Belum ada perusahaan terdaftar. Tidak dibuat dari fixture.</td></tr>@endforelse</tbody></table></div></x-ui.card><x-ui.card title="Company Access & Approval Scope" icon="shield">@if($abilities['admin.access'])<form method="post" action="{{ route('control.company-access') }}" data-pending-form class="control-form">@csrf<label>Pengguna<select name="user_id" required><option value="">Pilih pengguna</option>@foreach($choices as $choice)<option value="{{ $choice->id }}">#{{ $choice->id }} · {{ $choice->name }}</option>@endforeach</select></label><label>Perusahaan<select name="company_id" required><option value="">Pilih perusahaan</option>@foreach($companies->where('is_active',true) as $company)<option value="{{ $company->id }}">{{ $company->company_code }}</option>@endforeach</select></label><label>Akses view<select name="can_view"><option value="1">Ya</option><option value="0">Tidak / cabut</option></select></label><label>Scope approval<select name="can_approve"><option value="0">Tidak</option><option value="1">Ya, tetap memerlukan permission approval</option></select></label><button type="submit" class="control-button control-primary" data-pending-label="Menyimpan…">Simpan Akses</button></form><p class="control-caption">Scope bukan permission. Approval perlu keduanya. Setiap kenaikan view/approval scope diri sendiri ditolak; gunakan Admin independen.</p>@if($grants)<div class="control-scroll"><table><thead><tr><th>Pengguna</th><th>Company</th><th>View</th><th>Approve Scope</th></tr></thead><tbody>@forelse($grants as $grant)<tr><td>{{ $grant->name }}</td><td>{{ $grant->company_code }}</td><td>{{ $grant->can_view?'Ya':'Tidak' }}</td><td>{{ $grant->can_approve?'Ya':'Tidak' }}</td></tr>@empty<tr><td colspan="4" class="control-empty">Belum ada grant perusahaan.</td></tr>@endforelse</tbody></table></div>{{ $grants->links() }}@endif @else<p class="control-empty">Pengelolaan grant memerlukan admin.access.</p>@endif</x-ui.card></div>
+ @elseif($tab==='Approval Matrix')
+ @include('workspace.premium.approval-policy')
+--- a/faros-app/tests/Feature/WeeklyWorkspaceTest.php
++++ b/faros-app/tests/Feature/WeeklyWorkspaceTest.php
+@@ -35,6 +35,24 @@
+             if($tab!=='Saldo Cut-off')$response->assertSee('data-wc-amount',false);
+         }
+         $this->assertSame($before,CashWorkflow::count());Http::assertNothingSent();
++    }
++
++    public function test_database_holding_designation_drives_ui_and_is_rechecked_before_funding_submission():void
++    {
++        Http::fake(function($r){if(str_ends_with($r->url(),'/Login'))return Http::response(['SessionId'=>'synthetic-contract']);if(str_ends_with($r->url(),'/Logout'))return Http::response('',204);return Http::response(['value'=>$this->bankCoaContract($r)]);});
++        $this->cashCutoff='2026-11-02';
++        $holding=$this->cashPeer();config(['weekly_workspace.holding_company_ids'=>[]]);
++        $settings=app(\App\Services\WorkingCapital\HoldingConfiguration::class);
++        $settings->set($this->admin,$holding->company_id,true,1);
++        $url='/workspace/working-capital?'.http_build_query(['mode'=>'operational','tab'=>'Funding Holding','cutoff'=>'2026-11-02','week_start'=>'2026-11-09']);
++        $this->actingAs($this->maker)->get($url)->assertOk()->assertDontSee('Holding belum dikonfigurasi')->assertDontSee('FAROS_HOLDING_COMPANY_IDS');
++        $service=app(WeeklyPlanning::class);
++        $leg=$service->save($this->maker,'holding_leg',$this->input(['selections'=>[],'expenses'=>[],'target_account_id'=>$holding->id,'leg'=>'contribution','mechanism'=>'cash_pooling','amount'=>'1000','date'=>'2026-11-10']));
++        $settings->set($this->admin,$holding->company_id,false,2);
++        try{$service->transition($this->maker,$leg->id,'submit',1);$this->fail('Removed holding was submitted');}
++        catch(\DomainException $e){$this->assertSame('WEEKLY_HOLDING_NOT_CONFIGURED',$e->getMessage());}
++        $this->assertSame('draft',$leg->fresh()->status);
++        $this->actingAs($this->maker)->get($url)->assertOk()->assertSee('Hubungi Admin')->assertDontSee('FAROS_HOLDING_COMPANY_IDS');
+     }
+     public function test_partial_native_ar_ap_and_expenses_are_durable_revisions_and_exact_forecast():void
+     {
+--- a/faros-app/tests/Feature/SecurityPhase02Test.php
++++ b/faros-app/tests/Feature/SecurityPhase02Test.php
+@@ -192,6 +192,10 @@
+ 
+     public function test_self_financial_escalation_and_last_admin_lockout_are_blocked(): void
+     {
++        // Browser QA can retain other active admins in the shared Testing schema.
++        // Isolate the last-admin precondition inside this rolled-back transaction.
++        $otherAdmins = DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')->where('roles.code', 'system_admin')->where('user_roles.user_id', '<>', $this->admin->id)->pluck('user_roles.user_id');
++        User::whereIn('id', $otherAdmins)->update(['is_active' => false]);
+         $service = app(SecurityAdministration::class); $company = $this->company();
+         $adminRole = Role::where('code', 'system_admin')->sole(); $manager = Role::where('code', 'finance_accounting_manager')->sole();
+         foreach ([fn () => $service->assignRole($this->admin, $this->admin->id, $manager->id, true), fn () => $service->grantCompany($this->admin, $this->admin->id, $company->id, true, true), fn () => $service->assignRole($this->admin, $this->admin->id, $adminRole->id, false), fn () => $service->active($this->admin, $this->admin->id, false)] as $action) {
+--- /dev/null
++++ b/faros-app/app/Services/WorkingCapital/HoldingConfiguration.php
+@@ -0,0 +1,55 @@
++<?php
++namespace App\Services\WorkingCapital;
++
++use App\Models\{Company, User};
++use App\Services\{AccessControl, AuditTrailService};
++use DomainException;
++use Illuminate\Support\Facades\DB;
++
++class HoldingConfiguration
++{
++    /** Explicit database choices override legacy environment defaults per company. */
++    public function ids(): array
++    {
++        $legacy = $this->legacyIds();
++        return Company::where('is_active', true)->where(function ($query) use ($legacy) {
++            $query->where('is_holding', true)->orWhere(fn ($q) => $q->whereNull('is_holding')->whereIn('id', $legacy));
++        })->orderBy('id')->pluck('id')->map(fn ($id) => (int) $id)->all();
++    }
++
++    public function isHolding(Company $company): bool
++    {
++        return $company->is_active && ($company->is_holding ?? in_array($company->id, $this->legacyIds(), true));
++    }
++
++    private function legacyIds(): array
++    {
++        return array_map('intval', array_values(array_filter((array) config('weekly_workspace.holding_company_ids', []),
++            fn ($id) => (is_int($id) || is_string($id)) && filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false)));
++    }
++
++    public function set(User $actor, int $companyId, bool $holding, int $expectedVersion): void
++    {
++        app(AccessControl::class)->authorize($actor, 'admin.companies');
++        DB::transaction(function () use ($actor, $companyId, $holding, $expectedVersion) {
++            app(AccessControl::class)->lockForMutation($actor, 'admin.companies');
++            $company = Company::whereKey($companyId)->lockForUpdate()->firstOrFail();
++            if ($company->holding_version !== $expectedVersion) {
++                throw new DomainException('Pengaturan holding sudah berubah. Muat ulang halaman sebelum menyimpan kembali.');
++            }
++            if (!$company->is_active) {
++                throw new DomainException('Aktifkan perusahaan terlebih dahulu sebelum mengubah penetapan holding.');
++            }
++            if ($company->is_holding === $holding) {
++                return;
++            }
++            $before = ['company_id' => $company->id, 'status' => $this->isHolding($company) ? 'holding' : 'operating', 'version' => $company->holding_version];
++            $company->is_holding = $holding;
++            $company->holding_version++;
++            $company->save();
++            app(AuditTrailService::class)->append('security', 'company.holding_changed', 'company', (string) $company->id,
++                actorId: $actor->id, companyId: $company->id, before: $before,
++                after: ['company_id' => $company->id, 'status' => $holding ? 'holding' : 'operating', 'version' => $company->holding_version, 'changed_fields' => ['holding_designation']]);
++        });
++    }
++}
+--- /dev/null
++++ b/faros-app/database/migrations/2026_12_12_000001_add_company_holding_designation.php
+@@ -0,0 +1,23 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\{DB, Schema};
++
++return new class extends Migration {
++    public function up(): void
++    {
++        Schema::table('companies', function (Blueprint $table) {
++            $table->boolean('is_holding')->nullable();
++            $table->unsignedInteger('holding_version')->default(1);
++        });
++    }
++
++    public function down(): void
++    {
++        if (DB::table('companies')->whereNotNull('is_holding')->orWhere('holding_version', '>', 1)->exists()) {
++            throw new DomainException('HOLDING_DESIGNATIONS_MUST_BE_RETAINED');
++        }
++        Schema::table('companies', fn (Blueprint $table) => $table->dropColumn(['is_holding', 'holding_version']));
++    }
++};
+--- /dev/null
++++ b/faros-app/resources/views/workspace/partials/holding-configuration.blade.php
+@@ -0,0 +1,34 @@
++@if($abilities['admin.companies'])
++<link rel="stylesheet" href="{{ asset('css/holding-configuration.css') }}?v={{ filemtime(public_path('css/holding-configuration.css')) }}">
++<section id="holding-configuration" aria-labelledby="holding-title" class="control-section">
++<x-ui.card title="Penetapan Perusahaan Holding" icon="bank">
++    <p id="holding-title">Tentukan perusahaan nyata yang menjadi holding untuk alur Funding Holding di Working Capital.</p>
++    <p class="control-feedback">Pilih <strong>Holding</strong> untuk perusahaan penampung dan penyalur dana grup. Pilih <strong>Perusahaan operasional</strong> untuk perusahaan peserta. Penetapan ini tidak menyetujui budget atau memindahkan dana.</p>
++    @if(!$holdingCompanyIds)<p role="status" class="control-feedback">Belum ada perusahaan holding aktif. Tetapkan perusahaan yang sesuai di bawah ini.</p>@endif
++    <form method="get" action="{{ route('workspace.show','administration') }}" class="control-filter">
++        <input type="hidden" name="tab" value="Company Access">
++        <label>Cari perusahaan<input type="search" name="q" value="{{ $filters['q']??'' }}" maxlength="100" placeholder="Kode atau nama perusahaan"></label>
++        <button type="submit" class="control-button">Cari</button>
++    </form>
++    <div class="control-scroll"><table class="holding-table">
++    <thead><tr><th>Perusahaan</th><th>Status saat ini</th><th>Penetapan</th></tr></thead>
++    <tbody>@forelse($holdingCompanies as $holdingCompany)
++        <tr><td><strong>{{ $holdingCompany->company_code }}</strong><small>{{ $holdingCompany->company_name }}</small></td>
++        <td><span class="control-pill">{{ !$holdingCompany->is_active ? 'Tidak aktif' : (in_array($holdingCompany->id,$holdingCompanyIds,true) ? 'Holding' : 'Perusahaan operasional') }}</span><small>{{ $holdingCompany->is_holding === null ? 'Konfigurasi awal' : 'Ditetapkan Admin' }} · Versi {{ $holdingCompany->holding_version }}</small></td>
++        <td><form method="post" action="{{ route('control.companies.holding',$holdingCompany->id) }}" class="control-form" data-pending-form data-holding-company="{{ $holdingCompany->id }}">
++            @csrf<input type="hidden" name="version" value="{{ $holdingCompany->holding_version }}">
++            <label>Peran {{ $holdingCompany->company_code }}<select name="is_holding" required @disabled(!$holdingCompany->is_active)>
++                <option value="0" @selected(!in_array($holdingCompany->id,$holdingCompanyIds,true))>Perusahaan operasional</option>
++                <option value="1" @selected(in_array($holdingCompany->id,$holdingCompanyIds,true))>Holding</option>
++            </select></label>
++            <button type="submit" class="control-button control-primary" @disabled(!$holdingCompany->is_active)>Simpan penetapan</button>
++        </form></td></tr>
++    @empty<tr><td colspan="3">Daftarkan perusahaan nyata pada Company Registry terlebih dahulu.</td></tr>@endforelse</tbody>
++    </table></div>
++    <div class="control-pagination">{{ $holdingCompanies->fragment('holding-configuration')->links() }}</div>
++    @if(app(\App\Services\AccessControl::class)->companyIds(auth()->user(),'working_capital.view'))
++    <p><a class="control-link" data-premium-nav href="{{ route('workspace.show',['module'=>'working-capital','mode'=>'operational','tab'=>'Funding Holding']) }}">Buka Funding Holding →</a></p>
++    @endif
++</x-ui.card>
++</section>
++@endif
+--- /dev/null
++++ b/faros-app/public/css/holding-configuration.css
+@@ -0,0 +1,11 @@
++#holding-configuration .holding-table small{display:block}
++@media(max-width:700px){
++    #holding-configuration .control-scroll{overflow:visible}
++    #holding-configuration .holding-table{min-width:0;width:100%}
++    #holding-configuration .holding-table thead{display:none}
++    #holding-configuration .holding-table tbody{display:grid;gap:12px}
++    #holding-configuration .holding-table tr{display:grid;grid-template-columns:minmax(0,1fr);border:1px solid #d5e9df;border-radius:12px;padding:8px 0;background:#f8fdf9}
++    #holding-configuration .holding-table td{display:block;min-width:0;white-space:normal;border:0;padding:7px 12px}
++    #holding-configuration .holding-table td:nth-child(2)::before{content:'Status saat ini';display:block;color:#426453;font-size:11px;margin-bottom:5px}
++    #holding-configuration .control-form{grid-template-columns:minmax(0,1fr);margin:0}
++}
+--- /dev/null
++++ b/faros-app/tests/Unit/SapWorkerMemoryTest.php
+@@ -0,0 +1,31 @@
++<?php
++namespace Tests\Unit;
++
++use App\Services\Sap\SapRuntime;
++use Symfony\Component\Process\Process;
++use Tests\TestCase;
++
++class SapWorkerMemoryTest extends TestCase
++{
++    public function test_manual_worker_memory_is_finite_and_sufficient_even_with_low_or_unlimited_cli_defaults(): void
++    {
++        foreach (['128M' => 536870912, '-1' => 536870912, '1G' => 1073741824] as $initial => $expected) {
++            $code = 'require "vendor/autoload.php";$r=new App\\Services\\Sap\\SapRuntime;echo json_encode([$r->prepareMemory(),ini_parse_quantity(ini_get("memory_limit"))]);';
++            $process = new Process([PHP_BINARY, '-d', 'memory_limit='.$initial, '-r', $code], base_path());
++            $process->mustRun();
++            $this->assertSame([true, $expected], json_decode($process->getOutput(), true));
++        }
++    }
++
++    public function test_worker_refuses_before_queue_or_runtime_lock_when_memory_cannot_be_prepared(): void
++    {
++        config(['queue.default'=>'database', 'queue.connections.database.retry_after'=>900]);
++        $this->app->instance(SapRuntime::class, new class extends SapRuntime {
++            public function prepareMemory(): bool { return false; }
++            public function path(): string { throw new \LogicException('Runtime lock must not be reached'); }
++        });
++        $this->artisan('faros:sap:work', ['--once'=>true])
++            ->expectsOutput('SAP worker requires a finite PHP memory_limit of at least 512M; startup refused before consuming jobs.')
++            ->assertExitCode(1);
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/HoldingConfigurationTest.php
+@@ -0,0 +1,131 @@
++<?php
++namespace Tests\Feature;
++
++use App\Models\{AuditEvent, Company, Role, User};
++use App\Services\{AuditTrailService, SecurityCatalog};
++use App\Services\WorkingCapital\HoldingConfiguration;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{DB, Http};
++use Tests\TestCase;
++
++class HoldingConfigurationTest extends TestCase
++{
++    use DatabaseTransactions;
++    private User $admin;
++    private Company $company;
++
++    protected function setUp(): void
++    {
++        parent::setUp(); Http::preventStrayRequests();
++        app(SecurityCatalog::class)->install();
++        $this->admin=User::factory()->create();
++        DB::table('user_roles')->insert(['user_id'=>$this->admin->id,'role_id'=>Role::where('code','system_admin')->value('id')]);
++        $this->company=Company::create(['company_code'=>'HOLD_QA_'.bin2hex(random_bytes(4)),'company_name'=>'Synthetic holding configuration']);
++        $this->company->refresh();
++        config(['weekly_workspace.holding_company_ids'=>[]]);
++    }
++
++    public function test_admin_can_designate_and_clear_with_authenticated_audit_and_no_finance_or_sap_changes(): void
++    {
++        $before=DB::table('cash_workflows')->count();
++        $this->actingAs($this->admin)->post(route('control.companies.holding',$this->company->id),['is_holding'=>1,'version'=>1])->assertRedirect()->assertSessionMissing('control_error');
++        $this->assertContains($this->company->id,app(HoldingConfiguration::class)->ids());
++        $event=AuditEvent::where('action','company.holding_changed')->where('entity_id',(string)$this->company->id)->sole();
++        $this->assertSame('operating',$event->before_data['status']); $this->assertSame('holding',$event->after_data['status']);
++        $this->assertTrue(app(AuditTrailService::class)->authenticate($event->id));
++        $this->post(route('control.companies.holding',$this->company->id),['is_holding'=>0,'version'=>2])->assertRedirect()->assertSessionMissing('control_error');
++        $this->assertNotContains($this->company->id,app(HoldingConfiguration::class)->ids());
++        $this->assertSame(3,$this->company->fresh()->holding_version);
++        $this->assertSame($before,DB::table('cash_workflows')->count()); Http::assertNothingSent();
++    }
++
++    public function test_legacy_defaults_work_only_until_explicit_choice_and_never_include_inactive_companies(): void
++    {
++        config(['weekly_workspace.holding_company_ids'=>[$this->company->id,'not-an-id',-1,999999999]]);
++        $this->assertContains($this->company->id,app(HoldingConfiguration::class)->ids());
++        app(HoldingConfiguration::class)->set($this->admin,$this->company->id,false,1);
++        $this->assertNotContains($this->company->id,app(HoldingConfiguration::class)->ids());
++        app(HoldingConfiguration::class)->set($this->admin,$this->company->id,true,2);
++        $this->company->update(['is_active'=>false]);
++        $this->assertNotContains($this->company->id,app(HoldingConfiguration::class)->ids());
++    }
++
++    public function test_unauthorized_requests_are_denied_before_validation_or_company_lookup_and_service_also_guards(): void
++    {
++        $user=User::factory()->create(); $this->actingAs($user);
++        foreach ([$this->company->id,999999999] as $id) {
++            $this->post(route('control.companies.holding',$id),[])->assertForbidden();
++            try { app(HoldingConfiguration::class)->set($user,$id,true,1);$this->fail('Unauthorized service mutation'); }
++            catch (\Illuminate\Auth\Access\AuthorizationException) { $this->assertTrue(true); }
++        }
++        $this->assertNull($this->company->fresh()->is_holding);
++    }
++
++    public function test_stale_version_is_rejected_and_current_idempotent_save_emits_no_duplicate_event(): void
++    {
++        $s=app(HoldingConfiguration::class);$s->set($this->admin,$this->company->id,true,1);
++        $count=AuditEvent::where('action','company.holding_changed')->count();
++        $s->set($this->admin,$this->company->id,true,2);
++        $this->assertSame($count,AuditEvent::where('action','company.holding_changed')->count());
++        $this->actingAs($this->admin)->post(route('control.companies.holding',$this->company->id),['is_holding'=>0,'version'=>1])->assertRedirect()->assertSessionHas('control_error');
++        $this->assertTrue($this->company->fresh()->is_holding);
++        $this->assertSame(2,$this->company->fresh()->holding_version);
++    }
++
++    public function test_inactive_invalid_and_missing_company_cannot_be_configured(): void
++    {
++        $this->actingAs($this->admin);
++        $this->post(route('control.companies.holding',$this->company->id),['is_holding'=>'yes','version'=>1])->assertSessionHasErrors('is_holding');
++        $this->post(route('control.companies.holding',999999999),['is_holding'=>1,'version'=>1])->assertNotFound();
++        $this->company->update(['is_active'=>false]);
++        $this->post(route('control.companies.holding',$this->company->id),['is_holding'=>1,'version'=>1])->assertRedirect()->assertSessionHas('control_error');
++        $this->assertNull($this->company->fresh()->is_holding);
++    }
++
++    public function test_admin_ui_has_accessible_versioned_controls_and_pagination_while_read_only_access_has_no_form(): void
++    {
++        $this->actingAs($this->admin)->get('/workspace/administration?tab=Company%20Access')->assertOk()
++            ->assertSee('Penetapan Perusahaan Holding')->assertSee('name="version"',false)->assertSee('Simpan penetapan');
++        $user=User::factory()->create();
++        $role=Role::create(['code'=>'holding_access_'.bin2hex(random_bytes(3)),'label'=>'Synthetic access manager','is_active'=>true,'is_system'=>false]);
++        DB::table('user_roles')->insert(['user_id'=>$user->id,'role_id'=>$role->id]);
++        DB::table('role_permissions')->insert(['role_id'=>$role->id,'permission_id'=>DB::table('permissions')->where('code','admin.access')->value('id')]);
++        $this->actingAs($user)->get('/workspace/administration?tab=Company%20Access')->assertOk()->assertDontSee('Simpan penetapan');
++        $this->post(route('control.companies.holding',$this->company->id),['is_holding'=>1,'version'=>1])->assertForbidden();
++    }
++
++    public function test_migration_rollback_refuses_to_discard_explicit_decisions(): void
++    {
++        app(HoldingConfiguration::class)->set($this->admin,$this->company->id,true,1);
++        $migration=require database_path('migrations/2026_12_12_000001_add_company_holding_designation.php');
++        $this->expectExceptionMessage('HOLDING_DESIGNATIONS_MUST_BE_RETAINED'); $migration->down();
++    }
++
++    public function test_audit_failure_rolls_back_the_designation_and_version(): void
++    {
++        $audit=\Mockery::mock(AuditTrailService::class);
++        $audit->shouldReceive('append')->once()->andThrow(new \RuntimeException('Synthetic audit failure'));
++        $this->app->instance(AuditTrailService::class,$audit);
++        try { app(HoldingConfiguration::class)->set($this->admin,$this->company->id,true,1);$this->fail('Unaudited designation persisted'); }
++        catch (\RuntimeException $error) { $this->assertSame('Synthetic audit failure',$error->getMessage()); }
++        $this->assertNull($this->company->fresh()->is_holding);$this->assertSame(1,$this->company->fresh()->holding_version);
++    }
++
++    public function test_holding_leg_keeps_environment_currency_and_one_holding_one_operating_guards(): void
++    {
++        $other=Company::create(['company_code'=>'OPER_QA_'.bin2hex(random_bytes(4)),'company_name'=>'Synthetic operating company']);
++        app(HoldingConfiguration::class)->set($this->admin,$this->company->id,true,1);
++        $a=new \App\Models\BankAccount(['company_id'=>$other->id,'environment'=>'Testing','currency_code'=>'IDR']);
++        $b=new \App\Models\BankAccount(['company_id'=>$this->company->id,'environment'=>'Testing','currency_code'=>'IDR']);
++        $service=app(\App\Services\WorkingCapital\WeeklyPlanning::class);$data=['leg'=>'contribution','mechanism'=>'cash_pooling'];
++        $service->holdingScope($a,$b,$data);$this->assertTrue(true);
++        foreach (['environment'=>'Production','currency_code'=>'USD','company_id'=>$other->id] as $key=>$value) {
++            $changed=clone $b;$changed->$key=$value;
++            try {$service->holdingScope($a,$changed,$data);$this->fail('Invalid funding namespace accepted');}
++            catch (\DomainException $error) {$this->assertSame('WEEKLY_HOLDING_LEG_INVALID',$error->getMessage());}
++        }
++        app(HoldingConfiguration::class)->set($this->admin,$other->id,true,1);
++        try {$service->holdingScope($a,$b,$data);$this->fail('Holding-to-holding leg accepted');}
++        catch (\DomainException $error) {$this->assertSame('WEEKLY_HOLDING_LEG_INVALID',$error->getMessage());}
++    }
++}
+--- /dev/null
++++ b/scripts/migrate-holding-configuration.php
+@@ -0,0 +1,11 @@
++<?php
++/** Exact additive migration only; runtime credentials never elevated in application configuration. */
++if(PHP_SAPI!=='cli')exit(1);$mode=in_array('--testing',$argv,true)?'testing':'local';putenv('APP_ENV='.$mode);$_ENV['APP_ENV']=$_SERVER['APP_ENV']=$mode;
++$root=dirname(__DIR__).'/faros-app';require $root.'/vendor/autoload.php';$app=require $root.'/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++try{$c=config('database.connections.mysql');if($app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_'.$mode||$c['username']!=='faros_p01_'.$mode||!empty($c['url']))throw new DomainException('EXACT_LOOPBACK_REQUIRED');
++ config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');if(!str_starts_with(Illuminate\Support\Facades\DB::selectOne('SELECT VERSION() v')->v,'8.'))throw new DomainException('MYSQL8_REQUIRED');
++ $path='database/migrations/2026_12_12_000001_add_company_holding_designation.php';
++ if(in_array('--rollback-test-only',$argv,true)){if($mode!=='testing')throw new DomainException('TEST_ONLY');$migration=require $root.'/'.$path;$migration->down();Illuminate\Support\Facades\DB::table('migrations')->where('migration',basename($path,'.php'))->delete();}
++ else{if(Illuminate\Support\Facades\Artisan::call('migrate',['--path'=>$path,'--force'=>true])!==0)throw new DomainException('MIGRATION_FAILED');}
++ echo json_encode(['status'=>'PASS','mode'=>$mode,'migration'=>basename($path)]).PHP_EOL;
++}catch(Throwable $e){echo json_encode(['status'=>'BLOCKED','class'=>get_class($e)]).PHP_EOL;exit(1);}
+--- /dev/null
++++ b/scripts/memory-holding-delivery.php
+@@ -0,0 +1,38 @@
++<?php
++// Exact local target only. No financial mutation or SAP requests.
++if (PHP_SAPI !== 'cli') exit(1);
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++use Illuminate\Support\Facades\{DB, Schema};
++use App\Services\{AccessControl, AuditTrailService};
++use App\Services\Sap\SapRuntime;
++
++$c=config('database.connections.mysql');
++if (!app()->environment('local') || $app->configurationIsCached() || $c['host']!=='127.0.0.1' || (int)$c['port']!==3307 || $c['database']!=='faros_phase01_local' || $c['username']!=='faros_p01_local' || !empty($c['url'])) throw new DomainException('EXACT_LOCAL_REQUIRED');
++$out=__DIR__.'/../docs/evidence/memory-holding/2026-12-12/';
++$mode=$argv[1]??'status';
++if ($mode==='record') {
++    $manifest=file_get_contents($out.'owned-files.json');
++    $actor=App\Models\User::findOrFail(1);
++    app(AccessControl::class)->authorize($actor,'admin.companies');
++    $id=app(AuditTrailService::class)->append('maintenance','maintenance.memory_holding_delivered','delivery','2026-12-12-memory-holding',actorId:$actor->id,
++        after:['checksum'=>hash('sha256',$manifest),'changed_fields'=>['managed_sap_worker_memory','explicit_holding_configuration'],'reason_code'=>'USER_REQUESTED_MAINTENANCE']);
++    $result=['audit_id'=>$id,'authenticated'=>app(AuditTrailService::class)->authenticate($id),'manifest_sha256'=>hash('sha256',$manifest)];
++    file_put_contents($out.'delivery-audit.json',json_encode($result,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++    echo json_encode($result,JSON_THROW_ON_ERROR).PHP_EOL;exit;
++}
++$holdingSchema=Schema::hasColumn('companies','is_holding');
++$state=['timestamp'=>now('UTC')->toIso8601String(),'holding_schema'=>$holdingSchema,
++    'company_ids'=>DB::table('companies')->orderBy('id')->pluck('id')->all(),
++    'financial_counts'=>[], 'worker'=>app(SapRuntime::class)->worker(),
++    'sap_queued'=>DB::table('jobs')->where('queue','sap')->count(),
++    'pmi_last_run'=>DB::table('sap_sync_runs')->where('sap_data_source_id',3)->orderByDesc('created_at')->first(['id','status','error_code','completed_at'])];
++foreach (['sap_snapshots','cash_workflows','cash_snapshots','reconciliation_cases','bank_transactions'] as $table) $state['financial_counts'][$table]=DB::table($table)->count();
++if ($holdingSchema) {
++    $state['explicit_designations']=DB::table('companies')->whereNotNull('is_holding')->count();
++    $state['effective_holding_ids']=app(App\Services\WorkingCapital\HoldingConfiguration::class)->ids();
++}
++if (in_array($mode,['before','after'],true)) file_put_contents($out.$mode.'.json',json_encode($state,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++elseif ($mode!=='status') throw new DomainException('MODE_INVALID');
++echo json_encode($state,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
+--- /dev/null
++++ b/scripts/qa-holding-configuration.php
+@@ -0,0 +1,35 @@
++<?php
++// Synthetic, separately guarded Testing identities only; never choose a real holding.
++if (PHP_SAPI!=='cli'||!app()->environment('testing')) throw new RuntimeException('TESTING_ONLY');
++App\Services\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());
++return new class {
++    public function seed(string $password): array
++    {
++        app(App\Services\SecurityCatalog::class)->install();
++        $admin=App\Models\User::factory()->create(['name'=>'QA Holding Administrator','password'=>$password]);
++        $operator=App\Models\User::factory()->create(['name'=>'QA Holding Operator','password'=>$password]);
++        foreach ([[$admin,'system_admin'],[$operator,'system_admin'],[$operator,'finance_staff']] as [$user,$role]) {
++            Illuminate\Support\Facades\DB::table('user_roles')->insert(['user_id'=>$user->id,'role_id'=>App\Models\Role::where('code',$role)->value('id')]);
++        }
++        $prefix='QAF_HOLD_'.strtoupper(bin2hex(random_bytes(3)));$ids=[];
++        for ($i=1;$i<=13;$i++) {
++            $company=app(App\Services\SecurityAdministration::class)->company($admin,['company_code'=>$prefix.'_'.str_pad($i,2,'0',STR_PAD_LEFT),'company_name'=>'Synthetic holding setup '.str_pad($i,2,'0',STR_PAD_LEFT)]);
++            app(App\Services\SecurityAdministration::class)->grantCompany($admin,$operator->id,$company->id,true,false);$ids[]=$company->id;
++        }
++        return ['actor_ids'=>[$admin->id,$operator->id],'admin_id'=>$admin->id,'operator'=>['id'=>$operator->id,'email'=>$operator->email],'company_ids'=>$ids,'prefix'=>$prefix];
++    }
++
++    public function retire(array $fixture): bool
++    {
++        foreach ($fixture['company_ids'] as $id) if (!str_starts_with(App\Models\Company::findOrFail($id)->company_code,'QAF_HOLD_')) throw new RuntimeException('OWNED_QA_ONLY');
++        return Illuminate\Support\Facades\DB::transaction(function () use ($fixture) {
++            App\Models\Company::whereIn('id',$fixture['company_ids'])->update(['is_active'=>false]);
++            Illuminate\Support\Facades\DB::table('user_roles')->whereIn('user_id',$fixture['actor_ids'])->delete();
++            Illuminate\Support\Facades\DB::table('user_company_access')->whereIn('user_id',$fixture['actor_ids'])->update(['can_view'=>false,'can_approve'=>false]);
++            Illuminate\Support\Facades\DB::table('sessions')->whereIn('user_id',$fixture['actor_ids'])->delete();
++            App\Models\User::whereIn('id',$fixture['actor_ids'])->update(['is_active'=>false]);
++            app(App\Services\AuditTrailService::class)->append('qa','qa.holding_configuration_retired','company',$fixture['company_ids'][0],actorId:$fixture['admin_id'],after:['reason_code'=>'OWNED_SYNTHETIC_QA_RETIRED','counts'=>['companies'=>13,'actors'=>2]]);
++            return true;
++        });
++    }
++};
+--- /dev/null
++++ b/scripts/holding-configuration-browser.py
+@@ -0,0 +1,98 @@
++"""Normal login and CSRF forms in isolated Testing; no real holding decision."""
++import ast, base64, json, os, secrets, shutil, socket, subprocess, tempfile, time, urllib.parse, urllib.request
++from pathlib import Path
++
++ROOT=Path(__file__).resolve().parent.parent; APP=ROOT/'faros-app'
++OUT=ROOT/'docs/evidence/memory-holding/2026-12-12/browser'; OUT.mkdir(parents=True,exist_ok=True)
++PHP=shutil.which('php'); FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0); PASSWORD=secrets.token_hex(24)+'Qa1!'
++BOOT="<?php putenv('APP_ENV=testing');require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());"
++def php(code):
++    proc=subprocess.run([PHP,'-d','memory_limit=512M'],input=BOOT+code,text=True,cwd=APP,capture_output=True,timeout=60,creationflags=FLAGS)
++    if proc.returncode: raise RuntimeError('Guarded QA PHP failed')
++    return json.loads(proc.stdout)
++fixture=server=browser=cdp=log=None; REQUESTS=[]; ERRORS=[]; errors=[]; failure=None
++result={'scope':'Synthetic Testing holding selection, navigation, paging and mint UI; no SAP or real finance mutation','checks':[],'screenshots':[]}
++def check(name,value):
++    result['checks'].append({'name':name,'passed':bool(value)});print(('PASS ' if value else 'FAIL ')+name,flush=True)
++    if not value: raise RuntimeError(name)
++try:
++    fixture=php("$qa=require '../scripts/qa-holding-configuration.php';echo json_encode(Illuminate\\Support\\Facades\\DB::transaction(fn()=>$qa->seed("+json.dumps(PASSWORD)+"))); ")
++    (OUT/'fixture-ids.json').write_text(json.dumps({k:v for k,v in fixture.items() if k!='operator'},indent=2))
++    with socket.socket() as probe: probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]
++    env=os.environ.copy();env.update(APP_ENV='testing',QUEUE_CONNECTION='sync',FAROS_HOLDING_COMPANY_IDS='[]')
++    log=(OUT/'server.log').open('w',encoding='utf8')
++    server=subprocess.Popen([PHP,'-d','memory_limit=512M','-S',f'127.0.0.1:{port}','-t','.',str(APP/'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')],cwd=APP/'public',env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=FLAGS)
++    for _ in range(100):
++        try: urllib.request.urlopen(f'http://127.0.0.1:{port}/login',timeout=2).close();break
++        except Exception: time.sleep(.1)
++    tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++    nodes=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP']
++    exec(compile(ast.unparse(ast.Module(body=nodes,type_ignores=[])),'<owned-cdp>','exec'),globals())
++    profile=Path(tempfile.mkdtemp(prefix='faros-holding-ui-'));chrome=Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'
++    browser=subprocess.Popen([str(chrome),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=FLAGS)
++    for _ in range(100):
++        try: debug=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++        except (OSError,IndexError): time.sleep(.1)
++    pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json'));cdp=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'));cdp.socket.settimeout(60)
++    cdp.on_event=lambda method,p: errors.append('runtime_exception') if method=='Runtime.exceptionThrown' else None
++    for method in ['Page.enable','Runtime.enable','Network.enable']:cdp.call(method)
++    def wait(expr,timeout=45):
++        deadline=time.monotonic()+timeout
++        while time.monotonic()<deadline:
++            try:
++                if cdp.js(expr):return
++            except RuntimeError:pass
++            time.sleep(.1)
++        raise RuntimeError('UI readiness timeout')
++    def nav(path):
++        origin=cdp.js('performance.timeOrigin');cdp.call('Page.navigate',{'url':f'http://127.0.0.1:{port}'+path});wait('performance.timeOrigin!=='+repr(origin)+' && document.readyState==="complete"')
++    def capture(name,width,height):
++        cdp.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':1,'mobile':width<600});time.sleep(.3)
++        cdp.js('document.querySelector("#holding-configuration").scrollIntoView({block:"start"});true');time.sleep(.2)
++        check(name+'_no_page_overflow',cdp.js('document.documentElement.scrollWidth<=innerWidth+1'))
++        (OUT/(name+'.png')).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']));result['screenshots'].append(name+'.png')
++    cdp.call('Emulation.setDeviceMetricsOverride',{'width':1672,'height':941,'deviceScaleFactor':1,'mobile':False})
++    nav('/login');wait('!!document.querySelector("#email")')
++    cdp.js("document.querySelector('#email').value="+json.dumps(fixture['operator']['email'])+";document.querySelector('#password').value="+json.dumps(PASSWORD)+";document.querySelector('form').requestSubmit();true")
++    wait('location.pathname!=="/login" && !!document.querySelector("[data-global-source]")')
++    url='/workspace/administration?'+urllib.parse.urlencode({'tab':'Company Access','q':fixture['prefix']})
++    nav(url);wait('document.querySelectorAll("[data-holding-company]").length===10')
++    check('first_page_ten_companies',cdp.js('document.querySelectorAll("[data-holding-company]").length===10'))
++    check('form_has_csrf_version_and_explicit_choice',cdp.js('(()=>{const f=document.querySelector("[data-holding-company]");return !!f.querySelector("[name=_token]").value&&f.querySelector("[name=version]").value==="1"&&f.querySelector("[name=is_holding]").value==="0"})()'))
++    for name,w,h in [('holding-desktop',1672,941),('holding-desktop1366',1366,900),('holding-mobile',390,844)]:capture(name,w,h)
++    nav(url+'&holding_page=2');wait('document.querySelectorAll("[data-holding-company]").length===3');check('second_page_three_companies',True)
++    nav(url);wait('document.querySelectorAll("[data-holding-company]").length===10')
++    first=str(fixture['company_ids'][0]);selector='[data-holding-company="'+first+'"]'
++    cdp.js('(()=>{const f=document.querySelector('+json.dumps(selector)+');f.querySelector("select").value="1";f.querySelector("button").click();return true})()')
++    wait('document.readyState==="complete" && !new URL(location.href).searchParams.has("q")')
++    nav(url);wait('document.querySelector('+json.dumps(selector)+')?.querySelector("[name=version]").value==="2"')
++    check('saved_holding_is_explicit_and_audited',php('$c=App\\Models\\Company::findOrFail('+first+');$e=App\\Models\\AuditEvent::where("action","company.holding_changed")->where("entity_id",(string)$c->id)->sole();echo json_encode($c->is_holding&&app(App\\Services\\AuditTrailService::class)->authenticate($e->id));'))
++    capture('holding-saved',1672,941)
++    cdp.js('(()=>{const f=document.querySelector('+json.dumps(selector)+');f.querySelector("select").value="0";f.querySelector("button").click();return true})()')
++    wait('document.readyState==="complete" && !new URL(location.href).searchParams.has("q")')
++    nav('/workspace/working-capital?'+urllib.parse.urlencode({'mode':'operational','tab':'Funding Holding','company':first,'environment':'Testing','cutoff':'2026-12-12','week_start':'2026-12-14'}))
++    wait('document.body.textContent.includes("Holding belum dikonfigurasi")')
++    check('working_capital_links_to_exact_admin_section',cdp.js('[...document.links].some(a=>a.hash==="#holding-configuration" && a.pathname==="/workspace/administration" && new URL(a.href).searchParams.get("tab")==="Company Access")'))
++    check('product_no_env_variable_instruction',cdp.js('!document.body.textContent.includes("FAROS_HOLDING_COMPANY_IDS")'))
++    check('no_javascript_exceptions',not errors)
++    cdp.js("document.querySelector('form[action$=\"/logout\"]').requestSubmit();true");wait('location.pathname==="/login"')
++except Exception as error:
++    failure=type(error).__name__+': '+str(error)
++    if cdp:
++        try:(OUT/'failure.png').write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']))
++        except Exception:pass
++finally:
++    if cdp:
++        try:cdp.call('Browser.close')
++        except Exception:pass
++    if browser:
++        try:browser.wait(timeout=10)
++        except subprocess.TimeoutExpired:browser.terminate();browser.wait(timeout=10)
++    if server:server.terminate();server.wait(timeout=10)
++    if log:log.close()
++    if fixture:
++        try:result['qa_retired']=php('$f=json_decode('+json.dumps(json.dumps(fixture)) +",true);$qa=require '../scripts/qa-holding-configuration.php';echo json_encode($qa->retire($f));")
++        except Exception:result['qa_retired']=False
++    result.update(failure=failure,javascript_errors=errors,processes_stopped=(server is None or server.poll() is not None) and (browser is None or browser.poll() is not None))
++    (OUT/'results.json').write_text(json.dumps(result,indent=2),encoding='utf8');print(json.dumps({'passed':sum(c['passed'] for c in result['checks']),'failure':failure,'retired':result.get('qa_retired')}),flush=True)
++    if failure or not result.get('qa_retired'):raise SystemExit(1)

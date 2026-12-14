@@ -97,6 +97,48 @@ class SapProductionTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_adaptive_retry_publishes_complete_snapshot_once_and_authenticates_audit(): void
+    {
+        $this->ready();
+        config(['sap.page_size'=>100]);
+        $run=$this->enqueue();$calls=0;
+        $this->fake(function($r)use(&$calls){
+            if(++$calls===1)throw new DomainException('SAP_MEMORY_BUDGET');
+            $this->assertSame('odata.maxpagesize=50',$r->header('Prefer')[0]);
+            $offset=str_contains(urldecode($r->url()),'$skip=1')?1:0;
+            return Http::response(['value'=>[['DocEntry'=>$offset+1,'DocDate'=>'2026-11-01','DocTotal'=>'0.0001']]]+
+                ($offset?[]:['@odata.nextLink'=>'Invoices?$skip=1']));
+        });
+        app(SapSync::class)->execute($run->id);
+        $this->assertSame('completed',$run->fresh()->status);
+        $this->assertSame(2,$run->fresh()->fetched_count);
+        $snapshot=SapSnapshot::where('sap_sync_run_id',$run->id)->sole();
+        $this->assertSame(2,SapSnapshotRow::where('sap_snapshot_id',$snapshot->id)->count());
+        app(SapSync::class)->execute($run->id);
+        $this->assertSame(1,SapSnapshot::where('sap_sync_run_id',$run->id)->count());
+        $this->assertTrue(app(\App\Services\AuditTrailService::class)->verify());
+        Http::assertNotSent(fn($r)=>$r->method()!=='GET'&&!in_array(basename(parse_url($r->url(),PHP_URL_PATH)),['Login','Logout'],true));
+    }
+
+    public function test_oversized_single_page_after_progress_fails_without_publishing_or_changing_previous_snapshot(): void
+    {
+        $this->ready();$previous=$this->enqueue();app(SapSync::class)->execute($previous->id);
+        $snapshot=SapSnapshot::where('sap_sync_run_id',$previous->id)->sole();$hash=$snapshot->content_hash;
+        $run=$this->enqueue();$calls=0;
+        $this->fake(function()use(&$calls){
+            if(++$calls>1)throw new DomainException('SAP_MEMORY_BUDGET');
+            return Http::response(['value'=>[['DocEntry'=>1,'DocDate'=>'2026-11-01']],'@odata.nextLink'=>'Invoices?$skip=1']);
+        });
+        app(SapSync::class)->execute($run->id);
+        $this->assertSame('failed',$run->fresh()->status);
+        $this->assertSame('SAP_MEMORY_BUDGET',$run->fresh()->error_code);
+        $this->assertSame(1,$run->fresh()->fetched_count);
+        $this->assertSame(0,SapSnapshot::where('sap_sync_run_id',$run->id)->count());
+        $this->assertSame($hash,$snapshot->fresh()->content_hash);
+        $this->assertDatabaseHas('audit_events',['entity_id'=>$run->id,'action'=>'sync.failed']);
+        $this->assertTrue(app(\App\Services\AuditTrailService::class)->verify());
+    }
+
     public function test_explicit_activation_and_verified_tls_connection_are_audited_without_financial_writes(): void
     {
         $this->assertFalse($this->production->is_active);

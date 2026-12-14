@@ -59,6 +59,21 @@ class CsvExportValidationTest extends TestCase
         $this->assertFalse($v['validated']);
     }
 
+    public function test_explicit_db_cr_values_in_blank_header_column_are_read_without_guessing_direction():void
+    {
+        $csv=str_replace(['Date,Description,Amount,Balance','200.00 DB,800.00','700.00 CR,1500.00'],['Date,Description,Amount,,Balance','200.00,DB,800.00','700.00,CR,1500.00'],$this->english());
+        $r=$this->parse($csv);
+        $this->assertCount(2,$r['rows']);
+        $this->assertSame('200.0000',$r['rows'][0]['debit']);
+        $this->assertSame('700.0000',$r['rows'][1]['credit']);
+        $this->assertTrue(app(StatementValidation::class)->check($this->account(),$r,$r['rows'])['validated']);
+        $bad=$this->parse(str_replace(',DB,',',unknown,',$csv));
+        $this->assertNotEmpty($bad['rows'][0]['errors']);
+        $this->assertFalse(app(StatementValidation::class)->check($this->account(),$bad,$bad['rows'])['validated']);
+        $labeled=$this->parse(str_replace('Amount,,Balance','Amount,Other,Balance',$csv));
+        $this->assertNotEmpty($labeled['rows'][0]['errors']);
+    }
+
     public function test_confirmed_date_order_resolves_short_period_without_changing_amount_or_other_checks():void
     {
         $csv=str_replace(['01/11/2026 - 16/11/2026','02/11','13/11'],['01/12/2026 - 10/12/2026','02/12','09/12'],file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-bca-layout-synthetic.csv')));

@@ -1,0 +1,183 @@
+{
+    "at": "2026-12-13T13:01:24+07:00",
+    "php_memory": "128M",
+    "retention_limit": null,
+    "accounts": [
+        {
+            "id": 9,
+            "company_id": 3,
+            "sap_data_source_id": 3,
+            "environment": "Production",
+            "currency_code": "IDR",
+            "version": 1,
+            "is_active": true
+        },
+        {
+            "id": 7,
+            "company_id": 3,
+            "sap_data_source_id": 3,
+            "environment": "Production",
+            "currency_code": "IDR",
+            "version": 1,
+            "is_active": true
+        },
+        {
+            "id": 8,
+            "company_id": 3,
+            "sap_data_source_id": 3,
+            "environment": "Production",
+            "currency_code": "IDR",
+            "version": 1,
+            "is_active": true
+        },
+        {
+            "id": 10,
+            "company_id": 3,
+            "sap_data_source_id": 3,
+            "environment": "Production",
+            "currency_code": "IDR",
+            "version": 1,
+            "is_active": true
+        },
+        {
+            "id": 11,
+            "company_id": 3,
+            "sap_data_source_id": 3,
+            "environment": "Production",
+            "currency_code": "IDR",
+            "version": 1,
+            "is_active": true
+        }
+    ],
+    "snapshots": [
+        {
+            "id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "sap_data_source_id": 3,
+            "period_start": "2026-01-01",
+            "period_end": "2026-12-12",
+            "captured_at": "2026-12-12 14:02:37.000000"
+        },
+        {
+            "id": "1a661eb1-3ad6-4a73-9cdc-abb5a06851f7",
+            "sap_data_source_id": 3,
+            "period_start": "2025-01-01",
+            "period_end": "2025-12-31",
+            "captured_at": "2026-12-12 11:00:17.000000"
+        }
+    ],
+    "matching_runs": [
+        {
+            "id": "386ecf0f-9371-4bb5-b219-df14e5f3cc5b",
+            "bank_account_id": 8,
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "cutoff": "2026-12-10",
+            "status": "completed",
+            "error_code": null
+        },
+        {
+            "id": "40c898f6-dcb5-42d7-960e-f0bb35c8a1b8",
+            "bank_account_id": 11,
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "cutoff": "2026-12-10",
+            "status": "completed",
+            "error_code": null
+        },
+        {
+            "id": "5323fd69-5469-49d7-97a3-bc1ff089d666",
+            "bank_account_id": 9,
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "cutoff": "2026-12-10",
+            "status": "completed",
+            "error_code": null
+        },
+        {
+            "id": "69367d3f-0c88-484f-88e3-6b5a79e2be3d",
+            "bank_account_id": 7,
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "cutoff": "2026-12-10",
+            "status": "completed",
+            "error_code": null
+        },
+        {
+            "id": "af8f74af-4ccd-452b-acd6-bf1c5d60a079",
+            "bank_account_id": 11,
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "cutoff": "2026-12-10",
+            "status": "failed",
+            "error_code": "RECON_SNAPSHOT_MEMORY_BUDGET"
+        },
+        {
+            "id": "e77ec3c2-aad8-4f8f-9bbe-66d3c683f669",
+            "bank_account_id": 9,
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "cutoff": "2026-12-10",
+            "status": "failed",
+            "error_code": "RECON_SNAPSHOT_MEMORY_BUDGET"
+        },
+        {
+            "id": "b3ef924b-eca3-4f15-86bf-d1981ab2e21b",
+            "bank_account_id": 8,
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "cutoff": "2026-12-10",
+            "status": "failed",
+            "error_code": "RECON_SNAPSHOT_MEMORY_BUDGET"
+        },
+        {
+            "id": "3ce21c22-cb92-414c-bb57-efed27f1179a",
+            "bank_account_id": 7,
+            "sap_snapshot_id": "71908a44-119e-4ea3-8ed9-4ff841f91f8b",
+            "cutoff": "2026-12-10",
+            "status": "failed",
+            "error_code": "RECON_SNAPSHOT_MEMORY_BUDGET"
+        }
+    ],
+    "jobs": [
+        {
+            "queue": "reconciliation_batches",
+            "count": 9,
+            "reserved": "0"
+        }
+    ],
+    "preservation": {
+        "sap_data_sources": {
+            "count": 4,
+            "hash": "8538d72e6df2a8cc7930a2be420d740f2763472d348c1a2f445513f4dc30bfaa"
+        },
+        "sap_snapshots": {
+            "count": 12,
+            "hash": "fe4ce9381d3d3ae579fe7d783b0ef821bb74b98a17db77e00b7489603cce8e42"
+        },
+        "bank_accounts": {
+            "count": 15,
+            "hash": "e85db6007ce85fbe554ec8668894a0969872e190c0868d89ea10d0b0b77fbd78"
+        },
+        "bank_transactions": {
+            "count": 615,
+            "hash": "f949b41865ec611784fad0e166c1114ef3f6407a7e05add50c4cfdc3db12abfa"
+        },
+        "bank_allocations": {
+            "count": 313,
+            "hash": "166a62ad116331c11883567e3e5cab2587d2b5673acb1346899488599cdb8614"
+        },
+        "reconciliation_cases": {
+            "count": 7,
+            "hash": "c100454a070b782b0b14aa373f01a33773208f7e05957ed9355f7c6f81f3a15c"
+        },
+        "reconciliation_snapshots": {
+            "count": 7,
+            "hash": "1660dbe3457f7ba2286753e8493cb7978afe402b5f34285b53d76851465814b4"
+        },
+        "user_roles": {
+            "count": 4,
+            "hash": "086e0003c97ffd338c908d9ce8af4ddce199a8d6f28e3e1609237c78c6986f07"
+        },
+        "user_company_access": {
+            "count": 15,
+            "hash": "a75a12138497cbeda6efabcd398c2b82c38bdb5adc7ad1b998bc5faa12d7caa6"
+        },
+        "role_permissions": {
+            "count": 156,
+            "hash": "68835cc3e4da9b3135ba9e8661334eb53f93ff20e3fcbc919a80cc669c46a67e"
+        }
+    }
+}

@@ -202,7 +202,7 @@ class CashConsolidationTest extends TestCase
     public function test_detail_has_masked_account_and_traceable_statement_source_not_raw_number(): void
     {
         $r = $this->read();
-        $this->assertSame('••••1234', $r['details'][0]['masked_account']);
+        $this->assertSame('••••001234', $r['details'][0]['masked_account']);
         $this->assertNotNull($r['details'][0]['source_import_id']);
         $this->assertNotNull($r['details'][0]['statement_snapshot_id']);
         $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('Detail rekening')->assertSee($r['details'][0]['statement_snapshot_id'])->assertDontSee('QA00001234');

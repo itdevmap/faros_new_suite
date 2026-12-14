@@ -1,0 +1,145 @@
+﻿{
+    "at_utc":  "2026-12-12T15:57:01.1610683Z",
+    "phase":  "A",
+    "implementation_applied":  false,
+    "production_deployment":  false,
+    "requested_documents":  12,
+    "documents_present":  12,
+    "missing":  [
+
+                ],
+    "broken_links":  [
+
+                     ],
+    "document_manifest":  [
+                              {
+                                  "file":  "01-timeout-root-cause-analysis.md",
+                                  "bytes":  5438,
+                                  "sha256":  "1D05CB6BF40EB5519716141ADA322340E697522A7DFF143341AA5B8087DDA86D"
+                              },
+                              {
+                                  "file":  "02-slow-endpoint-inventory.md",
+                                  "bytes":  3249,
+                                  "sha256":  "6CE8564E913098F35F8C13AA21B9F2BE0CC75841900D0FA057CD46DDE8BE9309"
+                              },
+                              {
+                                  "file":  "03-queue-worker-audit.md",
+                                  "bytes":  4140,
+                                  "sha256":  "D769175E6690B0D3AADF11C520539F4C3D3B30A8E2D7BF6314E03A44EF6A2324"
+                              },
+                              {
+                                  "file":  "04-bank-to-gl-processing-flow.md",
+                                  "bytes":  4286,
+                                  "sha256":  "3E1BC2F654EABC95B9AE461A82163C85E69C0043DA8290C5FB06F9C587355A75"
+                              },
+                              {
+                                  "file":  "05-database-query-analysis.md",
+                                  "bytes":  2933,
+                                  "sha256":  "E6C01F84519A75E6D4BF6CDAA6951B22A18A006B10AB025D81A64F8F3A487125"
+                              },
+                              {
+                                  "file":  "06-sap-service-layer-analysis.md",
+                                  "bytes":  2921,
+                                  "sha256":  "FC3985E2BD0EA553FA82E604E32A5C4FA66B236D83920589D0BD92C89AE0D8BE"
+                              },
+                              {
+                                  "file":  "07-proposed-fixes.md",
+                                  "bytes":  3670,
+                                  "sha256":  "D4D74B6E153C1CDC4ACBB22669DC5F15EC34371384D5B0DD8D50E2D5C5B52408"
+                              },
+                              {
+                                  "file":  "08-dependency-impact-matrix.md",
+                                  "bytes":  2807,
+                                  "sha256":  "BEF0E09053FF4B6580B1D98A3CCAD10FE27EA6634030A93D58257CE73785F913"
+                              },
+                              {
+                                  "file":  "09-implementation-plan.md",
+                                  "bytes":  7092,
+                                  "sha256":  "212256868ADAC8027A472EBE039AEED7B5CB77B630518A850068EFCB2FF47F7C"
+                              },
+                              {
+                                  "file":  "10-performance-test-results.md",
+                                  "bytes":  3637,
+                                  "sha256":  "A6EB87FBE0A53D65889E277915AE2610F9DEC6AE7D5C60231FE72489797AEB78"
+                              },
+                              {
+                                  "file":  "11-regression-test-results.md",
+                                  "bytes":  3557,
+                                  "sha256":  "9EF84B4D6C5174A9179056B6C058BDA94B46719A7EB53A98508D127C5BB97347"
+                              },
+                              {
+                                  "file":  "12-production-deployment-checklist.md",
+                                  "bytes":  3574,
+                                  "sha256":  "09FE660A35E5EF117E88BBF2ED31D166587D326A590B758E1F1956EC8E37FF29"
+                              }
+                          ],
+    "new_helper_sha256":  "D54357E35F0912428845A0342FA82C3D742992B35A764F77606055E00CCE10AD",
+    "helper_lint":  "PASS",
+    "migration_count":  34,
+    "json_checks":  [
+                        {
+                            "file":  "bank-routes.json",
+                            "valid":  true
+                        },
+                        {
+                            "file":  "baseline-summary.json",
+                            "valid":  true
+                        },
+                        {
+                            "file":  "concurrent-runtime-changes.json",
+                            "valid":  true
+                        },
+                        {
+                            "file":  "health-http.json",
+                            "valid":  true
+                        },
+                        {
+                            "file":  "host-first-partial.json",
+                            "valid":  true
+                        },
+                        {
+                            "file":  "host.json",
+                            "valid":  true
+                        },
+                        {
+                            "file":  "runtime-154559.json",
+                            "valid":  true
+                        },
+                        {
+                            "file":  "runtime-155400.json",
+                            "valid":  true
+                        },
+                        {
+                            "file":  "runtime-manifest.json",
+                            "valid":  true
+                        }
+                    ],
+    "concurrent_runtime_changes":  [
+                                       {
+                                           "file":  "faros-app\\app\\Http\\Controllers\\BankReconciliationController.php",
+                                           "baseline_sha256":  "D6CAD82AE6F528157BD8167D8CD47B311F6C84C8F24315B648626C45ADFB6FF0",
+                                           "current_sha256":  "EEF3719D075392C503C1E05309215AE701EC4A4F185617F94E88359D834BCC6B"
+                                       },
+                                       {
+                                           "file":  "faros-app\\app\\Services\\Reconciliation\\BankWorkspaceSummary.php",
+                                           "baseline_sha256":  "54A582FF5E00A72BAB61097D28D2EC69714288E804E6C817B04F66739BCD8A31",
+                                           "current_sha256":  "3E5481E50BD0D85E581B6C9DDB7356E92CD89F20D4CAC72B227870BFEB1B1B7A"
+                                       },
+                                       {
+                                           "file":  "faros-app\\public\\js\\bank-summary-refresh.js",
+                                           "baseline_sha256":  "17B59031F19A1CED731A336FD9584F5BB7F2012E69BCE299D03CD9AD833F98B8",
+                                           "current_sha256":  "1758AFBDE06826DFA1B830A8693E011E9DCB6BB4FBE27B2D929D3E29183DA67E"
+                                       }
+                                   ],
+    "feature_browser_load_tests":  "NOT_RUN",
+    "performance_target":  "NOT_ACHIEVED_BASELINE_ONLY",
+    "approval_required":  "User attachment gates Phase B on scoped written approval",
+    "limitations":  [
+                        "Historical fatal endpoints not correlated",
+                        "Detailed lock views inaccessible",
+                        "No authenticated HTTP bank baseline",
+                        "13 companies/60+ accounts not tested",
+                        "Three parallel runtime edits after baseline preserved",
+                        "One reserved display job observed without intervention"
+                    ]
+}

@@ -50,7 +50,7 @@
 </x-ui.card>
 @endif
 @include('workspace.pages.v2.batch-form')
-@if($case)<x-ui.card title="Review & Approval Actions" icon="shield"><p><strong>Kasus #{{ substr($case->id,0,8) }}</strong> · {{ \App\Support\OperationMessage::status($case->status) }} · versi {{ $case->version }} · hasil {{ $case->payload['result'] }}</p>@if($case->payload['kind']==='matching')<div class="control-scroll"><table><thead><tr><th>Transaksi Bank</th><th>Baris GL</th><th>Nominal</th></tr></thead><tbody>@foreach($case->payload['allocations'] as $allocation)<tr><td>{{ $allocation['bank_transaction_id'] }}</td><td>{{ $allocation['gl_key'] }}</td><td>{{ $allocation['amount'] }}</td></tr>@endforeach</tbody></table></div>@endif
+@if($case)<x-ui.card title="Review & Approval Actions" icon="shield" id="bank-review-approval"><p><strong>Kasus #{{ substr($case->id,0,8) }}</strong> · {{ \App\Support\OperationMessage::status($case->status) }} · versi {{ $case->version }} · hasil {{ $case->payload['result'] }}</p>@if($case->payload['kind']==='matching')<div class="control-scroll"><table><thead><tr><th>Transaksi Bank</th><th>Baris GL</th><th>Nominal</th></tr></thead><tbody>@foreach($case->payload['allocations'] as $allocation)<tr><td>{{ $allocation['bank_transaction_id'] }}</td><td>{{ $allocation['gl_key'] }}</td><td>{{ $allocation['amount'] }}</td></tr>@endforeach</tbody></table></div>@endif
 @if($case->payload['kind'] === 'reversal')
 <p>Permintaan pembalikan alokasi #{{ substr($case->payload['original_snapshot_id'], 0, 8) }}. {{ $case->payload['reason'] }}</p>
 @elseif($case->status === 'approved' && $case->payload['kind'] === 'matching' && $abilities['create'])

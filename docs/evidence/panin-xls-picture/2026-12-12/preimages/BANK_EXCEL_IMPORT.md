@@ -1,0 +1,19 @@
+# Membaca rekening koran Excel (.xls dan .xlsx)
+
+Buka **Rekening Koran ? Upload Manual**, pilih rekening/perusahaan/sumber yang sesuai, lalu pilih file asli `.xls` atau `.xlsx` (maksimal10MB) dan **Upload & Periksa**. Tidak perlu mengganti ekstensi atau mengonversi menjadi CSV. File masuk karantina; hanya hasil scan bersih dengan bukti sah yang dapat diparsing. Worker intake/parsing memproses alur existing.
+
+Pada **Spreadsheet Mapping**, pilih dokumen. Sistem memakai worksheet pertama secara default; jika transaksi berada pada tab lain, isi nomor **Worksheet Excel** lalu **Baca Excel Otomatis & Tampilkan Preview**. Nomor worksheet1?20; sistem tidak menggabungkan semua tab atau diam-diam berpindah tab. Tanggal serial Excel1900/1904 dan pecahan waktu dibaca sebagai tanggal transaksi, sedangkan nilai sumber tetap ditelusuri. Kolom jumlah DB/CR maupun debit/kredit terpisah menggunakan mapping yang sama dengan CSV. Jika tanggal teks ambigu, konfirmasikan urutannya berdasarkan sumber; jangan menebak.
+
+Periksa rekening, mata uang, periode, saldo awal/akhir dan seluruh baris. Persentase parsing dan validasi mengikuti bukti, bukan jenis file. Jika parsing100% dan semua pemeriksaan wajib valid100%, sistem **Submit Review otomatis**. Ini bukan approval keuangan atau posting SAP. Dokumen tetap harus melalui review/approval sesuai hak akses sebelum menjadi bukti Rekonsiliasi Bank. Jika saldo/identitas/periode tidak tersedia, sistem tidak mengarang nilai atau menganggapnya nol. Mapping manual existing tetap tersedia; fitur konfirmasi periode CSV existing tidak diperluas diam-diam ke Excel.
+
+Formula, macro, link eksternal, objek tertanam, file terenkripsi atau tipe sel/error yang tidak didukung ditolak; gunakan ekspor mutasi berupa nilai dari bank. Dukungan `.xls` ini untuk workbook binary BIFF asli, bukan HTML/XML/CSV yang hanya diberi ekstensi `.xls`; file semacam itu akan memerlukan adapter sesuai contoh sumber. Belum ada file bank asli pengguna yang diberikan untuk pengujian layout khusus. Screenshot dan tes pengembangan menggunakan fixture sintetis Testing, bukan data bank live.
+
+## Setup dan operasi Windows
+
+PHP8.5.10 64bit adalah runtime yang diuji. PhpSpreadsheet5.12.0 dan lima dependency baru terkunci pada composer.lock; lock saat ini membutuhkan PHP>=8.4.1. Jangan memakai klaim minimum PHP lama8.3 untuk instalasi lock ini. DLL `gd` bawaan diperlukan oleh dependency. Mesin ini menyediakan DLL tersebut tetapi php.ini sistem dilindungi; tidak diubah.
+
+`START_FAROS_APP.ps1` memeriksa GD dan memuat `config/php/faros.ini` melalui PHP_INI_SCAN_DIR project hanya jika GD belum aktif, diwariskan ke web/worker baru dan environment pemanggil dikembalikan saat keluar. Tidak ada perubahan ExecutionPolicy sistem, antivirus, lock worker atau konfigurasi SAP. Worker intake/parser dimuat ulang secara kooperatif untuk kode/dependency baru; web/SAP/rekonsiliasi lain dipertahankan.
+
+Untuk Composer manual, jalankan dari faros-app dengan bundled extension: `php -d extension=gd C:\composer\composer.phar install`. Jangan memakai ignore-platform-req. Composer normal menggunakan autoload optimized; pembuatan optimized pada lingkungan ini sempat sangat lambat. Instalasi tugas ini diselesaikan dengan autoload PSR nonoptimized lalu package:discover; konfigurasi project optimize tetaptrue. Tidak ada perubahan dependency lama atau downgrade keamanan.
+
+Rujukan implementasi: [PhpSpreadsheet reading files](https://phpspreadsheet.readthedocs.io/en/stable/topics/reading-files/). Reader khusus Xls, data-only, sheet terbatas; formula tidak dihitung. Nilai numerik native BIFF menjadi string round-trip sebelum validasi Decimal; kelebihan presisi uang ditolak, bukan dibulatkan agar lolos.

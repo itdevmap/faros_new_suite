@@ -1,0 +1,45 @@
+# Dashboard display preparation
+
+This maintenance repair uses existing management, cash, AR/AP and bank evidence engines. It changes no financial calculation, approval workflow or schema. The separately authorized source filter is preserved through the Dashboard's base management calculation. Saved management captures retain their separate entry point.
+
+```mermaid
+flowchart LR
+  A[Actor and selected company/source/environment/cutoff] --> B[Fresh authorization and dependency digests]
+  B --> C{Encrypted display matches exact version?}
+  C -->|Ready| D[Dashboard with preparation time]
+  C -->|Missing| E[Unknown values and preparation status]
+  E --> F[Unique display job on existing reconciliation queue]
+  F --> G[Existing canonical management/cash or AR/AP verifier]
+  G --> H[Encrypted scoped display and signed preparation audit]
+  H --> C
+  E --> I[Bounded visible-page GET polling]
+  I --> B
+```
+
+`DashboardDisplayVersion` binds the runtime/database, normalized parameters, actor and current company rights, relevant source/run/publication records, signed analysis payload/manifest, current selected analysis identity index, relevant workflow/peer evidence, private source/opening files, configuration and implementation hashes. New pending analysis, changed source version, changed signed payload, added result row or changed workflow evidence cannot use the previous version's display. Monetary calculations and finance POST services never consume this cache.
+
+Native portfolios consume the existing signed analysis and its authenticated result index. Before a display is prepared, the original AR/AP verifier checks the whole run/manifest and every INDEX hash. Existing MySQL triggers unconditionally reject UPDATE/DELETE of these result rows. Every row identity (id, run id, family, source key) is then scanned in deterministic order using the existing `ar_doc_identity` / `ap_doc_identity` covering index on subsequent display reads. The whole encrypted run payload binds the complete original manifest; this is not a row-count/max-id shortcut. Added rows force the canonical verifier to run again and fail closed when absent from the manifest. Delivery verifies these SQL guards on both local and Testing using a read-only setup connection; runtime receives no new database privilege.
+
+The financial overview additionally consumes raw SAP evidence, so its version includes full ordered snapshot row identity/version/namespace digests through the existing `BankDisplayReadScope`. Current source/publication, original/current source and related workflow dependencies remain bound. Private statement files use the canonical `statements` disk; GL opening proof files and state use the existing local evidence store. Financial overview history/export abilities are loaded fresh by the controller. Bank progress is read through the original short-lived monitoring service on each ready financial request, preserving its verification lifetime. Pending Bank Difference is refreshed through its original scoped reader.
+
+Ready displays are encrypted/authenticated with Laravel Crypt, limited to 8 MiB plaintext and 900 seconds, checked for matching scope/time/type on every read. Preparation failures use a 60-second encrypted failure marker and show unavailable values. Corrupt/expired displays are rejected. The worker re-authorizes the actor; its unique key binds the complete version. It uses the existing reconciliation worker/queue, one attempt, 480-second job budget and existing owner/activity lease. Preparation appends `reports.dashboard_display_prepared`; original signed read audits remain. No matching, synchronization, settlement, approval or SAP business mutation is initiated by the new display job.
+
+Malformed child namespaces are included through the authoritative bank account/snapshot parent; they cannot hide from the version merely by claiming another company. Relevant proof identities are also joined independently of the audit row's claimed company. A DISTINCT derived identity set is materialized once for this join; a dependent IN/UNION per audit row is avoided. Tables without an id are fingerprinted in full-row-digest order. Completed GL proofs and their archive bytes are bound, while unpublished collector checkpoints and progress counters cannot create a new display job on every polling tick. Conservative invalidation of other financial evidence in related companies is permitted; financial amounts remain calculated under the explicitly authorized scope.
+
+The expensive native manifest verification runs before the first component-view audit takes the shared audit-stream lock. This preserves the signed audit trail while shortening the lock held by the financial display builder. Page view audits continue on every Dashboard GET; canonical component audits are produced during preparation.
+
+Cold GETs do not run the heavy builder or wait on its lock. Database-queue unavailability is explicit; sync queue configuration does not trigger a synchronous fallback. `FAROS_DASHBOARD_ASYNC_DISPLAY` defaults on for local, and is opt-in in other environments. Disabling it restores the original direct Dashboard reader. Worker preparation remains canonical computation; the repair removes this work from page navigation and reuses authenticated display results.
+
+Bank Difference now requests paired balances only. An account without an approved same-date bank closing contributes no pair and cannot queue unused GL preparation from this KPI. Regular Bank workspace overview keeps its original full-account behavior through the default optional argument.
+
+The existing display poller limits retries to 30 GETs with 5-second delay and 15-second timeout, pauses hidden pages, and aborts on navigation/source revision changes or detached content. The operations module mounts it after partial navigation. No financial POST is replayed. Missing balances remain null and are labelled unavailable; a prepared display is not approval, closing certification or live SAP refresh.
+
+There is no table, relationship, migration or data-dictionary change. The diagram describes read dependencies only. Existing SQL guards, grants, immutable business history and canonical UAT records remain authoritative. Timing evidence is retained local data and technical Testing fixtures, not external Production deployment or business UAT certification.
+
+## Deferred Bank Difference within a ready financial display
+
+The signed/version-bound report may be READY while BankBalanceOverview has deferred a GL daily projection. A READY parent is not proof that the Bank Difference component is complete. ManagementReportController refreshes a missing or originally pending bank component using the current authorized DashboardBankDifference reader, on both full page and `display_status=1` GET. A complete bank component may therefore be shown even while the broader report is still PREPARING; AR/AP and other unavailable report values remain unknown. The full report calculation, AR/AP evidence and financial cache remain as before. The earlier full-page-only refresh is now shared with status reads.
+
+The private no-store status response includes `bank_pending` and `bank_revision` (hash of the current component, not an authorization token). A ready page with pending bank evidence shows its own progress notice and mounts the existing bounded visible-page GET poller. Equal bank revision plus pending keeps polling; a changed revision or completed bank result reloads the authoritative page once. A changed bank revision may also refresh a PREPARING report, so completed bank proof does not wait behind the whole report. This allows known pairs to appear as partial while remaining accounts prepare, with source/navigation/visibility cancellation retained. No amount, account identifier or financial payload is returned by the status endpoint. Current source and permissions are checked before the status response.
+
+Relationships are unchanged: current scope → existing report display + current bank evidence → bank component → private status revision → page refresh. No schema, approval, SAP write, monetary formula or evidence-validation change. See [repair evidence](../reviews/BANK_DIFFERENCE_READY_20261213.md).

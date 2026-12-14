@@ -1,0 +1,221 @@
+{
+    "at": "2026-12-12T21:49:38+07:00",
+    "worker": {
+        "running": true,
+        "locked": true,
+        "state": "running",
+        "supervised": true,
+        "queues": [
+            "intake",
+            "parsing"
+        ]
+    },
+    "pulse": {
+        "pid": 15016,
+        "heartbeat": 1797086978,
+        "busy_until": 0
+    },
+    "scanner": {
+        "ready": true,
+        "reason_code": null,
+        "engine": "1.5.5",
+        "signature_version": "28208",
+        "definitions_at": "2026-12-11T13:28:04+00:00"
+    },
+    "jobs": [],
+    "targets": [
+        {
+            "id": "48780d22-b8d5-4239-aa0c-969e5048d22d",
+            "company_id": 3,
+            "account_id": 10,
+            "environment": "Production",
+            "status": "ready",
+            "scan_status": "clean",
+            "error_code": null,
+            "version": 2,
+            "runs": [
+                {
+                    "id": "c339c098-3fbb-4eec-9117-2ab37c27acf4",
+                    "status": "failed",
+                    "error_code": "PARSER_MAPPING_REQUIRED",
+                    "created_at": "2026-12-12T14:14:31.000000Z"
+                }
+            ],
+            "failed_checks": [],
+            "progress": {
+                "parse_status": "failed",
+                "parsing_percent": 0,
+                "processed": 0,
+                "total": null,
+                "unit": "baris",
+                "validation_percent": 0,
+                "checks_passed": 0,
+                "checks_total": 13,
+                "validation_state": "Parsing gagal; belum tervalidasi",
+                "submission_state": "Belum diajukan",
+                "poll_submission": false,
+                "content_state": "Belum dinilai",
+                "period_state": "Belum dinilai",
+                "period_missing": false
+            }
+        },
+        {
+            "id": "4a9bb439-3d47-4811-a975-0c7891e1393b",
+            "company_id": 3,
+            "account_id": 9,
+            "environment": "Production",
+            "status": "ready",
+            "scan_status": "clean",
+            "error_code": null,
+            "version": 2,
+            "runs": [
+                {
+                    "id": "c20665e9-0101-4516-99bb-eda51b4dc3d0",
+                    "status": "completed",
+                    "error_code": null,
+                    "created_at": "2026-12-12T14:25:18.000000Z"
+                },
+                {
+                    "id": "c95ebadb-dc63-4e2b-b7b4-b4d3bea29935",
+                    "status": "failed",
+                    "error_code": "PARSER_AMBIGUOUS_COLUMNS",
+                    "created_at": "2026-12-12T14:14:08.000000Z"
+                }
+            ],
+            "failed_checks": [
+                "account_identity"
+            ],
+            "progress": {
+                "parse_status": "completed",
+                "parsing_percent": 100,
+                "processed": 24,
+                "total": 24,
+                "unit": "transaksi",
+                "validation_percent": 92,
+                "checks_passed": 12,
+                "checks_total": 13,
+                "validation_state": "Perlu diperiksa",
+                "submission_state": "Ditahan: validasi belum 100%",
+                "poll_submission": false,
+                "content_state": "Perlu diperiksa",
+                "period_state": "Terbaca dari dokumen",
+                "period_missing": false,
+                "statement_status": "draft"
+            }
+        },
+        {
+            "id": "4a1dd181-c5ab-45ce-b6f8-0bc3707833b6",
+            "company_id": 3,
+            "account_id": 8,
+            "environment": "Production",
+            "status": "ready",
+            "scan_status": "clean",
+            "error_code": null,
+            "version": 2,
+            "runs": [
+                {
+                    "id": "d3217e36-9255-4e64-b438-5b14a55186b3",
+                    "status": "completed",
+                    "error_code": null,
+                    "created_at": "2026-12-12T14:34:59.000000Z"
+                },
+                {
+                    "id": "5ba3117c-aed7-491c-bc31-90e19e22cf66",
+                    "status": "failed",
+                    "error_code": "PARSER_DATE_AMBIGUOUS",
+                    "created_at": "2026-12-12T14:13:47.000000Z"
+                }
+            ],
+            "failed_checks": [],
+            "progress": {
+                "parse_status": "completed",
+                "parsing_percent": 100,
+                "processed": 51,
+                "total": 51,
+                "unit": "transaksi",
+                "validation_percent": 100,
+                "checks_passed": 13,
+                "checks_total": 13,
+                "validation_state": "Validasi Sistem Lulus",
+                "submission_state": "Sudah direview; menunggu approval",
+                "poll_submission": false,
+                "content_state": "Valid",
+                "period_state": "Terbaca dari dokumen",
+                "period_missing": false,
+                "statement_status": "reviewed"
+            }
+        },
+        {
+            "id": "111444e0-d484-42b9-9ea6-e44859cecac2",
+            "company_id": 3,
+            "account_id": 7,
+            "environment": "Production",
+            "status": "ready",
+            "scan_status": "clean",
+            "error_code": null,
+            "version": 2,
+            "runs": [
+                {
+                    "id": "184a1e9d-b839-4496-bdb1-ce83b94c9fd4",
+                    "status": "completed",
+                    "error_code": null,
+                    "created_at": "2026-12-12T14:42:36.000000Z"
+                },
+                {
+                    "id": "9d32649f-d14f-45ab-b494-eb8bb08ebbd7",
+                    "status": "completed",
+                    "error_code": null,
+                    "created_at": "2026-12-12T14:13:12.000000Z"
+                }
+            ],
+            "failed_checks": [],
+            "progress": {
+                "parse_status": "completed",
+                "parsing_percent": 100,
+                "processed": 97,
+                "total": 97,
+                "unit": "transaksi",
+                "validation_percent": 100,
+                "checks_passed": 13,
+                "checks_total": 13,
+                "validation_state": "Validasi Sistem Lulus",
+                "submission_state": "Sudah direview; menunggu approval",
+                "poll_submission": false,
+                "content_state": "Valid",
+                "period_state": "Konfirmasi periode unduhan tercatat",
+                "period_missing": false,
+                "statement_status": "reviewed"
+            }
+        }
+    ],
+    "preservation": {
+        "sap_data_sources": {
+            "count": 4,
+            "fingerprint": "b0c726fadaec99d280215cf82e4d6c36bb995c45a99d25317aca157b47df5725"
+        },
+        "sap_snapshots": {
+            "count": 12,
+            "fingerprint": "fe4ce9381d3d3ae579fe7d783b0ef821bb74b98a17db77e00b7489603cce8e42"
+        },
+        "cash_workflows": {
+            "count": 7,
+            "fingerprint": "d8c594156fb83f6aee4c7c0e15a8e6aee178d04d01a9fd3924dae343e3009b22"
+        },
+        "cash_snapshots": {
+            "count": 0,
+            "fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "reconciliation_cases": {
+            "count": 7,
+            "fingerprint": "c100454a070b782b0b14aa373f01a33773208f7e05957ed9355f7c6f81f3a15c"
+        },
+        "reconciliation_snapshots": {
+            "count": 7,
+            "fingerprint": "1660dbe3457f7ba2286753e8493cb7978afe402b5f34285b53d76851465814b4"
+        },
+        "bank_transactions": {
+            "count": 435,
+            "fingerprint": "ccaaba9c7c3b34e51aca2a8ecc48b696a6986d2f0cb65f711e7ff526634af07d"
+        }
+    }
+}

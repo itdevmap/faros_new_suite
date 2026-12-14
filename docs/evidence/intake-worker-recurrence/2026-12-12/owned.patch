@@ -1,0 +1,1227 @@
+--- a/faros-app/app/Services/Intake/IntakeRuntime.php
++++ b/faros-app/app/Services/Intake/IntakeRuntime.php
+@@ -10,6 +10,35 @@
+ 
+ class IntakeRuntime
+ {
++    private int $lastPulse = 0;
++    private int $busySeconds = 0;
++
++    public function identity(): string
++    {
++        return hash('sha256', json_encode(['intake,parsing', app()->environment(), config('database.default'),
++            array_intersect_key(config('database.connections.mysql'), array_flip(['driver','url','host','port','database','username','unix_socket'])),
++            config('queue.default'), config('queue.connections.database')], JSON_THROW_ON_ERROR));
++    }
++
++    public function prepareMemory(): bool
++    {
++        if (ini_parse_quantity((string) ini_get('memory_limit')) < 512 * 1024 * 1024) {
++            if (ini_set('memory_limit', '512M') === false) return false;
++        }
++        return ini_parse_quantity((string) ini_get('memory_limit')) >= 512 * 1024 * 1024;
++    }
++
++    public function pulse(int $busy = 0): void
++    {
++        $this->lastPulse = time(); $this->busySeconds = $busy;
++        file_put_contents($this->path().'.json', json_encode(['pid'=>getmypid(), 'heartbeat'=>$this->lastPulse, 'busy_until'=>$busy ? $this->lastPulse + $busy : 0]), LOCK_EX);
++    }
++
++    public function keepAlive(): void
++    {
++        if ($this->busySeconds > 0 && time() - $this->lastPulse >= 15) $this->pulse($this->busySeconds);
++    }
++
+     public function path(): string
+     {
+         $dir = storage_path('app/private/runtime');
+@@ -22,20 +51,21 @@
+ 
+     public function worker(): array
+     {
+-        $path = $this->path();
+-        $handle = fopen($path.'.lock', 'c+');
+-        if (! $handle) {
+-            return ['running' => false];
+-        }
+-        $free = flock($handle, LOCK_EX | LOCK_NB);
+-        if ($free) {
+-            flock($handle, LOCK_UN);
+-        }
+-        fclose($handle);
+-        $data = is_file($path.'.json') ? json_decode(file_get_contents($path.'.json'), true) : [];
+-        $fresh = time() - ($data['heartbeat'] ?? 0) < 30 || ($data['busy_until'] ?? 0) > time();
++        $worker = $this->processState(''); $supervisor = $this->processState('.supervisor');
++        $state = $worker['locked'] ? ($worker['fresh'] ? 'running' : 'unresponsive') : 'stopped';
++        if (!$worker['locked'] && $supervisor['locked']) $state = $supervisor['fresh'] ? 'restarting' : 'unresponsive';
++        if(($worker['locked']||$supervisor['locked'])&&is_file($this->path().'.stop'))$state='stopping';
++        return ['running'=>$state==='running', 'locked'=>$worker['locked'], 'state'=>$state,
++            'supervised'=>$supervisor['locked'] && $supervisor['fresh'], 'queues'=>['intake','parsing']];
++    }
+ 
+-        return ['running' => ! $free && $fresh, 'queues' => ['intake', 'parsing']];
++    private function processState(string $suffix): array
++    {
++        $path=$this->path().$suffix; $handle=@fopen($path.'.lock','c+');
++        if (!$handle) return ['locked'=>true,'fresh'=>false];
++        $free=flock($handle,LOCK_EX|LOCK_NB);if($free)flock($handle,LOCK_UN);fclose($handle);
++        $data=is_file($path.'.json') ? json_decode(@file_get_contents($path.'.json') ?: '{}',true) : [];
++        return ['locked'=>!$free, 'fresh'=>time()-($data['heartbeat']??0)<30 || ($data['busy_until']??0)>time()];
+     }
+ 
+     public function scanner(): array
+--- a/faros-app/routes/intake-runtime.php
++++ b/faros-app/routes/intake-runtime.php
+@@ -4,6 +4,7 @@
+ use App\Services\Intake\ScannerHealth;
+ use Illuminate\Support\Facades\Artisan;
+ use Illuminate\Support\Facades\Queue;
++use Illuminate\Support\Facades\DB;
+ 
+ Artisan::command('faros:intake:health {--scanner-check} {--json}', function () {
+     $data = ['connection' => config('queue.default'), 'queues' => ['intake', 'parsing'],
+@@ -14,13 +15,16 @@
+     return $data['scanner']['ready'] && $data['connection'] === 'database' && $data['retry_after'] > 600 && ! $data['configuration_cached'] ? 0 : 1;
+ });
+ 
+-Artisan::command('faros:intake:work {--once} {--stop-when-empty}', function () {
++Artisan::command('faros:intake:work {--once} {--stop-when-empty} {--runtime-key=} {--supervised}', function () {
++    $runtime=app(IntakeRuntime::class);
++    if($this->option('runtime-key')!==null && !hash_equals($runtime->identity(),(string)$this->option('runtime-key'))){$this->error('Intake worker target differs; startup refused.');return 1;}
+     if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600) {
+         $this->error('Database queue with retry_after > 600 required.');
+ 
+         return 1;
+     }
+-    $path = app(IntakeRuntime::class)->path();
++    if(app()->configurationIsCached() || !$runtime->prepareMemory()){$this->error('Uncached configuration and finite PHP memory_limit >=512M required.');return 1;}
++    $path = $runtime->path();
+     $lock = fopen($path.'.lock', 'c+');
+     if (! $lock || ! flock($lock, LOCK_EX | LOCK_NB)) {
+         $this->info('Intake worker already active.');
+@@ -28,11 +32,11 @@
+         return 0;
+     }
+     if (is_file($path.'.stop')) {
++        if($this->option('supervised')){flock($lock,LOCK_UN);fclose($lock);return 0;}
+         unlink($path.'.stop');
+     }
+-    $pulse = static function (int $busy = 0) use ($path) {
+-        file_put_contents($path.'.json', json_encode(['pid' => getmypid(), 'heartbeat' => time(), 'busy_until' => $busy ? time() + $busy : 0]), LOCK_EX);
+-    };
++    $pulse=static fn(int $busy=0)=>$runtime->pulse($busy);
++    DB::listen(static fn()=>$runtime->keepAlive());
+     Queue::looping(function () use ($pulse, $path) {
+         $pulse();
+         if (is_file($path.'.stop')) {
+@@ -47,7 +51,7 @@
+     try {
+         $pulse();
+ 
+-        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'intake,parsing', '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
++        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => 'intake,parsing', '--memory'=>384, '--max-time'=>3600, '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
+             '--once' => (bool) $this->option('once'), '--stop-when-empty' => (bool) $this->option('stop-when-empty')], $this->output);
+     } finally {
+         $pulse();
+@@ -56,6 +60,18 @@
+     }
+ });
+ 
++Artisan::command('faros:intake:supervise {--runtime-key=}', function () {
++    $runtime=app(IntakeRuntime::class);
++    if($this->option('runtime-key')!==null && !hash_equals($runtime->identity(),(string)$this->option('runtime-key'))){$this->error('Intake supervisor target differs; startup refused.');return 1;}
++    if(config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600||app()->configurationIsCached())return 1;
++    return app(\App\Services\Intake\IntakeWorkerSupervisor::class)->run();
++});
++
++Artisan::command('faros:intake:ensure', function () {
++    try{$state=app(\App\Services\Intake\IntakeWorkerControl::class)->startSystem();$this->line(json_encode($state));return in_array($state['state'],['running','starting','restarting'],true)?0:1;}
++    catch(\DomainException){$this->error('Intake scanner/queue/worker not ready; inspect private health.');return 1;}
++});
++
+ Artisan::command('faros:intake:stop', function () {
+     file_put_contents(app(IntakeRuntime::class)->path().'.stop', 'stop', LOCK_EX);
+     $this->info('Stop requested for this environment/database after the current job.');
+--- a/START_FAROS_APP.ps1
++++ b/START_FAROS_APP.ps1
+@@ -30,10 +30,8 @@
+     Write-Host $taskHealth
+     $taskState = $taskHealth | ConvertFrom-Json
+     $taskLogDir = Join-Path $taskApp 'storage\logs'
+-    if (!$taskState.worker.running) {
+-        $taskLogTag = [Guid]::NewGuid().ToString('N').Substring(0,8)
+-        $taskWorker = Start-Process -FilePath $taskPhp -WorkingDirectory $taskApp -ArgumentList @('artisan','faros:intake:work',$taskEnv) -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $taskLogDir ('intake-'+$taskLogTag+'.out.log')) -RedirectStandardError (Join-Path $taskLogDir ('intake-'+$taskLogTag+'.err.log'))
+-    }
++    & $taskPhp artisan faros:intake:ensure $taskEnv
++    if ($LASTEXITCODE -ne 0) { throw 'Penjaga worker scan/parsing belum siap. Periksa health dan log privat.' }
+     $taskReconciliationHealth = & $taskPhp artisan faros:reconciliation:health $taskEnv
+     if ($LASTEXITCODE -ne 0) { throw 'Queue rekonsiliasi belum siap.' }
+     $taskReconciliationState = $taskReconciliationHealth | ConvertFrom-Json
+@@ -72,7 +70,7 @@
+     }
+ } finally {
+     if ($taskSapWorker) { $taskSapWorker.Refresh(); if (!$taskSapWorker.HasExited) { & $taskPhp artisan faros:sap:stop $taskEnv } }
+-    if ($taskWorker) { $taskWorker.Refresh(); if (!$taskWorker.HasExited) { Stop-Process -Id $taskWorker.Id } }
++    # Intake supervisor is detached and survives launcher exit; explicit faros:intake:stop is cooperative.
+     if ($taskReconciliationWorker) { $taskReconciliationWorker.Refresh(); if (!$taskReconciliationWorker.HasExited) { Stop-Process -Id $taskReconciliationWorker.Id } }
+     Pop-Location
+     $env:PHP_INI_SCAN_DIR = $taskPreviousPhpScan
+--- a/faros-app/app/Http/Controllers/IntakeController.php
++++ b/faros-app/app/Http/Controllers/IntakeController.php
+@@ -103,11 +103,13 @@
+         $operational = true;
+         $module = 'statements';
+         $preview = ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_statement_intake'];
++        $intakeWorker=app(\App\Services\Intake\IntakeWorkerControl::class)->status();
++        $canManageIntakeWorker=$manage;
+         $workflowData = app(\App\Services\Parsing\StatementWorkflowView::class)->forImports($r->user(), $imports->getCollection()->concat($selectedImport ? [$selectedImport] : [])->unique('id'), $selectedStatement);
+         $workflowHistory = $workflowData['imports'];
+         $selectedWorkflow = $workflowData['selected'];
+ 
+-        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage', 'workflowHistory', 'selectedWorkflow')));
++        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('intakeWorker','canManageIntakeWorker','definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage', 'workflowHistory', 'selectedWorkflow')));
+     }
+ 
+     public function account(Request $r)
+--- a/faros-app/routes/web.php
++++ b/faros-app/routes/web.php
+@@ -103,6 +103,8 @@
+         Route::post('/{statement}/approve', [ParsingController::class, 'approve'])->whereUuid('statement')->name('approve');
+     });
+     Route::prefix('intake')->name('intake.')->group(function () {
++        Route::get('/worker/status', [\App\Http\Controllers\IntakeWorkerController::class, 'status'])->name('worker.status');
++        Route::post('/worker/start', [\App\Http\Controllers\IntakeWorkerController::class, 'start'])->middleware('throttle:6,1')->name('worker.start');
+         Route::post('/sap-bank-gl', [IntakeController::class, 'bankGl'])->middleware('throttle:20,1')->name('bank-gl');
+         Route::post('/accounts', [IntakeController::class, 'account'])->name('account');
+         Route::post('/accounts/{account}/active', [IntakeController::class, 'accountActive'])->whereNumber('account')->name('account.active');
+--- a/faros-app/resources/views/workspace/operations/statements.blade.php
++++ b/faros-app/resources/views/workspace/operations/statements.blade.php
+@@ -9,6 +9,7 @@
+  ['title'=>'Statement Approved','value'=>($selectedStatement?->status==='approved'?'Disetujui':($selectedStatement?'Belum disetujui':'Belum dipilih')),'icon'=>'check','note'=>'Status dokumen terpilih; bukan jumlah global']
+ ]"/>
+ <nav class="control-tabs ops-tabs" aria-label="Rekening Koran">@foreach($definition['tabs'] as $name)<a data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$name,'environment'=>$environment]) }}" @if($tab===$name) aria-current="page" @endif><x-ui.workspace-tab-icon :name="$name"/><span>{{ $name }}</span></a>@endforeach</nav>
++@include('workspace.operations.intake-worker')
+ @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
+ @if(session('control_error'))<p class="control-feedback error" role="alert">{{ session('control_error') }}</p>@endif
+ @if($errors->any())<div class="control-feedback error" role="alert">Belum disimpan.<ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+--- a/faros-app/resources/views/workspace/pages/statements.blade.php
++++ b/faros-app/resources/views/workspace/pages/statements.blade.php
+@@ -10,6 +10,7 @@
+  ['title'=>'Persetujuan Dokumen','value'=>isset($selectedWorkflow)?match($selectedWorkflow['state']){'approved'=>'Disetujui','reviewed'=>'Sudah direview','submitted'=>'Menunggu review','changes_requested'=>'Perlu perbaikan',default=>'Belum disetujui'}:(collect($workflowHistory??[])->where('state','approved')->count().' disetujui'),'icon'=>'check','note'=>isset($selectedWorkflow)?'Status dokumen terpilih':'Dokumen pada halaman ini; sesuai filter']
+ ]"/>
+ <nav class="control-tabs ops-tabs" aria-label="Rekening Koran">@foreach($definition['tabs'] as $name)<a data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>$name,'environment'=>$environment]) }}" @if($tab===$name) aria-current="page" @endif><x-ui.workspace-tab-icon :name="$name"/><span>{{ $name }}</span></a>@endforeach</nav>
++@include('workspace.operations.intake-worker')
+ @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
+ @if(session('control_error'))<p class="control-feedback error" role="alert">{{ session('control_error') }}</p>@endif
+ @if($errors->any())<div class="control-feedback error" role="alert">Belum disimpan.<ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+--- a/faros-app/app/Services/Parsing/CsvAutoMapper.php
++++ b/faros-app/app/Services/Parsing/CsvAutoMapper.php
+@@ -12,7 +12,7 @@
+     private const ALIASES = [
+         'date' => ['date', 'txn date', 'tanggal', 'transaction date', 'tanggal transaksi', 'posting date', 'booking date'],
+         'description' => ['description', 'narration', 'keterangan', 'deskripsi', 'uraian'],
+-        'reference' => ['reference', 'ref', 'referensi', 'no ref', 'nomor referensi', 'reference no'],
++        'reference' => ['reference', 'ref', 'referensi', 'no ref', 'nomor referensi', 'reference no', 'reference number'],
+         'currency' => ['currency', 'crrency', 'ccy', 'mata uang'],
+         'debit' => ['debit', 'debet', 'withdrawal', 'uang keluar'],
+         'credit' => ['credit', 'kredit', 'deposit', 'uang masuk'],
+@@ -30,9 +30,11 @@
+     private function columns(array $cells): ?array
+     {
+         $columns = [];
++        $report=$this->repeatedMetadataColumns($cells);
+         foreach (self::ALIASES as $field => $names) {
+             $hits = [];
+             foreach ($cells as $i => $cell) {
++                if($field==='date' && $report && $i!==$report['posting_date'])continue;
+                 if (in_array($this->name($cell), $names, true)) {
+                     $hits[] = $i;
+                 }
+@@ -99,6 +101,7 @@
+             unset($record);
+         }
+         $text = $this->sourceMetadata($grid, $header);
++        if($report=$this->repeatedMetadataColumns($grid[$header]['cells']))$text.=$this->repeatedMetadata($grid,$header,$report);
+         if (in_array($format, ['xlsx','xls'], true)) {
+             $text=preg_replace('/^\s*Nomor\s+Rekening\s*:/mi','Account:',$text);
+             $text=preg_replace_callback('/(\bPeriode\s*:\s*)(\d{1,2})\/(\d{1,2})\/(\d{4})(\s*-\s*)(\d{1,2})\/(\d{1,2})\/(\d{4})/i',
+@@ -291,6 +294,38 @@
+         };
+     }
+ 
++    /** Strict named report schema: Posting Date is the bank ledger date; Date/Value Date stay source evidence. */
++    private function repeatedMetadataColumns(array $headers): ?array
++    {
++        $names=array_map(fn($s)=>$this->name($s),$headers);
++        $required=['account'=>'account number','currency'=>'currency','opening'=>'opening balance','closing'=>'closing balance',
++            'posting_date'=>'posting date','date'=>'date','value_date'=>'value date','debit'=>'debit','credit'=>'credit','balance'=>'balance'];
++        $map=[];
++        foreach($required as $key=>$name){$hits=array_keys($names,$name,true);if(count($hits)!==1)return null;$map[$key]=$hits[0];}
++        foreach(['start'=>['start period','period start'],'end'=>['end period','period end']] as $key=>$aliases){
++            $hits=array_keys(array_filter($names,fn($name)=>in_array($name,$aliases,true)));if(count($hits)!==1)return null;$map[$key]=$hits[0];
++        }
++        return $map;
++    }
++
++    private function repeatedMetadata(array $grid,int $header,array $columns): string
++    {
++        $metadata=[];
++        foreach(['account','currency','start','end','opening','closing'] as $field){
++            $values=[];
++            foreach(array_slice($grid,$header+1) as $row){
++                if(!array_filter($row['cells'],fn($v)=>trim($v)!==''))continue;
++                $values[]=trim($row['cells'][$columns[$field]]??'');
++            }
++            $values=array_values(array_unique($values));
++            if(count($values)!==1||$values[0]==='')throw new DomainException('PARSER_AMBIGUOUS_COLUMNS');
++            $metadata[$field]=$values[0];
++        }
++        foreach(['start','end'] as $field)$metadata[$field]=$this->dates([$metadata[$field]],null)[0];
++        return "\nAccount: ".$metadata['account']."\nCurrency: ".$metadata['currency']."\nPeriod Start: ".$metadata['start']."\nPeriod End: ".$metadata['end']
++            ."\nOpening Balance: ".$metadata['opening']."\nClosing Balance: ".$metadata['closing'];
++    }
++
+     private function sourceMetadata(array $grid, int $header): string
+     {
+         $lines = [];
+@@ -425,7 +460,7 @@
+     private function dates(array $values, ?array $period, ?string $dateFormat = null): array
+     {
+         $valid = [];
+-        foreach ($dateFormat ? [$dateFormat] : ['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y'] as $format) {
++        foreach ($dateFormat ? [$dateFormat] : ['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'd M Y', 'j M Y'] as $format) {
+             try {
+                 $dates = array_map(fn ($s) => $this->date($s, $format), $values);
+                 if ($period && array_filter($dates, fn ($d) => $d < $period[0] || $d > $period[1])) {
+--- /dev/null
++++ b/faros-app/app/Services/Intake/IntakeWorkerLauncher.php
+@@ -0,0 +1,86 @@
++<?php
++
++namespace App\Services\Intake;
++
++use RuntimeException;
++use Symfony\Component\Process\Process;
++
++class IntakeWorkerLauncher
++{
++    public function launch(): void
++    {
++        $binary = $this->binary();
++        if (! is_file($binary) || ! in_array(app()->environment(), ['local', 'testing', 'production'], true)) {
++            throw new RuntimeException('INTAKE_WORKER_LAUNCH_UNAVAILABLE');
++        }
++        $arguments = ['-d', 'memory_limit=512M', base_path('artisan'), 'faros:intake:supervise', '--env='.app()->environment(), '--runtime-key='.app(IntakeRuntime::class)->identity()];
++        $log = app(IntakeRuntime::class)->path();
++        $process = new Process($this->command($binary, $arguments, $log), base_path(), env: $this->environment(), timeout: 8);
++        $process->run();
++        if (! $process->isSuccessful()) {
++            // Never propagate provider output, environment or executable paths to the UI/log.
++            throw new RuntimeException('INTAKE_WORKER_LAUNCH_UNAVAILABLE');
++        }
++    }
++
++    protected function binary(): string
++    {
++        $binary = in_array(PHP_SAPI, ['cli', 'cli-server'], true)
++            ? PHP_BINARY
++            : dirname(PHP_BINARY).DIRECTORY_SEPARATOR.(PHP_OS_FAMILY === 'Windows' ? 'php.exe' : 'php');
++        if (! is_file($binary)) {
++            $binary = PHP_BINDIR.DIRECTORY_SEPARATOR.(PHP_OS_FAMILY === 'Windows' ? 'php.exe' : 'php');
++        }
++
++        return $binary;
++    }
++
++    protected function environment(): array
++    {
++        $native = [];
++        // Windows web SAPI omits OS roots from $_SERVER; Symfony otherwise filters
++        // them from the child environment and PowerShell/.NET cannot start.
++        foreach (['SystemRoot', 'WINDIR', 'SystemDrive', 'TEMP', 'TMP', 'USERPROFILE', 'LOCALAPPDATA', 'APPDATA', 'ProgramData', 'COMSPEC', 'PATH'] as $key) {
++            $value = getenv($key);
++            if (is_string($value) && $value !== '') { $native[$key] = $value; }
++        }
++        // Preserve trusted deployment overrides omitted by web SAPI's $_SERVER.
++        // Request/HTTP variables are never forwarded. Values stay in process env,
++        // never command arguments, diagnostics, audit metadata or UI responses.
++        foreach (getenv() as $key => $value) {
++            if (preg_match('/^(DB_|QUEUE_|FAROS_|MYSQL_)/D', $key) || in_array($key, ['APP_ENV', 'APP_KEY', 'PHP_INI_SCAN_DIR'], true)) {
++                $native[$key] = $value;
++            }
++        }
++        $projectIni = dirname(base_path()).DIRECTORY_SEPARATOR.'config'.DIRECTORY_SEPARATOR.'php';
++        // An empty segment preserves PHP's compiled default scan directory.
++        $iniPaths = explode(PATH_SEPARATOR, $native['PHP_INI_SCAN_DIR'] ?? '');
++        if (!in_array($projectIni, $iniPaths, true)) $iniPaths[] = $projectIni;
++        $native['PHP_INI_SCAN_DIR'] = implode(PATH_SEPARATOR, $iniPaths);
++        $native['QUEUE_CONNECTION'] = (string) config('queue.default');
++        $native['DB_QUEUE_TABLE'] = (string) config('queue.connections.database.table');
++        $native['DB_QUEUE_RETRY_AFTER'] = (string) config('queue.connections.database.retry_after');
++
++        return $native;
++    }
++
++    protected function command(string $binary, array $arguments, string $log): array
++    {
++        if (PHP_OS_FAMILY === 'Windows') {
++            $quote = static fn (string $value) => "'".str_replace("'", "''", $value)."'";
++            // Only server-owned paths and fixed arguments enter the encoded script.
++            // Start-Process detaches the child from this short HTTP request.
++            $script = '$ErrorActionPreference = \'Stop\'; Start-Process -FilePath '.$quote($binary)
++                .' -WorkingDirectory '.$quote(base_path())
++                .' -ArgumentList '.$quote('-d').','.$quote('memory_limit=512M').','
++                .$quote('"'.str_replace('"', '', $arguments[2]).'"').','.$quote('faros:intake:supervise').','.$quote($arguments[4]).','.$quote($arguments[5])
++                .' -WindowStyle Hidden -RedirectStandardOutput '.$quote($log.'.out.log')
++                .' -RedirectStandardError '.$quote($log.'.err.log').' | Out-Null';
++
++            return ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', base64_encode(mb_convert_encoding($script, 'UTF-16LE', 'UTF-8'))];
++        }
++
++        // Positional arguments are passed separately; no request value is shell code.
++        return ['sh', '-c', 'log=$1; shift; nohup "$@" >>"$log" 2>&1 </dev/null &', 'faros-intake-worker', $log.'.out.log', $binary, ...$arguments];
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/Intake/IntakeWorkerSupervisor.php
+@@ -0,0 +1,56 @@
++<?php
++namespace App\Services\Intake;
++
++use App\Services\AuditTrailService;
++use Symfony\Component\Process\Process;
++
++/** Keeps a single worker alive across clean memory/time recycling and bounded crash retries. */
++class IntakeWorkerSupervisor
++{
++    protected function child(IntakeRuntime $runtime): Process
++    {
++        $process=new Process([PHP_BINARY,'-d','memory_limit=512M',base_path('artisan'),'faros:intake:work',
++            '--env='.app()->environment(),'--runtime-key='.$runtime->identity(),'--supervised'],base_path(),timeout:null);
++        $process->disableOutput();
++        return $process;
++    }
++
++    protected function pause(int $milliseconds): void {usleep($milliseconds*1000);}
++
++    public function run(): int
++    {
++        $runtime=app(IntakeRuntime::class);$path=$runtime->path();$lock=fopen($path.'.supervisor.lock','c+');
++        if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){if($lock)fclose($lock);return 0;}
++        $failures=[];$child=null;
++        $pulse=function(string $state)use($path,&$child,&$failures){file_put_contents($path.'.supervisor.json',json_encode([
++            'pid'=>getmypid(),'heartbeat'=>time(),'state'=>$state,'child_pid'=>$child?->isRunning()?$child->getPid():null,'failures'=>count($failures)]),LOCK_EX);};
++        try {
++            $pulse('starting');
++            while(!is_file($path.'.stop')) {
++                if($runtime->worker()['locked']){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
++                $child=$this->child($runtime);$child->start();
++                do{$pulse('running');$this->pause(500);}while($child->isRunning());
++                if(is_file($path.'.stop'))break;
++                $exit=$child->getExitCode();
++                // A crash never replays failed deliveries: the database lease and job guards remain authoritative.
++                $failures=array_values(array_filter($failures,fn($at)=>time()-$at<600));
++                if($exit!==0)$failures[]=time();
++                $circuit=count($failures)>=5;
++                app(AuditTrailService::class)->append('intake',$circuit?'worker.restart_exhausted':'worker.restarted','intake_worker',after:[
++                    'status'=>$circuit?'stopped':'restarting','counts'=>['recent_failures'=>count($failures)],'reason_code'=>$exit===0?'WORKER_RECYCLED':'WORKER_EXITED']);
++                $pulse($circuit?'failed':'restarting');
++                if($circuit)return 1;
++                $wait=$exit===0?1000:min(16000,1000*(2**count($failures)));
++                for($elapsed=0;$elapsed<$wait&&!is_file($path.'.stop');$elapsed+=500){$pulse('restarting');$this->pause(500);}
++            }
++            $pulse('stopped');return 0;
++        } finally {
++            // Explicit stop is cooperative; never kill a scan/parse in progress.
++            if($child?->isRunning()){
++                file_put_contents($path.'.stop','stop',LOCK_EX);
++                while($child->isRunning()){$pulse('stopping');$this->pause(500);}
++            }
++            flock($lock,LOCK_UN);fclose($lock);
++        }
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/Intake/IntakeWorkerControl.php
+@@ -0,0 +1,136 @@
++<?php
++
++namespace App\Services\Intake;
++
++use App\Models\User;
++use App\Services\AccessControl;
++use App\Services\AuditTrailService;
++use DomainException;
++use Illuminate\Support\Facades\DB;
++use Throwable;
++
++class IntakeWorkerControl
++{
++    public function status(): array
++    {
++        $runtime = app(IntakeRuntime::class);
++        $worker = $runtime->worker();
++        $state = $worker['state'];
++        if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600 || app()->configurationIsCached()) {
++            $state = 'unavailable';
++        } elseif ($state === 'stopped' && $this->starting($runtime)) {
++            $state = 'starting';
++        }
++
++        $data=$this->present($state);
++        $data['supervised']=$worker['supervised'];
++        $data['can_start']=in_array($state,['stopped','running'],true) && !$worker['supervised'];
++        if(!$runtime->scanner()['ready']){$data['can_start']=false;$data['message']='Scanner belum siap. Periksa antivirus sebelum mengaktifkan worker.';}
++        return $data;
++    }
++
++    public function start(User $actor): array
++    {
++        app(AccessControl::class)->authorize($actor, 'admin.companies');
++        return $this->startAccepted($actor);
++    }
++
++    public function startSystem(): array
++    {
++        if(PHP_SAPI!=='cli')throw new DomainException('INTAKE_CLI_ONLY');
++        return $this->startAccepted(null);
++    }
++
++    private function startAccepted(?User $actor): array
++    {
++        app(ScannerHealth::class)->assertReady();
++        $runtime = app(IntakeRuntime::class);
++        $mutex = @fopen($runtime->path().'.launch.lock', 'c+');
++        if (! $mutex) {
++            $this->audit($actor, 'worker.start_failed', 'unavailable', 'INTAKE_WORKER_STORAGE_UNAVAILABLE');
++            throw new DomainException('INTAKE_WORKER_START_FAILED');
++        }
++        if (! flock($mutex, LOCK_EX | LOCK_NB)) {
++            fclose($mutex);
++            $this->audit($actor, 'worker.start_skipped', 'starting');
++
++            return $this->present('starting');
++        }
++        try {
++            $state = $this->status();
++            if (! $state['can_start']) {
++                $this->audit($actor, 'worker.start_skipped', $state['state']);
++
++                return $state;
++            }
++            DB::transaction(function () use ($actor) {
++                if($actor)app(AccessControl::class)->lockForMutation($actor, 'admin.companies');
++                $this->audit($actor, 'worker.start_requested', 'starting');
++            }, 3);
++            $lease = $runtime->path().'.launch.json';
++            try {
++                if (@file_put_contents($lease, json_encode(['requested_at' => time()]), LOCK_EX) === false) {
++                    throw new DomainException('INTAKE_WORKER_STORAGE_UNAVAILABLE');
++                }
++                if(is_file($runtime->path().'.stop'))unlink($runtime->path().'.stop');
++                app(IntakeWorkerLauncher::class)->launch();
++            } catch (Throwable) {
++                @unlink($lease);
++                $this->audit($actor, 'worker.start_failed', 'stopped', 'INTAKE_WORKER_LAUNCH_UNAVAILABLE');
++                throw new DomainException('INTAKE_WORKER_START_FAILED');
++            }
++            // Report active only when the managed process has acquired its own lock/heartbeat.
++            $deadline = microtime(true) + 2;
++            do {
++                $state = $this->status();
++                if ($state['state'] !== 'starting') {
++                    break;
++                }
++                usleep(100000);
++            } while (microtime(true) < $deadline);
++            $this->audit($actor, 'worker.start_observed', $state['state']);
++
++            return $state;
++        } finally {
++            flock($mutex, LOCK_UN);
++            fclose($mutex);
++        }
++    }
++
++    private function starting(IntakeRuntime $runtime): bool
++    {
++        $file = $runtime->path().'.launch.json';
++        $lease = is_file($file) ? json_decode(@file_get_contents($file) ?: '{}', true) : [];
++
++        return time() - ($lease['requested_at'] ?? 0) < 20;
++    }
++
++    private function present(string $state): array
++    {
++        return [
++            'state' => $state,
++            'running' => $state === 'running',
++            'can_start' => $state === 'stopped',
++            'label' => match ($state) {
++                'running' => 'Aktif', 'starting' => 'Sedang diaktifkan', 'restarting'=>'Pemulihan otomatis', 'stopping'=>'Sedang dihentikan',
++                'unresponsive' => 'Perlu pemeriksaan', 'unavailable' => 'Belum siap', default => 'Tidak aktif',
++            },
++            'message' => match ($state) {
++                'running' => 'Worker siap memproses antrean scan dan parsing rekening koran.',
++                'starting' => 'Permintaan aktivasi diterima. Menunggu worker terhubung.',
++                'restarting'=>'Penjaga aktif; worker sedang dihidupkan kembali. Antrean tetap tersimpan.',
++                'stopping'=>'Permintaan berhenti diterima. Tugas saat ini diselesaikan sebelum worker berhenti.',
++                'unresponsive' => 'Proses masih terkunci tetapi statusnya tidak diperbarui. Hubungi administrator untuk pemeriksaan.',
++                'unavailable' => 'Konfigurasi antrean atau penyimpanan worker belum siap. Hubungi administrator.',
++                default => 'Antrean scan dan parsing menunggu sampai worker diaktifkan.',
++            },
++            'checked_at' => now('Asia/Jakarta')->format('d M Y H:i:s').' WIB',
++        ];
++    }
++
++    private function audit(?User $actor, string $action, string $state, ?string $reason = null): void
++    {
++        app(AuditTrailService::class)->append('intake', $action, 'intake_worker', actorId: $actor?->id,
++            after: array_filter(['status' => $state, 'environment' => app()->environment(), 'reason_code' => $reason], fn ($value) => $value !== null));
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Http/Controllers/IntakeWorkerController.php
+@@ -0,0 +1,30 @@
++<?php
++namespace App\Http\Controllers;
++
++use App\Services\{AccessControl};
++use App\Services\Intake\IntakeWorkerControl;
++use DomainException;
++use Illuminate\Http\Request;
++
++class IntakeWorkerController extends Controller
++{
++    public function status(Request $request)
++    {
++        $access=app(AccessControl::class);
++        if(!$access->allows($request->user(),'admin.companies')&&!$access->companyIds($request->user(),'bank.statement.view'))$access->authorize($request->user(),'admin.companies');
++        return response()->json(app(IntakeWorkerControl::class)->status())->header('Cache-Control','private, no-store');
++    }
++
++    public function start(Request $request)
++    {
++        app(AccessControl::class)->authorize($request->user(),'admin.companies');
++        $request->validate(['command'=>'prohibited','queue'=>'prohibited','php_binary'=>'prohibited','environment'=>'prohibited','connection'=>'prohibited','runtime_key'=>'prohibited']);
++        try{$state=app(IntakeWorkerControl::class)->start($request->user());}
++        catch(DomainException){
++            $message='Worker belum dapat diaktifkan. Periksa kesiapan antivirus dan antrean, lalu coba lagi.';
++            return $request->expectsJson()?response()->json(['message'=>$message],503):redirect()->route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Riwayat'])->with('control_error',$message);
++        }
++        return $request->expectsJson()?response()->json($state)->header('Cache-Control','private, no-store'):
++            redirect()->route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Riwayat'])->with('status',$state['message']);
++    }
++}
+--- /dev/null
++++ b/faros-app/resources/views/workspace/operations/intake-worker.blade.php
+@@ -0,0 +1,14 @@
++@if($operational ?? false)
++<section class="control-feedback" aria-label="Worker scan dan parsing" data-intake-worker>
++    <div class="control-actions"><strong>Scan &amp; Parsing</strong><span class="control-pill">{{ $intakeWorker['label'] }}</span>
++    @if($intakeWorker['supervised'])<span class="control-pill">Penjaga otomatis aktif</span>@endif
++    @if($canManageIntakeWorker && $intakeWorker['can_start'])
++        <form method="post" action="{{ route('intake.worker.start') }}" data-pending-form>@csrf
++            <button class="control-button control-primary" data-pending-label="Mengaktifkan...">{{ $intakeWorker['running']?'Aktifkan Penjaga Worker':'Aktifkan Scan & Parsing' }}</button>
++        </form>
++    @endif
++    <a class="control-link" href="{{ request()->fullUrl() }}" data-premium-nav>Periksa status</a></div>
++    <p>{{ $intakeWorker['message'] }}</p>
++    @if(!$canManageIntakeWorker && !$intakeWorker['running'])<p>Hubungi Admin untuk mengaktifkan worker dari halaman Rekening Koran ini. Dokumen tetap tersimpan; tidak perlu upload ulang.</p>@endif
++</section>
++@endif
+--- /dev/null
++++ b/faros-app/tests/Unit/IntakeWorkerSupervisorTest.php
+@@ -0,0 +1,68 @@
++<?php
++namespace Tests\Unit;
++
++use App\Services\AuditTrailService;
++use App\Services\Intake\{IntakeRuntime,IntakeWorkerSupervisor};
++use Symfony\Component\Process\Process;
++use Tests\TestCase;
++
++class IntakeWorkerSupervisorTest extends TestCase
++{
++    private string $path;
++    protected function setUp(): void
++    {
++        parent::setUp();$this->path=sys_get_temp_dir().'/faros-intake-supervisor-'.bin2hex(random_bytes(8));
++        $this->app->instance(IntakeRuntime::class,new class($this->path) extends IntakeRuntime {
++            public function __construct(private string $testPath){}public function path():string{return $this->testPath;}
++        });
++    }
++    protected function tearDown(): void
++    {
++        foreach(glob($this->path.'*')?:[] as $file)unlink($file);parent::tearDown();
++    }
++    public function test_clean_worker_recycle_starts_a_new_process_and_honors_cooperative_stop(): void
++    {
++        $audit=\Mockery::mock(AuditTrailService::class);$audit->shouldReceive('append')->once()->withArgs(fn($m,$action)=>$m==='intake'&&$action==='worker.restarted')->andReturn('synthetic');$this->app->instance(AuditTrailService::class,$audit);
++        $supervisor=new class($this->path) extends IntakeWorkerSupervisor {
++            public int $spawned=0;public function __construct(private string $testPath){}
++            protected function child(IntakeRuntime $runtime):Process{
++                $this->spawned++;if($this->spawned===2)file_put_contents($this->testPath.'.stop','stop');
++                return new Process([PHP_BINARY,'-r','exit(0);']);
++            }
++            protected function pause(int $milliseconds):void{usleep(10000);}
++        };
++        $this->assertSame(0,$supervisor->run());$this->assertSame(2,$supervisor->spawned);
++        $this->assertSame('stopped',json_decode(file_get_contents($this->path.'.supervisor.json'),true)['state']);
++        $this->assertFalse(app(IntakeRuntime::class)->worker()['supervised']);
++    }
++    public function test_repeated_crash_stops_after_five_failures_without_deleting_or_replaying_jobs(): void
++    {
++        $audit=\Mockery::mock(AuditTrailService::class);$audit->shouldReceive('append')->times(5)->andReturn('synthetic');$this->app->instance(AuditTrailService::class,$audit);
++        $supervisor=new class extends IntakeWorkerSupervisor {
++            public int $spawned=0;
++            protected function child(IntakeRuntime $runtime):Process{$this->spawned++;return new Process([PHP_BINARY,'-r','exit(1);']);}
++            protected function pause(int $milliseconds):void{usleep(1000);}
++        };
++        $this->assertSame(1,$supervisor->run());$this->assertSame(5,$supervisor->spawned);
++        $this->assertSame('failed',json_decode(file_get_contents($this->path.'.supervisor.json'),true)['state']);
++    }
++    public function test_duplicate_supervisor_and_explicit_stop_do_not_spawn_children(): void
++    {
++        $s=new class extends IntakeWorkerSupervisor {protected function child(IntakeRuntime $r):Process{throw new \LogicException('No child expected');}};
++        $lock=fopen($this->path.'.supervisor.lock','c+');flock($lock,LOCK_EX);
++        try{$this->assertSame(0,$s->run());}finally{flock($lock,LOCK_UN);fclose($lock);}
++        file_put_contents($this->path.'.stop','stop');$this->assertSame(0,$s->run());
++    }
++    public function test_runtime_namespace_memory_and_mismatched_target_are_guarded(): void
++    {
++        $runtime=app(IntakeRuntime::class);$key=$runtime->identity();$old=config('database.connections.mysql.database');config(['database.connections.mysql.database'=>$old.'_other']);$this->assertNotSame($key,$runtime->identity());config(['database.connections.mysql.database'=>$old]);
++        foreach(['faros:intake:work','faros:intake:supervise'] as $command)$this->artisan($command,['--runtime-key'=>str_repeat('0',64)])->assertExitCode(1);
++        foreach(['128M','-1','1G'] as $limit){$p=new Process([PHP_BINARY,'-d','memory_limit='.$limit,'-r','require "vendor/autoload.php";$r=new App\\Services\\Intake\\IntakeRuntime;echo json_encode([$r->prepareMemory(),ini_parse_quantity(ini_get("memory_limit"))]);'],base_path());$p->mustRun();$r=json_decode($p->getOutput(),true);$this->assertTrue($r[0]);$this->assertGreaterThanOrEqual(512*1024*1024,$r[1]);}
++    }
++    public function test_explicit_stop_is_not_misrepresented_as_automatic_recovery(): void
++    {
++        $lock=fopen($this->path.'.supervisor.lock','c+');flock($lock,LOCK_EX);
++        try{file_put_contents($this->path.'.supervisor.json',json_encode(['heartbeat'=>time()]));file_put_contents($this->path.'.stop','stop');$this->assertSame('stopping',app(IntakeRuntime::class)->worker()['state']);}
++        finally{flock($lock,LOCK_UN);fclose($lock);}
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Unit/IntakeWorkerLauncherTest.php
+@@ -0,0 +1,72 @@
++<?php
++
++namespace Tests\Unit;
++
++use App\Services\Intake\{IntakeRuntime, IntakeWorkerLauncher};
++use Tests\TestCase;
++
++class IntakeWorkerLauncherTest extends TestCase
++{
++    public function test_fresh_child_loads_project_gd_without_global_ini_changes(): void
++    {
++        $environment=$this->exposed()->childEnvironment();
++        $this->assertStringContainsString('config'.DIRECTORY_SEPARATOR.'php',$environment['PHP_INI_SCAN_DIR']);
++        $process=new \Symfony\Component\Process\Process([PHP_BINARY,'-r','echo extension_loaded("gd") ? "ready" : "missing";'],base_path(),env:$environment);
++        $process->mustRun();$this->assertSame('ready',$process->getOutput());
++    }
++    private function exposed(): IntakeWorkerLauncher
++    {
++        return new class extends IntakeWorkerLauncher {
++            public function executable(): string { return $this->binary(); }
++            public function childEnvironment(): array { return $this->environment(); }
++            public function childCommand(string $binary, array $args, string $log): array { return $this->command($binary, $args, $log); }
++        };
++    }
++
++    public function test_cli_uses_the_installed_php_instead_of_compiled_bindir(): void
++    {
++        $binary = $this->exposed()->executable();
++        $this->assertSame(PHP_BINARY, $binary);
++        $this->assertFileExists($binary);
++    }
++
++    public function test_effective_queue_and_trusted_deployment_environment_are_preserved_without_request_headers(): void
++    {
++        $keys = ['DB_QUEUE_TABLE', 'HTTP_X_QA_UNTRUSTED', 'FAROS_SAP_PAGE_SIZE'];
++        $before = array_combine($keys, array_map('getenv', $keys));
++        try {
++            putenv('DB_QUEUE_TABLE=stale_transport');
++            putenv('HTTP_X_QA_UNTRUSTED=request-context');
++            putenv('FAROS_SAP_PAGE_SIZE=37');
++            config(['queue.default' => 'database', 'queue.connections.database.table' => 'owned_qa_transport', 'queue.connections.database.retry_after' => 901]);
++            $native = $this->exposed()->childEnvironment();
++            $this->assertSame('owned_qa_transport', $native['DB_QUEUE_TABLE']);
++            $this->assertSame('database', $native['QUEUE_CONNECTION']);
++            $this->assertSame('901', $native['DB_QUEUE_RETRY_AFTER']);
++            $this->assertSame('37', $native['FAROS_SAP_PAGE_SIZE']);
++            $this->assertArrayNotHasKey('HTTP_X_QA_UNTRUSTED', $native);
++        } finally {
++            foreach ($before as $key => $value) { putenv($value === false ? $key : $key.'='.$value); }
++        }
++    }
++
++    public function test_detached_command_is_hidden_and_binds_the_expected_runtime(): void
++    {
++        $launcher = $this->exposed();
++        $key = app(IntakeRuntime::class)->identity();
++        $args = ['-d', 'memory_limit=512M', base_path('artisan'), 'faros:intake:supervise', '--env=testing', '--runtime-key='.$key];
++        $command = $launcher->childCommand(PHP_BINARY, $args, sys_get_temp_dir().'/worker-log');
++        if (PHP_OS_FAMILY === 'Windows') {
++            $this->assertSame(['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand'], array_slice($command, 0, 4));
++            $script = mb_convert_encoding(base64_decode($command[4]), 'UTF-8', 'UTF-16LE');
++            $this->assertStringContainsString('-WindowStyle Hidden', $script);
++            $this->assertStringContainsString('--runtime-key='.$key, $script);
++            $this->assertStringContainsString('memory_limit=512M', $script);
++            $this->assertStringNotContainsString('DB_PASSWORD', $script);
++        } else {
++            $this->assertSame('sh', $command[0]);
++            $this->assertContains('--runtime-key='.$key, $command);
++            $this->assertStringContainsString('nohup "$@"', $command[2]);
++        }
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/IntakeWorkerControlTest.php
+@@ -0,0 +1,73 @@
++<?php
++namespace Tests\Feature;
++
++use App\Models\{AuditEvent,Company,Role,User};
++use App\Services\{AuditTrailService,SecurityCatalog};
++use App\Services\Intake\{IntakeRuntime,IntakeWorkerLauncher,ScannerHealth};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{DB,Http};
++use Tests\TestCase;
++
++class IntakeWorkerControlTest extends TestCase
++{
++    use DatabaseTransactions;
++    private User $admin;
++    private string $path;
++    private $lock=null;
++    protected function setUp():void
++    {
++        parent::setUp();Http::preventStrayRequests();app(SecurityCatalog::class)->install();
++        config(['queue.default'=>'database','queue.connections.database.retry_after'=>900]);
++        $this->admin=User::factory()->create();DB::table('user_roles')->insert(['user_id'=>$this->admin->id,'role_id'=>Role::where('code','system_admin')->value('id')]);
++        $this->path=sys_get_temp_dir().'/faros-intake-control-'.bin2hex(random_bytes(8));
++        $this->app->instance(IntakeRuntime::class,new class($this->path) extends IntakeRuntime {public function __construct(private string $testPath){}public function path():string{return $this->testPath;}public function scanner():array{return ['ready'=>true];}});
++        $this->mock(ScannerHealth::class)->shouldReceive('assertReady')->andReturnNull();
++    }
++    protected function tearDown():void
++    {
++        if($this->lock){flock($this->lock,LOCK_UN);fclose($this->lock);}
++        foreach(glob($this->path.'*')?:[] as $file)unlink($file);parent::tearDown();
++    }
++    public function test_admin_starts_once_and_signed_request_is_required_before_launch():void
++    {
++        $launcher=\Mockery::mock(IntakeWorkerLauncher::class);$launcher->shouldReceive('launch')->once()->andReturnUsing(function(){
++            $this->assertSame(1,AuditEvent::where('module','intake')->where('action','worker.start_requested')->count());
++            $this->lock=fopen($this->path.'.supervisor.lock','c+');flock($this->lock,LOCK_EX);file_put_contents($this->path.'.supervisor.json',json_encode(['heartbeat'=>time()]));
++        });$this->app->instance(IntakeWorkerLauncher::class,$launcher);
++        $this->actingAs($this->admin)->postJson('/intake/worker/start')->assertOk()->assertJsonPath('supervised',true)->assertJsonPath('state','restarting');
++        $this->postJson('/intake/worker/start')->assertOk()->assertJsonPath('can_start',false);
++        $event=AuditEvent::where('module','intake')->where('action','worker.start_requested')->sole();$this->assertTrue(app(AuditTrailService::class)->authenticate($event->id));Http::assertNothingSent();
++    }
++    public function test_unauthorized_and_command_injection_are_denied_before_launch():void
++    {
++        $this->mock(IntakeWorkerLauncher::class)->shouldNotReceive('launch');
++        $this->actingAs(User::factory()->create())->postJson('/intake/worker/start',['command'=>'anything'])->assertForbidden();
++        $this->getJson('/intake/worker/status')->assertForbidden();
++        $this->actingAs($this->admin)->postJson('/intake/worker/start',['queue'=>'sap','environment'=>'Production','command'=>'anything'])->assertUnprocessable();
++    }
++    public function test_failed_launcher_never_claims_active_or_exposes_provider_output():void
++    {
++        $this->mock(IntakeWorkerLauncher::class)->shouldReceive('launch')->once()->andThrow(new \RuntimeException('private provider output'));
++        $this->actingAs($this->admin)->postJson('/intake/worker/start')->assertStatus(503)->assertDontSee('private provider output');
++        $this->assertFileDoesNotExist($this->path.'.launch.json');
++        $this->getJson('/intake/worker/status')->assertOk()->assertJsonPath('running',false);
++    }
++    public function test_audit_failure_prevents_launch_and_unavailable_queue_has_no_start_button():void
++    {
++        $this->mock(IntakeWorkerLauncher::class)->shouldNotReceive('launch');
++        config(['queue.default'=>'sync']);$this->actingAs($this->admin)->getJson('/intake/worker/status')->assertOk()->assertJsonPath('can_start',false)->assertJsonPath('state','unavailable');
++        config(['queue.default'=>'database']);
++        $audit=\Mockery::mock(AuditTrailService::class);$audit->shouldReceive('append')->once()->andThrow(new \RuntimeException('Synthetic audit unavailable'));$this->app->instance(AuditTrailService::class,$audit);
++        $this->expectExceptionMessage('Synthetic audit unavailable');app(\App\Services\Intake\IntakeWorkerControl::class)->start($this->admin);
++    }
++    public function test_ui_controls_are_for_admin_and_preview_never_exposes_live_worker():void
++    {
++        $this->actingAs($this->admin)->get('/workspace/statements?mode=operational&tab=Riwayat&environment=Testing')->assertOk()->assertSee('Aktifkan Scan &amp; Parsing',false)->assertSee('data-intake-worker',false);
++        $this->get('/workspace/statements')->assertOk()->assertDontSee('data-intake-worker',false);
++        $reader=User::factory()->create();$company=Company::create(['company_code'=>'INTAKE_UI_'.bin2hex(random_bytes(3)),'company_name'=>'Synthetic intake UI']);
++        DB::table('user_roles')->insert(['user_id'=>$reader->id,'role_id'=>Role::where('code','finance_staff')->value('id')]);
++        DB::table('user_company_access')->insert(['user_id'=>$reader->id,'company_id'=>$company->id,'can_view'=>true,'can_approve'=>false]);
++        $this->actingAs($reader)->get('/workspace/statements?mode=operational&tab=Riwayat&environment=Testing')->assertOk()->assertSee('Hubungi Admin')->assertDontSee('action="'.route('intake.worker.start').'"',false);
++        $this->getJson('/intake/worker/status')->assertOk();$this->postJson('/intake/worker/start')->assertForbidden();
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/RepeatedMetadataCsvTest.php
+@@ -0,0 +1,43 @@
++<?php
++namespace Tests\Feature;
++
++use App\Models\BankAccount;
++use App\Services\Parsing\{StatementParser,StatementValidation};
++use Tests\TestCase;
++
++class RepeatedMetadataCsvTest extends TestCase
++{
++    private function csv(): string
++    {
++        return "Account Number,Account Name,Currency,Start Period,End Period,Opening Balance,Closing Balance,Date,Time,Posting Date,Value Date,Transaction Code,Reference Number,Description,Debit,Credit,Balance\n"
++            ."QA00001234,Synthetic QA,IDR,01 Dec 2026,12 Dec 2026,1000.00,1100.00,12 Dec 2026,12:00:00,02 Dec 2026,03 Dec 2026,101,QA-A,Synthetic debit,100.00,0,900.00\n"
++            ."QA00001234,Synthetic QA,IDR,01 Dec 2026,12 Dec 2026,1000.00,1100.00,12 Dec 2026,12:00:00,04 Dec 2026,05 Dec 2026,102,QA-B,Synthetic credit,0,200.00,1100.00\n";
++    }
++    private function parse(string $csv): array
++    {
++        $path=tempnam(sys_get_temp_dir(),'faros-metadata-csv-');
++        try{file_put_contents($path,$csv);return app(StatementParser::class)->parse($path,'csv',['mode'=>'auto','inventory_errors'=>true],fn()=>null);}finally{unlink($path);}
++    }
++    public function test_named_report_uses_explicit_posting_date_and_constant_source_metadata_without_discarding_rows(): void
++    {
++        $r=$this->parse($this->csv());$this->assertCount(2,$r['rows']);
++        $this->assertSame('2026-12-02',$r['rows'][0]['date']);$this->assertSame('2026-12-04',$r['rows'][1]['date']);
++        $this->assertSame('QA-A',$r['rows'][0]['reference']);$this->assertSame(2,$r['rows'][0]['source_row']);
++        $this->assertSame('2026-12-01',$r['metadata']['period_start']);$this->assertSame('2026-12-12',$r['metadata']['period_end']);
++        $account=(new BankAccount)->forceFill(['id'=>91001,'company_id'=>91001,'environment'=>'Testing','account_number'=>'QA00001234','currency_code'=>'IDR']);
++        $this->assertTrue(app(StatementValidation::class)->check($account,$r,$r['rows'])['validated']);
++        $this->assertSame('12 Dec 2026',$r['source_records'][1]['cells'][7]);
++    }
++    public function test_conflicting_account_or_period_metadata_and_unknown_duplicate_headers_still_fail(): void
++    {
++        foreach([str_replace('QA00001234,Synthetic QA,IDR,01 Dec 2026,12 Dec 2026,1000.00,1100.00,12 Dec 2026,12:00:00,04','DIFFERENT,Synthetic QA,IDR,01 Dec 2026,12 Dec 2026,1000.00,1100.00,12 Dec 2026,12:00:00,04',$this->csv()),str_replace('Value Date','Unknown Date',$this->csv()),"Date,Posting Date,Description,Debit,Credit,Balance\n2026-12-01,2026-12-02,Synthetic,10,0,90\n"] as $csv){
++            try{$this->parse($csv);$this->fail('Ambiguous source accepted');}catch(\DomainException $e){$this->assertSame('PARSER_AMBIGUOUS_COLUMNS',$e->getMessage());}
++        }
++    }
++    public function test_leading_zero_identity_difference_is_not_silently_approved(): void
++    {
++        $csv=str_replace('QA00001234','001234567890',$this->csv());$r=$this->parse($csv);
++        $account=(new BankAccount)->forceFill(['id'=>91001,'company_id'=>91001,'environment'=>'Testing','account_number'=>'1234567890','currency_code'=>'IDR']);
++        $v=app(StatementValidation::class)->check($account,$r,$r['rows']);$this->assertFalse($v['validated']);$this->assertFalse($v['checks']['account_identity']);
++    }
++}
+--- /dev/null
++++ b/scripts/intake-worker-recurrence.php
+@@ -0,0 +1,161 @@
++<?php
++// Local read-only diagnosis / authorized managed-worker activation. Never dumps file contents or credentials.
++if (PHP_SAPI!=='cli') exit(1);
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++use Illuminate\Support\Facades\DB;
++use App\Models\{StatementImport,StatementParseRun};
++$c=config('database.connections.mysql');
++if (!app()->environment('local')||$app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||$c['username']!=='faros_p01_local'||!empty($c['url'])) throw new DomainException('EXACT_LOCAL_REQUIRED');
++$runtime=app(App\Services\Intake\IntakeRuntime::class);$out=__DIR__.'/../docs/evidence/intake-worker-recurrence/2026-12-12/';
++if (!is_dir($out)) mkdir($out,0700,true);$mode=$argv[1]??'status';
++if ($mode==='start') {
++    $state=app(App\Services\Intake\IntakeWorkerControl::class)->start(App\Models\User::findOrFail(1));
++    file_put_contents($out.'worker-start.json',json_encode($state,JSON_PRETTY_PRINT));echo json_encode($state).PHP_EOL;exit;
++}
++if($mode==='record'){
++    $actor=App\Models\User::findOrFail(1);app(App\Services\AccessControl::class)->authorize($actor,'admin.companies');
++    $checksum=hash_file('sha256',$out.'manifest.json');
++    $id=app(App\Services\AuditTrailService::class)->append('intake','maintenance.worker_recurrence_delivered','maintenance','intake-worker-recurrence-20261212',actorId:$actor->id,
++        after:['checksum'=>$checksum,'status'=>'delivered','reason_code'=>'USER_AUTHORIZED_WORKER_RECOVERY','description'=>'Bounded supervised intake runtime and source-confirmed parsing; independent financial approval unchanged.']);
++    $report=['id'=>$id,'manifest_sha256'=>$checksum,'authenticated'=>app(App\Services\AuditTrailService::class)->authenticate($id)];
++    file_put_contents($out.'delivery-audit.json',json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($report);exit;
++}
++if($mode==='runtime-proof'){
++    $cutoff=Carbon\CarbonImmutable::parse(json_decode(file_get_contents($out.'before.json'),true)['at'])->utc();
++    $events=App\Models\AuditEvent::where('entity_type','intake_worker')->where('occurred_at','>=',$cutoff)->orderBy('sequence')->get();
++    $report=['worker'=>$runtime->worker(),'supervisor'=>json_decode(file_get_contents($runtime->path().'.supervisor.json'),true),
++        'events'=>$events->map(fn($e)=>['id'=>$e->id,'action'=>$e->action,'actor_id'=>$e->actor_id,'occurred_at'=>$e->occurred_at?->toIso8601String(),
++            'status'=>$e->after_data['status']??null,'reason_code'=>$e->after_data['reason_code']??null,'authenticated'=>app(App\Services\AuditTrailService::class)->authenticate($e->id)])];
++    file_put_contents($out.'runtime-proof.json',json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);exit;
++}
++if($mode==='workflow-proof'){
++    $report=[];
++    foreach(['4a1dd181','111444e0'] as $prefix){
++        $i=StatementImport::where('id','like',$prefix.'%')->sole();$s=App\Models\BankStatement::where('statement_import_id',$i->id)->latest()->firstOrFail();
++        $approvalIds=App\Models\StatementApproval::where('bank_statement_id',$s->id)->pluck('id')->push($s->id);
++        $events=App\Models\AuditEvent::whereIn('entity_id',$approvalIds)->orderBy('sequence')->get();
++        $report[]=['import'=>$prefix,'statement'=>$s->id,'status'=>$s->status,'period_start'=>$s->period_start,'period_end'=>$s->period_end,
++            'submitted_at'=>$s->submitted_at?->toIso8601String(),'reviewed_at'=>$s->reviewed_at?->toIso8601String(),'approved_at'=>$s->approved_at?->toIso8601String(),
++            'events'=>$events->map(fn($e)=>['id'=>$e->id,'action'=>$e->action,'actor_id'=>$e->actor_id,'occurred_at'=>$e->occurred_at?->toIso8601String(),'authenticated'=>app(App\Services\AuditTrailService::class)->authenticate($e->id)])];
++    }
++    file_put_contents($out.'workflow-proof.json',json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);exit;
++}
++if($mode==='preservation'){
++    $before=json_decode(file_get_contents($out.'before.json'),true);$cutoff=Carbon\CarbonImmutable::parse($before['at'])->utc()->format('Y-m-d H:i:s');$report=[];
++    foreach(['reconciliation_cases','reconciliation_snapshots'] as $table){
++        $column=$table==='reconciliation_cases'?'created_at':'approved_at';
++        $old=DB::table($table)->where($column,'<',$cutoff)->orderBy('id')->get();
++        $report[$table]=['baseline_count'=>$before['preservation'][$table]['count'],'old_count'=>$old->count(),'old_fingerprint_matches'=>hash('sha256',json_encode($old,JSON_THROW_ON_ERROR))===$before['preservation'][$table]['fingerprint'],
++            'concurrent_new'=>DB::table($table)->where($column,'>=',$cutoff)->get(['id',$column])];
++    }
++    file_put_contents($out.'preservation.json',json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);exit;
++}
++if($mode==='verify-sources'){
++    $report=[];
++    foreach(['48780d22','4a9bb439','4a1dd181','111444e0'] as $prefix){
++        $i=StatementImport::where('id','like',$prefix.'%')->sole();app(App\Services\Intake\StatementIntake::class)->assertCleanEvidence($i);
++        $path=app(App\Services\Intake\StatementIntake::class)->privatePath($i);
++        $scan=App\Models\AuditEvent::where('entity_id',$i->id)->where('action','import.scanned')->latest('sequence')->firstOrFail();
++        $s=App\Models\BankStatement::where('statement_import_id',$i->id)->latest()->first();
++        $proof=$s?app(App\Services\Parsing\StatementEvidence::class)->check($s):null;
++        $report[]=['import'=>$prefix,'original_hash_matches'=>hash_equals($i->checksum,hash_file('sha256',$path)),
++            'scan_audit_authenticated'=>app(App\Services\AuditTrailService::class)->authenticate($scan->id),
++            'statement'=>$s?['id'=>$s->id,'status'=>$s->status,'verified_evidence'=>true,'rows'=>count($proof['rows']),'validated'=>$proof['validation']['validated']]:null];
++    }
++    file_put_contents($out.'source-verification.json',json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);exit;
++}
++if($mode==='reparse-danamon'){
++    $i=StatementImport::where('id','like','4a9bb439%')->sole();
++    $run=app(App\Services\Parsing\StatementParsing::class)->request(App\Models\User::findOrFail($i->actor_id),$i->id,
++        ['request_key'=>(string)Ramsey\Uuid\Uuid::uuid5(Ramsey\Uuid\Uuid::NAMESPACE_URL,'faros:intake-worker-recurrence:'.$i->id)]);
++    $report=['id'=>$run->id,'status'=>$run->status];file_put_contents($out.'danamon-request.json',json_encode($report,JSON_PRETTY_PRINT));echo json_encode($report);exit;
++}
++if($mode==='reparse-bca-dmy'){
++    // User explicitly confirmed DD/MM/YYYY for BCA PMI suffix502525 in this conversation.
++    $i=StatementImport::where('id','like','4a1dd181%')->sole();
++    if($i->bank_account_id!==8||$i->company_id!==3||$i->environment!=='Production')throw new DomainException('BCA_SCOPE_CHANGED');
++    $run=app(App\Services\Parsing\StatementParsing::class)->request(App\Models\User::findOrFail($i->actor_id),$i->id,
++        ['request_key'=>(string)Ramsey\Uuid\Uuid::uuid5(Ramsey\Uuid\Uuid::NAMESPACE_URL,'faros:intake-worker-recurrence:bca-dmy:'.$i->id),'mapping'=>['mode'=>'auto','date_order'=>'dmy']]);
++    $report=['id'=>$run->id,'status'=>$run->status,'date_order'=>'dmy','provenance'=>'User confirmed DD/MM/YYYY for BCA PMI suffix502525, 12 December2026'];
++    file_put_contents($out.'bca-date-request.json',json_encode($report,JSON_PRETTY_PRINT));echo json_encode($report);exit;
++}
++if($mode==='reparse-bca-period'){
++    // User confirmed DD/MM/YYYY and bank download period1–10 December2026 for BCA suffix252525.
++    $i=StatementImport::where('id','like','111444e0%')->sole();
++    if($i->bank_account_id!==7||$i->company_id!==3||$i->environment!=='Production')throw new DomainException('BCA_SCOPE_CHANGED');
++    $run=app(App\Services\Parsing\StatementParsing::class)->request(App\Models\User::findOrFail($i->actor_id),$i->id,
++        ['request_key'=>(string)Ramsey\Uuid\Uuid::uuid5(Ramsey\Uuid\Uuid::NAMESPACE_URL,'faros:intake-worker-recurrence:bca-period:'.$i->id),
++            'mapping'=>['mode'=>'auto','date_order'=>'dmy','period'=>['start'=>'2026-12-01','end'=>'2026-12-10','confirmed'=>true]]]);
++    $report=['id'=>$run->id,'status'=>$run->status,'date_order'=>'dmy','period'=>['start'=>'2026-12-01','end'=>'2026-12-10'],'provenance'=>'User chat confirmation for BCA PMI suffix252525, 12 December2026'];
++    file_put_contents($out.'bca-period-request.json',json_encode($report,JSON_PRETTY_PRINT));echo json_encode($report);exit;
++}
++$targets=[];
++if($mode==='probe-danamon'){
++    $i=StatementImport::where('id','like','4a9bb439%')->sole();$path=app(App\Services\Intake\StatementIntake::class)->privatePath($i);
++    try{
++        $r=app(App\Services\Parsing\StatementParser::class)->parse($path,'csv',['mode'=>'auto','inventory_errors'=>true],fn()=>null);
++        $a=App\Models\BankAccount::findOrFail($i->bank_account_id);$v=app(App\Services\Parsing\StatementValidation::class)->check($a,$r,$r['rows']);
++        $matches=App\Models\BankAccount::where('company_id',$i->company_id)->where('environment',$i->environment)->where('is_active',true)->get()->filter(fn($bank)=>strtoupper($bank->account_number)===$r['metadata']['account'])->modelKeys();
++        $report=['rows'=>count($r['rows']),'unparsed'=>count($r['unparsed']??[]),'validated'=>$v['validated'],'checks'=>$v['checks'],'error'=>null,
++            'identity'=>['source_length'=>strlen($r['metadata']['account']??''),'registered_length'=>strlen($a->account_number),'matching_account_ids'=>$matches,'equal_ignoring_leading_zeros'=>ltrim($r['metadata']['account']??'','0')===ltrim(strtoupper($a->account_number),'0')]];
++    }catch(DomainException $e){$report=['error'=>$e->getMessage()];}
++    file_put_contents($out.'danamon-probe.json',json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);exit;
++}
++if($mode==='details'){
++    $reports=[];
++    foreach(['48780d22','4a9bb439','4a1dd181'] as $prefix){
++        $i=StatementImport::where('id','like',$prefix.'%')->sole();$path=app(App\Services\Intake\StatementIntake::class)->privatePath($i);$h=fopen($path,'rb');$rows=[];
++        while(($cells=fgetcsv($h,null,',','"',''))!==false)$rows[]=$cells;
++        fclose($h);$details=[];
++        foreach(array_slice($rows,0,2) as $row){$d=[];foreach($row as $index=>$cell){
++            $cell=(string)$cell;$masked=preg_replace('/\d/','#',$cell);
++            $masked=preg_replace_callback('/[\p{L}]+/u',fn($m)=>in_array(strtolower($m[0]),['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],true)?$m[0]:'W',$masked);
++            $d[]=['index'=>$index,'length'=>strlen($cell),'masked_shape'=>substr($masked,0,100),'keywords'=>array_values(array_unique(array_map('strtolower',preg_match_all('/\b(account|rekening|currency|date|description|saldo|balance|debit|credit|transaction|period|bank|mutasi|awal|akhir|ref|from|to|amount|posting|value|number)\b/i',$cell,$matches)?$matches[0]:[])))];
++        }$details[]=$d;}
++        $reports[]=['import'=>$prefix,'bank_code'=>App\Models\BankAccount::findOrFail($i->bank_account_id)->bank_code,'rows'=>count($rows),'first_records'=>$details,
++            'date_vs_posting_equal'=>count($rows)>1?count(array_filter(array_slice($rows,1),fn($r)=>isset($r[7],$r[9])&&$r[7]===$r[9])):null];
++    }
++    file_put_contents($out.'details.json',json_encode($reports,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($reports,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);exit;
++}
++if($mode==='formats'){
++    $reports=[];
++    foreach(['48780d22','4a9bb439','4a1dd181'] as $prefix){
++        $i=StatementImport::where('id','like',$prefix.'%')->sole();$path=app(App\Services\Intake\StatementIntake::class)->privatePath($i);$report=['import'=>$prefix,'delimiters'=>[]];
++        foreach(['comma'=>',','semicolon'=>';','tab'=>"\t"] as $label=>$separator){
++            $h=fopen($path,'rb');$rows=[];
++            for($n=0;$n<28&&($cells=fgetcsv($h,null,$separator,'"',''))!==false;$n++){
++                $types=[];
++                foreach($cells as $cell){
++                    $cell=trim((string)$cell);$normal=strtolower(trim(preg_replace('/[^a-zA-Z ]/',' ',$cell)));
++                    if(in_array($normal,['date','tanggal','tgl','tgl transaksi','posting date','transaction date','value date','description','narration','keterangan','deskripsi','uraian','reference','referensi','no ref','currency','crrency','ccy','mata uang','debit','debet','withdrawal','credit','kredit','deposit','balance','saldo','saldo akhir','amount','jumlah','mutasi','nominal','db cr','type','tipe','debit credit','d c','no','nomor','transaction id','tanggal valuta','booking date','transaction remarks'],true))$types[]='header:'.$normal;
++                    elseif($cell==='')$types[]='empty';
++                    elseif(preg_match('/^\d{4}-\d\d-\d\d/',$cell))$types[]='iso_date';
++                    elseif(preg_match('/^\x27?(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})(?:\s|$)/',$cell,$m))$types[]=((int)$m[1]>12?'dmy_proven':((int)$m[2]>12?'mdy_proven':'date_ambiguous'));
++                    elseif(preg_match('/^[\d.,() \-+]+$/',$cell))$types[]='number';
++                    elseif(in_array(strtoupper($cell),['DB','CR','D','C'],true))$types[]='direction:'.strtoupper($cell);
++                    else $types[]='redacted_text';
++                }
++                $rows[]=['row'=>$n+1,'columns'=>count($cells),'types'=>$types];
++            }fclose($h);$report['delimiters'][$label]=$rows;
++        }$reports[]=$report;
++    }
++    file_put_contents($out.'formats.json',json_encode($reports,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($reports,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR);exit;
++}
++foreach (['48780d22','4a9bb439','4a1dd181','111444e0'] as $prefix) {
++    $i=StatementImport::where('id','like',$prefix.'%')->sole();
++    $statement=App\Models\BankStatement::where('statement_import_id',$i->id)->latest()->first();
++    $targets[]=['id'=>$i->id,'company_id'=>$i->company_id,'account_id'=>$i->bank_account_id,'environment'=>$i->environment,'status'=>$i->status,'scan_status'=>$i->scan_status,'error_code'=>$i->error_code,'version'=>$i->version,
++        'runs'=>StatementParseRun::where('statement_import_id',$i->id)->orderByDesc('created_at')->get(['id','status','error_code','created_at']),
++        'failed_checks'=>$statement?array_keys(array_filter($statement->source_checks,fn($ok)=>$ok!==true)):[],
++        'progress'=>app(App\Services\Parsing\ParsingProgress::class)->forRun(StatementParseRun::where('statement_import_id',$i->id)->latest()->first())];
++}
++$data=['at'=>now('Asia/Jakarta')->toIso8601String(),'worker'=>$runtime->worker(),
++    'pulse'=>is_file($runtime->path().'.json')?json_decode(file_get_contents($runtime->path().'.json'),true):null,
++    'scanner'=>app(App\Services\Intake\ScannerHealth::class)->check(),
++    'jobs'=>DB::table('jobs')->selectRaw('queue,count(*) as count')->groupBy('queue')->get(),'targets'=>$targets,'preservation'=>[]];
++foreach (['sap_data_sources','sap_snapshots','cash_workflows','cash_snapshots','reconciliation_cases','reconciliation_snapshots','bank_transactions'] as $table) {
++    $rows=DB::table($table)->orderBy('id')->get();$data['preservation'][$table]=['count'=>$rows->count(),'fingerprint'=>hash('sha256',json_encode($rows,JSON_THROW_ON_ERROR))];
++}
++if(in_array($mode,['before','after'],true))file_put_contents($out.$mode.'.json',json_encode($data,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++echo json_encode($data,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
+--- /dev/null
++++ b/scripts/intake-worker-browser.py
+@@ -0,0 +1,88 @@
++"""Isolated Testing intake UI; GET/status only, existing pending deliveries untouched."""
++import ast, base64, json, os, secrets, shutil, socket, subprocess, tempfile, time, urllib.parse, urllib.request
++from pathlib import Path
++
++ROOT=Path(__file__).resolve().parent.parent; APP=ROOT/'faros-app'
++OUT=ROOT/'docs/evidence/intake-worker-recurrence/2026-12-12/browser'; OUT.mkdir(parents=True,exist_ok=True)
++PHP=shutil.which('php'); FLAGS=getattr(subprocess,'CREATE_NO_WINDOW',0); PASSWORD=secrets.token_hex(24)+'Qa1!'
++BOOT="<?php putenv('APP_ENV=testing');require 'vendor/autoload.php';$app=require 'bootstrap/app.php';$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();App\\Services\\TestDatabaseGuard::assertSafe(app()->environment(),config('database.connections.mysql'),app()->configurationIsCached());"
++def php(code):
++    proc=subprocess.run([PHP,'-d','memory_limit=512M'],input=BOOT+code,text=True,cwd=APP,capture_output=True,timeout=60,creationflags=FLAGS)
++    if proc.returncode: raise RuntimeError('Guarded QA PHP failed')
++    return json.loads(proc.stdout)
++fixture=server=browser=cdp=log=None; REQUESTS=[]; ERRORS=[]; errors=[]; failure=None
++result={'scope':'Synthetic Testing intake worker controls GET/status, no actual worker launch or finance mutation','checks':[],'screenshots':[]}
++def check(name,value):
++    result['checks'].append({'name':name,'passed':bool(value)});print(('PASS ' if value else 'FAIL ')+name,flush=True)
++    if not value: raise RuntimeError(name)
++try:
++    fixture=php("$qa=require '../scripts/qa-holding-configuration.php';echo json_encode(Illuminate\\Support\\Facades\\DB::transaction(fn()=>$qa->seed("+json.dumps(PASSWORD)+"))); ")
++    (OUT/'fixture-ids.json').write_text(json.dumps({k:v for k,v in fixture.items() if k!='operator'},indent=2))
++    with socket.socket() as probe: probe.bind(('127.0.0.1',0));port=probe.getsockname()[1]
++    env=os.environ.copy();env.update(APP_ENV='testing',QUEUE_CONNECTION='database',FAROS_HOLDING_COMPANY_IDS='[]')
++    log=(OUT/'server.log').open('w',encoding='utf8')
++    server=subprocess.Popen([PHP,'-d','memory_limit=512M','-S',f'127.0.0.1:{port}','-t','.',str(APP/'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php')],cwd=APP/'public',env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=FLAGS)
++    for _ in range(100):
++        try: urllib.request.urlopen(f'http://127.0.0.1:{port}/login',timeout=2).close();break
++        except Exception: time.sleep(.1)
++    tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++    nodes=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP']
++    exec(compile(ast.unparse(ast.Module(body=nodes,type_ignores=[])),'<owned-cdp>','exec'),globals())
++    profile=Path(tempfile.mkdtemp(prefix='faros-holding-ui-'));chrome=Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'
++    browser=subprocess.Popen([str(chrome),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=FLAGS)
++    for _ in range(100):
++        try: debug=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++        except (OSError,IndexError): time.sleep(.1)
++    pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{debug}/json'));cdp=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'));cdp.socket.settimeout(60)
++    cdp.on_event=lambda method,p: errors.append('runtime_exception') if method=='Runtime.exceptionThrown' else None
++    for method in ['Page.enable','Runtime.enable','Network.enable']:cdp.call(method)
++    def wait(expr,timeout=45):
++        deadline=time.monotonic()+timeout
++        while time.monotonic()<deadline:
++            try:
++                if cdp.js(expr):return
++            except RuntimeError:pass
++            time.sleep(.1)
++        raise RuntimeError('UI readiness timeout')
++    def nav(path):
++        origin=cdp.js('performance.timeOrigin');cdp.call('Page.navigate',{'url':f'http://127.0.0.1:{port}'+path});wait('performance.timeOrigin!=='+repr(origin)+' && document.readyState==="complete"')
++    def capture(name,width,height):
++        cdp.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':1,'mobile':width<600});time.sleep(.3)
++        cdp.js('document.querySelector("[data-intake-worker]").scrollIntoView({block:"start"});true');time.sleep(.2)
++        check(name+'_no_page_overflow',cdp.js('document.documentElement.scrollWidth<=innerWidth+1'))
++        (OUT/(name+'.png')).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']));result['screenshots'].append(name+'.png')
++    cdp.call('Emulation.setDeviceMetricsOverride',{'width':1672,'height':941,'deviceScaleFactor':1,'mobile':False})
++    nav('/login');wait('!!document.querySelector("#email")')
++    cdp.js("document.querySelector('#email').value="+json.dumps(fixture['operator']['email'])+";document.querySelector('#password').value="+json.dumps(PASSWORD)+";document.querySelector('form').requestSubmit();true")
++    wait('location.pathname!=="/login" && !!document.querySelector("[data-global-source]")')
++    nav('/workspace/statements?mode=operational&tab=Riwayat&environment=Testing')
++    wait('!!document.querySelector("[data-intake-worker]")')
++    check('worker_card_has_truthful_status',cdp.js('document.querySelector("[data-intake-worker]").textContent.includes("Scan & Parsing")'))
++    check('admin_has_csrf_activation_form',cdp.js('(()=>{const f=document.querySelector("[data-intake-worker] form");return !!f && !!f.querySelector("[name=_token]").value && f.action.endsWith("/intake/worker/start")})()'))
++    check('form_exposes_no_runtime_command',cdp.js('!document.querySelector("[data-intake-worker] [name=command], [data-intake-worker] [name=queue], [data-intake-worker] [name=environment]")'))
++    for name,w,h in [('intake-worker-desktop',1672,941),('intake-worker-desktop1366',1366,900),('intake-worker-mobile',390,844)]:capture(name,w,h)
++    cdp.js('window.workerStatus=null;fetch("/intake/worker/status",{headers:{Accept:"application/json"}}).then(r=>r.json()).then(s=>window.workerStatus=s);true')
++    wait('window.workerStatus!==null')
++    check('status_has_sanitized_worker_state',cdp.js('typeof workerStatus.running==="boolean" && !!workerStatus.label && !JSON.stringify(workerStatus).includes("php.exe") && !JSON.stringify(workerStatus).includes("password")'))
++    check('no_javascript_exceptions',not errors)
++    cdp.js("document.querySelector('form[action$=\"/logout\"]').requestSubmit();true");wait('location.pathname==="/login"')
++except Exception as error:
++    failure=type(error).__name__+': '+str(error)
++    if cdp:
++        try:(OUT/'failure.png').write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png'})['data']))
++        except Exception:pass
++finally:
++    if cdp:
++        try:cdp.call('Browser.close')
++        except Exception:pass
++    if browser:
++        try:browser.wait(timeout=10)
++        except subprocess.TimeoutExpired:browser.terminate();browser.wait(timeout=10)
++    if server:server.terminate();server.wait(timeout=10)
++    if log:log.close()
++    if fixture:
++        try:result['qa_retired']=php('$f=json_decode('+json.dumps(json.dumps(fixture)) +",true);$qa=require '../scripts/qa-holding-configuration.php';echo json_encode($qa->retire($f));")
++        except Exception:result['qa_retired']=False
++    result.update(failure=failure,javascript_errors=errors,processes_stopped=(server is None or server.poll() is not None) and (browser is None or browser.poll() is not None))
++    (OUT/'results.json').write_text(json.dumps(result,indent=2),encoding='utf8');print(json.dumps({'passed':sum(c['passed'] for c in result['checks']),'failure':failure,'retired':result.get('qa_retired')}),flush=True)
++    if failure or not result.get('qa_retired'):raise SystemExit(1)
+--- /dev/null
++++ b/scripts/intake-worker-delivery.py
+@@ -0,0 +1,68 @@
++"""Build scoped delivery evidence without restoring dirty shared files."""
++from pathlib import Path
++import difflib
++import hashlib
++import json
++import subprocess
++import xml.etree.ElementTree as ET
++
++ROOT = Path(__file__).resolve().parents[1]
++OUT = ROOT / 'docs/evidence/intake-worker-recurrence/2026-12-12'
++EXISTING = json.loads((OUT / 'ownership.json').read_text(encoding='utf-8'))
++NEW = [
++    'faros-app/app/Services/Intake/IntakeWorkerLauncher.php',
++    'faros-app/app/Services/Intake/IntakeWorkerSupervisor.php',
++    'faros-app/app/Services/Intake/IntakeWorkerControl.php',
++    'faros-app/app/Http/Controllers/IntakeWorkerController.php',
++    'faros-app/resources/views/workspace/operations/intake-worker.blade.php',
++    'faros-app/tests/Unit/IntakeWorkerSupervisorTest.php',
++    'faros-app/tests/Unit/IntakeWorkerLauncherTest.php',
++    'faros-app/tests/Feature/IntakeWorkerControlTest.php',
++    'faros-app/tests/Feature/RepeatedMetadataCsvTest.php',
++    'scripts/intake-worker-recurrence.php',
++    'scripts/intake-worker-browser.py',
++    'scripts/intake-worker-delivery.py',
++]
++
++def write(name, value):
++    (OUT / name).write_text(json.dumps(value, indent=2) + '\n', encoding='utf-8')
++
++cases = {}
++for name in ['supervisor-tests.xml', 'initial-control-format-tests.xml', 'corrected-format-tests.xml',
++             'targeted-tests.xml', 'final-focused-tests.xml', 'security-workflow-tests.xml',
++             'final-runtime-tests.xml', 'real-scanner-tests.xml']:
++    for case in ET.parse(OUT / name).iter('testcase'):
++        status = 'failed' if case.find('failure') is not None or case.find('error') is not None else 'skipped' if case.find('skipped') is not None else 'passed'
++        cases[case.get('classname') + '::' + case.get('name')] = {
++            'source': name, 'assertions': int(case.get('assertions', 0)), 'status': status}
++write('test-verification.json', {
++    'unique_cases': len(cases), 'passed': sum(c['status'] == 'passed' for c in cases.values()),
++    'skipped': sum(c['status'] == 'skipped' for c in cases.values()),
++    'assertions': sum(c['assertions'] for c in cases.values()),
++    'failures': sum(c['status'] == 'failed' for c in cases.values()), 'cases': cases})
++
++manifest = []
++patch = []
++lint = []
++php = r'C:\Program Files (x86)\PHP\php-8.5.10\php.exe'
++for name in EXISTING + NEW:
++    path = ROOT / name
++    raw = path.read_bytes()
++    baseline = OUT / 'preimages' / name
++    old = baseline.read_bytes() if name in EXISTING else b''
++    manifest.append({'path': name, 'status': 'modified' if name in EXISTING else 'new',
++                     'sha256': hashlib.sha256(raw).hexdigest(),
++                     'preimage_sha256': hashlib.sha256(old).hexdigest() if name in EXISTING else None})
++    patch.extend(difflib.unified_diff(old.decode('utf-8-sig').splitlines(keepends=True),
++                 raw.decode('utf-8-sig').splitlines(keepends=True),
++                 fromfile='a/' + name if name in EXISTING else '/dev/null', tofile='b/' + name))
++    if name.endswith('.php') and not name.endswith('.blade.php'):
++        result = subprocess.run([php, '-l', str(path)], cwd=ROOT, capture_output=True, text=True)
++        lint.append({'path': name, 'passed': result.returncode == 0, 'output': result.stdout.strip() + result.stderr.strip()})
++write('manifest.json', manifest)
++write('php-lint.json', lint)
++(OUT / 'owned.patch').write_text(''.join(patch), encoding='utf-8')
++if not all(item['passed'] for item in lint):
++    raise SystemExit('PHP lint failed; inspect evidence')
++print(json.dumps({'owned_files': len(manifest), 'lint_passed': len(lint),
++                  **{k: v for k, v in json.loads((OUT / 'test-verification.json').read_text()).items() if k != 'cases'}}))
