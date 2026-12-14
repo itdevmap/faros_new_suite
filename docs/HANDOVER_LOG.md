@@ -4,6 +4,24 @@ Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsi
 
 Path ini dipertahankan untuk tautan atau tooling lama.
 
+## 2026-12-12 · Bank-to-GL dan saldo awal SAP
+
+Web port 8001 memakai `APP_ENV=local` sedangkan worker SAP memakai `production`. Snapshot `#f1b1e2ba` memiliki bukti saldo GL yang sudah selesai di namespace worker. Konfigurasi privat web diselaraskan ke `APP_ENV=production`. Blade Bank-to-GL memperbaiki teks kondisi status dan mengirim revisi sumber global pada form pengambilan saldo. Rollback melalui konfigurasi environment dan Blade terkait. Tidak diperlukan migrasi atau pengambilan ulang bukti SAP untuk snapshot ini.
+
+Reproduksi GET dengan konteks operasional yang sama menghasilkan HTTP 200 dan tampilan perbandingan BCA •5454 untuk 1–10 Desember. Bukti GL terverifikasi dan selisih mutasi serta saldo akhir sama-sama Rp117.391.793. Port 8001 dan worker SAP aktif. Tes saldo GL terisolasi lulus 12 tes dengan 78 asersi. [Konfigurasi runtime](operations/configuration.md)
+
+## 2026-12-12 · Pencarian kandidat pada Matching Bank
+
+Workbench kini menyediakan **Cari Kandidat SAP** bagi akun yang berwenang saat otomatisasi belum tersedia. Form memakai route pencarian yang sudah ada. JavaScript memantau antrean untuk rekening, snapshot, dan cut-off terpilih lalu menyegarkan hasil. Pengembalian dapat dilakukan pada Blade workbench dan skripnya tanpa migrasi.
+
+Render operasional BCA •5454 pada cut-off 10 Desember merespons HTTP 200 dengan tombol dan scope yang cocok untuk Administrator Konfigurasi. Worker `bank_matching` aktif. Ketiga tes QA lulus dengan 53 asersi. Pemeriksaan JavaScript mengonfirmasi polling dan refresh setelah respons selesai. Rekening koran `#2bb04443` sudah disetujui dan 109 mutasi menunggu pencarian oleh pengguna berizin. [Rekonsiliasi Bank](modules/bank-reconciliation.md)
+
+## 2026-12-12 · Pemindaian CSV rekening koran
+
+CSV `#2bb04443` mencapai batas scan awal dan kembali timeout pada 135 detik. Diagnostik dengan ClamAV terhadap berkas asli dan checksum terverifikasi menghasilkan scan bersih dalam 149 detik. Konfigurasi lokal memakai batas 240 detik dengan timeout job 285 detik dan lease scan 330 detik. Worker intake Production dimulai ulang. Riwayat hanya menampilkan peringatan kesiapan ketika scanner melaporkan belum siap. Pemulihan konfigurasi dapat dilakukan melalui `.env`, konfigurasi intake, job scan, dan Blade terkait. Tidak ada migrasi.
+
+Retry pengguna menyelesaikan scan normal dalam 87 detik pada 10:02:10 WIB. Parser otomatis berhenti dengan `PARSER_DATE_AMBIGUOUS`. Pemeriksaan baca saja atas sumber yang sama mengonfirmasi dua kemungkinan periode menurut urutan tanggal. Pengunggah dapat mengonfirmasi periode bank melalui **Urutan tanggal CSV** di **Spreadsheet Mapping** dan mengajukan parsing ulang. Form dapat digunakan pada render HTTP 200. Tes intake terisolasi mencatat 6 lulus, 29 asersi, dan 3 tes scanner opsional dilewati. [Konfigurasi scanner](operations/configuration.md)
+
 ## 2026-12-10 · Inbox Masuk dan Dokumen Bank
 
 Perubahan mencakup registry navigasi, alias Inbox Masuk, dan header workspace Dokumen Bank serta Kartu Kredit. Tautan Email Inbox lama tetap diterima. Perubahan dapat dikembalikan melalui registry, Blade, dan CSS workspace tanpa migrasi. Regresi navigasi, Gmail, rekening koran, dan Kartu Kredit lulus pada schema QA terisolasi dengan 32 tes dan 517 asersi. [Navigasi FAROS](ui-ux/navigation.md)

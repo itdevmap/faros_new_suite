@@ -46,6 +46,35 @@ class BankWorkbenchAutomationTest extends TestCase
         return '/workspace/bank?'.http_build_query($extra+['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']);
     }
 
+    public function test_workbench_queues_candidate_search_without_an_automation_policy(): void
+    {
+        $this->actingAs($this->maker)->get($this->url())->assertOk()
+            ->assertSee('data-auto-enabled="0"', false)
+            ->assertSee('Cari Kandidat SAP')
+            ->assertSee('Pencarian kandidat SAP untuk mutasi ini belum selesai.');
+
+        $this->post(route('bank.matching.store'), [
+            'bank_account_id' => $this->account->id,
+            'sap_snapshot_id' => $this->sap->id,
+            'cutoff' => '2026-11-02',
+            'request_key' => (string) Str::uuid(),
+        ])->assertRedirect();
+
+        $run = \App\Models\BankMatchingRun::where('bank_account_id', $this->account->id)->sole();
+        $this->assertSame('queued', $run->status);
+        $this->get($this->url())->assertOk()
+            ->assertSee('data-search-run=', false)
+            ->assertDontSee('Cari Ulang Kandidat SAP');
+
+        app(SmartBankMatching::class)->execute($run->id);
+        $this->assertSame('completed', $run->fresh()->status);
+        $this->get($this->url())->assertOk()
+            ->assertSee('Cari Ulang Kandidat SAP')
+            ->assertSee('Terima Saran ke Draft');
+        $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
+        $this->assertSame(0, ReconciliationCase::where('company_id', $this->company->id)->count());
+    }
+
     public function test_returning_to_completed_context_refreshes_review_candidates_once(): void
     {
         foreach ([1, 2] as $i) { $this->objects['JournalEntries'][$i]['Reference'] = 'NO_BANK_REFERENCE'; }

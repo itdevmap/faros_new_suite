@@ -156,6 +156,12 @@ class BankGlOpeningEvidenceTest extends TestCase
         $state['updated_at']=time()-1000;
         \Illuminate\Support\Facades\Cache::store('file')->put($key.':state',$state,3600);
         $this->assertSame('failed',$s->state($this->sap->id)['status']);
+        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
+            'tab' => 'Bank-to-GL', 'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
+        ]))->assertOk()
+            ->assertSee('Pengambilan saldo awal GL tertahan.')
+            ->assertSee('name="_source_revision"', false)
+            ->assertDontSee('@elseUntuk');
         $this->assertSame($state['run_id'],$s->request($this->maker,$this->sap->id)['run_id']);
         Queue::assertPushed(PrepareBankGlOpening::class,1);
         $s->execute($state['actor_id'],$this->sap->id,$state['run_id']);

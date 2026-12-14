@@ -4,10 +4,14 @@
 <div class="control-feedback" data-gl-opening data-status="{{ $openingState['status'] }}" data-status-url="{{ route('bank.gl-opening.status',$snapshot->id) }}">
     <strong>Saldo awal GL dari SAP</strong>
     <p role="status" data-gl-opening-label>
-        @if($openingState['status']==='completed')Saldo awal GL berhasil diperiksa. Perbandingan memakai saldo awal ditambah mutasi periode.
-        @elseif($openingBusy){{ $openingState['status']==='queued'?'Menunggu worker SAP':'Membaca riwayat jurnal SAP' }} · {{ $openingState['progress']??0 }}%
-        @elseif($openingState['status']==='failed')Pengambilan belum berhasil. Saldo yang belum terbukti tetap tidak dihitung.
-        @elseUntuk saldo GL historis yang belum tersedia, ambil saldo awal beserta bukti jurnal dari SAP Testing.
+        @if($openingState['status']==='completed')
+            Saldo awal GL berhasil diperiksa. Perbandingan memakai saldo awal ditambah mutasi periode.
+        @elseif($openingBusy)
+            {{ $openingState['status']==='queued'?'Menunggu worker SAP':'Membaca riwayat jurnal SAP' }} · {{ $openingState['progress']??0 }}%
+        @elseif($openingState['status']==='failed')
+            Pengambilan saldo awal GL tertahan. Saldo yang belum terbukti tetap kosong.
+        @else
+            Ambil saldo awal beserta bukti jurnal historis dari sumber SAP terpilih.
         @endif
     </p>
     @if($openingBusy)<progress max="100" value="{{ $openingState['progress']??0 }}" aria-label="Progres pengambilan saldo GL" data-gl-opening-progress></progress>@endif
@@ -15,7 +19,12 @@
     @elseif(($openingState['reason']??null)==='SAP_BANK_GL_WORKER_STOPPED')<p>Worker SAP belum memproses antrean atau terhenti. Jalankan kembali FAROS beserta worker SAP; antrean yang sama akan dilanjutkan tanpa membuat permintaan ganda.</p>
     @elseif($openingState['status']==='failed')<p>Periksa koneksi dan worker SAP. Kode pemeriksaan: {{ $openingState['reason']??'SAP_BANK_GL_PREPARATION_FAILED' }}</p>@endif
     @if(app(\App\Services\AccessControl::class)->allows(auth()->user(),'sap.sync.execute',$account->company_id))
-    <form method="post" action="{{ route('bank.gl-opening.prepare') }}" data-pending-form>@csrf<input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}"><input type="hidden" name="account_id" value="{{ $account->id }}"><button class="control-button control-primary" type="submit" data-pending-label="Mengantrekan…" @disabled($openingBusy)>{{ $openingState['status']==='failed'?'Coba Lagi':'Ambil Saldo GL dari SAP' }}</button></form>
+    <form method="post" action="{{ route('bank.gl-opening.prepare') }}" data-pending-form>
+        @include('workspace.pages.v2.source-fields')
+        <input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}">
+        <input type="hidden" name="account_id" value="{{ $account->id }}">
+        <button class="control-button control-primary" type="submit" data-pending-label="Mengantrekan…" @disabled($openingBusy)>{{ $openingState['status']==='failed'?'Coba Lagi':'Ambil Saldo GL dari SAP' }}</button>
+    </form>
     @endif
 </div>
 @endif

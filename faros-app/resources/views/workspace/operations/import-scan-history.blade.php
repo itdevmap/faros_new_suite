@@ -19,5 +19,7 @@
 </tr>
 @empty<tr><td colspan="5" class="ops-empty">Tidak ada dokumen sesuai akses/filter.</td></tr>@endforelse
 </tbody></table></div><div class="control-pagination">{{ $imports->links() }}</div>
-<p class="control-caption">Scanner belum siap: administrator memperbaiki konfigurasi/definisi virus dahulu, lalu muat ulang untuk retry. Approval dan rekonsiliasi tetap proses terpisah.</p>
+@if($imports->isNotEmpty() && !app(\App\Services\Intake\IntakeRuntime::class)->scanner()['ready'])
+<p class="control-caption">Scanner belum siap. Hubungi administrator untuk memeriksa konfigurasi dan definisi virus, lalu muat ulang halaman.</p>
+@endif
 </x-ui.card>

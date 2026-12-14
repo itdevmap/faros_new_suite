@@ -2,7 +2,9 @@ export function mountBankWorkbench(root) {
     const page = root.querySelector('[data-bank-workbench]');
     if (!page || page.dataset.mounted) return;
     page.dataset.mounted = 'true';
-    if (page.dataset.autoEnabled !== '1') return;
+    const automatic = page.dataset.autoEnabled === '1';
+    const searchRun = page.dataset.searchRun;
+    if (!automatic && !searchRun) return;
     const panel = page.querySelector('[data-auto-progress]');
     const message = page.querySelector('[data-auto-message]');
     const retry = page.querySelector('[data-auto-retry]');
@@ -57,8 +59,11 @@ export function mountBankWorkbench(root) {
         } catch (error) { if (current()) show(error.message || 'Otomatisasi belum dapat dijalankan.', true); }
         finally { active = false; }
     }
-    retry.addEventListener('click', () => { clearTimeout(timer); if (controller.signal.aborted) { location.reload(); return; } void start(true); });
-    if (page.dataset.autoNeedRequest === '1') void start();
+    retry.addEventListener('click', () => { clearTimeout(timer); if (!automatic || controller.signal.aborted) { location.reload(); return; } void start(true); });
+    if (!automatic) {
+        show('Pencarian kandidat SAP sedang diproses oleh worker…');
+        void poll(searchRun, true);
+    } else if (page.dataset.autoNeedRequest === '1') void start();
     else if (['queued', 'preparing_review'].includes(page.dataset.autoState) && page.dataset.autoRun) void poll(page.dataset.autoRun);
     else if (page.dataset.autoState === 'blocked') show('Persiapan review otomatis tertahan. Periksa bukti, izin, hold, atau kebijakan sebelum mencoba lagi.', true);
     window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); controller.abort(); }, {once: true});

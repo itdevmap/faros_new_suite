@@ -4,6 +4,8 @@
 
 Input berupa approved statement, rekening terpetakan ke GL, dan snapshot SAP sesuai scope. Bank-to-GL menampilkan gross in/out, selisih neto, opening/closing bila terbukti, dan saldo belum dialokasikan kedua sisi. Daftar GL dapat membuka konteks kandidat di workbench Bank. Neto nol tidak membuktikan rekonsiliasi selesai.
 
+Di **Rekonsiliasi Bank → Matching**, akun dengan izin membuat pencocokan dapat memilih **Cari Kandidat SAP** saat otomatisasi belum tersedia. Worker memproses rekening, snapshot, dan cut-off yang dipilih. Progres dan hasil muncul di tampilan Matching. Kandidat yang layak bisa diteruskan ke draft untuk review dan approval FAROS.
+
 | Jalur | Perilaku |
 |---|---|
 | Matching | Exact, partial, multi-allocation dan group proposal tunduk pada evidence, arah, currency, cutoff dan kapasitas. IP/OP dan baris jurnal terkait memakai satu cash leg |

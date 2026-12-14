@@ -13,7 +13,7 @@ class ScanStatement implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 180;
+    public int $timeout = 285;
 
     public int $uniqueFor = 900;
 

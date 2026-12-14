@@ -7,11 +7,14 @@
     $wbNext = $wbIndex !== false && $wbIndex + 1 < $transactions->count() ? $transactions[$wbIndex+1] : null;
     $wbCanPrepareDraft = $selected && $abilities['create'] && !in_array($wbState?->workflow_status,['ON_HOLD','RETURNED','REJECTED','FINALIZED'],true) && $wbLabel['code'] !== 'MATCHED';
     $wbManual = $wbCanPrepareDraft && !$wbLabel['stale'];
+    $wbLatestRun = $workbench['latest'];
+    $wbSearchPending = in_array($wbLatestRun?->status, ['queued', 'running'], true);
 @endphp
 <div class="wb-grid" data-bank-workbench data-canonical-workspace="bank-matching"
     data-auto-enabled="{{ $workbench['automatic'] && $transactions->total()>0 ? '1':'0' }}"
     data-auto-url="{{ route('bank.automation.request') }}" data-account="{{ $account->id }}" data-snapshot="{{ $snapshot->id }}" data-cutoff="{{ $cutoff }}"
     data-auto-need-request="{{ $workbench['needRequest']?'1':'0' }}" data-auto-state="{{ $workbench['autoState']['status'] }}" data-auto-run="{{ $workbench['latest']?route('bank.matching.status',$workbench['latest']->id):'' }}"
+    @if($wbSearchPending) data-search-run="{{ route('bank.matching.status', $wbLatestRun->id) }}" @endif
     data-source-revision="{{ request()->attributes->get('faros.context')['revision']??'' }}">
 @if($workbench['referenceException']['definition']['enabled']??false)
 <div class="control-feedback" data-reference-exception style="grid-column:1/-1;margin:0" role="status"><strong>Pengecualian referensi sementara aktif.</strong> Untuk sosialisasi, kecocokan referensi dianggap terpenuhi dan poin referensi diberikan penuh. Berlaku untuk seluruh sumber/perusahaan yang berwenang sampai dinonaktifkan kembali; bukti referensi asli tetap ditampilkan apa adanya.
@@ -25,6 +28,20 @@
     <form method="get" class="wb-search"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Matching"><input type="hidden" name="account_id" value="{{ $account->id }}"><input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><label><span class="sr-only">Cari ID transaksi bank</span><input name="q" value="{{ request('q') }}" maxlength="64" placeholder="Cari ID transaksi bank"></label><label><span class="sr-only">Filter status matching</span><select name="matching_status" aria-label="Filter status matching"><option value="">Semua status</option>@foreach(['MATCHED'=>'Matched','UNMATCHED'=>'Unmatched','NEEDS_REVIEW'=>'Perlu Review','PARTIAL_MATCH'=>'Sebagian','ON_HOLD'=>'Ditahan'] as $key=>$text)<option value="{{ $key }}" @selected(request('matching_status')===$key)>{{ $text }}</option>@endforeach</select></label><button type="submit" class="control-button">Terapkan</button></form>
     <div class="wb-chips"><span>{{ $account->bank_code }} · ••••{{ $account->last_four }}</span><span>Sampai {{ \Carbon\Carbon::parse($cutoff)->translatedFormat('d M Y') }}</span><span>{{ $workbench['automatic']?'Matching & persiapan review otomatis':'Bukti & approval sesuai hak akses' }}</span></div>
     @include('workspace.pages.bank-filters')
+    @if($transactions->total() > 0 && !$workbench['automatic'] && !$wbSearchPending)
+        @if($abilities['create'])
+            <form method="post" action="{{ route('bank.matching.store') }}" class="wb-chips" data-pending-form>
+                @include('workspace.pages.v2.source-fields')
+                <input type="hidden" name="bank_account_id" value="{{ $account->id }}">
+                <input type="hidden" name="sap_snapshot_id" value="{{ $snapshot->id }}">
+                <input type="hidden" name="cutoff" value="{{ $cutoff }}">
+                <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+                <button class="control-button control-primary" type="submit" data-pending-label="Mengantrekan…">{{ $wbLatestRun ? 'Cari Ulang Kandidat SAP' : 'Cari Kandidat SAP' }}</button>
+            </form>
+        @elseif(!$wbLatestRun)
+            <p class="wb-chips control-caption">Pencarian awal memerlukan akun dengan izin membuat pencocokan untuk perusahaan rekening ini.</p>
+        @endif
+    @endif
     <div class="control-scroll wb-table-wrap"><table data-bank-transactions><thead><tr><th>Tanggal</th><th>Deskripsi Mutasi</th><th>Nominal</th><th>Status</th></tr></thead><tbody>
     @forelse($transactions as $tx)
         @php($label=$workbench['labels'][$tx->id])
@@ -44,6 +61,9 @@
         @if($wbNext)<a data-premium-nav class="wb-arrow" aria-label="Transaksi berikutnya" href="{{ request()->fullUrlWithQuery(['bank_transaction_id'=>$wbNext->id,'candidate_page'=>null,'case_id'=>null]) }}">›</a>@else<span class="wb-arrow disabled" aria-disabled="true">›</span>@endif
     </div></header>
     <div class="wb-progress" data-auto-progress role="status" aria-live="polite" hidden><span class="premium-spinner" aria-hidden="true"></span><span data-auto-message>Memeriksa status pencocokan sistem…</span><button type="button" class="control-button" data-auto-retry hidden>Coba lagi</button></div>
+    @if($wbLatestRun?->status === 'failed' && !$workbench['automatic'])
+        <p class="control-feedback" role="status">{{ \App\Support\OperationMessage::forCode($wbLatestRun->error_code) }}</p>
+    @endif
     @if($selected)
     @if($linked = ($workbench['linkedCase'] ?? null))
         <a class="control-link" href="{{ route('workspace.show', ['module'=>$linked->module, 'mode'=>'operational', 'tab'=>config('v2.'.$linked->module.'_workspace')?'Approval':'Alokasi', 'case_id'=>$linked->id, 'source_id'=>$linked->sap_data_source_id, 'cutoff'=>$linked->cutoff, 'currency'=>$linked->currency_code]) }}">Lihat proses {{ strtoupper($linked->module) }}</a>
@@ -102,7 +122,9 @@
                 <details class="wb-explain"><summary>Alasan & hubungan dokumen</summary><dl>@foreach($p['hard_constraints'] as $constraint=>$pass)<div><dt>{{ str_replace('_',' ',$constraint) }}</dt><dd class="{{ $pass?'wb-positive':'wb-negative' }}">{{ $constraint==='strong_reference'&&($p['reference_verification']['waived']??false)?'Pengecualian sementara':($pass?'Terpenuhi':'Belum terpenuhi') }}</dd></div>@endforeach</dl><p>Referensi SAP: {{ implode(' · ',$p['references']??[])?:'Tidak tersedia' }}</p>@foreach($p['document_links']??[] as $link)<p>Invoice #{{ $link['DocEntry']??'?' }} · {{ $link['InvoiceType']??'Tipe belum tersedia' }} · {{ $link['SumApplied']??'Nilai belum tersedia' }}</p>@endforeach</details>
                 @if($workbench['manualAllowed'] && app(\App\Services\Reconciliation\ManualBankCandidateReview::class)->supports($p))<details class="wb-manual-review"><summary>Review rekomendasi ini</summary><p>Referensi otomatis belum cocok. Konfirmasi setelah memeriksa dokumen asli; draft tetap memerlukan pemeriksaan.</p><form method="post" action="{{ route('bank.matching.manual',$workbench['result']->id) }}" data-pending-form>@csrf<input type="hidden" name="candidate_id" value="{{ $candidate->id }}"><input type="hidden" name="state_version" value="{{ $wbState->version }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><label><input type="checkbox" name="evidence_reviewed" value="1" required> Saya telah memeriksa bukti bank dan SAP.</label><button class="control-button" data-pending-label="Memeriksa bukti…">Buat draft review</button></form></details>@endif
             </article>
-        @empty<p class="ops-empty">{{ $workbench['latest']&&in_array($workbench['latest']->status,['queued','running'])?'Sistem sedang menelusuri bukti SAP.':'Belum ada kandidat terverifikasi untuk mutasi ini.' }}</p>@endforelse
+        @empty
+            <p class="ops-empty">{{ $wbSearchPending ? 'Pencarian bukti SAP sedang berlangsung.' : ($wbLatestRun?->status === 'completed' ? 'Belum ada kandidat terverifikasi untuk mutasi ini.' : 'Pencarian kandidat SAP untuk mutasi ini belum selesai.') }}</p>
+        @endforelse
         @if(request()->boolean('all_candidates')){{ $workbench['candidates']->links() }}@endif
         <p class="wb-footnote">Skor menjelaskan urutan rekomendasi. Hanya exact match unik dengan seluruh syarat terpenuhi yang diproses otomatis.</p>
     </section><aside class="wb-box wb-evidence" aria-label="Bukti dan referensi"><h3><x-ui.icon name="shield" :size="19"/> Bukti & Referensi</h3>
