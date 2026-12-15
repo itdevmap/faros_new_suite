@@ -160,10 +160,13 @@ class IntakeController extends Controller
         if (! app(AccessControl::class)->companyIds($r->user(), 'bank.statement.upload')) {
             app(AccessControl::class)->authorize($r->user(), 'bank.statement.upload');
         }
-        $d = $r->validate(['bank_account_id' => ['required', 'integer', 'exists:bank_accounts,id'], 'file' => ['required', 'file', 'max:10240']]);
+        $d = $r->validate(['bank_account_id' => ['required', 'integer', 'exists:bank_accounts,id'], 'file' => ['required', 'file', 'max:10240'],
+            'period_start'=>['nullable','required_with:period_end','date_format:Y-m-d'],
+            'period_end'=>['nullable','required_with:period_start','date_format:Y-m-d','after_or_equal:period_start','before_or_equal:'.now('Asia/Jakarta')->toDateString()]]);
         try {
             $file = $r->file('file');
-            $i = app(StatementIntake::class)->upload($r->user(), (int) $d['bank_account_id'], $file->getRealPath(), $file->getClientOriginalName());
+            $i = app(StatementIntake::class)->upload($r->user(), (int) $d['bank_account_id'], $file->getRealPath(), $file->getClientOriginalName(),
+                period:!empty($d['period_start'])?['start'=>$d['period_start'],'end'=>$d['period_end']]:null);
         } catch (DomainException $e) {
             $this->rejected($r, $e);
             if ($r->expectsJson()) {

@@ -19,6 +19,7 @@
 @if($tab==='Upload Manual')
 <div class="ops-grid"><x-ui.card title="Upload Rekening Koran" icon="statement"><form method="post" action="{{ route('intake.upload') }}" enctype="multipart/form-data" data-ops-upload>@csrf
 @include('workspace.operations.upload-bank-account')
+@include('workspace.operations.upload-period')
 @if($uploadAccountLimitReached??false)<p class="ops-note" role="status">Lebih dari 500 rekening dapat diupload. Pilih perusahaan pada Sumber Global untuk mempersempit daftar.</p>@endif<label class="ops-drop"><x-statements-icon name="upload" :size="45"/><strong>Pilih rekening koran</strong><span>Pilih PDF, CSV, XLS, atau XLSX</span><input name="file" type="file" accept=".pdf,.csv,.xls,.xlsx" required><small>Maksimal 10 MB. Format diperiksa di server; file aktif/berbahaya ditolak.</small></label><button class="control-button control-primary" type="submit" @disabled($uploadAccounts->isEmpty())>Upload & Periksa</button><div data-upload-progress hidden role="status"><progress max="100" value="0"></progress><span></span></div><p data-upload-feedback role="status" class="ops-note"></p></form></x-ui.card>
 @include('workspace.pages.bank-master')</div>
 @elseif($tab==='Email Inbox')

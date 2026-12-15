@@ -65,6 +65,8 @@ class CsvAutoMapper
         $candidates = [];
         if (in_array($format, ['xlsx', 'xls'], true)) {
             $source = app(SourceExtractor::class)->extract($path, $format, $mapping, $progress);
+            $namedExcel = app(CimbExcelLayout::class)->adapt($source);
+            if ($namedExcel) $source = $namedExcel['source'];
             foreach (array_slice($source['grid'], 0, 100) as $index => $record) {
                 if ($columns = $this->columns($record['cells'])) {
                     $candidates[] = ['worksheet', $index, $columns];
@@ -287,9 +289,9 @@ class CsvAutoMapper
         $source['text'] = $text;
         $source['grid'] = $adapted;
 
-        return ['source' => $source, 'source_records' => $grid, 'mapping' => array_merge($mapping, ['columns' => [], 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'order' => $order]),
+        return ['source' => $source, 'source_records' => $namedExcel['source_records'] ?? $grid, 'coverage_month'=>$namedExcel['coverage_month']??null, 'mapping' => array_merge($mapping, ['columns' => [], 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'order' => $order]),
             'metadata_mapping' => ['date_format' => 'Y-m-d', 'amount_locale' => $locale],
-            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'source_format' => $format, 'sheet' => in_array($format, ['xlsx', 'xls'], true) ? (int)($mapping['sheet'] ?? 1) : null, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'date_order' => $mapping['date_order'] ?? 'auto', 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
+            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'source_format' => $format, 'sheet' => in_array($format, ['xlsx', 'xls'], true) ? (int)($mapping['sheet'] ?? 1) : null, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'date_order' => $mapping['date_order'] ?? 'auto', 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $namedExcel['source_headers'] ?? $originalHeaders];
     }
 
     private function direction(string $value): string

@@ -70,6 +70,8 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/documents/ap/exceptions/{task}/attachments', [\App\Http\Controllers\ApWorkspaceController::class,'attach'])->whereUuid('task')->name('ap.attach');
     Route::get('/documents/ap/exceptions/{task}/attachments/{attachment}', [\App\Http\Controllers\ApWorkspaceController::class,'download'])->whereUuid('task')->whereUuid('attachment')->name('ap.download');
     Route::post('/documents/{module}/cases/{case}/{action}', [DocumentReconciliationController::class, 'transition'])->whereIn('module', ['ar', 'ap'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'reject', 'approve'])->name('documents.transition');
+    Route::get('/bank/worker/status', [\App\Http\Controllers\ReconciliationWorkerController::class, 'status'])->name('bank.worker.status');
+    Route::post('/bank/worker/start', [\App\Http\Controllers\ReconciliationWorkerController::class, 'start'])->middleware('throttle:6,1')->name('bank.worker.start');
     Route::get('/bank/allocation-documents', [BankReconciliationController::class, 'allocationDocuments'])->name('bank.allocation.documents');
     Route::post('/bank/gl-opening', [BankReconciliationController::class, 'prepareGlOpening'])->name('bank.gl-opening.prepare');
     Route::get('/bank/gl-opening/{snapshot}', [BankReconciliationController::class, 'glOpeningStatus'])->whereUuid('snapshot')->name('bank.gl-opening.status');

@@ -1,0 +1,346 @@
+--- a/faros-app/routes/web.php
++++ b/faros-app/routes/web.php
+@@ -70,6 +70,8 @@
+     Route::post('/documents/ap/exceptions/{task}/attachments', [\App\Http\Controllers\ApWorkspaceController::class,'attach'])->whereUuid('task')->name('ap.attach');
+     Route::get('/documents/ap/exceptions/{task}/attachments/{attachment}', [\App\Http\Controllers\ApWorkspaceController::class,'download'])->whereUuid('task')->whereUuid('attachment')->name('ap.download');
+     Route::post('/documents/{module}/cases/{case}/{action}', [DocumentReconciliationController::class, 'transition'])->whereIn('module', ['ar', 'ap'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'reject', 'approve'])->name('documents.transition');
++    Route::get('/bank/worker/status', [\App\Http\Controllers\ReconciliationWorkerController::class, 'status'])->name('bank.worker.status');
++    Route::post('/bank/worker/start', [\App\Http\Controllers\ReconciliationWorkerController::class, 'start'])->middleware('throttle:6,1')->name('bank.worker.start');
+     Route::get('/bank/allocation-documents', [BankReconciliationController::class, 'allocationDocuments'])->name('bank.allocation.documents');
+     Route::post('/bank/gl-opening', [BankReconciliationController::class, 'prepareGlOpening'])->name('bank.gl-opening.prepare');
+     Route::get('/bank/gl-opening/{snapshot}', [BankReconciliationController::class, 'glOpeningStatus'])->whereUuid('snapshot')->name('bank.gl-opening.status');
+--- a/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-workbench.blade.php
+@@ -18,6 +18,7 @@
+ <div class="control-feedback" data-reference-exception style="grid-column:1/-1;margin:0" role="status"><strong>Pengecualian referensi sementara aktif.</strong> Untuk sosialisasi, kecocokan referensi dianggap terpenuhi dan poin referensi diberikan penuh. Berlaku untuk seluruh sumber/perusahaan yang berwenang sampai dinonaktifkan kembali; bukti referensi asli tetap ditampilkan apa adanya.
+ @if(app(\App\Services\AccessControl::class)->allows(auth()->user(),'admin.roles'))<form method="post" action="{{ route('bank.reference-exception') }}" data-pending-form>@csrf<input type="hidden" name="enabled" value="0"><input type="hidden" name="_source_revision" value="{{ request()->attributes->get('faros.context')['revision']??'' }}"><button type="submit" class="control-button" data-pending-label="Memulihkan validasi…">Aktifkan kembali validasi referensi</button></form>@endif</div>
+ @endif
++@include('workspace.pages.bank-worker', ['bankWorker' => app(\App\Services\Reconciliation\ReconciliationWorkerControl::class)->status(auth()->user(), $account->id)])
+ <section class="wb-card wb-list" aria-labelledby="wb-list-title">
+     <header class="wb-card-header"><div><h2 id="wb-list-title"><x-ui.icon name="bank" :size="24"/> Daftar Mutasi Bank</h2><p>{{ number_format($transactions->total(),0,',','.') }} transaksi · {{ $environment }}</p></div>@if(app(\App\Services\AccessControl::class)->allows(auth()->user(),'bank.statement.view',$account->company_id))<a class="control-button" data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Upload Manual']) }}">Import Mutasi</a>@endif</header>
+     <form method="get" class="wb-search"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Matching"><input type="hidden" name="account_id" value="{{ $account->id }}"><input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><label><span class="sr-only">Cari ID transaksi bank</span><input name="q" value="{{ request('q') }}" maxlength="64" placeholder="Cari ID transaksi bank"></label><label><span class="sr-only">Filter status matching</span><select name="matching_status" aria-label="Filter status matching"><option value="">Semua status</option>@foreach(['MATCHED'=>'Matched','UNMATCHED'=>'Unmatched','NEEDS_REVIEW'=>'Perlu Review','PARTIAL_MATCH'=>'Sebagian','ON_HOLD'=>'Ditahan'] as $key=>$text)<option value="{{ $key }}" @selected(request('matching_status')===$key)>{{ $text }}</option>@endforeach</select></label><button type="submit" class="control-button">Terapkan</button></form>
+--- a/faros-app/public/css/bank-workbench.css
++++ b/faros-app/public/css/bank-workbench.css
+@@ -7,6 +7,9 @@
+ .wb-list [data-bank-transactions] .wb-status{max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:normal;word-break:normal}
+ .wb-score-breakdown{grid-column:1/-1;font-size:10px;margin:4px 0;color:#244d36}
+ .wb-score-breakdown summary{cursor:pointer;color:#176c43}
++.bank-worker-panel{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;background:linear-gradient(120deg,#fff,#f1faf4);border-left:4px solid #158454}
++.bank-worker-actions .control-button{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:7px 12px;border:1px solid #b8d9c8;border-radius:7px;background:#fff;color:#17372d;font:inherit;font-size:12px;cursor:pointer}.bank-worker-actions .control-primary{background:#158454;border-color:#158454;color:#fff}.bank-worker-actions .control-button:hover:enabled{background:#e8f7ef}.bank-worker-actions .control-primary:hover:enabled{background:#106d45}.bank-worker-heading .control-pill{font-size:11px;white-space:nowrap}
++.bank-worker-copy{min-width:0}.bank-worker-heading{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.bank-worker-heading h2{display:flex;align-items:center;gap:7px;margin:0;font-size:14px}.bank-worker-copy p{margin:7px 0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}.bank-worker-copy small,.bank-worker-copy details{font-size:11px;color:#5d776c}.bank-worker-copy details{margin-top:7px}.bank-worker-copy summary{cursor:pointer}.bank-worker-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex-shrink:0}.bank-worker-actions form{margin:0}.bank-worker-actions button{white-space:nowrap}.bank-worker-panel[data-state=stopped],.bank-worker-panel[data-state=unmanaged]{border-left-color:#a36a17}.bank-worker-panel[data-state=unresponsive],.bank-worker-panel[data-state=unavailable]{border-left-color:#c54652}.bank-worker-copy [data-bank-worker-feedback]{color:#a33441}.bank-worker-panel button:focus-visible,.bank-worker-panel summary:focus-visible{outline:2px solid #158454;outline-offset:3px}.bank-worker-panel button:disabled{opacity:.55;cursor:not-allowed}@media(max-width:760px){.bank-worker-panel{flex-direction:column;align-items:stretch}.bank-worker-actions{justify-content:flex-start}.bank-worker-actions button{min-height:36px}}
+ .wb-score-breakdown table{table-layout:fixed;width:100%;margin-top:7px}
+ .wb-score-breakdown th:first-child{width:60%}
+ .wb-score-breakdown :is(th,td){white-space:normal!important;overflow-wrap:anywhere;padding:5px!important;font-size:10px!important}
+--- a/faros-app/public/js/operations-v3.js
++++ b/faros-app/public/js/operations-v3.js
+@@ -5,6 +5,7 @@
+ import {mountAllocationEditor} from './allocation-editor.js';
+ import {mountBankDocuments} from './bank-multiple-allocation.js';
+ import {mountBankWorkbench} from './bank-workbench.js';
++import {mountBankWorker} from './bank-worker.js';
+ import {mountBankSummary} from './bank-summary-refresh.js';
+ import {mountReportDisplay} from './report-display.js';
+ import {mountDashboardDisplay} from './dashboard-display.js';
+@@ -23,6 +24,7 @@
+     mountBankGl(root);
+     mountAllocationEditor(root);
+     mountBankDocuments(root);
++    mountBankWorker(root);
+     mountBankWorkbench(root);
+     root.querySelectorAll('[data-use-bank-candidate]').forEach(button=>button.addEventListener('click',()=>{
+         const documents=root.querySelector('[data-bank-document-allocation]');
+--- a/faros-app/app/Services/Reconciliation/ReconciliationWorkerControl.php
++++ b/faros-app/app/Services/Reconciliation/ReconciliationWorkerControl.php
+@@ -0,0 +1,121 @@
++<?php
++
++namespace App\Services\Reconciliation;
++
++use App\Models\{BankAccount, SapDataSource, User};
++use App\Services\{AccessControl, AuditTrailService, ManagedWorkerLauncher, ManagedWorkerSupervisor};
++use DomainException;
++use Illuminate\Support\Facades\DB;
++use Throwable;
++
++/** Operational recovery only; the existing worker retains every job's financial authority. */
++class ReconciliationWorkerControl
++{
++    private function account(User $actor, int $id, string $permission): BankAccount
++    {
++        $account = BankAccount::whereKey($id)->where('is_active', true)->firstOrFail();
++        app(AccessControl::class)->authorize($actor, $permission, $account->company_id);
++        SapDataSource::whereKey($account->sap_data_source_id)->where('is_active', true)
++            ->where('company_id', $account->company_id)->where('environment', $account->environment)->firstOrFail();
++        return $account;
++    }
++
++    public function status(User $actor, int $accountId): array
++    {
++        $account = $this->account($actor, $accountId, 'bank.match.view');
++        $runtime = app(ReconciliationRuntime::class);
++        $worker = $runtime->worker();
++        $supervisor = app(ManagedWorkerSupervisor::class)->state('reconciliation');
++        $path = $runtime->path();
++        $state = 'stopped';
++        if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600) {
++            $state = 'unavailable';
++        } elseif (is_file($path.'.stop') && ($worker['running'] || ($supervisor['locked'] ?? false) || $this->locked($path.'.lock'))) {
++            $state = 'stopping';
++        } elseif (($supervisor['locked'] ?? false) && !$supervisor['running']) {
++            $state = 'unresponsive';
++        } elseif (!$worker['running'] && $this->locked($path.'.lock')) {
++            $state = 'unresponsive';
++        } elseif ($worker['running']) {
++            $state = $supervisor['running'] ? 'running' : 'unmanaged';
++        } elseif ($supervisor['running'] || (is_file($path.'.supervisor.launch') && time() - filemtime($path.'.supervisor.launch') < 10)) {
++            $state = 'starting';
++        }
++        $canManage = app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
++        return [
++            'state' => $state, 'running' => in_array($state, ['running', 'unmanaged'], true),
++            'can_manage' => $canManage, 'can_start' => $canManage && in_array($state, ['stopped', 'unmanaged'], true),
++            'label' => match ($state) {
++                'running' => 'Aktif', 'unmanaged' => 'Aktif tanpa penjaga', 'starting' => 'Sedang diaktifkan',
++                'stopping' => 'Sedang dihentikan', 'unresponsive' => 'Perlu pemeriksaan', 'unavailable' => 'Belum siap', default => 'Tidak aktif',
++            },
++            'message' => match ($state) {
++                'running' => 'Proses rekonsiliasi aktif. Antrean diproses sesuai urutan dan pemeriksaan sistem.',
++                'unmanaged' => 'Proses masih aktif. Aktifkan penjaga agar proses dapat berjalan kembali setelah berhenti.',
++                'starting' => 'Menunggu proses terhubung. Status aktif tampil setelah proses benar-benar berjalan.',
++                'stopping' => 'Pekerjaan aktif sedang diselesaikan sebelum proses berhenti. Periksa kembali setelah selesai.',
++                'unresponsive' => 'Proses masih terkunci tetapi statusnya tidak diperbarui. Pemulihan otomatis ditahan agar pekerjaan aktif tidak terganggu; minta administrator memeriksa.',
++                'unavailable' => 'Konfigurasi antrean belum siap. Minta administrator memeriksa konfigurasi sistem.',
++                default => 'Proses rekonsiliasi tidak aktif. Jalankan kembali untuk melanjutkan antrean yang sudah tersimpan.',
++            },
++            'checked_at' => now('Asia/Jakarta')->format('d M Y H:i:s').' WIB',
++        ];
++    }
++
++    private function locked(string $path): bool
++    {
++        $handle = @fopen($path, 'c+');
++        if (!$handle) return true;
++        $free = flock($handle, LOCK_EX | LOCK_NB);
++        if ($free) flock($handle, LOCK_UN);
++        fclose($handle);
++        return !$free;
++    }
++
++    public function start(User $actor, int $accountId): array
++    {
++        $account = $this->account($actor, $accountId, 'bank.match.create');
++        $runtime = app(ReconciliationRuntime::class);
++        $mutex = @fopen($runtime->path().'.ui-start.lock', 'c+');
++        if (!$mutex) throw new DomainException('RECONCILIATION_WORKER_START_FAILED');
++        if (!flock($mutex, LOCK_EX | LOCK_NB)) {
++            fclose($mutex);
++            $state = $this->status($actor, $accountId);
++            $state['can_start'] = false;
++            $state['message'] = 'Permintaan aktivasi sedang diproses. Periksa status kembali.';
++            $this->audit($actor, $account, 'skipped', $state['state']);
++            return $state;
++        }
++        try {
++            $state = $this->status($actor, $accountId);
++            if (!$state['can_start']) {
++                $this->audit($actor, $account, 'skipped', $state['state']);
++                return $state;
++            }
++            DB::transaction(function () use ($actor, $account) {
++                app(AccessControl::class)->lockForMutation($actor, 'bank.match.create', $account->company_id);
++                $this->account($actor, $account->id, 'bank.match.create');
++                $this->audit($actor, $account, 'requested', 'starting');
++            }, 3);
++            try {
++                // Fixed supervisor/queues, with original exclusive locks and cooperative-stop handling.
++                app(ManagedWorkerLauncher::class)->ensure('reconciliation');
++            } catch (Throwable) {
++                $this->audit($actor, $account, 'failed', 'stopped');
++                throw new DomainException('RECONCILIATION_WORKER_START_FAILED');
++            }
++            $state = $this->status($actor, $accountId);
++            $this->audit($actor, $account, 'observed', $state['state']);
++            return $state;
++        } finally {
++            flock($mutex, LOCK_UN);
++            fclose($mutex);
++        }
++    }
++
++    private function audit(User $actor, BankAccount $account, string $action, string $state): void
++    {
++        app(AuditTrailService::class)->append('bank', 'worker.reconciliation_start_'.$action, 'bank_account', $account->id, $actor->id, $account->company_id,
++            after: ['status' => $state, 'environment' => $account->environment, 'entity_ids' => ['source' => $account->sap_data_source_id], 'label' => 'Operational worker recovery; original job permissions and financial rules apply']);
++    }
++}
+--- a/faros-app/app/Http/Controllers/ReconciliationWorkerController.php
++++ b/faros-app/app/Http/Controllers/ReconciliationWorkerController.php
+@@ -0,0 +1,43 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Services\Reconciliation\ReconciliationWorkerControl;
++use DomainException;
++use Illuminate\Http\Request;
++
++class ReconciliationWorkerController extends Controller
++{
++    private function input(Request $r): array
++    {
++        abort_unless(config('v2.matching') && config('v2.matching_workbench'), 404);
++        return $r->validate([
++            'account_id' => 'required|integer|min:1', 'snapshot_id' => 'nullable|uuid', 'cutoff' => 'nullable|date_format:Y-m-d',
++            'command' => 'prohibited', 'queue' => 'prohibited', 'php_binary' => 'prohibited',
++            'connection' => 'prohibited', 'kind' => 'prohibited', 'pid' => 'prohibited', 'force' => 'prohibited',
++            ...($r->isMethod('POST') ? ['environment' => 'prohibited'] : []),
++        ]);
++    }
++
++    public function status(Request $r)
++    {
++        $d = $this->input($r);
++        return response()->json(app(ReconciliationWorkerControl::class)->status($r->user(), (int) $d['account_id']) + ['source_revision' => $r->attributes->get('faros.context')['revision'] ?? ''])
++            ->header('Cache-Control', 'private, no-store');
++    }
++
++    public function start(Request $r)
++    {
++        $d = $this->input($r);
++        $params = ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', ...array_intersect_key($d, array_flip(['account_id', 'snapshot_id', 'cutoff']))];
++        try {
++            $state = app(ReconciliationWorkerControl::class)->start($r->user(), (int) $d['account_id']);
++        } catch (DomainException) {
++            $message = 'Proses belum berhasil diaktifkan. Periksa status lalu coba lagi. Jika tetap gagal, minta administrator memeriksa sistem.';
++            return $r->expectsJson() ? response()->json(['message' => $message], 503)->header('Cache-Control', 'private, no-store')
++                : redirect()->route('workspace.show', $params)->with('control_error', $message);
++        }
++        return $r->expectsJson() ? response()->json($state + ['source_revision' => $r->attributes->get('faros.context')['revision'] ?? ''])->header('Cache-Control', 'private, no-store')
++            : redirect()->route('workspace.show', $params)->with('status', $state['message']);
++    }
++}
+--- a/faros-app/resources/views/workspace/pages/bank-worker.blade.php
++++ b/faros-app/resources/views/workspace/pages/bank-worker.blade.php
+@@ -0,0 +1,23 @@
++<section class="wb-card bank-worker-panel" data-bank-worker data-state="{{ $bankWorker['state'] }}" data-status-url="{{ route('bank.worker.status', ['account_id' => $account->id]) }}" data-source-revision="{{ request()->attributes->get('faros.context')['revision'] ?? '' }}" aria-labelledby="bank-worker-title">
++    <div class="bank-worker-copy">
++        <div class="bank-worker-heading"><h2 id="bank-worker-title"><x-ui.icon name="sync" :size="20"/>Status Proses Rekonsiliasi</h2><span class="control-pill {{ $bankWorker['running'] ? 'yes' : '' }}" data-bank-worker-badge>{{ $bankWorker['label'] }}</span></div>
++        <p data-bank-worker-message role="status" aria-live="polite">{{ $bankWorker['message'] }}</p>
++        <small data-bank-worker-checked>Terakhir diperiksa: {{ $bankWorker['checked_at'] }}</small>
++        <details><summary>Tentang pemulihan proses</summary><p>Aktivasi melanjutkan antrean FAROS yang sudah tersimpan melalui proses asli. Pencocokan dan approval tetap mengikuti bukti serta hak akses masing-masing pekerjaan. Satu proses rekonsiliasi melayani instalasi ini.</p></details>
++        <p data-bank-worker-feedback role="alert" hidden></p>
++    </div>
++    <div class="bank-worker-actions">
++        @if($bankWorker['can_manage'])
++        <form method="post" action="{{ route('bank.worker.start') }}" data-bank-worker-start>
++            @include('workspace.pages.v2.source-fields')
++            <input type="hidden" name="account_id" value="{{ $account->id }}">
++            <input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}">
++            <input type="hidden" name="cutoff" value="{{ $cutoff }}">
++            <button type="submit" class="control-button control-primary" data-bank-worker-start-button @disabled(!$bankWorker['can_start'])>{{ $bankWorker['state'] === 'unmanaged' ? 'Aktifkan Penjaga' : 'Jalankan Proses' }}</button>
++        </form>
++        @else
++        <small>Aktivasi memerlukan hak menjalankan pencocokan pada perusahaan ini.</small>
++        @endif
++        <button type="button" class="control-button" data-bank-worker-refresh>Periksa Status</button>
++    </div>
++</section>
+--- a/faros-app/public/js/bank-worker.js
++++ b/faros-app/public/js/bank-worker.js
+@@ -0,0 +1,96 @@
++export function mountBankWorker(root) {
++    const panel = root.querySelector('[data-bank-worker]');
++    if (!panel || panel.dataset.mounted) return;
++    panel.dataset.mounted = 'true';
++    const badge = panel.querySelector('[data-bank-worker-badge]');
++    const message = panel.querySelector('[data-bank-worker-message]');
++    const checked = panel.querySelector('[data-bank-worker-checked]');
++    const feedback = panel.querySelector('[data-bank-worker-feedback]');
++    const refresh = panel.querySelector('[data-bank-worker-refresh]');
++    const form = panel.querySelector('[data-bank-worker-start]');
++    const start = panel.querySelector('[data-bank-worker-start-button]');
++    const lifetime = new AbortController();
++    let timer, busy = false, attempts = 0, expires = Date.now() + 600000;
++    const current = () => root.isConnected && panel.isConnected && document.querySelector('[data-bank-worker]') === panel;
++
++    function show(data) {
++        panel.dataset.state = data.state;
++        badge.textContent = data.label;
++        badge.classList.toggle('yes', data.running);
++        message.textContent = data.message;
++        checked.textContent = 'Terakhir diperiksa: ' + data.checked_at;
++        if (start) {
++            start.disabled = busy || !data.can_start;
++            start.textContent = data.state === 'unmanaged' ? 'Aktifkan Penjaga' : 'Jalankan Proses';
++        }
++        feedback.hidden = true;
++    }
++
++    async function request(url, options = {}) {
++        const controller = new AbortController();
++        const abort = () => controller.abort();
++        lifetime.signal.addEventListener('abort', abort, {once: true});
++        const timeout = setTimeout(abort, 15000);
++        try {
++            const response = await fetch(url, {credentials: 'same-origin', cache: 'no-store', signal: controller.signal, ...options, headers: {Accept: 'application/json', ...options.headers}});
++            if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('Sesi atau sumber berubah. Muat ulang halaman untuk memeriksa status.');
++            const data = await response.json();
++            if (!response.ok) throw new Error(data.message || 'Status proses belum dapat diperiksa. Coba lagi.');
++            if (panel.dataset.sourceRevision && data.source_revision !== panel.dataset.sourceRevision) throw new Error('Sumber berubah. Muat ulang halaman sebelum melanjutkan.');
++            return data;
++        } finally {
++            clearTimeout(timeout);
++            lifetime.signal.removeEventListener('abort', abort);
++        }
++    }
++
++    function schedule(state) {
++        clearTimeout(timer);
++        if (Date.now() >= expires || attempts >= 30) return;
++        timer = setTimeout(() => {
++            if (!current()) { lifetime.abort(); return; }
++            if (document.hidden) { schedule(state); return; }
++            void inspect(false);
++        }, state === 'starting' ? 2000 : 20000);
++    }
++
++    async function inspect(manual = true) {
++        if (!current() || busy) return;
++        if (manual) { attempts = 0; expires = Date.now() + 600000; }
++        attempts++;
++        busy = true;
++        refresh.disabled = true;
++        if (start) start.disabled = true;
++        try {
++            const data = await request(panel.dataset.statusUrl);
++            if (!current()) return;
++            busy = false;
++            show(data);
++            schedule(data.state);
++        } catch (error) {
++            if (current()) { feedback.textContent = error.name === 'AbortError' ? 'Pemeriksaan melewati batas waktu. Klik Periksa Status untuk mencoba lagi.' : error.message; feedback.hidden = false; }
++        } finally { busy = false; refresh.disabled = false; }
++    }
++
++    form?.addEventListener('submit', async event => {
++        event.preventDefault();
++        if (!current() || busy || start.disabled) return;
++        clearTimeout(timer);
++        attempts = 0; expires = Date.now() + 600000;
++        busy = true; start.disabled = true; refresh.disabled = true;
++        message.textContent = 'Permintaan aktivasi sedang diproses…';
++        feedback.hidden = true;
++        try {
++            const data = await request(form.action, {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: new URLSearchParams(new FormData(form))});
++            if (!current()) return;
++            busy = false;
++            show(data);
++            schedule(data.state);
++        } catch (error) {
++            if (current()) { feedback.textContent = error.name === 'AbortError' ? 'Aktivasi belum terkonfirmasi. Klik Periksa Status sebelum mencoba lagi.' : error.message; feedback.hidden = false; }
++        } finally { busy = false; refresh.disabled = false; }
++    });
++    refresh.addEventListener('click', () => { clearTimeout(timer); void inspect(); });
++    window.addEventListener('pagehide', () => { clearTimeout(timer); lifetime.abort(); }, {once: true, signal: lifetime.signal});
++    schedule(panel.dataset.state);
++}

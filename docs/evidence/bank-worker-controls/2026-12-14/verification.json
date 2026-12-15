@@ -1,0 +1,149 @@
+{
+  "at_utc": "2026-12-14T11:07:22.600415+00:00",
+  "passed": true,
+  "tests": 20,
+  "assertions": 168,
+  "browser_checks": 60,
+  "cases": [
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_authorized_operator_can_start_once_with_signed_audit_and_no_financial_mutation",
+      "assertions": 21,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_read_only_operator_sees_status_but_cannot_start",
+      "assertions": 6,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_guest_configuration_admin_and_revoked_company_access_are_denied",
+      "assertions": 7,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_service_rechecks_permission_and_inactive_user_cannot_start",
+      "assertions": 5,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_get_does_not_launch_or_expose_private_global_runtime_details",
+      "assertions": 12,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_csrf_and_source_revision_are_required",
+      "assertions": 3,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_stale_revision_and_cross_source_account_are_rejected",
+      "assertions": 5,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_request_cannot_choose_process_command_environment_or_queue",
+      "assertions": 12,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_healthy_worker_and_stale_held_lock_are_never_replaced",
+      "assertions": 9,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_busy_heartbeat_and_active_cooperative_stop_are_respected",
+      "assertions": 9,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_unresponsive_supervisor_and_recent_start_lease_prevent_duplicate_start",
+      "assertions": 7,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_concurrent_start_requests_do_not_launch_twice",
+      "assertions": 4,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_launcher_failure_is_sanitized_and_audited",
+      "assertions": 6,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_running_without_supervisor_adopts_original_worker_without_restarting_it",
+      "assertions": 10,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_invalid_queue_config_disabled_feature_and_inactive_account_are_refused",
+      "assertions": 7,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\ReconciliationWorkerControlTest",
+      "name": "test_start_endpoint_is_rate_limited",
+      "assertions": 10,
+      "evidence": "new-tests-final.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+      "name": "test_command_center_workspace_and_run_progress_render_scoped_evidence",
+      "assertions": 15,
+      "evidence": "related-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+      "name": "test_hold_is_signed_and_blocks_submit_until_explicit_reopen",
+      "assertions": 8,
+      "evidence": "related-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+      "name": "test_second_run_keeps_existing_pending_owner_without_double_reserving",
+      "assertions": 7,
+      "evidence": "related-tests.xml"
+    },
+    {
+      "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+      "name": "test_revoked_actor_cannot_finish_queued_matching",
+      "assertions": 5,
+      "evidence": "related-tests.xml"
+    }
+  ],
+  "actual_controller_status": 200,
+  "actual_controller_idempotent_start": 200,
+  "actual_worker_state": "running",
+  "php_syntax_checked": 4,
+  "blade_compiled": 2,
+  "migration_count": 38,
+  "schema_changes": false,
+  "browser_business_uat": false,
+  "sap_http": 0,
+  "screenshots_visually_inspected": [
+    "actual-1440.png",
+    "actual-390.png",
+    "synthetic-stopped-1440.png",
+    "synthetic-stopped-390.png"
+  ],
+  "known_limits": [
+    "Status UI / controlled browser checks are not logged-in business UAT.",
+    "Actual worker remained active; real stopped-worker launch was tested with owned Testing locks and a mocked launcher, not by stopping live queued work.",
+    "OS autostart not added; active stale locks are not force-restarted."
+  ]
+}

@@ -19,8 +19,10 @@ foreach(Illuminate\Support\Facades\DB::table('sessions')->whereNotNull('user_id'
 }
 $out['protected_hashes']=[];
 foreach(['bank_accounts','user_company_access','user_roles','role_permissions'] as $table){$rows=Illuminate\Support\Facades\DB::table($table)->get()->map(fn($r)=>(array)$r)->all();usort($rows,fn($a,$b)=>strcmp(json_encode($a),json_encode($b)));$out['protected_hashes'][$table]=hash('sha256',json_encode($rows,JSON_THROW_ON_ERROR));}
+$out['latest_map_access_events']=[];
+foreach(App\Models\AuditEvent::where('action','company.access_changed')->where('company_id',4)->where('entity_id',(string)$actor->id)->orderByDesc('sequence')->limit(3)->get() as $event)$out['latest_map_access_events'][]=['id'=>$event->id,'actor_id'=>$event->actor_id,'company_id'=>$event->company_id,'before'=>$event->before_data,'after'=>$event->after_data,'at'=>$event->occurred_at,'authenticated'=>app(App\Services\AuditTrailService::class)->authenticate($event->id)];
 Illuminate\Support\Facades\Http::assertNothingSent();
 $dir=__DIR__.'/../docs/evidence/statement-upload-accounts/2026-12-14';
 if(!is_dir($dir))mkdir($dir,0777,true);
-file_put_contents($dir.'/diagnosis.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+file_put_contents($dir.'/'.(($argv[1]??'')==='current'?'diagnosis-current.json':'diagnosis.json'),json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
 echo json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;

@@ -1,0 +1,595 @@
+--- a/faros-app/app/Services/Reporting/DashboardDisplayVersion.php
++++ b/faros-app/app/Services/Reporting/DashboardDisplayVersion.php
+@@ -10,8 +10,11 @@
+ class DashboardDisplayVersion
+ {
+     private array $columns = [];
++    private array $guards = [];
+     public function read(string $kind, array $input): string
+     {
++        $this->columns = [];
++        $this->guards = app(DashboardVersionGuards::class)->read();
+         $companies = $input['company_ids'];
+         if ($kind === 'financial') {
+             $auditEntities=null;
+@@ -35,7 +38,16 @@
+         // The management/cash calculation consumes raw snapshot evidence. The
+         // native portfolio consumes only the signed analysis + immutable index;
+         // its publication/source/run/manifest bindings are authenticated below.
+-        if($kind==='financial')foreach ($snapshots as $id) { $parts['snapshot_rows'][$id] = app(BankDisplayReadScope::class)->fingerprint($id); }
++        if ($kind === 'financial') {
++            if ($this->guards['sap'] ?? false) {
++                // The original worker still verifies the complete evidence. SQL
++                // guards prevent logical updates/deletes; every insert/storage
++                // transition advances the authoritative PARENT source generation.
++                $parts['snapshot_generation'] = DB::table('evidence_read_generations')->whereIn('sap_data_source_id', $sources)->where('module', 'sap')->max('id');
++            } else {
++                foreach ($snapshots as $id) { $parts['snapshot_rows'][$id] = app(BankDisplayReadScope::class)->fingerprint($id); }
++            }
++        }
+         $entities = $snapshots->all();
+         foreach (['ar', 'ap'] as $module) {
+             $runs = DB::table($module.'_analysis_runs')->whereIn('sap_data_source_id', $sources);
+@@ -128,7 +140,16 @@
+         // digest above. Inserted/removed rows force canonical revalidation.
+         // All selected fields are covered by the existing unique identity index.
+         if (in_array($table, ['ar_document_results', 'ap_document_results'], true)) { $columns = ['id',substr($table,0,2).'_analysis_run_id','family','source_key']; }
+-        $quoted = array_map(fn ($c) => '`'.str_replace('`', '``', $c).'`', $columns);
++        // Immutable audit identities bind the signed original event. All events
++        // in the query remain included; this is not a max/count approximation.
++        if ($table === 'audit_events' && ($this->guards['audit'] ?? false)) { $columns = ['id','sequence','event_hash']; }
++        $quoted = array_map(function ($c) {
++            $name = '`'.str_replace('`', '``', $c).'`';
++            // Hash the complete stored bytes before JSON framing. Large encrypted
++            // payloads otherwise expand into temporary JSON strings on every GET.
++            // NULL remains distinct and every column still contributes.
++            return in_array($c, ['payload', 'before_data', 'after_data'], true) ? 'SHA2('.$name.',256)' : $name;
++        }, $columns);
+         $key = in_array('id', $columns, true) ? 'id' : $columns[0];
+         $hash = hash_init('sha256');
+         if (in_array($table, ['ar_document_results', 'ap_document_results'], true)) {
+@@ -145,6 +166,9 @@
+             foreach($columns as $i=>$column){
+                 if($column==='status')$quoted[$i]="CASE WHEN status IN ('queued','running') THEN 'PENDING' ELSE status END";
+                 if($column==='updated_at')$quoted[$i]="CASE WHEN status IN ('queued','running') THEN NULL ELSE updated_at END";
++                // Completed payloads cannot change under the installed exact
++                // SQL guard; content_hash and every other run field stay bound.
++                if($column==='payload'&&($this->guards[substr($table,0,2)]??false))$quoted[$i]="CASE WHEN status = 'completed' THEN 'IMMUTABLE_COMPLETED_PAYLOAD' ELSE SHA2(payload,256) END";
+             }
+         }
+         $query->selectRaw('SHA2(JSON_ARRAY('.implode(',', $quoted).'),256) AS digest');
+--- /dev/null
++++ b/faros-app/app/Services/Reporting/DashboardVersionGuards.php
+@@ -0,0 +1,33 @@
++<?php
++
++namespace App\Services\Reporting;
++
++use Illuminate\Support\Facades\DB;
++
++/** Installed schema contracts, as used by the native document read model.
++ * Runtime has CRUD only: it cannot enumerate or alter MySQL triggers. The
++ * dedicated migrator installs the guards; focused integration tests exercise
++ * their rejection/generation behavior. Older schemas keep complete digests.
++ */
++class DashboardVersionGuards
++{
++    public function read(): array
++    {
++        $installed = array_flip($this->migrations());
++        $has = fn (array $names) => !array_diff($names, array_keys($installed));
++        return [
++            'sap'=>$has(['2026_11_16_000004_create_sap_snapshot_tables',
++                '2026_12_14_000001_add_shared_evidence_payload_storage',
++                '2026_12_14_000002_add_document_read_generations',
++                '2026_12_14_000003_invalidate_evidence_storage_transitions']),
++            'audit'=>$has(['2026_11_16_000003_create_security_and_audit_tables']),
++            'ar'=>$has(['2026_11_19_000026_create_ar_workspace_tables']),
++            'ap'=>$has(['2026_11_22_000002_create_ap_workspace_tables']),
++        ];
++    }
++
++    protected function migrations(): array
++    {
++        return DB::table('migrations')->pluck('migration')->all();
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/DashboardVersionEfficiencyTest.php
+@@ -0,0 +1,112 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{Company, SapSnapshotRow};
++use App\Services\EvidencePayloadStore;
++use App\Services\Reporting\{DashboardDisplayVersion, DashboardVersionGuards};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++use Tests\Support\{ArFixture, ReconciliationFixture};
++use Tests\TestCase;
++
++class DashboardVersionEfficiencyTest extends TestCase
++{
++    use DatabaseTransactions, ArFixture, ReconciliationFixture;
++
++    protected function setUp(): void
++    {
++        parent::setUp(); $this->financeFixture();
++    }
++
++    private function version(): string
++    {
++        return app(DashboardDisplayVersion::class)->read('financial', ['company_ids'=>[$this->company->id],
++            'source_id'=>$this->source->id, 'environment'=>'Testing', 'currency'=>'IDR', 'cutoff'=>'2026-11-02']);
++    }
++
++    public function test_installed_contract_avoids_raw_row_scan_but_old_schema_falls_back(): void
++    {
++        $this->assertSame(['sap'=>true,'audit'=>true,'ar'=>true,'ap'=>true], app(DashboardVersionGuards::class)->read());
++        $queries=[]; DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
++        $before=$this->version(); $this->assertSame($before,$this->version());
++        $this->assertFalse(collect($queries)->contains(fn($q)=>str_contains($q,'from `sap_snapshot_rows`')));
++        $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q,'from `evidence_read_generations`')));
++        $this->mock(DashboardVersionGuards::class)->shouldReceive('read')->andReturn(['sap'=>false,'audit'=>false,'ar'=>false,'ap'=>false]);
++        $queries=[]; $this->version();
++        $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q,'from `sap_snapshot_rows`')));
++    }
++
++    public function test_parent_generation_catches_insert_with_malformed_child_namespace(): void
++    {
++        $before=$this->version();
++        $other=Company::create(array_replace($this->company->getAttributes(),['id'=>null,'company_code'=>'GEN_'.bin2hex(random_bytes(4))]));
++        $row=(array)DB::table('sap_snapshot_rows')->where('sap_snapshot_id',$this->sap->id)->first();
++        unset($row['id']); $row['source_key']='MALFORMED_'.Str::uuid(); $row['company_id']=$other->id; $row['environment']='Production';
++        DB::table('sap_snapshot_rows')->insert($row);
++        $this->assertSame($this->source->id,(int)DB::table('evidence_read_generations')->orderByDesc('id')->value('sap_data_source_id'));
++        $this->assertNotSame($before,$this->version());
++    }
++
++    public function test_lossless_storage_transition_invalidates_display(): void
++    {
++        $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail(); $plain=$row->payload;
++        $pointer=app(EvidencePayloadStore::class)->put($row,$plain); $before=$this->version();
++        DB::table('evidence_payload_transitions')->insert(['table_name'=>'sap_snapshot_rows','entity_id'=>(string)$row->id,
++            'original_cipher_hash'=>hash('sha256',$row->getRawOriginal('payload')),'payload_version_id'=>substr($pointer,strlen(EvidencePayloadStore::PREFIX)),'created_at'=>now('UTC')]);
++        DB::table('sap_snapshot_rows')->where('id',$row->id)->update(['payload'=>$pointer]);
++        $this->assertSame($plain,$row->fresh()->payload); $this->assertNotSame($before,$this->version());
++    }
++
++    public function test_actual_sql_contracts_reject_evidence_mutation(): void
++    {
++        $event=DB::table('audit_events')->latest('sequence')->first();
++        $row=DB::table('sap_snapshot_rows')->where('sap_snapshot_id',$this->sap->id)->first();
++        $this->refused(fn()=>DB::table('audit_events')->where('id',$event->id)->update(['event_hash'=>str_repeat('0',64)]));
++        $this->refused(fn()=>DB::table('audit_events')->where('id',$event->id)->delete());
++        $this->refused(fn()=>DB::table('sap_snapshot_rows')->where('id',$row->id)->update(['version_hash'=>str_repeat('0',64)]));
++        $this->refused(fn()=>DB::table('sap_snapshot_rows')->where('id',$row->id)->delete());
++        $generation=DB::table('evidence_read_generations')->where('sap_data_source_id',$this->source->id)->value('id');
++        $this->refused(fn()=>DB::table('evidence_read_generations')->where('id',$generation)->update(['module'=>'ap']));
++        $this->refused(fn()=>DB::table('evidence_read_generations')->where('id',$generation)->delete());
++        foreach(['ar','ap'] as $module){
++            $run=$this->analysisRun($module,'completed');
++            $this->refused(fn()=>DB::table($module.'_analysis_runs')->where('id',$run)->update(['payload'=>'changed']));
++        }
++    }
++
++    public function test_pending_payload_bytes_are_bound_while_start_progress_is_stable(): void
++    {
++        foreach(['ar','ap'] as $module){
++            $run=$this->analysisRun($module,'queued'); $before=$this->version();
++            DB::table($module.'_analysis_runs')->where('id',$run)->update(['status'=>'running','updated_at'=>now('UTC')->addSecond()]);
++            $this->assertSame($before,$this->version());
++            DB::table($module.'_analysis_runs')->where('id',$run)->update(['payload'=>'different bytes']);
++            $this->assertNotSame($before,$this->version());
++        }
++    }
++
++    public function test_absent_migration_contract_never_enables_fast_path(): void
++    {
++        $reader=new class extends DashboardVersionGuards { protected function migrations(): array {return [];} };
++        $this->assertSame(['sap'=>false,'audit'=>false,'ar'=>false,'ap'=>false],$reader->read());
++    }
++
++    private function analysisRun(string $module,string $status): string
++    {
++        $id=(string)Str::uuid();
++        DB::table($module.'_analysis_runs')->insert(['id'=>$id,'company_id'=>$this->company->id,'sap_data_source_id'=>$this->source->id,
++            'sap_snapshot_id'=>$this->sap->id,'environment'=>'Testing','company_db'=>$this->source->company_db,'source_version'=>$this->source->version,
++            'actor_id'=>$this->maker->id,'cutoff'=>'2026-11-02','currency_code'=>'IDR','status'=>$status,'request_key'=>hash('sha256',$id),
++            'input_hash'=>hash('sha256','input'),'content_hash'=>hash('sha256','synthetic signed payload'),'payload'=>'synthetic bytes',
++            'created_at'=>now('UTC'),'updated_at'=>now('UTC')]);
++        return $id;
++    }
++
++    private function refused(callable $operation): void
++    {
++        try{$operation(); $this->fail('SQL evidence guard must reject mutation');}
++        catch(\Illuminate\Database\QueryException $e){$this->assertSame('45000',$e->errorInfo[0]);}
++    }
++}
+--- /dev/null
++++ b/scripts/dashboard-load-investigate.php
+@@ -0,0 +1,74 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app = require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if (PHP_SAPI !== 'cli' || !$app->environment('local') || config('database.connections.mysql.database') !== 'faros_phase01_local') exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++$mode = $argv[1] ?? 'd1'; $source = (int) ($argv[2] ?? 3); $label = preg_replace('/[^a-z0-9_-]/i', '', $argv[3] ?? 'before');
++if (!in_array($mode, ['d1', 'monitoring', 'd2'], true) || !in_array($source, [0,2,3,4], true)) exit(2);
++$actor = App\Models\User::findOrFail(4); Illuminate\Support\Facades\Auth::setUser($actor);
++$context = app(App\Services\GlobalSourceContext::class)->select($actor, $source ? 'sap:'.$source : 'faros:Production', null);
++$input = ['mode' => 'operational', 'environment' => 'Production'];
++if ($source) $input += ['source_id' => $source, 'company_id' => $context['company_id']];
++if ($mode === 'd1') $input['monitoring'] = '0';
++$uri = $mode === 'd2' ? '/dashboard/konsolidasi-saldo-bank' : '/dashboard';
++$r = Illuminate\Http\Request::create('http://127.0.0.1:8871'.$uri, 'GET', $input);
++$r->setUserResolver(fn () => $actor); $r->setLaravelSession(app('session')->driver());
++$r->attributes->set('faros.context', $context); $r->attributes->set('faros.scope_financial', true);
++$route = new Illuminate\Routing\Route('GET', ltrim($uri, '/'), fn () => null); $route->name($mode === 'd2' ? 'dashboard.bank-consolidation' : 'dashboard'); $route->bind($r); $r->setRouteResolver(fn () => $route);
++$app->instance('request', $r); app('url')->setRequest($r); app('view')->share('errors', new Illuminate\Support\ViewErrorBag());
++$groups = []; $queries = 0; $sqlMs = 0;
++Illuminate\Support\Facades\DB::listen(function ($q) use (&$groups, &$queries, &$sqlMs) {
++    $queries++; $sqlMs += $q->time; $caller = 'other';
++    foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, 45) as $f) {
++        $class = $f['class'] ?? '';
++        if (str_starts_with($class, 'App\\Services\\') && !str_contains($class, 'ManagedJobLease') && !str_contains($class, 'OperationalTelemetry')) { $caller = $class.'::'.$f['function']; break; }
++    }
++    preg_match('/(?:from|into|update) [`]?([a-z_]+)/i', $q->sql, $m); $table = $m[1] ?? 'other';
++    $key = $caller.'|'.$table; $groups[$key]['queries'] = ($groups[$key]['queries'] ?? 0) + 1; $groups[$key]['sql_ms'] = round(($groups[$key]['sql_ms'] ?? 0) + $q->time, 3);
++});
++$out = ['at_wib' => now('Asia/Jakarta')->toIso8601String(), 'mode' => $mode, 'source_id' => $source ?: null, 'input' => $input]; $t = microtime(true);
++try {
++    $response = $mode === 'd2' ? app(App\Http\Controllers\BankConsolidationController::class)->index($r)
++        : app(App\Http\Controllers\WorkspaceController::class)->dashboard($r, app(App\Support\PremiumPreview::class));
++    $out['controller_seconds'] = round(microtime(true) - $t, 4);
++    if ($response instanceof Illuminate\View\View) {
++        $data = $response->getData(); $render = microtime(true); $html = $response->render(); $out['render_seconds'] = round(microtime(true) - $render, 4);
++        $out['dashboard_display'] = array_intersect_key($data['dashboardDisplay'] ?? [], array_flip(['status','prepared_at','bank_pending']));
++        $out['period'] = array_intersect_key($data['input'] ?? $data['portfolioInput'] ?? [], array_flip(['period_start','cutoff','source_id','company_ids']));
++        $out['html_bytes'] = strlen($html);
++        $out['pending_marker'] = str_contains($html, 'data-dashboard-display-pending');
++        $out['native_enabled'] = array_map(fn ($p) => array_intersect_key($p, array_flip(['enabled','status','outstanding','overdue','issues','display_status'])), $data['dashboardPage']['document_portfolio'] ?? $data['dashboardPortfolios'] ?? []);
++    } else {
++        $html = $response->getContent(); $out['http_status'] = $response->getStatusCode(); $out['html_bytes'] = strlen($html);
++        if ($response->getOriginalContent() instanceof Illuminate\View\View) {
++            $viewData = $response->getOriginalContent()->getData();
++            $out['display'] = array_intersect_key($viewData['display'] ?? [], array_flip(['status','prepared_at','pending_documents']));
++            $out['period'] = $viewData['input'] ?? [];
++            $out['model_available'] = !empty($viewData['model']);
++            $out['model'] = array_intersect_key($viewData['model'] ?? [], array_flip(['account_count','pending','groups','company_count']));
++            $out['company_rows'] = array_map(fn ($c) => ['id' => $c['id'], 'accounts' => $c['accounts'], 'groups' => $c['groups']], $viewData['model']['companies'] ?? []);
++        }
++        $out['pending_marker'] = str_contains($html, 'data-dashboard-display-pending') || str_contains($html, 'class="d2-pending"');
++        $out['has_monetary_text'] = str_contains($html, 'Rp ');
++    }
++} catch (Throwable $e) {
++    $out['failed'] = ['class' => get_class($e), 'file' => basename($e->getFile()), 'line' => $e->getLine(), 'reason' => $e instanceof DomainException && preg_match('/^[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : null];
++}
++$out['total_seconds'] = round(microtime(true) - $t, 4); $out['queries'] = $queries; $out['sql_ms'] = round($sqlMs, 3); $out['peak_bytes'] = memory_get_peak_usage(true);
++uasort($groups, fn ($a,$b) => $b['sql_ms'] <=> $a['sql_ms']); $out['query_groups'] = $groups;
++Illuminate\Support\Facades\Http::assertNothingSent();
++$dir = __DIR__.'/../docs/evidence/dashboard-load-investigation/2026-12-14';
++file_put_contents($dir.'/'.$label.'-'.$mode.'-'.($source ?: 'all').'.json', json_encode($out, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
++if (str_starts_with($label, 'render-') && isset($html)) {
++    $html = preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/', '$1REDACTED', $html);
++    $html = preg_replace('/(<meta[^>]*name="csrf-token"[^>]*content=")[^"]*/', '$1REDACTED', $html);
++    $html = preg_replace('/data-source-revision="[^"]*"/', 'data-source-revision="REDACTED"', $html);
++    foreach (Illuminate\Support\Facades\DB::table('users')->get(['name','email']) as $user) {
++        foreach ([$user->name,$user->email] as $value) if (strlen($value)>2) $html = str_replace(e($value), 'Pengguna', $html);
++    }
++    $html = preg_replace('/<script\b[^>]*>.*?<\/script>/si', '', $html);
++    file_put_contents($dir.'/'.$mode.'-masked.html', $html);
++}
++echo json_encode(array_diff_key($out, array_flip(['query_groups']))).PHP_EOL;
++if (isset($out['failed'])) exit(1);
+--- /dev/null
++++ b/scripts/dashboard-display-diagnose.php
+@@ -0,0 +1,6 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++use Illuminate\Support\Facades\{DB,Http};Http::preventStrayRequests();
++$out=['at'=>gmdate('c'),'runtime'=>['dashboard'=>app(App\Services\Reconciliation\DashboardRuntime::class)->worker(),'supervisor'=>app(App\Services\ManagedWorkerSupervisor::class)->state('dashboard')],'jobs'=>DB::table('jobs')->selectRaw('queue,count(*) as n, min(created_at) as oldest, sum(reserved_at IS NOT NULL) as reserved')->groupBy('queue')->get()->all(),'deliveries'=>DB::table('jobs')->where('queue',config('v2.dashboard_queue','reconciliation_dashboard'))->get(['id','created_at','reserved_at','available_at','attempts','payload'])->map(function($r){$p=json_decode($r->payload,true);return ['id'=>$r->id,'age'=>time()-$r->created_at,'reserved_age'=>$r->reserved_at?time()-$r->reserved_at:null,'due_in'=>$r->available_at-time(),'attempts'=>$r->attempts,'job'=>$p['displayName']??null];})->all(),'display_events'=>DB::table('audit_events')->where('action','like','reports.dashboard_display%')->orderByDesc('sequence')->limit(35)->get(['sequence','actor_id','action','after_data','occurred_at'])->map(fn($r)=>['sequence'=>$r->sequence,'actor'=>$r->actor_id,'action'=>$r->action,'at'=>$r->occurred_at,'meta'=>array_intersect_key(json_decode($r->after_data??'{}',true),array_flip(['status','reason_code','checksum']))])->all(),'failed_jobs'=>DB::table('failed_jobs')->where('queue',config('v2.dashboard_queue','reconciliation_dashboard'))->orderByDesc('failed_at')->limit(10)->get(['failed_at','exception'])->map(function($r){preg_match('/(?:DASHBOARD_[A-Z_]+|MaxAttemptsExceededException|TimeoutExceededException)/',$r->exception,$m);return ['at'=>$r->failed_at,'reason'=>$m[0]??'SANITIZED_OTHER'];})->all()];
++file_put_contents(__DIR__.'/../docs/evidence/dashboard-load-investigation/2026-12-14/d2-worker-publication-'.preg_replace('/[^a-z0-9_-]/i','',$argv[1]??'current').'.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out,JSON_PRETTY_PRINT);
+--- /dev/null
++++ b/scripts/dashboard-guard-diagnose.php
+@@ -0,0 +1,15 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$c=config('database.connections.mysql');
++if(PHP_SAPI!=='cli'||!$app->environment('local')||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||!empty($c['url']))exit(2);
++try {
++ $pdo=new PDO('mysql:host=127.0.0.1;port=3307;dbname=faros_phase01_local;charset=utf8mb4',getenv('FAROS_SETUP_ADMIN_USER')?:'root',getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
++ $pdo->exec('SET SESSION TRANSACTION READ ONLY');
++ $q=$pdo->query("SELECT TRIGGER_NAME AS name, EVENT_OBJECT_TABLE AS table_name, ACTION_TIMING AS timing, EVENT_MANIPULATION AS event_name, ACTION_STATEMENT AS body FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA='faros_phase01_local' AND EVENT_OBJECT_TABLE IN ('audit_events','sap_snapshot_rows','evidence_read_generations','ar_analysis_runs','ap_analysis_runs')");
++ $rows=$q->fetchAll(PDO::FETCH_ASSOC);$names=array_column($rows,'name');
++ $expected=['audit_events_no_update','audit_events_no_delete','sap_snapshot_rows_no_update','sap_snapshot_rows_no_delete','sap_rows_read_generation','sap_rows_storage_generation','evidence_read_generations_u','evidence_read_generations_d','ar_analysis_runs_u','ap_analysis_runs_u'];
++ $out=['at'=>gmdate('c'),'read_only_inspection'=>true,'runtime_grants_changed'=>false,'installed_migration_contracts'=>app(App\Services\Reporting\DashboardVersionGuards::class)->read(),'expected_triggers_present'=>!array_diff($expected,$names),'triggers'=>array_map(fn($r)=>array_diff_key($r,['body'=>true])+['body_sha256'=>hash('sha256',$r['body'])],$rows)];
++ file_put_contents(__DIR__.'/../docs/evidence/dashboard-load-investigation/2026-12-14/installed-guard-contracts-admin.json',json_encode($out,JSON_PRETTY_PRINT));
++ echo json_encode(['expected_triggers_present'=>$out['expected_triggers_present'],'contracts'=>$out['installed_migration_contracts']]).PHP_EOL;
++ if(!$out['expected_triggers_present'])exit(1);
++} catch(Throwable $e){echo json_encode(['inspection'=>'FAILED','class'=>get_class($e)]).PHP_EOL;exit(1);}
+--- /dev/null
++++ b/scripts/dashboard-scope-compare.php
+@@ -0,0 +1,14 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++class DashboardScopeHashRecorder extends App\Services\Reconciliation\MatchingEvidence {
++ public array $scopes=[];
++ public function hash(array $value): string {$h=parent::hash($value);if(($value[0]??null)==='bank_consolidation')$this->scopes[]=['parts'=>$value,'hash'=>$h];return $h;}
++}
++$recorder=new DashboardScopeHashRecorder;$app->instance(App\Services\Reconciliation\MatchingEvidence::class,$recorder);
++$actor=App\Models\User::findOrFail(4);$r=Illuminate\Http\Request::create('http://127.0.0.1:8871/dashboard');$app->instance('request',$r);$context=app(App\Services\GlobalSourceContext::class)->select($actor,'faros:Production',null);$r->attributes->set('faros.context',$context);$r->attributes->set('faros.scope_financial',true);
++$input=['company_ids'=>[1,2,3,4],'source_id'=>null,'environment'=>'Production','cutoff'=>'2026-12-10','currency'=>'IDR'];$method=new ReflectionMethod(App\Services\Reporting\DashboardDisplayProjection::class,'scope');
++Illuminate\Support\Facades\DB::transaction(function()use($r,$actor,$input,$method){$method->invoke(app(App\Services\Reporting\DashboardDisplayProjection::class),'bank_consolidation',$actor,$input);$r->attributes->remove('faros.context');$r->attributes->remove('faros.scope_financial');$method->invoke(app(App\Services\Reporting\DashboardDisplayProjection::class),'bank_consolidation',$actor,$input);});
++$names=['kind','runtime','host','port','database','actor','input','rights','date','v2','currencies','weekly','parsing','intake','version'];$diff=[];foreach($recorder->scopes[0]['parts'] as $i=>$p){if($p!==$recorder->scopes[1]['parts'][$i])$diff[]=$names[$i];}
++$out=['at'=>gmdate('c'),'different_outer_parts'=>$diff,'hashes'=>array_column($recorder->scopes,'hash'),'outer_parts'=>array_map(fn($s)=>array_combine($names,array_map(fn($p)=>hash('sha256',json_encode($p,JSON_THROW_ON_ERROR)),$s['parts'])),$recorder->scopes)];
++$label=preg_replace('/[^a-z0-9_-]/i','',$argv[1]??'comparison');$target=__DIR__.'/../docs/evidence/dashboard-load-investigation/2026-12-14/d2-scope-'.$label.'.json';if(is_file($target))exit(2);file_put_contents($target,json_encode($out,JSON_PRETTY_PRINT));echo json_encode(array_diff_key($out,['outer_parts'=>true]));
+--- /dev/null
++++ b/scripts/dashboard-load-browser.py
+@@ -0,0 +1,49 @@
++﻿import ast,base64,json,os,re,shutil,subprocess,tempfile,time,urllib.request
++from pathlib import Path
++ROOT=Path(__file__).resolve().parent.parent
++OUT=ROOT/'docs/evidence/dashboard-load-investigation/2026-12-14'
++tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP'],type_ignores=[]),'<cdp>','exec'),globals())
++profile=Path(tempfile.mkdtemp(prefix='faros-dashboard-load-'))
++browser=subprocess.Popen([str(Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
++checks=[]
++def check(name,value):
++    checks.append({'name':name,'passed':bool(value)})
++    if not value:raise RuntimeError(name)
++try:
++    for _ in range(100):
++        try:port=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++        except (OSError,IndexError):time.sleep(.1)
++    pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
++    c=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'))
++    c.call('Page.enable');c.call('Runtime.enable')
++    c.call('Page.navigate',{'url':'http://127.0.0.1:8871/login'});time.sleep(.4)
++    for mode in ['monitoring','d2']:
++        html=(OUT/f'{mode}-masked.html').read_text(encoding='utf8')
++        for width in [1440,390]:
++            prefix=f'{mode}-{width}'
++            c.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':1000,'deviceScaleFactor':1,'mobile':False})
++            c.call('Page.setDocumentContent',{'frameId':c.call('Page.getFrameTree')['frameTree']['frame']['id'],'html':html})
++            for _ in range(100):
++                if c.js('[...document.querySelectorAll("link[rel=stylesheet]")].every(x=>!!x.sheet)'):break
++                time.sleep(.05)
++            check(prefix+'_styles',c.js('document.querySelectorAll("link[rel=stylesheet]").length>2 && [...document.querySelectorAll("link[rel=stylesheet]")].every(x=>!!x.sheet)'))
++            check(prefix+'_no_overflow',c.js('document.documentElement.scrollWidth<=innerWidth+1'))
++            check(prefix+'_main',c.js('!!document.querySelector("main")'))
++            check(prefix+'_scripts_removed',c.js('document.querySelectorAll("script").length===0'))
++            check(prefix+'_csrf_masked',c.js('[...document.querySelectorAll("input[name=_token]")].every(x=>x.value==="REDACTED")'))
++            if mode=='d2':
++                check(prefix+'_monetary_result',c.js('document.querySelector(".d2-kpis").textContent.includes("Rp")'))
++                check(prefix+'_company_rows',c.js('document.querySelectorAll(".d2-company-row").length')>0 if c.js('!!document.querySelector(".d2-company-row")') else c.js('document.querySelectorAll("[data-d2-company]").length>0'))
++            else:
++                check(prefix+'_monitoring',c.js('document.body.textContent.includes("Monitoring Rekening")'))
++                check(prefix+'_period',c.js('!!document.querySelector("[data-bank-monitoring-period]")'))
++            (OUT/f'{prefix}.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot',{'format':'png','captureBeyondViewport':False})['data']))
++    print(json.dumps({'checks':len(checks),'passed':sum(x['passed'] for x in checks)}))
++finally:
++    (OUT/'browser-checks.json').write_text(json.dumps({'checks':checks,'provenance':'Actual authorized masked Blade, native Chrome 1440/390. Scripts removed; no business POST or logged-in business UAT.'},indent=2),encoding='utf8')
++    browser.terminate()
++    try:browser.wait(timeout=8)
++    except subprocess.TimeoutExpired:browser.kill();browser.wait(timeout=8)
++    resolved=profile.resolve()
++    if resolved.parent==Path(tempfile.gettempdir()).resolve() and resolved.name.startswith('faros-dashboard-load-'):shutil.rmtree(resolved,ignore_errors=True)
+--- /dev/null
++++ b/scripts/dashboard-load-completion.php
+@@ -0,0 +1,11 @@
++﻿<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++$dir=__DIR__.'/../docs/evidence/dashboard-load-investigation/2026-12-14';if(is_file($dir.'/completion.json'))exit(2);
++$manifest=file_get_contents($dir.'/delivery-manifest.json');$m=json_decode($manifest,true,flags:JSON_THROW_ON_ERROR);
++foreach($m['files'] as $f)if(!hash_equals($f['sha256'],hash_file('sha256',__DIR__.'/../'.$f['path'])))throw new DomainException('DELIVERY_CHANGED');
++$actor=App\Models\User::findOrFail(4);foreach([1,2,3,4] as $company)app(App\Services\AccessControl::class)->authorize($actor,'reports.view',$company);
++$audit=app(App\Services\AuditTrailService::class);$id=$audit->append('reports','reports.dashboard_load_repair_completed','engineering_delivery',actorId:$actor->id,after:['environment'=>'Production','checksum'=>hash('sha256',$manifest),'status'=>'LOCALLY_VERIFIED','reason_code'=>'DASHBOARD1_REPAIR_DASHBOARD2_DIAGNOSIS','counts'=>['tests'=>55,'assertions'=>477,'browser_checks'=>28,'migrations'=>38],'description'=>'Dashboard1 version-read efficiency; Dashboard2 data exists but intermittent scope/cache and pending GL remain. No Dashboard2 stability or business UAT claim.']);
++$out=['at'=>gmdate('c'),'audit_id'=>$id,'audit_authenticated'=>$audit->authenticate($id),'manifest_sha256'=>hash('sha256',$manifest),'tests'=>55,'assertions'=>477,'browser_checks'=>28,'migrations'=>Illuminate\Support\Facades\DB::table('migrations')->count(),'dashboard2_stability_repaired'=>false];
++Illuminate\Support\Facades\Http::assertNothingSent();file_put_contents($dir.'/completion.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);if(!$out['audit_authenticated'])exit(1);
+--- /dev/null
++++ b/scripts/dashboard-load-delivery.py
+@@ -0,0 +1,36 @@
++﻿from pathlib import Path
++import difflib,hashlib,json,shutil,subprocess,xml.etree.ElementTree as ET
++ROOT=Path(__file__).resolve().parent.parent
++OUT=ROOT/'docs/evidence/dashboard-load-investigation/2026-12-14'
++assert not (OUT/'delivery-manifest.json').exists()
++xmls=['version-tests-second.xml','consolidation-tests.xml','monitoring-portfolio-tests.xml']
++cases=[c for f in xmls for c in ET.parse(OUT/f).getroot().findall('.//testcase')]
++assert len(cases)==55 and sum(int(c.get('assertions','0')) for c in cases)==477
++assert all(c.find('failure') is None and c.find('error') is None and c.find('skipped') is None for c in cases)
++checks=json.loads((OUT/'browser-checks.json').read_text())['checks'];assert len(checks)==28 and all(c['passed'] for c in checks)
++shared=['docs/CURRENT_PHASE.md','docs/DECISION_LOG.md','docs/HANDOVER_LOG.md','docs/architecture/FAROS_PERFORMANCE_RUNTIME.md']
++body='''14 December2026: authorized Dashboard1 latency repair / Dashboard2 diagnosis delivered locally. Default Monitoring warm3.432s before versus1.630-1.897s after; financial PREPARING12.923s before versus4.289s after, READY5.360s separately. Small controller/render samples, not browser TTFB/P95/Production load certification. Display version reuses existing parent-source immutable read generation, installed migration contracts, complete immutable signed identities, full mutable payload-byte hashes; original proof verification, source/cutoff/ACL/file/approval negatives retained. Runtime CRUD grants unchanged; no schema/new phase/SAP business write or financial approval.38 migrations retained.
++
++Dashboard2 originally PREPARING/model null; signed preparation repeatedly SUPERSEDED. Data exists:10December cut-off,13IDR bank-statement balances,4VALID/9REVIEW,GL9/13 known;MAP4GLpending at observation. Values displayed21.44/21.45, temporarily absent again21.49, displayed again21.56. Intermittent version/cache availability is NOT repaired in this analysis-only scope. Controlled web/worker keys sometimes differed but stable repeats agreed; exact changing dependency remains unisolated, no permanent namespace fault asserted. Do not claim Dashboard2 stability or substitute zero. Proposed follow-up: isolate bank-statement readiness from GL progress and narrow dependency contract with all integrity/security negatives retained.
++
++Impact only Dashboard1 monitoring/financial/native AR/AP and directly shared Dashboard2 reader regression.55unique tests/477assertions and28native Chrome checks passed; four masked actual captures, desktop Monitoring/mobile Dashboard2 inspected. Initial PHPUnit helper naming fatal retained and corrected before passing runs. Canonical business UAT unchanged. Runtime ownership DashboardDisplayVersion + new DashboardVersionGuards, focused new test, diagnostics and append-only docs. Preserve concurrent parsing/upload/Bank worker/security work. Review docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md; guide docs/guides/DASHBOARD_LOADING_AND_VALUES.md; evidence/preimages/manifest/owned.patch docs/evidence/dashboard-load-investigation/2026-12-14. Rollback owned hunks only; retain sources/queues/financial/audit/permissions, do not flush global cache or stop healthy workers. Existing authorized maintenance, no repeated phase approval gate.'''
++block=('\n\n<!-- DASHBOARD_LOAD_REPAIR_20261214 -->\n'+body+'\n<!-- /DASHBOARD_LOAD_REPAIR_20261214 -->\n').encode()
++for name in shared:
++    p=ROOT/name;old=p.read_bytes();assert b'<!-- DASHBOARD_LOAD_REPAIR_20261214 -->' not in old
++    shutil.copyfile(p,OUT/'preimages'/name.replace('/','__'))
++    with p.open('ab') as f:f.write(block)
++files=['faros-app/app/Services/Reporting/DashboardDisplayVersion.php','faros-app/app/Services/Reporting/DashboardVersionGuards.php','faros-app/tests/Feature/DashboardVersionEfficiencyTest.php',
++'scripts/dashboard-load-investigate.php','scripts/dashboard-display-diagnose.php','scripts/dashboard-guard-diagnose.php','scripts/dashboard-scope-compare.php','scripts/dashboard-load-browser.py','scripts/dashboard-load-completion.php','scripts/dashboard-load-delivery.py',
++'docs/guides/DASHBOARD_LOADING_AND_VALUES.md','docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md']+shared
++patch=b''
++for name in files:
++    pre=OUT/'preimages'/name.replace('/','__');old=pre.read_bytes() if pre.exists() else b'';new=(ROOT/name).read_bytes()
++    oldtext=old.decode('utf8','surrogateescape').splitlines(keepends=True);newtext=new.decode('utf8','surrogateescape').splitlines(keepends=True)
++    patch+=''.join(difflib.unified_diff(oldtext,newtext,fromfile='a/'+name if pre.exists() else '/dev/null',tofile='b/'+name)).encode('utf8','surrogateescape')
++(OUT/'owned.patch').write_bytes(patch)
++r=subprocess.run(['git','apply','--check','--reverse',str(OUT/'owned.patch')],cwd=ROOT,capture_output=True,text=True)
++(OUT/'patch-check.txt').write_text(r.stdout+r.stderr);assert r.returncode==0,r.stderr
++h=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()
++manifest={'at':'2026-12-14','scope':'Dashboard1 repair; Dashboard2 analysis only; stability not claimed','migrations':38,'tests':55,'assertions':477,'browser_checks':28,'files':[{'path':f,'sha256':h(ROOT/f),'preimage':str((OUT/'preimages'/f.replace('/','__')).relative_to(ROOT)).replace('\\','/') if (OUT/'preimages'/f.replace('/','__')).exists() else None} for f in files], 'evidence':[{'path':str(p.relative_to(ROOT)).replace('\\','/'),'sha256':h(p)} for p in sorted(OUT.iterdir()) if p.is_file() and p.name not in ['delivery-manifest.json','completion.json']]}
++(OUT/'delivery-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf8')
++print(json.dumps({'owned_files':len(files),'reverse_patch_check':'PASS','tests':55,'assertions':477,'browser_checks':28}))
+--- /dev/null
++++ b/docs/guides/DASHBOARD_LOADING_AND_VALUES.md
+@@ -0,0 +1,19 @@
++# Dashboard: waktu muat dan nilai belum tersedia
++
++14 Desember 2026. Pemeliharaan Dashboard 1; Dashboard 2 dianalisis menggunakan bukti operasional lokal, bukan sertifikasi business UAT atau live SAP baru.
++
++Dashboard 1 memiliki halaman Monitoring Rekonsiliasi dan tab Kas & Laporan Keuangan. Buka menu seperti biasa. Perbaikan mengurangi pembacaan ulang data besar untuk menentukan versi tampilan, tanpa mengubah rumus saldo, approval, atau matching.
++
++Dashboard 2 menampilkan saldo rekening koran pada cut-off yang dipilih. `Menyiapkan konsolidasi saldo` berarti worker belum menyediakan hasil untuk versi sumber tersebut. Snapshot/sumber/bukti atau kode yang berubah membuat hasil lama tidak dapat langsung dipakai. Halaman memantau otomatis; jika pemantauan berhenti, gunakan Coba lagi atau Muat ulang sekali. Berpindah sumber atau tanggal memerlukan hasil dengan scope baru.
++
++Saldo bank dapat tampil sementara pemeriksaan GL masih berjalan. N/A pada GL berarti bukti pembanding belum siap/tersedia; bukan saldo nol. Saldo Sementara N/A dengan nol rekening sementara juga bukan error pada saldo terverifikasi. Status Perlu Review tidak sama dengan dokumen approved atau rekonsiliasi final.
++
++Verifikasi aktual 14 Desember sekitar21.45WIB: FAROS Production semua sumber, empat perusahaan dalam hak akses, cut-off10Desember2026,13rekening IDR memiliki saldo rekening koran. MAP4rekening, PMI5, SMA4; PTI belum memiliki rekening aktif pada scope ini. Empat rekening MAP masih menunggu pembanding GL saat bukti direkam. Hasil dapat berubah setelah worker menyelesaikan bukti berikutnya. Nilai total negatif bersumber dari saldo PANIN MAP; lihat analisis sumber MAP yang sudah tersimpan, bukan alasan mengubahnya menjadi nol.
++
++Untuk AR/AP di Dashboard 1, tanggal snapshot dapat berbeda dari periode monitoring bank. Pada global cut-off14Desember, snapshot/analisis beberapa sumber belum mencakup tanggal tersebut; kartu tetap Belum tersedia. Pilih sumber dan tanggal yang memiliki bukti lengkap atau siapkan analisis asli di modul terkait. Jangan menggabungkan saldo dari tanggal berbeda sebagai satu saldo terverifikasi.
++
++Jika tidak ada kemajuan, administrator memeriksa status worker dan antrean di System. Pemulihan Bank Matching yang tersedia pada menu bank khusus worker pencocokan; ia bukan tombol untuk memaksa seluruh bukti dashboard menjadi valid. Jangan menghapus antrean, mengubah sumber, atau mengulang approval untuk mengatasi status persiapan.
++
++Hasil teknik dan batas pengukuran: [review perbaikan](../reviews/DASHBOARD_LOAD_REPAIR_20261214.md).
++
++Temuan lanjutan: pada pemeriksaan21.49 nilai sempat kembali PREPARING, lalu21.56 tampil lagi. Analisis Dashboard2 menemukan ketidakstabilan versi/cache tampilan; perbaikan khusus Dashboard2 belum diterapkan sesuai scope analisis pengguna. Data13rekening telah terbukti tersedia, tetapi kestabilan penayangan belum dinyatakan selesai. Bidang pembentuk versi yang berubah sesekali masih perlu diisolasi sebelum mempersempit kontrak cache.
+--- /dev/null
++++ b/docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md
+@@ -0,0 +1,73 @@
++# Dashboard 1 load repair and Dashboard 2 diagnosis
++
++14 December2026, local maintenance under the latest explicit user request. Scope, ownership, acceptance and rollback were recorded before runtime edits in [SCOPE](../evidence/dashboard-load-investigation/2026-12-14/SCOPE.md). No new phase, SAP business write, source/grant/approval change, schema or migration.38 applied migrations retained. Preserve independent statement parsing, statement-account UI, Bank worker controls, AR/AP and security work.
++
++## Outcome and impact
++
++Dashboard 1 default Monitoring Rekonsiliasi and its Kas & Laporan Keuangan tab share dashboard display-version readers. Version computation previously rescanned all historical SAP snapshot row identities and encoded large encrypted history payloads into JSON on every GET, even when a verified display already existed. Financial sample640queries/9.034sSQL/12.923scontroller+render; six SAP row fingerprint queries alone2.612sSQL. This is distinct from the earlier stopped Maybank matching worker incident: all managed workers were active during this investigation.
++
++DashboardDisplayVersion now uses the existing parent-source append-only SAP read generation when its four required migrations are installed. Original canonical workers still authenticate the complete evidence. Logical UPDATE/DELETE SQL guards and INSERT/storage-transition generation triggers are retained. New malformed child namespaces invalidate their owning parent source. Older migration contracts fall back to the complete fingerprint.
++
++Every mutable row column still contributes. Full stored payload bytes are SHA256-hashed before JSON framing to avoid expanding large temporary JSON values. Completed AR/AP payloads use immutable run identity, content_hash and all other run fields under the installed completed-run guard; queued/running/failed payload bytes remain bound. Audit selection binds EVERY immutable event id/sequence/event_hash, not max/count. Original audit authentication, permissions, source/environment/company/cutoff isolation, file/archive hashes and source-code binding are retained.
++
++Runtime MySQL CRUD credentials intentionally cannot enumerate TRIGGERS. Installed migration contracts follow existing DocumentWorkspaceDisplay conventions, rather than granting runtime DDL. Separate read-only loopback setup inspection confirms expected actual local trigger names; isolated integration tests exercise rejection and generation behavior. Administrative removal/alteration of schema guards remains outside the supported installed contract and requires deployment repair. No runtime exact-trigger-enumeration claim.
++
++## Measurements
++
++Actor4, FAROS Production/all permitted companies, identical local controller/render instrumentation, no SAP HTTP. These are small engineering samples, not browser TTFB, P95, load certification, or Production-server deployment results. Isolated tests/normal workers shared the local MySQL host during measurement.
++
++| Dashboard path | Before | After | Interpretation |
++| --- | --- | --- | --- |
++| Default Monitoring, repeated warm GET |3.432s|1.897s,1.883s,1.630s|Median after1.883s, approximately45% below warm before |
++| Default Monitoring, first sample |8.260s|See warm samples|First render included4.150s view rendering; do not attribute the entire cold/warm difference to code |
++| Kas & Laporan Keuangan, PREPARING |12.923s|4.289s|Approximately67% lower, same global scope; original9.034sSQL became2.740s |
++| Kas & Laporan Keuangan, prepared READY |No matching READY baseline|5.360s|Contains completed report; no invented before comparison |
++
++Evidence: before-monitoring-all.json, repeat-before-monitoring-all.json, before-d1-all.json, final-1-monitoring-all.json, final-2-monitoring-all.json, render-final-monitoring-all.json, installed-contract-after-d1-all.json and final-2-d1-all.json in the owned evidence directory. Initial intermediate optimizations and slower samples are retained; do not treat them as final passes.
++
++## Dashboard 2 diagnosis only
++
++At21.29WIB, actual controller returnedHTTP200, display.status PREPARING, model_available false, cut-off10December, four authorized companies. The page had no prepared monetary model, so N/A did not prove missing/zero bank data. GET spent9.881s,7.450sSQL deciding the display version. The original helper pending-marker detector did not recognize .d2-pending; its old Boolean is not status evidence. The detector was corrected; controller display/model are authoritative.
++
++Signed audit shows repeated reports.dashboard_display_superseded after fresh source publication/analysis and ongoing maintenance changes, including Bank consolidation at21.18,21.19 and21.20. The current display key binds snapshot/run/workflow/file/code state, and all Services/Models/Support file changes invalidate it conservatively. Queued preparation whose requested dependency version differs is intentionally refused. Normal serialized dashboard jobs and subsequently queued GL projections add preparation time. No stopped-worker finding or current dashboard failed-job incident was established; historical failed jobs are not treated as current failures.
++
++A comparison once showed different web/worker keys while preparation was changing. Follow-up controlled reads showed equal keys; a further observation at21.52 differed again, while repeated controlled reads at21.53-21.56 agreed. The original21.43 part-comparison file was overwritten by its later enriched21.52 capture; the original equal-key observation remains in recorded tool output and is independently reproduced by d2-first-read-scope.json, d2-outer-scope.json, d2-original-outer-scope.json and d2-repeated-scope.json. Therefore a permanent web/worker namespace defect is NOT established. Exact changing field for the intermittent version mismatch has not been isolated; no unsupported specific-field cause is claimed. The initial suspicion was corrected in user commentary. No financial/cutoff/source rules, Dashboard2 controller/view/poller or approval logic were changed for this analysis.
++
++The original worker published portfolio21.42.09 and Bank consolidation21.42.18WIB, signed event sequence28210 for actor4. At21.44/21.45, the actual page had monetary values:13IDR accounts across4authorized companies, with verified bank-statement balances13/13 on10December.4VALID and9REVIEW; GL known9/13, MAP4pending. MAP4accounts, PMI5, SMA4, PTI0active accounts. Total bank-statement balance -8,636,272,205.5700; this is a source-derived subtotal with negative MAP PANIN, not a new accounting judgment or fully reconciled/approved cash position. Existing [MAP source explanation](MAP_BANK_BALANCE_EXPLANATION_20261214.md) applies.
++
++Important later check: at21.49.59, the same scope returned PREPARING/model null again, followed by a signed SUPERSEDED event at21.50.07. At21.56.44 monetary values returned from the same-scope last verified model. Dashboard2 display stability therefore remains an identified issue, not a completed repair. The bank data exists; intermittent scope/cache availability plus pending GL are the verified reasons for the missing display. Broader dependency invalidation and serialized read preparation amplify the delay; exact mismatch-field isolation remains a limitation. Suggested subsequent repair is to isolate bank-statement balance readiness from GL/matching progress and narrow the display dependency contract with integrity/permission/file negatives retained. This has not been implemented because the requested Dashboard2 scope is analysis.
++
++REFRESHING/model.pending may remain while GL evidence prepares even though bank amounts are displayed. N/A provisional balance with0provisional accounts is expected. Missing GL stays null, not zero. Shared display-key efficiency benefits this reader; no separate Dashboard2 repair is claimed. Render evidence: render-final-d2-all.json and d2-masked.html.
++
++Dashboard1 native AR/AP cards at latest global14December still report source/snapshot/analysis coverage gaps; this is separately visible and was not changed to guessed amounts. Latest per-source coverage differs from monitoring bank period1-10December. This task repaired Dashboard1 latency, not source completeness at a new date.
++
++## Relationships and migration impact
++
++```mermaid
++flowchart LR
++  GET[Authorized scoped dashboard GET] --> V[Display version]
++  M[Installed migration contracts] --> V
++  G[Existing parent-source read generations] --> V
++  R[Snapshot and run identities / signed event identities] --> V
++  F[Mutable bytes / original files / source code] --> V
++  V --> C[Encrypted same-version display cache]
++  C --> W[Original read worker on miss]
++  W --> P[Full canonical proof verification]
++  P --> C
++```
++
++No table/column/FK relationship changed. Existing evidence_read_generations(id,sap_data_source_id,module) is append-only; SAP insert/storage transition selects source from authoritative sap_snapshots parent. Signed audit fields and cache schemas are unchanged. Display digest algorithm changes intentionally invalidate older cache versions once, without cache-wide flushing or historical deletion.
++
++## Validation and delivery
++
++Focused final results and manifest are appended below after completion. Browser evidence uses actual authorized masked Blade, native Chrome at1440/390, scripts removed: no logged-in business UAT, no business POST. Desktop Monitoring and mobile Dashboard2 captures visually inspected. Canonical business UAT is unchanged.
++
++Audit coverage: existing queued/prepared/superseded and reports/bank viewed events remain; original financial proof readers retain their signed audit checks. An engineering completion audit binds the owned delivery manifest. No new financial command or public operation requiring an additional action audit was introduced.
++
++Manual: [Dashboard loading and values](../guides/DASHBOARD_LOADING_AND_VALUES.md). Rollback: revert only owned DashboardDisplayVersion hunks from preimage and remove the owned DashboardVersionGuards class after the reference is removed. Preserve every other dirty change and all data/approvals/audit/jobs. Cache keys self-separate; do not flush global cache, stop healthy workers or restore shared files wholesale. No repeated implementation approval gate for this authorized maintenance; user acceptance of measured behavior remains separate from business UAT.
++
++## Focused final evidence
++
++55 unique tests passed /477 assertions across DashboardVersionEfficiencyTest(6), DashboardDisplayPerformanceTest(22), BankBalanceConsolidationTest(12), DashboardBankMonitoringTest(5), DashboardDocumentPortfolioTest(10). JUnit XML and console output stored in the evidence directory;0final failures/skips. Native Chrome28/28checks passed with4actual masked captures. Initial test helper collided with PHPUnit final run() and was renamed analysisRun() before the valid run; initial fatal log is retained and is not counted as a business-test pass. No negative assertion was bypassed.
++
++Changed runtime files: DashboardDisplayVersion.php and new DashboardVersionGuards.php. Added DashboardVersionEfficiencyTest plus owned diagnostics/browser/manual/review/evidence; four shared documentation files receive append-only handover. No Dashboard2 controller/view/poller, finance engine, permission or schema change. Manifest/preimages/owned.patch identify exact ownership. Current source-code fingerprint remains stable since21.37; do not attribute later21.49/21.52 mismatch solely to ongoing code editing.
+--- a/docs/CURRENT_PHASE.md
++++ b/docs/CURRENT_PHASE.md
+@@ -863,3 +863,12 @@
+ <!-- MAP_BALANCE_EXPLANATION_20261214 -->
+ 14 December2026: read-only MAP negative-bank-balance explanation completed. Four validated approved statements ending10December2026: PANIN070059 closing-9,912,511,399.13 plus BCA40353566,387,691.90/BCA49051116,778,801.41/CIMB61030042,099,094.00 = MAP-9,787,245,811.82. PANIN original raw XLS cells independently already negative; opening-9,507,328,046.57, receipts605,328,000, payments1,010,511,352.56, period decrease405,183,352.56. Canonical consolidation sums source closing balances, with exact-date verified vs older provisional status. No proven arithmetic defect, no forced zero/exclusion, unverified overdraft/capital classification left unchanged. Bank-facility/account nature and prior-period opening context require actual source confirmation; no invented accounting treatment. Scope only Bank/Dashboard2 source explanation; no app/financial/SAP/approval/schema changes or unrelated tests. Existing dirty work retained. Review docs/reviews/MAP_BANK_BALANCE_EXPLANATION_20261214.md; helper scripts/map-balance-explain.php; evidence docs/evidence/map-balance/2026-12-14/source-balances.json; signed authorized read audit 63f8c012-5ccd-406c-ad42-89a4ceb261c6 authenticated. No new business phase or permission gate.
+ <!-- /MAP_BALANCE_EXPLANATION_20261214 -->
++
++
++<!-- DASHBOARD_LOAD_REPAIR_20261214 -->
++14 December2026: authorized Dashboard1 latency repair / Dashboard2 diagnosis delivered locally. Default Monitoring warm3.432s before versus1.630-1.897s after; financial PREPARING12.923s before versus4.289s after, READY5.360s separately. Small controller/render samples, not browser TTFB/P95/Production load certification. Display version reuses existing parent-source immutable read generation, installed migration contracts, complete immutable signed identities, full mutable payload-byte hashes; original proof verification, source/cutoff/ACL/file/approval negatives retained. Runtime CRUD grants unchanged; no schema/new phase/SAP business write or financial approval.38 migrations retained.
++
++Dashboard2 originally PREPARING/model null; signed preparation repeatedly SUPERSEDED. Data exists:10December cut-off,13IDR bank-statement balances,4VALID/9REVIEW,GL9/13 known;MAP4GLpending at observation. Values displayed21.44/21.45, temporarily absent again21.49, displayed again21.56. Intermittent version/cache availability is NOT repaired in this analysis-only scope. Controlled web/worker keys sometimes differed but stable repeats agreed; exact changing dependency remains unisolated, no permanent namespace fault asserted. Do not claim Dashboard2 stability or substitute zero. Proposed follow-up: isolate bank-statement readiness from GL progress and narrow dependency contract with all integrity/security negatives retained.
++
++Impact only Dashboard1 monitoring/financial/native AR/AP and directly shared Dashboard2 reader regression.55unique tests/477assertions and28native Chrome checks passed; four masked actual captures, desktop Monitoring/mobile Dashboard2 inspected. Initial PHPUnit helper naming fatal retained and corrected before passing runs. Canonical business UAT unchanged. Runtime ownership DashboardDisplayVersion + new DashboardVersionGuards, focused new test, diagnostics and append-only docs. Preserve concurrent parsing/upload/Bank worker/security work. Review docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md; guide docs/guides/DASHBOARD_LOADING_AND_VALUES.md; evidence/preimages/manifest/owned.patch docs/evidence/dashboard-load-investigation/2026-12-14. Rollback owned hunks only; retain sources/queues/financial/audit/permissions, do not flush global cache or stop healthy workers. Existing authorized maintenance, no repeated phase approval gate.
++<!-- /DASHBOARD_LOAD_REPAIR_20261214 -->
+--- a/docs/DECISION_LOG.md
++++ b/docs/DECISION_LOG.md
+@@ -936,3 +936,12 @@
+ 
+ Rollback only owned hunks against exact preimages; retain original/new imports, signed selection revisions, parse results, inventory, review and audit history. Preserve compatibility decoder for existing upload-period evidence; use forward repair for populated history. Disable only the named updater task if rolling back scheduling; preserve valid definitions/72-hour protection and existing healthy workers. Ctrl+F5 once, open the same document; no re-upload needed for the four recovered sources. Requested repair and upload-period extension complete; no new phase or repeated implementation approval gate.
+ <!-- /PARSING_RECURRENCE_DELIVERED_20261214 -->
++
++
++<!-- DASHBOARD_LOAD_REPAIR_20261214 -->
++14 December2026: authorized Dashboard1 latency repair / Dashboard2 diagnosis delivered locally. Default Monitoring warm3.432s before versus1.630-1.897s after; financial PREPARING12.923s before versus4.289s after, READY5.360s separately. Small controller/render samples, not browser TTFB/P95/Production load certification. Display version reuses existing parent-source immutable read generation, installed migration contracts, complete immutable signed identities, full mutable payload-byte hashes; original proof verification, source/cutoff/ACL/file/approval negatives retained. Runtime CRUD grants unchanged; no schema/new phase/SAP business write or financial approval.38 migrations retained.
++
++Dashboard2 originally PREPARING/model null; signed preparation repeatedly SUPERSEDED. Data exists:10December cut-off,13IDR bank-statement balances,4VALID/9REVIEW,GL9/13 known;MAP4GLpending at observation. Values displayed21.44/21.45, temporarily absent again21.49, displayed again21.56. Intermittent version/cache availability is NOT repaired in this analysis-only scope. Controlled web/worker keys sometimes differed but stable repeats agreed; exact changing dependency remains unisolated, no permanent namespace fault asserted. Do not claim Dashboard2 stability or substitute zero. Proposed follow-up: isolate bank-statement readiness from GL progress and narrow dependency contract with all integrity/security negatives retained.
++
++Impact only Dashboard1 monitoring/financial/native AR/AP and directly shared Dashboard2 reader regression.55unique tests/477assertions and28native Chrome checks passed; four masked actual captures, desktop Monitoring/mobile Dashboard2 inspected. Initial PHPUnit helper naming fatal retained and corrected before passing runs. Canonical business UAT unchanged. Runtime ownership DashboardDisplayVersion + new DashboardVersionGuards, focused new test, diagnostics and append-only docs. Preserve concurrent parsing/upload/Bank worker/security work. Review docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md; guide docs/guides/DASHBOARD_LOADING_AND_VALUES.md; evidence/preimages/manifest/owned.patch docs/evidence/dashboard-load-investigation/2026-12-14. Rollback owned hunks only; retain sources/queues/financial/audit/permissions, do not flush global cache or stop healthy workers. Existing authorized maintenance, no repeated phase approval gate.
++<!-- /DASHBOARD_LOAD_REPAIR_20261214 -->
+--- a/docs/HANDOVER_LOG.md
++++ b/docs/HANDOVER_LOG.md
+@@ -1350,3 +1350,12 @@
+ <!-- MAP_BALANCE_EXPLANATION_20261214 -->
+ 14 December2026: read-only MAP negative-bank-balance explanation completed. Four validated approved statements ending10December2026: PANIN070059 closing-9,912,511,399.13 plus BCA40353566,387,691.90/BCA49051116,778,801.41/CIMB61030042,099,094.00 = MAP-9,787,245,811.82. PANIN original raw XLS cells independently already negative; opening-9,507,328,046.57, receipts605,328,000, payments1,010,511,352.56, period decrease405,183,352.56. Canonical consolidation sums source closing balances, with exact-date verified vs older provisional status. No proven arithmetic defect, no forced zero/exclusion, unverified overdraft/capital classification left unchanged. Bank-facility/account nature and prior-period opening context require actual source confirmation; no invented accounting treatment. Scope only Bank/Dashboard2 source explanation; no app/financial/SAP/approval/schema changes or unrelated tests. Existing dirty work retained. Review docs/reviews/MAP_BANK_BALANCE_EXPLANATION_20261214.md; helper scripts/map-balance-explain.php; evidence docs/evidence/map-balance/2026-12-14/source-balances.json; signed authorized read audit 63f8c012-5ccd-406c-ad42-89a4ceb261c6 authenticated. No new business phase or permission gate.
+ <!-- /MAP_BALANCE_EXPLANATION_20261214 -->
++
++
++<!-- DASHBOARD_LOAD_REPAIR_20261214 -->
++14 December2026: authorized Dashboard1 latency repair / Dashboard2 diagnosis delivered locally. Default Monitoring warm3.432s before versus1.630-1.897s after; financial PREPARING12.923s before versus4.289s after, READY5.360s separately. Small controller/render samples, not browser TTFB/P95/Production load certification. Display version reuses existing parent-source immutable read generation, installed migration contracts, complete immutable signed identities, full mutable payload-byte hashes; original proof verification, source/cutoff/ACL/file/approval negatives retained. Runtime CRUD grants unchanged; no schema/new phase/SAP business write or financial approval.38 migrations retained.
++
++Dashboard2 originally PREPARING/model null; signed preparation repeatedly SUPERSEDED. Data exists:10December cut-off,13IDR bank-statement balances,4VALID/9REVIEW,GL9/13 known;MAP4GLpending at observation. Values displayed21.44/21.45, temporarily absent again21.49, displayed again21.56. Intermittent version/cache availability is NOT repaired in this analysis-only scope. Controlled web/worker keys sometimes differed but stable repeats agreed; exact changing dependency remains unisolated, no permanent namespace fault asserted. Do not claim Dashboard2 stability or substitute zero. Proposed follow-up: isolate bank-statement readiness from GL progress and narrow dependency contract with all integrity/security negatives retained.
++
++Impact only Dashboard1 monitoring/financial/native AR/AP and directly shared Dashboard2 reader regression.55unique tests/477assertions and28native Chrome checks passed; four masked actual captures, desktop Monitoring/mobile Dashboard2 inspected. Initial PHPUnit helper naming fatal retained and corrected before passing runs. Canonical business UAT unchanged. Runtime ownership DashboardDisplayVersion + new DashboardVersionGuards, focused new test, diagnostics and append-only docs. Preserve concurrent parsing/upload/Bank worker/security work. Review docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md; guide docs/guides/DASHBOARD_LOADING_AND_VALUES.md; evidence/preimages/manifest/owned.patch docs/evidence/dashboard-load-investigation/2026-12-14. Rollback owned hunks only; retain sources/queues/financial/audit/permissions, do not flush global cache or stop healthy workers. Existing authorized maintenance, no repeated phase approval gate.
++<!-- /DASHBOARD_LOAD_REPAIR_20261214 -->
+--- a/docs/architecture/FAROS_PERFORMANCE_RUNTIME.md
++++ b/docs/architecture/FAROS_PERFORMANCE_RUNTIME.md
+@@ -59,3 +59,12 @@
+ <!-- BANK_WORKER_CONTROLS_20261214 -->
+ 14 December 2026: user-requested in-app worker recovery delivered locally. Bank Matching now shows Status Proses Rekonsiliasi with Periksa Status and authorized Jalankan Proses/Aktifkan Penjaga. Existing bank.match.create plus account-company/source access required; readers see status only. GET never launches; POST CSRF/source revision/throttle6perminute and service ACL. Original managed supervisor/queues, exclusive mutex/lease, healthy and stale-held worker protection, active cooperative-stop retention, sanitized failure and requested/observed/skipped/failed audit. No arbitrary command/queue/PID/environment input or global runtime/job detail. Existing authorized jobs retain original actor/proof/capacity/approval rules. No finance engine, source, role/grant, SAP business write, schema or phase change;38existing migrations retained. Eight owned runtime files plus tests/helpers/docs; original Workbench logic unchanged.20unique tests/168assertions and60native Chrome component/controlled-fetch checks PASS; four actual/synthetic screenshots inspected. Actual authorized PMI account10 status200/running and idempotent start200/running audit skipped; live worker not stopped. Testing owned locks/mock launcher verify recovery, not business/live SAP UAT. Initial fixture HTTP-recording/throttle failures retained and corrected. Guide docs/guides/RECONCILIATION_WORKER_RECOVERY.md; architecture docs/architecture/RECONCILIATION_WORKER_CONTROL.md; review docs/reviews/BANK_WORKER_CONTROLS_20261214.md; evidence/preimages/manifest/contextual owned reverse patch docs/evidence/bank-worker-controls/2026-12-14. Preserve concurrent statement-upload/AR/AP/auth/storage work and immutable history. Rollback owned hunks only, do not stop healthy workers or delete jobs/finance/audit. UI available after Ctrl+F5; active stale locks/config failures still require administrator inspection. OS autostart not installed. Authorized maintenance, no repeated implementation approval pending.
+ <!-- /BANK_WORKER_CONTROLS_20261214 -->
++
++
++<!-- DASHBOARD_LOAD_REPAIR_20261214 -->
++14 December2026: authorized Dashboard1 latency repair / Dashboard2 diagnosis delivered locally. Default Monitoring warm3.432s before versus1.630-1.897s after; financial PREPARING12.923s before versus4.289s after, READY5.360s separately. Small controller/render samples, not browser TTFB/P95/Production load certification. Display version reuses existing parent-source immutable read generation, installed migration contracts, complete immutable signed identities, full mutable payload-byte hashes; original proof verification, source/cutoff/ACL/file/approval negatives retained. Runtime CRUD grants unchanged; no schema/new phase/SAP business write or financial approval.38 migrations retained.
++
++Dashboard2 originally PREPARING/model null; signed preparation repeatedly SUPERSEDED. Data exists:10December cut-off,13IDR bank-statement balances,4VALID/9REVIEW,GL9/13 known;MAP4GLpending at observation. Values displayed21.44/21.45, temporarily absent again21.49, displayed again21.56. Intermittent version/cache availability is NOT repaired in this analysis-only scope. Controlled web/worker keys sometimes differed but stable repeats agreed; exact changing dependency remains unisolated, no permanent namespace fault asserted. Do not claim Dashboard2 stability or substitute zero. Proposed follow-up: isolate bank-statement readiness from GL progress and narrow dependency contract with all integrity/security negatives retained.
++
++Impact only Dashboard1 monitoring/financial/native AR/AP and directly shared Dashboard2 reader regression.55unique tests/477assertions and28native Chrome checks passed; four masked actual captures, desktop Monitoring/mobile Dashboard2 inspected. Initial PHPUnit helper naming fatal retained and corrected before passing runs. Canonical business UAT unchanged. Runtime ownership DashboardDisplayVersion + new DashboardVersionGuards, focused new test, diagnostics and append-only docs. Preserve concurrent parsing/upload/Bank worker/security work. Review docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md; guide docs/guides/DASHBOARD_LOADING_AND_VALUES.md; evidence/preimages/manifest/owned.patch docs/evidence/dashboard-load-investigation/2026-12-14. Rollback owned hunks only; retain sources/queues/financial/audit/permissions, do not flush global cache or stop healthy workers. Existing authorized maintenance, no repeated phase approval gate.
++<!-- /DASHBOARD_LOAD_REPAIR_20261214 -->

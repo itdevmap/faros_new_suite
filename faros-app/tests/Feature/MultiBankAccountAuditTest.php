@@ -104,7 +104,7 @@ class MultiBankAccountAuditTest extends TestCase
         $accounts = $this->accounts();
         $response = $this->actingAs($this->operator)->get('/workspace/statements?mode=operational&tab=Upload%20Manual&company_id='.$this->company->id);
         $response->assertOk()->assertViewHas('uploadAccounts', fn ($rows) => $rows->pluck('id')->values()->all() === array_column($accounts, 'id'));
-        $response->assertSee('<option value="">Pilih rekening sesuai company grant</option>', false);
+        $response->assertSee('<option value="">Pilih rekening bank</option>', false);
         foreach ($accounts as $account) {
             $response->assertDontSee($account->account_number);
         }

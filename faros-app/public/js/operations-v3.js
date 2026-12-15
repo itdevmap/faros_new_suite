@@ -5,6 +5,7 @@ import {mount as mountBankGl} from './bank-gl.js';
 import {mountAllocationEditor} from './allocation-editor.js';
 import {mountBankDocuments} from './bank-multiple-allocation.js';
 import {mountBankWorkbench} from './bank-workbench.js';
+import {mountBankWorker} from './bank-worker.js';
 import {mountBankSummary} from './bank-summary-refresh.js';
 import {mountReportDisplay} from './report-display.js';
 import {mountDashboardDisplay} from './dashboard-display.js';
@@ -23,6 +24,7 @@ export function mount(root){
     mountBankGl(root);
     mountAllocationEditor(root);
     mountBankDocuments(root);
+    mountBankWorker(root);
     mountBankWorkbench(root);
     root.querySelectorAll('[data-use-bank-candidate]').forEach(button=>button.addEventListener('click',()=>{
         const documents=root.querySelector('[data-bank-document-allocation]');
@@ -61,7 +63,7 @@ export function mount(root){
         row.querySelectorAll('[data-parse-progress]').forEach(box=>{
             box.querySelector('[data-parse-percent]').textContent='Parsing: '+d.parsing_percent+'%';
             const bar=box.querySelector('[data-parse-bar]');if(d.total===null&&d.parse_status!=='failed')bar.removeAttribute('value');else bar.value=d.parsing_percent;
-            box.querySelector('[data-parse-count]').textContent=d.parse_status==='failed'?'Parsing berhenti; periksa pesan error':(d.total===null?'Menunggu jumlah data diketahui':d.processed+'/'+d.total+' '+d.unit+(d.parsing_percent===99?' (finalisasi)':''));
+            box.querySelector('[data-parse-count]').textContent=d.parse_status==='failed'?(d.recovery_message||'Parsing gagal; periksa alasan pada hasil dokumen'):(d.total===null?'Menunggu jumlah data diketahui':d.processed+'/'+d.total+' '+d.unit+(d.parsing_percent===99?' (finalisasi)':''));
             box.querySelector('[data-validation-percent]').textContent='Validasi: '+d.validation_percent+'%';
             box.querySelector('[data-validation-bar]').value=d.validation_percent;
             box.querySelector('[data-validation-count]').textContent=d.checks_passed+'/'+d.checks_total+' pemeriksaan wajib lulus';

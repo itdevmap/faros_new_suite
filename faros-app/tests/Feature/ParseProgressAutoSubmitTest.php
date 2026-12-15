@@ -281,7 +281,7 @@ class ParseProgressAutoSubmitTest extends TestCase
         $p=app(ParsingProgress::class)->forRun($r);$this->assertSame('failed',$p['parse_status']);$this->assertNull($p['total']);
         $html=view('workspace.operations.parse-progress',['progressRun'=>$r,'environment'=>'Testing'])->render();
         $this->assertMatchesRegularExpression('/data-parse-bar[^>]*value="0"/',$html);
-        $this->assertStringContainsString('Parsing berhenti; periksa pesan error',$html);
+        $this->assertStringContainsString('Parsing gagal; periksa alasan pada hasil dokumen sebelum mengulang.',$html);
         $this->assertStringNotContainsString('Menunggu jumlah data diketahui',$html);
     }
 

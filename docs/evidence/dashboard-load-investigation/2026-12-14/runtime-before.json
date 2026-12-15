@@ -1,0 +1,110 @@
+{
+    "at_wib": "2026-12-14T21:24:55+07:00",
+    "migrations": 38,
+    "session_driver": "database",
+    "recent_user_contexts": [],
+    "jobs": [],
+    "workers": {
+        "reconciliation": {
+            "worker": {
+                "running": true,
+                "queues": [
+                    "bank_matching",
+                    "reconciliation_batches"
+                ]
+            },
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            }
+        },
+        "display": {
+            "worker": {
+                "running": true,
+                "queues": [
+                    "reconciliation_display"
+                ]
+            },
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            }
+        },
+        "dashboard": {
+            "worker": {
+                "running": true,
+                "queues": [
+                    "reconciliation_dashboard"
+                ]
+            },
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            }
+        },
+        "sap": {
+            "worker": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "queues": [
+                    "sap"
+                ]
+            },
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            }
+        }
+    },
+    "telemetry": {
+        "queues": [],
+        "failed_jobs": 41,
+        "request_samples": 128,
+        "job_samples": 26,
+        "average_job_ms": 41609.72,
+        "slow_requests": 9,
+        "last_processing_at": "2026-12-14T14:20:49+00:00",
+        "slow_endpoints": [
+            {
+                "route": "dashboard.bank-consolidation:http",
+                "count": 4,
+                "max_ms": 23833.26,
+                "average_ms": 15817.62
+            },
+            {
+                "route": "dashboard:http",
+                "count": 5,
+                "max_ms": 14484.68,
+                "average_ms": 8863.74
+            },
+            {
+                "route": "workspace.show:bank",
+                "count": 5,
+                "max_ms": 11911.08,
+                "average_ms": 3263.02
+            },
+            {
+                "route": "statement.approve:http",
+                "count": 4,
+                "max_ms": 3128.4,
+                "average_ms": 2833.45
+            },
+            {
+                "route": "workspace.show:statements",
+                "count": 39,
+                "max_ms": 2754.88,
+                "average_ms": 851.73
+            }
+        ],
+        "last_sync_at": "2026-12-14 14:17:55"
+    }
+}
