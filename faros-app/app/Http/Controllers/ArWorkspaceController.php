@@ -34,7 +34,16 @@ class ArWorkspaceController extends Controller {
                 abort(409, OperationMessage::forCode($error->getMessage()));
             }
         }
-        try{$data=app(ArWorkspace::class)->data($r->user(),$f,$tab,$search);}catch(DomainException $e){app(AuditTrailService::class)->append('ar','ar.operation_rejected','ar_workspace',actorId:$r->user()->id,after:['reason_code'=>'AR_READ_REFUSED']);abort(409,OperationMessage::forCode('AR_ANALYSIS_INTEGRITY'));}
+        try{
+            if(config('performance.prepared_workspaces') && app(\App\Services\EvidencePayloadStore::class)->schemaReady()){
+                $f['_pagination']=$r->validate(['page'=>'nullable|integer|min:1|max:100000','tasks_page'=>'nullable|integer|min:1|max:100000','cases_page'=>'nullable|integer|min:1|max:100000']);
+                $display=app(\App\Services\Reconciliation\DocumentWorkspaceDisplay::class)->read('ar',$r->user(),$f,$tab,$search);
+                if($r->boolean('display_status'))return response(json_encode(['status'=>!empty($display['refreshing'])?'PREPARING':$display['status']],JSON_THROW_ON_ERROR),200,['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
+                if($display['status']!=='READY')return response()->view('workspace.pages.document-workspace-preparing',['definition'=>$definition,'module'=>'ar','operational'=>true,'preview'=>[],'display'=>$display,'tab'=>$tab])->header('Cache-Control','private, no-store');
+                $data=$display['data'];$data['documentDisplay']=array_intersect_key($display,array_flip(['status','at','refreshing','refresh_error']));
+                app(\App\Services\Reconciliation\DocumentWorkspaceAccessAudit::class)->record('ar',$r->user(),count($data['sources'])===1?$data['sources']->first()->company_id:null,$display['scope']);
+            }else{$data=app(ArWorkspace::class)->data($r->user(),$f,$tab,$search);}
+        }catch(DomainException $e){app(AuditTrailService::class)->append('ar','ar.operation_rejected','ar_workspace',actorId:$r->user()->id,after:['reason_code'=>'AR_READ_REFUSED']);abort(409,OperationMessage::forCode('AR_ANALYSIS_INTEGRITY'));}
         $data['sourceRefreshes']=\App\Models\SapSyncRun::whereIn('sap_data_source_id',$data['sources']->pluck('id'))->where('coverage_mode','ar_open_items')->whereIn('status',['queued','running'])->get(['id','sap_data_source_id','status','fetched_count']);
         $data['processing']=array_values(array_unique([...$data['processing'],...$data['sourceRefreshes']->pluck('id')->all()]));
         $case=null;if(!empty($f['case_id'])){$case=ReconciliationCase::where('module','ar')->whereIn('sap_data_source_id',$data['sources']->pluck('id'))->findOrFail($f['case_id']);app(ReconciliationWorkflow::class)->integrity($case);}

@@ -1,6 +1,6 @@
 @php($arAuto=app(\App\Services\Reconciliation\ArMatchedApproval::class))
 @foreach($runs as $arRun)
-    @php($arAutoState=$arAuto->state($arRun))
+    @php($arAutoState=$arRun instanceof \App\Support\DocumentRunDisplay ? $arRun->automatic_review : $arAuto->state($arRun))
     @if($arAutoState['status']!=='not_requested')
     <section class="ar-automation-status" role="status" data-ar-automatic-review="{{ $arAutoState['status'] }}">
         <strong>AR Matched · Simpan, review &amp; approval otomatis</strong>

@@ -187,7 +187,7 @@ class BankGlOpeningEvidenceTest extends TestCase
 
     private function productionFixture(): void
     {
-        config(['sap.production_enabled'=>true]);
+        config(['sap.production_enabled'=>true,'faros.data_partition'=>'Production']);
         $registry=app(\App\Services\Sap\SapRegistry::class);
         $this->source=$registry->create($this->admin,['company_id'=>$this->company->id,'environment'=>'Production','company_db'=>'QA_GL_PROD_'.$this->company->id,'base_url'=>'https://erp.example.invalid:50000/b1s/v2'],['username'=>'synthetic-reader','password'=>'synthetic-only-production-gl']);
         $registry->active($this->admin,$this->source->id,true);$this->source->refresh();

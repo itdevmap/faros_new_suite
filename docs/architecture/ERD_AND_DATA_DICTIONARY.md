@@ -312,3 +312,7 @@ No schema/migration change. Existing reconciliation_cases/snapshots and immutabl
 
 No tables, columns, migrations or relationships added. Existing matching_status VARCHAR supports EXCLUDED (cancel/cancellation; not Matched/approval). Optional signed result payload: source_header (native snapshot amount/due/document/cancel status and basis), reading_conflicts (technical IDs and exact cash/journal comparisons), portfolio.balance_evidence (exact closed, signed-closed bound instalment or verified single-instalment native residual). active_documents excludes cancelled matching work; historical cancellation effect stays unknown. Full field semantics and diagram: [AR_AP_READING_AND_CANCELLATION.md](AR_AP_READING_AND_CANCELLATION.md). Namespace, HMAC, immutable and allocation guards remain.
 <!-- /AR_AP_READING_REPAIR_20261213 -->
+
+##14December2026 — shared evidence storage dictionary
+
+Additive evidence_payload_versions, evidence_payload_transitions and evidence_read_generations relationships/keys, legacy/reference format, invariants and UI-only DTO are defined in [Document workspace/storage architecture](DOCUMENT_WORKSPACE_AND_PAYLOAD_STORAGE.md). Snapshot-row/result IDs, original version_hash/payload_hash/index_hash, parent namespace, amount/date columns and audit signatures retain their original meaning. Shared payload version ID is a storage key, never a SAP DocEntry, financial approval or proof of completeness. Every referenced version is retained; no cascade deletion. No existing financial relationship was dropped or renamed.

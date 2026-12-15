@@ -28,7 +28,7 @@ class ArPortfolio
                 throw new DomainException('DECIMAL_NEGATIVE_NOT_ALLOWED');
             }
             if(D::cmp($p['paid'],$p['total'])>0)throw new DomainException('AR_PORTFOLIO_PAID_OVER_TOTAL');
-            if($drawn){
+            if($drawn&&!$verifiedDraw){
                 if(($invoice['DocumentStatus']??null)==='bost_Close'&&D::cmp($p['total'],$p['paid'])===0){
                     $p['open']='0.0000';$p['state']='SETTLED';
                     $p['balance_evidence']=['contract'=>'SAP_CLOSED_EXACT_NATIVE_RESIDUAL','document_status'=>'bost_Close','total'=>$p['total'],'paid'=>$p['paid'],'open'=>'0.0000','drawn_advance_not_subtracted_again'=>true];

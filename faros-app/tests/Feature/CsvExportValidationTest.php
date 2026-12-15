@@ -61,7 +61,11 @@ class CsvExportValidationTest extends TestCase
 
     public function test_explicit_db_cr_values_in_blank_header_column_are_read_without_guessing_direction():void
     {
-        $csv=str_replace(['Date,Description,Amount,Balance','200.00 DB,800.00','700.00 CR,1500.00'],['Date,Description,Amount,,Balance','200.00,DB,800.00','700.00,CR,1500.00'],$this->english());
+        $csv=str_replace(
+            ['FAROS SYNTHETIC TEST ONLY','Synthetic QA','Date,Description,Amount,Balance','200.00 DB,800.00','700.00 CR,1500.00'],
+            ['FAROS QA STATEMENT','QA','Date,Description,Amount,,Balance','200.00,DB,800.00','700.00,CR,1500.00'],
+            $this->english(),
+        );
         $r=$this->parse($csv);
         $this->assertCount(2,$r['rows']);
         $this->assertSame('200.0000',$r['rows'][0]['debit']);

@@ -1,0 +1,453 @@
+{
+  "all_latest_tests_passed": true,
+  "tests": 26,
+  "assertions": 198,
+  "cases": {
+    "Tests.Feature.ArPhase07Test::test_actual_payment_evidence_settles_and_ignores_current_paid_status_fields": {
+      "assertions": 9,
+      "passed": true,
+      "evidence": "tests-financial-final.xml"
+    },
+    "Tests.Feature.ArPhase07Test::test_duplicate_installment_overapplied_and_duplicate_ir_capacity_are_rejected": {
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests-regression.xml"
+    },
+    "Tests.Feature.ArPhase07Test::test_review_approval_publishes_immutable_ar_results_and_unknown_stays_unknown": {
+      "assertions": 9,
+      "passed": true,
+      "evidence": "tests-financial-final.xml"
+    },
+    "Tests.Feature.ApPhase08Test::test_vendor_application_settles_with_reverse_control_direction_and_zero_gl": {
+      "assertions": 7,
+      "passed": true,
+      "evidence": "tests-financial-final.xml"
+    },
+    "Tests.Feature.ApPhase08Test::test_duplicate_and_overapplied_ap_sources_are_rejected": {
+      "assertions": 5,
+      "passed": true,
+      "evidence": "tests-financial-final.xml"
+    },
+    "Tests.Feature.ArWorkspaceV2Test::test_sap_correction_cannot_be_resolved_by_reanalysis_of_the_same_snapshot": {
+      "assertions": 3,
+      "passed": true,
+      "evidence": "tests-regression.xml"
+    },
+    "Tests.Feature.ArWorkspaceV2Test::test_latest_analysis_request_wins_when_created_timestamps_tie": {
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-regression.xml"
+    },
+    "Tests.Feature.ManagedWorkerSupervisorTest::test_display_worker_has_its_own_lock_heartbeat_and_explicit_queue_option": {
+      "assertions": 14,
+      "passed": true,
+      "evidence": "tests-regression.xml"
+    },
+    "Tests.Feature.ManagedWorkerSupervisorTest::test_clean_worker_recycle_starts_a_replacement_and_stops_cooperatively": {
+      "assertions": 3,
+      "passed": true,
+      "evidence": "tests-regression.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_cold_ar_and_ap_reads_queue_without_running_heavy_work_or_exposing_search": {
+      "assertions": 10,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_prepared_cache_rechecks_source_permissions_rows_and_page_scope": {
+      "assertions": 10,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_legacy_storage_compaction_preserves_every_field_and_original_source_evidence": {
+      "assertions": 20,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_shared_versions_deduplicate_within_namespace_and_cannot_cross_company": {
+      "assertions": 6,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_arbitrary_evidence_updates_and_blob_deletes_remain_forbidden": {
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_retention_excludes_recent_or_current_results_and_never_accepts_short_history": {
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_real_verified_run_is_projected_to_metadata_without_losing_gl_or_page_data": {
+      "assertions": 12,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.ArMatchedApprovalTest::test_matched_production_saves_reviews_approves_and_repeat_is_safe": {
+      "assertions": 24,
+      "passed": true,
+      "evidence": "tests-final.xml"
+    },
+    "Tests.Feature.ArMatchedApprovalTest::test_manual_case_cannot_inherit_machine_authority_or_manual_self_review": {
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_compressed_references_do_not_bypass_original_snapshot_memory_budget": {
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_read_supervisor_waits_for_memory_without_starting_or_killing_a_job": {
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_cached_view_access_is_signed_without_changing_financial_records": {
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_busy_audit_stream_queues_only_a_signed_read_event": {
+      "assertions": 3,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_forged_deferred_read_audit_is_rejected": {
+      "assertions": 2,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_status_route_uses_workspace_response_contract_and_never_builds_synchronously": {
+      "assertions": 11,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_populated_evidence_storage_migrations_refuse_destructive_rollback": {
+      "assertions": 4,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    },
+    "Tests.Feature.PlatformOptimizationTest::test_same_proof_page_retains_amounts_during_expiry_or_failed_refresh_but_not_after_one_day": {
+      "assertions": 11,
+      "passed": true,
+      "evidence": "tests-retained-final.xml"
+    }
+  },
+  "browser_checks": 31,
+  "reverse_patch_checked": true,
+  "php_syntax_files": [
+    "faros-app/resources/views/layouts/dashboard-v3.blade.php",
+    "faros-app/routes/console.php",
+    "faros-app/resources/views/workspace/pages/ar-automatic-approval.blade.php",
+    "faros-app/resources/views/workspace/pages/ar-detail.blade.php",
+    "faros-app/app/Models/ApDocumentResult.php",
+    "faros-app/app/Models/ArDocumentResult.php",
+    "faros-app/app/Models/SapSnapshotRow.php",
+    "faros-app/app/Providers/AppServiceProvider.php",
+    "faros-app/app/Services/ManagedWorkerSupervisor.php",
+    "faros-app/app/Services/Reconciliation/SnapshotEvidence.php",
+    "faros-app/app/Http/Controllers/ApWorkspaceController.php",
+    "faros-app/app/Http/Controllers/ArWorkspaceController.php",
+    "faros-app/app/Casts/EvidencePayload.php",
+    "faros-app/app/Jobs/WarmDocumentWorkspace.php",
+    "faros-app/app/Jobs/RecordDocumentWorkspaceView.php",
+    "faros-app/app/Services/EvidencePayloadStore.php",
+    "faros-app/app/Services/EvidenceStorageMaintenance.php",
+    "faros-app/app/Services/HostCapacity.php",
+    "faros-app/app/Services/Reconciliation/DocumentWorkspaceDisplay.php",
+    "faros-app/app/Services/Reconciliation/DocumentWorkspaceAccessAudit.php",
+    "faros-app/app/Support/DocumentRunDisplay.php",
+    "faros-app/config/performance.php",
+    "faros-app/resources/views/workspace/pages/document-workspace-preparing.blade.php",
+    "faros-app/routes/evidence-maintenance.php",
+    "faros-app/tests/Feature/PlatformOptimizationTest.php",
+    "faros-app/database/migrations/2026_12_14_000001_add_shared_evidence_payload_storage.php",
+    "faros-app/database/migrations/2026_12_14_000002_add_document_read_generations.php",
+    "faros-app/database/migrations/2026_12_14_000003_invalidate_evidence_storage_transitions.php",
+    "scripts/migrate-document-generations.php",
+    "scripts/migrate-evidence-storage.php",
+    "scripts/migrate-storage-generations.php",
+    "scripts/optimization-capacity.php",
+    "scripts/optimization-compact.php",
+    "scripts/optimization-completion.php",
+    "scripts/optimization-dependencies.php",
+    "scripts/optimization-idle-bank.php",
+    "scripts/optimization-reclaim.php",
+    "scripts/optimization-render.php",
+    "scripts/optimization-runtime.php",
+    "scripts/optimization-statistics.php",
+    "scripts/optimization-verify.php"
+  ],
+  "storage_integrity_passed": true,
+  "all_eight_renders_ready": true,
+  "renders": {
+    "2": {
+      "at": "2026-12-14T09:23:22+00:00",
+      "source": 2,
+      "ar": {
+        "seconds": 0.6953630447387695,
+        "prepared": true,
+        "bytes": 94609,
+        "memory_peak": 33554432
+      },
+      "ap": {
+        "seconds": 0.48827600479125977,
+        "prepared": true,
+        "bytes": 92861,
+        "memory_peak": 35651584
+      }
+    },
+    "2-default": {
+      "at": "2026-12-14T09:23:26+00:00",
+      "source": 2,
+      "ar": {
+        "seconds": 0.6520841121673584,
+        "prepared": true,
+        "bytes": 91216,
+        "memory_peak": 33554432
+      },
+      "ap": {
+        "seconds": 0.3759641647338867,
+        "prepared": true,
+        "bytes": 89663,
+        "memory_peak": 35651584
+      }
+    },
+    "3": {
+      "at": "2026-12-14T09:23:24+00:00",
+      "source": 3,
+      "ar": {
+        "seconds": 0.5867390632629395,
+        "prepared": true,
+        "bytes": 85446,
+        "memory_peak": 33554432
+      },
+      "ap": {
+        "seconds": 0.5727930068969727,
+        "prepared": true,
+        "bytes": 92250,
+        "memory_peak": 35651584
+      }
+    },
+    "3-default": {
+      "at": "2026-12-14T09:23:28+00:00",
+      "source": 3,
+      "ar": {
+        "seconds": 0.7344560623168945,
+        "prepared": true,
+        "bytes": 82248,
+        "memory_peak": 33554432
+      },
+      "ap": {
+        "seconds": 0.57098388671875,
+        "prepared": true,
+        "bytes": 89013,
+        "memory_peak": 35651584
+      }
+    }
+  },
+  "migrations": 38,
+  "allocated_mib_after": "3950.86",
+  "reference_file_before": 5918162944,
+  "reference_file_after": 197132288,
+  "files": {
+    "faros-app/resources/views/layouts/dashboard-v3.blade.php": {
+      "before_sha256": "4d4d07a68c6aa79cc103ee581b92ad1696691cd4fa4bcaf8f8162df78434be99",
+      "after_sha256": "b04d350d62f1ecdf993f0d829028736c91e883a32c7d7f01c2b3cd16042f32a3"
+    },
+    "faros-app/.env.example": {
+      "before_sha256": "62e3501954bf9e2bc54331fd213a21b3b1c2a6dfb0ef17959c55989d65d81408",
+      "after_sha256": "1e0b7f12a6978aa61579d4b2522fc155f39d61bc04348be0806ea6fd2c94d7b4"
+    },
+    "faros-app/phpunit.xml": {
+      "before_sha256": "abe0610bd9229ef389549d6f5314ad5e39402dbdecb010c2abe1112fccbc3153",
+      "after_sha256": "e65812d6f806e16f51ad7b96b31544139ca03b0a6649fe3ac89d2428f2fd1d5a"
+    },
+    "faros-app/routes/console.php": {
+      "before_sha256": "6b1d2884a520b45640093a7fa593fb6472f265e20cae4c72437085d0ce4f9b71",
+      "after_sha256": "ef8ec988d27e8d94f9ef4b6d23914baaae3cfef85d72d62f7bc0d4256db1b1b5"
+    },
+    "faros-app/resources/views/workspace/pages/ar-automatic-approval.blade.php": {
+      "before_sha256": "1d8f2ad285dcfff83b1aa60963e5b457ce13061f7d1c9c68d5559ddaded73258",
+      "after_sha256": "3414f43fd938813b16a7904e090404a7d25401909eb0514e2bf13b1bb3b7eb6a"
+    },
+    "faros-app/resources/views/workspace/pages/ar-detail.blade.php": {
+      "before_sha256": "6e349cc748d47119488d86cd310458aeca385eb698290ca525a258ca653aed48",
+      "after_sha256": "b3d1ef47faad10d5754a38302202222df1d37464383071ce8bae3e47a2f2a5a2"
+    },
+    "faros-app/public/js/operations-v3.js": {
+      "before_sha256": "e481686ec91e25f1f71e09f518eb61c4c9fdd9bfdfe4c403bbe0d55e802795f8",
+      "after_sha256": "7fc02bf17676dc78985488ab53fb6ed95a12b8ea6474fc1f4f6a0004c3ddc92f"
+    },
+    "faros-app/public/js/control-v3.js": {
+      "before_sha256": "436b8cd29744ae43ee0fc91e2053d95165d999bad8712c9d79068ce995bc939a",
+      "after_sha256": "a404c114056aa2ef6ad2880c1b174c523dc11d3ddf96ed434995c959ae03fd4f"
+    },
+    "faros-app/app/Models/ApDocumentResult.php": {
+      "before_sha256": "04d1e94e24e8955ac54db47aac4c6c6787f9159914cac64ebe831cd7170f2d73",
+      "after_sha256": "1dddcc0d04314adeccd977b29166964dce5203856301b50f4e9610db3f8fbe11"
+    },
+    "faros-app/app/Models/ArDocumentResult.php": {
+      "before_sha256": "ce1de243231b091bb5be2b7219f23d175733ffc332ab2971fe6f735050c8999d",
+      "after_sha256": "0584e562a39c560e3c854a7d1b21791d86b47aeaf1c5051e254cfa2a3540d305"
+    },
+    "faros-app/app/Models/SapSnapshotRow.php": {
+      "before_sha256": "92d7b718681d45ad3b081d355e3c5839dfcba1b17ff3f79b00a5a3476c476abe",
+      "after_sha256": "d56e12762ea2fb906766bd04108689aabf0779ab605873964b86241477924ad4"
+    },
+    "faros-app/app/Providers/AppServiceProvider.php": {
+      "before_sha256": "425271e8231977140fd57715fcc21a08d67a6d4318ea8617bf899a8f45cb6c80",
+      "after_sha256": "9307fd4c969504e28edc2f8fbd500b3baced41bb5a7c6e06a57d812b64b0cf84"
+    },
+    "faros-app/app/Services/ManagedWorkerSupervisor.php": {
+      "before_sha256": "01fbee05cbf3f1f2c0a94630295d29e4bc37b6ec2563b3caa147ebfcda64711d",
+      "after_sha256": "90167488bb485b0d630585531e9e7519e0c01a7b1a7a30a74a174a5d0e68cc8a"
+    },
+    "faros-app/app/Services/Reconciliation/SnapshotEvidence.php": {
+      "before_sha256": "77859ec06e59ba42747a489e84f607ec0d17ef83f38227c7bd633b818646075b",
+      "after_sha256": "1cdbca4c60e9f7713e5a733dda0dbb3b0f8af083d6ac2b6d601dee51d8c3397d"
+    },
+    "faros-app/app/Http/Controllers/ApWorkspaceController.php": {
+      "before_sha256": "6dec41b4d375a3891d24b5061389b9a86efba48960323b1392d3b8419778ca1b",
+      "after_sha256": "23ec2e04fc1b0ea343f92d9766c12887ac3db69a15176460ae9538eecae566ff"
+    },
+    "faros-app/app/Http/Controllers/ArWorkspaceController.php": {
+      "before_sha256": "7f24537bc2400dd6fa7f22336c238e55139f156dcb0d4e784d2b1e00b7e48de6",
+      "after_sha256": "2a8e333be85bbd147239e533b7dfb3308c1fa810584a489818f2cac693ec6e1a"
+    },
+    "faros-app/app/Casts/EvidencePayload.php": {
+      "before_sha256": null,
+      "after_sha256": "1ef0d8441e9a440581551d6efc8939960cb4da45078b6256467fe25d4d372412"
+    },
+    "faros-app/app/Jobs/WarmDocumentWorkspace.php": {
+      "before_sha256": null,
+      "after_sha256": "9cce59ddb9b84406088986ab7b4227d968d44a6084683b63c8b6c1d292d5977f"
+    },
+    "faros-app/app/Jobs/RecordDocumentWorkspaceView.php": {
+      "before_sha256": null,
+      "after_sha256": "225f8a340e7fd21f2be8c8f61d5b77b884226bb896669e4c7d82b5ca5a6f8de9"
+    },
+    "faros-app/app/Services/EvidencePayloadStore.php": {
+      "before_sha256": null,
+      "after_sha256": "2055e0b7524d100e85ccd1f68d0b300cded3b521dc7a7f750c7c64dc22207ff6"
+    },
+    "faros-app/app/Services/EvidenceStorageMaintenance.php": {
+      "before_sha256": null,
+      "after_sha256": "54ce388ada50e9067ef8ed72d48b1860f10190b91240fc8d0b1eb71605aa03a4"
+    },
+    "faros-app/app/Services/HostCapacity.php": {
+      "before_sha256": null,
+      "after_sha256": "f67c3195addf75921df012706617c67c50f65ede43de8f2c88a78d2a63c8c3f8"
+    },
+    "faros-app/app/Services/Reconciliation/DocumentWorkspaceDisplay.php": {
+      "before_sha256": null,
+      "after_sha256": "8d5ca218a6f8707ef00fc8a9e104d786294993e242cc80a3422a082edfc74a3f"
+    },
+    "faros-app/app/Services/Reconciliation/DocumentWorkspaceAccessAudit.php": {
+      "before_sha256": null,
+      "after_sha256": "63db79ba8fdd46af763ca787e5a5aab2ecc219b80faa6007cf5b880c10f30fc3"
+    },
+    "faros-app/app/Support/DocumentRunDisplay.php": {
+      "before_sha256": null,
+      "after_sha256": "36264fcfc360aa9d88a298b89f943de8a59d2edb52b8b167676191f3ed98d2e9"
+    },
+    "faros-app/config/performance.php": {
+      "before_sha256": null,
+      "after_sha256": "cc4bc3e9992f7d21ce5eecd0bd52014dd403df149463092fa9bc3de9e24d5376"
+    },
+    "faros-app/public/js/document-workspace-display.js": {
+      "before_sha256": null,
+      "after_sha256": "e38fbeb4975c68f1e86dc45e3e558f7078354ee9324b8a3627474c709c304a05"
+    },
+    "faros-app/resources/views/workspace/pages/document-workspace-preparing.blade.php": {
+      "before_sha256": null,
+      "after_sha256": "f1b3746e9dcbbeade49eef11743f38016c12c499a413b2c5bc5a420bc70bbe00"
+    },
+    "faros-app/routes/evidence-maintenance.php": {
+      "before_sha256": null,
+      "after_sha256": "9366038c8283278a8f70ec5d6756227028eb7abdccb43a0c884f7f9b88e6e645"
+    },
+    "faros-app/tests/Feature/PlatformOptimizationTest.php": {
+      "before_sha256": null,
+      "after_sha256": "50ad5ad434e11fbf734b8d191865a745ca96221d8e53e97d6839c575322b84a7"
+    },
+    "faros-app/database/migrations/2026_12_14_000001_add_shared_evidence_payload_storage.php": {
+      "before_sha256": null,
+      "after_sha256": "b5fa0a69283a17602fcdca12a8442fad7d55048200a4aa17c3cddba8529438af"
+    },
+    "faros-app/database/migrations/2026_12_14_000002_add_document_read_generations.php": {
+      "before_sha256": null,
+      "after_sha256": "90bf3068459cab83459f5c803d508490aae262949f8f5f6a48a971042bbbca0c"
+    },
+    "faros-app/database/migrations/2026_12_14_000003_invalidate_evidence_storage_transitions.php": {
+      "before_sha256": null,
+      "after_sha256": "8df5e99562adbade005f2ae28abb0476e1a4eeee3637d6867ad8e2a04564d53e"
+    },
+    "scripts/install-evidence-retention.ps1": {
+      "before_sha256": null,
+      "after_sha256": "8429aa44a291b819168c3a408503a7b1406dacbf1ecb81d65ab1eed78de00244"
+    },
+    "scripts/migrate-document-generations.php": {
+      "before_sha256": null,
+      "after_sha256": "51b1d654708bd6ea168b0e1da2b3fd46a8ae4641fe9cc6651dab1d68a23c9803"
+    },
+    "scripts/migrate-evidence-storage.php": {
+      "before_sha256": null,
+      "after_sha256": "a0c12db0d9ca64507e95fa0b3b890d57a11afae6bd3dbc24b039b012b4ecafed"
+    },
+    "scripts/migrate-storage-generations.php": {
+      "before_sha256": null,
+      "after_sha256": "63c66d43cdd8f811c820ebe65b5821a345ed2c7d19bdcbeb88e6e7091ac1b8ed"
+    },
+    "scripts/optimization-browser.py": {
+      "before_sha256": null,
+      "after_sha256": "ac6dd7f5c5b96bdb71b5c3d83a86f782a3cd9960ab0e13f2bde26700b00fc297"
+    },
+    "scripts/optimization-capacity.php": {
+      "before_sha256": null,
+      "after_sha256": "b346f18ac178a3e117d59c8d370630f18a8f4f10af1fb27a4edcbe36cfbf374a"
+    },
+    "scripts/optimization-compact.php": {
+      "before_sha256": null,
+      "after_sha256": "56cc9764c42fc24ca98022a9d40e4fadc64b95f8ecef09bfd33026400270bab2"
+    },
+    "scripts/optimization-completion.php": {
+      "before_sha256": null,
+      "after_sha256": "11f9f20f9bdfe47b9e232c616dcb28e7baeea4bdb4e8958ea8e89e94f3ec296f"
+    },
+    "scripts/optimization-delivery.py": {
+      "before_sha256": null,
+      "after_sha256": "069d677a97e39e242642e8e627f1a9ce7232cebe32c825d6ec33ee6493ae1cc1"
+    },
+    "scripts/optimization-dependencies.php": {
+      "before_sha256": null,
+      "after_sha256": "6596949685ed7cd582e73df7e21e665656af53b9dbbe7ee91f7d3cbdc526eee3"
+    },
+    "scripts/optimization-idle-bank.php": {
+      "before_sha256": null,
+      "after_sha256": "3d653c26f32af92fe9508ba4feb9280ac096d4a5de9adb6a0c5912dce72947e9"
+    },
+    "scripts/optimization-reclaim.php": {
+      "before_sha256": null,
+      "after_sha256": "d2bb457118497b80a0ca360bdfa4efafa9b063f19753aadfd5d6d57c1306950a"
+    },
+    "scripts/optimization-render.php": {
+      "before_sha256": null,
+      "after_sha256": "46f13a561c4d46705e8818271f9fd5b1188aa9460f135d67ef2900461c5f30ee"
+    },
+    "scripts/optimization-runtime.php": {
+      "before_sha256": null,
+      "after_sha256": "d1559f9c03362651ebd0c85aed497a2858d907a3a32efa9361e3e7ed1cd0dcec"
+    },
+    "scripts/optimization-statistics.php": {
+      "before_sha256": null,
+      "after_sha256": "1c74a8a3a8ee15c42d287157569dff9c8df1832dac5b46ba3907dcb7da694e30"
+    },
+    "scripts/optimization-verify.php": {
+      "before_sha256": null,
+      "after_sha256": "e7daf6dec8079db167f403e8bfb047fa97ecf4310ad09d8ccb50158d45cf8083"
+    }
+  },
+  "scope": "AR/AP, shared SAP evidence, directly related Bank/Dashboard readers, retention and read-worker/MySQL capacity. No full application sweep or business UAT."
+}

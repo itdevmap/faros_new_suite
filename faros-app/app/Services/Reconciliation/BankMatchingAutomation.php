@@ -265,7 +265,7 @@ class BankMatchingAutomation
 
     public function published(int $sourceId, ?int $accountId = null): void
     {
-        if (! config('v2.automatic_approval') || ! config('v2.matching')) { return; }
+        if (! config('v2.automatic_matching') || ! config('v2.matching')) { return; }
         $policy = $this->policy();
         if (!$policy || !$policy['definition']['enabled']) { return; }
         $actor = User::findOrFail($policy['definition']['executor_id']);

@@ -3,7 +3,7 @@ namespace Tests\Feature;
 
 use App\Jobs\ApproveMatchedReceivables;
 use App\Models\{ArDocumentResult,ArSettlement,AuditEvent,ReconciliationCase,ReconciliationSnapshot};
-use App\Services\{SecurityAdministration,TestingWorkflowAccess};
+use App\Services\SecurityAdministration;
 use App\Services\Reconciliation\{ArAnalysis,ArExceptions,ArMatchedApproval,ArMatchedReviewEvidence,ArProposals,ReconciliationWorkflow};
 use App\Services\Sap\SapRegistry;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -21,6 +21,8 @@ class ArMatchedApprovalTest extends TestCase
         parent::setUp();config(['v2.ar_workspace'=>true,'v2.ar_automatic_approval'=>true,'v2.ar_approval_batch_groups'=>5,'sap.production_enabled'=>true]);$this->financeFixture();
         $role=app(SecurityAdministration::class)->role($this->admin,['code'=>'qa_ar_auto_'.Str::lower(Str::random(8)),'label'=>'Synthetic AR automation executor','permissions'=>array_keys(config('security.permissions'))]);
         DB::table('user_roles')->insert(['user_id'=>$this->maker->id,'role_id'=>$role->id]);app(SecurityAdministration::class)->grantCompany($this->admin,$this->maker->id,$this->company->id,true,true);
+        // The database guard has already restricted this fixture to QA MySQL.
+        config(['faros.data_partition' => 'Production']);
         $this->source=app(SapRegistry::class)->create($this->admin,['company_id'=>$this->company->id,'environment'=>'Production','company_db'=>'SYNTHETIC_AR_AUTOMATION','base_url'=>'https://erp.example.invalid:50000/b1s/v2'],['username'=>'synthetic-reader','password'=>'synthetic-only']);
         app(SapRegistry::class)->active($this->admin,$this->source->id,true);$this->source->refresh();config(['sap.local_currencies.'.$this->source->id=>'IDR']);
         app(ArMatchedApproval::class)->configure($this->maker,true);
@@ -97,7 +99,12 @@ class ArMatchedApprovalTest extends TestCase
     {
         $run=$this->analyze($this->partialAr($this->arObjects()));$row=ArDocumentResult::where('ar_analysis_run_id',$run->id)->where('family','Invoices')->sole();
         try{app(ArMatchedReviewEvidence::class)->prepare($run,[$row->id]);$this->fail('Partial match approved');}catch(\DomainException $e){$this->assertSame('AR_AUTOMATION_NOT_MATCHED',$e->getMessage());}
-        $run=$this->analyze();$this->source=\App\Models\SapDataSource::findOrFail($this->account->sap_data_source_id);$foreign=$this->analyze();$other=ArDocumentResult::where('ar_analysis_run_id',$foreign->id)->where('family','Invoices')->sole();
+        $run=$this->analyze();
+        config(['faros.data_partition' => 'Testing']);
+        $this->source=\App\Models\SapDataSource::findOrFail($this->account->sap_data_source_id);
+        $foreign=$this->analyze();
+        $other=ArDocumentResult::where('ar_analysis_run_id',$foreign->id)->where('family','Invoices')->sole();
+        config(['faros.data_partition' => 'Production']);
         $this->assertSame('Production',$run->environment);$this->assertSame('Testing',$foreign->environment);$this->assertSame($row->source_key,$other->source_key);
         $this->expectExceptionMessage('AR_AUTOMATION_NOT_MATCHED');app(ArMatchedReviewEvidence::class)->prepare($run,[$other->id]);
     }

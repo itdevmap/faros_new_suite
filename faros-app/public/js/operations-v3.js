@@ -9,6 +9,7 @@ import {mountBankSummary} from './bank-summary-refresh.js';
 import {mountReportDisplay} from './report-display.js';
 import {mountDashboardDisplay} from './dashboard-display.js';
 import {mountBankConsolidation} from './bank-consolidation.js';
+import {mountDocumentWorkspace} from './document-workspace-display.js';
 
 function mountStatementUpload(form) {
     const type = form.elements.document_type;
@@ -16,6 +17,7 @@ function mountStatementUpload(form) {
     const button = form.querySelector('button[type=submit]');
     const fields = [...form.querySelectorAll('[data-upload-kind]')];
     const cardHelp = form.querySelector('[data-card-upload-help]');
+    const formats = form.querySelector('[data-upload-formats]');
 
     const update = () => {
         let canUpload = false;
@@ -27,7 +29,10 @@ function mountStatementUpload(form) {
             canUpload ||= !select.disabled;
         }
         file.disabled = button.disabled = !canUpload;
-        if (cardHelp) cardHelp.hidden = type.value !== 'credit_card_statement';
+        const selectingCard = type.value === 'credit_card_statement';
+        file.accept = selectingCard ? '.pdf,.csv,.xlsx' : '.pdf,.csv,.xls,.xlsx';
+        formats.textContent = selectingCard ? 'PDF, CSV, atau XLSX' : 'PDF, CSV, XLS, atau XLSX';
+        if (cardHelp) cardHelp.hidden = !selectingCard;
     };
     type.addEventListener('change', () => {
         file.value = '';
@@ -74,6 +79,7 @@ function openGmailDetails(dialog) {
 }
 
 export function mount(root){
+    mountDocumentWorkspace(root);
     mountBankConsolidation(root);
     mountReportDisplay(root);
     mountDashboardDisplay(root);

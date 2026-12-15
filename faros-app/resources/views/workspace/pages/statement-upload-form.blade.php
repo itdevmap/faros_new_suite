@@ -45,9 +45,8 @@
                         <option value="{{ $account->id }}" @selected(old('bank_account_id') == $account->id)>{{ $companies->firstWhere('id', $account->company_id)?->company_code }} · {{ $account->bank_code }} · ••••{{ $account->last_four }} · {{ $account->currency_code }}</option>
                     @endforeach
                 </select>
-                @if($operational && $bankAccounts->isEmpty())
-                    <p class="control-caption">Tidak ada rekening aktif yang dapat diunggah pada sumber dan akses ini.</p>
-                @elseif($uploadAccountLimitReached ?? false)
+                @include('workspace.operations.upload-bank-account', ['uploadAccounts' => $bankAccounts, 'companies' => $companies ?? collect()])
+                @if($uploadAccountLimitReached ?? false)
                     <p class="control-caption">Maksimal 500 rekening ditampilkan. Pilih perusahaan di Sumber Global untuk mempersempit daftar.</p>
                 @endif
             </div>
@@ -84,9 +83,9 @@
             <x-statements-icon name="upload" :size="30"/>
             <div>
                 <label for="statement-upload-file"><strong>Pilih berkas dokumen</strong></label>
-                <input id="statement-upload-file" name="file" type="file" accept=".pdf,.csv,.xlsx" required
+                <input id="statement-upload-file" name="file" type="file" accept="{{ $selectingCard ? '.pdf,.csv,.xlsx' : '.pdf,.csv,.xls,.xlsx' }}" required
                     aria-describedby="statement-upload-help" @disabled(! $canUpload)>
-                <small id="statement-upload-help">PDF, CSV, atau XLSX hingga 10 MB. Berkas diperiksa di server sebelum parsing.</small>
+                <small id="statement-upload-help"><span data-upload-formats>{{ $selectingCard ? 'PDF, CSV, atau XLSX' : 'PDF, CSV, XLS, atau XLSX' }}</span> hingga 10 MB. Berkas diperiksa di server sebelum parsing.</small>
                 <small data-card-upload-help @unless($selectingCard) hidden @endunless>Gunakan format tabular FAROS dan samarkan identitas kartu sebelum unggah.</small>
             </div>
         </div>

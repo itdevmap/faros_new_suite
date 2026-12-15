@@ -15,7 +15,7 @@ class ExcelAutoMappingTest extends TestCase
     {
         $path=tempnam(sys_get_temp_dir(),'faros-excel-qa-');
         try {
-            copy(resource_path('fixtures/parsing/statement-valid.xlsx'),$path);
+            copy(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.xlsx'),$path);
             $zip=new ZipArchive; $zip->open($path);
             $xml='<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
             foreach($rows as $n=>$cells){
@@ -39,7 +39,7 @@ class ExcelAutoMappingTest extends TestCase
 
     private function rows(): array
     {
-        return [['FAROS SYNTHETIC TEST ONLY'],['Account: QA00001234'],['Currency: IDR'],['Period Start: 2026-11-01'],['Period End: 2026-11-16'],['Opening Balance: 1000'],['Closing Balance: 1500'],['Tanggal','Keterangan','Debit','Credit','Saldo'],['2026-11-02','QA withdrawal',200,0,800],['2026-11-13','QA deposit',0,700,1500]];
+        return [['FAROS QA STATEMENT'],['Account: QA00001234'],['Currency: IDR'],['Period Start: 2026-11-01'],['Period End: 2026-11-16'],['Opening Balance: 1000'],['Closing Balance: 1500'],['Tanggal','Keterangan','Debit','Credit','Saldo'],['2026-11-02','QA withdrawal',200,0,800],['2026-11-13','QA deposit',0,700,1500]];
     }
 
     private function xls(array $rows, bool $date1904 = false, bool $picture = false, bool $hyperlink = false): array
@@ -108,10 +108,10 @@ class ExcelAutoMappingTest extends TestCase
     private function printedBankRows(bool $unknown = false): array
     {
         $header=[1=>'No',2=>'Tanggal',3=>'Deskripsi',5=>'Debet',7=>'Kredit',9=>'Saldo'];
-        $rows=[[1=>'FAROS SYNTHETIC TEST ONLY'],[1=>'Nomor Rekening : QA00001234'],[1=>'Mata Uang : IDR'],[1=>'Periode : 1/11/2026 - 16/11/2026'],[1=>'Opening Balance: 1000'],[1=>'Closing Balance: 1500'],$header,
-            [1=>1,2=>'2/11/2026',3=>'Synthetic withdrawal',5=>200,9=>800],
-            [1=>2,2=>'13/11/2026',3=>'Synthetic deposit',7=>700,9=>1500],
-            [9=>'Page 1 of 1'],$header,[1=>'Total Mutasi Debet : 200'],[1=>'Frekuensi Debet : 1'],[1=>'Total Mutasi Kredit : 700'],[1=>'Frekuensi Kredit : 1'],[6=>'Tanggal Cetak:',8=>'16/11/2026'],[6=>'Dicetak Oleh:',8=>'SYNTHETIC TEST ONLY']];
+        $rows=[[1=>'FAROS QA STATEMENT'],[1=>'Nomor Rekening : QA00001234'],[1=>'Mata Uang : IDR'],[1=>'Periode : 1/11/2026 - 16/11/2026'],[1=>'Opening Balance: 1000'],[1=>'Closing Balance: 1500'],$header,
+            [1=>1,2=>'2/11/2026',3=>'QA withdrawal',5=>200,9=>800],
+            [1=>2,2=>'13/11/2026',3=>'QA deposit',7=>700,9=>1500],
+            [9=>'Page 1 of 1'],$header,[1=>'Total Mutasi Debet : 200'],[1=>'Frekuensi Debet : 1'],[1=>'Total Mutasi Kredit : 700'],[1=>'Frekuensi Kredit : 1'],[6=>'Tanggal Cetak:',8=>'16/11/2026'],[6=>'Dicetak Oleh:',8=>'FAROS QA']];
         if($unknown)$rows[]=[1=>'Unknown report line'];return $rows;
     }
 

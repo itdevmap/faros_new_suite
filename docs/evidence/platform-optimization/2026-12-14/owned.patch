@@ -1,0 +1,1364 @@
+--- a/faros-app/resources/views/layouts/dashboard-v3.blade.php
++++ b/faros-app/resources/views/layouts/dashboard-v3.blade.php
+@@ -68,7 +68,9 @@
+ @if($opsAllowed)<a href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational']) }}">Rekening Koran Operasional</a>@endif<form method="post" action="{{ route('logout') }}" data-pending-form>@csrf<button type="submit" data-pending-label="Keluar…">Keluar dari FAROS</button></form></div></div></div></header>
+     <div class="premium-notice v3-notice" data-preview-notice hidden><p><strong>{{ $isReal ? ($isOperational ? 'DATA OPERASIONAL FAROS.' : 'DATA AKSES FAROS · Bukan data SAP.') : 'SIMULASI LOKAL · SAP belum terhubung.' }}</strong> @unless($isReal)Perusahaan berasal dari fixture, bukan scope akses riil. @endunless @if($isOperational)Dokumen dan proses berasal dari MySQL FAROS sesuai hak akses. Status scan/parse/approval terpisah dan tidak berarti SAP matched.@elseif($isStatements)Inbox, dokumen, skor dan hasil baca adalah contoh sintetis; tidak ada email fetch, OCR, import atau approval riil.@elseif($isBank)Mutasi, kandidat dan skor merupakan fixture; draft hanya di browser. Review/approval, duplikasi dan bukti SAP belum tersedia.@elseif($isAr)Invoice/payment adalah contoh sintetis. Aging memakai metadata due date contoh; draft browser bukan pelunasan atau approval SAP.@elseif($isAp)Tagihan/payment adalah fixture; due date sintetis, draft browser saja. Bukti SAP, duplikasi, diskon dan clearing Holding belum diverifikasi.@elseif($isWc)Budget, saldo dan rencana adalah fixture. Actual mendatang belum tersedia; status Approved/VERIFIED bukan bukti operasional. Funding Draft dikecualikan.@elseif($isSap)Konfigurasi SAP aktual. Status metadata mengikuti hasil uji sumber terpilih. Production nonaktif.@elseif($isControl)Role, permission, company access dan audit berasal dari MySQL FAROS. Admin konfigurasi tidak otomatis berhak menyetujui transaksi keuangan.@else KPI Bank/AR/AP contoh Oktober; kas dan budget W46–W50. Tidak ada posting SAP atau perubahan finansial.@endif</p></div>
+     <div class="premium-request-state v3-request-state" role="status" aria-live="polite" data-request-status hidden></div>
+-    <main id="main-content" class="v3-main" tabindex="-1">@yield('content')@include('workspace.pages.toolbar')</main>
++    <main id="main-content" class="v3-main" tabindex="-1">
++    @if(!empty($documentDisplay['refreshing']))<section data-document-display="PREPARING" data-document-retained="1" class="v3-flash" role="status" aria-live="polite"><span data-document-display-message>Menampilkan hasil pemeriksaan terakhir {{ \Carbon\CarbonImmutable::createFromTimestamp($documentDisplay['at'],'Asia/Jakarta')->format('d M Y H:i:s') }} WIB. {{ !empty($documentDisplay['refresh_error'])?'Pembaruan belum berhasil; hasil terakhir tetap tersedia.':'Pembaruan sedang berlangsung.' }}</span><a href="{{ request()->fullUrlWithoutQuery(['display_status']) }}">Coba lagi</a></section>@endif
++    @yield('content')@include('workspace.pages.toolbar')</main>
+     <div id="v3-reference-info" class="v3-reference-info" hidden><strong>{{ $isStatements ? 'UI-03' : ($isBank ? 'UI-02' : ($isAr ? 'UI-04' : ($isAp ? 'UI-05' : ($isWc ? 'UI-06' : ($isControl ? 'UI-08' : ($isSap ? 'UI-07' : 'UI-01')))))) }} · Referensi V3</strong><p>docs/ui-reference/{{ $isStatements ? '03-bank-statement-ocr-premium.png' : ($isBank ? '02-bank-reconciliation-premium.png' : ($isAr ? '04-ar-reconciliation-premium.png' : ($isAp ? '05-ap-reconciliation-premium.png' : ($isWc ? '06-working-capital-premium.png' : ($isControl ? '08-authorization-premium.png' : ($isSap ? '07-sap-sync-premium.png' : '01-dashboard-premium.png')))))) }} · implementasi lokal berbasis Blade/CSS/SVG. Angka, status koneksi, actual dan approval mengikuti sumber yang tersedia, bukan isi ilustratif gambar.</p><button type="button" data-v3-reference-toggle>Tutup keterangan</button></div>
+ </div><script id="premium-preview-data" type="application/json">{!! json_encode($preview,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) !!}</script>@yield('extra-data')
+ </div><div class="premium-toast" role="status" aria-live="polite" data-preview-toast hidden></div>
+--- a/faros-app/.env.example
++++ b/faros-app/.env.example
+@@ -58,3 +58,7 @@
+ 
+ # AR matched review automation requires a signed directive and existing AR stage rights.
+ FAROS_AR_AUTOMATIC_APPROVAL=false
++
++# Prepared UI results; original financial verification remains mandatory on writes.
++FAROS_PREPARED_DOCUMENT_WORKSPACES=true
++FAROS_SHARED_EVIDENCE_PAYLOADS=true
+--- a/faros-app/phpunit.xml
++++ b/faros-app/phpunit.xml
+@@ -27,6 +27,7 @@
+         <env name="DB_URL" value=""/>
+         <env name="MAIL_MAILER" value="array"/>
+         <env name="QUEUE_CONNECTION" value="sync"/>
++        <env name="FAROS_PREPARED_DOCUMENT_WORKSPACES" value="false"/>
+         <env name="SESSION_DRIVER" value="array"/>
+         <env name="PULSE_ENABLED" value="false"/>
+         <env name="TELESCOPE_ENABLED" value="false"/>
+--- a/faros-app/routes/console.php
++++ b/faros-app/routes/console.php
+@@ -130,3 +130,4 @@
+ require __DIR__.'/reconciliation-runtime.php';
+ require __DIR__.'/sap-runtime.php';
+ require __DIR__.'/managed-runtime.php';
++require __DIR__.'/evidence-maintenance.php';
+--- a/faros-app/resources/views/workspace/pages/ar-automatic-approval.blade.php
++++ b/faros-app/resources/views/workspace/pages/ar-automatic-approval.blade.php
+@@ -1,6 +1,6 @@
+ @php($arAuto=app(\App\Services\Reconciliation\ArMatchedApproval::class))
+ @foreach($runs as $arRun)
+-    @php($arAutoState=$arAuto->state($arRun))
++    @php($arAutoState=$arRun instanceof \App\Support\DocumentRunDisplay ? $arRun->automatic_review : $arAuto->state($arRun))
+     @if($arAutoState['status']!=='not_requested')
+     <section class="ar-automation-status" role="status" data-ar-automatic-review="{{ $arAutoState['status'] }}">
+         <strong>AR Matched · Simpan, review &amp; approval otomatis</strong>
+--- a/faros-app/resources/views/workspace/pages/ar-detail.blade.php
++++ b/faros-app/resources/views/workspace/pages/ar-detail.blade.php
+@@ -3,7 +3,7 @@
+ @if($selectedData)
+ @php($selectedWorkflow=$workflowByDocument[$selected->id]??['status'=>'NO_REVIEW','case_id'=>null])
+ @php($selectedAutoRun=collect($runs)->firstWhere('id',$selected->ar_analysis_run_id))
+-@php($selectedAutoState=$selectedAutoRun?app(\App\Services\Reconciliation\ArMatchedApproval::class)->state($selectedAutoRun):['status'=>'not_requested'])
++@php($selectedAutoState=$selectedAutoRun instanceof \App\Support\DocumentRunDisplay ? $selectedAutoRun->automatic_review : ($selectedAutoRun?app(\App\Services\Reconciliation\ArMatchedApproval::class)->state($selectedAutoRun):['status'=>'not_requested']))
+ 
+ @include('workspace.pages.ar-detail-facts')
+ @include('workspace.pages.document-reading-conflicts')
+--- a/faros-app/public/js/operations-v3.js
++++ b/faros-app/public/js/operations-v3.js
+@@ -9,8 +9,10 @@
+ import {mountReportDisplay} from './report-display.js';
+ import {mountDashboardDisplay} from './dashboard-display.js';
+ import {mountBankConsolidation} from './bank-consolidation.js';
++import {mountDocumentWorkspace} from './document-workspace-display.js';
+ 
+ export function mount(root){
++    mountDocumentWorkspace(root);
+     mountBankConsolidation(root);
+     mountReportDisplay(root);
+     mountDashboardDisplay(root);
+--- a/faros-app/public/js/control-v3.js
++++ b/faros-app/public/js/control-v3.js
+@@ -24,7 +24,7 @@
+         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
+         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
+         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
+-        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js')).mount(root);
++        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261214-doc-workspaces')).mount(root);
+         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
+         if(root.querySelector('[data-cash-operations]'))(await import('./wc-operations.js')).mount(root);
+         root.dataset.ready='true';
+--- a/faros-app/app/Models/ApDocumentResult.php
++++ b/faros-app/app/Models/ApDocumentResult.php
+@@ -3,5 +3,10 @@
+ use Illuminate\Database\Eloquent\Model;
+ class ApDocumentResult extends Model {
+     public $timestamps=false;public $incrementing=false;protected $keyType='string';protected $guarded=[];protected $hidden=['payload','card_hash'];
+-    protected function casts():array{return ['payload'=>'encrypted:array','search_tokens'=>'array','document_order'=>'integer','document_total'=>'decimal:4','open_amount'=>'decimal:4','applied_amount'=>'decimal:4','unapplied_amount'=>'decimal:4','score'=>'integer'];}
++    protected function casts():array{return ['payload'=>\App\Casts\EvidencePayload::class,'search_tokens'=>'array','document_order'=>'integer','document_total'=>'decimal:4','open_amount'=>'decimal:4','applied_amount'=>'decimal:4','unapplied_amount'=>'decimal:4','score'=>'integer'];}
++    public function newCollection(array $models=[]): \Illuminate\Database\Eloquent\Collection
++    {
++        app(\App\Services\EvidencePayloadStore::class)->prime($models);
++        return parent::newCollection($models);
++    }
+ }
+--- a/faros-app/app/Models/ArDocumentResult.php
++++ b/faros-app/app/Models/ArDocumentResult.php
+@@ -3,5 +3,10 @@
+ use Illuminate\Database\Eloquent\Model;
+ class ArDocumentResult extends Model {
+     public $timestamps=false;public $incrementing=false;protected $keyType='string';protected $guarded=[];protected $hidden=['payload','card_hash'];
+-    protected function casts():array{return ['payload'=>'encrypted:array','search_tokens'=>'array','document_order'=>'integer','document_total'=>'decimal:4','open_amount'=>'decimal:4','applied_amount'=>'decimal:4','unapplied_amount'=>'decimal:4','score'=>'integer'];}
++    protected function casts():array{return ['payload'=>\App\Casts\EvidencePayload::class,'search_tokens'=>'array','document_order'=>'integer','document_total'=>'decimal:4','open_amount'=>'decimal:4','applied_amount'=>'decimal:4','unapplied_amount'=>'decimal:4','score'=>'integer'];}
++    public function newCollection(array $models=[]): \Illuminate\Database\Eloquent\Collection
++    {
++        app(\App\Services\EvidencePayloadStore::class)->prime($models);
++        return parent::newCollection($models);
++    }
+ }
+--- a/faros-app/app/Models/SapSnapshotRow.php
++++ b/faros-app/app/Models/SapSnapshotRow.php
+@@ -11,6 +11,11 @@
+     protected $hidden = ['payload'];
+     protected function casts(): array
+     {
+-        return ['payload' => 'encrypted:array'];
++        return ['payload' => \App\Casts\EvidencePayload::class];
++    }
++    public function newCollection(array $models=[]): \Illuminate\Database\Eloquent\Collection
++    {
++        app(\App\Services\EvidencePayloadStore::class)->prime($models);
++        return parent::newCollection($models);
+     }
+ }
+--- a/faros-app/app/Providers/AppServiceProvider.php
++++ b/faros-app/app/Providers/AppServiceProvider.php
+@@ -18,6 +18,7 @@
+      */
+     public function register(): void
+     {
++        $this->app->scoped(\App\Services\EvidencePayloadStore::class);
+         $this->app->scoped(\App\Services\Reconciliation\ArMatchedReviewEvidence::class);
+         $this->app->scoped(\App\Services\Reconciliation\BankDisplayReadScope::class);
+         $this->app->bind(\App\Services\Reconciliation\BankGlOpeningEvidence::class,fn()=>app(\App\Services\Reconciliation\BankDisplayReadScope::class)->remember('opening-proof-reader',fn()=>new \App\Services\Reconciliation\BankGlOpeningEvidence));
+--- a/faros-app/app/Services/ManagedWorkerSupervisor.php
++++ b/faros-app/app/Services/ManagedWorkerSupervisor.php
+@@ -46,6 +46,9 @@
+             while(!is_file($path.'.stop')){
+                 $workerLock=fopen($path.'.lock','c+');$free=flock($workerLock,LOCK_EX|LOCK_NB);if($free)flock($workerLock,LOCK_UN);fclose($workerLock);
+                 if(!$free){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
++                if(in_array($kind,['display','dashboard'],true)&&!app(HostCapacity::class)->mayStartReadWorker()){
++                    $pulse('waiting_memory');$this->pause(5000);continue;
++                }
+                 try{
+                     $child=$this->child($kind);$child->start();
+                     do{$pulse('running');$this->pause(500);}while($child->isRunning());
+--- a/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
++++ b/faros-app/app/Services/Reconciliation/SnapshotEvidence.php
+@@ -97,7 +97,14 @@
+         $rowQuery = SapSnapshotRow::where('sap_snapshot_id', $s->id);
+         // Read encrypted-size metadata once, rather than rereading large payload
+         // pages for SUM, MAX and every object family before the authenticated scan.
+-        $sizes = (clone $rowQuery)->selectRaw('object_type, SUM(OCTET_LENGTH(payload)) AS encrypted_bytes, MAX(OCTET_LENGTH(payload)) AS largest')->groupBy('object_type')->toBase()->get()->keyBy('object_type');
++        // A small reference is not a small decoded document. Preserve decoder
++        // and aggregate memory guards using the original plaintext size plus
++        // conservative ciphertext/JSON overhead for compressed versions.
++        $size="CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(evidence_payload_size.plain_bytes * 2 + 512,2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END";
++        $sizes=(clone $rowQuery)->leftJoin('evidence_payload_versions as evidence_payload_size',function($join){
++            $join->on('evidence_payload_size.id','=',\Illuminate\Support\Facades\DB::raw('SUBSTRING(sap_snapshot_rows.payload,12)'));
++        })->selectRaw("sap_snapshot_rows.object_type, SUM($size) AS encrypted_bytes, MAX($size) AS largest, MAX(CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(OCTET_LENGTH(evidence_payload_size.payload),2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END) AS stored_largest")
++            ->groupBy('sap_snapshot_rows.object_type')->toBase()->get()->keyBy('object_type');
+         $encryptedBytes = (int) $sizes->sum('encrypted_bytes');
+         // Encrypted input, decrypted arrays and canonical JSON coexist during integrity checks.
+         // Refuse before PDO buffers a payload larger than the web process can hold.
+@@ -137,7 +144,8 @@
+         foreach ($run->object_types as $object) {
+             $objectLargest = (int) ($sizes->get($object)->largest ?? 0);
+             // PDO buffers encrypted rows only; decrypt/JSON-check one row at a time.
+-            $batch = max(1, min(100, intdiv(min(8 * 1024 * 1024, intdiv($available, 8)), max(1, $objectLargest * 2))));
++            $storedLargest=(int)($sizes->get($object)->stored_largest??$objectLargest);
++            $batch = max(1, min(100, intdiv(min(8 * 1024 * 1024, intdiv($available, 8)), max(1, $storedLargest * 2))));
+             hash_update($hash, ($firstObject ? '' : ',').json_encode($object, JSON_THROW_ON_ERROR).':[');
+             $firstObject = false;
+             $firstRow = true;
+--- a/faros-app/app/Http/Controllers/ApWorkspaceController.php
++++ b/faros-app/app/Http/Controllers/ApWorkspaceController.php
+@@ -23,7 +23,16 @@
+ 
+     public function page(Request $r,array $definition,string $tab){
+         $this->enabled();$f=$this->filters($r);$f['balance_basis']??='snapshot';$search=null;if(!empty($f['search'])){$stored=$r->session()->get('ap.private_search.'.$f['search']);if($stored&&($stored['revision']??null)===($r->attributes->get('faros.context')['revision']??null)){$search=$stored['query'];}}
+-        try{$data=app(ApWorkspace::class)->data($r->user(),$f,$tab,$search);}catch(DomainException $e){app(AuditTrailService::class)->append('ap','ap.operation_rejected','ap_workspace',actorId:$r->user()->id,after:['reason_code'=>'AP_READ_REFUSED']);abort(409,OperationMessage::forCode('AP_ANALYSIS_INTEGRITY'));}
++        try{
++            if(config('performance.prepared_workspaces')){
++                $f['_pagination']=$r->validate(['page'=>'nullable|integer|min:1|max:100000','tasks_page'=>'nullable|integer|min:1|max:100000','cases_page'=>'nullable|integer|min:1|max:100000']);
++                $display=app(\App\Services\Reconciliation\DocumentWorkspaceDisplay::class)->read('ap',$r->user(),$f,$tab,$search);
++                if($r->boolean('display_status'))return response(json_encode(['status'=>!empty($display['refreshing'])?'PREPARING':$display['status']],JSON_THROW_ON_ERROR),200,['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
++                if($display['status']!=='READY')return response()->view('workspace.pages.document-workspace-preparing',['definition'=>$definition,'module'=>'ap','operational'=>true,'preview'=>[],'display'=>$display,'tab'=>$tab])->header('Cache-Control','private, no-store');
++                $data=$display['data'];$data['documentDisplay']=array_intersect_key($display,array_flip(['status','at','refreshing','refresh_error']));
++                app(\App\Services\Reconciliation\DocumentWorkspaceAccessAudit::class)->record('ap',$r->user(),count($data['sources'])===1?$data['sources']->first()->company_id:null,$display['scope']);
++            }else{$data=app(ApWorkspace::class)->data($r->user(),$f,$tab,$search);}
++        }catch(DomainException $e){app(AuditTrailService::class)->append('ap','ap.operation_rejected','ap_workspace',actorId:$r->user()->id,after:['reason_code'=>'AP_READ_REFUSED']);abort(409,OperationMessage::forCode('AP_ANALYSIS_INTEGRITY'));}
+         $data['sourceRefreshes']=\App\Models\SapSyncRun::whereIn('sap_data_source_id',$data['sources']->pluck('id'))->where('coverage_mode','ap_open_items')->whereIn('status',['queued','running'])->get(['id','sap_data_source_id','status','fetched_count']);
+         $data['processing']=array_values(array_unique([...$data['processing'],...$data['sourceRefreshes']->pluck('id')->all()]));
+         $case=null;if(!empty($f['case_id'])){$case=ReconciliationCase::where('module','ap')->whereIn('sap_data_source_id',$data['sources']->pluck('id'))->findOrFail($f['case_id']);app(ReconciliationWorkflow::class)->integrity($case);}
+--- a/faros-app/app/Http/Controllers/ArWorkspaceController.php
++++ b/faros-app/app/Http/Controllers/ArWorkspaceController.php
+@@ -23,7 +23,16 @@
+ 
+     public function page(Request $r,array $definition,string $tab){
+         $this->enabled();$f=$this->filters($r);$f['balance_basis']??='snapshot';$search=null;if(!empty($f['search'])){$stored=$r->session()->get('ar.private_search.'.$f['search']);if($stored&&($stored['revision']??null)===($r->attributes->get('faros.context')['revision']??null)){$search=$stored['query'];}}
+-        try{$data=app(ArWorkspace::class)->data($r->user(),$f,$tab,$search);}catch(DomainException $e){app(AuditTrailService::class)->append('ar','ar.operation_rejected','ar_workspace',actorId:$r->user()->id,after:['reason_code'=>'AR_READ_REFUSED']);abort(409,OperationMessage::forCode('AR_ANALYSIS_INTEGRITY'));}
++        try{
++            if(config('performance.prepared_workspaces')){
++                $f['_pagination']=$r->validate(['page'=>'nullable|integer|min:1|max:100000','tasks_page'=>'nullable|integer|min:1|max:100000','cases_page'=>'nullable|integer|min:1|max:100000']);
++                $display=app(\App\Services\Reconciliation\DocumentWorkspaceDisplay::class)->read('ar',$r->user(),$f,$tab,$search);
++                if($r->boolean('display_status'))return response(json_encode(['status'=>!empty($display['refreshing'])?'PREPARING':$display['status']],JSON_THROW_ON_ERROR),200,['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
++                if($display['status']!=='READY')return response()->view('workspace.pages.document-workspace-preparing',['definition'=>$definition,'module'=>'ar','operational'=>true,'preview'=>[],'display'=>$display,'tab'=>$tab])->header('Cache-Control','private, no-store');
++                $data=$display['data'];$data['documentDisplay']=array_intersect_key($display,array_flip(['status','at','refreshing','refresh_error']));
++                app(\App\Services\Reconciliation\DocumentWorkspaceAccessAudit::class)->record('ar',$r->user(),count($data['sources'])===1?$data['sources']->first()->company_id:null,$display['scope']);
++            }else{$data=app(ArWorkspace::class)->data($r->user(),$f,$tab,$search);}
++        }catch(DomainException $e){app(AuditTrailService::class)->append('ar','ar.operation_rejected','ar_workspace',actorId:$r->user()->id,after:['reason_code'=>'AR_READ_REFUSED']);abort(409,OperationMessage::forCode('AR_ANALYSIS_INTEGRITY'));}
+         $data['sourceRefreshes']=\App\Models\SapSyncRun::whereIn('sap_data_source_id',$data['sources']->pluck('id'))->where('coverage_mode','ar_open_items')->whereIn('status',['queued','running'])->get(['id','sap_data_source_id','status','fetched_count']);
+         $data['processing']=array_values(array_unique([...$data['processing'],...$data['sourceRefreshes']->pluck('id')->all()]));
+         $case=null;if(!empty($f['case_id'])){$case=ReconciliationCase::where('module','ar')->whereIn('sap_data_source_id',$data['sources']->pluck('id'))->findOrFail($f['case_id']);app(ReconciliationWorkflow::class)->integrity($case);}
+--- /dev/null
++++ b/faros-app/app/Casts/EvidencePayload.php
+@@ -0,0 +1,19 @@
++<?php
++namespace App\Casts;
++use App\Services\EvidencePayloadStore;
++use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
++use Illuminate\Support\Facades\Crypt;
++class EvidencePayload implements CastsAttributes
++{
++    public function get($model,string $key,$value,array $attributes):mixed
++    {
++        if($value===null)return null;
++        return str_starts_with($value,EvidencePayloadStore::PREFIX)?app(EvidencePayloadStore::class)->get($model,$value):json_decode(Crypt::decryptString($value),true,flags:JSON_THROW_ON_ERROR);
++    }
++    public function set($model,string $key,$value,array $attributes):mixed
++    {
++        if($value===null)return null;
++        if(config('performance.shared_payloads'))return app(EvidencePayloadStore::class)->put($model,$value);
++        return Crypt::encryptString(json_encode($value,JSON_THROW_ON_ERROR));
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Jobs/WarmDocumentWorkspace.php
+@@ -0,0 +1,24 @@
++<?php
++namespace App\Jobs;
++use App\Models\User;
++use App\Services\Reconciliation\DocumentWorkspaceDisplay;
++use Illuminate\Contracts\Queue\{ShouldBeUnique,ShouldQueue};
++use Illuminate\Foundation\Queue\Queueable;
++use Illuminate\Support\Facades\{Cache,Crypt};
++class WarmDocumentWorkspace implements ShouldQueue,ShouldBeUnique
++{
++    use Queueable;
++    public int $tries=1;public int $timeout=420;public int $uniqueFor=450;
++    public function __construct(public int $actorId,public string $module,public string $encryptedInput,public string $scope){}
++    public function uniqueVia(){return Cache::store('file');}
++    public function uniqueId():string{return $this->scope;}
++    public function handle():void
++    {
++        [$filters,$tab,$search]=unserialize(Crypt::decryptString($this->encryptedInput),['allowed_classes'=>false]);
++        $query=array_merge(array_diff_key($filters,['_pagination'=>true]),$filters['_pagination']??[],['tab'=>$tab,'mode'=>'operational']);
++        $old=request();$r=\Illuminate\Http\Request::create(rtrim(config('app.url'),'/').'/workspace/'.$this->module,'GET',$query);
++        app()->instance('request',$r);
++        try{app(DocumentWorkspaceDisplay::class)->read($this->module,User::findOrFail($this->actorId),$filters,$tab,$search,true,$this->scope);}
++        finally{app()->instance('request',$old);}
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Jobs/RecordDocumentWorkspaceView.php
+@@ -0,0 +1,25 @@
++<?php
++namespace App\Jobs;
++use App\Models\AuditEvent;
++use App\Services\AuditTrailService;
++use Illuminate\Contracts\Queue\{ShouldBeUnique,ShouldQueue};
++use Illuminate\Foundation\Queue\Queueable;
++use Illuminate\Support\Facades\{Cache,DB};
++class RecordDocumentWorkspaceView implements ShouldQueue,ShouldBeUnique
++{
++    use Queueable;
++    public int $tries=3;public int $timeout=60;public int $uniqueFor=86400;
++    public function __construct(public array $record,public string $mac){}
++    public function uniqueId():string{return $this->record['id'];}
++    public function uniqueVia(){return Cache::store('file');}
++    public function handle():void
++    {
++        if(!in_array($this->record['module']??null,['ar','ap'],true)||!hash_equals($this->mac,hash_hmac('sha256',json_encode($this->record,JSON_THROW_ON_ERROR),config('app.key'))))throw new \DomainException('DOCUMENT_VIEW_AUDIT_INTEGRITY');
++        DB::transaction(function(){
++            $r=$this->record;$action=$r['module'].'.workspace_display_viewed';
++            if(AuditEvent::where('action',$action)->where('entity_id',$r['id'])->exists())return;
++            app(AuditTrailService::class)->append($r['module'],$action,'document_workspace',$r['id'],$r['actor_id'],$r['company_id'],
++                after:['checksum'=>$r['scope'],'status'=>'ACCESS_AUTHORIZED','description'=>'Prepared workspace read requested at '.$r['viewed_at'].'; original source and permission checks passed.']);
++        });
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/EvidencePayloadStore.php
+@@ -0,0 +1,80 @@
++<?php
++namespace App\Services;
++use DomainException;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Support\Facades\{Crypt,DB};
++
++/** Lossless compressed encrypted immutable content versions, scoped by source. */
++class EvidencePayloadStore
++{
++    public const PREFIX='FAROS:EPV1:';
++    private array $runs=[],$records=[];private int $cachedBytes=0;
++    public function scope(Model $model):string
++    {
++        $a=$model->getAttributes();$table=$model->getTable();
++        if($table==='sap_snapshot_rows')$namespace=[$a['company_id'],$a['sap_data_source_id'],$a['environment'],$a['company_db'],'sap',$a['object_type'],$a['source_key']];
++        else{
++            $module=$table==='ar_document_results'?'ar':'ap';$id=$a[$module.'_analysis_run_id'];$key=$module.':'.$id;
++            if(!isset($this->runs[$key])){
++                if(count($this->runs)>32)$this->runs=[];
++                $this->runs[$key]=(array)DB::table($module.'_analysis_runs')->where('id',$id)->first(['company_id','sap_data_source_id','environment','company_db']);
++            }
++            $r=$this->runs[$key];if(!$r)throw new DomainException('EVIDENCE_PAYLOAD_NAMESPACE');
++            $namespace=[$r['company_id'],$r['sap_data_source_id'],$r['environment'],$r['company_db'],$module,$a['family'],$a['source_key']];
++        }
++        return hash('sha256',json_encode($namespace,JSON_THROW_ON_ERROR));
++    }
++    public function put(Model $model,array $value):string
++    {
++        $plain=json_encode($value,JSON_THROW_ON_ERROR);$scope=$this->scope($model);$hash=hash('sha256',$plain);
++        if(strlen($plain)>16*1024*1024)throw new DomainException('EVIDENCE_PAYLOAD_SIZE');
++        $id=hash('sha256',$scope.':'.$hash);
++        if(!DB::table('evidence_payload_versions')->where('id',$id)->exists()){
++            $payload=Crypt::encryptString(base64_encode(gzencode($plain,6)));
++            DB::table('evidence_payload_versions')->insertOrIgnore(['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'payload'=>$payload,'created_at'=>now('UTC')]);
++        }
++        $pointer=self::PREFIX.$id;
++        // Validate even on deduplication; a conflicting/missing version fails closed.
++        if($this->get($model,$pointer)!==json_decode($plain,true,flags:JSON_THROW_ON_ERROR))throw new DomainException('EVIDENCE_PAYLOAD_CONFLICT');
++        return $pointer;
++    }
++    public function get(Model $model,string $pointer):array
++    {
++        $id=substr($pointer,strlen(self::PREFIX));
++        if(!preg_match('/^[a-f0-9]{64}$/D',$id))throw new DomainException('EVIDENCE_PAYLOAD_REFERENCE');
++        $r=$this->records[$id]??DB::table('evidence_payload_versions')->where('id',$id)->first();
++        if(!$r||!hash_equals($r->scope_hash,$this->scope($model))||!hash_equals($id,hash('sha256',$r->scope_hash.':'.$r->payload_hash))||$r->plain_bytes>16*1024*1024)throw new DomainException('EVIDENCE_PAYLOAD_NAMESPACE');
++        try{$gzip=base64_decode(Crypt::decryptString($r->payload),true);$plain=$gzip===false?false:@gzdecode($gzip,16*1024*1024+1);}
++        catch(\Throwable){throw new DomainException('EVIDENCE_PAYLOAD_INTEGRITY');}
++        if(!is_string($plain)||strlen($plain)!==$r->plain_bytes||!hash_equals($r->payload_hash,hash('sha256',$plain)))throw new DomainException('EVIDENCE_PAYLOAD_INTEGRITY');
++        $value=json_decode($plain,true,flags:JSON_THROW_ON_ERROR);if(!is_array($value))throw new DomainException('EVIDENCE_PAYLOAD_FORMAT');
++        return $value;
++    }
++    public function putBatch(array $models):array
++    {
++        $records=[];$pointers=[];
++        foreach($models as $model){
++            $plain=json_encode($model->payload,JSON_THROW_ON_ERROR);
++            if(strlen($plain)>16*1024*1024)throw new DomainException('EVIDENCE_PAYLOAD_SIZE');
++            $scope=$this->scope($model);$hash=hash('sha256',$plain);$id=hash('sha256',$scope.':'.$hash);
++            $records[$id]=['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'payload'=>Crypt::encryptString(base64_encode(gzencode($plain,6))),'created_at'=>now('UTC')];
++            $pointers[(string)$model->getKey()]=self::PREFIX.$id;
++        }
++        if($records){
++            foreach(array_chunk(array_values($records),50) as $chunk)DB::table('evidence_payload_versions')->insertOrIgnore($chunk);
++            // Verify persisted records, including any concurrently deduplicated
++            // version. Never assume insert-ignore established correct content.
++            $this->records=[];$this->cachedBytes=0;
++            foreach(DB::table('evidence_payload_versions')->whereIn('id',array_keys($records))->get() as $r){$this->records[$r->id]=$r;$this->cachedBytes+=strlen($r->payload);}
++            foreach($models as $model){$decoded=$this->get($model,$pointers[(string)$model->getKey()]);if(json_encode($decoded,JSON_THROW_ON_ERROR)!==json_encode($model->payload,JSON_THROW_ON_ERROR))throw new DomainException('EVIDENCE_PAYLOAD_CONFLICT');}
++        }
++        return $pointers;
++    }
++    public function prime(array $models):void
++    {
++        $ids=[];foreach($models as $model){$p=$model->getRawOriginal('payload');if(is_string($p)&&str_starts_with($p,self::PREFIX))$ids[]=substr($p,strlen(self::PREFIX));}
++        if(!$ids)return;
++        if($this->cachedBytes>8*1024*1024){$this->records=[];$this->cachedBytes=0;}
++        foreach(DB::table('evidence_payload_versions')->whereIn('id',array_unique($ids))->get() as $r){if(!isset($this->records[$r->id])){$this->cachedBytes+=strlen($r->payload);$this->records[$r->id]=$r;}}
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/EvidenceStorageMaintenance.php
+@@ -0,0 +1,66 @@
++<?php
++namespace App\Services;
++use App\Models\{SapSnapshotRow,ArDocumentResult,ApDocumentResult};
++use DomainException;
++use Illuminate\Support\Facades\DB;
++
++/** CLI-only lossless representation change. No document or approval deletion. */
++class EvidenceStorageMaintenance
++{
++    public function compact(string $kind,int $limit=100,string $after='0',bool $apply=false,int $days=90):array
++    {
++        if(!app()->runningInConsole())throw new DomainException('STORAGE_MAINTENANCE_CLI_ONLY');
++        $class=match($kind){'sap'=>SapSnapshotRow::class,'ar'=>ArDocumentResult::class,'ap'=>ApDocumentResult::class,default=>throw new DomainException('STORAGE_KIND')};
++        $table=(new $class)->getTable();$q=DB::table($table)->where('payload','not like',EvidencePayloadStore::PREFIX.'%')->where('id','>',$after);
++        $eligibleRuns=null;
++        if($kind!=='sap'){
++            if($days<30)throw new DomainException('RETENTION_MINIMUM_30_DAYS');
++            $eligibleRuns=$this->eligibleRuns($kind,$days);$q->whereIn($kind.'_analysis_run_id',$eligibleRuns);
++        }
++        $candidates=(clone $q)->orderBy('id')->select('id')->selectRaw('OCTET_LENGTH(payload) AS payload_bytes')->limit(max(1,min($limit,1000)))->get();
++        $ids=[];$bytes=0;
++        foreach($candidates as $candidate){
++            if($bytes+(int)$candidate->payload_bytes>8*1024*1024){if(!$ids)throw new DomainException('STORAGE_BATCH_MEMORY_BUDGET');break;}
++            $ids[]=$candidate->id;$bytes+=(int)$candidate->payload_bytes;
++        }
++        $rows=$ids?DB::table($table)->whereIn('id',$ids)->orderBy('id')->get():collect();
++        $out=['kind'=>$kind,'apply'=>$apply,'selected'=>$rows->count(),'converted'=>0,'old_bytes'=>0,'reference_bytes'=>0,'next'=>$after,'eligible_runs'=>$eligibleRuns];
++        $models=[];
++        foreach($rows as $raw){
++            $model=(new $class)->newFromBuilder((array)$raw);$value=$model->payload;
++            $hash=$kind==='sap'?hash('sha256',json_encode($value,JSON_THROW_ON_ERROR)):app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($value);
++            if(!hash_equals($kind==='sap'?$raw->version_hash:$raw->payload_hash,$hash))throw new DomainException('STORAGE_SOURCE_INTEGRITY');
++            $out['old_bytes']+=strlen($raw->payload);$out['next']=(string)$raw->id;$models[]=$model;
++        }
++        if($apply&&$models)DB::transaction(function()use($models,$class,$kind,$table,&$out){
++            $pointers=app(EvidencePayloadStore::class)->putBatch($models);$transitions=[];$params=[];$when=[];
++            foreach($models as $model){
++                $id=(string)$model->getKey();$pointer=$pointers[$id];
++                $transitions[]=['table_name'=>$table,'entity_id'=>$id,'original_cipher_hash'=>hash('sha256',$model->getRawOriginal('payload')),'payload_version_id'=>substr($pointer,strlen(EvidencePayloadStore::PREFIX)),'created_at'=>now('UTC')];
++                $when[]='WHEN ? THEN ?';$params[]=$id;$params[]=$pointer;$out['reference_bytes']+=strlen($pointer);
++            }
++            DB::table('evidence_payload_transitions')->insert($transitions);
++            $ids=array_keys($pointers);$placeholders=implode(',',array_fill(0,count($ids),'?'));
++            DB::update('UPDATE `'.$table.'` SET payload=CASE id '.implode(' ',$when).' END WHERE id IN ('.$placeholders.')',array_merge($params,$ids));
++            foreach($class::whereIn('id',$ids)->get() as $fresh){
++                $hash=$kind==='sap'?hash('sha256',json_encode($fresh->payload,JSON_THROW_ON_ERROR)):app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($fresh->payload);
++                if(!hash_equals($kind==='sap'?$fresh->version_hash:$fresh->payload_hash,$hash))throw new DomainException('STORAGE_ROUNDTRIP_INTEGRITY');
++                $out['converted']++;
++            }
++            if($out['converted']!==count($models))throw new DomainException('STORAGE_ROUNDTRIP_COUNT');
++        },3);
++        if($apply&&$out['converted'])app(AuditTrailService::class)->append('system','storage.payload_batch_compacted','evidence_storage',after:['status'=>$kind,'counts'=>['converted'=>$out['converted'],'original_bytes'=>$out['old_bytes'],'reference_bytes'=>$out['reference_bytes']],'checksum'=>hash('sha256',json_encode($out)),'description'=>'Lossless compressed immutable evidence storage; financial identities and hashes unchanged.']);
++        return $out;
++    }
++    public function eligibleRuns(string $module,int $days):array
++    {
++        $runs=DB::table($module.'_analysis_runs')->where('status','completed')->orderByDesc('created_at')->get(['id','sap_data_source_id','sap_snapshot_id','cutoff','currency_code','created_at']);
++        $keep=[];$seen=[];
++        foreach($runs as $r){$key=implode(':',[$r->sap_data_source_id,$r->cutoff,$r->currency_code]);if(!isset($seen[$key])){$seen[$key]=true;$keep[$r->id]=true;}}
++        foreach(DB::table($module.'_allocation_claims')->distinct()->pluck($module.'_analysis_run_id') as $id)$keep[$id]=true;
++        $pinnedSnapshots=DB::table('reconciliation_cases')->where('module',$module)->distinct()->pluck('sap_snapshot_id')->all();
++        $taskResults=DB::table($module.'_exception_tasks')->select($module.'_document_result_id');
++        foreach(DB::table($module.'_document_results')->whereIn('id',$taskResults)->distinct()->pluck($module.'_analysis_run_id') as $id)$keep[$id]=true;
++        return $runs->filter(fn($r)=>!isset($keep[$r->id])&&!in_array($r->sap_snapshot_id,$pinnedSnapshots,true)&&\Carbon\CarbonImmutable::parse($r->created_at)->lt(now('UTC')->subDays($days)))->pluck('id')->all();
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/HostCapacity.php
+@@ -0,0 +1,24 @@
++<?php
++namespace App\Services;
++use Symfony\Component\Process\Process;
++class HostCapacity
++{
++    private ?array $last=null;private int $at=0;
++    public function memory():?array
++    {
++        if(time()-$this->at<5)return $this->last;$this->at=time();
++        if(PHP_OS_FAMILY==='Windows'){
++            $p=new Process(['powershell.exe','-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',
++                '$farosMemory=Get-CimInstance Win32_OperatingSystem; @{total=[long]$farosMemory.TotalVisibleMemorySize*1024;free=[long]$farosMemory.FreePhysicalMemory*1024}|ConvertTo-Json -Compress'],timeout:5);
++            try{$p->run();$data=json_decode($p->getOutput(),true);if($p->isSuccessful()&&isset($data['total'],$data['free']))return $this->last=$data;}catch(\Throwable){}
++        }elseif(is_readable('/proc/meminfo')){
++            $m=file_get_contents('/proc/meminfo');preg_match('/MemTotal:\s+(\d+)/',$m,$total);preg_match('/MemAvailable:\s+(\d+)/',$m,$free);
++            if(isset($total[1],$free[1]))return $this->last=['total'=>(int)$total[1]*1024,'free'=>(int)$free[1]*1024];
++        }
++        return $this->last=null;
++    }
++    public function mayStartReadWorker():bool
++    {
++        $memory=$this->memory();return $memory===null||$memory['free']>=512*1024*1024;
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/DocumentWorkspaceDisplay.php
+@@ -0,0 +1,132 @@
++<?php
++namespace App\Services\Reconciliation;
++
++use App\Models\User;
++use App\Services\{AccessControl,AuditTrailService};
++use DomainException;
++use Illuminate\Support\Facades\{Cache,Crypt,DB,File};
++
++/** Prepared UI only. Every financial command still uses its original verifier. */
++class DocumentWorkspaceDisplay
++{
++    public function read(string $module,User $actor,array $filters,string $tab,?string $search=null,bool $prepare=false,?string $expected=null):array
++    {
++        if(!in_array($module,['ar','ap'],true))throw new DomainException('DOCUMENT_DISPLAY_MODULE');
++        foreach(['source_id','company_id','per_page'] as $field)if(isset($filters[$field]))$filters[$field]=(int)$filters[$field];
++        if(isset($filters['_pagination'])){$filters['_pagination']=array_map('intval',$filters['_pagination']);ksort($filters['_pagination']);}
++        ksort($filters);
++        $scope=$this->scope($module,$actor,$filters,$tab,$search);
++        if($expected!==null&&!hash_equals($expected,$scope))return ['status'=>'SUPERSEDED','data'=>null];
++        $cache=Cache::store('file');$key='faros:document-workspace:'.$scope;
++        if(is_string($raw=$cache->get($key))&&strlen($raw)<=16*1024*1024){
++            try{$decoded=gzdecode(Crypt::decryptString($raw),32*1024*1024);if(!is_string($decoded))throw new DomainException('DOCUMENT_DISPLAY_FORMAT');$value=unserialize($decoded,['allowed_classes'=>$this->cacheClasses()]);
++                $seen=new \SplObjectStorage;$nodes=0;$this->validateCacheGraph($value,$seen,$nodes);
++                if(is_array($value)&&($value['scope']??null)===$scope&&is_int($value['at']??null)&&$value['at']<=time()&&$value['at']>=time()-($value['status']==='READY'?86400:30)&&in_array($value['status']??null,['READY','FAILED'],true)
++                    &&(($value['status']==='READY'&&is_array($value['data']??null))||($value['status']==='FAILED'&&($value['data']??null)===null))){
++                    if($value['status']==='READY')$lastGood=$value;
++                    if($value['status']==='READY'&&$value['at']<time()-900){
++                        if(!$prepare){
++                            if($cache->add($key.':refresh',true,60))$this->enqueue($module,$actor,$filters,$tab,$search,$scope);
++                            return $value+['refreshing'=>true,'refresh_error'=>(bool)$cache->get($key.':refresh-error',false)];
++                        }
++                    }else{return $value;}
++                }
++            }catch(\Throwable){/* Authenticated cache failure must never become a financial result. */}
++        }
++        if(!$prepare){
++            if(config('queue.default')==='sync')return ['status'=>'WORKER_REQUIRED','data'=>null];
++            $this->enqueue($module,$actor,$filters,$tab,$search,$scope);
++            return ['status'=>'PREPARING','data'=>null];
++        }
++        $lock=$cache->lock($key.':build',420);
++        if(!$lock->get())return ['status'=>'PREPARING','data'=>null];
++        try{
++            $data=app($module==='ar'?ArWorkspace::class:ApWorkspace::class)->data($actor,$filters,$tab,$search);
++            // Build may request an original analysis. Never publish a result
++            // under a dependency identity which changed during verification.
++            if(!hash_equals($scope,$this->scope($module,$actor,$filters,$tab,$search)))return ['status'=>'SUPERSEDED','data'=>null];
++            // The original engine verified the full run. The page needs only
++            // run identity and GL coverage, not the full invoice manifest and
++            // portfolio duplicated inside each encrypted analysis model.
++            if(isset($data['runs']))$data['runs']=array_map(fn($run)=>new \App\Support\DocumentRunDisplay(
++                $run->only(['id','company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','cutoff','currency_code','status','actor_id'])+
++                    ['automatic_review'=>$module==='ar'?app(ArMatchedApproval::class)->state($run):[]],
++                ['coverage'=>$run->payload['coverage']??[]]),$data['runs']);
++            $value=['scope'=>$scope,'status'=>'READY','data'=>$data,'at'=>time()];
++            $seen=new \SplObjectStorage;$nodes=0;$this->validateCacheGraph($value,$seen,$nodes);
++            $bytes=serialize($value);if(strlen($bytes)>32*1024*1024)throw new DomainException('DOCUMENT_DISPLAY_SIZE');
++            $bytes=gzencode($bytes,6);if(strlen($bytes)>8*1024*1024)throw new DomainException('DOCUMENT_DISPLAY_SIZE');
++            $cache->put($key,Crypt::encryptString($bytes),86400);$cache->forget($key.':refresh-error');
++            app(AuditTrailService::class)->append($module,$module.'.workspace_display_prepared','document_workspace',actorId:$actor->id,after:['checksum'=>$scope,'status'=>'READY']);
++            return $value;
++        }catch(\Throwable $e){
++            if(isset($lastGood)){$cache->put($key.':refresh-error',true,60);}
++            else{$cache->put($key,Crypt::encryptString(gzencode(serialize(['scope'=>$scope,'status'=>'FAILED','data'=>null,'at'=>time()]))),30);}
++            throw $e;
++        }finally{$lock->release();}
++    }
++
++    private function scope(string $module,User $actor,array $filters,string $tab,?string $search):string
++    {
++        $access=app(AccessControl::class);$companies=$access->companyIds($actor,$module.'.view');
++        if(!$companies)$access->authorize($actor,$module.'.view');
++        if(!empty($filters['company_id'])&&!in_array((int)$filters['company_id'],$companies,true))abort(403);
++        $companies=!empty($filters['company_id'])?[(int)$filters['company_id']]:$companies;
++        $environment=$filters['environment']??(app()->environment('production')?'Production':'Testing');
++        $sources=DB::table('sap_data_sources')->whereIn('company_id',$companies)->where('environment',$environment)->where('is_active',true)
++            ->when($filters['source_id']??null,fn($q,$id)=>$q->where('id',$id))->orderBy('id')->get();
++        if(!empty($filters['source_id'])&&$sources->isEmpty())abort(404);
++        $ids=$sources->pluck('id');$parts=[];
++        // Immutable indices are checked in full by the worker. These cheap
++        // fingerprints detect new/deleted/swapped rows without loading payloads.
++        foreach(['sap_snapshots','sap_sync_runs',$module.'_analysis_runs','reconciliation_cases',$module.'_exception_tasks',$module.'_allocation_claims'] as $table){
++            $columns=\Illuminate\Support\Facades\Schema::getColumnListing($table);
++            $fields=array_values(array_intersect(['id','status','state','content_hash','input_hash','source_version','version','updated_at','completed_at'],$columns));
++            $query=DB::table($table)->whereIn('sap_data_source_id',$ids);
++            $parts[$table]=$this->stamp($query,$fields);
++        }
++        // These tables cannot change logical fields or lose rows. An append-only
++        // DB trigger generation catches every insertion, including malformed
++        // child namespaces, without rescanning the entire source on every GET.
++        $parts['immutable_generations']=DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$ids)->whereIn('module',['sap',$module])->max('id');
++        $parts['proofs']=$this->stamp(DB::table('audit_events')->where(fn($q)=>$q->whereIn('company_id',$companies)->orWhereNull('company_id'))
++            ->where('action','not like','%viewed')->where('action','not like','%display%')
++            ->where(fn($q)=>$q->where('action','like','recon.%')->orWhere('action','like',$module.'.%')->orWhere('action','like','sync.%')->orWhere('action','like','approval.%')),['sequence','event_hash']);
++        $rights=[];foreach(['view','reconcile','submit','review','approve'] as $r)$rights[$r]=$access->companyIds($actor,$module.'.'.$r);
++        $files=[];foreach(['Services','Models','Support','Casts'] as $dir)if(is_dir(app_path($dir)))foreach(File::allFiles(app_path($dir)) as $file)$files[$file->getPathname()]=hash_file('sha256',$file->getPathname());ksort($files);
++        return hash('sha256',serialize([app()->environment(),config('database.connections.mysql.host'),config('database.connections.mysql.port'),config('database.connections.mysql.database'),$actor->id,$module,$filters,$tab,$search,$sources->toArray(),$parts,$rights,$files,config('v2'),config('intake'),config('sap.local_currencies')]));
++    }
++
++    private function stamp($query,array $fields):array
++    {
++        $hash=hash_init('sha256');$n=0;
++        foreach($query->orderBy($fields[0])->select($fields)->cursor() as $row){hash_update($hash,json_encode((array)$row,JSON_THROW_ON_ERROR));$n++;}
++        return ['n'=>$n,'sha256'=>hash_final($hash)];
++    }
++    private function enqueue(string $module,User $actor,array $filters,string $tab,?string $search,string $scope):void
++    {
++        if(config('queue.default')==='sync')return;
++        \App\Jobs\WarmDocumentWorkspace::dispatch($actor->id,$module,Crypt::encryptString(serialize([$filters,$tab,$search])),$scope)
++            ->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
++        app(DisplayRuntime::class)->ensure();
++    }
++    private function cacheClasses():array
++    {
++        return [\App\Support\DocumentRunDisplay::class,\Illuminate\Database\Eloquent\Collection::class,
++            \Illuminate\Support\Collection::class,\Illuminate\Pagination\LengthAwarePaginator::class,
++            \App\Models\SapDataSource::class,\App\Models\SapSnapshot::class,\App\Models\ArDocumentResult::class,
++            \App\Models\ApDocumentResult::class,\App\Models\ArExceptionTask::class,\App\Models\ApExceptionTask::class,
++            \App\Models\ReconciliationCase::class,\App\Models\AuditEvent::class,
++            \Carbon\Carbon::class,\Carbon\CarbonImmutable::class,\Illuminate\Support\Carbon::class,
++            \DateTime::class,\DateTimeImmutable::class,\DateTimeZone::class,\stdClass::class];
++    }
++    private function validateCacheGraph(mixed $value,\SplObjectStorage $seen,int &$nodes,int $depth=0):void
++    {
++        if(++$nodes>200000||$depth>64)throw new DomainException('DOCUMENT_DISPLAY_STRUCTURE');
++        if(is_object($value)){
++            if(!in_array(get_class($value),$this->cacheClasses(),true))throw new DomainException('DOCUMENT_DISPLAY_CLASS');
++            if($seen->contains($value))return;$seen->attach($value);$value=(array)$value;
++        }
++        if(is_array($value))foreach($value as $child)$this->validateCacheGraph($child,$seen,$nodes,$depth+1);
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/DocumentWorkspaceAccessAudit.php
+@@ -0,0 +1,23 @@
++<?php
++namespace App\Services\Reconciliation;
++use App\Jobs\RecordDocumentWorkspaceView;
++use App\Models\User;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++/** Keep canonical access audit without waiting on a long financial transaction. */
++class DocumentWorkspaceAccessAudit
++{
++    public function record(string $module,User $actor,?int $companyId,string $scope):void
++    {
++        $r=['id'=>(string)Str::uuid(),'module'=>$module,'actor_id'=>$actor->id,'company_id'=>$companyId,'scope'=>$scope,'viewed_at'=>gmdate('c')];
++        $job=new RecordDocumentWorkspaceView($r,hash_hmac('sha256',json_encode($r,JSON_THROW_ON_ERROR),config('app.key')));
++        $original=(int)DB::selectOne('SELECT @@SESSION.innodb_lock_wait_timeout AS n')->n;
++        DB::statement('SET SESSION innodb_lock_wait_timeout=1');
++        try{$job->handle();}
++        catch(\Illuminate\Database\QueryException $e){
++            if(!in_array((int)($e->errorInfo[1]??0),[1205,1213],true))throw $e;
++            RecordDocumentWorkspaceView::dispatch($r,$job->mac)->onQueue(config('v2.dashboard_queue','reconciliation_dashboard'))->afterCommit();
++            app(DashboardRuntime::class)->ensure();
++        }finally{DB::statement('SET SESSION innodb_lock_wait_timeout='.max(1,$original));}
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Support/DocumentRunDisplay.php
+@@ -0,0 +1,9 @@
++<?php
++namespace App\Support;
++/** UI metadata from a fully verified run; deliberately not a financial model. */
++final class DocumentRunDisplay
++{
++    public function __construct(private array $fields,public readonly array $payload){}
++    public function __get(string $name):mixed{return $this->fields[$name]??null;}
++    public function __isset(string $name):bool{return isset($this->fields[$name]);}
++}
+--- /dev/null
++++ b/faros-app/config/performance.php
+@@ -0,0 +1,6 @@
++<?php
++return [
++    'prepared_workspaces'=>env('FAROS_PREPARED_DOCUMENT_WORKSPACES',true),
++    'shared_payloads'=>env('FAROS_SHARED_EVIDENCE_PAYLOADS',true),
++    'analysis_retention_days'=>90,
++];
+--- /dev/null
++++ b/faros-app/public/js/document-workspace-display.js
+@@ -0,0 +1,23 @@
++import {createDisplayPoller} from './display-poller.js';
++export function mountDocumentWorkspace(root){
++    const panel=root.querySelector('[data-document-display="PREPARING"]');
++    if(!panel||panel.dataset.mounted)return;panel.dataset.mounted='1';
++    const href=location.href,revision=document.querySelector('[data-global-source]')?.dataset.sourceRevision;
++    createDisplayPoller({attempts:120,delay:5000,
++        current:()=>panel.isConnected&&location.href===href&&revision===document.querySelector('[data-global-source]')?.dataset.sourceRevision&&!document.querySelector('#premium-shell[aria-busy="true"]'),
++        read:async signal=>{
++            const url=new URL(href);url.searchParams.set('display_status','1');
++            const response=await fetch(url,{signal,credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});
++            if(!response.ok||response.redirected)throw Error('display');
++            const data=await response.json();if(data.status==='READY'){
++                if(panel.dataset.documentRetained){
++                    panel.querySelector('[data-document-display-message]').textContent='Pembaruan selesai. Muat hasil terbaru saat Anda siap memuat ulang halaman.';
++                    const link=panel.querySelector('a');if(link)link.textContent='Muat hasil terbaru';
++                }else{location.reload();}
++                return false;
++            }
++            if(data.status!=='PREPARING')throw Error('preparation');return true;
++        },
++        failed:()=>{panel.querySelector('[data-document-display-message]').textContent='Pemeriksaan belum selesai atau koneksi terputus. Pilih Coba lagi untuk memeriksa hasil.';}
++    }).start();
++}
+--- /dev/null
++++ b/faros-app/resources/views/workspace/pages/document-workspace-preparing.blade.php
+@@ -0,0 +1,10 @@
++@extends('layouts.dashboard-v3')
++@section('title', 'Rekonsiliasi '.strtoupper($module))
++@section('content')
++<section class="v3-page-header"><div><h1>Rekonsiliasi {{ strtoupper($module) }}</h1><p>{{ $tab }} · Sumber dan hak akses terpilih</p></div></section>
++<section class="v3-panel" data-document-display="{{ $display['status'] }}" style="padding:24px;border:1px solid #c7e9db;border-radius:16px;background:#f7fffa" role="status" aria-live="polite">
++<h2>{{ $display['status']==='PREPARING'?'Menyiapkan data terverifikasi':'Data belum dapat dimuat' }}</h2>
++<p data-document-display-message>{{ $display['status']==='PREPARING'?'Pemeriksaan bukti berjalan di worker. Halaman ini akan diperbarui otomatis; Anda dapat membuka menu lain.':'Periksa worker pembacaan atau coba kembali. Nominal belum ditampilkan karena pemeriksaan belum selesai.' }}</p>
++<a href="{{ request()->fullUrlWithoutQuery(['display_status']) }}">Coba lagi</a>
++</section>
++@endsection
+--- /dev/null
++++ b/faros-app/routes/evidence-maintenance.php
+@@ -0,0 +1,12 @@
++<?php
++use Illuminate\Support\Facades\Artisan;
++Artisan::command('faros:evidence:compact {--kind=sap} {--limit=100} {--after=0} {--days=90} {--apply}',function(){
++    if($this->option('apply')){
++        $memory=app(\App\Services\HostCapacity::class)->memory();
++        if(($memory&&$memory['free']<512*1024*1024)||disk_free_space(base_path())<2*1024*1024*1024){$this->line(json_encode(['status'=>'DEFERRED_RESOURCE_HEADROOM']));return;}
++    }
++    $result=app(\App\Services\EvidenceStorageMaintenance::class)->compact((string)$this->option('kind'),(int)$this->option('limit'),(string)$this->option('after'),(bool)$this->option('apply'),(int)$this->option('days'));
++    $this->line(json_encode($result,JSON_THROW_ON_ERROR));
++})->purpose('Dry-run/apply bounded lossless SAP compaction or unpinned old AR/AP archival; never delete finance evidence');
++\Illuminate\Support\Facades\Schedule::command('faros:evidence:compact --kind=ar --limit=100 --apply')->dailyAt('02:10')->withoutOverlapping();
++\Illuminate\Support\Facades\Schedule::command('faros:evidence:compact --kind=ap --limit=100 --apply')->dailyAt('02:20')->withoutOverlapping();
+--- /dev/null
++++ b/faros-app/tests/Feature/PlatformOptimizationTest.php
+@@ -0,0 +1,183 @@
++<?php
++namespace Tests\Feature;
++use App\Models\{SapSnapshotRow,ArDocumentResult};
++use App\Services\{EvidencePayloadStore,EvidenceStorageMaintenance};
++use App\Services\Reconciliation\{ArWorkspace,ApWorkspace,DocumentWorkspaceDisplay,SnapshotEvidence};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{DB,Http,Queue,Cache};
++use Tests\Support\{ReconciliationFixture,ArFixture};
++use Tests\TestCase;
++class PlatformOptimizationTest extends TestCase
++{
++    use DatabaseTransactions,ReconciliationFixture,ArFixture;
++    protected function setUp():void
++    {
++        parent::setUp();config(['performance.shared_payloads'=>false]);$this->financeFixture();$this->give($this->maker,'finance_accounting_manager');
++        Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
++    }
++    private function filters():array{return ['source_id'=>$this->source->id,'company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-02','currency'=>'IDR'];}
++    public function test_cold_ar_and_ap_reads_queue_without_running_heavy_work_or_exposing_search():void
++    {
++        Queue::fake();config(['queue.default'=>'database']);
++        $this->mock(ArWorkspace::class)->shouldNotReceive('data');$this->mock(ApWorkspace::class)->shouldNotReceive('data');
++        foreach(['ar','ap'] as $module){$r=app(DocumentWorkspaceDisplay::class)->read($module,$this->maker,$this->filters(),'Dashboard '.strtoupper($module),'private-search');$this->assertSame('PREPARING',$r['status']);$this->assertNull($r['data']);}
++        Queue::assertPushed(\App\Jobs\WarmDocumentWorkspace::class,2);
++        Queue::assertPushed(\App\Jobs\WarmDocumentWorkspace::class,fn($j)=>!str_contains($j->encryptedInput,'private-search'));
++        Http::assertNothingSent();
++    }
++    public function test_status_route_uses_workspace_response_contract_and_never_builds_synchronously():void
++    {
++        Queue::fake();config(['queue.default'=>'database','performance.prepared_workspaces'=>true,'v2.ar_workspace'=>true,'v2.ap_workspace'=>true]);
++        $this->mock(ArWorkspace::class)->shouldNotReceive('data');$this->mock(ApWorkspace::class)->shouldNotReceive('data');
++        foreach(['ar','ap'] as $module)$this->actingAs($this->maker)->getJson('/workspace/'.$module.'?'.http_build_query($this->filters()+['mode'=>'operational','display_status'=>1]))
++            ->assertOk()->assertExactJson(['status'=>'PREPARING'])->assertHeader('Cache-Control','no-store, private');
++    }
++    public function test_populated_evidence_storage_migrations_refuse_destructive_rollback():void
++    {
++        $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail();app(EvidencePayloadStore::class)->put($row,$row->payload);
++        foreach(['2026_12_14_000001_add_shared_evidence_payload_storage','2026_12_14_000002_add_document_read_generations','2026_12_14_000003_invalidate_evidence_storage_transitions'] as $file){
++            $migration=require database_path('migrations/'.$file.'.php');
++            try{$migration->down();$this->fail('Populated evidence rollback permitted');}catch(\RuntimeException $e){$this->assertStringContainsString('forward repair',$e->getMessage());}
++        }
++    }
++    public function test_prepared_cache_rechecks_source_permissions_rows_and_page_scope():void
++    {
++        Queue::fake();config(['queue.default'=>'database']);
++        $this->mock(ArWorkspace::class)->shouldReceive('data')->once()->andReturn(['summary'=>['open'=>'123.4500'],'rows'=>[]]);
++        $s=app(DocumentWorkspaceDisplay::class);$old=$s->read('ar',$this->maker,$this->filters(),'Dashboard AR',prepare:true);
++        $this->assertSame('READY',$old['status']);$this->assertSame($old['data'],$s->read('ar',$this->maker,$this->filters(),'Dashboard AR')['data']);
++        $this->assertNull($s->read('ar',$this->maker,$this->filters()+['_pagination'=>['page'=>2]],'Dashboard AR')['data']);
++        $cache=Cache::store('file');$cacheKey='faros:document-workspace:'.$old['scope'];
++        $forged=$old;$forged['data']=new \ArrayObject(['summary'=>['open'=>'999999']]);
++        $cache->put($cacheKey,\Illuminate\Support\Facades\Crypt::encryptString(gzencode(serialize($forged))),900);
++        $this->assertNull($s->read('ar',$this->maker,$this->filters(),'Dashboard AR')['data']);
++        $cache->put($cacheKey,\Illuminate\Support\Facades\Crypt::encryptString(gzencode(serialize($old))),900);
++        $row=DB::table('sap_snapshot_rows')->where('sap_snapshot_id',$this->sap->id)->first();$copy=(array)$row;unset($copy['id']);$copy['source_key']='UNSIGNED_FOREIGN_CHILD';$copy['environment']='Production';
++        DB::table('sap_snapshot_rows')->insert($copy);
++        $this->assertNull($s->read('ar',$this->maker,$this->filters(),'Dashboard AR')['data']);
++        try{DB::table('evidence_read_generations')->delete();$this->fail('Generation deletion allowed');}catch(\Illuminate\Database\QueryException $e){$this->assertSame('45000',$e->errorInfo[0]);}
++        DB::table('sap_data_sources')->where('id',$this->source->id)->increment('version');
++        $this->assertNull($s->read('ar',$this->maker,$this->filters(),'Dashboard AR')['data']);
++        DB::table('user_company_access')->where('user_id',$this->maker->id)->update(['can_view'=>false]);
++        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
++        $s->read('ar',$this->maker,$this->filters(),'Dashboard AR');
++    }
++    public function test_same_proof_page_retains_amounts_during_expiry_or_failed_refresh_but_not_after_one_day():void
++    {
++        Queue::fake();config(['queue.default'=>'database']);
++        $workspace=$this->mock(ArWorkspace::class);$workspace->shouldReceive('data')->once()->andReturn(['summary'=>['open'=>'123.4500'],'rows'=>[]]);
++        $s=app(DocumentWorkspaceDisplay::class);$good=$s->read('ar',$this->maker,$this->filters(),'Dashboard AR',prepare:true);$old=$good;$old['at']=time()-901;
++        $cache=Cache::store('file');$key='faros:document-workspace:'.$good['scope'];
++        $cache->put($key,\Illuminate\Support\Facades\Crypt::encryptString(gzencode(serialize($old))),86400);
++        $r=$s->read('ar',$this->maker,$this->filters(),'Dashboard AR');$this->assertSame('READY',$r['status']);$this->assertTrue($r['refreshing']);$this->assertSame($good['data'],$r['data']);$this->assertSame($old['at'],$r['at']);
++        $workspace->shouldReceive('data')->once()->andThrow(new \DomainException('CONTROLLED_REFRESH_FAILURE'));
++        try{$s->read('ar',$this->maker,$this->filters(),'Dashboard AR',prepare:true);$this->fail('Refresh failure ignored');}catch(\DomainException $e){$this->assertSame('CONTROLLED_REFRESH_FAILURE',$e->getMessage());}
++        $r=$s->read('ar',$this->maker,$this->filters(),'Dashboard AR');$this->assertSame($good['data'],$r['data']);$this->assertTrue($r['refresh_error']);
++        $old['at']=time()-86401;$cache->put($key,\Illuminate\Support\Facades\Crypt::encryptString(gzencode(serialize($old))),86400);
++        $this->assertNull($s->read('ar',$this->maker,$this->filters(),'Dashboard AR')['data']);
++    }
++    public function test_legacy_storage_compaction_preserves_every_field_and_original_source_evidence():void
++    {
++        $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->orderBy('id')->firstOrFail();$value=$row->payload;$before=$row->getAttributes();
++        $generation=DB::table('evidence_read_generations')->max('id')??0;
++        $financial=app(SnapshotEvidence::class)->readFinancial($this->sap->id,['JournalEntries'],'2026-11-02');
++        $s=app(EvidenceStorageMaintenance::class);$dry=$s->compact('sap',1,(string)($row->id-1));$this->assertSame(0,$dry['converted']);$this->assertSame($before,$row->fresh()->getAttributes());
++        $result=$s->compact('sap',1,(string)($row->id-1),true);$this->assertSame(1,$result['converted']);$fresh=$row->fresh();$this->assertSame($value,$fresh->payload);
++        foreach($before as $k=>$v)if($k!=='payload')$this->assertSame($v,$fresh->getAttributes()[$k]);
++        $this->assertStringStartsWith(EvidencePayloadStore::PREFIX,$fresh->getRawOriginal('payload'));
++        $this->assertSame($before['version_hash'],hash('sha256',json_encode($fresh->payload,JSON_THROW_ON_ERROR)));
++        $this->assertSame($financial['objects'],app(SnapshotEvidence::class)->readFinancial($this->sap->id,['JournalEntries'],'2026-11-02')['objects']);
++        $this->assertGreaterThan($generation,DB::table('evidence_read_generations')->max('id'));
++        $this->assertSame(1,DB::table('evidence_payload_transitions')->where('table_name','sap_snapshot_rows')->where('entity_id',(string)$row->id)->count());
++    }
++    public function test_shared_versions_deduplicate_within_namespace_and_cannot_cross_company():void
++    {
++        $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail();$store=app(EvidencePayloadStore::class);$p=$store->put($row,$row->payload);$n=DB::table('evidence_payload_versions')->count();
++        $this->assertSame($p,$store->put($row,$row->payload));$this->assertSame($n,DB::table('evidence_payload_versions')->count());
++        $copy=clone $row;$copy->company_id=$row->company_id+999;
++        try{$store->get($copy,$p);$this->fail('Foreign namespace accepted');}catch(\DomainException $e){$this->assertSame('EVIDENCE_PAYLOAD_NAMESPACE',$e->getMessage());}
++        $this->assertNotSame($p,$store->put($copy,$row->payload));
++        $id=substr($p,strlen(EvidencePayloadStore::PREFIX));$record=DB::table('evidence_payload_versions')->where('id',$id)->first();
++        $this->assertLessThan(strlen($row->getRawOriginal('payload'))+300,strlen($record->payload));
++    }
++    public function test_arbitrary_evidence_updates_and_blob_deletes_remain_forbidden():void
++    {
++        $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail();app(EvidenceStorageMaintenance::class)->compact('sap',1,(string)($row->id-1),true);
++        foreach([fn()=>DB::table('sap_snapshot_rows')->where('id',$row->id)->update(['version_hash'=>str_repeat('0',64)]),fn()=>DB::table('sap_snapshot_rows')->where('id',$row->id)->update(['payload'=>'forged']),fn()=>DB::table('evidence_payload_versions')->delete()] as $write){try{$write();$this->fail('Immutable write allowed');}catch(\Illuminate\Database\QueryException $e){$this->assertSame('45000',$e->errorInfo[0]);}}
++    }
++    public function test_compressed_references_do_not_bypass_original_snapshot_memory_budget():void
++    {
++        $q=DB::table('sap_snapshot_rows')->where('sap_snapshot_id',$this->sap->id);$budget=$q->count()*75+1;
++        $this->assertGreaterThan($budget,(int)(clone $q)->sum(DB::raw('OCTET_LENGTH(payload)')));
++        config(['sap.snapshot_read_max_bytes'=>$budget]);
++        $reader=app(SnapshotEvidence::class);
++        try{$reader->read($this->sap->id,['JournalEntries'],'2026-11-02');$this->fail('Legacy budget ignored');}catch(\DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
++        app(EvidenceStorageMaintenance::class)->compact('sap',100,(string)((clone $q)->min('id')-1),true);
++        try{$reader->read($this->sap->id,['JournalEntries'],'2026-11-02');$this->fail('Compressed reference bypassed budget');}catch(\DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
++    }
++    public function test_retention_excludes_recent_or_current_results_and_never_accepts_short_history():void
++    {
++        $s=app(EvidenceStorageMaintenance::class);
++        $this->assertSame([], $s->eligibleRuns('ar',90));$this->assertSame([], $s->eligibleRuns('ap',90));
++        $this->expectExceptionMessage('RETENTION_MINIMUM_30_DAYS');$s->compact('ar',10,'0',true,1);
++    }
++    public function test_read_supervisor_waits_for_memory_without_starting_or_killing_a_job():void
++    {
++        $this->mock(\App\Services\HostCapacity::class)->shouldReceive('mayStartReadWorker')->once()->andReturn(false);
++        $path=sys_get_temp_dir().'/faros-memory-fence-'.bin2hex(random_bytes(8));
++        $supervisor=new class($path) extends \App\Services\ManagedWorkerSupervisor{
++            public int $children=0;
++            public function __construct(private string $testPath){}
++            public function runtime(string $kind):\App\Services\Sap\SapRuntime|\App\Services\Reconciliation\ReconciliationRuntime{return new class($this->testPath) extends \App\Services\Reconciliation\ReconciliationRuntime{public function __construct(private string $testPath){}public function path():string{return $this->testPath;}};}
++            protected function child(string $kind):\Symfony\Component\Process\Process{$this->children++;throw new \RuntimeException('Low memory must not start a child');}
++            protected function pause(int $milliseconds):void{file_put_contents($this->testPath.'.stop','test');}
++        };
++        try{$this->assertSame(0,$supervisor->run('display'));$this->assertSame(0,$supervisor->children);}
++        finally{foreach(['.stop','.lock','.supervisor.lock','.supervisor.json'] as $suffix)if(is_file($path.$suffix))unlink($path.$suffix);}
++    }
++    public function test_cached_view_access_is_signed_without_changing_financial_records():void
++    {
++        $before=DB::table('reconciliation_cases')->count();
++        app(\App\Services\Reconciliation\DocumentWorkspaceAccessAudit::class)->record('ar',$this->maker,$this->company->id,str_repeat('a',64));
++        $event=\App\Models\AuditEvent::where('action','ar.workspace_display_viewed')->orderByDesc('sequence')->firstOrFail();
++        $this->assertSame($this->maker->id,$event->actor_id);$this->assertTrue(app(\App\Services\AuditTrailService::class)->authenticate($event->id));
++        $this->assertSame($before,DB::table('reconciliation_cases')->count());
++    }
++    public function test_busy_audit_stream_queues_only_a_signed_read_event():void
++    {
++        Queue::fake();$pdo=new \PDOException('Controlled audit contention');$pdo->errorInfo=['HY000',1205,'Controlled audit contention'];
++        $error=new \Illuminate\Database\QueryException('mysql','SELECT audit_streams',[],$pdo);
++        $this->mock(\App\Services\AuditTrailService::class)->shouldReceive('append')->once()->andThrow($error);
++        app(\App\Services\Reconciliation\DocumentWorkspaceAccessAudit::class)->record('ap',$this->maker,$this->company->id,str_repeat('b',64));
++        Queue::assertPushed(\App\Jobs\RecordDocumentWorkspaceView::class,fn($j)=>hash_equals($j->mac,hash_hmac('sha256',json_encode($j->record,JSON_THROW_ON_ERROR),config('app.key'))));
++    }
++    public function test_forged_deferred_read_audit_is_rejected():void
++    {
++        $job=new \App\Jobs\RecordDocumentWorkspaceView(['id'=>(string)\Illuminate\Support\Str::uuid(),'module'=>'ar','actor_id'=>$this->maker->id],str_repeat('0',64));
++        $this->expectExceptionMessage('DOCUMENT_VIEW_AUDIT_INTEGRITY');$job->handle();
++    }
++    public function test_real_verified_run_is_projected_to_metadata_without_losing_gl_or_page_data():void
++    {
++        Queue::fake();config(['queue.default'=>'database','v2.ar_workspace'=>true]);
++        $this->sap=$this->snapshot($this->arObjects());config(['performance.shared_payloads'=>true]);
++        $engine=app(\App\Services\Reconciliation\ArAnalysis::class);
++        $run=$engine->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','currency'=>'IDR','request_key'=>(string)\Illuminate\Support\Str::uuid()],false);$engine->execute($run->id);
++        $original=app(ArWorkspace::class)->data($this->maker,$this->filters(),'Dashboard AR');
++        $s=app(DocumentWorkspaceDisplay::class);$display=$s->read('ar',$this->maker,$this->filters(),'Dashboard AR',prepare:true);
++        $this->assertSame('READY',$display['status']);$this->assertSame($original['summary'],$display['data']['summary']);
++        $this->assertInstanceOf(\App\Support\DocumentRunDisplay::class,$display['data']['runs'][0]);
++        $this->assertArrayNotHasKey('manifest',$display['data']['runs'][0]->payload);
++        $this->assertSame($run->fresh()->payload['coverage'],$display['data']['runs'][0]->payload['coverage']);
++        $this->assertSame($original['rowData'],$display['data']['rowData']);
++        $this->assertSame($display['scope'],$s->read('ar',$this->maker,array_reverse($this->filters(),true),'Dashboard AR')['scope']);
++        $this->assertStringStartsWith(EvidencePayloadStore::PREFIX,ArDocumentResult::where('ar_analysis_run_id',$run->id)->first()->getRawOriginal('payload'));
++        $old=(array)DB::table('ar_analysis_runs')->where('id',$run->id)->first();$old['id']=(string)\Illuminate\Support\Str::uuid();$old['request_key']=(string)\Illuminate\Support\Str::uuid();$old['created_at']=now('UTC')->subDays(120)->toDateTimeString();
++        DB::table('ar_analysis_runs')->insert($old);
++        $maintenance=app(EvidenceStorageMaintenance::class);$this->assertContains($old['id'],$maintenance->eligibleRuns('ar',90));
++        // Synthetic untrusted draft reference must conservatively pin storage;
++        // it is never submitted or treated as approved financial evidence.
++        $case=['id'=>(string)\Illuminate\Support\Str::uuid(),'module'=>'ar','company_id'=>$run->company_id,'sap_data_source_id'=>$run->sap_data_source_id,'sap_snapshot_id'=>$run->sap_snapshot_id,'environment'=>$run->environment,'company_db'=>$run->company_db,'cutoff'=>$run->cutoff,'currency_code'=>$run->currency_code,'status'=>'draft','version'=>1,'payload'=>\Illuminate\Support\Facades\Crypt::encryptString('{}'),'content_hash'=>str_repeat('0',64),'request_key'=>hash('sha256',random_bytes(16)),'maker_id'=>$this->maker->id,'created_at'=>now('UTC'),'updated_at'=>now('UTC')];
++        DB::table('reconciliation_cases')->insert($case);
++        $this->assertNotContains($old['id'],$maintenance->eligibleRuns('ar',90));
++    }
++}
+--- /dev/null
++++ b/faros-app/database/migrations/2026_12_14_000001_add_shared_evidence_payload_storage.php
+@@ -0,0 +1,34 @@
++<?php
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\{DB,Schema};
++return new class extends Migration {
++    private array $guards=['sap_snapshot_rows'=>'sap_snapshot_rows_no_update','ar_document_results'=>'ar_document_results_u','ap_document_results'=>'ap_document_results_u'];
++    public function up():void
++    {
++        Schema::create('evidence_payload_versions',function(Blueprint $t){
++            $t->char('id',64)->primary();$t->char('scope_hash',64);$t->char('payload_hash',64);$t->unsignedInteger('plain_bytes');$t->longText('payload');$t->timestamp('created_at',6);
++            $t->unique(['scope_hash','payload_hash'],'evidence_payload_identity');
++        });
++        Schema::create('evidence_payload_transitions',function(Blueprint $t){
++            $t->string('table_name',40);$t->string('entity_id',64);$t->char('original_cipher_hash',64);$t->char('payload_version_id',64);$t->foreign('payload_version_id')->references('id')->on('evidence_payload_versions')->restrictOnDelete();$t->timestamp('created_at',6);
++            $t->primary(['table_name','entity_id'],'evidence_transition_identity');
++        });
++        foreach(['evidence_payload_versions','evidence_payload_transitions'] as $table)foreach(['UPDATE'=>'u','DELETE'=>'d'] as $verb=>$suffix)
++            DB::unprepared("CREATE TRIGGER {$table}_{$suffix} BEFORE {$verb} ON {$table} FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable evidence payload storage'");
++        foreach($this->guards as $table=>$guard){
++            $same=implode(' AND ',array_map(fn($field)=>"(OLD.`$field` <=> NEW.`$field`)",array_diff(Schema::getColumnListing($table),['payload'])));
++            DB::unprepared("DROP TRIGGER IF EXISTS `$guard`");
++            // Only a previously registered, exact original-cipher representation
++            // transition is allowed. Identity/index/evidence values never change.
++            DB::unprepared("CREATE TRIGGER `$guard` BEFORE UPDATE ON `$table` FOR EACH ROW BEGIN IF NOT (($same) AND EXISTS (SELECT 1 FROM evidence_payload_transitions t JOIN evidence_payload_versions v ON v.id=t.payload_version_id WHERE t.table_name='$table' AND t.entity_id=CAST(OLD.id AS CHAR) AND t.original_cipher_hash=SHA2(OLD.payload,256) AND NEW.payload=CONCAT('FAROS:EPV1:',v.id))) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable evidence; only registered storage transition permitted'; END IF; END");
++        }
++    }
++    public function down():void
++    {
++        if(DB::table('evidence_payload_versions')->exists())throw new RuntimeException('Populated evidence versions retained; forward repair only');
++        foreach(array_keys($this->guards) as $table)if(DB::table($table)->where('payload','like','FAROS:EPV1:%')->exists())throw new RuntimeException('Referenced evidence storage retained; forward repair only');
++        foreach($this->guards as $table=>$guard){DB::unprepared("DROP TRIGGER IF EXISTS `$guard`");DB::unprepared("CREATE TRIGGER `$guard` BEFORE UPDATE ON `$table` FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Immutable evidence'");}
++        Schema::dropIfExists('evidence_payload_transitions');Schema::dropIfExists('evidence_payload_versions');
++    }
++};
+--- /dev/null
++++ b/faros-app/database/migrations/2026_12_14_000002_add_document_read_generations.php
+@@ -0,0 +1,20 @@
++<?php
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\{DB,Schema};
++return new class extends Migration {
++    public function up():void
++    {
++        Schema::create('evidence_read_generations',function(Blueprint $t){$t->bigIncrements('id');$t->unsignedBigInteger('sap_data_source_id');$t->string('module',8);$t->index(['sap_data_source_id','module','id'],'evidence_generation_scope');});
++        foreach(['UPDATE'=>'u','DELETE'=>'d'] as $verb=>$suffix)DB::unprepared("CREATE TRIGGER evidence_read_generations_$suffix BEFORE $verb ON evidence_read_generations FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Evidence generations are append-only'");
++        // Parent identity is deliberate: malformed child namespaces must still
++        // invalidate the owning snapshot/run's prepared display.
++        DB::unprepared("CREATE TRIGGER sap_rows_read_generation AFTER INSERT ON sap_snapshot_rows FOR EACH ROW INSERT INTO evidence_read_generations(sap_data_source_id,module) SELECT sap_data_source_id,'sap' FROM sap_snapshots WHERE id=NEW.sap_snapshot_id");
++        foreach(['ar','ap'] as $m)DB::unprepared("CREATE TRIGGER {$m}_results_read_generation AFTER INSERT ON {$m}_document_results FOR EACH ROW INSERT INTO evidence_read_generations(sap_data_source_id,module) SELECT sap_data_source_id,'$m' FROM {$m}_analysis_runs WHERE id=NEW.{$m}_analysis_run_id");
++    }
++    public function down():void
++    {
++        if(Schema::hasTable('evidence_payload_versions')&&DB::table('evidence_payload_versions')->exists())throw new RuntimeException('Referenced read generations retained; forward repair only');
++        DB::unprepared('DROP TRIGGER IF EXISTS sap_rows_read_generation');foreach(['ar','ap'] as $m)DB::unprepared("DROP TRIGGER IF EXISTS {$m}_results_read_generation");Schema::dropIfExists('evidence_read_generations');
++    }
++};
+--- /dev/null
++++ b/faros-app/database/migrations/2026_12_14_000003_invalidate_evidence_storage_transitions.php
+@@ -0,0 +1,15 @@
++<?php
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Support\Facades\DB;
++return new class extends Migration {
++    public function up():void
++    {
++        DB::unprepared("CREATE TRIGGER sap_rows_storage_generation AFTER UPDATE ON sap_snapshot_rows FOR EACH ROW INSERT INTO evidence_read_generations(sap_data_source_id,module) SELECT sap_data_source_id,'sap' FROM sap_snapshots WHERE id=NEW.sap_snapshot_id");
++        foreach(['ar','ap'] as $m)DB::unprepared("CREATE TRIGGER {$m}_storage_read_generation AFTER UPDATE ON {$m}_document_results FOR EACH ROW INSERT INTO evidence_read_generations(sap_data_source_id,module) SELECT sap_data_source_id,'$m' FROM {$m}_analysis_runs WHERE id=NEW.{$m}_analysis_run_id");
++    }
++    public function down():void
++    {
++        if(\Illuminate\Support\Facades\Schema::hasTable('evidence_payload_versions')&&DB::table('evidence_payload_versions')->exists())throw new RuntimeException('Storage invalidation guards retained; forward repair only');
++        DB::unprepared('DROP TRIGGER IF EXISTS sap_rows_storage_generation');foreach(['ar','ap'] as $m)DB::unprepared("DROP TRIGGER IF EXISTS {$m}_storage_read_generation");
++    }
++};
+--- /dev/null
++++ b/scripts/install-evidence-retention.ps1
+@@ -0,0 +1,23 @@
++$ErrorActionPreference = 'Stop'
++$farosRoot = Split-Path -Parent $PSScriptRoot
++$farosApp = Join-Path $farosRoot 'faros-app'
++$farosPhp = (Get-Command php.exe).Source
++$farosArtisan = Join-Path $farosApp 'artisan'
++$farosTaskName = 'FAROS-Local-Evidence-Retention-3307'
++$farosIdentity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
++$farosActions = @(
++    (New-ScheduledTaskAction -Execute $farosPhp -Argument ('"' + $farosArtisan + '" faros:evidence:compact --kind=ar --limit=100 --days=90 --apply') -WorkingDirectory $farosApp),
++    (New-ScheduledTaskAction -Execute $farosPhp -Argument ('"' + $farosArtisan + '" faros:evidence:compact --kind=ap --limit=100 --days=90 --apply') -WorkingDirectory $farosApp)
++)
++$farosExisting = Get-ScheduledTask -TaskName $farosTaskName -ErrorAction SilentlyContinue
++if ($farosExisting) {
++    if ($farosExisting.Actions[0].Execute -ne $farosPhp -or $farosExisting.Actions[0].WorkingDirectory -ne $farosApp) { throw 'Existing task has a different owner or workspace.' }
++} else {
++    $farosTrigger = New-ScheduledTaskTrigger -Daily -At '02:10'
++    $farosSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
++    $farosPrincipal = New-ScheduledTaskPrincipal -UserId $farosIdentity -LogonType Interactive -RunLevel Limited
++    Register-ScheduledTask -TaskName $farosTaskName -Action $farosActions -Trigger $farosTrigger -Settings $farosSettings -Principal $farosPrincipal -Description 'FAROS: lossless compression of unpinned AR/AP analyses older than90days; no financial deletion or SAP write.' | Out-Null
++}
++$farosResult = @{ task = $farosTaskName; state = [string](Get-ScheduledTask -TaskName $farosTaskName).State; daily = '02:10 Asia/Jakarta'; account_mode = 'Interactive Limited'; actions = 2; no_credentials_stored = $true }
++$farosResult | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $farosRoot 'docs/evidence/platform-optimization/2026-12-14/retention-schedule.json')
++$farosResult | ConvertTo-Json -Compress
+--- /dev/null
++++ b/scripts/migrate-document-generations.php
+@@ -0,0 +1,13 @@
++<?php
++/** Exact additive migration only; runtime credentials never elevated in application configuration. */
++if(PHP_SAPI!=='cli')exit(1);$mode=in_array('--testing',$argv,true)?'testing':'local';putenv('APP_ENV='.$mode);$_ENV['APP_ENV']=$_SERVER['APP_ENV']=$mode;
++$root=dirname(__DIR__).'/faros-app';require $root.'/vendor/autoload.php';$app=require $root.'/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++try{$c=config('database.connections.mysql');if($app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_'.$mode||$c['username']!=='faros_p01_'.$mode||!empty($c['url']))throw new DomainException('EXACT_LOOPBACK_REQUIRED');
++ config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');if(!str_starts_with(Illuminate\Support\Facades\DB::selectOne('SELECT VERSION() v')->v,'8.'))throw new DomainException('MYSQL8_REQUIRED');
++ $path='database/migrations/2026_12_14_000002_add_document_read_generations.php';
++ if(in_array('--rollback-test-only',$argv,true)){if($mode!=='testing')throw new DomainException('TEST_ONLY');$migration=require $root.'/'.$path;$migration->down();Illuminate\Support\Facades\DB::table('migrations')->where('migration',basename($path,'.php'))->delete();}
++ else{if(Illuminate\Support\Facades\Artisan::call('migrate',['--path'=>$path,'--force'=>true])!==0)throw new DomainException('MIGRATION_FAILED');}
++ echo json_encode(['status'=>'PASS','mode'=>$mode,'migration'=>basename($path)]).PHP_EOL;
++}catch(Throwable $e){echo json_encode(['status'=>'BLOCKED','class'=>get_class($e)]).PHP_EOL;exit(1);}
++
++
+--- /dev/null
++++ b/scripts/migrate-evidence-storage.php
+@@ -0,0 +1,12 @@
++<?php
++/** Exact additive migration only; runtime credentials never elevated in application configuration. */
++if(PHP_SAPI!=='cli')exit(1);$mode=in_array('--testing',$argv,true)?'testing':'local';putenv('APP_ENV='.$mode);$_ENV['APP_ENV']=$_SERVER['APP_ENV']=$mode;
++$root=dirname(__DIR__).'/faros-app';require $root.'/vendor/autoload.php';$app=require $root.'/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++try{$c=config('database.connections.mysql');if($app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_'.$mode||$c['username']!=='faros_p01_'.$mode||!empty($c['url']))throw new DomainException('EXACT_LOOPBACK_REQUIRED');
++ config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');if(!str_starts_with(Illuminate\Support\Facades\DB::selectOne('SELECT VERSION() v')->v,'8.'))throw new DomainException('MYSQL8_REQUIRED');
++ $path='database/migrations/2026_12_14_000001_add_shared_evidence_payload_storage.php';
++ if(in_array('--rollback-test-only',$argv,true)){if($mode!=='testing')throw new DomainException('TEST_ONLY');$migration=require $root.'/'.$path;$migration->down();Illuminate\Support\Facades\DB::table('migrations')->where('migration',basename($path,'.php'))->delete();}
++ else{if(Illuminate\Support\Facades\Artisan::call('migrate',['--path'=>$path,'--force'=>true])!==0)throw new DomainException('MIGRATION_FAILED');}
++ echo json_encode(['status'=>'PASS','mode'=>$mode,'migration'=>basename($path)]).PHP_EOL;
++}catch(Throwable $e){echo json_encode(['status'=>'BLOCKED','class'=>get_class($e)]).PHP_EOL;exit(1);}
++
+--- /dev/null
++++ b/scripts/migrate-storage-generations.php
+@@ -0,0 +1,13 @@
++<?php
++/** Exact additive migration only; runtime credentials never elevated in application configuration. */
++if(PHP_SAPI!=='cli')exit(1);$mode=in_array('--testing',$argv,true)?'testing':'local';putenv('APP_ENV='.$mode);$_ENV['APP_ENV']=$_SERVER['APP_ENV']=$mode;
++$root=dirname(__DIR__).'/faros-app';require $root.'/vendor/autoload.php';$app=require $root.'/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++try{$c=config('database.connections.mysql');if($app->configurationIsCached()||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_'.$mode||$c['username']!=='faros_p01_'.$mode||!empty($c['url']))throw new DomainException('EXACT_LOOPBACK_REQUIRED');
++ config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');if(!str_starts_with(Illuminate\Support\Facades\DB::selectOne('SELECT VERSION() v')->v,'8.'))throw new DomainException('MYSQL8_REQUIRED');
++ $path='database/migrations/2026_12_14_000003_invalidate_evidence_storage_transitions.php';
++ if(in_array('--rollback-test-only',$argv,true)){if($mode!=='testing')throw new DomainException('TEST_ONLY');$migration=require $root.'/'.$path;$migration->down();Illuminate\Support\Facades\DB::table('migrations')->where('migration',basename($path,'.php'))->delete();}
++ else{if(Illuminate\Support\Facades\Artisan::call('migrate',['--path'=>$path,'--force'=>true])!==0)throw new DomainException('MIGRATION_FAILED');}
++ echo json_encode(['status'=>'PASS','mode'=>$mode,'migration'=>basename($path)]).PHP_EOL;
++}catch(Throwable $e){echo json_encode(['status'=>'BLOCKED','class'=>get_class($e)]).PHP_EOL;exit(1);}
++
++
+--- /dev/null
++++ b/scripts/optimization-browser.py
+@@ -0,0 +1,54 @@
++"""Authorized static Blade + controlled native ESM checks; never finance POST."""
++import ast,base64,json,os,re,shutil,subprocess,tempfile,time,urllib.request
++from pathlib import Path
++ROOT=Path(__file__).resolve().parent.parent;OUT=ROOT/'docs/evidence/platform-optimization/2026-12-14'
++ERRORS=[];checks=[];profile=None;browser=None
++tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text())
++exec(compile(ast.unparse(ast.Module(body=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP'],type_ignores=[])),'<transport>','exec'),globals())
++def check(name,value):
++ checks.append({'name':name,'passed':bool(value)});print(('PASS ' if value else 'FAIL ')+name,flush=True)
++ if not value:raise RuntimeError(name)
++try:
++ profile=Path(tempfile.mkdtemp(prefix='faros-optimization-'))
++ browser=subprocess.Popen([str(Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'),'--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
++ for _ in range(100):
++  try:port=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++  except (OSError,IndexError):time.sleep(.1)
++ pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'));c=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'))
++ for method in ['Page.enable','Runtime.enable']:c.call(method)
++ def wait(expr,timeout=15):
++  end=time.monotonic()+timeout
++  while time.monotonic()<end:
++   if c.js(expr):return
++   time.sleep(.03)
++  raise RuntimeError(expr)
++ def reset():
++  c.call('Page.navigate',{'url':'http://127.0.0.1:8871/login?optimization='+str(time.monotonic())});wait('document.readyState==="complete" && !!document.querySelector("#email")')
++ for source in [2,3]:
++  for module in ['ar','ap']:
++   for width in [1440,390]:
++    reset();c.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':False})
++    frame=c.call('Page.getFrameTree')['frameTree']['frame']['id'];html=re.sub(r'<script\b[^>]*>.*?</script>','',(OUT/f'actual-{source}-{module}.html').read_text(encoding='utf8'),flags=re.S|re.I)
++    c.call('Page.setDocumentContent',{'frameId':frame,'html':html});wait('[...document.querySelectorAll("link[rel=stylesheet]")].every(x=>!!x.sheet)')
++    check(f'{source}_{module}_{width}_ready',c.js('!document.querySelector("[data-document-display]") && document.querySelector("h1").textContent.includes("Rekonsiliasi")'))
++    check(f'{source}_{module}_{width}_no_page_overflow',c.js('document.documentElement.scrollWidth<=innerWidth+1'))
++    expected={(2,'ar'):'2.533.420.577',(2,'ap'):'897.825.198',(3,'ar'):'10.761.242.453',(3,'ap'):'8.275.089.702'}[(source,module)]
++    check(f'{source}_{module}_{width}_native_amount',c.js('document.body.textContent.includes('+json.dumps(expected)+')'))
++    c.js("(()=>{const style=document.createElement('style');style.textContent='.ar-table-scroll tbody,.ar-detail-content,.ar-top-customers,.ar-customer-list,.ar-collection-list{filter:blur(7px)}';document.head.append(style);return true})()")
++    c.call('Page.bringToFront');c.js('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
++    (OUT/f'actual-{source}-{module}-{width}.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot',{'format':'png','captureBeyondViewport':False})['data']))
++ def mount(mode):
++  reset();c.js("document.body.innerHTML='<div data-global-source data-source-revision=one></div><main data-document-display=PREPARING><p data-document-display-message>Preparing</p></main>';window.qa={calls:0,aborted:0};window.nativeTimeout=setTimeout.bind(window);window.setTimeout=(f,ms,...a)=>nativeTimeout(f,ms===5000?5:ms,...a);true")
++  c.js('window.qa.mode='+json.dumps(mode)+';'+('document.querySelector("[data-document-display]").dataset.documentRetained="1";' if mode=='retained' else '')+'true')
++  c.js("window.fetch=async(url,o={})=>{qa.calls++;if(o.method&&o.method!=='GET')throw Error('POST');if(qa.mode==='network')throw Error('network');if(qa.mode==='hold')return new Promise((resolve,reject)=>o.signal.addEventListener('abort',()=>{qa.aborted++;reject(Error('abort'))}));return {ok:true,redirected:false,json:async()=>({status:['ready','retained'].includes(qa.mode)&&qa.calls>=4?'READY':qa.mode==='failed'?'FAILED':'PREPARING'})}};import('/js/document-workspace-display.js').then(m=>m.mountDocumentWorkspace(document));true")
++ mount('ready');wait('!!document.querySelector("#email")');check('ready_get_reloads',True)
++ mount('retained');wait('document.body.textContent.includes("Pembaruan selesai")');check('retained_page_does_not_reload_or_discard_editing',c.js('qa.calls===4 && !document.querySelector("#email")'))
++ for mode in ['network','failed']:
++  mount(mode);wait('document.body.textContent.includes("Coba lagi")');check(mode+'_visible_manual_retry_no_post',c.js('qa.calls===1'))
++ mount('hold');wait('qa.calls===1');c.js('document.querySelector("[data-global-source]").dataset.sourceRevision="two";true');wait('qa.aborted===1');check('source_change_aborts',True)
++ mount('hold');wait('qa.calls===1');c.js('document.querySelector("[data-document-display]").remove();true');wait('qa.aborted===1');check('navigation_aborts',True)
++ check('no_javascript_errors',not ERRORS)
++finally:
++ (OUT/'browser-checks.json').write_text(json.dumps({'checks':checks,'errors':ERRORS,'provenance':'Static authorized Blade; tables/details blurred in screenshots. Controlled native ESM GET lifecycle; no logged-in business UAT or finance POST.'},indent=2),encoding='utf8')
++ if browser:browser.terminate();browser.wait(timeout=10)
++ if profile and profile.resolve().parent==Path(tempfile.gettempdir()).resolve() and profile.name.startswith('faros-optimization-'):shutil.rmtree(profile,ignore_errors=True)
+--- /dev/null
++++ b/scripts/optimization-capacity.php
+@@ -0,0 +1,19 @@
++<?php
++if(PHP_SAPI!=='cli')exit(2);
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$c=config('database.connections.mysql');if(!$app->environment('local')||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||!empty($c['url']))exit(2);
++$memory=app(App\Services\HostCapacity::class)->memory();$db=Illuminate\Support\Facades\DB::connection();$before=(int)$db->selectOne('SELECT @@innodb_buffer_pool_size n')->n;
++$out=['at'=>gmdate('c'),'memory'=>$memory,'pool_before'=>$before,'pool_target'=>256*1024*1024,'applied'=>false];
++$dir=__DIR__.'/../docs/evidence/platform-optimization/2026-12-14';
++if(in_array('--apply',$argv,true)){
++    $delta=max(0,$out['pool_target']-$before);
++    if(!$memory||$memory['free']<$delta+512*1024*1024)throw new RuntimeException('MEMORY_HEADROOM_REQUIRED');
++    if($before!==128*1024*1024&&$before!==$out['pool_target'])throw new RuntimeException('UNEXPECTED_EXISTING_POOL');
++    config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');
++    if($before!==$out['pool_target'])Illuminate\Support\Facades\DB::statement('SET PERSIST innodb_buffer_pool_size=268435456');
++    $out['applied']=true;
++}
++$out['pool_after']=(int)Illuminate\Support\Facades\DB::selectOne('SELECT @@innodb_buffer_pool_size n')->n;
++$out['binary_logging']=(int)Illuminate\Support\Facades\DB::selectOne('SELECT @@log_bin n')->n;
++$out['rollback_sql']='SET PERSIST innodb_buffer_pool_size=134217728';
++file_put_contents($dir.'/capacity-'.($out['applied']?'applied':'read').'.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out).PHP_EOL;
+--- /dev/null
++++ b/scripts/optimization-compact.php
+@@ -0,0 +1,23 @@
++<?php
++/** Dedicated bounded maintenance connection; runtime grants/config unchanged. */
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$c=config('database.connections.mysql');if(PHP_SAPI!=='cli'||!$app->environment('local')||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||!empty($c['url']))exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();$apply=in_array('--apply',$argv,true);$loop=in_array('--continue',$argv,true);
++if($apply){config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');Illuminate\Support\Facades\DB::statement("SET SESSION binlog_row_image='MINIMAL'");}
++$dir=__DIR__.'/../docs/evidence/platform-optimization/2026-12-14';$stateFile=$dir.'/compaction-checkpoint.json';
++$mutex=fopen($dir.'/compaction.lock','c+');if(!$mutex||!flock($mutex,LOCK_EX|LOCK_NB))exit(3);$capacity=app(App\Services\HostCapacity::class);
++$state=is_file($stateFile)?json_decode(file_get_contents($stateFile),true):['next'=>'0','converted'=>0,'old_bytes'=>0,'reference_bytes'=>0,'started_at'=>gmdate('c')];
++do{
++    if(is_file($dir.'/compaction.pause')){$state['status']='PAUSED_REQUEST';break;}
++    if(disk_free_space(base_path())<2*1024*1024*1024){$state['status']='PAUSED_DISK_HEADROOM';break;}
++    $m=$capacity->memory();if($m&&$m['free']<384*1024*1024){$state['status']='PAUSED_MEMORY_HEADROOM';break;}
++    $start=microtime(true);$r=app(App\Services\EvidenceStorageMaintenance::class)->compact('sap',$loop?(($m&&$m['free']<640*1024*1024)?100:250):10,$state['next'],$apply);
++    echo json_encode(['converted'=>$r['converted'],'selected'=>$r['selected'],'next'=>$r['next'],'seconds'=>round(microtime(true)-$start,3)]).PHP_EOL;
++    if(!$apply)break;
++    foreach(['converted','old_bytes','reference_bytes'] as $key)$state[$key]+=$r[$key];$state['next']=$r['next'];$state['updated_at']=gmdate('c');$state['status']=$r['selected']?'RUNNING':'COMPLETE';
++    file_put_contents($stateFile,json_encode($state,JSON_PRETTY_PRINT),LOCK_EX);
++    app()->forgetScopedInstances();gc_collect_cycles();
++    if(!$r['selected'])break;if($loop)usleep(200000);
++}while($loop);
++if($apply)file_put_contents($stateFile,json_encode($state,JSON_PRETTY_PRINT),LOCK_EX);
++echo json_encode($state).PHP_EOL;
+--- /dev/null
++++ b/scripts/optimization-completion.php
+@@ -0,0 +1,11 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++$dir=__DIR__.'/../docs/evidence/platform-optimization/2026-12-14';$path=$dir.'/delivery-manifest.json';$m=json_decode(file_get_contents($path),true,flags:JSON_THROW_ON_ERROR);
++if(!$m['all_latest_tests_passed']||!$m['reverse_patch_checked']||$m['tests']<26||$m['browser_checks']!==31||!$m['storage_integrity_passed']||!$m['all_eight_renders_ready'])throw new RuntimeException('DELIVERY_NOT_VERIFIED');
++foreach($m['files'] as $file=>$entry)if(!hash_equals($entry['after_sha256'],hash_file('sha256',__DIR__.'/../'.$file)))throw new RuntimeException('OWNED_FILE_CHANGED');
++$checksum=hash_file('sha256',$path);$audit=app(App\Services\AuditTrailService::class);
++$prior=App\Models\AuditEvent::where('action','system.platform_optimization_completed')->orderByDesc('sequence')->limit(20)->get()->first(fn($e)=>($e->after_data['checksum']??null)===$checksum);
++$id=$prior?->id??$audit->append('system','system.platform_optimization_completed','engineering_delivery',after:['checksum'=>$checksum,'status'=>'VERIFIED_LOCAL','counts'=>['tests'=>$m['tests'],'assertions'=>$m['assertions'],'browser_checks'=>$m['browser_checks'],'sap_rows'=>245366],
++    'description'=>'Prepared AR/AP views, immutable shared compressed evidence, pinned retention, measured capacity and online reference-space reclaim. All twelve source publications authenticate; no SAP business write or financial approval mutation. Technical evidence, not thirteen-company business UAT.']);
++$out=['audit_id'=>$id,'authenticated'=>$audit->authenticate($id),'manifest_sha256'=>$checksum,'at'=>gmdate('c')];if(!$out['authenticated'])throw new RuntimeException('COMPLETION_AUDIT_INVALID');file_put_contents($dir.'/completion.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);
+--- /dev/null
++++ b/scripts/optimization-delivery.py
+@@ -0,0 +1,37 @@
++"""Seal only this task's owned runtime/test/engineering deltas, not shared dirty work."""
++from pathlib import Path
++import difflib,hashlib,json,subprocess,xml.etree.ElementTree as ET
++ROOT=Path(__file__).resolve().parent.parent;OUT=ROOT/'docs/evidence/platform-optimization/2026-12-14'
++modified=['resources/views/layouts/dashboard-v3.blade.php','.env.example','phpunit.xml','routes/console.php','resources/views/workspace/pages/ar-automatic-approval.blade.php','resources/views/workspace/pages/ar-detail.blade.php','public/js/operations-v3.js','public/js/control-v3.js','app/Models/ApDocumentResult.php','app/Models/ArDocumentResult.php','app/Models/SapSnapshotRow.php','app/Providers/AppServiceProvider.php','app/Services/ManagedWorkerSupervisor.php','app/Services/Reconciliation/SnapshotEvidence.php','app/Http/Controllers/ApWorkspaceController.php','app/Http/Controllers/ArWorkspaceController.php']
++added=['app/Casts/EvidencePayload.php','app/Jobs/WarmDocumentWorkspace.php','app/Jobs/RecordDocumentWorkspaceView.php','app/Services/EvidencePayloadStore.php','app/Services/EvidenceStorageMaintenance.php','app/Services/HostCapacity.php','app/Services/Reconciliation/DocumentWorkspaceDisplay.php','app/Services/Reconciliation/DocumentWorkspaceAccessAudit.php','app/Support/DocumentRunDisplay.php','config/performance.php','public/js/document-workspace-display.js','resources/views/workspace/pages/document-workspace-preparing.blade.php','routes/evidence-maintenance.php','tests/Feature/PlatformOptimizationTest.php',
++ 'database/migrations/2026_12_14_000001_add_shared_evidence_payload_storage.php','database/migrations/2026_12_14_000002_add_document_read_generations.php','database/migrations/2026_12_14_000003_invalidate_evidence_storage_transitions.php']
++names=['faros-app/'+x for x in modified+added]
++names+=['scripts/'+x for x in ['install-evidence-retention.ps1','migrate-document-generations.php','migrate-evidence-storage.php','migrate-storage-generations.php']]
++names+=[p.relative_to(ROOT).as_posix() for p in sorted((ROOT/'scripts').glob('optimization-*')) if p.suffix in ['.php','.py']]
++files={};patch=[];syntax=[]
++for name in dict.fromkeys(names):
++ p=ROOT/name;pre=OUT/'preimages'/name;before=pre.read_text(encoding='utf8') if pre.exists() else ''
++ files[name]={'before_sha256':hashlib.sha256(pre.read_bytes()).hexdigest() if pre.exists() else None,'after_sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
++ patch.extend(difflib.unified_diff(before.splitlines(keepends=True),p.read_text(encoding='utf8').splitlines(keepends=True),fromfile='a/'+name if pre.exists() else '/dev/null',tofile='b/'+name))
++ if p.suffix=='.php':
++  r=subprocess.run(['php','-l',str(p)],cwd=ROOT,capture_output=True,text=True);assert r.returncode==0,(name,r.stdout,r.stderr);syntax.append(name)
++(OUT/'owned.patch').write_text(''.join(patch),encoding='utf8',newline='\n')
++r=subprocess.run(['git','apply','--reverse','--check',str(OUT/'owned.patch')],cwd=ROOT,capture_output=True,text=True)
++assert r.returncode==0,r.stderr
++cases={}
++# Later per-case evidence supersedes earlier attempts; failed historical runs retained.
++for file in ['tests-regression.xml','tests-final.xml','tests-financial-final.xml','tests-delivery-final.xml','tests-route-rollback.xml','tests-retained-final.xml']:
++ for c in ET.parse(OUT/file).iter('testcase'):
++  cases[c.get('classname')+'::'+c.get('name')]={'assertions':int(c.get('assertions','0')),'passed':not any(c.find(t) is not None for t in ['failure','error','skipped']),'evidence':file}
++assert all(c['passed'] for c in cases.values())
++b=json.loads((OUT/'browser-checks.json').read_text());assert not b['errors'] and all(c['passed'] for c in b['checks'])
++v=json.loads((OUT/'final-integrity-storage.json').read_text());assert v['all_passed'] and len(v['snapshots'])==12 and all(s['raw_digest_and_signed_publication'] for s in v['snapshots']) and all(s['passed'] for s in v['original_current_reader'])
++reclaim=json.loads((OUT/'reclaim-applied.json').read_text());assert reclaim['identical_rows_and_triggers'] and reclaim['before']==reclaim['after']
++renders={}
++for source in [2,3]:
++ for suffix in ['', '-default']:
++  data=json.loads((OUT/f'actual-render-{source}{suffix}.json').read_text());assert all(data[m]['prepared'] for m in ['ar','ap']);renders[str(source)+suffix]=data
++storage=json.loads((OUT/'storage-final.json').read_text())
++summary={'all_latest_tests_passed':True,'tests':len(cases),'assertions':sum(c['assertions'] for c in cases.values()),'cases':cases,'browser_checks':len(b['checks']),'reverse_patch_checked':True,'php_syntax_files':syntax,'storage_integrity_passed':True,'all_eight_renders_ready':True,'renders':renders,'migrations':v['migrations'],'allocated_mib_after':storage['allocated_mib'],'reference_file_before':reclaim['file_bytes_before'],'reference_file_after':reclaim['file_bytes_after'],'files':files,'scope':'AR/AP, shared SAP evidence, directly related Bank/Dashboard readers, retention and read-worker/MySQL capacity. No full application sweep or business UAT.'}
++(OUT/'delivery-manifest.json').write_text(json.dumps(summary,indent=2),encoding='utf8')
++print(json.dumps({k:summary[k] for k in ['tests','assertions','browser_checks','reverse_patch_checked','storage_integrity_passed','all_eight_renders_ready','allocated_mib_after']}))
+--- /dev/null
++++ b/scripts/optimization-dependencies.php
+@@ -0,0 +1,15 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();$actor=App\Models\User::findOrFail(4);app(App\Services\Reconciliation\DisplayRuntime::class)->prepareCapacity();$out=['at'=>gmdate('c'),'sources'=>[]];
++foreach([2,3] as $source){$company=$source===2?1:3;
++    $input=app(App\Services\Reporting\ManagementReports::class)->parameters($actor,['company_ids'=>[$company],'source_id'=>$source,'environment'=>'Production','currency'=>'IDR','period_start'=>'2026-12-01','cutoff'=>'2026-12-12','sla_hours'=>48,'ar_control'=>null,'ap_control'=>null]);$input['source_id']=$source;
++    $d=app(App\Services\Reporting\DashboardDisplayProjection::class)->read('components',$actor,$input,true);
++    $bank=app(App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(App\Services\Reconciliation\DashboardBankDifference::class)->read($actor,array_replace($input,['balance_date_mode'=>'latest_available'])));
++    $out['sources'][$source]=['components'=>$d['status'],'ar'=>$d['data']['dashboard']['document_portfolio']['ar']['display_amount']??null,'ap'=>$d['data']['dashboard']['document_portfolio']['ap']['display_amount']??null,'bank'=>$bank];
++}
++$input=['company_ids'=>app(App\Services\Reporting\BankBalanceConsolidation::class)->allowed($actor),'source_id'=>null,'environment'=>'Production','cutoff'=>'2026-12-12','currency'=>'IDR'];
++$d=app(App\Services\Reporting\DashboardDisplayProjection::class)->read('bank_consolidation',$actor,$input,true);
++$out['dashboard2']=['status'=>$d['status'],'accounts'=>$d['data']['account_count']??null,'groups'=>$d['data']['groups']??null];
++file_put_contents(__DIR__.'/../docs/evidence/platform-optimization/2026-12-14/dependencies-current.json',json_encode($out,JSON_PRETTY_PRINT));
++echo json_encode(['components'=>array_map(fn($v)=>['status'=>$v['components'],'ar'=>$v['ar'],'ap'=>$v['ap'],'bank_value'=>$v['bank']['value']??null,'bank_paired'=>$v['bank']['paired']??null,'bank_accounts'=>$v['bank']['accounts']??null,'bank_pending'=>$v['bank']['pending']??null],$out['sources']),'dashboard2'=>$out['dashboard2']]);
+--- /dev/null
++++ b/scripts/optimization-idle-bank.php
+@@ -0,0 +1,13 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++$db=Illuminate\Support\Facades\DB::class;$out=[];$display=config('v2.display_queue','reconciliation_display');$dashboard=config('v2.dashboard_queue','reconciliation_dashboard');
++if(!$db::table('jobs')->where('queue',$display)->exists())foreach($db::table('jobs')->where('queue',$dashboard)->whereNull('reserved_at')->orderBy('id')->get(['id','payload']) as $j){
++ $p=json_decode($j->payload,true);if(($p['data']['commandName']??null)!==App\Jobs\WarmBankWorkspaceProjection::class||!str_contains($p['data']['command']??'','s:14:"projectionKind";s:5:"daily";'))continue;
++ if($db::table('jobs')->where('id',$j->id)->where('queue',$dashboard)->whereNull('reserved_at')->update(['queue'=>$display])){
++  app(App\Services\AuditTrailService::class)->append('reports','reports.dashboard_read_delivery_rebalanced','queue_job',(string)$j->id,after:['reason_code'=>'IDLE_READ_WORKER','counts'=>['deliveries'=>1]]);
++  $out[]=['job_id'=>$j->id,'from'=>$dashboard,'to'=>$display,'type'=>App\Jobs\WarmBankWorkspaceProjection::class,'at'=>gmdate('c')];
++ }break;
++}
++$file=__DIR__.'/../docs/evidence/platform-optimization/2026-12-14/idle-read-rebalance.json';$old=is_file($file)?json_decode(file_get_contents($file),true):[];file_put_contents($file,json_encode(array_merge($old,$out),JSON_PRETTY_PRINT));app(App\Services\ManagedWorkerLauncher::class)->ensure('display');echo json_encode($out);
++
+--- /dev/null
++++ b/scripts/optimization-reclaim.php
+@@ -0,0 +1,27 @@
++<?php
++/** Reclaim only the already compacted SAP-reference table; online or refuse. */
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$c=config('database.connections.mysql');if(PHP_SAPI!=='cli'||!$app->environment('local')||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||!empty($c['url']))exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();$db=Illuminate\Support\Facades\DB::connection();$dir=__DIR__.'/../docs/evidence/platform-optimization/2026-12-14';
++if($db->table('sap_snapshot_rows')->where('payload','not like','FAROS:EPV1:%')->exists())throw new RuntimeException('COMPACTION_MUST_COMPLETE_FIRST');
++$logical=(int)$db->table('sap_snapshot_rows')->sum($db->raw('OCTET_LENGTH(payload)'));$free=(int)disk_free_space(base_path());$memory=app(App\Services\HostCapacity::class)->memory();
++$out=['at'=>gmdate('c'),'logical_reference_bytes'=>$logical,'free_disk_bytes'=>$free,'memory'=>$memory,'apply'=>in_array('--apply',$argv,true)];
++config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');$db=Illuminate\Support\Facades\DB::connection();
++$server=$db->selectOne('SELECT @@innodb_file_per_table separate_files,@@datadir data_dir');
++if(!$server->separate_files)throw new RuntimeException('SEPARATE_TABLESPACE_REQUIRED');
++$file=rtrim($server->data_dir,'/\\').DIRECTORY_SEPARATOR.$c['database'].DIRECTORY_SEPARATOR.'sap_snapshot_rows.ibd';
++$out['file_bytes_before']=is_file($file)?filesize($file):null;
++if($out['apply']){
++    if($free<max(512*1024*1024,$logical*6)||!$memory||$memory['free']<512*1024*1024)throw new RuntimeException('RECLAIM_HEADROOM_REQUIRED');
++    $stamp=function()use($db){$h=hash_init('sha256');$n=0;foreach($db->table('sap_snapshot_rows')->orderBy('id')->cursor() as $r){hash_update($h,json_encode((array)$r,JSON_THROW_ON_ERROR));$n++;}return ['rows'=>$n,'hash'=>hash_final($h)];};
++    $out['before']=$stamp();$triggers=$db->select("SELECT TRIGGER_NAME,ACTION_STATEMENT FROM information_schema.triggers WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='sap_snapshot_rows' ORDER BY TRIGGER_NAME");
++    $db->statement('SET SESSION lock_wait_timeout=5');$start=microtime(true);
++    // No COPY/locking fallback and no column, key, trigger or financial change.
++    $db->statement('ALTER TABLE sap_snapshot_rows FORCE, ALGORITHM=INPLACE, LOCK=NONE');
++    $out['seconds']=microtime(true)-$start;$out['after']=$stamp();
++    $afterTriggers=$db->select("SELECT TRIGGER_NAME,ACTION_STATEMENT FROM information_schema.triggers WHERE TRIGGER_SCHEMA=DATABASE() AND EVENT_OBJECT_TABLE='sap_snapshot_rows' ORDER BY TRIGGER_NAME");
++    if($out['before']!==$out['after']||json_encode($triggers)!==json_encode($afterTriggers))throw new RuntimeException('RECLAIM_IDENTITY_OR_GUARD_CHANGED');
++    clearstatcache(true,$file);$out['file_bytes_after']=is_file($file)?filesize($file):null;$out['identical_rows_and_triggers']=true;
++    app(App\Services\AuditTrailService::class)->append('system','storage.compacted_table_reclaimed','evidence_storage',after:['checksum'=>$out['after']['hash'],'counts'=>['rows'=>$out['after']['rows'],'before_bytes'=>$out['file_bytes_before'],'after_bytes'=>$out['file_bytes_after']],'description'=>'Online InnoDB reference-table rebuild; exact row digest and all immutable/generation triggers unchanged.']);
++}
++file_put_contents($dir.'/reclaim-'.($out['apply']?'applied':'plan').'.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out).PHP_EOL;
+--- /dev/null
++++ b/scripts/optimization-render.php
+@@ -0,0 +1,18 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();$actor=App\Models\User::findOrFail(4);Illuminate\Support\Facades\Auth::setUser($actor);
++$default=in_array('--default',$argv,true);$suffix=$default?'-default':'';$source=(int)($argv[1]??2);$company=$source===3?3:1;$out=['at'=>gmdate('c'),'source'=>$source];$dir=__DIR__.'/../docs/evidence/platform-optimization/2026-12-14';
++foreach(['ar','ap'] as $module){
++    $query=['mode'=>'operational','source_id'=>$source,'company_id'=>$company,'environment'=>'Production','cutoff'=>'2026-12-12','currency'=>'IDR','tab'=>'Dashboard '.strtoupper($module)];
++    if($default){unset($query['cutoff'],$query['currency']);}
++    $r=Illuminate\Http\Request::create('http://127.0.0.1:8871/workspace/'.$module,'GET',$query);$r->setUserResolver(fn()=>$actor);$r->setLaravelSession(app('session')->driver());
++    $route=new Illuminate\Routing\Route('GET','workspace/{module}',fn()=>null);$route->name('workspace.show');$route->bind($r);$r->setRouteResolver(fn()=>$route);
++    $r->attributes->set('faros.context',app(App\Services\GlobalSourceContext::class)->select($actor,'sap:'.$source,$company));$r->attributes->set('faros.scope_financial',true);
++    $app->instance('request',$r);Illuminate\Support\Facades\View::share('errors',new Illuminate\Support\ViewErrorBag);
++    $start=microtime(true);$view=app($module==='ar'?App\Http\Controllers\ArWorkspaceController::class:App\Http\Controllers\ApWorkspaceController::class)->page($r,config('faros.modules.'.$module),$query['tab']);
++    $html=$view instanceof Illuminate\Contracts\View\View?$view->render():$view->getContent();
++    file_put_contents($dir.'/actual-'.$source.'-'.$module.$suffix.'.html',$html);
++    $out[$module]=['seconds'=>microtime(true)-$start,'prepared'=>$view instanceof Illuminate\Contracts\View\View && $view->name()==='workspace.pages.'.$module.'-workspace','bytes'=>strlen($html),'memory_peak'=>memory_get_peak_usage(true)];
++}
++file_put_contents($dir.'/actual-render-'.$source.$suffix.'.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);
+--- /dev/null
++++ b/scripts/optimization-runtime.php
+@@ -0,0 +1,25 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();$mode=$argv[1]??'read';$dir=__DIR__.'/../docs/evidence/platform-optimization/2026-12-14';
++if($mode==='restart-readers'){
++    foreach(['display','dashboard'] as $kind){
++        $runtime=app($kind==='display'?App\Services\Reconciliation\DisplayRuntime::class:App\Services\Reconciliation\DashboardRuntime::class);$path=$runtime->path();
++        if(is_file($path.'.stop'))throw new RuntimeException('EXISTING_STOP_OWNER');
++        $marker='platform-optimization-'.bin2hex(random_bytes(8));file_put_contents($path.'.stop',$marker,LOCK_EX);
++        $start=time();
++        while(time()-$start<660){$state=app(App\Services\ManagedWorkerSupervisor::class)->state($kind);if(!$runtime->worker()['running']&&!($state['locked']??false))break;echo json_encode(['kind'=>$kind,'waiting_active_read_job'=>true,'seconds'=>time()-$start]).PHP_EOL;sleep(5);}
++        if($runtime->worker()['running']||(app(App\Services\ManagedWorkerSupervisor::class)->state($kind)['locked']??false))throw new RuntimeException('COOPERATIVE_READ_RESTART_PENDING');
++        if(is_file($path.'.stop')&&file_get_contents($path.'.stop')===$marker)unlink($path.'.stop');
++        app(App\Services\ManagedWorkerLauncher::class)->ensure($kind);echo json_encode(['kind'=>$kind,'restarted_cooperatively'=>true]).PHP_EOL;
++    }exit;
++}
++$actor=App\Models\User::findOrFail(4);$source=(int)($argv[2]??2);$company=$source===3?3:1;
++$out=['at'=>gmdate('c'),'source'=>$source];
++foreach(['ar','ap'] as $module){
++    $f=['source_id'=>$source,'company_id'=>$company,'environment'=>'Production','balance_basis'=>'snapshot','cutoff'=>'2026-12-12','currency'=>'IDR','_pagination'=>[]];
++    $start=microtime(true);$r=app(App\Services\Reconciliation\DocumentWorkspaceDisplay::class)->read($module,$actor,$f,'Dashboard '.strtoupper($module));
++    $out[$module]=['seconds'=>microtime(true)-$start,'status'=>$r['status'],'scope'=>$r['scope']??null,'open'=>$r['data']['summary']['open']??null,'documents'=>$r['data']['summary']['documents']??null,'at'=>$r['at']??null];
++}
++$out['queues']=Illuminate\Support\Facades\DB::table('jobs')->selectRaw('queue,COUNT(*) n,SUM(reserved_at IS NOT NULL) reserved')->groupBy('queue')->get()->toArray();
++file_put_contents($dir.'/actual-'.$source.'-'.$mode.'.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out).PHP_EOL;
+--- /dev/null
++++ b/scripts/optimization-statistics.php
+@@ -0,0 +1,9 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++$c=config('database.connections.mysql');if(PHP_SAPI!=='cli'||!$app->environment('local')||$c['host']!=='127.0.0.1'||(int)$c['port']!==3307||$c['database']!=='faros_phase01_local'||!empty($c['url']))exit(2);
++config(['database.connections.mysql.username'=>getenv('FAROS_SETUP_ADMIN_USER')?:'root','database.connections.mysql.password'=>getenv('FAROS_SETUP_ADMIN_PASSWORD')?:'']);Illuminate\Support\Facades\DB::purge('mysql');$db=Illuminate\Support\Facades\DB::connection();
++$db->statement('SET SESSION lock_wait_timeout=5');$result=$db->select('ANALYZE TABLE sap_snapshot_rows,evidence_payload_versions');
++$db->statement('SET SESSION information_schema_stats_expiry=0');
++$out=['at'=>gmdate('c'),'analyze'=>$result,'allocated_mib'=>$db->selectOne('SELECT ROUND(SUM(data_length+index_length)/1048576,2) n FROM information_schema.tables WHERE table_schema=DATABASE()')->n,
++    'free_disk_bytes'=>disk_free_space(base_path()),'tables'=>$db->select('SELECT table_name,ROUND((data_length+index_length)/1048576,2) allocated_mib FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY data_length+index_length DESC LIMIT 8')];
++file_put_contents(__DIR__.'/../docs/evidence/platform-optimization/2026-12-14/storage-final.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);
+--- /dev/null
++++ b/scripts/optimization-verify.php
+@@ -0,0 +1,30 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();$db=Illuminate\Support\Facades\DB::connection();$out=['at'=>gmdate('c'),'snapshots'=>[]];$audit=app(App\Services\AuditTrailService::class);
++foreach(App\Models\SapSnapshot::orderBy('captured_at')->get() as $s){
++    $start=microtime(true);$run=App\Models\SapSyncRun::findOrFail($s->sap_sync_run_id);$h=hash_init('sha256');hash_update($h,'{');$first=true;$n=0;
++    foreach($run->object_types as $object){
++        hash_update($h,($first?'':',').json_encode($object,JSON_THROW_ON_ERROR).':[');$first=false;$firstRow=true;
++        foreach(App\Models\SapSnapshotRow::where('sap_snapshot_id',$s->id)->where('object_type',$object)->orderBy('id')->lazyById(50) as $r){
++            $json=json_encode($r->payload,JSON_THROW_ON_ERROR);
++            if($r->company_id!==$s->company_id||$r->sap_data_source_id!==$s->sap_data_source_id||$r->environment!==$s->environment||$r->company_db!==$s->company_db||!hash_equals($r->version_hash,hash('sha256',$json)))throw new RuntimeException('ARCHIVE_ROW_INTEGRITY');
++            hash_update($h,($firstRow?'':',').$json);$firstRow=false;$n++;
++        }hash_update($h,']');
++    }hash_update($h,'}');$digest=hash_final($h);
++    $event=App\Models\AuditEvent::where('entity_id',$s->id)->where('action','sync.completed')->firstOrFail();
++    if(!hash_equals($s->content_hash,$digest)||($event->after_data['checksum']??null)!==$digest||!$audit->authenticate($event->id))throw new RuntimeException('ARCHIVE_PUBLICATION_INTEGRITY');
++    $out['snapshots'][]=['source_id'=>$s->sap_data_source_id,'environment'=>$s->environment,'rows'=>$n,'raw_digest_and_signed_publication'=>true,'seconds'=>round(microtime(true)-$start,3)];
++    echo json_encode(end($out['snapshots'])).PHP_EOL;app()->forgetScopedInstances();gc_collect_cycles();
++}
++$out['original_current_reader']=[];
++foreach([2,3] as $id){$s=App\Models\SapSnapshot::where('sap_data_source_id',$id)->orderByDesc('period_end')->orderByDesc('captured_at')->firstOrFail();$run=App\Models\SapSyncRun::findOrFail($s->sap_sync_run_id);$start=microtime(true);
++    app(App\Services\Reconciliation\SnapshotEvidence::class)->read($s->id,$run->object_types,$s->period_end,current:false,financial:true,retain:false);
++    $out['original_current_reader'][]=['source_id'=>$id,'passed'=>true,'seconds'=>round(microtime(true)-$start,3)];
++}
++$out['counts']=[];foreach(['bank_accounts','bank_statements','bank_transactions','sap_snapshots','sap_snapshot_rows','ar_analysis_runs','ap_analysis_runs','reconciliation_snapshots'] as $t)$out['counts'][$t]=$db->table($t)->count();
++$out['storage']=['referenced_rows'=>$db->table('sap_snapshot_rows')->where('payload','like','FAROS:EPV1:%')->count(),'versions'=>$db->table('evidence_payload_versions')->count(),
++    'version_cipher_bytes'=>(int)$db->table('evidence_payload_versions')->sum($db->raw('OCTET_LENGTH(payload)')),'sap_reference_bytes'=>(int)$db->table('sap_snapshot_rows')->sum($db->raw('OCTET_LENGTH(payload)')),
++    'tables'=>$db->select('SELECT table_name,ROUND(data_length/1048576,2) data_mib,ROUND(index_length/1048576,2) index_mib,ROUND(data_free/1048576,2) reusable_mib FROM information_schema.tables WHERE table_schema=DATABASE() ORDER BY data_length+index_length DESC LIMIT 8')];
++$out['migrations']=$db->table('migrations')->count();$out['memory_peak']=memory_get_peak_usage(true);$out['all_passed']=true;
++file_put_contents(__DIR__.'/../docs/evidence/platform-optimization/2026-12-14/final-integrity-storage.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode(['all_passed'=>true,'snapshots'=>count($out['snapshots']),'storage'=>$out['storage']]).PHP_EOL;

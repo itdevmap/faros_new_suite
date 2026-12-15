@@ -1,0 +1,3 @@
+Scope: operational AR/AP panel composition only. Ownership: three runtime files in before.json, new layout browser helper/report/evidence only. Preserve concurrent platform optimization controllers, models, jobs, storage and migrations.
+Acceptance: 03 below 02; 04 full-width below 03; 05 and 06 same top on desktop with 05 wider; mobile stacks 04/05/06; no page horizontal overflow; existing filter/search/page-size/detail links and security markup preserved; mint theme; 07 follows main work area.
+Rollback: reverse only contextual owned hunks after current-file review; no database rollback. No business phase advance, SAP call, financial mutation or schema/relationship change.

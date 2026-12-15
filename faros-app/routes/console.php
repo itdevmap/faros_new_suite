@@ -137,6 +137,7 @@ require __DIR__.'/intake-runtime.php';
 require __DIR__.'/reconciliation-runtime.php';
 require __DIR__.'/sap-runtime.php';
 require __DIR__.'/managed-runtime.php';
+require __DIR__.'/evidence-maintenance.php';
 
 Artisan::command('faros:test-seed {action : create, list, status, cleanup, reset or refresh} {--batch=} {--dry-run} {--variant=closed}', function () {
     $runtime = app(\App\Services\Uat\UatRuntime::class);

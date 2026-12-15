@@ -37,7 +37,7 @@ export function mountBankWorkbench(root) {
             const data = await request(url, {headers: {Accept: 'application/json'}});
             if (!current()) return;
             if (data.status === 'failed') { show(data.error_message || 'Pencarian gagal. Periksa bukti sebelum mencoba lagi.', true); return; }
-            if (data.status === 'completed' && waitOnly && !['queued', 'preparing_review'].includes(data.automation.status)) { stopped = true; root.querySelector('[data-refresh-preview]')?.click(); return; }
+            if (data.status === 'completed' && waitOnly && !['queued', 'preparing_review', 'approving'].includes(data.automation.status)) { stopped = true; root.querySelector('[data-refresh-preview]')?.click(); return; }
             if (data.automation.status === 'blocked') { show('Persiapan review otomatis tertahan. Bukti, izin, hold, atau kebijakan perlu diperiksa.', true); return; }
             if (data.status === 'completed' && data.automation.status === 'completed') {
                 show('Pemeriksaan sistem selesai. Memuat status terbaru…');
@@ -65,7 +65,7 @@ export function mountBankWorkbench(root) {
     if (candidateOnly && page.dataset.candidateNeedRequest === '1') void start();
     else if (candidateOnly && ['queued','running'].includes(page.dataset.candidateRunState) && page.dataset.autoRun) void poll(page.dataset.autoRun, true);
     else if (!candidateOnly && page.dataset.autoNeedRequest === '1') void start();
-    else if (!candidateOnly && ['queued', 'approving'].includes(page.dataset.autoState) && page.dataset.autoRun) void poll(page.dataset.autoRun);
+    else if (!candidateOnly && ['queued', 'preparing_review', 'approving'].includes(page.dataset.autoState) && page.dataset.autoRun) void poll(page.dataset.autoRun);
     else if (!candidateOnly && page.dataset.autoState === 'blocked') show('Approval otomatis tertahan. Periksa bukti, izin, hold, atau kebijakan sebelum mencoba lagi.', true);
     window.addEventListener('pagehide', () => { stopped = true; clearTimeout(timer); controller.abort(); }, {once: true});
 }

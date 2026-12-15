@@ -4,6 +4,36 @@ Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsi
 
 Path ini dipertahankan untuk tautan atau tooling lama.
 
+## 2026-12-15 ? Integrasi ba03653
+
+Pembaruan pembacaan SAP, tampilan AR/AP terverifikasi, dan pesan akses upload dari ba03653 digabung dengan fitur branch features dan 15 perbaikan lokal. Merge disiapkan dalam index folder asal tanpa commit tambahan. Cadangan privat menyimpan patch kerja sebelum merge.
+
+PHP dan JavaScript lulus pemeriksaan sintaks. Blade berhasil dikompilasi dengan 134 rute terdaftar. Ketiga migrasi penyimpanan bukti berhasil di database QA dan 50 tes terfokus lulus dengan 612 asersi. Penerapan Git tidak menjalankan migrasi operasional. Jalur pembacaan dan penyimpanan lama tetap aktif selama migrasi baru belum lengkap. Cache workspace dan penyimpanan bukti bersama aktif hanya setelah ketiga migrasi tercatat.
+
+## 2026-12-14 · Integrasi origin/main ke features
+
+Merge lokal menyatukan origin/main 6d4b7bb, features 1ae9493, dan checkpoint 3e0fe19 yang berisi 11 edit lokal. Penyelesaian dilakukan di worktree integrasi. Route dan tampilan tetap memakai scope perusahaan serta pemisahan peran features. Dashboard Konsolidasi, pembaruan AR/AP, pembaca Excel lama, dan supervisor worker dari origin/main ikut dibawa masuk. Basis rollback source adalah features 1ae9493 dan checkpoint 3e0fe19.
+
+Worktree memakai PHP 8.5 x64 untuk lockfile yang menambahkan PhpSpreadsheet dan ZipStream. Kedua migrasi tambahan berjalan di schema QA yang terisolasi. Pemeriksaan sintaks, kompilasi Blade, 134 route, dan HTTP 200 pada /up serta /login telah diverifikasi melalui server loopback QA. Konfigurasi database dan runtime operasional mengikuti prosedur penerapan terpisah dari merge Git.
+
+Uji QA terfokus mencakup 168 kasus lulus setelah uji ulang dan 3 kasus ClamAV aktual dilewati karena mode scanner opt-in belum aktif. Cakupan meliputi Bank-to-GL, matching dan batas approval Bank, navigasi serta dokumen Kartu Kredit, AR/AP, impor XLS/XLSX, dashboard, dan Working Capital. Verifikasi visual di Chrome belum berjalan karena peluncuran browser diblokir. Migrasi dan perubahan runtime untuk port operasional 8001 belum diterapkan.
+
+Hasil merge Git ada pada 314d027. Perbaikan hasil QA dan catatan ini tersimpan sebagai perubahan lokal tanpa commit tambahan sesuai permintaan. Branch features, main lokal, dan sebelas edit di folder asal diverifikasi tetap pada keadaan awal.
+
+### Penerapan operasional 14 Desember 2026, 16.15 WIB
+
+Rilis 314d027 beserta perbaikan QA tanpa commit dijalankan dari `%LOCALAPPDATA%/FAROS/releases/merge-20261214-314d027` dengan `START_FAROS_8001.ps1` dan runtime lokal PHP 8.5.12 x64. Web bind ke 0.0.0.0:8001. Port 8001 mengembalikan HTTP 200 untuk /up dan /login melalui loopback dan IP LAN 192.168.1.180. Hash dua aset JavaScript yang diperbaiki cocok dengan worktree integrasi. Rute Dashboard Konsolidasi mengarahkan pengguna tanpa sesi ke login.
+
+Backup MySQL konsisten sebelum migrasi tersedia di direktori privat `%LOCALAPPDATA%/FAROS/backups`. Kedua migrasi operasional diterapkan pada schema faros_phase01_local melalui 127.0.0.1:3306. Jumlah baris companies, sap_snapshot_rows, bank_transactions dan reconciliation_snapshots cocok sebelum dan sesudah. Migrasi khusus UAT E2E tidak dijalankan. Storage dokumen memakai direktori operasional existing melalui junction.
+
+Worker SAP, rekonsiliasi, dan intake/parsing dipindahkan secara kooperatif ke runtime x64. Tiga heartbeat worker dan ClamAV signature 28211 terverifikasi setelah startup. Peluncuran ulang supervisor rekonsiliasi diperlukan setelah percobaan pertama melewati batas waktu. Folder Git asal, branch lokal, dan patch pengguna tetap tersedia untuk rollback kode. Tidak ada commit baru, push, atau deployment melalui remote.
+
+### Sinkronisasi folder asal 15 Desember 2026
+
+Branch features di folder faros_new_suite dimajukan ke merge 314d027 melalui fast-forward. Sebelas edit awal berada di checkpoint 3e0fe19. Lima belas perbaikan setelah QA diterapkan sebagai perubahan lokal. Patch awal dan patch QA disimpan di direktori cadangan privat FAROS. Dependensi x64 dari rilis terverifikasi dipasang di folder asal. Checksum .env asal tetap sama.
+
+Blade berhasil dikompilasi, 134 rute terdaftar, dan kedua migrasi operasional tercatat sudah berjalan. Uji loopback sementara 8879 dari folder asal dan layanan 8001 sama-sama mengembalikan HTTP 200 pada /up, /login, dan aset JavaScript yang diperiksa. Port 8001 masih menggunakan folder rilis yang telah diterapkan. Kebijakan eksekusi memblokir langkah penghentian proses web lama, sehingga perpindahan proses aktif ditunda. Tidak ada commit baru atau push.
+
 ## 2026-12-12 · Bank-to-GL dan saldo awal SAP
 
 Web port 8001 memakai `APP_ENV=local` sedangkan worker SAP memakai `production`. Snapshot `#f1b1e2ba` memiliki bukti saldo GL yang sudah selesai di namespace worker. Konfigurasi privat web diselaraskan ke `APP_ENV=production`. Blade Bank-to-GL memperbaiki teks kondisi status dan mengirim revisi sumber global pada form pengambilan saldo. Rollback melalui konfigurasi environment dan Blade terkait. Tidak diperlukan migrasi atau pengambilan ulang bukti SAP untuk snapshot ini.
@@ -1277,7 +1307,7 @@ Projected Cash/Weekly Budget genuinely lack verified weekly opening and approved
 Final signed engineering evidence: audit 9e02025b-97b2-4a7a-a84e-78ccf73e85e5 authenticated; delivery-manifest SHA256 df547787de1b95140cc17514282e39bb32505b7fce9a9b50d916dc29084aac4a. Final22tests/224assertions and7browser checks pass. Both actual-source static viewport pairs retained; no source/financial write in the inspected controller reads. Source-specific AR/AP values and Bank subtotal evidence remain explicitly partial; full report and missing weekly proof are not claimed complete.
 
 <!-- DASHBOARD_2_AVAILABILITY_20261214 -->
-## Dashboard 2 availability maintenance � 14 December 2026
+## Dashboard 2 availability maintenance � 14 December 2026
 
 Authorized focused maintenance complete; no phase/gate advance. Dashboard2 pending partial results previously had no revision signal to reload before all GL completed; consolidation cache also discarded prepared values during expiry/rebuild. Five owned runtime/test files: DashboardDisplayProjection, BankConsolidationController, bank-consolidation.js/Blade and BankBalanceConsolidationTest. Same-current-scope encrypted24h retention preserves timestamp/unknown/provisional status;15/900second freshness unchanged. Revision-only private no-store GET reloads changed partial models during PREPARING/REFRESHING, retaining source/navigation/visibility and permission boundaries. One unreserved exact consolidation delivery moved to idle original read queue with signed audit; no reserved/finance job, queue/history deletion or forced restart.
 
@@ -1315,3 +1345,34 @@ Owned16runtime/test files, hashes/preimages and reverse-checked owned.patch are 
 
 Rollback disables AR-only directive/switch and drains active work cooperatively; preserve immutable finance/source/audit history and historical review-kind/proof validation. Reverse only owned hunks after current hash comparison. Remaining work is managed background backfill and genuine held source evidence; valid matched records require no per-invoice manual save/review/approve. User monitors AR/Approval and held-group explanations. No repeated permission or new phase approval is pending for this authorized maintenance.
 <!-- /AR_MATCHED_AUTO_APPROVAL_20261214 -->
+
+
+<!-- AR_AP_PANEL_LAYOUT_20261214 -->
+14 December 2026: user-requested AR/AP panel composition delivered locally. Panels 02/03 vertical; 04 full-width below 03; 05/06 side by side 65:35 when workspace >=950px, stacked otherwise; 07 follows the work area. Three runtime view/CSS files only; preserve concurrent controllers/models/prepared storage/jobs/automatic approval and 37 existing applied migrations. No schema, financial rule, SAP or permission changes. 4 focused existing tests/32 assertions and317 native static Chrome checks PASS at five viewport widths; four masked actual Blade renders and four screenshots visually reviewed. Canonical workspace-view audits only, no finance/source/queue mutation, no business UAT/live SAP claim. Initial read-only render attempts stopped at required view-audit append and are retained. Guide docs/guides/AR_AP_PANEL_LAYOUT.md; delivery docs/reviews/AR_AP_PANEL_LAYOUT_20261214.md; evidence/preimages/manifest/owned reverse patch docs/evidence/ar-ap-panel-layout/2026-12-14. Rollback owned layout hunks only; leave data/history and other work intact. Ctrl+F5 once. Authorized maintenance; business phase unchanged, no repeated implementation approval gate.
+<!-- /AR_AP_PANEL_LAYOUT_20261214 -->
+
+
+<!-- PLATFORM_OPTIMIZATION_DELIVERED_20261214 -->
+14 December 2026: authorized maintenance delivered locally; existing business phase unchanged. Impact scope: AR/AP prepared read pages and original financial verifiers; shared SAP/AR/AP payload readers; directly related Bank GL/Dashboard readers; retention and measured MySQL/read-worker capacity. Preserve concurrent Auth/session and AR/AP panel-layout work. No SAP business write, approval/grant changes, financial-history deletion or canonical business-UAT update.
+
+Prepared pages use original verification in background; freshness 15 minutes, same-current-proof retention 24 hours, strict source/ACL/evidence/code invalidation. Retained pages show verification time and manual refresh, avoiding loss of unsaved edits; cold empty pages poll with bounded retries. Financial mutations still run original proof/permission/amount checks. Eight authorized SMA/PMI AR/AP explicit/default Blade renders ready (typical 0.38-0.85 seconds; one 2.72 seconds under contention); 31 static native-Chrome/controlled GET lifecycle checks passed, 1440x900 and 390x900. Technical local evidence, not logged-in business UAT or a 13-company load benchmark.
+
+245,366 SAP rows compacted into 203,989 immutable compressed/encrypted document versions; 41,377 duplicate payloads reused within exact company/source/environment/CompanyDB identity. All 12 original signed snapshot publications and all original row hashes authenticate; current source-2/source-3 financial readers also pass. All financial row/snapshot/run counts unchanged. Additive schema: evidence_payload_versions, evidence_storage_transitions, document_read_generations; 3 migrations applied locally/testing (38 applied locally). Representation updates require registered exact transitions; ordinary financial UPDATE/DELETE remains forbidden. Populated schema downgrade refuses; keep compatibility decoder and forward repair.
+
+Database allocation 6819.20 -> 3950.86 MiB (~42% reduction). Initial physical rebuild deferred for disk safety; after lossless compaction, measured free space 8.87 GB and only 18.4 MB references justified a guarded ONLINE INPLACE LOCK=NONE reclaim, with 5-second metadata wait/no blocking fallback. sap_snapshot_rows file 5,918,162,944 -> 197,132,288 bytes in 9.073 seconds; full before/after ordered row digest and all triggers identical. Final free disk 14.59 GB. Allocation is tables+indexes, not total MySQL directory/binlogs.
+
+Measured 8 GiB laptop RAM/~1 GiB free: persisted InnoDB buffer 128 -> 256 MiB only; reader start floor 512 MiB, no active finance-job kill or new reader concurrency. Safe old-analysis retention 90 days preserves latest/current and all case/claim/task pins, archives losslessly without DELETE. Current eligible old analyses: zero. Current-user Windows task FAROS-Local-Evidence-Retention-3307 Ready daily 02:10 WIB, bounded AR then AP batches; no stored password. Do not additionally run duplicate Laravel schedules.
+
+Focused latest merged test evidence: 26 tests / 198 assertions passed; 31 browser checks passed. Includes namespace/ACL/page/source invalidation, immutable updates, exact decoder memory bounds, tamper/missing payload, retention/pins, low-RAM worker deferral, signed deferred read-audit, cold/status route and retained-page refresh failure. Original AR/AP financial positive/duplicate/over-allocation/approval and shared Bank evidence regressions passed. Earlier harness failures retained and explained in review. No full application sweep or live SAP certification claimed.
+
+Dashboard native component caches ready for SMA/PMI with original outstanding totals; PMI Bank GL 4/5 comparable, genuine missing evidence remains partial. Dashboard2 loads 9 provisional account balances, not falsely labelled verified at a later cut-off. Approved Working Capital plan missing states remain legitimate. Performance at 13-company scale remains unmeasured.
+
+Owned file list/hashes/preimages and reverse-checkable patch: docs/evidence/platform-optimization/2026-12-14/delivery-manifest.json and owned.patch. Signed authenticated completion audit 17fb4ca0-7450-4aec-b7b0-141b8f0dbbcd binds manifest 9d8332deac20aa7eed7885e179838d61b3583e1ec87fb44529a5928110bfd243. Exact source/controller/service/model/migration/test paths are enumerated in the manifest. Guide: docs/guides/AR_AP_STORAGE_OPTIMIZATION.md. Relationships/data dictionary: docs/architecture/DOCUMENT_WORKSPACE_AND_PAYLOAD_STORAGE.md and central dictionary. Delivery review: docs/reviews/PLATFORM_OPTIMIZATION_20261214.md. Screenshots/evidence in docs/evidence/platform-optimization/2026-12-14/.
+
+Rollback: disable prepared-page feature flag for subsequent requests, preserve reference decoder and populated additive tables; reverse only owned hunks after hash/preimage comparison, never other dirty work. Restore original 128 MiB buffer using captured capacity-applied.json SQL; disable the exact retention task if required. No destructive migration down or restoring obsolete full ciphertext over current evidence. User refreshes browser once with Ctrl+F5; source changes can require one bounded background warm-up. Authorized implementation is complete; no new phase gate or repeated permission request.
+<!-- /PLATFORM_OPTIMIZATION_DELIVERED_20261214 -->
+
+
+<!-- MAYBANK_ANALYSIS_RECOVERY_20261214 -->
+14 December 2026: Maybank/account10/source3/PMI Production had one unanalysed bank debit Rp35000 dated1Dec. Old run completed13Dec23:13WIB with0rows; statement approved14Dec17:17WIB. Existing account-bound publication job740 was queued but reconciliation worker/supervisor stopped with no stop marker; shutdown cause/time unproved. Workbench already requested analysis, no incorrect UI or source monetary reading found. Original candidate refresh queued run2bb3c2c7-914d-4338-a56f-8924966cf578 and original managed supervisor recovered17:26WIB; no job deletion/reordering/force kill or approval bypass. Run completed17:28WIB,1/1, authenticated Matched UNIQUE_EXACT_PROVISIONAL; at17:29WIB READY_FOR_REVIEW with one35000ACTIVE reservation and0final allocations. Original authorized automation may continue; candidate status is separate from approval. Worker/supervisor healthy. Four focused existing Bank guards/27assertions passed. No runtime business code, source/roles, SAP, schema or UAT changes;38existing migrations retained. Guide docs/guides/MAYBANK_ANALYSIS_STATUS.md, review docs/reviews/MAYBANK_NOT_ANALYZED_20261214.md, evidence docs/evidence/maybank-not-analyzed/2026-12-14. Preserve other AR/AP/storage/layout/auth work and immutable histories. Recovery audit b4211b75-e20a-4e92-bc5c-c8c43b11ec06 authenticated. Perbarui Status in Bank Matching. Authorized maintenance; no new business phase or repeated approval gate.
+<!-- /MAYBANK_ANALYSIS_RECOVERY_20261214 -->

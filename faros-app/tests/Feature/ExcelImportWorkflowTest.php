@@ -73,7 +73,7 @@ class ExcelImportWorkflowTest extends TestCase
 
     private function source(string $format = 'xls', bool $clean = true): StatementImport
     {
-        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, resource_path('fixtures/parsing/statement-valid.'.$format), 'statement.'.$format);
+        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-valid.'.$format), 'statement.'.$format);
         if ($clean) {
             app(StatementIntake::class)->scan($i->id);
         }
@@ -98,10 +98,12 @@ class ExcelImportWorkflowTest extends TestCase
         $this->actingAs($this->maker)->get('/parsing/runs/'.$r->id)->assertOk()->assertJson(['parsing_percent'=>100,'validation_percent'=>100,'checks_passed'=>13,'checks_total'=>13]);
         $url='/workspace/statements?'.http_build_query(['mode'=>'operational','tab'=>'Spreadsheet Mapping','import_id'=>$i->id,'statement_id'=>$s->id,'environment'=>'Testing']);
         $page=$this->get($url)->assertOk()->assertSee('Baca Excel Otomatis')->assertSee('Worksheet Excel')->assertSee('Kolom Excel berhasil dikenali otomatis')->assertDontSee('@include(');
-        $html=preg_replace('~<script\b[^>]*>.*?</script\s*>~is','',$page->getContent());
-        $html=preg_replace('~(<input[^>]*name="_token"[^>]*value=")[^"]*~i','$1REDACTED',$html);
-        $html=preg_replace('~<meta[^>]*name="csrf-token"[^>]*>~i','',$html);
-        file_put_contents(base_path('../docs/evidence/excel-auto/2026-12-12/synthetic-mapping.html'),$html);
+        if (getenv('FAROS_EXCEL_CAPTURE') === '1') {
+            $html=preg_replace('~<script\b[^>]*>.*?</script\s*>~is','',$page->getContent());
+            $html=preg_replace('~(<input[^>]*name="_token"[^>]*value=")[^"]*~i','$1REDACTED',$html);
+            $html=preg_replace('~<meta[^>]*name="csrf-token"[^>]*>~i','',$html);
+            file_put_contents(base_path('../docs/evidence/excel-auto/2026-12-12/synthetic-mapping.html'),$html);
+        }
 
         $this->post('/statements/'.$s->id.'/review',['version'=>$s->version])->assertForbidden();
     }
@@ -110,7 +112,7 @@ class ExcelImportWorkflowTest extends TestCase
     {
         $path=tempnam(sys_get_temp_dir(),'faros-derived-');$book=new \PhpOffice\PhpSpreadsheet\Spreadsheet;
         try {
-            $rows=[['FAROS SYNTHETIC TEST ONLY'],['Account: QA00001234'],['Currency: IDR'],['Period Start: 2026-11-01'],['Period End: 2026-11-30'],['No','Tanggal','Keterangan','Debet','Kredit','Saldo'],[1,'2026-11-02','QA debit',200,0,800],[2,'2026-11-03','QA credit',0,700,1500],['Total Mutasi Debet : 200'],['Frekuensi Debet : 1'],['Total Mutasi Kredit : 700'],['Frekuensi Kredit : 1']];
+            $rows=[['FAROS QA STATEMENT'],['Account: QA00001234'],['Currency: IDR'],['Period Start: 2026-11-01'],['Period End: 2026-11-30'],['No','Tanggal','Keterangan','Debet','Kredit','Saldo'],[1,'2026-11-02','QA debit',200,0,800],[2,'2026-11-03','QA credit',0,700,1500],['Total Mutasi Debet : 200'],['Frekuensi Debet : 1'],['Total Mutasi Kredit : 700'],['Frekuensi Kredit : 1']];
             foreach($rows as $n=>$cells)foreach($cells as $c=>$v)$book->getActiveSheet()->setCellValue([$c+1,$n+1],$v);
             $writer=new \PhpOffice\PhpSpreadsheet\Writer\Xls($book);$writer->setPreCalculateFormulas(false);$writer->save($path);
             $i=app(StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic-derived.xls');app(StatementIntake::class)->scan($i->id);
@@ -162,7 +164,7 @@ class ExcelImportWorkflowTest extends TestCase
 
     public function test_repeated_excel_header_is_audited_as_context_not_an_unresolved_transaction(): void
     {
-        $path=tempnam(sys_get_temp_dir(),'faros-repeat-');$book=\PhpOffice\PhpSpreadsheet\IOFactory::load(resource_path('fixtures/parsing/statement-valid.xlsx'));
+        $path=tempnam(sys_get_temp_dir(),'faros-repeat-');$book=\PhpOffice\PhpSpreadsheet\IOFactory::load(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.xlsx'));
         try{
             $sheet=$book->getActiveSheet();$row=$sheet->getHighestDataRow()+1;
             for($column=1;$column<=7;$column++)$sheet->setCellValue([$column,$row],$sheet->getCell([$column,8])->getValue());
