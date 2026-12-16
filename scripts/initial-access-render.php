@@ -1,0 +1,6 @@
+﻿<?php
+require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
+Illuminate\Support\Facades\Http::preventStrayRequests();$queries=0;Illuminate\Support\Facades\DB::listen(function()use(&$queries){$queries++;});
+foreach(['GET','POST'] as $method){$request=Illuminate\Http\Request::create('http://127.0.0.1:8871/login',$method);$request->setUserResolver(fn()=>throw new RuntimeException('No auth dependency'));$app->instance('request',$request);app('url')->setRequest($request);$response=app(App\Support\DatabaseUnavailableResponse::class)->render($request);file_put_contents(__DIR__.'/../docs/evidence/initial-access-recovery/2026-12-15/synthetic-'.strtolower($method).'.html',$response->getContent());}
+Illuminate\Support\Facades\Http::assertNothingSent();$out=['synthetic_outage'=>true,'database_queries'=>$queries,'sap_http'=>0,'status'=>503,'methods'=>['GET','POST']];file_put_contents(__DIR__.'/../docs/evidence/initial-access-recovery/2026-12-15/render.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);if($queries)exit(1);

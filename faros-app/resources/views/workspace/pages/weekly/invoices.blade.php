@@ -1,5 +1,5 @@
 @php
-$module=$tab==='Rencana AR'?'ar':'ap';
+$module=$invoiceModule;
 @endphp
 <div id="weekly-invoice-results" data-weekly-invoice-results data-account="{{ $account->id }}" data-run="{{ $catalog['run_id']??'' }}" data-module="{{ $module }}" data-search="{{ $f['search']??'' }}">
 <div class="wcw-toolbar"><a class="control-button" href="{{ request()->fullUrlWithQuery(['selected_only'=>null,'invoice_page'=>null]) }}">Daftar Invoice {{ strtoupper($module) }}</a><a class="control-button" href="{{ request()->fullUrlWithQuery(['selected_only'=>1,'invoice_page'=>null]) }}">{{ strtoupper($module) }} Terpilih ({{ count(array_filter($draft['selections'],fn($l)=>$l['module']===$module)) }})</a><span>Rekening {{ $account->bank_code }} •{{ $account->last_four }}</span></div>

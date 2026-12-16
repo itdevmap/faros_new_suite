@@ -16,8 +16,9 @@
 <div class="control-scroll"><table class="ops-document-table ops-workflow-history"><thead><tr><th>Dokumen / Upload</th><th>Review & Approval</th><th>Keamanan / Antrean</th><th>Mulai / Selesai scan</th><th>Hasil pemeriksaan</th><th>Aksi</th></tr></thead><tbody>
 @forelse($imports as $i)
 @php($scan=app(\App\Services\Intake\IntakeRuntime::class)->presentation($i,true))
+@php($uploadPeriod=app(\App\Services\Parsing\StatementUploadPeriod::class)->read($i))
 <tr data-scan-row @if($scan['poll']) data-ops-job="{{ route('intake.status',$i->id) }}" @endif>
-<td>#{{ substr($i->id,0,8) }} / {{ strtoupper($i->format) }}<small>{{ $scan['uploaded_at'] }} WIB</small><small>Rekening #{{ $i->bank_account_id }} / {{ $i->environment }} / {{ $i->source }}</small><code title="{{ $i->checksum }}">{{ substr($i->checksum,0,12) }}</code></td>
+<td>#{{ substr($i->id,0,8) }} / {{ strtoupper($i->format) }}<small>{{ $scan['uploaded_at'] }} WIB</small><small>Rekening #{{ $i->bank_account_id }} / {{ $i->environment }} / {{ $i->source }}</small><small data-upload-history-period>@if($uploadPeriod)Periode upload: {{ $uploadPeriod['start'] }} &mdash; {{ $uploadPeriod['end'] }}@else Periode upload belum diisi @endif</small><code title="{{ $i->checksum }}">{{ substr($i->checksum,0,12) }}</code></td>
 <td>@include('workspace.operations.workflow-status',['workflow'=>$workflowHistory[$i->id]??null,'compact'=>true])</td>
 <td><span class="control-pill {{ $i->scan_status==='clean'?'yes':($i->scan_status==='infected'?'no':'') }}" data-ops-status>{{ $scan['security_label'] }}</span><small data-ops-progress>{{ $scan['queue_status'] }}</small><progress data-scan-loader aria-label="Pemeriksaan keamanan sedang berjalan" @if($i->scan_status!=='scanning') hidden @endif></progress></td>
 <td><small>Mulai: <span data-scan-start>{{ $scan['scan_started_at']??'-' }}</span></small><small>Selesai: <span data-scan-finish>{{ $scan['scan_finished_at']??'-' }}</span></small></td>

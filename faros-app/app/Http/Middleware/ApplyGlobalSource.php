@@ -60,7 +60,9 @@ class ApplyGlobalSource
         $request->query->remove('mode');
         if ($financial) {
             $partition = config('faros.data_partition');
-            $expected = ['environment' => $partition];
+            // Worker startup validates that callers cannot provide runtime settings.
+            $workerStart = $request->routeIs('bank.worker.start');
+            $expected = $workerStart ? [] : ['environment' => $partition];
             if ($context['company_id'] ?? null) {
                 $expected += ['company_id' => $context['company_id'], 'company' => (string) $context['company_id'], 'company_ids' => [$context['company_id']]];
             }
@@ -91,7 +93,9 @@ class ApplyGlobalSource
                 }
                 $request->query->add($expected);
             } else {
-                $request->merge(['environment' => $partition]);
+                if (! $workerStart) {
+                    $request->merge(['environment' => $partition]);
+                }
                 if ($request->is('reports') && $request->input('kind') === 'working_capital') {
                     $request->request->remove('source_id');
                 }

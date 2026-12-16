@@ -1,0 +1,43 @@
+{
+    "at_wib": "2026-12-15T14:05:35+07:00",
+    "mode": "reload",
+    "source_id": 4,
+    "environment": "Production",
+    "engine": "bank-v2.6",
+    "accounts": [],
+    "before": {
+        "worker": {
+            "running": true,
+            "queues": [
+                "bank_matching",
+                "reconciliation_batches"
+            ]
+        },
+        "supervisor": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "failures": 0
+        }
+    },
+    "request_audit": "ce745f15-2c4e-4847-99aa-29faec59686d",
+    "launcher": {
+        "running": false,
+        "state": "starting"
+    },
+    "after": {
+        "worker": {
+            "running": true,
+            "queues": [
+                "bank_matching",
+                "reconciliation_batches"
+            ]
+        },
+        "supervisor": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "failures": 0
+        }
+    }
+}

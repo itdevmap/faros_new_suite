@@ -1,0 +1,21 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="http://127.0.0.1:8871/css/faros.css"><link rel="stylesheet" href="http://127.0.0.1:8871/css/premium.css"><link rel="stylesheet" href="http://127.0.0.1:8871/css/dashboard-v3.css"><link rel="stylesheet" href="http://127.0.0.1:8871/css/control-v3.css"><link rel="stylesheet" href="http://127.0.0.1:8871/css/operations-v3.css"><link rel="stylesheet" href="http://127.0.0.1:8871/css/bank-workbench.css"></head><body><main style="padding:16px"><div class="wb-grid"><section class="wb-card bank-worker-panel" data-bank-worker data-state="running" data-status-url="http://127.0.0.1:8871/bank/worker/status?account_id=10" data-source-revision="QA-REVISION" aria-labelledby="bank-worker-title">
+    <div class="bank-worker-copy">
+        <div class="bank-worker-heading"><h2 id="bank-worker-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M16 16h5v5"/></svg>
+Status Proses Rekonsiliasi</h2><span class="control-pill yes" data-bank-worker-badge>Aktif</span></div>
+        <p data-bank-worker-message role="status" aria-live="polite">Proses rekonsiliasi aktif. Antrean diproses sesuai urutan dan pemeriksaan sistem.</p>
+        <small data-bank-worker-checked>Terakhir diperiksa: 14 Dec 2026 18:00:06 WIB</small>
+        <details><summary>Tentang pemulihan proses</summary><p>Aktivasi melanjutkan antrean FAROS yang sudah tersimpan melalui proses asli. Pencocokan dan approval tetap mengikuti bukti serta hak akses masing-masing pekerjaan. Satu proses rekonsiliasi melayani instalasi ini.</p></details>
+        <p data-bank-worker-feedback role="alert" hidden></p>
+    </div>
+    <div class="bank-worker-actions">
+                <form method="post" action="http://127.0.0.1:8871/bank/worker/start" data-bank-worker-start>
+            <input type="hidden" name="_token" value="REDACTED" autocomplete="off"><input type="hidden" name="_source_revision" value="QA-REVISION">
+            <input type="hidden" name="account_id" value="10">
+            <input type="hidden" name="snapshot_id" value="71908a44-119e-4ea3-8ed9-4ff841f91f8b">
+            <input type="hidden" name="cutoff" value="2026-12-12">
+            <button type="submit" class="control-button control-primary" data-bank-worker-start-button disabled>Jalankan Proses</button>
+        </form>
+                <button type="button" class="control-button" data-bank-worker-refresh>Periksa Status</button>
+    </div>
+</section>
+</div></main></body></html>

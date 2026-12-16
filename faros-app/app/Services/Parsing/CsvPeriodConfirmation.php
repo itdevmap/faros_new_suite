@@ -27,7 +27,7 @@ class CsvPeriodConfirmation
             'confirmed' => ['required', 'accepted'],
         ])->passes();
         if (! $valid || array_diff(array_keys($period), ['start', 'end', 'confirmed'])
-            || ($period['confirmed'] ?? null) !== true || ($mapping['mode'] ?? '') !== 'auto' || $source->format !== 'csv'
+            || ($period['confirmed'] ?? null) !== true || ($mapping['mode'] ?? '') !== 'auto' || !in_array($source->format, ['csv','xlsx','xls'], true)
             || \Carbon\CarbonImmutable::parse($period['start'])->diffInDays(\Carbon\CarbonImmutable::parse($period['end'])) > 366
             || $run->source_checksum !== $source->checksum
             || ! $event || $event->actor_id !== $run->actor_id || $event->company_id !== $source->company_id
@@ -43,6 +43,15 @@ class CsvPeriodConfirmation
             'start' => $run->mapping['period']['start'], 'end' => $run->mapping['period']['end']];
     }
 
+    private function assertSourceCoverage(StatementParseRun $run, array $result): void
+    {
+        if (isset($result['coverage_month']) && (!preg_match('/^[0-9]{4}-(?:0[1-9]|1[0-2])$/D',$result['coverage_month'])
+            || substr($run->mapping['period']['start'],0,7)!==$result['coverage_month']
+            || substr($run->mapping['period']['end'],0,7)!==$result['coverage_month'])) {
+            throw new DomainException('PARSER_PERIOD_SOURCE_CONFLICT');
+        }
+    }
+
     public function apply(StatementParseRun $run, array $result): array
     {
         $this->assertMapping($run);
@@ -52,6 +61,7 @@ class CsvPeriodConfirmation
         if ($result['metadata']['period_start'] !== null || $result['metadata']['period_end'] !== null) {
             throw new DomainException('PARSER_PERIOD_SOURCE_PRESENT');
         }
+        $this->assertSourceCoverage($run,$result);
         $result['metadata']['period_start'] = $run->mapping['period']['start'];
         $result['metadata']['period_end'] = $run->mapping['period']['end'];
         $result['period_confirmation'] = $this->proof($run);
@@ -70,6 +80,7 @@ class CsvPeriodConfirmation
             return;
         }
         $expected = $this->proof($run);
+        $this->assertSourceCoverage($run,$result);
         // MySQL JSON key order is canonicalized for comparison, not used as an integrity bypass.
         $actual = $result['period_confirmation'] ?? [];
         ksort($expected);

@@ -17,7 +17,9 @@ class BankGlAnalysisTest extends TestCase
     private function url(array $extra=[]):string{return '/workspace/bank?'.http_build_query(array_replace(['mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02'],$extra));}
     public function test_automatic_statement_gross_arithmetic_and_daily_sum_match_shared_calculator():void{
         $r=$this->read();$s=ApprovedStatementSnapshot::where('bank_statement_id',$this->statement->id)->sole();
-        $this->assertSame($s->id,$r['statement_id']);$this->assertSame(app(BankReconciliation::class)->compare($this->account->id,$this->sap->id,$s->id,'2026-11-02'),$r['comparison']);
+        $this->assertSame($s->id,$r['statement_id']);
+        $comparison=$r['comparison'];$this->assertFalse($comparison['refreshing']);$this->assertNotEmpty($comparison['prepared_at']);unset($comparison['refreshing'],$comparison['prepared_at']);
+        $this->assertSame(app(BankReconciliation::class)->compare($this->account->id,$this->sap->id,$s->id,'2026-11-02'),$comparison);
         foreach(['bank_in'=>'200000.0000','bank_out'=>'300000.0000','gl_in'=>'200000.0000','gl_out'=>'300000.0000','in_difference'=>'0.0000','out_difference'=>'0.0000'] as $key=>$amount)$this->assertSame($amount,$r['movement'][$key]);
         $this->assertSame('900000.0000',$r['comparison']['gl_closing']);$this->assertSame(2,$r['bank_allocation']['open_count']);$this->assertSame(2,$r['gl_allocation']['open_count']);$this->assertSame(['NOT_ANALYZED'=>2],$r['matching_reasons']);$this->assertTrue($r['net_zero_only']);$this->assertSame('0.0000',\App\Support\Decimal::sum(array_column($r['daily']['rows'],'difference')));
     }
@@ -44,9 +46,10 @@ class BankGlAnalysisTest extends TestCase
 
     public function test_summary_drillthrough_preserves_snapshot_cutoff_and_names_movement_scope():void{
         $this->sap=$this->snapshot($this->objects,'2026-10-31','2026-11-03');
-        $response=$this->actingAs($this->maker)->get($this->url(['cutoff'=>'2026-11-03']));
+        $response=$this->actingAs($this->maker)->get($this->url(['tab'=>'Matching','cutoff'=>'2026-11-03']));
         $response->assertOk()->assertSee('Selisih Mutasi Neto Bank–GL')->assertSee('bukan selisih saldo akhir');
-        $html=$response->getContent();preg_match('/class="bank-summary-link"[^>]*href="([^"]+)"/',$html,$matches);
+        $html=$response->getContent();preg_match('/class="[^"\r\n]*\bbank-summary-link\b[^"\r\n]*"[^>]*href="([^"]+)"/',$html,$matches);
+        $this->assertArrayHasKey(1,$matches);
         parse_str(parse_url(html_entity_decode($matches[1]),PHP_URL_QUERY),$query);
         $this->assertSame('2026-11-03',$query['cutoff']);
         $this->assertSame($this->sap->id,$query['snapshot_id']);

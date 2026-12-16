@@ -10,10 +10,13 @@ use Illuminate\Support\Facades\{Cache, Crypt, DB, File, Schema, Storage};
 class DashboardDisplayVersion
 {
     private array $columns = [];
+    private array $guards = [];
     public function read(string $kind, array $input): string
     {
         $consolidation = $kind === 'bank_consolidation';
         $kind = $consolidation ? 'financial' : $kind;
+        $this->columns = [];
+        $this->guards = app(DashboardVersionGuards::class)->read();
         $companies = $input['company_ids'];
         if ($kind === 'financial') {
             $auditEntities=null;
@@ -47,7 +50,16 @@ class DashboardDisplayVersion
         // The management/cash calculation consumes raw snapshot evidence. The
         // native portfolio consumes only the signed analysis + immutable index;
         // its publication/source/run/manifest bindings are authenticated below.
-        if($kind==='financial')foreach ($snapshots as $id) { $parts['snapshot_rows'][$id] = app(BankDisplayReadScope::class)->fingerprint($id); }
+        if ($kind === 'financial') {
+            if ($this->guards['sap'] ?? false) {
+                // The original worker still verifies the complete evidence. SQL
+                // guards prevent logical updates/deletes; every insert/storage
+                // transition advances the authoritative PARENT source generation.
+                $parts['snapshot_generation'] = DB::table('evidence_read_generations')->whereIn('sap_data_source_id', $sources)->where('module', 'sap')->max('id');
+            } else {
+                foreach ($snapshots as $id) { $parts['snapshot_rows'][$id] = app(BankDisplayReadScope::class)->fingerprint($id); }
+            }
+        }
         $entities = $snapshots->all();
         foreach (['ar', 'ap'] as $module) {
             $runs = DB::table($module.'_analysis_runs')->whereIn('sap_data_source_id', $sources);
@@ -143,7 +155,16 @@ class DashboardDisplayVersion
         // digest above. Inserted/removed rows force canonical revalidation.
         // All selected fields are covered by the existing unique identity index.
         if (in_array($table, ['ar_document_results', 'ap_document_results'], true)) { $columns = ['id',substr($table,0,2).'_analysis_run_id','family','source_key']; }
-        $quoted = array_map(fn ($c) => '`'.str_replace('`', '``', $c).'`', $columns);
+        // Immutable audit identities bind the signed original event. All events
+        // in the query remain included; this is not a max/count approximation.
+        if ($table === 'audit_events' && ($this->guards['audit'] ?? false)) { $columns = ['id','sequence','event_hash']; }
+        $quoted = array_map(function ($c) {
+            $name = '`'.str_replace('`', '``', $c).'`';
+            // Hash the complete stored bytes before JSON framing. Large encrypted
+            // payloads otherwise expand into temporary JSON strings on every GET.
+            // NULL remains distinct and every column still contributes.
+            return in_array($c, ['payload', 'before_data', 'after_data'], true) ? 'SHA2('.$name.',256)' : $name;
+        }, $columns);
         $key = in_array('id', $columns, true) ? 'id' : $columns[0];
         $hash = hash_init('sha256');
         if (in_array($table, ['ar_document_results', 'ap_document_results'], true)) {
@@ -160,6 +181,9 @@ class DashboardDisplayVersion
             foreach($columns as $i=>$column){
                 if($column==='status')$quoted[$i]="CASE WHEN status IN ('queued','running') THEN 'PENDING' ELSE status END";
                 if($column==='updated_at')$quoted[$i]="CASE WHEN status IN ('queued','running') THEN NULL ELSE updated_at END";
+                // Completed payloads cannot change under the installed exact
+                // SQL guard; content_hash and every other run field stay bound.
+                if($column==='payload'&&($this->guards[substr($table,0,2)]??false))$quoted[$i]="CASE WHEN status = 'completed' THEN 'IMMUTABLE_COMPLETED_PAYLOAD' ELSE SHA2(payload,256) END";
             }
         }
         $query->selectRaw('SHA2(JSON_ARRAY('.implode(',', $quoted).'),256) AS digest');

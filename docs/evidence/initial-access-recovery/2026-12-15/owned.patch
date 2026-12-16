@@ -1,0 +1,654 @@
+--- a/START_FAROS_APP.ps1
++++ b/START_FAROS_APP.ps1
+@@ -4,6 +4,7 @@
+ if (-not (Get-Command php -ErrorAction SilentlyContinue)) { throw 'PHP 8.3+ diperlukan.' }
+ if (-not (Test-Path -LiteralPath (Join-Path $taskApp 'vendor/autoload.php'))) { throw 'Jalankan composer install di faros-app terlebih dahulu.' }
+ if (-not (Test-Path -LiteralPath (Join-Path $taskApp $(if($Environment -eq 'Testing'){'.env.testing'}else{'.env'})))) { throw 'Konfigurasi privat environment belum tersedia.' }
++& (Join-Path $PSScriptRoot 'scripts\ensure-faros-local-database.ps1') -Environment $Environment
+ $taskPhp = (Get-Command php).Source
+ # Supplemental project PHP extensions; machine php.ini remains untouched.
+ $taskPreviousPhpScan = $env:PHP_INI_SCAN_DIR
+--- a/faros-app/bootstrap/app.php
++++ b/faros-app/bootstrap/app.php
+@@ -20,6 +20,14 @@
+     })
+     ->withExceptions(function (Exceptions $exceptions): void {
+         $exceptions->dontFlash(['username', 'password']);
++        // A disconnected session/cache DB can fail before auth is available.
++        // Keep SQL/bindings/connection credentials out of the outage log/response.
++        $exceptions->dontReportWhen(fn (\Throwable $error) => \App\Support\DatabaseUnavailableResponse::matches($error));
++        $exceptions->render(function (\Throwable $error, \Illuminate\Http\Request $request) {
++            if (!$error instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface && \App\Support\DatabaseUnavailableResponse::matches($error)) {
++                return app(\App\Support\DatabaseUnavailableResponse::class)->render($request);
++            }
++        });
+         $exceptions->dontReport([\App\Exceptions\SessionBusy::class]);
+         $exceptions->render(fn(\App\Exceptions\SessionBusy $exception,\Illuminate\Http\Request $request)=>app(\App\Support\BusyResponse::class)->render($request));
+         $exceptions->render(fn(\Illuminate\Contracts\Cache\LockTimeoutException $exception,\Illuminate\Http\Request $request)=>app(\App\Support\BusyResponse::class)->render($request,false));
+--- a/faros-app/app/Http/Middleware/RequestIdentifier.php
++++ b/faros-app/app/Http/Middleware/RequestIdentifier.php
+@@ -43,7 +43,11 @@
+             });
+         }
+         try { $response = $next($request); }
+-        catch(\Throwable $error){$record('request.failed',method_exists($error,'getStatusCode')?$error->getStatusCode():500,'REQUEST_EXCEPTION');throw $error;}
++        catch(\Throwable $error){
++            $databaseUnavailable=\App\Support\DatabaseUnavailableResponse::matches($error);
++            $record('request.failed',$databaseUnavailable?503:(method_exists($error,'getStatusCode')?$error->getStatusCode():500),$databaseUnavailable?'DATABASE_UNAVAILABLE':'REQUEST_EXCEPTION');
++            throw $error;
++        }
+         finally { $timing->done=true; self::$fatalRecord=null; self::$emergencyMemory=null; app()->forgetInstance('faros.request.timing'); }
+         $record('request.completed',$response->getStatusCode());
+         $response->headers->set('X-Request-ID', $id);
+--- /dev/null
++++ b/faros-app/app/Support/DatabaseUnavailableResponse.php
+@@ -0,0 +1,38 @@
++<?php
++
++namespace App\Support;
++
++use Illuminate\Http\Request;
++use PDOException;
++use Symfony\Component\HttpFoundation\Response;
++use Throwable;
++
++/** Infrastructure failure only; rendering must work before sessions/auth load. */
++class DatabaseUnavailableResponse
++{
++    public static function matches(Throwable $error): bool
++    {
++        for ($depth = 0; $error && $depth < 8; $depth++, $error = $error->getPrevious()) {
++            if ($error instanceof PDOException) {
++                $code = (int) ($error->errorInfo[1] ?? $error->getCode());
++                if (in_array($code, [1040, 2002, 2003, 2006, 2013, 2055], true)) { return true; }
++            }
++        }
++        return false;
++    }
++
++    public function render(Request $request): Response
++    {
++        $retrySafe = $request->isMethod('GET') || $request->isMethod('HEAD');
++        $headers = ['Retry-After'=>'5', 'Cache-Control'=>'no-store, private', 'X-Content-Type-Options'=>'nosniff',
++            'X-Frame-Options'=>'DENY', 'Referrer-Policy'=>'same-origin', 'X-Faros-Database-Unavailable'=>'1'];
++        app(\App\Services\OperationalTelemetry::class)->record(['event'=>'database.unavailable',
++            'request_id'=>$request->attributes->get('request_id'), 'route'=>$request->route()?->getName() ?? 'unrouted',
++            'method'=>$request->method(), 'status'=>503, 'reason'=>'DATABASE_UNAVAILABLE']);
++        if ($request->expectsJson()) {
++            return response()->json(['code'=>'DATABASE_UNAVAILABLE', 'message'=>'Koneksi penyimpanan data belum siap.',
++                'retry_after'=>5, 'retry_safe'=>$retrySafe], 503, $headers);
++        }
++        return response()->view('errors.database-unavailable', compact('retrySafe'), 503, $headers);
++    }
++}
+--- /dev/null
++++ b/faros-app/resources/views/errors/database-unavailable.blade.php
+@@ -0,0 +1,7 @@
++<!doctype html>
++<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>FAROS · Koneksi data belum siap</title><link rel="stylesheet" href="{{ asset('css/session-recovery.css') }}"></head>
++<body><main class="session-recovery" data-database-recovery><div class="brand">FAROS</div><span class="busy-symbol" aria-hidden="true">↻</span><h1>Koneksi data belum siap</h1>
++<p role="status">Layanan penyimpanan data belum dapat dihubungi. Coba lagi setelah beberapa saat. Jika berulang, hubungi administrator untuk memeriksa layanan aplikasi.</p>
++@if($retrySafe)<button type="button" data-database-retry>Muat ulang</button><noscript><p>Gunakan tombol muat ulang pada browser untuk mencoba kembali.</p></noscript>
++@else<p role="alert">Pengiriman tidak diulang otomatis. Setelah koneksi pulih, periksa hasil terakhir sebelum mengirim ulang.</p><a href="{{ route('login', [], false) }}">Kembali ke FAROS</a>@endif
++<small>Sesi dan pilihan sumber tetap dipertahankan.</small></main><script src="{{ asset('js/database-recovery.js') }}" defer></script></body></html>
+--- /dev/null
++++ b/faros-app/public/js/database-recovery.js
+@@ -0,0 +1,8 @@
++(() => {
++    const button = document.querySelector('[data-database-retry]');
++    button?.addEventListener('click', () => {
++        button.disabled = true;
++        button.textContent = 'Memuat ulang…';
++        location.reload();
++    });
++})();
+--- /dev/null
++++ b/scripts/faros-database-health.php
+@@ -0,0 +1,35 @@
++<?php
++
++/** Local startup probe. Never print credentials, SQL, provider messages or tokens. */
++if (PHP_SAPI !== 'cli') { exit(2); }
++$mode = null;
++foreach ($argv as $arg) { if (preg_match('/^--environment=(local|testing)$/D', $arg, $m)) { $mode = $m[1]; } }
++if ($mode === null) { echo json_encode(['status'=>'FAILED','reason'=>'EXPLICIT_ENVIRONMENT_REQUIRED']).PHP_EOL; exit(2); }
++putenv('APP_ENV='.$mode); $_ENV['APP_ENV'] = $_SERVER['APP_ENV'] = $mode;
++try {
++    require __DIR__.'/../faros-app/vendor/autoload.php';
++    $app = require __DIR__.'/../faros-app/bootstrap/app.php';
++    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++    $c = config('database.connections.mysql');
++    if ($app->configurationIsCached() || $app->environment() !== $mode || config('database.default') !== 'mysql'
++        || $c['host'] !== '127.0.0.1' || (int) $c['port'] !== 3307 || !empty($c['url']) || !empty($c['unix_socket'])
++        || $c['database'] !== 'faros_phase01_'.$mode || $c['username'] !== 'faros_p01_'.$mode) {
++        throw new DomainException('EXACT_LOCAL_DATABASE_REQUIRED');
++    }
++    if (in_array('--configuration-only', $argv, true)) {
++        echo json_encode(['status'=>'CONFIGURED','environment'=>$mode,'port'=>3307]).PHP_EOL; exit(0);
++    }
++    $pdo = new PDO('mysql:host=127.0.0.1;port=3307;dbname='.$c['database'].';charset=utf8mb4', $c['username'], $c['password'],
++        [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_TIMEOUT=>2]);
++    $row = $pdo->query('SELECT VERSION() AS version, DATABASE() AS db')->fetch(PDO::FETCH_ASSOC);
++    if (!str_starts_with($row['version'], '8.') || $row['db'] !== $c['database']) { throw new DomainException('MYSQL8_SCHEMA_REQUIRED'); }
++    echo json_encode(['status'=>'READY','environment'=>$mode,'port'=>3307,'mysql_major'=>8]).PHP_EOL;
++} catch (Throwable $error) {
++    $reason = $error instanceof DomainException ? $error->getMessage() : 'DATABASE_CONFIGURATION_UNAVAILABLE';
++    if ($error instanceof PDOException) {
++        $code = (int) ($error->errorInfo[1] ?? $error->getCode());
++        $reason = in_array($code, [1044,1045], true) ? 'DATABASE_AUTHENTICATION_FAILED'
++            : ($code === 1049 ? 'DATABASE_SCHEMA_UNAVAILABLE' : 'DATABASE_CONNECTION_UNAVAILABLE');
++    }
++    echo json_encode(['status'=>'FAILED','reason'=>$reason]).PHP_EOL; exit(1);
++}
+--- /dev/null
++++ b/scripts/ensure-faros-local-database.ps1
+@@ -0,0 +1,58 @@
++param([ValidateSet('Local','Testing')][string]$Environment = 'Local', [switch]$CheckOnly)
++$ErrorActionPreference = 'Stop'
++$taskRoot = Split-Path -Parent $PSScriptRoot
++$taskProbe = Join-Path $PSScriptRoot 'faros-database-health.php'
++$taskPhp = (Get-Command php -ErrorAction Stop).Source
++$taskMode = $Environment.ToLowerInvariant()
++$taskConfigResult = & $taskPhp $taskProbe "--environment=$taskMode" --configuration-only
++if ($LASTEXITCODE -ne 0) { throw 'Konfigurasi database lokal FAROS tidak sesuai. Periksa konfigurasi privat; tidak ada layanan yang diubah.' }
++$taskConfig = $taskConfigResult | ConvertFrom-Json
++if ($taskConfig.status -ne 'CONFIGURED' -or $taskConfig.port -ne 3307) { throw 'Target database FAROS belum terverifikasi.' }
++$taskHealth = & $taskPhp $taskProbe "--environment=$taskMode"
++if ($LASTEXITCODE -eq 0) { Write-Output $taskHealth; return }
++if ($CheckOnly) { throw 'Database FAROS belum siap. Jalankan START_FAROS_APP.ps1 atau periksa MySQL8 lokal3307.' }
++$taskFailure = $taskHealth | ConvertFrom-Json
++if ($taskFailure.reason -ne 'DATABASE_CONNECTION_UNAVAILABLE') { throw 'Database/configuration memerlukan pemeriksaan administrator. Tidak ada akun/schema yang dibuat atau diubah.' }
++
++$taskStorage = Join-Path $taskRoot 'faros-app\storage'
++$taskRuntime = Join-Path $taskRoot '.runtime'
++$null = New-Item -ItemType Directory -Path $taskRuntime -Force
++$taskMutexPath = Join-Path $taskRuntime 'mysql-startup.lock'
++$taskMutex = $null
++try {
++    # The lock is released by the OS if this launcher exits; never unlock another owner.
++    try { $taskMutex = [IO.File]::Open($taskMutexPath, 'OpenOrCreate', 'ReadWrite', 'None') }
++    catch [IO.IOException] { throw 'Startup database lain sedang berjalan. Tunggu, lalu coba lagi.' }
++    $taskListener = Get-NetTCPConnection -LocalPort 3307 -State Listen -ErrorAction SilentlyContinue
++    if (!$taskListener) {
++        $taskBinary = 'C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin\mysqld.exe'
++        $taskConfigPath = 'C:\laragon\bin\mysql\mysql-8.4.3-winx64\my.ini'
++        $taskData = 'C:\laragon\data\mysql-8.4'
++        foreach ($taskRequired in @($taskBinary,$taskConfigPath,(Join-Path $taskData 'mysql.ibd'),(Join-Path $taskData "faros_phase01_$taskMode"))) {
++            if (!(Test-Path -LiteralPath $taskRequired)) { throw 'Instalasi MySQL8/data FAROS existing tidak ditemukan. Startup otomatis ditahan; tidak ada inisialisasi data.' }
++        }
++        $taskIni = Get-Content -LiteralPath $taskConfigPath -Raw
++        if ($taskIni -match '(?im)^\s*(init-file|initialize|initialize-insecure|skip-grant-tables|bootstrap)\b') { throw 'Konfigurasi MySQL memerlukan pemeriksaan administrator.' }
++        $taskServerSection = [regex]::Match($taskIni,'(?ims)^\s*\[mysqld\]\s*(?<body>.*?)(?=^\s*\[|\z)').Groups['body'].Value
++        $taskConfiguredData = [regex]::Match($taskServerSection,'(?im)^\s*datadir\s*=\s*["'']?([^"''\r\n]+)').Groups[1].Value.Trim()
++        $taskConfiguredPort = [regex]::Match($taskServerSection,'(?im)^\s*port\s*=\s*(\d+)').Groups[1].Value
++        if (!$taskConfiguredData -or [IO.Path]::GetFullPath($taskConfiguredData) -ne [IO.Path]::GetFullPath($taskData) -or $taskConfiguredPort -ne '3307') { throw 'Konfigurasi MySQL bukan instance FAROS existing3307.' }
++        $taskVersion = & $taskBinary --version
++        if ($LASTEXITCODE -ne 0 -or $taskVersion -notmatch '\bVer 8\.4\.3\b') { throw 'Versi MySQL existing tidak sesuai. Tidak menjalankan upgrade otomatis.' }
++        $taskExisting = Get-CimInstance Win32_Process -Filter "Name='mysqld.exe'" | Where-Object { $_.ExecutablePath -eq $taskBinary }
++        if (!$taskExisting) {
++            $taskStamp = [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8)
++            $taskOut = Join-Path $taskStorage "logs\mysql-local-$taskStamp.out.log"
++            $taskErr = Join-Path $taskStorage "logs\mysql-local-$taskStamp.err.log"
++            $null = Start-Process -FilePath $taskBinary -ArgumentList @('--defaults-file=C:\laragon\bin\mysql\mysql-8.4.3-winx64\my.ini','--bind-address=127.0.0.1','--mysqlx-bind-address=127.0.0.1','--port=3307','--upgrade=NONE','--console') -WorkingDirectory (Split-Path -Parent (Split-Path -Parent $taskBinary)) -WindowStyle Hidden -RedirectStandardOutput $taskOut -RedirectStandardError $taskErr -PassThru
++        }
++    }
++    # An occupied port or an engine doing recovery is preserved, never killed/replaced.
++    $taskDeadline = [DateTime]::UtcNow.AddSeconds(45)
++    do {
++        $taskHealth = & $taskPhp $taskProbe "--environment=$taskMode"
++        if ($LASTEXITCODE -eq 0) { Write-Output $taskHealth; return }
++        Start-Sleep -Milliseconds 500
++    } while ([DateTime]::UtcNow -lt $taskDeadline)
++    throw 'MySQL belum siap setelah ditunggu. Periksa log mysql-local di storage/logs; proses/data tetap dipertahankan.'
++} finally { if ($taskMutex) { $taskMutex.Dispose() } }
+--- /dev/null
++++ b/faros-app/tests/Feature/DatabaseUnavailableResponseTest.php
+@@ -0,0 +1,99 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Support\DatabaseUnavailableResponse;
++use Illuminate\Contracts\Debug\ExceptionHandler;
++use Illuminate\Database\QueryException;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Route;
++use PDOException;
++use Tests\TestCase;
++
++class DatabaseUnavailableResponseTest extends TestCase
++{
++    private function failure(int $code = 2002): PDOException
++    {
++        $error = new PDOException('PRIVATE_CONNECTION_DETAILS', $code);
++        $error->errorInfo = ['HY000', $code, 'PRIVATE_CONNECTION_DETAILS'];
++        return $error;
++    }
++
++    public function test_connection_failure_during_session_start_is_safe_without_auth_or_loaded_session(): void
++    {
++        $error = $this->failure();
++        app('session')->extend('qa_unavailable', fn () => new class($error) implements \SessionHandlerInterface {
++            public function __construct(private PDOException $error) {}
++            public function open(string $path, string $name): bool { return true; }
++            public function close(): bool { return true; }
++            public function read(string $id): string|false { throw $this->error; }
++            public function write(string $id, string $data): bool { throw new \RuntimeException('Session must not save after failed start'); }
++            public function destroy(string $id): bool { throw new \RuntimeException('Do not discard sessions'); }
++            public function gc(int $max_lifetime): int|false { return 0; }
++        });
++        config(['session.driver'=>'qa_unavailable','session.block'=>false]); app('session')->forgetDrivers();
++        $this->get('/login')->assertStatus(503)->assertHeader('X-Faros-Database-Unavailable','1')
++            ->assertHeader('Cache-Control','no-store, private')->assertHeader('Retry-After','5')
++            ->assertSee('Koneksi data belum siap')->assertSee('data-database-retry',false)
++            ->assertDontSee('PRIVATE_CONNECTION_DETAILS')->assertDontSee('name="_token"',false);
++    }
++
++    public function test_query_wrapper_is_sanitized_and_only_connectivity_reporting_is_suppressed(): void
++    {
++        $wrapped = new QueryException('mysql', 'SELECT PRIVATE_SQL WHERE token = ?', ['PRIVATE_BINDING'], $this->failure());
++        Route::middleware('web')->get('/qa-db-outage', fn () => throw $wrapped);
++        $this->get('/qa-db-outage')->assertStatus(503)->assertDontSee('PRIVATE_SQL')->assertDontSee('PRIVATE_BINDING')->assertDontSee('SQLSTATE');
++        $this->assertFalse(app(ExceptionHandler::class)->shouldReport($wrapped));
++        foreach ([1045, 1064, 1205, 1213, 1452] as $code) {
++            $error = $this->failure($code);
++            $this->assertFalse(DatabaseUnavailableResponse::matches($error));
++            $this->assertTrue(app(ExceptionHandler::class)->shouldReport($error));
++        }
++    }
++
++    public function test_post_response_never_offers_resubmit_or_auto_retry(): void
++    {
++        Route::middleware('web')->post('/qa-db-post', fn () => throw $this->failure(2013));
++        $this->post('/qa-db-post')->assertStatus(503)->assertSee('Pengiriman tidak diulang otomatis')
++            ->assertDontSee('data-database-retry',false)->assertDontSee('<form',false)->assertDontSee('name="_token"',false);
++    }
++
++    public function test_wrapped_disconnect_is_handled_without_replacing_explicit_http_denials(): void
++    {
++        Route::middleware('web')->get('/qa-db-wrapper', fn () => throw new \RuntimeException('PRIVATE_LAYER',0,$this->failure()));
++        $this->get('/qa-db-wrapper')->assertStatus(503)->assertDontSee('PRIVATE_LAYER');
++        Route::middleware('web')->get('/qa-db-denied', fn () => throw new \Symfony\Component\HttpKernel\Exception\HttpException(403,'Denied',$this->failure()));
++        $this->get('/qa-db-denied')->assertForbidden();
++    }
++
++    public function test_json_response_has_no_diagnostics_and_preserves_retry_safety(): void
++    {
++        Route::middleware('web')->match(['GET','POST'], '/qa-db-json', fn () => throw $this->failure());
++        $this->getJson('/qa-db-json')->assertStatus(503)->assertJsonPath('code','DATABASE_UNAVAILABLE')
++            ->assertJsonPath('retry_safe',true)->assertJsonPath('retry_after',5)->assertDontSee('PRIVATE_CONNECTION_DETAILS');
++        $this->postJson('/qa-db-json')->assertStatus(503)->assertJsonPath('retry_safe',false);
++    }
++
++    public function test_render_does_not_resolve_user_and_retains_other_http_errors(): void
++    {
++        $request=Request::create('/login'); $request->setUserResolver(fn () => throw new \RuntimeException('Auth must not be read'));
++        $response=app(DatabaseUnavailableResponse::class)->render($request);
++        $this->assertSame(503,$response->getStatusCode()); $this->assertFalse($request->hasSession());
++        $this->assertFalse(DatabaseUnavailableResponse::matches(new \DomainException('OTHER_FAILURE')));
++        Route::middleware('web')->get('/qa-forbidden', fn () => abort(403)); $this->get('/qa-forbidden')->assertForbidden();
++        $this->get('/qa-nonexistent-page')->assertNotFound();
++    }
++
++    public function test_failure_telemetry_uses_sanitized_service_unavailable_status(): void
++    {
++        $recorded=[];
++        $this->mock(\App\Services\OperationalTelemetry::class)->shouldReceive('record')->andReturnUsing(function($row)use(&$recorded){$recorded[]=$row;});
++        Route::middleware('web')->get('/qa-db-telemetry', fn () => throw $this->failure());
++        $this->get('/qa-db-telemetry')->assertStatus(503);
++        $outage=array_values(array_filter($recorded,fn($row)=>($row['event']??null)==='database.unavailable'));
++        $requests=array_values(array_filter($recorded,fn($row)=>str_starts_with($row['event']??'','request.')));
++        $this->assertCount(1,$outage); $this->assertSame(503,$outage[0]['status']); $this->assertSame('DATABASE_UNAVAILABLE',$outage[0]['reason']);
++        $this->assertNotEmpty($requests); foreach ($requests as $row) { $this->assertSame(503,$row['status']); }
++        $this->assertStringNotContainsString('PRIVATE_CONNECTION_DETAILS',json_encode($recorded));
++    }
++}
+--- /dev/null
++++ b/scripts/test-local-database-startup.ps1
+@@ -0,0 +1,42 @@
++# Isolated launcher contract harness: Start-Process is mocked; no engine is stopped/started.
++$ErrorActionPreference = 'Stop'
++$taskRoot = Split-Path -Parent $PSScriptRoot
++$taskEvidence = Join-Path $taskRoot 'docs\evidence\initial-access-recovery\2026-12-15'
++$taskFixture = Join-Path $taskEvidence 'mock-php.ps1'
++@'
++if ($args -contains '--configuration-only') {
++    if ($global:farosDbFixtureCase -eq 'bad-config') { $global:LASTEXITCODE=1; '{"status":"FAILED"}'; return }
++    $global:LASTEXITCODE=0; '{"status":"CONFIGURED","port":3307}'; return
++}
++$global:farosDbFixtureHealthCalls++
++if ($global:farosDbFixtureCase -eq 'healthy' -or $global:farosDbFixtureHealthCalls -gt 1) { $global:LASTEXITCODE=0; '{"status":"READY"}'; return }
++$global:LASTEXITCODE=1
++if ($global:farosDbFixtureCase -eq 'auth-failure') { '{"status":"FAILED","reason":"DATABASE_AUTHENTICATION_FAILED"}'; return }
++'{"status":"FAILED","reason":"DATABASE_CONNECTION_UNAVAILABLE"}'
++'@ | Set-Content -LiteralPath $taskFixture -Encoding UTF8
++$global:farosDbFixturePhp = $taskFixture
++function Get-Command { param($Name,$ErrorAction) if ($Name -eq 'php') { [pscustomobject]@{Source=$global:farosDbFixturePhp} } else { Microsoft.PowerShell.Core\Get-Command $Name } }
++function Get-NetTCPConnection { param($LocalPort,$State,$ErrorAction) if ($global:farosDbFixtureCase -eq 'occupied') { [pscustomobject]@{LocalPort=3307} } }
++function Get-CimInstance { param($ClassName,$Filter) if ($global:farosDbFixtureCase -eq 'existing') { [pscustomobject]@{ExecutablePath='C:\laragon\bin\mysql\mysql-8.4.3-winx64\bin\mysqld.exe'} } }
++function Start-Process {
++    param($FilePath,$ArgumentList,$WorkingDirectory,$WindowStyle,$RedirectStandardOutput,$RedirectStandardError,[switch]$PassThru)
++    $global:farosDbFixtureStarts += ,([pscustomobject]@{FilePath=$FilePath;Arguments=$ArgumentList;WindowStyle=$WindowStyle})
++    [pscustomobject]@{Id=999999}
++}
++$taskChecks = @()
++foreach ($taskCase in @('healthy','down','existing','occupied','check-only','bad-config','auth-failure')) {
++    $global:farosDbFixtureCase=$taskCase; $global:farosDbFixtureHealthCalls=0; $global:farosDbFixtureStarts=@(); $taskThrew=$false
++    try { $null = & (Join-Path $PSScriptRoot 'ensure-faros-local-database.ps1') -Environment Local -CheckOnly:($taskCase -eq 'check-only') }
++    catch { $taskThrew=$true }
++    $taskExpectedThrow=$taskCase -in @('check-only','bad-config','auth-failure')
++    $taskExpectedStarts=if ($taskCase -eq 'down') {1} else {0}
++    $taskPassed=($taskThrew -eq $taskExpectedThrow) -and ($global:farosDbFixtureStarts.Count -eq $taskExpectedStarts)
++    if ($taskCase -eq 'down' -and $taskPassed) {
++        $taskCall=$global:farosDbFixtureStarts[0]
++        $taskPassed=$taskCall.WindowStyle -eq 'Hidden' -and $taskCall.Arguments -contains '--upgrade=NONE' -and $taskCall.Arguments -contains '--bind-address=127.0.0.1' -and $taskCall.Arguments -contains '--mysqlx-bind-address=127.0.0.1' -and $taskCall.Arguments -contains '--port=3307' -and !($taskCall.Arguments -match '^--(initialize|skip-grant-tables|init-file)')
++    }
++    $taskChecks += [pscustomobject]@{case=$taskCase;passed=$taskPassed;mocked_start_calls=$global:farosDbFixtureStarts.Count;expected_failure=$taskExpectedThrow}
++}
++$taskChecks | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $taskEvidence 'startup-contract-tests.json') -Encoding UTF8
++if ($taskChecks | Where-Object {!$_.passed}) { throw 'Startup contract assertion failed; inspect evidence.' }
++@{checks=$taskChecks.Count;passed=$taskChecks.Count;provenance='Mocked process launch, real existing installation checks; no service/process/data mutation'} | ConvertTo-Json
+--- /dev/null
++++ b/scripts/initial-access-render.php
+@@ -0,0 +1,6 @@
++﻿<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();$queries=0;Illuminate\Support\Facades\DB::listen(function()use(&$queries){$queries++;});
++foreach(['GET','POST'] as $method){$request=Illuminate\Http\Request::create('http://127.0.0.1:8871/login',$method);$request->setUserResolver(fn()=>throw new RuntimeException('No auth dependency'));$app->instance('request',$request);app('url')->setRequest($request);$response=app(App\Support\DatabaseUnavailableResponse::class)->render($request);file_put_contents(__DIR__.'/../docs/evidence/initial-access-recovery/2026-12-15/synthetic-'.strtolower($method).'.html',$response->getContent());}
++Illuminate\Support\Facades\Http::assertNothingSent();$out=['synthetic_outage'=>true,'database_queries'=>$queries,'sap_http'=>0,'status'=>503,'methods'=>['GET','POST']];file_put_contents(__DIR__.'/../docs/evidence/initial-access-recovery/2026-12-15/render.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);if($queries)exit(1);
+--- /dev/null
++++ b/scripts/initial-access-browser.py
+@@ -0,0 +1,46 @@
++import ast,base64,json,os,shutil,subprocess,tempfile,time,urllib.request
++from pathlib import Path
++ROOT=Path(__file__).resolve().parent.parent;OUT=ROOT/'docs/evidence/initial-access-recovery/2026-12-15'
++tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP'],type_ignores=[]),'<cdp>','exec'),globals())
++profile=Path(tempfile.mkdtemp(prefix='faros-initial-access-'))
++browser=subprocess.Popen([str(Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
++checks=[]
++def check(name,value):
++ checks.append({'name':name,'passed':bool(value)})
++ if not value:raise RuntimeError(name)
++def ready(c,selector):
++ for _ in range(160):
++  if c.js(f'!!document.querySelector({json.dumps(selector)})'):return
++  time.sleep(.05)
++ raise RuntimeError('Page element unavailable')
++try:
++ for _ in range(100):
++  try:port=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++  except (OSError,IndexError):time.sleep(.1)
++ pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'));c=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'));c.socket.settimeout(40);c.call('Page.enable');c.call('Runtime.enable')
++ for width in [1440,390]:
++  c.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':900,'deviceScaleFactor':1,'mobile':False})
++  c.call('Page.navigate',{'url':'http://127.0.0.1:8871/'});ready(c,'input[type=password]')
++  check(f'login-{width}-redirect',c.js('location.pathname')=='/login');check(f'login-{width}-csrf',c.js('!!document.querySelector("input[name=_token]")'));check(f'login-{width}-no500',c.js('!document.body.textContent.includes("Status 500")'));check(f'login-{width}-no-overflow',c.js('document.documentElement.scrollWidth<=innerWidth+1'))
++  (OUT/f'actual-login-{width}.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot',{'format':'png'})['data']))
++  c.call('Page.navigate',{'url':'http://127.0.0.1:8871/dashboard?mode=operational'});ready(c,'input[type=password]');check(f'dashboard-{width}-auth-required',c.js('location.pathname')=='/login')
++  for method in ['get','post']:
++   html=(OUT/f'synthetic-{method}.html').read_text(encoding='utf8')
++   c.call('Page.setDocumentContent',{'frameId':c.call('Page.getFrameTree')['frameTree']['frame']['id'],'html':html});ready(c,'[data-database-recovery]')
++   for _ in range(60):
++    if c.js('[...document.querySelectorAll("link[rel=stylesheet]")].every(x=>!!x.sheet)'):break
++    time.sleep(.05)
++   prefix=f'synthetic-{method}-{width}'
++   check(prefix+'-no-overflow',c.js('document.documentElement.scrollWidth<=innerWidth+1'));check(prefix+'-no-form',c.js('document.querySelectorAll("form").length===0'));check(prefix+'-retry-rule',c.js('!!document.querySelector("[data-database-retry]")')==(method=='get'));check(prefix+'-no-internals',c.js('!document.body.textContent.includes("SQLSTATE") && !document.body.textContent.includes("3307")'))
++   (OUT/f'{prefix}.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot',{'format':'png'})['data']))
++   if method=='get':
++    c.js('document.querySelector("[data-database-retry]").click()');ready(c,'input[type=password]');check(prefix+'-manual-retry-restores-login',c.js('location.pathname')=='/login')
++ print(json.dumps({'checks':len(checks),'passed':sum(x['passed'] for x in checks)}))
++finally:
++ (OUT/'browser-checks.json').write_text(json.dumps({'checks':checks,'provenance':'Actual unauthenticated local HTTP root/login/protected redirect. Synthetic stateless503GET/POST Blade; local DB was kept healthy. No user password, business POST, actual DB stop or business UAT.'},indent=2),encoding='utf8')
++ browser.terminate()
++ try:browser.wait(timeout=8)
++ except subprocess.TimeoutExpired:browser.kill();browser.wait(timeout=8)
++ resolved=profile.resolve()
++ if resolved.parent==Path(tempfile.gettempdir()).resolve() and resolved.name.startswith('faros-initial-access-'):shutil.rmtree(resolved,ignore_errors=True)
+--- /dev/null
++++ b/scripts/initial-access-delivery.py
+@@ -0,0 +1,60 @@
++from pathlib import Path
++import difflib, hashlib, json, shutil, subprocess, xml.etree.ElementTree as ET
++
++ROOT = Path(__file__).resolve().parent.parent
++OUT = ROOT / 'docs/evidence/initial-access-recovery/2026-12-15'
++assert not (OUT / 'delivery-manifest.json').exists()
++cases = ET.parse(OUT / 'focused-verified.xml').getroot().findall('.//testcase')
++assert len(cases) == 26 and sum(int(c.get('assertions', '0')) for c in cases) == 412
++assert all(not list(c) for c in cases)
++checks = json.loads((OUT / 'browser-checks.json').read_text())['checks']
++assert len(checks) == 28 and all(c['passed'] for c in checks)
++startup = json.loads((OUT / 'startup-contract-tests.json').read_text(encoding='utf-8-sig'))
++assert len(startup) == 7 and all(c['passed'] for c in startup)
++
++shared = ['docs/CURRENT_PHASE.md', 'docs/DECISION_LOG.md', 'docs/HANDOVER_LOG.md', 'docs/architecture/SECURITY_AUTH_AUDIT.md']
++body = '''15 December2026: authorized initial-access500 recovery and startup/readiness repair delivered locally. Web8871 active but intended MySQL8 loopback3307 stopped; PDO2002 during DB session/cache initialization reproduced500 on root/login/dashboard. Existing MySQL8.4.3/config/data restored with upgrade disabled and loopback binding, ready08.22.55WIB; MySQL5.5 service3306 preserved. No proven corruption/reboot-specific cause or credential expiry. No data reset, schema/role/source/approval change, SAP business write, new migration or phase;38existing migrations retained.
++
++Launcher now validates exact local/Testing DB config and readiness before views/workers/web, can start only the verified existing Laragon8.4.3 engine/data under exclusive .runtime mutex, preserves occupied port/engine, waits45s, and refuses invalid credentials/config/schema/unsafe directives without initialization or account changes. No new OS service/logon task. Direct URL access does not itself start the database; use START_FAROS_APP.ps1 for startup.
++
++Connectivity-only PDO/nested QueryException response is stateless mint503/JSON with sanitized operational telemetry, no SQL/bind/session secret reporting, explicit HTTP denials retained. Manual GET reload; no automatic POST/form replay. Session encryption, CSRF,120/15serialization, auth and finance/source/approval checks retained. Existing authorized workers may resume original queued work after DB recovery.
++
++26focused feature tests/412assertions,7mocked launcher contracts and28native Chrome checks PASS;6captures, actual login desktop and synthetic POST mobile inspected. Actual root/login200throughredirect and protected dashboard login redirect; Local/Testing DB READY/idempotent. Synthetic outage views use0DBqueries/0SAPHTTP and did not stop healthy DB. Initial two fixture failures corrected with checks retained; initial browser15s timeout retained then40s bounded run passed. No logged-in finance/live SAP/Production SLA/reboot UAT claim; canonical UAT unchanged. Some concurrent HTTP samples queued8-16s despite50-65msapplication login telemetry, outside this availability repair.
++
++Impact only initial access/login/session/launcher and direct auth/security/error flows. Prior Dashboard1 performance and Dashboard2 analysis preserved; no new Dashboard2 stability claim. Review docs/reviews/INITIAL_ACCESS_RECOVERY_20261215.md; guide docs/guides/INITIAL_ACCESS_RECOVERY.md; preimages/manifest/reverse-checked owned.patch/evidence docs/evidence/initial-access-recovery/2026-12-15. Signed system engineering completion binds the manifest, not a human login/approval. Rollback owned hunks only; retain data/sessions/credentials/audit and healthy existing services/workers. Existing authorized maintenance, no repeated phase approval gate.'''
++block = ('\n\n<!-- INITIAL_ACCESS_RECOVERY_20261215 -->\n' + body + '\n<!-- /INITIAL_ACCESS_RECOVERY_20261215 -->\n').encode()
++for name in shared:
++    p = ROOT / name
++    old = p.read_bytes()
++    assert b'<!-- INITIAL_ACCESS_RECOVERY_20261215 -->' not in old
++    shutil.copyfile(p, OUT / 'preimages' / name.replace('/', '__'))
++    with p.open('ab') as f:
++        f.write(block)  # Preserve legacy bytes and all unrelated handover text.
++
++files = [
++    'START_FAROS_APP.ps1', 'faros-app/bootstrap/app.php', 'faros-app/app/Http/Middleware/RequestIdentifier.php',
++    'faros-app/app/Support/DatabaseUnavailableResponse.php', 'faros-app/resources/views/errors/database-unavailable.blade.php',
++    'faros-app/public/js/database-recovery.js', 'scripts/faros-database-health.php', 'scripts/ensure-faros-local-database.ps1',
++    'faros-app/tests/Feature/DatabaseUnavailableResponseTest.php', 'scripts/test-local-database-startup.ps1',
++    'scripts/initial-access-render.php', 'scripts/initial-access-browser.py', 'scripts/initial-access-delivery.py',
++    'scripts/initial-access-completion.php', 'docs/guides/INITIAL_ACCESS_RECOVERY.md', 'docs/reviews/INITIAL_ACCESS_RECOVERY_20261215.md',
++] + shared
++patch = b''
++for name in files:
++    pre = OUT / 'preimages' / name.replace('/', '__')
++    old = pre.read_bytes() if pre.exists() else b''
++    new = (ROOT / name).read_bytes()
++    diff = difflib.unified_diff(old.decode('utf8', 'surrogateescape').splitlines(keepends=True),
++                                new.decode('utf8', 'surrogateescape').splitlines(keepends=True),
++                                fromfile='a/' + name if pre.exists() else '/dev/null', tofile='b/' + name)
++    patch += ''.join(diff).encode('utf8', 'surrogateescape')
++(OUT / 'owned.patch').write_bytes(patch)
++result = subprocess.run(['git', 'apply', '--check', '--reverse', str(OUT / 'owned.patch')], cwd=ROOT, capture_output=True, text=True)
++(OUT / 'patch-check.txt').write_text(result.stdout + result.stderr)
++assert result.returncode == 0, result.stderr
++sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
++manifest = {'date': '2026-12-15', 'tests': 26, 'assertions': 412, 'startup_contracts': 7, 'browser_checks': 28,
++            'files': [{'path': f, 'sha256': sha(ROOT / f)} for f in files],
++            'evidence': [{'path': str(p.relative_to(ROOT)).replace('\\', '/'), 'sha256': sha(p)} for p in sorted(OUT.iterdir()) if p.is_file() and p.name not in ['delivery-manifest.json', 'completion.json']]}
++(OUT / 'delivery-manifest.json').write_text(json.dumps(manifest, indent=2), encoding='utf8')
++print(json.dumps({'owned_files': len(files), 'reverse_patch_check': 'PASS', 'tests': 26, 'assertions': 412, 'startup_contracts': 7, 'browser_checks': 28}))
+--- /dev/null
++++ b/scripts/initial-access-completion.php
+@@ -0,0 +1,22 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.host')!=='127.0.0.1'||(int)config('database.connections.mysql.port')!==3307||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++$dir=__DIR__.'/../docs/evidence/initial-access-recovery/2026-12-15';
++if(is_file($dir.'/completion.json'))exit(2);
++try{
++    $bytes=file_get_contents($dir.'/delivery-manifest.json');$manifest=json_decode($bytes,true,flags:JSON_THROW_ON_ERROR);
++    foreach($manifest['files'] as $file)if(!hash_equals($file['sha256'],hash_file('sha256',__DIR__.'/../'.$file['path'])))throw new DomainException('DELIVERY_CHANGED');
++    $migrations=Illuminate\Support\Facades\DB::table('migrations')->count();if($migrations!==38)throw new DomainException('MIGRATION_SCOPE_CHANGED');
++    $audit=app(App\Services\AuditTrailService::class);
++    $id=$audit->append('system','system.initial_access_recovery_completed','engineering_delivery',after:[
++        'status'=>'LOCALLY_VERIFIED','checksum'=>hash('sha256',$bytes),'reason_code'=>'USER_REQUESTED_INITIAL_ACCESS_500_RECOVERY',
++        'counts'=>['tests'=>26,'assertions'=>412,'startup_contracts'=>7,'browser_checks'=>28,'migrations'=>$migrations],
++        'description'=>'Restored existing local MySQL8 and initial login; guarded startup and stateless outage response. No financial approval or human login attribution.']);
++    $out=['at_utc'=>gmdate('c'),'audit_id'=>$id,'audit_authenticated'=>$audit->authenticate($id),'manifest_sha256'=>hash('sha256',$bytes),'migrations'=>$migrations,'tests'=>26,'assertions'=>412,'startup_contracts'=>7,'browser_checks'=>28];
++    Illuminate\Support\Facades\Http::assertNothingSent();
++    file_put_contents($dir.'/completion.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out).PHP_EOL;
++    if(!$out['audit_authenticated'])exit(1);
++}catch(Throwable $error){echo json_encode(['status'=>'FAILED','class'=>get_class($error)]).PHP_EOL;exit(1);}
+--- /dev/null
++++ b/docs/guides/INITIAL_ACCESS_RECOVERY.md
+@@ -0,0 +1,25 @@
++# Pemulihan akses awal FAROS
++
++15 Desember 2026. Insiden error500 pagi ini terjadi karena MySQL8 lokal3307 berhenti, sementara web8871 tetap aktif. Sesi/login membutuhkan database tersebut. Akses login sudah dipulihkan tanpa menghapus sesi atau mengubah akun.
++
++Jalankan aplikasi dari folder proyek menggunakan launcher yang diperbarui:
++
++```powershell
++powershell -ExecutionPolicy Bypass -File .\START_FAROS_APP.ps1
++```
++
++Launcher memeriksa database sebelum tampilan, worker dan web. Jika instance MySQL8.4.3 Laragon existing3307 berhenti, launcher dapat menjalankannya secara tersembunyi dengan data existing dan koneksi loopback. Tidak ada instalasi database, pembuatan schema/akun, upgrade, penggantian password atau penghentian proses lain. MySQL5.5 pada3306 tidak digunakan.
++
++Pemeriksaan tanpa menjalankan database:
++
++```powershell
++powershell -ExecutionPolicy Bypass -File .\scripts\ensure-faros-local-database.ps1 -Environment Local -CheckOnly
++```
++
++Startup menunggu pemulihan database hingga45detik. Jika konfigurasi, autentikasi, versi atau data existing tidak sesuai, startup ditahan. Administrator memeriksa log mysql-local pada faros-app/storage/logs. Jangan melakukan setup ulang atau menghapus data/sesi/cache untuk memulihkan akses.
++
++Saat database terputus, halaman menampilkan **Koneksi data belum siap**, status503. GET menyediakan tombol Muat ulang. Formulir tidak dikirim ulang otomatis; setelah koneksi pulih, periksa hasil terakhir sebelum mengirim ulang. Password dan hak akses tetap menggunakan akun existing.
++
++Buka kembali http://127.0.0.1:8871/login atau muat ulang halaman error. Tidak perlu menghapus cookie. Launcher ini bukan pemasangan service/autostart Windows; jalankan launcher saat memulai penggunaan aplikasi. Instalasi di luar layout Laragon yang diverifikasi memerlukan konfigurasi deployment tersendiri.
++
++[Laporan dan bukti](../reviews/INITIAL_ACCESS_RECOVERY_20261215.md).
+--- /dev/null
++++ b/docs/reviews/INITIAL_ACCESS_RECOVERY_20261215.md
+@@ -0,0 +1,51 @@
++# Initial access500 recovery —15December2026
++
++Authorized maintenance of initial access/login/session and local startup. [Pre-code scope](../evidence/initial-access-recovery/2026-12-15/SCOPE.md). Initial git status clean. Preserve prior Dashboard1 repair and Dashboard2 analysis. No new phase, financial/source/grant/approval change, SAP business write, schema change or migration;38 existing migrations confirmed after connectivity recovered.
++
++## Cause and actual recovery
++
++Web8871 was active but no listener/process served MySQL8 on127.0.0.1:3307. The running MySQL5.5 service on3306 is unrelated and was preserved. Sanitized08.17–08.18WIB Laravel records show PDO/MySQL2002 connection refused during session/cache initialization. Database-backed encrypted sessions therefore prevented initial login/authentication. Cookie deletion was unnecessary. The exact reason MySQL8 stopped is unproven; no corruption, credential-expiry or reboot-specific cause is asserted. The previous launcher assumed MySQL already ran.
++
++Actual probes reproduced500 on /, /login and operational dashboard (8.515/8.264/16.628s). Verified the existing MySQL8.4.3 Laragon binary, my.ini port3307/datadir and initialized system/FAROS schema files. Started the same engine with upgrade disabled, original data/config, loopback binding for MySQL/X Plugin, hidden process and private logs. No initialization, account/password/permission changes, data reset or forced termination. Ready08.22.55WIB; enginePID29464 preserved throughout later health checks. Existing authorized workers can resume original queued work after connectivity returns; this repair introduces no SAP business operation.
++
++Root/login now return200 through expected login routing; unauthenticated dashboard redirects to login. Local/Testing probes report MySQL8 READY. /up200 is liveness, not a database-readiness certificate. Some concurrent browser/HTTP samples waited8–16s while login application telemetry was about50–65ms; no login latency/SLA or web-host concurrency redesign is claimed.
++
++## Implementation and boundaries
++
++START_FAROS_APP.ps1 now checks the database before view warming/scanner/workers/web. The CLI probe requires explicit Local/Testing and exact loopback3307 schema/runtime-account contract, without URL/socket override or cached configuration. Only safe status/reason metadata is emitted; runtime credentials remain private. Probe SQL reads server version/current schema only.
++
++Automatic launch is restricted to the existing verified MySQL8.4.3 Laragon installation and initialized data. Port/datadir/version checks, unsafe-directive rejection and exclusive .runtime/mysql-startup.lock protect startup. Existing process/port is preserved; slow recovery is allowed45s without killing it. Authentication/config/schema failures stop startup rather than modifying accounts or data. No Windows service/logon task is installed. Existing data directory contains other schemas and is not owned by this task.
++
++DatabaseUnavailableResponse handles PDO connection refusal/loss/connection-limit codes1040/2002/2003/2006/2013/2055, including QueryException/nested causes. Explicit HTTP denials remain intact; authentication1045, syntax1064, lock1205/1213 and constraints1452 retain their original behavior. Stateless mint HTML/JSON return503, no-store/security headers, Retry-After5 and retry-safety metadata without resolving user/session/CSRF. GET has manual reload only; no automatic timer or POST replay. Disconnected writes can be uncertain, so POST instructions require checking the last result before resubmitting.
++
++Known connectivity exceptions no longer report raw SQL/bindings/session IDs through generic exception logging. Sanitized database.unavailable operational telemetry remains; RequestIdentifier records uncaught outages503 and rendered completed503 accurately. File telemetry/cache do not require the failed database. Other errors remain reportable. No session encryption, CSRF,120/15serialization, business verifier, source isolation, permission or approval changes.
++
++## Focused evidence
++
++26 unique feature tests/412 assertions PASS: outage7, authentication11, session recovery8. Includes failure during session start, nested exceptions/secrecy, GET/POST/JSON, explicit HTTP errors, login/logout/inactive/throttle/regeneration/audit failure, original owner-only lock cleanup and fatal/rollback recovery. Dedicated Testing schema only. Initial fixture returned Store rather than SessionHandlerInterface and expected request.failed where Laravel rendered request.completed503; corrected assumptions retain the negative checks. Initial failures, subsequent25/409pass and final26/412pass are retained.
++
++Seven PowerShell contract cases PASS with mocked process/network/health responses and real existing-installation checks: healthy, stopped engine, existing engine, occupied port, CheckOnly, invalid config and authentication failure. No engine is started/stopped by this harness. Actual engine recovery was observed separately before coding; new helper healthy/idempotent Local/Testing calls keep the same engine. No live shutdown or reboot fault injection.
++
++Native Chrome28/28checks PASS at1440/390: real root/login/protected redirect/CSRF and layout; synthetic stateless503GET/POST, manual GET retry back to actual login, no POST retry/form or internal SQL/port leak. Six captures; actual login desktop and synthetic POST mobile visually inspected. Initial15second DevTools timeout retained; bounded40second wait passed. Actual DB stayed healthy during simulated outage checks. No user password/business POST, logged-in financial UAT or canonical UAT update.
++
++Evidence directory: docs/evidence/initial-access-recovery/2026-12-15. Includes before/HTTP/startup/JUnit/render/browser results, screenshots, preimages, manifest, reverse-checked owned patch and signed engineering completion. Stateless view render uses0DBqueries/0SAPHTTP. This is local engineering verification, not Production deployment certification.
++
++Runtime ownership: START_FAROS_APP.ps1; bootstrap/app.php; RequestIdentifier.php; DatabaseUnavailableResponse.php; database-unavailable.blade.php; database-recovery.js; faros-database-health.php; ensure-faros-local-database.ps1. Added focused test, harnesses, guide/review; shared phase/decision/handover/security architecture notes are append-only. No Dashboard calculation/cache repair is claimed here.
++
++## Relationships, audit and rollback
++
++```mermaid
++flowchart LR
++  Launcher --> Check[Exact local configuration/readiness]
++  Check --> MySQL[Existing MySQL8 data/port]
++  MySQL --> Session[Original encrypted DB session]
++  Session --> Auth[Original auth and permissions]
++  Outage[PDO connectivity failure] --> Safe[Stateless503 and sanitized telemetry]
++  Safe --> Retry[Manual GET reload / POST result check]
++```
++
++No table/column/FK/ERD change. Existing sessions/cache/mysql data remain. Completion audit binds the engineering manifest as a system event, not a human login/financial approval.
++
++Rollback only owned hunks/preimages. Remove handler registration before removing its class/view/JS; remove launcher call before helper files. Retain healthy database/web/workers, original data, sessions, credentials, sources, approvals and audit. Preserve MySQL5.5 and every other schema. No repeated maintenance phase approval gate; acceptance is separate from business UAT.
++
++Manual: [Initial access recovery](../guides/INITIAL_ACCESS_RECOVERY.md).
+--- a/docs/CURRENT_PHASE.md
++++ b/docs/CURRENT_PHASE.md
+@@ -872,3 +872,16 @@
+ 
+ Impact only Dashboard1 monitoring/financial/native AR/AP and directly shared Dashboard2 reader regression.55unique tests/477assertions and28native Chrome checks passed; four masked actual captures, desktop Monitoring/mobile Dashboard2 inspected. Initial PHPUnit helper naming fatal retained and corrected before passing runs. Canonical business UAT unchanged. Runtime ownership DashboardDisplayVersion + new DashboardVersionGuards, focused new test, diagnostics and append-only docs. Preserve concurrent parsing/upload/Bank worker/security work. Review docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md; guide docs/guides/DASHBOARD_LOADING_AND_VALUES.md; evidence/preimages/manifest/owned.patch docs/evidence/dashboard-load-investigation/2026-12-14. Rollback owned hunks only; retain sources/queues/financial/audit/permissions, do not flush global cache or stop healthy workers. Existing authorized maintenance, no repeated phase approval gate.
+ <!-- /DASHBOARD_LOAD_REPAIR_20261214 -->
++
++
++<!-- INITIAL_ACCESS_RECOVERY_20261215 -->
++15 December2026: authorized initial-access500 recovery and startup/readiness repair delivered locally. Web8871 active but intended MySQL8 loopback3307 stopped; PDO2002 during DB session/cache initialization reproduced500 on root/login/dashboard. Existing MySQL8.4.3/config/data restored with upgrade disabled and loopback binding, ready08.22.55WIB; MySQL5.5 service3306 preserved. No proven corruption/reboot-specific cause or credential expiry. No data reset, schema/role/source/approval change, SAP business write, new migration or phase;38existing migrations retained.
++
++Launcher now validates exact local/Testing DB config and readiness before views/workers/web, can start only the verified existing Laragon8.4.3 engine/data under exclusive .runtime mutex, preserves occupied port/engine, waits45s, and refuses invalid credentials/config/schema/unsafe directives without initialization or account changes. No new OS service/logon task. Direct URL access does not itself start the database; use START_FAROS_APP.ps1 for startup.
++
++Connectivity-only PDO/nested QueryException response is stateless mint503/JSON with sanitized operational telemetry, no SQL/bind/session secret reporting, explicit HTTP denials retained. Manual GET reload; no automatic POST/form replay. Session encryption, CSRF,120/15serialization, auth and finance/source/approval checks retained. Existing authorized workers may resume original queued work after DB recovery.
++
++26focused feature tests/412assertions,7mocked launcher contracts and28native Chrome checks PASS;6captures, actual login desktop and synthetic POST mobile inspected. Actual root/login200throughredirect and protected dashboard login redirect; Local/Testing DB READY/idempotent. Synthetic outage views use0DBqueries/0SAPHTTP and did not stop healthy DB. Initial two fixture failures corrected with checks retained; initial browser15s timeout retained then40s bounded run passed. No logged-in finance/live SAP/Production SLA/reboot UAT claim; canonical UAT unchanged. Some concurrent HTTP samples queued8-16s despite50-65msapplication login telemetry, outside this availability repair.
++
++Impact only initial access/login/session/launcher and direct auth/security/error flows. Prior Dashboard1 performance and Dashboard2 analysis preserved; no new Dashboard2 stability claim. Review docs/reviews/INITIAL_ACCESS_RECOVERY_20261215.md; guide docs/guides/INITIAL_ACCESS_RECOVERY.md; preimages/manifest/reverse-checked owned.patch/evidence docs/evidence/initial-access-recovery/2026-12-15. Signed system engineering completion binds the manifest, not a human login/approval. Rollback owned hunks only; retain data/sessions/credentials/audit and healthy existing services/workers. Existing authorized maintenance, no repeated phase approval gate.
++<!-- /INITIAL_ACCESS_RECOVERY_20261215 -->
+--- a/docs/DECISION_LOG.md
++++ b/docs/DECISION_LOG.md
+@@ -945,3 +945,16 @@
+ 
+ Impact only Dashboard1 monitoring/financial/native AR/AP and directly shared Dashboard2 reader regression.55unique tests/477assertions and28native Chrome checks passed; four masked actual captures, desktop Monitoring/mobile Dashboard2 inspected. Initial PHPUnit helper naming fatal retained and corrected before passing runs. Canonical business UAT unchanged. Runtime ownership DashboardDisplayVersion + new DashboardVersionGuards, focused new test, diagnostics and append-only docs. Preserve concurrent parsing/upload/Bank worker/security work. Review docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md; guide docs/guides/DASHBOARD_LOADING_AND_VALUES.md; evidence/preimages/manifest/owned.patch docs/evidence/dashboard-load-investigation/2026-12-14. Rollback owned hunks only; retain sources/queues/financial/audit/permissions, do not flush global cache or stop healthy workers. Existing authorized maintenance, no repeated phase approval gate.
+ <!-- /DASHBOARD_LOAD_REPAIR_20261214 -->
++
++
++<!-- INITIAL_ACCESS_RECOVERY_20261215 -->
++15 December2026: authorized initial-access500 recovery and startup/readiness repair delivered locally. Web8871 active but intended MySQL8 loopback3307 stopped; PDO2002 during DB session/cache initialization reproduced500 on root/login/dashboard. Existing MySQL8.4.3/config/data restored with upgrade disabled and loopback binding, ready08.22.55WIB; MySQL5.5 service3306 preserved. No proven corruption/reboot-specific cause or credential expiry. No data reset, schema/role/source/approval change, SAP business write, new migration or phase;38existing migrations retained.
++
++Launcher now validates exact local/Testing DB config and readiness before views/workers/web, can start only the verified existing Laragon8.4.3 engine/data under exclusive .runtime mutex, preserves occupied port/engine, waits45s, and refuses invalid credentials/config/schema/unsafe directives without initialization or account changes. No new OS service/logon task. Direct URL access does not itself start the database; use START_FAROS_APP.ps1 for startup.
++
++Connectivity-only PDO/nested QueryException response is stateless mint503/JSON with sanitized operational telemetry, no SQL/bind/session secret reporting, explicit HTTP denials retained. Manual GET reload; no automatic POST/form replay. Session encryption, CSRF,120/15serialization, auth and finance/source/approval checks retained. Existing authorized workers may resume original queued work after DB recovery.
++
++26focused feature tests/412assertions,7mocked launcher contracts and28native Chrome checks PASS;6captures, actual login desktop and synthetic POST mobile inspected. Actual root/login200throughredirect and protected dashboard login redirect; Local/Testing DB READY/idempotent. Synthetic outage views use0DBqueries/0SAPHTTP and did not stop healthy DB. Initial two fixture failures corrected with checks retained; initial browser15s timeout retained then40s bounded run passed. No logged-in finance/live SAP/Production SLA/reboot UAT claim; canonical UAT unchanged. Some concurrent HTTP samples queued8-16s despite50-65msapplication login telemetry, outside this availability repair.
++
++Impact only initial access/login/session/launcher and direct auth/security/error flows. Prior Dashboard1 performance and Dashboard2 analysis preserved; no new Dashboard2 stability claim. Review docs/reviews/INITIAL_ACCESS_RECOVERY_20261215.md; guide docs/guides/INITIAL_ACCESS_RECOVERY.md; preimages/manifest/reverse-checked owned.patch/evidence docs/evidence/initial-access-recovery/2026-12-15. Signed system engineering completion binds the manifest, not a human login/approval. Rollback owned hunks only; retain data/sessions/credentials/audit and healthy existing services/workers. Existing authorized maintenance, no repeated phase approval gate.
++<!-- /INITIAL_ACCESS_RECOVERY_20261215 -->
+--- a/docs/HANDOVER_LOG.md
++++ b/docs/HANDOVER_LOG.md
+@@ -1359,3 +1359,16 @@
+ 
+ Impact only Dashboard1 monitoring/financial/native AR/AP and directly shared Dashboard2 reader regression.55unique tests/477assertions and28native Chrome checks passed; four masked actual captures, desktop Monitoring/mobile Dashboard2 inspected. Initial PHPUnit helper naming fatal retained and corrected before passing runs. Canonical business UAT unchanged. Runtime ownership DashboardDisplayVersion + new DashboardVersionGuards, focused new test, diagnostics and append-only docs. Preserve concurrent parsing/upload/Bank worker/security work. Review docs/reviews/DASHBOARD_LOAD_REPAIR_20261214.md; guide docs/guides/DASHBOARD_LOADING_AND_VALUES.md; evidence/preimages/manifest/owned.patch docs/evidence/dashboard-load-investigation/2026-12-14. Rollback owned hunks only; retain sources/queues/financial/audit/permissions, do not flush global cache or stop healthy workers. Existing authorized maintenance, no repeated phase approval gate.
+ <!-- /DASHBOARD_LOAD_REPAIR_20261214 -->
++
++
++<!-- INITIAL_ACCESS_RECOVERY_20261215 -->
++15 December2026: authorized initial-access500 recovery and startup/readiness repair delivered locally. Web8871 active but intended MySQL8 loopback3307 stopped; PDO2002 during DB session/cache initialization reproduced500 on root/login/dashboard. Existing MySQL8.4.3/config/data restored with upgrade disabled and loopback binding, ready08.22.55WIB; MySQL5.5 service3306 preserved. No proven corruption/reboot-specific cause or credential expiry. No data reset, schema/role/source/approval change, SAP business write, new migration or phase;38existing migrations retained.
++
++Launcher now validates exact local/Testing DB config and readiness before views/workers/web, can start only the verified existing Laragon8.4.3 engine/data under exclusive .runtime mutex, preserves occupied port/engine, waits45s, and refuses invalid credentials/config/schema/unsafe directives without initialization or account changes. No new OS service/logon task. Direct URL access does not itself start the database; use START_FAROS_APP.ps1 for startup.
++
++Connectivity-only PDO/nested QueryException response is stateless mint503/JSON with sanitized operational telemetry, no SQL/bind/session secret reporting, explicit HTTP denials retained. Manual GET reload; no automatic POST/form replay. Session encryption, CSRF,120/15serialization, auth and finance/source/approval checks retained. Existing authorized workers may resume original queued work after DB recovery.
++
++26focused feature tests/412assertions,7mocked launcher contracts and28native Chrome checks PASS;6captures, actual login desktop and synthetic POST mobile inspected. Actual root/login200throughredirect and protected dashboard login redirect; Local/Testing DB READY/idempotent. Synthetic outage views use0DBqueries/0SAPHTTP and did not stop healthy DB. Initial two fixture failures corrected with checks retained; initial browser15s timeout retained then40s bounded run passed. No logged-in finance/live SAP/Production SLA/reboot UAT claim; canonical UAT unchanged. Some concurrent HTTP samples queued8-16s despite50-65msapplication login telemetry, outside this availability repair.
++
++Impact only initial access/login/session/launcher and direct auth/security/error flows. Prior Dashboard1 performance and Dashboard2 analysis preserved; no new Dashboard2 stability claim. Review docs/reviews/INITIAL_ACCESS_RECOVERY_20261215.md; guide docs/guides/INITIAL_ACCESS_RECOVERY.md; preimages/manifest/reverse-checked owned.patch/evidence docs/evidence/initial-access-recovery/2026-12-15. Signed system engineering completion binds the manifest, not a human login/approval. Rollback owned hunks only; retain data/sessions/credentials/audit and healthy existing services/workers. Existing authorized maintenance, no repeated phase approval gate.
++<!-- /INITIAL_ACCESS_RECOVERY_20261215 -->
+--- a/docs/architecture/SECURITY_AUTH_AUDIT.md
++++ b/docs/architecture/SECURITY_AUTH_AUDIT.md
+@@ -100,3 +100,16 @@
+ ## User-authorized AR matched automatic review - 14 December 2026
+ 
+ Explicit signed AR-only directive delegates machine save/submit/review/approve to an existing executor with current AR/company approval rights and published role/amount policy. Manual independence remains; Bank/AP/Holding cannot inherit AR authority. Complete source, signed result, strict settlement, holds/manual cases/current reviews/all claim states validated. No account/grant or SAP write. Historical proof binds directive/case and three stages; denied-job audit uses authenticated automation requester, not an unrelated analysis requester. Full contract: [AR automatic review](AR_MATCHED_AUTOMATIC_APPROVAL.md).
++
++
++<!-- INITIAL_ACCESS_RECOVERY_20261215 -->
++15 December2026: authorized initial-access500 recovery and startup/readiness repair delivered locally. Web8871 active but intended MySQL8 loopback3307 stopped; PDO2002 during DB session/cache initialization reproduced500 on root/login/dashboard. Existing MySQL8.4.3/config/data restored with upgrade disabled and loopback binding, ready08.22.55WIB; MySQL5.5 service3306 preserved. No proven corruption/reboot-specific cause or credential expiry. No data reset, schema/role/source/approval change, SAP business write, new migration or phase;38existing migrations retained.
++
++Launcher now validates exact local/Testing DB config and readiness before views/workers/web, can start only the verified existing Laragon8.4.3 engine/data under exclusive .runtime mutex, preserves occupied port/engine, waits45s, and refuses invalid credentials/config/schema/unsafe directives without initialization or account changes. No new OS service/logon task. Direct URL access does not itself start the database; use START_FAROS_APP.ps1 for startup.
++
++Connectivity-only PDO/nested QueryException response is stateless mint503/JSON with sanitized operational telemetry, no SQL/bind/session secret reporting, explicit HTTP denials retained. Manual GET reload; no automatic POST/form replay. Session encryption, CSRF,120/15serialization, auth and finance/source/approval checks retained. Existing authorized workers may resume original queued work after DB recovery.
++
++26focused feature tests/412assertions,7mocked launcher contracts and28native Chrome checks PASS;6captures, actual login desktop and synthetic POST mobile inspected. Actual root/login200throughredirect and protected dashboard login redirect; Local/Testing DB READY/idempotent. Synthetic outage views use0DBqueries/0SAPHTTP and did not stop healthy DB. Initial two fixture failures corrected with checks retained; initial browser15s timeout retained then40s bounded run passed. No logged-in finance/live SAP/Production SLA/reboot UAT claim; canonical UAT unchanged. Some concurrent HTTP samples queued8-16s despite50-65msapplication login telemetry, outside this availability repair.
++
++Impact only initial access/login/session/launcher and direct auth/security/error flows. Prior Dashboard1 performance and Dashboard2 analysis preserved; no new Dashboard2 stability claim. Review docs/reviews/INITIAL_ACCESS_RECOVERY_20261215.md; guide docs/guides/INITIAL_ACCESS_RECOVERY.md; preimages/manifest/reverse-checked owned.patch/evidence docs/evidence/initial-access-recovery/2026-12-15. Signed system engineering completion binds the manifest, not a human login/approval. Rollback owned hunks only; retain data/sessions/credentials/audit and healthy existing services/workers. Existing authorized maintenance, no repeated phase approval gate.
++<!-- /INITIAL_ACCESS_RECOVERY_20261215 -->

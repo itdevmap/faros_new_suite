@@ -98,6 +98,7 @@ class StatementParser
             $result['source_records'] = $auto['source_records'] ?? $source['grid'] ?? [];
             $result['header_row'] = $auto['detection']['header_row'] ?? (isset($headerIndex) ? $source['grid'][$headerIndex]['source_row'] : null);
         }
+        if (!empty($auto['coverage_month'])) $result['coverage_month']=$auto['coverage_month'];
         return app(DerivedStatementBalances::class)->apply($result);
     }
 

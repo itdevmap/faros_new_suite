@@ -126,15 +126,16 @@ class StatementIntake
         }, 3);
     }
 
-    public function upload(User $actor, int $accountId, #[\SensitiveParameter] string $path, #[\SensitiveParameter] string $filename, ?MailboxConnection $mailbox = null, ?string $message = null, ?string $attachment = null, ?int $anchorVersion = null): StatementImport
+    public function upload(User $actor, int $accountId, #[\SensitiveParameter] string $path, #[\SensitiveParameter] string $filename, ?MailboxConnection $mailbox = null, ?string $message = null, ?string $attachment = null, ?int $anchorVersion = null, ?array $period = null): StatementImport
     {
         $account = BankAccount::findOrFail($accountId);
         app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $account->company_id);
+        if($period!==null)$period=app(\App\Services\Parsing\StatementUploadPeriod::class)->validate($period);
         $format = app(FileValidator::class)->inspect($path, $filename);
         $checksum = hash_file('sha256', $path);
         $ownedPath = null;
         try {
-            return DB::transaction(function () use ($actor, $account, $path, $filename, $mailbox, $message, $attachment, $anchorVersion, $format, $checksum, &$ownedPath) {
+            return DB::transaction(function () use ($actor, $account, $path, $filename, $mailbox, $message, $attachment, $anchorVersion, $period, $format, $checksum, &$ownedPath) {
                 app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $account->company_id);
                 $a = BankAccount::whereKey($account->id)->where('is_active', true)->lockForUpdate()->firstOrFail();
                 if ($a->bank_id && ! \App\Models\Bank::whereKey($a->bank_id)->where('is_active', true)->exists()) {
@@ -148,6 +149,13 @@ class StatementIntake
                 }
                 if ($existing = StatementImport::where('bank_account_id', $a->id)->where('checksum', $checksum)->first()) {
                     $this->privatePath($existing);
+                    if($period!==null){
+                        $periodService=app(\App\Services\Parsing\StatementUploadPeriod::class);$prior=$periodService->read($existing);
+                        $selection=$periodService->record($actor,$existing,$period);
+                        if(($prior['event_id']??null)!==$selection['event_id'] && $existing->scan_status==='clean'){
+                            app(StatementParsing::class)->request($actor,$existing->id,['request_key'=>(string)Uuid::uuid5(Uuid::NAMESPACE_URL,'faros:upload-period:'.$selection['event_id'])]);
+                        }
+                    }
                     app(AuditTrailService::class)->append('intake', 'import.duplicate', 'statement_import', $existing->id, $actor->id, $a->company_id, after: ['checksum' => $checksum]);
                     $this->origin($existing, $actor, $mailbox, $message, $attachment);
 
@@ -160,6 +168,7 @@ class StatementIntake
                 }
                 $import = StatementImport::create(['id' => $id, 'company_id' => $a->company_id, 'bank_account_id' => $a->id, 'actor_id' => $actor->id, 'mailbox_connection_id' => $mailbox?->id, 'environment' => $a->environment, 'source' => $mailbox ? 'gmail' : 'manual', 'source_message_hash' => $message ? hash('sha256', $message) : null, 'source_attachment_hash' => $attachment ? hash('sha256', $attachment) : null, 'original_filename' => mb_substr(basename(str_replace('\\', '/', $filename)), 0, 255), 'format' => $format, 'size_bytes' => filesize($path), 'checksum' => $checksum, 'private_path' => $ownedPath, 'status' => 'quarantined', 'scan_status' => 'pending']);
                 app(AuditTrailService::class)->append('intake', 'import.received', 'statement_import', $id, $actor->id, $a->company_id, after: ['checksum' => $checksum, 'environment' => $a->environment, 'status' => 'quarantined']);
+                if($period!==null)app(\App\Services\Parsing\StatementUploadPeriod::class)->record($actor,$import,$period);
                 $this->origin($import, $actor, $mailbox, $message, $attachment);
                 $job = ScanStatement::dispatch($id)->onQueue('intake');
                 $mailbox ? $job->onConnection('database')->beforeCommit() : $job->afterCommit();

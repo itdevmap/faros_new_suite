@@ -75,9 +75,9 @@ class BankSnapshotCapacityTest extends TestCase
     public function test_omitted_invoice_detail_is_still_authenticated_and_extra_valid_rows_break_canonical_hash(): void
     {
         $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->where('object_type','Invoices')->firstOrFail()->replicate();
-        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->payload=$p;$row->source_key='EXTRA_INVOICE_DETAIL';
+        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->source_key='EXTRA_INVOICE_DETAIL';
         // Valid per-row hash cannot replace the original publication digest.
-        $row->version_hash=app(SnapshotEvidence::class)->hash($p);$row->save();
+        $row->version_hash=app(SnapshotEvidence::class)->hash($p);$row->payload=$p;$row->save();
         $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
         app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');
     }
@@ -89,7 +89,7 @@ class BankSnapshotCapacityTest extends TestCase
         catch(DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
         config(['sap.snapshot_financial_max_bytes'=>16*1024*1024]);
         $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->where('object_type','Invoices')->firstOrFail()->replicate();
-        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->payload=$p;$row->source_key='BAD_INVOICE_DETAIL';$row->save();
+        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->source_key='BAD_INVOICE_DETAIL';$row->payload=$p;$row->save();
         $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
         app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');
     }
@@ -104,6 +104,9 @@ class BankSnapshotCapacityTest extends TestCase
         catch(DomainException $e){$this->assertSame('BANK_ACCOUNT_MAPPING_REQUIRED',$e->getMessage());}
         config(['sap.local_currencies.'.$this->source->id=>null]);
         $bank=$reader->readBank($this->sap->id,$this->account->id,'2026-11-02');
+        $this->assertNotEmpty(app(BankReconciliation::class)->lines($bank,$this->account,'2026-11-02'));
+        $this->assertNull(config('sap.local_currencies.'.$this->source->id));
+        $bank['objects']['ChartOfAccounts'][0]['Currency']='##';
         $this->expectExceptionMessage('BANK_GL_CURRENCY_UNPROVEN');
         app(BankReconciliation::class)->lines($bank,$this->account,'2026-11-02');
     }

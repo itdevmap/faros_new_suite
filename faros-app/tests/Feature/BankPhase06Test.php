@@ -216,10 +216,12 @@ class BankPhase06Test extends TestCase
         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
     }
 
-    public function test_local_currency_must_be_explicit_and_foreign_lines_use_fc_amount_only(): void
+    public function test_registered_fixed_currency_needs_no_duplicate_config_but_multicurrency_and_fc_remain_guarded(): void
     {
         $e = app(SnapshotEvidence::class)->read($this->sap->id, ['JournalEntries', 'ChartOfAccounts'], '2026-11-02');
         config(['sap.local_currencies.'.$this->source->id => null]);
+        $this->assertNotEmpty(app(BankReconciliation::class)->lines($e, $this->account, '2026-11-02'));
+        $e['objects']['ChartOfAccounts'][0]['Currency'] = '##';
         try {
             app(BankReconciliation::class)->lines($e, $this->account, '2026-11-02');
             $this->fail();

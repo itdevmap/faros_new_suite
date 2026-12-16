@@ -1,0 +1,49 @@
+{
+  "at_wib": "2026-12-15 morning",
+  "database_port_listening": false,
+  "web_port_listening": true,
+  "error": "PDO connection refused2002 during session/cache initialization",
+  "http": [
+    {
+      "path": "/",
+      "status": 500,
+      "seconds": 8.515
+    },
+    {
+      "path": "/login",
+      "status": 500,
+      "seconds": 8.264
+    },
+    {
+      "path": "/dashboard?mode=operational",
+      "status": 500,
+      "seconds": 16.628
+    }
+  ],
+  "recovery": {
+    "existing_mysql": "8.4.3",
+    "datadir_existing": true,
+    "initialize": false,
+    "migrate": false,
+    "upgrade": "NONE",
+    "bind": "127.0.0.1",
+    "port": 3307,
+    "ready_at_wib": "2026-12-15T08:22:55+07:00"
+  },
+  "after_recovery": [
+    {
+      "path": "/",
+      "status": 200,
+      "final_path": "/login"
+    },
+    {
+      "path": "/login",
+      "status": 200
+    },
+    {
+      "path": "/dashboard?mode=operational",
+      "status": 200,
+      "final_path": "/login"
+    }
+  ]
+}

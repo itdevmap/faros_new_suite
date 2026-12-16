@@ -24,7 +24,7 @@ return [
         'bank' => ['label' => 'Rekonsiliasi Bank', 'phase' => '06', 'tabs' => ['Matching', 'Selisih & Issue', 'Bank-to-GL', 'Laporan']],
         'ar' => ['label' => 'Rekonsiliasi AR', 'phase' => '07', 'tabs' => ArWorkspace::TABS],
         'ap' => ['label' => 'Rekonsiliasi AP', 'phase' => '08', 'tabs' => ApWorkspace::TABS],
-        'working-capital' => ['label' => 'Working Capital', 'phase' => '09', 'tabs' => ['Ringkasan', 'Saldo Cut-off', 'Budget Mingguan', 'Rencana AR', 'Rencana AP', 'Forecast', 'Funding Holding', 'Budget vs Actual', 'Laporan']],
+        'working-capital' => ['label' => 'Working Capital', 'phase' => '09', 'tabs' => ['Ringkasan', 'Saldo Cut-off', 'Budget Mingguan', 'Funding Holding', 'Budget vs Actual', 'Laporan']],
         'sap' => ['label' => 'Koneksi SAP & Sync', 'phase' => '03', 'tabs' => ['Data Source', 'Test Koneksi', 'Sync Periode', 'Riwayat']],
         'administration' => ['label' => 'Administrasi', 'phase' => '02', 'tabs' => ['Roles', 'Pengguna', 'Menu Permissions', 'Action Permissions', 'Company Access', 'Approval Matrix', 'Audit Trail']],
         'master-data' => ['label' => 'Master Data', 'icon' => 'database', 'tabs' => ['Bank', 'Rekening Bank', 'Kartu Kredit']],

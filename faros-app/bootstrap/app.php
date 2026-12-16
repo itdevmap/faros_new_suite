@@ -23,6 +23,14 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->dontFlash(['username', 'password', 'account_number', 'card_name', 'last_four', 'card_correction', 'gl_account', 'mailbox_address', 'allowed_senders', 'subject_filter']);
+        // A disconnected session/cache DB can fail before auth is available.
+        // Keep SQL/bindings/connection credentials out of the outage log/response.
+        $exceptions->dontReportWhen(fn (\Throwable $error) => \App\Support\DatabaseUnavailableResponse::matches($error));
+        $exceptions->render(function (\Throwable $error, \Illuminate\Http\Request $request) {
+            if (!$error instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface && \App\Support\DatabaseUnavailableResponse::matches($error)) {
+                return app(\App\Support\DatabaseUnavailableResponse::class)->render($request);
+            }
+        });
         $exceptions->dontReport([\App\Exceptions\SessionBusy::class]);
         $exceptions->render(fn(\App\Exceptions\SessionBusy $exception,\Illuminate\Http\Request $request)=>app(\App\Support\BusyResponse::class)->render($request));
         $exceptions->render(fn(\Illuminate\Contracts\Cache\LockTimeoutException $exception,\Illuminate\Http\Request $request)=>app(\App\Support\BusyResponse::class)->render($request,false));

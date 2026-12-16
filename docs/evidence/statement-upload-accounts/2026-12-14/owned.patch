@@ -1,0 +1,237 @@
+--- a/faros-app/app/Http/Controllers/IntakeController.php
++++ b/faros-app/app/Http/Controllers/IntakeController.php
+@@ -60,6 +60,20 @@
+         $uploadAccounts = BankAccount::where('environment', $environment)->whereIn('company_id', $uploadIds)->where('is_active', true)->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->orderBy('bank_code')->orderBy('id')->limit(501)->get();
+         $uploadAccountLimitReached = $uploadAccounts->count() > 500;
+         $uploadAccounts = $uploadAccounts->take(500);
++        $uploadAvailability = 'ready';
++        if ($uploadAccounts->isEmpty()) {
++            $hasUploadRole = in_array('bank.statement.upload', $access->permissionCodes($r->user()), true);
++            $uploadAvailability = ! $hasUploadRole ? 'permission_missing'
++                : (! $uploadIds || ! empty($filters['company_id']) && ! in_array((int) $filters['company_id'], $uploadIds, true) ? 'company_access_missing'
++                    : ((clone $accountQuery)->whereIn('company_id', $uploadIds)->exists() ? 'inactive_accounts' : 'no_accounts'));
++        }
++        if ($tab === 'Upload Manual') {
++            app(AuditTrailService::class)->append('intake', 'upload_accounts.viewed', 'bank_accounts', actorId: $r->user()->id, companyId: $companies->firstWhere('id', (int) ($filters['company_id'] ?? 0))?->id, after: [
++                'reason_code' => strtoupper($uploadAvailability), 'environment' => $environment,
++                'source_id' => app(\App\Services\GlobalSourceContext::class)->current()['source_id'] ?? null,
++                'counts' => ['visible' => $uploadAccounts->count()],
++            ]);
++        }
+         foreach ($imports->getCollection()->groupBy('company_id') as $companyId => $visible) {
+             app(AuditTrailService::class)->append('intake', 'imports.viewed', 'statement_imports', actorId: $r->user()->id, companyId: (int) $companyId, after: ['entity_ids' => $visible->pluck('id')->all(), 'counts' => ['visible' => $visible->count()]]);
+         }
+@@ -109,7 +123,7 @@
+         $workflowHistory = $workflowData['imports'];
+         $selectedWorkflow = $workflowData['selected'];
+ 
+-        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('intakeWorker','canManageIntakeWorker','definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage', 'workflowHistory', 'selectedWorkflow')));
++        return view(StatementPage::VIEW, app(StatementPage::class)->operational(compact('intakeWorker','canManageIntakeWorker','definition', 'tab', 'module', 'preview', 'operational', 'manage', 'emailAdmin', 'companies', 'accounts', 'accountPage', 'uploadAvailability', 'uploadAccountLimitReached', 'imports', 'connections', 'fetchRuns', 'sources', 'filters', 'uploadAccounts', 'uploadIds', 'environment', 'parseDocuments', 'selectedImport', 'selectedStatement', 'parseRuns', 'selectedEvidence', 'parseError', 'canParse', 'canCorrect', 'actionAbilities', 'parsedRows', 'pdfPage', 'workflowHistory', 'selectedWorkflow')));
+     }
+ 
+     public function account(Request $r)
+--- /dev/null
++++ b/faros-app/resources/views/workspace/operations/upload-bank-account.blade.php
+@@ -0,0 +1,42 @@
++<label class="ops-field">Akun bank
++    <select name="bank_account_id" required aria-describedby="upload-account-help" @disabled($uploadAccounts->isEmpty())>
++        <option value="">{{ $uploadAccounts->isEmpty() ? 'Belum ada rekening yang dapat dipilih' : 'Pilih rekening bank' }}</option>
++        @foreach($uploadAccounts as $a)
++            <option value="{{ $a->id }}">{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} · ••••{{ $a->last_six }} · {{ $a->currency_code }} · {{ $a->environment }}</option>
++        @endforeach
++    </select>
++</label>
++@php
++    $uploadReason = $operational ? ($uploadAvailability ?? 'no_accounts') : 'preview';
++    $uploadCompany = $companies->firstWhere('id', (int) ($filters['company_id'] ?? 0));
++    $uploadCompanyLabel = $uploadCompany?->company_code ?? 'perusahaan terpilih';
++@endphp
++<div id="upload-account-help" class="{{ $uploadAccounts->isEmpty() ? 'control-feedback' : 'ops-note' }}" role="status" data-upload-account-state="{{ $uploadReason }}">
++    @switch($uploadReason)
++        @case('company_access_missing')
++            <strong>Akses upload untuk {{ $uploadCompanyLabel }} belum tersedia.</strong>
++            <p>Role Anda memiliki izin upload, tetapi akses lihat perusahaan ini belum diberikan. Administrator lain perlu menetapkan Company Access untuk akun pengguna ini pada perusahaan yang dipilih.</p>
++            @break
++        @case('permission_missing')
++            <strong>Role Anda belum memiliki izin upload rekening koran.</strong>
++            <p>Administrator perlu memeriksa izin bank.statement.upload dan akses lihat perusahaan. Admin konfigurasi tidak otomatis memiliki hak upload.</p>
++            @break
++        @case('inactive_accounts')
++            <strong>Rekening pada sumber ini sedang nonaktif.</strong>
++            <p>Periksa status rekening di Akun Bank &amp; Identitas. Hanya rekening aktif yang dapat menerima upload baru.</p>
++            @break
++        @case('no_accounts')
++            <strong>Belum ada rekening pada sumber terpilih.</strong>
++            <p>Periksa perusahaan, sumber SAP, dan lingkungan {{ $environment }} di bagian atas. Jika sudah sesuai, administrator dapat mendaftarkan rekening nyata di Akun Bank &amp; Identitas.</p>
++            @break
++        @case('preview')
++            <strong>Pilih sumber operasional untuk mengunggah rekening koran.</strong>
++            <p>Gunakan Sumber Global di bagian atas, lalu terapkan perusahaan dan lingkungan yang sesuai.</p>
++            @break
++        @default
++            {{ $uploadAccounts->count() }} rekening aktif tersedia pada sumber {{ $environment }} terpilih. Nomor rekening ditampilkan sebagian untuk menjaga kerahasiaan.
++    @endswitch
++    @if($uploadAccounts->isEmpty() && $operational && in_array('Company Access', app(\App\Http\Controllers\AdministrationController::class)->allowedTabs(auth()->user()), true))
++        <a class="control-button" href="{{ route('workspace.show',['module'=>'administration','tab'=>'Company Access','user_id'=>auth()->id()]) }}">Periksa Company Access</a>
++    @endif
++</div>
+--- a/faros-app/tests/Feature/MultiBankAccountAuditTest.php
++++ b/faros-app/tests/Feature/MultiBankAccountAuditTest.php
+@@ -104,7 +104,7 @@
+         $accounts = $this->accounts();
+         $response = $this->actingAs($this->operator)->get('/workspace/statements?mode=operational&tab=Upload%20Manual&company_id='.$this->company->id);
+         $response->assertOk()->assertViewHas('uploadAccounts', fn ($rows) => $rows->pluck('id')->values()->all() === array_column($accounts, 'id'));
+-        $response->assertSee('<option value="">Pilih rekening sesuai company grant</option>', false);
++        $response->assertSee('<option value="">Pilih rekening bank</option>', false);
+         foreach ($accounts as $account) {
+             $response->assertDontSee($account->account_number);
+         }
+--- /dev/null
++++ b/faros-app/tests/Feature/StatementUploadAccountsTest.php
+@@ -0,0 +1,146 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{AuditEvent, BankAccount, Company, Role, SapDataSource, StatementImport, User};
++use App\Services\{AuditTrailService, GlobalSourceContext, SecurityAdministration, SecurityCatalog};
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Http\UploadedFile;
++use Illuminate\Support\Facades\{DB, Http, Queue, Storage};
++use Tests\TestCase;
++
++class StatementUploadAccountsTest extends TestCase
++{
++    use DatabaseTransactions;
++
++    private User $admin;
++    private User $operator;
++    private Company $company;
++    private Company $otherCompany;
++    private SapDataSource $source;
++    private BankAccount $account;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        app(SecurityCatalog::class)->install();
++        Http::preventStrayRequests();
++        Queue::fake();
++        Storage::fake('statements');
++        config(['sap.production_enabled' => true]);
++        $this->admin = User::factory()->create();
++        $this->operator = User::factory()->create();
++        $this->role($this->admin, 'system_admin');
++        $this->role($this->operator, 'finance_staff');
++        $this->role($this->operator, 'system_admin');
++        $security = app(SecurityAdministration::class);
++        $this->company = $security->company($this->admin, ['company_code'=>'UPLOAD_QA', 'company_name'=>'Synthetic upload QA']);
++        $this->otherCompany = $security->company($this->admin, ['company_code'=>'UPLOAD_OTHER_QA', 'company_name'=>'Synthetic other upload QA']);
++        $security->grantCompany($this->admin, $this->operator->id, $this->company->id, true, false);
++        $this->source = $this->source($this->company, 'Testing');
++        $this->account = $this->account($this->source, 'QA00123456');
++    }
++
++    private function role(User $user, string $code): void
++    {
++        DB::table('user_roles')->insert(['user_id'=>$user->id,'role_id'=>Role::where('code',$code)->value('id')]);
++    }
++
++    private function source(Company $company, string $environment): SapDataSource
++    {
++        return SapDataSource::create(['company_id'=>$company->id, 'environment'=>$environment, 'company_db'=>'SYNTHETIC_'.$company->id.'_'.$environment.'_'.SapDataSource::count(), 'credential_reference'=>'SYNTHETIC_'.\Illuminate\Support\Str::uuid(), 'base_url'=>'https://erp.example.invalid:50000/b1s/v2', 'version'=>1, 'is_active'=>true]);
++    }
++
++    private function account(SapDataSource $source, string $number): BankAccount
++    {
++        return BankAccount::create(['company_id'=>$source->company_id,'sap_data_source_id'=>$source->id,'environment'=>$source->environment,'bank_code'=>'QA_BANK','account_number'=>$number,'account_hash'=>hash('sha256',$source->id.$number),'last_four'=>substr($number,-4),'currency_code'=>'IDR','is_active'=>true]);
++    }
++
++    private function choose(SapDataSource $source, ?User $actor = null): void
++    {
++        $this->actingAs($actor ?? $this->operator)->post('/context/source',['source_choice'=>'sap:'.$source->id])->assertRedirect();
++    }
++
++    private function page()
++    {
++        return $this->get('/workspace/statements?tab=Upload%20Manual');
++    }
++
++    public function test_current_source_accounts_appear_and_namespace_switch_never_mixes_choices(): void
++    {
++        $other = $this->source($this->company, 'Testing');
++        $otherAccount = $this->account($other, 'QA99887766');
++        $prod = $this->source($this->company, 'Production');
++        $prodAccount = $this->account($prod, 'QA55443322');
++        $this->choose($this->source);
++        $r=$this->page()->assertOk()->assertViewHas('uploadAvailability','ready')->assertSee('123456')->assertDontSee('QA00123456');
++        $this->assertSame([$this->account->id], $r->viewData('uploadAccounts')->modelKeys());
++        $this->choose($other);
++        $r=$this->page()->assertOk()->assertSee('887766')->assertDontSee('123456');
++        $this->assertSame([$otherAccount->id], $r->viewData('uploadAccounts')->modelKeys());
++        $this->choose($prod);
++        $r=$this->page()->assertOk()->assertSee('443322')->assertDontSee('887766');
++        $this->assertSame([$prodAccount->id], $r->viewData('uploadAccounts')->modelKeys());
++        Http::assertNothingSent();
++    }
++
++    public function test_configuration_operator_without_selected_company_grant_sees_exact_reason_and_admin_link(): void
++    {
++        $source=$this->source($this->otherCompany,'Production');
++        $account=$this->account($source,'QA11229988');
++        $this->choose($source);
++        $this->page()->assertOk()->assertViewHas('uploadAvailability','company_access_missing')
++            ->assertViewHas('uploadAccounts',fn($rows)=>$rows->isEmpty())
++            ->assertSee('Akses upload untuk UPLOAD_OTHER_QA belum tersedia.')
++            ->assertSee('Periksa Company Access')->assertSee('data-upload-account-state="company_access_missing"',false);
++        $this->assertSame(1, DB::table('user_company_access')->where('user_id',$this->operator->id)->count());
++        $audit=AuditEvent::where('action','upload_accounts.viewed')->latest('sequence')->firstOrFail();
++        $this->assertSame('COMPANY_ACCESS_MISSING',$audit->after_data['reason_code']);
++        $this->assertSame(0,$audit->after_data['counts']['visible']);
++        $this->assertTrue(app(AuditTrailService::class)->authenticate($audit->id));
++        $before=StatementImport::count();
++        $this->post(route('intake.upload'),['_source_revision'=>session(GlobalSourceContext::KEY)['revision'],'bank_account_id'=>$account->id,'file'=>UploadedFile::fake()->createWithContent('synthetic.csv',"date,amount\n2026-12-01,100\n")])->assertForbidden();
++        $this->assertSame($before,StatementImport::count());
++        // Synthetic authorized configuration: restoring company view alone makes
++        // the existing account selectable; no approval grant or re-registration.
++        app(SecurityAdministration::class)->grantCompany($this->admin,$this->operator->id,$this->otherCompany->id,true,false);
++        $r=$this->page()->assertOk()->assertViewHas('uploadAvailability','ready');
++        $this->assertSame([$account->id],$r->viewData('uploadAccounts')->modelKeys());
++        $this->assertFalse(app(\App\Services\AccessControl::class)->allows($this->operator,'bank.statement.approve',$this->otherCompany->id));
++    }
++
++    public function test_role_without_upload_permission_is_explained_without_granting_admin_finance(): void
++    {
++        $this->choose($this->source,$this->admin);
++        $this->page()->assertOk()->assertViewHas('uploadAvailability','permission_missing')
++            ->assertSee('Role Anda belum memiliki izin upload rekening koran.')
++            ->assertSee('Admin konfigurasi tidak otomatis memiliki hak upload.');
++        $this->post(route('intake.upload'),['_source_revision'=>session(GlobalSourceContext::KEY)['revision']])->assertForbidden();
++    }
++
++    public function test_inactive_account_and_no_account_have_different_recovery_instructions(): void
++    {
++        $this->account->update(['is_active'=>false]);
++        $this->choose($this->source);
++        $this->page()->assertOk()->assertViewHas('uploadAvailability','inactive_accounts')->assertSee('Rekening pada sumber ini sedang nonaktif.');
++        $empty=$this->source($this->company,'Testing');
++        $this->choose($empty);
++        $this->page()->assertOk()->assertViewHas('uploadAvailability','no_accounts')->assertSee('Belum ada rekening pada sumber terpilih.')->assertDontSee('Role Anda belum memiliki izin');
++    }
++
++    public function test_valid_upload_still_queues_and_wrong_source_or_stale_page_cannot_upload(): void
++    {
++        $other=$this->source($this->company,'Testing');
++        $account=$this->account($other,'QA22334455');
++        $this->choose($this->source);
++        $revision=session(GlobalSourceContext::KEY)['revision'];
++        $input=['_source_revision'=>$revision,'bank_account_id'=>$this->account->id,'file'=>new UploadedFile(resource_path('fixtures/parsing/statement-valid.csv'),'synthetic.csv',null,null,true)];
++        $this->postJson(route('intake.upload'),array_replace($input,['_source_revision'=>'stale']))->assertStatus(409);
++        $this->postJson(route('intake.upload'),array_replace($input,['bank_account_id'=>$account->id]))->assertNotFound();
++        $this->assertSame(0,StatementImport::count());
++        $this->postJson(route('intake.upload'),$input)->assertCreated()->assertJsonPath('status','quarantined');
++        $this->assertSame($this->account->id,StatementImport::firstOrFail()->bank_account_id);
++        $this->assertSame(1,StatementImport::count());
++        Http::assertNothingSent();
++    }
++}

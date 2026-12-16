@@ -51,7 +51,11 @@ final class RequestIdentifier
             });
         }
         try { $response = $next($request); }
-        catch(\Throwable $error){$record('request.failed',method_exists($error,'getStatusCode')?$error->getStatusCode():500,'REQUEST_EXCEPTION');throw $error;}
+        catch(\Throwable $error){
+            $databaseUnavailable=\App\Support\DatabaseUnavailableResponse::matches($error);
+            $record('request.failed',$databaseUnavailable?503:(method_exists($error,'getStatusCode')?$error->getStatusCode():500),$databaseUnavailable?'DATABASE_UNAVAILABLE':'REQUEST_EXCEPTION');
+            throw $error;
+        }
         finally { $timing->done=true; self::$fatalRecord=null; self::$emergencyMemory=null; app()->forgetInstance('faros.request.timing'); }
         $record('request.completed',$response->getStatusCode());
         $response->headers->set('X-Request-ID', $id);

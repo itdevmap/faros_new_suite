@@ -1,0 +1,98 @@
+{
+    "at": "2026-12-14T14:41:44+00:00",
+    "read_only_inspection": true,
+    "runtime_grants_changed": false,
+    "installed_migration_contracts": {
+        "sap": true,
+        "audit": true,
+        "ar": true,
+        "ap": true
+    },
+    "expected_triggers_present": true,
+    "triggers": [
+        {
+            "name": "ap_analysis_runs_u",
+            "table_name": "ap_analysis_runs",
+            "timing": "BEFORE",
+            "event_name": "UPDATE",
+            "body_sha256": "62456d7731d84b2cee22fcfa0a11cfd501e63f07ca9abedf2a77eef36eda8b11"
+        },
+        {
+            "name": "ap_analysis_runs_d",
+            "table_name": "ap_analysis_runs",
+            "timing": "BEFORE",
+            "event_name": "DELETE",
+            "body_sha256": "1b5ce2139ebc8fd29a8b2b5f3b0991d2cc447eaee2d6977db2c2552e99cbdcc8"
+        },
+        {
+            "name": "ar_analysis_runs_u",
+            "table_name": "ar_analysis_runs",
+            "timing": "BEFORE",
+            "event_name": "UPDATE",
+            "body_sha256": "282a5b09b31bdf45a1a1a04775684cdba91dd130f713ef8cbdecf6a436d2ee9b"
+        },
+        {
+            "name": "ar_analysis_runs_d",
+            "table_name": "ar_analysis_runs",
+            "timing": "BEFORE",
+            "event_name": "DELETE",
+            "body_sha256": "05866c4a2a09639955a89e0b5cfd00a9370512db67107840a67f5f2ebe7a834f"
+        },
+        {
+            "name": "audit_events_no_update",
+            "table_name": "audit_events",
+            "timing": "BEFORE",
+            "event_name": "UPDATE",
+            "body_sha256": "82c6dfd053d547fb915b0bcff7a25e14cbe7892c44d41098167ce6dff212fd14"
+        },
+        {
+            "name": "audit_events_no_delete",
+            "table_name": "audit_events",
+            "timing": "BEFORE",
+            "event_name": "DELETE",
+            "body_sha256": "82c6dfd053d547fb915b0bcff7a25e14cbe7892c44d41098167ce6dff212fd14"
+        },
+        {
+            "name": "evidence_read_generations_u",
+            "table_name": "evidence_read_generations",
+            "timing": "BEFORE",
+            "event_name": "UPDATE",
+            "body_sha256": "b7c0a6a2a61473dfefcfa2113f7a5ab0f1dd8f2e3c58b5b1155c323a3c46aca3"
+        },
+        {
+            "name": "evidence_read_generations_d",
+            "table_name": "evidence_read_generations",
+            "timing": "BEFORE",
+            "event_name": "DELETE",
+            "body_sha256": "b7c0a6a2a61473dfefcfa2113f7a5ab0f1dd8f2e3c58b5b1155c323a3c46aca3"
+        },
+        {
+            "name": "sap_rows_read_generation",
+            "table_name": "sap_snapshot_rows",
+            "timing": "AFTER",
+            "event_name": "INSERT",
+            "body_sha256": "bd43883a12fad166c02e6ccbb6c75193a2ac3e41f9c4d6abf895cf1878f61385"
+        },
+        {
+            "name": "sap_snapshot_rows_no_update",
+            "table_name": "sap_snapshot_rows",
+            "timing": "BEFORE",
+            "event_name": "UPDATE",
+            "body_sha256": "042c6eb6ce6718289c89400f18a37496f10a6c93c582b555fb701626b31f9411"
+        },
+        {
+            "name": "sap_rows_storage_generation",
+            "table_name": "sap_snapshot_rows",
+            "timing": "AFTER",
+            "event_name": "UPDATE",
+            "body_sha256": "bd43883a12fad166c02e6ccbb6c75193a2ac3e41f9c4d6abf895cf1878f61385"
+        },
+        {
+            "name": "sap_snapshot_rows_no_delete",
+            "table_name": "sap_snapshot_rows",
+            "timing": "BEFORE",
+            "event_name": "DELETE",
+            "body_sha256": "26b8bc8976865178b24930782c0909d22cc3a64bddccf59dfe266fb9722687bb"
+        }
+    ]
+}

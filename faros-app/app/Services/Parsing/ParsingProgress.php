@@ -67,7 +67,13 @@ class ParsingProgress
                 $live = [];
             }
 
-            return array_replace($base, $live, ['parsing_percent' => min(99, max(0, (int) ($live['parsing_percent'] ?? 0))), 'validation_state' => $run->status === 'failed' ? 'Parsing gagal; belum tervalidasi' : 'Belum dinilai']);
+            $action = $run->status === 'failed' ? match($run->error_code) {
+                'PARSER_DATE_AMBIGUOUS' => 'Perlu konfirmasi urutan tanggal. Buka hasil & tindakan parsing, pilih DD/MM/YYYY sesuai sumber, lalu baca ulang.',
+                'PARSER_MAPPING_REQUIRED','PARSER_AMBIGUOUS_COLUMNS' => 'Susunan kolom belum dikenali. Buka hasil & tindakan parsing untuk memeriksa worksheet atau mapping sumber.',
+                'PARSER_BALANCE_MISMATCH' => 'Total debit/kredit atau saldo berjalan berbeda dari sumber. Periksa dokumen asli; mengulang scan tidak memperbaiki perbedaan saldo.',
+                default => 'Parsing gagal; periksa alasan pada hasil dokumen sebelum mengulang.',
+            } : null;
+            return array_replace($base, $live, ['parsing_percent' => min(99, max(0, (int) ($live['parsing_percent'] ?? 0))), 'validation_state' => $run->status === 'failed' ? 'Parsing gagal; belum tervalidasi' : 'Belum dinilai', 'recovery_message'=>$action]);
         }
         try {
             $s = BankStatement::where('statement_parse_run_id', $run->id)->firstOrFail();
@@ -85,8 +91,9 @@ class ParsingProgress
             unset($contentChecks['period']);
             $contentValid = ! in_array(false, $contentChecks, true);
             $confirmedPeriod = isset($proof['result']['period_confirmation']);
+            $uploadedPeriod = isset($proof['result']['upload_period']);
             $periodState = $missingPeriod ? 'Belum dikonfirmasi' : ($proof['validation']['checks']['period']
-                ? ($confirmedPeriod ? 'Konfirmasi periode unduhan tercatat' : 'Terbaca dari dokumen') : 'Perlu diperiksa');
+                ? ($uploadedPeriod ? 'Periode upload tercatat' : ($confirmedPeriod ? 'Konfirmasi periode unduhan tercatat' : 'Terbaca dari dokumen')) : 'Perlu diperiksa');
             $count = count($proof['rows']);
             $automatic = AuditEvent::where('action', 'statement.auto_submitted')->where('entity_id', $s->id)->exists();
             $state = match ($s->status) {

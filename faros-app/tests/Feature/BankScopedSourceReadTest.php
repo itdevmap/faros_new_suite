@@ -64,8 +64,12 @@ class BankScopedSourceReadTest extends TestCase
         $objects['JournalEntries'][] = ['JdtNum' => 90, 'ReferenceDate' => '2026-11-01', 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => 'OTHER_GL', 'Debit' => '1', 'Credit' => '0']]];
         $this->sap = $this->snapshot($objects);
         $row = SapSnapshotRow::where('sap_snapshot_id', $this->sap->id)->where('object_type', 'JournalEntries')->orderByDesc('id')->firstOrFail()->replicate();
+        $payload = $row->payload;
         $row->source_key = 'TAMPERED_UNRELATED';
         $row->version_hash = str_repeat('0', 64);
+        // Rebind encrypted payload to the clone's identity, then exercise the
+        // intended invalid row hash rather than failing at the earlier pointer guard.
+        $row->payload = $payload;
         $row->save();
         $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
         app(SnapshotEvidence::class)->readBank($this->sap->id, $this->account->id, '2026-11-02');
@@ -103,10 +107,13 @@ class BankScopedSourceReadTest extends TestCase
         app(SnapshotEvidence::class)->readBank($this->sap->id, $wrong->id, '2026-11-02');
     }
 
-    public function test_bank_projection_does_not_infer_missing_local_currency(): void
+    public function test_fixed_bank_currency_does_not_fill_global_registry_and_multicurrency_stays_unknown(): void
     {
         config(['sap.local_currencies.'.$this->source->id => null]);
         $e = app(SnapshotEvidence::class)->readBank($this->sap->id, $this->account->id, '2026-11-02');
+        $this->assertNotEmpty(app(BankReconciliation::class)->lines($e, $this->account, '2026-11-02'));
+        $this->assertNull(config('sap.local_currencies.'.$this->source->id));
+        $e['objects']['ChartOfAccounts'][0]['Currency'] = '##';
         $this->expectExceptionMessage('BANK_GL_CURRENCY_UNPROVEN');
         app(BankReconciliation::class)->lines($e, $this->account, '2026-11-02');
     }

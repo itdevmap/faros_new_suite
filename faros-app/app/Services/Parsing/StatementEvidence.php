@@ -30,6 +30,7 @@ class StatementEvidence
             throw new DomainException('STATEMENT_PARSE_AUDIT_MISSING');
         }
         app(CsvPeriodConfirmation::class)->verify($run, $result);
+        app(StatementUploadPeriod::class)->verify($run, $result);
         if (($result['auto_mapping']['layout']??null)!==($run->mapping['layout']??null)) throw new DomainException('PARSER_LAYOUT_EVIDENCE_INVALID');
         $rows = $result['rows'];
         $corrections = StatementCorrection::where('bank_statement_id', $s->id)->orderBy('version')->get();

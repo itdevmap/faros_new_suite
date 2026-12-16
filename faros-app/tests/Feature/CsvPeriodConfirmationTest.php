@@ -49,6 +49,34 @@ class CsvPeriodConfirmationTest extends TestCase
         } finally { unlink($path); }
     }
 
+    public function test_excel_missing_period_uses_same_signed_confirmation_and_keeps_approval_separate(): void
+    {
+        foreach(['xlsx','xls'] as $format){
+            $book=new \PhpOffice\PhpSpreadsheet\Spreadsheet;$path=tempnam(sys_get_temp_dir(),'faros-excel-period-');
+            try {
+                $rows=[['FAROS SYNTHETIC TEST ONLY'],['Account: QA00001234'],['Currency: IDR'],['Opening Balance: 1000'],['Closing Balance: 1500'],
+                    ['date','description','debit','credit','balance'],['2026-11-01','QA debit','200','0','800'],['2026-11-02','QA credit','0','700','1500']];
+                $book->getActiveSheet()->fromArray($rows);
+                $writer=$format==='xlsx'?new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book):new \PhpOffice\PhpSpreadsheet\Writer\Xls($book);
+                $writer->save($path);
+                $i=app(StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic.'.$format);
+                app(StatementIntake::class)->scan($i->id);
+                $r=app(StatementParsing::class)->request($this->maker,$i->id,$this->input());
+                (new ParseStatement($r->id))->handle();
+                $this->assertSame('completed',$r->fresh()->status,$r->fresh()->error_code??'');
+                $s=BankStatement::where('statement_parse_run_id',$r->id)->sole();
+                $proof=app(StatementEvidence::class)->check($s);
+                $this->assertTrue($proof['validation']['validated']);
+                $this->assertSame('user_confirmed_bank_download',$proof['result']['period_confirmation']['basis']);
+                $this->assertSame('submitted',$s->status);$this->assertNull($s->approved_at);
+                $event=AuditEvent::where('entity_id',$r->id)->where('action','parse.period_confirmed')->sole();
+                $this->assertTrue(app(AuditTrailService::class)->authenticate($event->id));
+                $this->assertSame(2,app(\App\Services\Parsing\RowInventory::class)->counts($r->id)['accepted']);
+            } finally {$book->disconnectWorksheets();unlink($path);}
+        }
+        Http::assertNothingSent();
+    }
+
     private function input(array $period=[], ?string $key=null): array
     {
         return ['request_key'=>$key??(string)Str::uuid(),'mapping'=>['mode'=>'auto','period'=>$period?:['start'=>'2026-11-01','end'=>'2026-11-02','confirmed'=>true]]];
@@ -124,7 +152,8 @@ class CsvPeriodConfirmationTest extends TestCase
 
     public function test_tampered_pending_confirmation_is_denied_even_without_date_order_evidence(): void
     {
-        $i=$this->source(); $r=app(StatementParsing::class)->request($this->maker,$i->id,$this->input());
+        $i=$this->source(); $input=$this->input();$input['mapping']['date_order']='auto';
+        $r=app(StatementParsing::class)->request($this->maker,$i->id,$input);
         $m=$r->mapping; $m['period']['end']='2026-11-03'; $r->update(['mapping'=>$m]);
         app(StatementParsing::class)->execute($r->id);
         $this->assertSame('PARSER_PERIOD_EVIDENCE_INVALID',$r->fresh()->error_code);
@@ -141,6 +170,19 @@ class CsvPeriodConfirmationTest extends TestCase
         $result=$r->result; $result['metadata']['period_end']='2026-11-03';
         $this->expectExceptionMessage('PARSER_PERIOD_EVIDENCE_INVALID');
         app(CsvPeriodConfirmation::class)->verify($r,$result);
+    }
+
+    public function test_confirmation_cannot_expand_beyond_explicit_source_month(): void
+    {
+        $i=$this->source();$r=app(StatementParsing::class)->request($this->maker,$i->id,$this->input());
+        app(StatementParsing::class)->execute($r->id);$r->refresh();$result=$r->result;
+        $svc=app(CsvPeriodConfirmation::class);$result['coverage_month']='2026-11';
+        $svc->verify($r,$result);$this->assertTrue(true);
+        $result['coverage_month']='2026-12';
+        try{$svc->verify($r,$result);$this->fail('Conflicting source month accepted');}
+        catch(\DomainException $e){$this->assertSame('PARSER_PERIOD_SOURCE_CONFLICT',$e->getMessage());}
+        $result['metadata']['period_start']=$result['metadata']['period_end']=null;
+        $this->expectExceptionMessage('PARSER_PERIOD_SOURCE_CONFLICT');$svc->apply($r,$result);
     }
 
     public function test_company_permission_and_manual_mapping_cannot_be_bypassed(): void
@@ -173,7 +215,7 @@ class CsvPeriodConfirmationTest extends TestCase
         $this->assertSame('submitted',$s->status); $this->assertNull($s->approved_at);
         $this->get('/workspace/statements?'.http_build_query(['mode'=>'operational','tab'=>'Spreadsheet Mapping','environment'=>'Testing','import_id'=>$i->id]))
             ->assertOk()->assertSee('Validasi: 100%')->assertSee('data-period-provenance',false)
-            ->assertSee('bukan header yang terbaca dari CSV');
+            ->assertSee('bukan header yang terbaca dari dokumen');
         Http::assertNothingSent();
     }
 }

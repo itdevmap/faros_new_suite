@@ -1,0 +1,1226 @@
+--- a/faros-app/config/parsing.php
++++ b/faros-app/config/parsing.php
+@@ -1,6 +1,8 @@
+ <?php
+ 
+ return [
++    // Finance policy confirmed for all companies on 14 December 2026. ISO/Excel dates retain their native meaning.
++    'default_date_order' => 'dmy',
+     'auto_submit_on_valid' => env('FAROS_AUTO_SUBMIT_ON_VALID', true),
+     'max_rows' => 10000,
+     'max_pages' => 50,
+--- a/faros-app/tests/Feature/CsvDateOrderWorkflowTest.php
++++ b/faros-app/tests/Feature/CsvDateOrderWorkflowTest.php
+@@ -38,6 +38,35 @@
+     private function request(?string $key=null):StatementParseRun
+     {
+         return app(StatementParsing::class)->request($this->maker,$this->importId,['request_key'=>$key??(string)Str::uuid(),'mapping'=>['mode'=>'auto','date_order'=>'dmy']]);
++    }
++
++    public function test_organization_default_is_signed_idempotent_and_completes_ambiguous_dates(): void
++    {
++        $input=['request_key'=>(string)Str::uuid()];
++        $svc=app(StatementParsing::class);$r=$svc->request($this->maker,$this->importId,$input);
++        $this->assertSame('dmy',$r->mapping['date_order']);
++        $this->assertSame($r->id,$svc->request($this->maker,$this->importId,$input)->id);
++        $e=AuditEvent::where('entity_id',$r->id)->where('action','parse.date_order_confirmed')->sole();
++        $this->assertSame('ORGANIZATION_DATE_POLICY',$e->after_data['reason_code']);
++        $this->assertTrue(app(AuditTrailService::class)->authenticate($e->id));
++        $svc->execute($r->id);
++        $this->assertSame('completed',$r->fresh()->status);
++        $s=BankStatement::where('statement_parse_run_id',$r->id)->sole();
++        $this->assertTrue(app(StatementEvidence::class)->check($s)['validation']['validated']);
++        $this->assertSame('2026-12-10',$s->period_end);
++        $this->assertNull($s->approved_at);
++    }
++
++    public function test_explicit_auto_keeps_ambiguity_guard_and_actionable_progress(): void
++    {
++        $svc=app(StatementParsing::class);
++        $r=$svc->request($this->maker,$this->importId,['request_key'=>(string)Str::uuid(),'mapping'=>['mode'=>'auto','date_order'=>'auto']]);
++        $svc->execute($r->id);$r->refresh();
++        $this->assertSame('PARSER_DATE_AMBIGUOUS',$r->error_code);
++        $p=app(\App\Services\Parsing\ParsingProgress::class)->forRun($r);
++        $this->assertStringContainsString('DD/MM/YYYY',$p['recovery_message']);
++        $this->assertSame(0,$p['validation_percent']);
++        $this->assertFalse(BankStatement::where('statement_parse_run_id',$r->id)->exists());
+     }
+ 
+     public function test_confirmed_mapping_is_idempotent_signed_and_does_not_approve():void
+--- a/faros-app/tests/Feature/CsvPeriodConfirmationTest.php
++++ b/faros-app/tests/Feature/CsvPeriodConfirmationTest.php
+@@ -47,6 +47,34 @@
+             app(StatementIntake::class)->scan($i->id);
+             return $i->fresh();
+         } finally { unlink($path); }
++    }
++
++    public function test_excel_missing_period_uses_same_signed_confirmation_and_keeps_approval_separate(): void
++    {
++        foreach(['xlsx','xls'] as $format){
++            $book=new \PhpOffice\PhpSpreadsheet\Spreadsheet;$path=tempnam(sys_get_temp_dir(),'faros-excel-period-');
++            try {
++                $rows=[['FAROS SYNTHETIC TEST ONLY'],['Account: QA00001234'],['Currency: IDR'],['Opening Balance: 1000'],['Closing Balance: 1500'],
++                    ['date','description','debit','credit','balance'],['2026-11-01','QA debit','200','0','800'],['2026-11-02','QA credit','0','700','1500']];
++                $book->getActiveSheet()->fromArray($rows);
++                $writer=$format==='xlsx'?new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book):new \PhpOffice\PhpSpreadsheet\Writer\Xls($book);
++                $writer->save($path);
++                $i=app(StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic.'.$format);
++                app(StatementIntake::class)->scan($i->id);
++                $r=app(StatementParsing::class)->request($this->maker,$i->id,$this->input());
++                (new ParseStatement($r->id))->handle();
++                $this->assertSame('completed',$r->fresh()->status,$r->fresh()->error_code??'');
++                $s=BankStatement::where('statement_parse_run_id',$r->id)->sole();
++                $proof=app(StatementEvidence::class)->check($s);
++                $this->assertTrue($proof['validation']['validated']);
++                $this->assertSame('user_confirmed_bank_download',$proof['result']['period_confirmation']['basis']);
++                $this->assertSame('submitted',$s->status);$this->assertNull($s->approved_at);
++                $event=AuditEvent::where('entity_id',$r->id)->where('action','parse.period_confirmed')->sole();
++                $this->assertTrue(app(AuditTrailService::class)->authenticate($event->id));
++                $this->assertSame(2,app(\App\Services\Parsing\RowInventory::class)->counts($r->id)['accepted']);
++            } finally {$book->disconnectWorksheets();unlink($path);}
++        }
++        Http::assertNothingSent();
+     }
+ 
+     private function input(array $period=[], ?string $key=null): array
+@@ -124,7 +152,8 @@
+ 
+     public function test_tampered_pending_confirmation_is_denied_even_without_date_order_evidence(): void
+     {
+-        $i=$this->source(); $r=app(StatementParsing::class)->request($this->maker,$i->id,$this->input());
++        $i=$this->source(); $input=$this->input();$input['mapping']['date_order']='auto';
++        $r=app(StatementParsing::class)->request($this->maker,$i->id,$input);
+         $m=$r->mapping; $m['period']['end']='2026-11-03'; $r->update(['mapping'=>$m]);
+         app(StatementParsing::class)->execute($r->id);
+         $this->assertSame('PARSER_PERIOD_EVIDENCE_INVALID',$r->fresh()->error_code);
+@@ -141,6 +170,19 @@
+         $result=$r->result; $result['metadata']['period_end']='2026-11-03';
+         $this->expectExceptionMessage('PARSER_PERIOD_EVIDENCE_INVALID');
+         app(CsvPeriodConfirmation::class)->verify($r,$result);
++    }
++
++    public function test_confirmation_cannot_expand_beyond_explicit_source_month(): void
++    {
++        $i=$this->source();$r=app(StatementParsing::class)->request($this->maker,$i->id,$this->input());
++        app(StatementParsing::class)->execute($r->id);$r->refresh();$result=$r->result;
++        $svc=app(CsvPeriodConfirmation::class);$result['coverage_month']='2026-11';
++        $svc->verify($r,$result);$this->assertTrue(true);
++        $result['coverage_month']='2026-12';
++        try{$svc->verify($r,$result);$this->fail('Conflicting source month accepted');}
++        catch(\DomainException $e){$this->assertSame('PARSER_PERIOD_SOURCE_CONFLICT',$e->getMessage());}
++        $result['metadata']['period_start']=$result['metadata']['period_end']=null;
++        $this->expectExceptionMessage('PARSER_PERIOD_SOURCE_CONFLICT');$svc->apply($r,$result);
+     }
+ 
+     public function test_company_permission_and_manual_mapping_cannot_be_bypassed(): void
+@@ -173,7 +215,7 @@
+         $this->assertSame('submitted',$s->status); $this->assertNull($s->approved_at);
+         $this->get('/workspace/statements?'.http_build_query(['mode'=>'operational','tab'=>'Spreadsheet Mapping','environment'=>'Testing','import_id'=>$i->id]))
+             ->assertOk()->assertSee('Validasi: 100%')->assertSee('data-period-provenance',false)
+-            ->assertSee('bukan header yang terbaca dari CSV');
++            ->assertSee('bukan header yang terbaca dari dokumen');
+         Http::assertNothingSent();
+     }
+ }
+--- a/faros-app/tests/Feature/ParseProgressAutoSubmitTest.php
++++ b/faros-app/tests/Feature/ParseProgressAutoSubmitTest.php
+@@ -281,7 +281,7 @@
+         $p=app(ParsingProgress::class)->forRun($r);$this->assertSame('failed',$p['parse_status']);$this->assertNull($p['total']);
+         $html=view('workspace.operations.parse-progress',['progressRun'=>$r,'environment'=>'Testing'])->render();
+         $this->assertMatchesRegularExpression('/data-parse-bar[^>]*value="0"/',$html);
+-        $this->assertStringContainsString('Parsing berhenti; periksa pesan error',$html);
++        $this->assertStringContainsString('Parsing gagal; periksa alasan pada hasil dokumen sebelum mengulang.',$html);
+         $this->assertStringNotContainsString('Menunggu jumlah data diketahui',$html);
+     }
+ 
+--- a/faros-app/resources/views/workspace/operations/import-scan-history.blade.php
++++ b/faros-app/resources/views/workspace/operations/import-scan-history.blade.php
+@@ -16,8 +16,9 @@
+ <div class="control-scroll"><table class="ops-document-table ops-workflow-history"><thead><tr><th>Dokumen / Upload</th><th>Review & Approval</th><th>Keamanan / Antrean</th><th>Mulai / Selesai scan</th><th>Hasil pemeriksaan</th><th>Aksi</th></tr></thead><tbody>
+ @forelse($imports as $i)
+ @php($scan=app(\App\Services\Intake\IntakeRuntime::class)->presentation($i,true))
++@php($uploadPeriod=app(\App\Services\Parsing\StatementUploadPeriod::class)->read($i))
+ <tr data-scan-row @if($scan['poll']) data-ops-job="{{ route('intake.status',$i->id) }}" @endif>
+-<td>#{{ substr($i->id,0,8) }} / {{ strtoupper($i->format) }}<small>{{ $scan['uploaded_at'] }} WIB</small><small>Rekening #{{ $i->bank_account_id }} / {{ $i->environment }} / {{ $i->source }}</small><code title="{{ $i->checksum }}">{{ substr($i->checksum,0,12) }}</code></td>
++<td>#{{ substr($i->id,0,8) }} / {{ strtoupper($i->format) }}<small>{{ $scan['uploaded_at'] }} WIB</small><small>Rekening #{{ $i->bank_account_id }} / {{ $i->environment }} / {{ $i->source }}</small><small data-upload-history-period>@if($uploadPeriod)Periode upload: {{ $uploadPeriod['start'] }} &mdash; {{ $uploadPeriod['end'] }}@else Periode upload belum diisi @endif</small><code title="{{ $i->checksum }}">{{ substr($i->checksum,0,12) }}</code></td>
+ <td>@include('workspace.operations.workflow-status',['workflow'=>$workflowHistory[$i->id]??null,'compact'=>true])</td>
+ <td><span class="control-pill {{ $i->scan_status==='clean'?'yes':($i->scan_status==='infected'?'no':'') }}" data-ops-status>{{ $scan['security_label'] }}</span><small data-ops-progress>{{ $scan['queue_status'] }}</small><progress data-scan-loader aria-label="Pemeriksaan keamanan sedang berjalan" @if($i->scan_status!=='scanning') hidden @endif></progress></td>
+ <td><small>Mulai: <span data-scan-start>{{ $scan['scan_started_at']??'-' }}</span></small><small>Selesai: <span data-scan-finish>{{ $scan['scan_finished_at']??'-' }}</span></small></td>
+--- a/faros-app/resources/views/workspace/operations/parse-progress.blade.php
++++ b/faros-app/resources/views/workspace/operations/parse-progress.blade.php
+@@ -5,7 +5,7 @@
+     @endif
+     <strong data-parse-percent>Parsing: {{ $progress['parsing_percent'] }}%</strong>
+     <progress data-parse-bar max="100" @if($progress['total']!==null||$progress['parse_status']==='failed') value="{{ $progress['parsing_percent'] }}" @endif aria-label="Persentase parsing"></progress>
+-    <small data-parse-count>{{ $progress['parse_status']==='failed'?'Parsing berhenti; periksa pesan error':($progress['total']===null?'Menunggu jumlah data diketahui':$progress['processed'].'/'.$progress['total'].' '.$progress['unit']) }}</small>
++    <small data-parse-count>{{ $progress['parse_status']==='failed'?($progress['recovery_message']??'Parsing gagal; periksa alasan pada hasil dokumen'):($progress['total']===null?'Menunggu jumlah data diketahui':$progress['processed'].'/'.$progress['total'].' '.$progress['unit']) }}</small>
+     <strong data-validation-percent>Validasi: {{ $progress['validation_percent'] }}%</strong>
+     <progress data-validation-bar max="100" value="{{ $progress['validation_percent'] }}" aria-label="Persentase pemeriksaan wajib yang lulus"></progress>
+     <small data-validation-count>{{ $progress['checks_passed'] }}/{{ $progress['checks_total'] }} pemeriksaan wajib lulus</small>
+@@ -22,7 +22,7 @@
+     @if($progressRun)
+     <a class="control-link" data-parse-recovery-link data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Spreadsheet Mapping','import_id'=>$progressRun->statement_import_id,'environment'=>$environment??null]) }}">Buka hasil &amp; tindakan parsing</a>
+     @if($progressRun->status==='failed' && $progressRun->error_code==='PARSER_MAPPING_REQUIRED')
+-    <small data-parse-mapping-help>Header kolom belum ditemukan. Periksa dokumen asli: jika tidak ada header, unduh ulang dari bank dengan judul kolom atau gunakan layout resmi yang telah diverifikasi. Mengulang proses tanpa memperbaiki sumber/mapping tidak menyelesaikan error.</small>
++    <small data-parse-mapping-help>Susunan kolom belum dikenali. Periksa worksheet dan judul kolom pada dokumen asli; format bank yang berbeda memerlukan mapping yang sesuai. Mengulang scan tanpa memperbaiki mapping tidak menyelesaikan error.</small>
+     @endif
+     @endif
+ </div>
+--- a/faros-app/resources/views/workspace/operations/statement-review.blade.php
++++ b/faros-app/resources/views/workspace/operations/statement-review.blade.php
+@@ -36,7 +36,7 @@
+         <p class="control-caption">Periode unduhan yang sudah dikonfirmasi digunakan kembali dan dicatat pada attempt baru.</p>
+         @endif
+         @if(in_array($selectedImport->format,['xlsx','xls'],true))<label>Worksheet Excel (nomor tab)<input type="number" name="mapping[sheet]" min="1" max="20" value="{{ $parseRuns->first()?->mapping['sheet']??1 }}" required></label>@endif
+-        <label>Urutan tanggal {{ strtoupper($selectedImport->format) }}<select name="mapping[date_order]"><option value="auto">Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??'auto')==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
++        <label>Urutan tanggal {{ strtoupper($selectedImport->format) }}<select name="mapping[date_order]"><option value="auto" @selected(($parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto'))==='auto')>Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto'))==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto'))==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto'))==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
+         <p class="control-caption">Pilih urutan yang dikonfirmasi dari sumber jika tanggal ambigu. Pilihan dicatat pada riwayat parsing; nilai rekening, periode dan saldo tetap diperiksa.</p>
+         <button type="submit" class="control-button control-primary" data-pending-label="Mengenali dokumen..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved')>Baca {{ in_array($selectedImport->format,['xlsx','xls'],true)?'Excel':'CSV' }} Otomatis & Tampilkan Preview</button>
+     </form>
+@@ -52,14 +52,14 @@
+         </form>
+     </details>
+     @endif
+-    @if($selectedImport->format==='csv' && $selectedStatement && $selectedEvidence && ($selectedEvidence['result']['metadata']['period_start']===null || isset($selectedEvidence['result']['period_confirmation'])))
++    @if(in_array($selectedImport->format,['csv','xlsx','xls'],true) && $selectedStatement && $selectedEvidence && ($selectedEvidence['result']['metadata']['period_start']===null || isset($selectedEvidence['result']['period_confirmation'])))
+     <details class="ops-details" id="csv-period-confirmation" @if($selectedStatement->period_start===null) open @endif>
+         <summary>Konfirmasi periode unduhan bank</summary>
+-        <p class="ops-note">CSV ini tidak mencantumkan periode laporan. Isi tanggal awal dan akhir yang dipilih saat mengunduh dari bank. Sistem memeriksa seluruh tanggal transaksi dan saldo terhadap periode ini; tanggal tidak diisi dari transaksi pertama/terakhir.</p>
++        <p class="ops-note">Dokumen ini tidak mencantumkan rentang periode laporan lengkap. Isi tanggal awal dan akhir yang dipilih saat mengunduh dari bank. Sistem memeriksa seluruh tanggal transaksi dan saldo terhadap periode ini; tanggal tidak diisi dari transaksi pertama/terakhir.</p>
+         <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" class="control-form" data-pending-form data-csv-period-confirmation>@csrf
+             <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
+             <input type="hidden" name="mapping[mode]" value="auto">
+-            <input type="hidden" name="mapping[date_order]" value="{{ $parseRuns->first()?->mapping['date_order']??'auto' }}">
++            <input type="hidden" name="mapping[date_order]" value="{{ $parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto') }}">
+             <label>Tanggal awal unduhan<input type="date" name="mapping[period][start]" value="{{ old('mapping.period.start',$selectedEvidence['result']['period_confirmation']['start']??'') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
+             <label>Tanggal akhir unduhan<input type="date" name="mapping[period][end]" value="{{ old('mapping.period.end',$selectedEvidence['result']['period_confirmation']['end']??'') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
+             <label class="ops-period-consent"><input type="checkbox" name="mapping[period][confirmed]" value="1" required> Saya memastikan periode ini sesuai pilihan unduhan bank.</label>
+@@ -82,14 +82,20 @@
+         <label>Mode PDF<select name="mapping[pdf_mode]"><option value="auto">Text layer, OCR jika diperlukan</option><option value="ocr">OCR seluruh halaman</option></select></label>
+         @foreach(['date'=>'Tanggal','reference'=>'Referensi','description'=>'Deskripsi','debit'=>'Debit','credit'=>'Kredit','balance'=>'Saldo','native_id'=>'ID transaksi bank (opsional)'] as $key=>$label)<label>Header {{ $label }}<input name="mapping[columns][{{ $key }}]" maxlength="80" placeholder="Otomatis dari header sumber"></label>@endforeach
+         <button type="submit" class="control-button control-primary" @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved') data-pending-label="Mengantrekan…">Jalankan Parsing</button>
+-    </form><p class="control-caption">Mapping membaca source, tidak menetapkan bukti verified. Header rekening, mata uang, saldo awal/akhir harus ada dalam dokumen. Untuk CSV tanpa periode, gunakan konfirmasi periode unduhan yang tercatat di atas. Layout PDF yang belum dikenali tetap perlu perbaikan, bukan dianggap lengkap.</p></details>
++    </form><p class="control-caption">Mapping membaca source, tidak menetapkan bukti verified. Header rekening, mata uang, saldo awal/akhir harus ada dalam dokumen. Untuk CSV atau Excel tanpa periode, gunakan konfirmasi periode unduhan yang tercatat di atas. Layout PDF yang belum dikenali tetap perlu perbaikan, bukan dianggap lengkap.</p></details>
+     @else<p class="ops-empty">Belum ada dokumen dalam scope. Upload dokumen dan selesaikan pemeriksaan malware untuk memulai parsing.</p>@endif
+ </x-ui.card>
+ <x-ui.card title="Validasi Sumber & Pemisahan Tugas" icon="shield">
+     @if($selectedStatement&&$selectedEvidence)
++    @php($uploadPeriod=$selectedEvidence['result']['upload_period']??null)
++    @if($uploadPeriod)
++    <p class="control-feedback {{ $uploadPeriod['conflict']?'error':'' }}" data-upload-period-summary><strong>Periode upload: {{ $uploadPeriod['start'] }} &mdash; {{ $uploadPeriod['end'] }}</strong><br>Periode pilihan pengguna &middot; versi {{ $uploadPeriod['version'] }} &middot; tersimpan di audit.</p>
++    <p class="ops-note" data-source-file-period>Periode asli file: {{ $uploadPeriod['source_period']['start']??'Tidak tercantum lengkap' }} &mdash; {{ $uploadPeriod['source_period']['end']??'Tidak tercantum lengkap' }}.</p>
++    @if($uploadPeriod['conflict'])<p class="control-feedback error" role="alert" data-upload-period-conflict>Periode upload berbeda dari cakupan file. Validasi periode ditahan; dokumen asli dan periode sumber tetap disimpan. Periksa pilihan unduhan sebelum melanjutkan.</p>@endif
++    @endif
+     <p><span class="control-pill {{ $selectedEvidence['validation']['validated']?'yes':'' }}">{{ $selectedEvidence['validation']['validated']?'Validasi struktur & saldo lulus':'Bukti sumber belum lengkap' }}</span> <span class="control-pill">{{ \App\Support\OperationMessage::status($selectedStatement->status) }}</span></p>
+-    <dl class="ops-source-facts"><dt>Bank</dt><dd data-statement-review-bank>{{ $selectedEvidence['account']->bank_code }}</dd><dt>Rekening</dt><dd data-statement-review-account>••••{{ $selectedEvidence['account']->last_six }} · {{ $selectedEvidence['account']->currency_code }}</dd><dt>Periode</dt><dd>{{ $selectedStatement->period_start??'Belum tersedia' }} — {{ $selectedStatement->period_end??'Belum tersedia' }}</dd><dt>Saldo awal / akhir</dt><dd>{{ $selectedStatement->opening_balance??'Belum tersedia' }} / {{ $selectedStatement->closing_balance??'Belum tersedia' }}</dd><dt>Mesin</dt><dd>{{ $selectedEvidence['result']['engine'] }}</dd><dt>Confidence OCR</dt><dd>Tidak tersedia · review independen wajib</dd><dt>Versi / baris / halaman</dt><dd>{{ $selectedStatement->version }} / {{ count($selectedEvidence['rows']) }} / {{ $selectedEvidence['result']['pages'] }}</dd></dl>
+-    @if(isset($selectedEvidence['result']['period_confirmation']))<p class="control-feedback" data-period-provenance>Periode {{ $selectedStatement->period_start }} ? {{ $selectedStatement->period_end }} berasal dari konfirmasi pilihan unduhan bank. Konfirmasi tersimpan pada riwayat audit; bukan header yang terbaca dari CSV.</p>@endif
++    <dl class="ops-source-facts"><dt>Bank</dt><dd data-statement-review-bank>{{ $selectedEvidence['account']->bank_code }}</dd><dt>Rekening</dt><dd data-statement-review-account>••••{{ $selectedEvidence['account']->last_six }} · {{ $selectedEvidence['account']->currency_code }}</dd><dt>{{ $uploadPeriod?'Periode validasi':'Periode' }}</dt><dd>{{ $selectedStatement->period_start??'Belum tersedia' }} — {{ $selectedStatement->period_end??'Belum tersedia' }}</dd><dt>Saldo awal / akhir</dt><dd>{{ $selectedStatement->opening_balance??'Belum tersedia' }} / {{ $selectedStatement->closing_balance??'Belum tersedia' }}</dd><dt>Mesin</dt><dd>{{ $selectedEvidence['result']['engine'] }}</dd><dt>Confidence OCR</dt><dd>Tidak tersedia · review independen wajib</dd><dt>Versi / baris / halaman</dt><dd>{{ $selectedStatement->version }} / {{ count($selectedEvidence['rows']) }} / {{ $selectedEvidence['result']['pages'] }}</dd></dl>
++    @if(isset($selectedEvidence['result']['period_confirmation']))<p class="control-feedback" data-period-provenance>Periode {{ $selectedStatement->period_start }} ? {{ $selectedStatement->period_end }} berasal dari konfirmasi pilihan unduhan bank. Konfirmasi tersimpan pada riwayat audit; bukan header yang terbaca dari dokumen.</p>@endif
+     @if(($selectedEvidence['validation']['checks']['account_identity']??false) && ($selectedEvidence['result']['metadata']['account']??null)!==strtoupper($selectedEvidence['account']->account_number))
+     <p class="control-feedback" data-account-identity-confirmation>Perbedaan nol di depan nomor rekening telah dikonfirmasi untuk sumber ini dan dicatat dalam audit. Nomor pada dokumen asli dan master rekening tetap dipertahankan.</p>
+     @endif
+--- a/faros-app/resources/views/workspace/operations/statements.blade.php
++++ b/faros-app/resources/views/workspace/operations/statements.blade.php
+@@ -18,6 +18,7 @@
+ @if($tab==='Upload Manual')
+ <div class="ops-grid"><x-ui.card title="Upload Rekening Koran" icon="statement"><form method="post" action="{{ route('intake.upload') }}" enctype="multipart/form-data" data-ops-upload>@csrf
+ @include('workspace.operations.upload-bank-account')
++@include('workspace.operations.upload-period')
+ <label class="ops-drop"><x-statements-icon name="upload" :size="45"/><strong>Pilih rekening koran</strong><span>Pilih PDF, CSV, XLS, atau XLSX</span><input name="file" type="file" accept=".pdf,.csv,.xls,.xlsx" required><small>Maksimal 10 MB. Format diperiksa di server; file aktif/berbahaya ditolak.</small></label><button class="control-button control-primary" type="submit" @disabled($uploadAccounts->isEmpty())>Upload & Periksa</button><div data-upload-progress hidden role="status"><progress max="100" value="0"></progress><span></span></div><p data-upload-feedback role="status" class="ops-note"></p></form></x-ui.card>
+ <x-ui.card title="Akun Bank & Identitas" icon="bank"><p class="control-caption">Identitas rekening disimpan terenkripsi; UI hanya menampilkan enam digit terakhir. Perusahaan dan environment harus sesuai sumber SAP.</p><div class="control-scroll"><table><thead><tr><th>Company</th><th>Bank / Rekening</th><th>Mata Uang</th><th>Environment</th></tr></thead><tbody>@forelse($accounts as $a)<tr><td>{{ $companies->firstWhere('id',$a->company_id)?->company_code }}</td><td>{{ $a->bank_code }} · ••••{{ $a->last_six }}</td><td>{{ $a->currency_code }}</td><td>{{ $a->environment }}</td></tr>@empty<tr><td colspan="4" class="ops-empty">Belum ada rekening bank terdaftar.</td></tr>@endforelse</tbody></table></div>@if($manage)@include('workspace.operations.bank-account-form')@endif</x-ui.card></div>
+ @elseif($tab==='Email Inbox')
+--- a/faros-app/resources/views/workspace/pages/statements.blade.php
++++ b/faros-app/resources/views/workspace/pages/statements.blade.php
+@@ -19,6 +19,7 @@
+ @if($tab==='Upload Manual')
+ <div class="ops-grid"><x-ui.card title="Upload Rekening Koran" icon="statement"><form method="post" action="{{ route('intake.upload') }}" enctype="multipart/form-data" data-ops-upload>@csrf
+ @include('workspace.operations.upload-bank-account')
++@include('workspace.operations.upload-period')
+ @if($uploadAccountLimitReached??false)<p class="ops-note" role="status">Lebih dari 500 rekening dapat diupload. Pilih perusahaan pada Sumber Global untuk mempersempit daftar.</p>@endif<label class="ops-drop"><x-statements-icon name="upload" :size="45"/><strong>Pilih rekening koran</strong><span>Pilih PDF, CSV, XLS, atau XLSX</span><input name="file" type="file" accept=".pdf,.csv,.xls,.xlsx" required><small>Maksimal 10 MB. Format diperiksa di server; file aktif/berbahaya ditolak.</small></label><button class="control-button control-primary" type="submit" @disabled($uploadAccounts->isEmpty())>Upload & Periksa</button><div data-upload-progress hidden role="status"><progress max="100" value="0"></progress><span></span></div><p data-upload-feedback role="status" class="ops-note"></p></form></x-ui.card>
+ @include('workspace.pages.bank-master')</div>
+ @elseif($tab==='Email Inbox')
+--- a/faros-app/public/js/control-v3.js
++++ b/faros-app/public/js/control-v3.js
+@@ -24,7 +24,7 @@
+         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
+         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
+         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
+-        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261214-doc-workspaces')).mount(root);
++        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261214-parsing-recovery')).mount(root);
+         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
+         if(root.querySelector('[data-cash-operations]'))(await import('./wc-operations.js')).mount(root);
+         root.dataset.ready='true';
+--- a/faros-app/public/js/operations-v3.js
++++ b/faros-app/public/js/operations-v3.js
+@@ -63,7 +63,7 @@
+         row.querySelectorAll('[data-parse-progress]').forEach(box=>{
+             box.querySelector('[data-parse-percent]').textContent='Parsing: '+d.parsing_percent+'%';
+             const bar=box.querySelector('[data-parse-bar]');if(d.total===null&&d.parse_status!=='failed')bar.removeAttribute('value');else bar.value=d.parsing_percent;
+-            box.querySelector('[data-parse-count]').textContent=d.parse_status==='failed'?'Parsing berhenti; periksa pesan error':(d.total===null?'Menunggu jumlah data diketahui':d.processed+'/'+d.total+' '+d.unit+(d.parsing_percent===99?' (finalisasi)':''));
++            box.querySelector('[data-parse-count]').textContent=d.parse_status==='failed'?(d.recovery_message||'Parsing gagal; periksa alasan pada hasil dokumen'):(d.total===null?'Menunggu jumlah data diketahui':d.processed+'/'+d.total+' '+d.unit+(d.parsing_percent===99?' (finalisasi)':''));
+             box.querySelector('[data-validation-percent]').textContent='Validasi: '+d.validation_percent+'%';
+             box.querySelector('[data-validation-bar]').value=d.validation_percent;
+             box.querySelector('[data-validation-count]').textContent=d.checks_passed+'/'+d.checks_total+' pemeriksaan wajib lulus';
+--- a/faros-app/app/Support/OperationMessage.php
++++ b/faros-app/app/Support/OperationMessage.php
+@@ -136,7 +136,9 @@
+             'PARSER_DIRECTION_AMBIGUOUS' => 'Arah transaksi belum jelas. Nominal harus mempunyai penanda DB/CR atau debit dan kredit terpisah.',
+             'PARSER_CSV_ROW_SHAPE' => 'Ada baris CSV yang tidak sesuai susunan kolom. Dokumen belum dianggap lengkap; periksa sumber atau hubungi administrator.',
+             'PARSER_ORDER_AMBIGUOUS' => 'Urutan tanggal tidak konsisten. Periksa urutan transaksi pada dokumen sumber.',
+-            'PARSER_MAPPING_REQUIRED','PARSER_AMBIGUOUS_COLUMNS' => 'Header kolom belum dikenali atau ambigu. Pilih delimiter dan nama kolom yang tepat, lalu ajukan parsing baru.',
++            'PARSER_MAPPING_REQUIRED','PARSER_AMBIGUOUS_COLUMNS' => 'Susunan kolom belum dikenali atau ambigu. Buka Lihat Hasil / Preview, periksa worksheet dan mapping; mengulang scan tidak memperbaiki susunan kolom.',
++            'PARSER_BALANCE_MISMATCH' => 'Total debit/kredit atau saldo berjalan tidak cocok dengan ringkasan sumber. Periksa dokumen asli sebelum mengajukan parsing baru.',
++            'PARSER_PERIOD_SOURCE_CONFLICT' => 'Periode konfirmasi atau tanggal transaksi bertentangan dengan bulan pada dokumen asli. Pilih rentang sesuai sumber.',
+             'PARSER_OCR_NOT_AVAILABLE','PARSER_OCR_FAILED','PARSER_OCR_INCOMPLETE' => 'OCR belum tersedia atau tidak berhasil membaca seluruh halaman. Periksa engine/bahasa atau gunakan PDF digital yang lengkap.',
+             'PARSER_FORMULA_NOT_SUPPORTED' => 'XLSX berisi formula. Gunakan ekspor bank berisi nilai asli; formula tidak dievaluasi.',
+             'PARSER_ROW_LIMIT','PARSER_PAGE_LIMIT','PARSER_TEXT_LIMIT' => 'Dokumen melebihi batas parser. Gunakan periode/berkas yang lebih pendek tanpa menghilangkan bukti sumber.',
+--- a/faros-app/app/Services/Intake/StatementIntake.php
++++ b/faros-app/app/Services/Intake/StatementIntake.php
+@@ -89,15 +89,16 @@
+         }, 3);
+     }
+ 
+-    public function upload(User $actor, int $accountId, #[\SensitiveParameter] string $path, #[\SensitiveParameter] string $filename, ?MailboxConnection $mailbox = null, ?string $message = null, ?string $attachment = null): StatementImport
++    public function upload(User $actor, int $accountId, #[\SensitiveParameter] string $path, #[\SensitiveParameter] string $filename, ?MailboxConnection $mailbox = null, ?string $message = null, ?string $attachment = null, ?array $period = null): StatementImport
+     {
+         $account = BankAccount::findOrFail($accountId);
+         app(AccessControl::class)->authorize($actor, 'bank.statement.upload', $account->company_id);
++        if($period!==null)$period=app(\App\Services\Parsing\StatementUploadPeriod::class)->validate($period);
+         $format = app(FileValidator::class)->inspect($path, $filename);
+         $checksum = hash_file('sha256', $path);
+         $ownedPath = null;
+         try {
+-            return DB::transaction(function () use ($actor, $account, $path, $filename, $mailbox, $message, $attachment, $format, $checksum, &$ownedPath) {
++            return DB::transaction(function () use ($actor, $account, $path, $filename, $mailbox, $message, $attachment, $format, $checksum, $period, &$ownedPath) {
+                 app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $account->company_id);
+                 $a = BankAccount::whereKey($account->id)->where('is_active', true)->lockForUpdate()->firstOrFail();
+                 if ($mailbox) {
+@@ -108,6 +109,13 @@
+                 }
+                 if ($existing = StatementImport::where('bank_account_id', $a->id)->where('checksum', $checksum)->first()) {
+                     $this->privatePath($existing);
++                    if($period!==null){
++                        $periodService=app(\App\Services\Parsing\StatementUploadPeriod::class);$prior=$periodService->read($existing);
++                        $selection=$periodService->record($actor,$existing,$period);
++                        if(($prior['event_id']??null)!==$selection['event_id'] && $existing->scan_status==='clean'){
++                            app(StatementParsing::class)->request($actor,$existing->id,['request_key'=>(string)Uuid::uuid5(Uuid::NAMESPACE_URL,'faros:upload-period:'.$selection['event_id'])]);
++                        }
++                    }
+                     app(AuditTrailService::class)->append('intake', 'import.duplicate', 'statement_import', $existing->id, $actor->id, $a->company_id, after: ['checksum' => $checksum]);
+                     $this->origin($existing, $actor, $mailbox, $message, $attachment);
+ 
+@@ -118,6 +126,7 @@
+                 Storage::disk('statements')->put($ownedPath, file_get_contents($path));
+                 $import = StatementImport::create(['id' => $id, 'company_id' => $a->company_id, 'bank_account_id' => $a->id, 'actor_id' => $actor->id, 'mailbox_connection_id' => $mailbox?->id, 'environment' => $a->environment, 'source' => $mailbox ? 'gmail' : 'manual', 'source_message_hash' => $message ? hash('sha256', $message) : null, 'source_attachment_hash' => $attachment ? hash('sha256', $attachment) : null, 'original_filename' => mb_substr(basename(str_replace('\\', '/', $filename)), 0, 255), 'format' => $format, 'size_bytes' => filesize($path), 'checksum' => $checksum, 'private_path' => $ownedPath, 'status' => 'quarantined', 'scan_status' => 'pending']);
+                 app(AuditTrailService::class)->append('intake', 'import.received', 'statement_import', $id, $actor->id, $a->company_id, after: ['checksum' => $checksum, 'environment' => $a->environment, 'status' => 'quarantined']);
++                if($period!==null)app(\App\Services\Parsing\StatementUploadPeriod::class)->record($actor,$import,$period);
+                 $this->origin($import, $actor, $mailbox, $message, $attachment);
+                 ScanStatement::dispatch($id)->onQueue('intake')->afterCommit();
+ 
+--- a/faros-app/app/Services/Parsing/CsvAutoMapper.php
++++ b/faros-app/app/Services/Parsing/CsvAutoMapper.php
+@@ -65,6 +65,8 @@
+         $candidates = [];
+         if (in_array($format, ['xlsx', 'xls'], true)) {
+             $source = app(SourceExtractor::class)->extract($path, $format, $mapping, $progress);
++            $namedExcel = app(CimbExcelLayout::class)->adapt($source);
++            if ($namedExcel) $source = $namedExcel['source'];
+             foreach (array_slice($source['grid'], 0, 100) as $index => $record) {
+                 if ($columns = $this->columns($record['cells'])) {
+                     $candidates[] = ['worksheet', $index, $columns];
+@@ -287,9 +289,9 @@
+         $source['text'] = $text;
+         $source['grid'] = $adapted;
+ 
+-        return ['source' => $source, 'source_records' => $grid, 'mapping' => array_merge($mapping, ['columns' => [], 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'order' => $order]),
++        return ['source' => $source, 'source_records' => $namedExcel['source_records'] ?? $grid, 'coverage_month'=>$namedExcel['coverage_month']??null, 'mapping' => array_merge($mapping, ['columns' => [], 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'order' => $order]),
+             'metadata_mapping' => ['date_format' => 'Y-m-d', 'amount_locale' => $locale],
+-            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'source_format' => $format, 'sheet' => in_array($format, ['xlsx', 'xls'], true) ? (int)($mapping['sheet'] ?? 1) : null, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'date_order' => $mapping['date_order'] ?? 'auto', 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $originalHeaders];
++            'detection' => ['mode' => 'auto', 'delimiter' => $delimiter, 'source_format' => $format, 'sheet' => in_array($format, ['xlsx', 'xls'], true) ? (int)($mapping['sheet'] ?? 1) : null, 'header_row' => $grid[$header]['source_row'], 'amount_locale' => $locale, 'order' => $order, 'date_order' => $mapping['date_order'] ?? 'auto', 'combined_amount' => ! isset($columns['debit'],$columns['credit']), 'year_from_source_period' => (bool) array_filter($transactions, fn ($r) => preg_match('/^\d{2}\/\d{2}$/D', trim($r['cells'][$columns['date']]))), 'fields' => array_keys($columns)], 'source_headers' => $namedExcel['source_headers'] ?? $originalHeaders];
+     }
+ 
+     private function direction(string $value): string
+--- a/faros-app/app/Services/Parsing/CsvPeriodConfirmation.php
++++ b/faros-app/app/Services/Parsing/CsvPeriodConfirmation.php
+@@ -27,7 +27,7 @@
+             'confirmed' => ['required', 'accepted'],
+         ])->passes();
+         if (! $valid || array_diff(array_keys($period), ['start', 'end', 'confirmed'])
+-            || ($period['confirmed'] ?? null) !== true || ($mapping['mode'] ?? '') !== 'auto' || $source->format !== 'csv'
++            || ($period['confirmed'] ?? null) !== true || ($mapping['mode'] ?? '') !== 'auto' || !in_array($source->format, ['csv','xlsx','xls'], true)
+             || \Carbon\CarbonImmutable::parse($period['start'])->diffInDays(\Carbon\CarbonImmutable::parse($period['end'])) > 366
+             || $run->source_checksum !== $source->checksum
+             || ! $event || $event->actor_id !== $run->actor_id || $event->company_id !== $source->company_id
+@@ -43,6 +43,15 @@
+             'start' => $run->mapping['period']['start'], 'end' => $run->mapping['period']['end']];
+     }
+ 
++    private function assertSourceCoverage(StatementParseRun $run, array $result): void
++    {
++        if (isset($result['coverage_month']) && (!preg_match('/^[0-9]{4}-(?:0[1-9]|1[0-2])$/D',$result['coverage_month'])
++            || substr($run->mapping['period']['start'],0,7)!==$result['coverage_month']
++            || substr($run->mapping['period']['end'],0,7)!==$result['coverage_month'])) {
++            throw new DomainException('PARSER_PERIOD_SOURCE_CONFLICT');
++        }
++    }
++
+     public function apply(StatementParseRun $run, array $result): array
+     {
+         $this->assertMapping($run);
+@@ -52,6 +61,7 @@
+         if ($result['metadata']['period_start'] !== null || $result['metadata']['period_end'] !== null) {
+             throw new DomainException('PARSER_PERIOD_SOURCE_PRESENT');
+         }
++        $this->assertSourceCoverage($run,$result);
+         $result['metadata']['period_start'] = $run->mapping['period']['start'];
+         $result['metadata']['period_end'] = $run->mapping['period']['end'];
+         $result['period_confirmation'] = $this->proof($run);
+@@ -70,6 +80,7 @@
+             return;
+         }
+         $expected = $this->proof($run);
++        $this->assertSourceCoverage($run,$result);
+         // MySQL JSON key order is canonicalized for comparison, not used as an integrity bypass.
+         $actual = $result['period_confirmation'] ?? [];
+         ksort($expected);
+--- a/faros-app/app/Services/Parsing/ParsingProgress.php
++++ b/faros-app/app/Services/Parsing/ParsingProgress.php
+@@ -67,7 +67,13 @@
+                 $live = [];
+             }
+ 
+-            return array_replace($base, $live, ['parsing_percent' => min(99, max(0, (int) ($live['parsing_percent'] ?? 0))), 'validation_state' => $run->status === 'failed' ? 'Parsing gagal; belum tervalidasi' : 'Belum dinilai']);
++            $action = $run->status === 'failed' ? match($run->error_code) {
++                'PARSER_DATE_AMBIGUOUS' => 'Perlu konfirmasi urutan tanggal. Buka hasil & tindakan parsing, pilih DD/MM/YYYY sesuai sumber, lalu baca ulang.',
++                'PARSER_MAPPING_REQUIRED','PARSER_AMBIGUOUS_COLUMNS' => 'Susunan kolom belum dikenali. Buka hasil & tindakan parsing untuk memeriksa worksheet atau mapping sumber.',
++                'PARSER_BALANCE_MISMATCH' => 'Total debit/kredit atau saldo berjalan berbeda dari sumber. Periksa dokumen asli; mengulang scan tidak memperbaiki perbedaan saldo.',
++                default => 'Parsing gagal; periksa alasan pada hasil dokumen sebelum mengulang.',
++            } : null;
++            return array_replace($base, $live, ['parsing_percent' => min(99, max(0, (int) ($live['parsing_percent'] ?? 0))), 'validation_state' => $run->status === 'failed' ? 'Parsing gagal; belum tervalidasi' : 'Belum dinilai', 'recovery_message'=>$action]);
+         }
+         try {
+             $s = BankStatement::where('statement_parse_run_id', $run->id)->firstOrFail();
+@@ -85,8 +91,9 @@
+             unset($contentChecks['period']);
+             $contentValid = ! in_array(false, $contentChecks, true);
+             $confirmedPeriod = isset($proof['result']['period_confirmation']);
++            $uploadedPeriod = isset($proof['result']['upload_period']);
+             $periodState = $missingPeriod ? 'Belum dikonfirmasi' : ($proof['validation']['checks']['period']
+-                ? ($confirmedPeriod ? 'Konfirmasi periode unduhan tercatat' : 'Terbaca dari dokumen') : 'Perlu diperiksa');
++                ? ($uploadedPeriod ? 'Periode upload tercatat' : ($confirmedPeriod ? 'Konfirmasi periode unduhan tercatat' : 'Terbaca dari dokumen')) : 'Perlu diperiksa');
+             $count = count($proof['rows']);
+             $automatic = AuditEvent::where('action', 'statement.auto_submitted')->where('entity_id', $s->id)->exists();
+             $state = match ($s->status) {
+--- a/faros-app/app/Services/Parsing/StatementEvidence.php
++++ b/faros-app/app/Services/Parsing/StatementEvidence.php
+@@ -30,6 +30,7 @@
+             throw new DomainException('STATEMENT_PARSE_AUDIT_MISSING');
+         }
+         app(CsvPeriodConfirmation::class)->verify($run, $result);
++        app(StatementUploadPeriod::class)->verify($run, $result);
+         if (($result['auto_mapping']['layout']??null)!==($run->mapping['layout']??null)) throw new DomainException('PARSER_LAYOUT_EVIDENCE_INVALID');
+         $rows = $result['rows'];
+         $corrections = StatementCorrection::where('bank_statement_id', $s->id)->orderBy('version')->get();
+--- a/faros-app/app/Services/Parsing/StatementParser.php
++++ b/faros-app/app/Services/Parsing/StatementParser.php
+@@ -98,6 +98,7 @@
+             $result['source_records'] = $auto['source_records'] ?? $source['grid'] ?? [];
+             $result['header_row'] = $auto['detection']['header_row'] ?? (isset($headerIndex) ? $source['grid'][$headerIndex]['source_row'] : null);
+         }
++        if (!empty($auto['coverage_month'])) $result['coverage_month']=$auto['coverage_month'];
+         return app(DerivedStatementBalances::class)->apply($result);
+     }
+ 
+--- a/faros-app/app/Services/Parsing/StatementParsing.php
++++ b/faros-app/app/Services/Parsing/StatementParsing.php
+@@ -27,6 +27,12 @@
+         $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order,period,layout,layout_confirmed'], 'mapping.layout' => ['sometimes', Rule::in([MaybankCsvLayout::NAME])], 'mapping.layout_confirmed' => ['exclude_without:mapping.layout','required','accepted'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80'], 'mapping.period' => ['sometimes', 'required', 'array:start,end,confirmed'], 'mapping.period.start' => ['required_with:mapping.period', 'date_format:Y-m-d'], 'mapping.period.end' => ['required_with:mapping.period', 'date_format:Y-m-d', 'after_or_equal:mapping.period.start', 'before_or_equal:'.now('Asia/Jakarta')->toDateString()], 'mapping.period.confirmed' => ['exclude_without:mapping.period', 'required', 'accepted']])->validate();
+         $mapping = array_merge(['delimiter' => 'comma', 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'sheet' => 1, 'pdf_mode' => 'auto', 'order' => 'ascending', 'columns' => []], $d['mapping'] ?? []);
+         $mapping['mode'] = $d['mapping']['mode'] ?? (in_array($i->format, ['csv', 'xlsx', 'xls'], true) && empty($d['mapping']) ? 'auto' : 'manual');
++        $policyDateOrder = !isset($d['mapping']['date_order']) && $mapping['mode'] === 'auto' && in_array($i->format, ['csv','xlsx','xls'], true);
++        if ($policyDateOrder) $mapping['date_order'] = config('parsing.default_date_order', 'auto');
++        if($selection=app(StatementUploadPeriod::class)->read($i)){
++            if(isset($mapping['period']))throw new DomainException('PARSER_PERIOD_SOURCE_PRESENT');
++            $mapping['upload_period']=$selection;
++        }
+         if (isset($mapping['layout'])) {
+             if ($i->format!=='csv' || $mapping['mode']!=='auto' || $this->ready($i)->bank_code!=='MAYBANK') {
+                 throw \Illuminate\Validation\ValidationException::withMessages(['mapping.layout'=>'Layout ini hanya untuk CSV MAYBANK otomatis yang telah dikonfirmasi.']);
+@@ -37,9 +43,9 @@
+             throw \Illuminate\Validation\ValidationException::withMessages(['mapping.date_order' => 'Urutan tanggal terkonfirmasi hanya untuk CSV atau Excel otomatis.']);
+         }
+         if (isset($mapping['period'])) {
+-            if ($i->format !== 'csv' || $mapping['mode'] !== 'auto'
++            if (!in_array($i->format, ['csv','xlsx','xls'], true) || $mapping['mode'] !== 'auto'
+                 || \Carbon\CarbonImmutable::parse($mapping['period']['start'])->diffInDays(\Carbon\CarbonImmutable::parse($mapping['period']['end'])) > 366) {
+-                throw \Illuminate\Validation\ValidationException::withMessages(['mapping.period' => 'Konfirmasi periode hanya untuk CSV otomatis, maksimal 366 hari.']);
++                throw \Illuminate\Validation\ValidationException::withMessages(['mapping.period' => 'Konfirmasi periode hanya untuk CSV atau Excel otomatis, maksimal 366 hari.']);
+             }
+             $mapping['period']['confirmed'] = true;
+             ksort($mapping['period']);
+@@ -49,9 +55,10 @@
+             unset($mapping['date_order']); // Preserve normalized mapping identity of earlier requests.
+         }
+         ksort($mapping['columns']);
++        if(isset($mapping['upload_period']))ksort($mapping['upload_period']);
+         ksort($mapping);
+ 
+-        return DB::transaction(function () use ($actor, $id, $d, $mapping, $i) {
++        return DB::transaction(function () use ($actor, $id, $d, $mapping, $i, $policyDateOrder) {
+             app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $i->company_id);
+             $source = StatementImport::whereKey($id)->lockForUpdate()->firstOrFail();
+             $key = hash('sha256', $d['request_key']);
+@@ -59,6 +66,7 @@
+                 $oldMapping = $old->mapping;
+                 $oldMapping['mode'] ??= 'manual';
+                 if (isset($oldMapping['period'])) { ksort($oldMapping['period']); }
++                if (isset($oldMapping['upload_period'])) { ksort($oldMapping['upload_period']); }
+                 ksort($oldMapping['columns']);
+                 ksort($oldMapping);
+                 if ($oldMapping !== $mapping) {
+@@ -68,6 +76,7 @@
+                 return $old;
+             }
+             $this->ready($source);
++            if(($mapping['upload_period']['event_id']??null)!==(app(StatementUploadPeriod::class)->read($source)['event_id']??null))throw new DomainException('PARSER_SOURCE_CHANGED');
+             if (BankStatement::where('approved_import_id', $id)->exists()) {
+                 throw new DomainException('PARSER_APPROVED_SOURCE_LOCKED');
+             }
+@@ -82,10 +91,10 @@
+                     after:['label'=>MaybankCsvLayout::NAME,'checksum'=>app(MaybankCsvLayout::class)->checksum($run),'reason_code'=>'USER_CONFIRMED_HEADERLESS_LAYOUT']);
+             }
+             if (isset($mapping['date_order']) && $mapping['mode'] === 'auto') {
+-                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => $this->mappingChecksum($mapping)]);
++                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => $this->mappingChecksum($mapping), 'reason_code' => $policyDateOrder ? 'ORGANIZATION_DATE_POLICY' : 'USER_CONFIRMED_DATE_ORDER']);
+             }
+             if (isset($mapping['period'])) {
+-                app(AuditTrailService::class)->append('statements', 'parse.period_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_EXPORT_PERIOD_CONFIRMED', 'reason_code' => 'bank_download_selection', 'checksum' => $this->mappingChecksum($mapping)]);
++                app(AuditTrailService::class)->append('statements', 'parse.period_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_EXPORT_PERIOD_CONFIRMED', 'reason_code' => 'bank_download_selection', 'checksum' => $this->mappingChecksum($mapping)]);
+             }
+             ParseStatement::dispatch($run->id)->onQueue('parsing')->afterCommit();
+ 
+@@ -109,6 +118,7 @@
+     {
+         if (isset($mapping['columns'])) { ksort($mapping['columns']); }
+         if (isset($mapping['period'])) { ksort($mapping['period']); }
++        if (isset($mapping['upload_period'])) { ksort($mapping['upload_period']); }
+         ksort($mapping);
+ 
+         return hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR));
+@@ -172,6 +182,8 @@
+                 }
+             });
+             $result = app(CsvPeriodConfirmation::class)->apply($run, $result);
++            $result = app(StatementUploadPeriod::class)->apply($run, $result);
++            $result = app(DerivedStatementBalances::class)->apply($result);
+             $validation = app(StatementValidation::class)->check($a, $result, $result['rows'], $source->checksum);
+             DB::transaction(function () use ($run, $source, $actor, $result, $validation) {
+                 app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $source->company_id);
+--- a/faros-app/app/Services/Parsing/StatementValidation.php
++++ b/faros-app/app/Services/Parsing/StatementValidation.php
+@@ -18,7 +18,7 @@
+             'account_identity' => $m['account'] !== null && ($m['account'] === strtoupper($account->account_number)
+                 || app(StatementAccountConfirmation::class)->matches($account, $m['account'], $sourceChecksum)),
+             'currency' => $m['currency'] !== null && $m['currency'] === $account->currency_code,
+-            'period' => $m['period_start'] !== null && $m['period_end'] !== null && $m['period_start'] <= $m['period_end'] && $m['period_end'] <= now('Asia/Jakarta')->toDateString() && (strtotime($m['period_end']) - strtotime($m['period_start'])) <= 366 * 86400,
++            'period' => !($result['upload_period']['conflict']??false) && $m['period_start'] !== null && $m['period_end'] !== null && $m['period_start'] <= $m['period_end'] && $m['period_end'] <= now('Asia/Jakarta')->toDateString() && (strtotime($m['period_end']) - strtotime($m['period_start'])) <= 366 * 86400,
+             'opening' => $m['opening'] !== null && $derivedEvidenceValid, 'closing' => $m['closing'] !== null && $derivedEvidenceValid,
+             'source_headers' => ! $m['ambiguous'], 'source_environment' => ! $m['synthetic'] || $account->environment === 'Testing',
+             'all_rows_read' => empty($result['unparsed']) && (count($rows) > 0 || $m['no_transactions']),
+--- a/faros-app/app/Http/Controllers/IntakeController.php
++++ b/faros-app/app/Http/Controllers/IntakeController.php
+@@ -160,10 +160,13 @@
+         if (! app(AccessControl::class)->companyIds($r->user(), 'bank.statement.upload')) {
+             app(AccessControl::class)->authorize($r->user(), 'bank.statement.upload');
+         }
+-        $d = $r->validate(['bank_account_id' => ['required', 'integer', 'exists:bank_accounts,id'], 'file' => ['required', 'file', 'max:10240']]);
++        $d = $r->validate(['bank_account_id' => ['required', 'integer', 'exists:bank_accounts,id'], 'file' => ['required', 'file', 'max:10240'],
++            'period_start'=>['nullable','required_with:period_end','date_format:Y-m-d'],
++            'period_end'=>['nullable','required_with:period_start','date_format:Y-m-d','after_or_equal:period_start','before_or_equal:'.now('Asia/Jakarta')->toDateString()]]);
+         try {
+             $file = $r->file('file');
+-            $i = app(StatementIntake::class)->upload($r->user(), (int) $d['bank_account_id'], $file->getRealPath(), $file->getClientOriginalName());
++            $i = app(StatementIntake::class)->upload($r->user(), (int) $d['bank_account_id'], $file->getRealPath(), $file->getClientOriginalName(),
++                period:!empty($d['period_start'])?['start'=>$d['period_start'],'end'=>$d['period_end']]:null);
+         } catch (DomainException $e) {
+             $this->rejected($r, $e);
+             if ($r->expectsJson()) {
+--- /dev/null
++++ b/faros-app/app/Services/Parsing/CimbExcelLayout.php
+@@ -0,0 +1,83 @@
++<?php
++
++namespace App\Services\Parsing;
++
++use App\Support\Decimal;
++use DomainException;
++
++/** Exact named signed-amount export; raw records are retained for the immutable inventory. */
++class CimbExcelLayout
++{
++    private const HEADER = ['Date','Time','Transaction Description','Exchange Rate','Transaction Amount','Balance'];
++
++    public function adapt(array $source): ?array
++    {
++        $headers = array_keys(array_filter($source['grid'], fn($r) => array_map('trim',$r['cells']) === self::HEADER));
++        if (!$headers) return null;
++        if (count($headers)!==1) throw new DomainException('PARSER_AMBIGUOUS_COLUMNS');
++        $header=$headers[0]; $raw=$source['grid']; $metadata=[]; $footer=[]; $rows=[]; $times=[];
++        foreach(array_slice($raw,0,$header) as $record){
++            $c=array_map('trim',$record['cells']);
++            if(in_array($c[0]??'', ['Account Number','Currency','Transaction History'],true)){
++                if(count($c)!==2 || isset($metadata[$c[0]]) || $c[1]==='') throw new DomainException('PARSER_AMBIGUOUS_COLUMNS');
++                $metadata[$c[0]]=$c[1];
++            }
++        }
++        if(!preg_match('/^[A-Z0-9-]+$/D',strtoupper($metadata['Account Number']??''))
++            || !preg_match('/^[A-Z]{3}$/D',$metadata['Currency']??'')) throw new DomainException('PARSER_MAPPING_REQUIRED');
++        foreach(array_slice($raw,$header+1,null,true) as $index=>$record){
++            $c=array_map('trim',$record['cells']);
++            if(!array_filter($c,fn($v)=>$v!==''))continue;
++            if(count($c)!==6)throw new DomainException('PARSER_CSV_ROW_SHAPE');
++            if(in_array($c[4],['Beginning Balance','Total Credit','Total Debit','Ending Balance'],true)){
++                if(array_filter(array_slice($c,0,4),fn($v)=>$v!=='') || isset($footer[$c[4]])) throw new DomainException('PARSER_AMBIGUOUS_COLUMNS');
++                $footer[$c[4]]=$this->money($c[5],in_array($c[4],['Beginning Balance','Ending Balance'],true));
++                $raw[$index]['verified_context']='EXCEL_REPORT_CONTEXT';
++                continue;
++            }
++            // Totals must follow every transaction. Do not discard unrecognized footer/transaction rows.
++            if($footer || !preg_match('/^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/D',$c[1])
++                || !in_array($c[3],['','-','1','1.00'],true) || !preg_match('/^[+-]/D',$c[4])) throw new DomainException('PARSER_MAPPING_REQUIRED');
++            $date=app(StatementParser::class)->date($c[0],'Y-m-d');
++            $amount=$this->money(substr($c[4],1),false);
++            if(Decimal::cmp($amount,'0')<=0)throw new DomainException('PARSER_DIRECTION_AMBIGUOUS');
++            $debit=$c[4][0]==='-'?$amount:'0.0000'; $credit=$c[4][0]==='+'?$amount:'0.0000';
++            $rows[]=['source_row'=>$record['source_row'],'page'=>$record['page'],'cells'=>[$date,$c[2],$debit,$credit,$this->money($c[5],true)]];
++            $times[]=$date.' '.$c[1];
++        }
++        if(!$rows || count($footer)!==4)throw new DomainException('PARSER_MAPPING_REQUIRED');
++        $asc=$times;$desc=$times;sort($asc);rsort($desc);
++        if($times!==$asc && $times!==$desc)throw new DomainException('PARSER_ORDER_AMBIGUOUS');
++        if(count(array_unique($times))!==count($times))throw new DomainException('PARSER_ORDER_AMBIGUOUS');
++        if($times!==$asc)$rows=array_reverse($rows);
++        $balance=$footer['Beginning Balance'];$debit=$credit='0.0000';
++        foreach($rows as $row){
++            $c=$row['cells'];$balance=Decimal::add(Decimal::sub($balance,$c[2]),$c[3]);
++            if(Decimal::cmp($balance,$c[4])!==0)throw new DomainException('PARSER_BALANCE_MISMATCH');
++            $debit=Decimal::add($debit,$c[2]);$credit=Decimal::add($credit,$c[3]);
++        }
++        if(Decimal::cmp($debit,$footer['Total Debit'])!==0 || Decimal::cmp($credit,$footer['Total Credit'])!==0
++            || Decimal::cmp($balance,$footer['Ending Balance'])!==0)throw new DomainException('PARSER_BALANCE_MISMATCH');
++        $lines=['Account: '.strtoupper($metadata['Account Number']),'Currency: '.$metadata['Currency'],
++            'Opening Balance: '.$footer['Beginning Balance'],'Closing Balance: '.$footer['Ending Balance']];
++        if(preg_match('/SYNTHETIC|BUKAN DOKUMEN BANK ASLI|TEST ONLY/i',$source['text']))$lines[]='FAROS SYNTHETIC TEST ONLY';
++        // A month name alone does not prove an export end date. Keep missing period until attributed confirmation.
++        $grid=[];
++        foreach($lines as $n=>$line)$grid[]=['source_row'=>$raw[0]['source_row'],'page'=>1,'cells'=>[$line]];
++        $grid[]=['source_row'=>$raw[$header]['source_row'],'page'=>1,'cells'=>['date','description','debit','credit','balance']];
++        $source['grid']=array_merge($grid,$rows);
++        $month=null;
++        $printedMonth=$metadata['Transaction History']??'';
++        if(preg_match('/^(January|February|March|April|May|June|July|August|September|October|November|December) [0-9]{4}$/D',$printedMonth)){
++            $month=\DateTimeImmutable::createFromFormat('!F Y',$printedMonth)->format('Y-m');
++            if(array_filter($rows,fn($r)=>substr($r['cells'][0],0,7)!==$month))throw new DomainException('PARSER_PERIOD_SOURCE_CONFLICT');
++        }
++        return ['source'=>$source,'source_records'=>$raw,'source_headers'=>self::HEADER,'coverage_month'=>$month];
++    }
++
++    private function money(string $value,bool $negative): string
++    {
++        if(!preg_match('/^-?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]{1,4})?$/D',$value))throw new DomainException('PARSER_NUMBER_AMBIGUOUS');
++        return Decimal::of($value,'international',$negative);
++    }
++}
+--- /dev/null
++++ b/faros-app/app/Services/Parsing/StatementUploadPeriod.php
+@@ -0,0 +1,89 @@
++<?php
++namespace App\Services\Parsing;
++
++use App\Models\{AuditEvent,BankStatement,StatementImport,StatementParseRun,User};
++use App\Services\{AccessControl,AuditTrailService};
++use Carbon\CarbonImmutable;
++use DomainException;
++use Illuminate\Support\Facades\{DB,Validator};
++
++/** Versioned upload intent, stored in existing signed audit and pinned by each immutable parse attempt. */
++class StatementUploadPeriod
++{
++    public function validate(array $input): array
++    {
++        $d=Validator::make($input,['start'=>['required','date_format:Y-m-d'],'end'=>['required','date_format:Y-m-d','after_or_equal:start','before_or_equal:'.now('Asia/Jakarta')->toDateString()]])->validate();
++        if(CarbonImmutable::parse($d['start'])->diffInDays(CarbonImmutable::parse($d['end']))>366)throw new DomainException('PARSER_PERIOD_SOURCE_CONFLICT');
++        return $d;
++    }
++
++    public function record(User $actor,StatementImport $source,array $input): array
++    {
++        app(AccessControl::class)->authorize($actor,'bank.statement.upload',$source->company_id);
++        $d=$this->validate($input);
++        return DB::transaction(function()use($actor,$source,$d){
++            app(AccessControl::class)->lockForMutation($actor,'bank.statement.upload',$source->company_id);
++            $i=StatementImport::whereKey($source->id)->lockForUpdate()->firstOrFail();
++            app(AccessControl::class)->lockForMutation($actor,'bank.statement.upload',$i->company_id);
++            $prior=$this->read($i);
++            if($prior && $prior['start']===$d['start'] && $prior['end']===$d['end'])return $prior;
++            if(BankStatement::where('approved_import_id',$i->id)->exists())throw new DomainException('PARSER_APPROVED_SOURCE_LOCKED');
++            if(StatementParseRun::where('statement_import_id',$i->id)->whereIn('status',['queued','running'])->exists())throw new DomainException('PARSER_ALREADY_PENDING');
++            $id=app(AuditTrailService::class)->append('intake','import.period_selected','statement_import',$i->id,$actor->id,$i->company_id,
++                after:['checksum'=>$i->checksum,'environment'=>$i->environment,'label'=>$d['start'].'/'.$d['end'],'version'=>($prior['version']??0)+1,'reason_code'=>'USER_SELECTED_UPLOAD_PERIOD']);
++            return $this->decode($i,AuditEvent::findOrFail($id));
++        },3);
++    }
++
++    public function read(StatementImport $source): ?array
++    {
++        $event=AuditEvent::where('module','intake')->where('action','import.period_selected')->where('entity_type','statement_import')->where('entity_id',$source->id)->orderByDesc('sequence')->first();
++        return $event?$this->decode($source,$event):null;
++    }
++
++    private function decode(StatementImport $source,AuditEvent $event): array
++    {
++        $d=$event->after_data;
++        if($event->module!=='intake'||$event->action!=='import.period_selected'||$event->entity_type!=='statement_import'||$event->entity_id!==$source->id
++            ||$event->company_id!==$source->company_id||($d['checksum']??null)!==$source->checksum||($d['environment']??null)!==$source->environment
++            ||!preg_match('~^([0-9]{4}-[0-9]{2}-[0-9]{2})/([0-9]{4}-[0-9]{2}-[0-9]{2})$~D',$d['label']??'',$m)
++            ||!app(AuditTrailService::class)->authenticate($event->id))throw new DomainException('PARSER_PERIOD_EVIDENCE_INVALID');
++        $range=$this->validate(['start'=>$m[1],'end'=>$m[2]]);
++        return $range+['event_id'=>$event->id,'version'=>(int)$d['version']];
++    }
++
++    private function pinned(StatementParseRun $run): ?array
++    {
++        $selection=$run->mapping['upload_period']??null;
++        if($selection===null)return null;
++        $source=StatementImport::findOrFail($run->statement_import_id);
++        $event=AuditEvent::find($selection['event_id']??'');
++        if(!$event||$run->source_checksum!==$source->checksum)throw new DomainException('PARSER_PERIOD_EVIDENCE_INVALID');
++        $expected=$this->decode($source,$event);ksort($expected);ksort($selection);
++        if($expected!==$selection)throw new DomainException('PARSER_PERIOD_EVIDENCE_INVALID');
++        return $expected;
++    }
++
++    public function apply(StatementParseRun $run,array $result): array
++    {
++        $p=$this->pinned($run);if(!$p)return $result;
++        $original=['start'=>$result['metadata']['period_start'],'end'=>$result['metadata']['period_end']];
++        $missing=$original['start']===null&&$original['end']===null;
++        $conflict=(!$missing&&($original['start']!==$p['start']||$original['end']!==$p['end']))
++            ||(isset($result['coverage_month'])&&(substr($p['start'],0,7)!==$result['coverage_month']||substr($p['end'],0,7)!==$result['coverage_month']));
++        if($missing){$result['metadata']['period_start']=$p['start'];$result['metadata']['period_end']=$p['end'];}
++        $result['upload_period']=$p+['basis'=>'user_selected_upload','source_period'=>$original,'conflict'=>$conflict];
++        return $result;
++    }
++
++    public function verify(StatementParseRun $run,array $result): void
++    {
++        $p=$this->pinned($run);
++        if(!$p){if(isset($result['upload_period']))throw new DomainException('PARSER_PERIOD_EVIDENCE_INVALID');return;}
++        $proof=$result['upload_period']??null;
++        if(!is_array($proof)||!isset($proof['source_period'])||array_keys($proof['source_period'])!==['start','end'])throw new DomainException('PARSER_PERIOD_EVIDENCE_INVALID');
++        $original=$result;$original['metadata']['period_start']=$proof['source_period']['start'];$original['metadata']['period_end']=$proof['source_period']['end'];unset($original['upload_period']);
++        $rebuilt=$this->apply($run,$original);$expected=$rebuilt['upload_period'];ksort($expected);ksort($proof);
++        if($expected!==$proof||$rebuilt['metadata']!==$result['metadata'])throw new DomainException('PARSER_PERIOD_EVIDENCE_INVALID');
++    }
++}
+--- /dev/null
++++ b/faros-app/resources/views/workspace/operations/upload-period.blade.php
+@@ -0,0 +1,5 @@
++<div class="control-form" data-upload-period>
++    <label>Periode rekening koran — mulai<input type="date" name="period_start" value="{{ old('period_start') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
++    <label>Periode rekening koran — selesai<input type="date" name="period_end" value="{{ old('period_end') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
++</div>
++<p class="ops-note">Pilih rentang saat mengunduh rekening koran. Periode ini ditampilkan sebagai periode upload dan dicatat di audit. Periode asli file tetap disimpan; perbedaan harus diperiksa sebelum validasi dinyatakan lengkap.</p>
+--- /dev/null
++++ b/faros-app/tests/Feature/CimbExcelParsingTest.php
+@@ -0,0 +1,89 @@
++<?php
++namespace Tests\Feature;
++
++use App\Models\BankAccount;
++use App\Services\Parsing\{CimbExcelLayout,StatementParser,StatementValidation};
++use DomainException;
++use Tests\TestCase;
++
++class CimbExcelParsingTest extends TestCase
++{
++    private function source(): array
++    {
++        $cells=[['Account Number','QA00001234'],['Name','SYNTHETIC TEST ONLY'],['Currency','IDR'],['Transaction History','December 2026'],
++            ['Date','Time','Transaction Description','Exchange Rate','Transaction Amount','Balance'],
++            ['2026-12-08','02:04:57','Synthetic debit','-','-200.25','1,499.75'],
++            ['2026-12-07','17:31:01','Synthetic credit','-','+700.00','1,700.00'],
++            ['','','','','Beginning Balance','1,000.00'],['','','','','Total Credit','700.00'],
++            ['','','','','Total Debit','200.25'],['','','','','Ending Balance','1,499.75']];
++        return ['grid'=>array_map(fn($i,$c)=>['source_row'=>$i+7,'page'=>1,'cells'=>$c],array_keys($cells),$cells),
++            'text'=>implode("\n",array_map(fn($c)=>implode(' ',$c),$cells)),'pages'=>1,'engine'=>'xlsx','date1904'=>false,'confidence'=>null];
++    }
++
++    private function parse(array $source): array
++    {
++        $path=tempnam(sys_get_temp_dir(),'faros-cimb-');
++        try {
++            // Exercise the real XLSX extractor, not just a mocked normalized result.
++            $book=new \PhpOffice\PhpSpreadsheet\Spreadsheet;
++            foreach($source['grid'] as $r)foreach($r['cells'] as $col=>$value)$book->getActiveSheet()->setCellValueExplicit([$col+1,$r['source_row']],$value,\PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
++            (new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($book))->save($path);$book->disconnectWorksheets();
++            return app(StatementParser::class)->parse($path,'xlsx',['mode'=>'auto','date_order'=>'dmy','inventory_errors'=>true],fn()=>null);
++        } finally {unlink($path);}
++    }
++
++    public function test_signed_export_preserves_original_rows_and_missing_period_without_fabricating_approval(): void
++    {
++        $src=$this->source();$r=$this->parse($src);
++        $this->assertCount(2,$r['rows']);$this->assertSame('2026-12-07',$r['rows'][0]['date']);
++        $this->assertSame('700.0000',$r['rows'][0]['credit']);$this->assertSame('200.2500',$r['rows'][1]['debit']);
++        $this->assertSame('1000.0000',$r['metadata']['opening']);$this->assertSame('1499.7500',$r['metadata']['closing']);
++        $this->assertNull($r['metadata']['period_end']);$this->assertTrue($r['metadata']['synthetic']);
++        $this->assertSame('2026-12',$r['coverage_month']);
++        $this->assertSame($src['grid'][5]['cells'],$r['source_records'][5]['cells']);
++        $this->assertSame('EXCEL_REPORT_CONTEXT',$r['source_records'][7]['verified_context']);
++        $a=(new BankAccount)->forceFill(['id'=>999,'company_id'=>999,'account_number'=>'QA00001234','currency_code'=>'IDR','environment'=>'Testing']);
++        $q=app(StatementValidation::class)->check($a,$r,$r['rows']);
++        $this->assertSame(['period'],array_keys(array_filter($q['checks'],fn($v)=>!$v)));
++        $a->environment='Production';$this->assertFalse(app(StatementValidation::class)->check($a,$r,$r['rows'])['checks']['source_environment']);
++    }
++
++    public function test_changed_total_balance_unsigned_fx_unknown_or_duplicate_rows_never_pass(): void
++    {
++        foreach(['total','balance','unsigned','fx','unknown','duplicate','header'] as $variant){
++            $s=$this->source();
++            match($variant){
++                'total'=>$s['grid'][9]['cells'][5]='200.26',
++                'balance'=>$s['grid'][5]['cells'][5]='1499.76',
++                'unsigned'=>$s['grid'][5]['cells'][4]='200.25',
++                'fx'=>$s['grid'][5]['cells'][3]='1.5',
++                'unknown'=>$s['grid'][]=['source_row'=>99,'page'=>1,'cells'=>['','','','','Unknown','10']],
++                'duplicate'=>$s['grid'][]=$s['grid'][9],
++                'header'=>$s['grid'][]=$s['grid'][4],
++            };
++            try{app(CimbExcelLayout::class)->adapt($s);$this->fail('Accepted '.$variant);}catch(DomainException $e){$this->assertStringStartsWith('PARSER_',$e->getMessage());}
++        }
++    }
++
++    public function test_unrecognized_schema_is_left_to_existing_mapper(): void
++    {
++        $s=$this->source();$s['grid'][4]['cells'][4]='Amount';
++        $this->assertNull(app(CimbExcelLayout::class)->adapt($s));
++    }
++
++    public function test_negative_bank_balances_remain_exact(): void
++    {
++        $s=$this->source();$s['grid'][7]['cells'][5]='-1,000.00';$s['grid'][6]['cells'][5]='-300.00';
++        $s['grid'][5]['cells'][5]='-500.25';$s['grid'][10]['cells'][5]='-500.25';
++        $r=$this->parse($s);$this->assertSame('-1000.0000',$r['metadata']['opening']);
++        $this->assertSame('-500.2500',$r['metadata']['closing']);
++        $this->assertSame('-300.0000',$r['rows'][0]['balance']);
++    }
++
++    public function test_printed_month_cannot_conflict_with_transactions(): void
++    {
++        $s=$this->source();$s['grid'][3]['cells'][1]='November 2026';
++        $this->expectExceptionMessage('PARSER_PERIOD_SOURCE_CONFLICT');
++        app(CimbExcelLayout::class)->adapt($s);
++    }
++}
+--- /dev/null
++++ b/faros-app/tests/Feature/StatementUploadPeriodTest.php
+@@ -0,0 +1,127 @@
++<?php
++namespace Tests\Feature;
++
++use App\Jobs\{ParseStatement,ScanStatement};
++use App\Models\{AuditEvent,BankAccount,BankStatement,Role,StatementParseRun,User};
++use App\Services\{AuditTrailService,SecurityAdministration,SecurityCatalog};
++use App\Services\Intake\{MalwareScanner,StatementIntake};
++use App\Services\Parsing\{StatementEvidence,StatementParsing,StatementUploadPeriod};
++use DomainException;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\{DB,Http,Queue,Storage};
++use Illuminate\Support\Str;
++use Tests\TestCase;
++
++class StatementUploadPeriodTest extends TestCase
++{
++    use DatabaseTransactions;
++    private User $maker;
++    private BankAccount $account;
++
++    protected function setUp(): void
++    {
++        parent::setUp();Queue::fake();Http::preventStrayRequests();Storage::fake('statements');config(['v2.inventory'=>true]);
++        app(SecurityCatalog::class)->install();$admin=User::factory()->create();$this->maker=User::factory()->create();
++        foreach([[$admin,'system_admin'],[$this->maker,'finance_staff']] as [$u,$role])DB::table('user_roles')->insert(['user_id'=>$u->id,'role_id'=>Role::where('code',$role)->value('id')]);
++        $c=app(SecurityAdministration::class)->company($admin,['company_code'=>'UPLOAD_PERIOD_QA','company_name'=>'Synthetic upload period QA']);
++        app(SecurityAdministration::class)->grantCompany($admin,$this->maker->id,$c->id,true,false);
++        $this->account=app(StatementIntake::class)->account($admin,['company_id'=>$c->id,'environment'=>'Testing','bank_code'=>'QA','account_number'=>'QA00001234','currency_code'=>'IDR']);
++        $this->mock(MalwareScanner::class)->shouldReceive('scan')->andReturn('clean');
++    }
++
++    private function upload(bool $missing=true,array $period=['start'=>'2026-11-01','end'=>'2026-11-02']): \App\Models\StatementImport
++    {
++        $csv=file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'));
++        if($missing)$csv=preg_replace('/^#Period (?:Start|End):[^\r\n]*\R/m','',$csv);
++        $path=tempnam(sys_get_temp_dir(),'faros-upload-period-');
++        try{file_put_contents($path,$csv);return app(StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic.csv',period:$period);}
++        finally{unlink($path);}
++    }
++
++    private function execute(\App\Models\StatementImport $i): array
++    {
++        (new ScanStatement($i->id))->handle();$run=StatementParseRun::where('statement_import_id',$i->id)->latest()->firstOrFail();
++        (new ParseStatement($run->id))->handle();$run->refresh();
++        $this->assertSame('completed',$run->status,$run->error_code??'');
++        return [$run,BankStatement::where('statement_parse_run_id',$run->id)->sole()];
++    }
++
++    public function test_upload_period_flows_through_scan_worker_to_signed_complete_source_and_ui(): void
++    {
++        $i=$this->upload();$p=app(StatementUploadPeriod::class)->read($i);
++        $this->assertTrue(app(AuditTrailService::class)->authenticate($p['event_id']));
++        [$run,$s]=$this->execute($i);$proof=app(StatementEvidence::class)->check($s);
++        $this->assertTrue($proof['validation']['validated']);$this->assertSame('2026-11-02',$s->period_end);
++        $this->assertSame($p['event_id'],$run->mapping['upload_period']['event_id']);
++        $this->assertSame($run->id,app(StatementParsing::class)->request($this->maker,$i->id,['request_key'=>(string)\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,'faros:auto-parse:'.$i->id)])->id);
++        $this->assertNull($proof['result']['upload_period']['source_period']['start']);
++        $this->assertSame('submitted',$s->status);$this->assertNull($s->approved_at);
++        $this->actingAs($this->maker)->get('/workspace/statements?'.http_build_query(['mode'=>'operational','tab'=>'Spreadsheet Mapping','environment'=>'Testing','import_id'=>$i->id]))
++            ->assertOk()->assertSee('Periode upload: 2026-11-01')->assertSee('Validasi: 100%');
++        Http::assertNothingSent();
++    }
++
++    public function test_different_source_period_is_preserved_and_never_silently_validated(): void
++    {
++        $i=$this->upload(false,['start'=>'2026-11-01','end'=>'2026-11-03']);
++        [$run,$s]=$this->execute($i);$proof=app(StatementEvidence::class)->check($s);
++        $this->assertFalse($proof['validation']['checks']['period']);$this->assertSame('2026-11-02',$s->period_end);
++        $this->assertSame('2026-11-03',$proof['result']['upload_period']['end']);$this->assertTrue($proof['result']['upload_period']['conflict']);
++        $this->assertSame('draft',$s->status);
++        $this->actingAs($this->maker)->get('/workspace/statements?'.http_build_query(['mode'=>'operational','tab'=>'Spreadsheet Mapping','environment'=>'Testing','import_id'=>$i->id]))
++            ->assertOk()->assertSee('data-upload-period-conflict',false);
++    }
++
++    public function test_matching_source_period_is_valid_and_upload_choice_is_primary(): void
++    {
++        $i=$this->upload(false);[$run,$s]=$this->execute($i);$p=app(StatementEvidence::class)->check($s);
++        $this->assertTrue($p['validation']['validated']);$this->assertFalse($p['result']['upload_period']['conflict']);
++        $this->assertSame('2026-11-01',$p['result']['upload_period']['source_period']['start']);
++    }
++
++    public function test_revision_is_idempotent_preserves_pinned_old_run_and_approved_import_is_locked(): void
++    {
++        $i=$this->upload();[$run,$s]=$this->execute($i);$svc=app(StatementUploadPeriod::class);$original=$svc->read($i);
++        $this->assertSame($original,$svc->record($this->maker,$i,['start'=>'2026-11-01','end'=>'2026-11-02']));
++        $next=$svc->record($this->maker,$i,['start'=>'2026-11-01','end'=>'2026-11-03']);$this->assertSame(2,$next['version']);
++        $this->assertTrue(app(StatementEvidence::class)->check($s)['validation']['validated']);
++        $s->update(['approved_import_id'=>$i->id]); // Isolated conservative lock fixture; no claimed business approval.
++        $this->expectExceptionMessage('PARSER_APPROVED_SOURCE_LOCKED');$svc->record($this->maker,$i,['start'=>'2026-11-01','end'=>'2026-11-04']);
++    }
++
++    public function test_pending_job_and_unauthorized_actor_cannot_change_period(): void
++    {
++        $i=$this->upload();(new ScanStatement($i->id))->handle();$svc=app(StatementUploadPeriod::class);
++        try{$svc->record($this->maker,$i,['start'=>'2026-11-01','end'=>'2026-11-03']);$this->fail('Pending selection changed');}
++        catch(DomainException $e){$this->assertSame('PARSER_ALREADY_PENDING',$e->getMessage());}
++        $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
++        $svc->record(User::factory()->create(),$i,['start'=>'2026-11-01','end'=>'2026-11-02']);
++    }
++
++    public function test_tampered_pinned_selection_is_rejected_and_bad_range_never_queues(): void
++    {
++        $i=$this->upload();(new ScanStatement($i->id))->handle();$run=StatementParseRun::where('statement_import_id',$i->id)->sole();
++        $map=$run->mapping;$map['upload_period']['end']='2026-11-03';$run->update(['mapping'=>$map]);
++        app(StatementParsing::class)->execute($run->id);
++        $this->assertSame('failed',$run->fresh()->status);$this->assertFalse(BankStatement::where('statement_parse_run_id',$run->id)->exists());
++        $this->expectException(\Illuminate\Validation\ValidationException::class);
++        app(StatementUploadPeriod::class)->record($this->maker,$i,['start'=>'2026-11-03','end'=>'2026-11-01']);
++    }
++
++    public function test_upload_form_requires_visible_period_controls(): void
++    {
++        $this->actingAs($this->maker)->get('/workspace/statements?mode=operational&tab=Upload+Manual&environment=Testing')
++            ->assertOk()->assertSee('name="period_start"',false)->assertSee('name="period_end"',false)->assertSee('data-upload-period',false);
++    }
++
++    public function test_http_upload_passes_period_to_quarantine_and_rejects_incomplete_range(): void
++    {
++        $input=['bank_account_id'=>$this->account->id,'file'=>new \Illuminate\Http\UploadedFile(resource_path('fixtures/parsing/statement-valid.csv'),'synthetic.csv',null,null,true),
++            'period_start'=>'2026-11-01','period_end'=>'2026-11-02'];
++        $this->actingAs($this->maker)->postJson(route('intake.upload'),$input)->assertCreated();
++        $i=\App\Models\StatementImport::where('bank_account_id',$this->account->id)->sole();
++        $this->assertSame('2026-11-02',app(StatementUploadPeriod::class)->read($i)['end']);
++        $this->assertSame('quarantined',$i->status);
++        unset($input['period_end']);$this->postJson(route('intake.upload'),$input)->assertUnprocessable()->assertJsonValidationErrors('period_end');
++    }
++}
+--- /dev/null
++++ b/scripts/parsing-recurrence-browser.py
+@@ -0,0 +1,62 @@
++import ast,base64,json,os,re,shutil,subprocess,tempfile,time,urllib.request
++from pathlib import Path
++ROOT=Path(__file__).resolve().parent.parent
++OUT=ROOT/'docs/evidence/parsing-recurrence/2026-12-14'
++tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP'],type_ignores=[]),'<cdp>','exec'),globals())
++profile=Path(tempfile.mkdtemp(prefix='faros-parsing-recurrence-'))
++browser=subprocess.Popen([str(Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
++checks=[]
++def check(name,passed):
++    checks.append({'name':name,'passed':bool(passed)})
++    if not passed:raise RuntimeError(name)
++try:
++    for _ in range(100):
++        try:port=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++        except (OSError,IndexError):time.sleep(.1)
++    pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
++    c=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'))
++    c.call('Page.enable');c.call('Runtime.enable')
++    c.call('Page.navigate',{'url':'http://127.0.0.1:8871/login'});time.sleep(.4)
++    for id,score in [('43475295',100),('91956e6d',100),('b0fa989c',100),('f73baeeb',100)]:
++        html=re.sub(r'<script\b[^>]*>.*?</script>','',(OUT/f'{id}.html').read_text(encoding='utf8'),flags=re.S|re.I)
++        for width in [1440,390]:
++            prefix=f'{id}-{width}'
++            c.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':1000,'deviceScaleFactor':1,'mobile':False})
++            c.call('Page.setDocumentContent',{'frameId':c.call('Page.getFrameTree')['frameTree']['frame']['id'],'html':html})
++            for _ in range(100):
++                if c.js('[...document.querySelectorAll("link[rel=stylesheet]")].every(x=>!!x.sheet)'):break
++                time.sleep(.05)
++            check(prefix+'_styles',c.js('document.querySelectorAll("link[rel=stylesheet]").length>2 && [...document.querySelectorAll("link[rel=stylesheet]")].every(x=>!!x.sheet)'))
++            check(prefix+'_no_overflow',c.js('document.documentElement.scrollWidth<=innerWidth+1'))
++            check(prefix+'_parsing_complete',c.js('document.querySelector("[data-parse-bar]").value')==100)
++            check(prefix+'_validation',c.js('document.querySelector("[data-validation-bar]").value')==score)
++            check(prefix+'_date_policy',c.js('document.querySelector("[name=\\"mapping[date_order]\\"]").value')=='dmy')
++            check(prefix+'_period_form',c.js('!!document.querySelector("[data-csv-period-confirmation]")')==(score==92))
++            check(prefix+'_uploaded_period_primary',c.js('!!document.querySelector("[data-upload-period-summary]")')==(id in ['b0fa989c','f73baeeb']))
++            check(prefix+'_approve_disabled',c.js('[...document.querySelectorAll("form[action*=approve] button")].every(b=>b.disabled)'))
++            c.js('document.querySelector(".ops-parser-grid").scrollIntoView({block:"start"})')
++            c.js('document.querySelectorAll("td").forEach(e=>e.style.filter="blur(4px)")')
++            (OUT/f'{prefix}.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot',{'format':'png','captureBeyondViewport':False})['data']))
++    html=re.sub(r'<script\b[^>]*>.*?</script>','',(OUT/'upload.html').read_text(encoding='utf8'),flags=re.S|re.I)
++    for width in [1440,390]:
++        prefix=f'upload-{width}'
++        c.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':1000,'deviceScaleFactor':1,'mobile':False})
++        c.call('Page.setDocumentContent',{'frameId':c.call('Page.getFrameTree')['frameTree']['frame']['id'],'html':html})
++        for _ in range(100):
++            if c.js('[...document.querySelectorAll("link[rel=stylesheet]")].every(x=>!!x.sheet)'):break
++            time.sleep(.05)
++        check(prefix+'_start_required',c.js('document.querySelector("[name=period_start]").required'))
++        check(prefix+'_end_required',c.js('document.querySelector("[name=period_end]").required'))
++        check(prefix+'_no_default_financial_date',c.js('document.querySelector("[name=period_start]").value==="" && document.querySelector("[name=period_end]").value===""'))
++        check(prefix+'_no_overflow',c.js('document.documentElement.scrollWidth<=innerWidth+1'))
++        c.js('document.querySelector("[data-upload-period]").scrollIntoView({block:"center"});document.querySelectorAll("td").forEach(e=>e.style.filter="blur(4px)")')
++        (OUT/f'{prefix}.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot',{'format':'png','captureBeyondViewport':False})['data']))
++    (OUT/'browser-checks.json').write_text(json.dumps({'checks':checks,'provenance':'Masked actual authorized Blade; native Chrome at1440/390. Scripts removed; no business POST/approval or logged-in business UAT.'},indent=2),encoding='utf8')
++    print(json.dumps({'checks':len(checks),'passed':sum(x['passed'] for x in checks)}))
++finally:
++    browser.terminate()
++    try:browser.wait(timeout=8)
++    except subprocess.TimeoutExpired:browser.kill();browser.wait(timeout=8)
++    resolved=profile.resolve()
++    if resolved.parent==Path(tempfile.gettempdir()).resolve() and resolved.name.startswith('faros-parsing-recurrence-'):shutil.rmtree(resolved,ignore_errors=True)
+--- /dev/null
++++ b/scripts/parsing-recurrence-completion.php
+@@ -0,0 +1,10 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++$dir=__DIR__.'/../docs/evidence/parsing-recurrence/2026-12-14';$path=$dir.'/delivery-manifest.json';$m=json_decode(file_get_contents($path),true,flags:JSON_THROW_ON_ERROR);
++if($m['tests_passed']<114||$m['tests_failed']!==0||$m['browser_checks']!==72||!$m['reverse_patch_checked']||!$m['all_actual_sources_passed'])throw new RuntimeException('DELIVERY_NOT_READY');
++foreach($m['files'] as $file=>$entry)if(!hash_equals($entry['after_sha256'],hash_file('sha256',__DIR__.'/../'.$file)))throw new RuntimeException('OWNED_SOURCE_CHANGED');
++$audit=app(App\Services\AuditTrailService::class);$checksum=hash_file('sha256',$path);
++$event=$audit->append('intake','maintenance.parsing_recurrence_completed','engineering_delivery',after:['checksum'=>$checksum,'status'=>'VERIFIED_LOCAL','counts'=>['tests'=>$m['tests_passed'],'assertions'=>$m['assertions'],'browser_checks'=>$m['browser_checks'],'source_documents'=>4],
++    'description'=>'DD/MM/YYYY organization policy, strict signed CIMB Excel support, pinned versioned upload periods and preserved source conflicts; four actual MAP imports pass all thirteen checks. Original source files/failed attempts retained, review separate from approval, no SAP write or financial approval action. Daily current-user signature updater verified; opt-in scanner tests skipped.']);
++$out=['audit_id'=>$event,'authenticated'=>$audit->authenticate($event),'manifest_sha256'=>$checksum,'at'=>gmdate('c')];if(!$out['authenticated'])throw new RuntimeException('COMPLETION_AUDIT_INVALID');file_put_contents($dir.'/completion.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);
+--- /dev/null
++++ b/scripts/parsing-recurrence-delivery.py
+@@ -0,0 +1,34 @@
++from pathlib import Path
++import difflib,hashlib,json,subprocess,xml.etree.ElementTree as ET
++ROOT=Path(__file__).resolve().parent.parent;OUT=ROOT/'docs/evidence/parsing-recurrence/2026-12-14'
++pre=OUT/'preimages'
++files=[p.relative_to(pre).as_posix() for p in pre.rglob('*') if p.is_file()]
++files += ['faros-app/app/Services/Parsing/CimbExcelLayout.php','faros-app/app/Services/Parsing/StatementUploadPeriod.php','faros-app/resources/views/workspace/operations/upload-period.blade.php','faros-app/tests/Feature/CimbExcelParsingTest.php','faros-app/tests/Feature/StatementUploadPeriodTest.php']
++files += [p.relative_to(ROOT).as_posix() for p in (ROOT/'scripts').glob('parsing-recurrence-*') if p.suffix in ['.php','.py']]
++files += ['scripts/update-intake-signatures.ps1','scripts/install-intake-signature-schedule.ps1']
++entries={};patch=[]
++for name in dict.fromkeys(files):
++    p=ROOT/name;before=pre/name
++    entries[name]={'before_sha256':hashlib.sha256(before.read_bytes()).hexdigest() if before.exists() else None,'after_sha256':hashlib.sha256(p.read_bytes()).hexdigest()}
++    patch.extend(difflib.unified_diff((before.read_text(encoding='utf8') if before.exists() else '').splitlines(keepends=True),p.read_text(encoding='utf8').splitlines(keepends=True),fromfile='a/'+name if before.exists() else '/dev/null',tofile='b/'+name))
++    if p.suffix=='.php':
++        r=subprocess.run(['php','-l',str(p)],capture_output=True,text=True);assert r.returncode==0,(name,r.stdout,r.stderr)
++(OUT/'owned.patch').write_text(''.join(patch),encoding='utf8',newline='\n')
++r=subprocess.run(['git','apply','--reverse','--check',str(OUT/'owned.patch')],cwd=ROOT,capture_output=True,text=True);assert r.returncode==0,r.stderr
++r=subprocess.run(['git','diff','--check','--',*entries],cwd=ROOT,capture_output=True,text=True);assert r.returncode==0,r.stdout
++cases=list(ET.parse(OUT/'tests-delivery.xml').iter('testcase'))
++passed=[c for c in cases if all(c.find(t) is None for t in ['failure','error','skipped'])]
++failed=[c for c in cases if any(c.find(t) is not None for t in ['failure','error'])]
++assert not failed
++b=json.loads((OUT/'browser-checks.json').read_text());assert len(b['checks'])==72 and all(c['passed'] for c in b['checks'])
++a=json.loads((OUT/'actual-results.json').read_text());assert len(a['items'])==4
++assert all(i['status']=='completed' and i['source_unchanged'] and len(i['checks'])==13 and all(i['checks'].values()) for i in a['items'])
++assert all(i['approved_at'] is None for i in a['items'])
++renders=json.loads((OUT/'actual-renders.json').read_text());assert all(r['validation']==100 and r['parsing']==100 and r['error'] is None for r in renders if r['import']!='upload')
++health=json.loads((OUT/'health.json').read_text(encoding='utf-8-sig'));assert health['worker']['running'] and health['worker']['supervised'] and health['scanner']['ready']
++schedule=json.loads((OUT/'scanner-schedule.json').read_text(encoding='utf-8-sig'));assert schedule['state']=='Ready' and not schedule['worker_activation']
++summary={'tests_passed':len(passed),'tests_failed':len(failed),'tests_skipped':len(cases)-len(passed)-len(failed),'assertions':sum(int(c.get('assertions','0')) for c in cases),'browser_checks':len(b['checks']),'reverse_patch_checked':True,'all_actual_sources_passed':True,'migrations':a['migrations'],'finance_bank_transaction_rows_before':json.loads((OUT/'queued.json').read_text())['bank_transactions'],'finance_bank_transaction_rows_after':a['bank_transactions'],'files':entries,
++    'scope':'Statement upload, scan/parsing/validation/review read flows and fixed local antivirus updater. No full application sweep, financial approval, source-file overwrite, schema or SAP write.',
++    'skipped_tests':[c.get('classname')+'::'+c.get('name') for c in cases if c.find('skipped') is not None]}
++(OUT/'delivery-manifest.json').write_text(json.dumps(summary,indent=2),encoding='utf8')
++print(json.dumps({k:v for k,v in summary.items() if k not in ['files','scope','skipped_tests']}))
+--- /dev/null
++++ b/scripts/parsing-recurrence-diagnose.php
+@@ -0,0 +1,36 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local'))exit(2);
++$db=Illuminate\Support\Facades\DB::class;
++$out=['at'=>gmdate('c'),'worker'=>app(App\Services\Intake\IntakeRuntime::class)->worker(),
++ 'imports'=>$db::table('statement_imports')->orderByDesc('created_at')->limit(15)->get(['id','company_id','bank_account_id','format','status','scan_status','error_code','created_at','scan_started_at','scan_finished_at']),
++ 'runs'=>$db::table('statement_parse_runs')->orderByDesc('created_at')->limit(20)->get(['id','statement_import_id','status','error_code','created_at','started_at','completed_at']),
++ 'jobs'=>$db::table('jobs')->orderBy('id')->get(['id','queue','attempts','reserved_at','available_at','created_at'])->map(fn($j)=>$j),
++ 'failed'=>$db::table('failed_jobs')->orderByDesc('id')->limit(8)->get(['id','queue','failed_at'])->all(),
++ 'migrations'=>$db::table('migrations')->count()];
++$out['probes']=[];
++foreach(App\Models\StatementImport::orderByDesc('created_at')->limit(4)->get() as $i){
++ $a=App\Models\BankAccount::findOrFail($i->bank_account_id);
++ $path=app(App\Services\Intake\StatementIntake::class)->privatePath($i);
++ $src=app(App\Services\Parsing\SourceExtractor::class)->extract($path,$i->format,[],fn()=>null);
++ $headers=[];$dates=[];
++ foreach($src['grid'] as $row){
++  $cells=$row['cells'];
++  if(count(array_filter($cells,fn($v)=>preg_match('/^(date|tanggal|posting date|transaction date|saldo|balance|debit|credit|keterangan|description)$/i',trim($v))))>=2)$headers[]=$cells;
++  foreach($cells as $v)if(preg_match('~^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?:\s+\d{2}:\d{2}(?::\d{2})?)?$~D',trim($v)))$dates[]=trim($v);
++ }
++ $attempts=[];
++ foreach(['auto','dmy','mdy'] as $order){try{
++  $r=app(App\Services\Parsing\StatementParser::class)->parse($path,$i->format,['mode'=>'auto','date_order'=>$order,'inventory_errors'=>true],fn()=>null);
++  $v=app(App\Services\Parsing\StatementValidation::class)->check($a,$r,$r['rows'],$i->checksum);
++  $attempts[$order]=['rows'=>count($r['rows']),'checks'=>$v['checks']??$v];
++ }catch(Throwable $e){$attempts[$order]=['error'=>preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():get_class($e),'location'=>basename($e->getFile()).':'.$e->getLine()];}}
++ $shape=[];
++ if($a->bank_code==='CIMB')foreach($src['grid'] as $row){$shape[]=['row'=>$row['source_row'],'cells'=>array_map(fn($v)=>preg_match('/^[\d.,+\-\/\s:()]+$/D',trim($v))?(preg_match('/^\d{10,}$/D',trim($v))?'[private]':$v):(preg_match('/^(?:Date|Time|Transaction Description|Exchange Rate|Transaction Amount|Balance|Account|Currency|Period|Opening|Closing|Beginning|Ending|Total|From|To|IDR|Saldo|Periode|Search Criteria|Search By|Transaction Date|Transaction Period|Statement Period|Start|End|Debit|Credit)/i',trim($v))?preg_replace('/\d{5,}/','[private]', $v):'[text]'),$row['cells'])];}
++ $out['probes'][]=['id'=>$i->id,'bank'=>$a->bank_code,'grid_rows'=>count($src['grid']),'header_candidates'=>$headers,'date_samples'=>array_slice(array_values(array_unique($dates)),0,14),'rate_values'=>($a->bank_code==='CIMB'?array_map(fn($r)=>$r['cells'][3]??null,array_slice($src['grid'],6,2)):[]),'attempts'=>$attempts,'history_date'=>($a->bank_code==='CIMB'?preg_replace_callback('/[A-Za-z]+/',fn($m)=>preg_match('/^(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|From|To)$/iD',$m[0])?$m[0]:'?', $src['grid'][4]['cells'][1]??''):null),'meta_labels'=>array_map(fn($r)=>$r['cells'][0]??'',array_slice($src['grid'],0,5)),'shape'=>$shape,'explicit_dates'=>preg_match_all('~\b(?:\d{2}/\d{2}/\d{4}|\d{4}[-/]\d{2}[-/]\d{2}|\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4})\b~i',$src['text'],$dm)?array_values(array_unique($dm[0])):[]];
++}
++$dir=__DIR__.'/../docs/evidence/parsing-recurrence/2026-12-14';if(!is_dir($dir))mkdir($dir,0700,true);
++file_put_contents($dir.'/diagnosis.json',json_encode($out,JSON_PRETTY_PRINT));
++echo json_encode($out,JSON_PRETTY_PRINT);
+--- /dev/null
++++ b/scripts/parsing-recurrence-recover.php
+@@ -0,0 +1,42 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++$dir=__DIR__.'/../docs/evidence/parsing-recurrence/2026-12-14';$audit=app(App\Services\AuditTrailService::class);
++$ids=['43475295-d915-4965-87b6-e73d21235f44','91956e6d-720c-4359-9634-54e6b4848336','b0fa989c-0612-4706-81a4-880d02e3a87d','f73baeeb-8f10-4c26-a73b-679ef0886a9c'];
++if(in_array('--reload',$argv,true)){
++ app(App\Services\Intake\ScannerHealth::class)->assertReady();
++ $runtime=app(App\Services\Intake\IntakeRuntime::class);
++ if(Illuminate\Support\Facades\DB::table('jobs')->whereIn('queue',['intake','parsing'])->exists())throw new RuntimeException('WAIT_FOR_INTAKE_DELIVERY');
++ $audit->append('intake','worker.maintenance_reload_requested','intake_worker',after:['reason_code'=>'PARSER_CODE_POLICY_RELOAD']);
++ file_put_contents($runtime->path().'.stop','stop',LOCK_EX);$deadline=time()+20;
++ do{$state=$runtime->worker();if(!$state['locked']&&!$state['supervised'])break;usleep(250000);}while(time()<$deadline);
++ if($state['locked']||$state['supervised'])throw new RuntimeException('COOPERATIVE_STOP_PENDING');
++ $state=app(App\Services\Intake\IntakeWorkerControl::class)->startSystem();
++ file_put_contents($dir.'/worker-reload.json',json_encode(['at'=>gmdate('c'),'state'=>$state],JSON_PRETTY_PRINT));echo json_encode($state);exit;
++}
++$out=[];
++foreach($ids as $id){
++ $i=App\Models\StatementImport::findOrFail($id);
++ if($i->company_id!==4)throw new RuntimeException('UNEXPECTED_SOURCE_SCOPE');
++ $prior=App\Models\StatementParseRun::where('statement_import_id',$id)->latest()->firstOrFail();
++ if(in_array('--confirm-period',$argv,true)&&in_array($id,['b0fa989c-0612-4706-81a4-880d02e3a87d','f73baeeb-8f10-4c26-a73b-679ef0886a9c'],true)){
++  $actor=App\Models\User::findOrFail($prior->actor_id);
++  $selection=app(App\Services\Parsing\StatementUploadPeriod::class)->record($actor,$i,['start'=>'2026-12-01','end'=>'2026-12-10']);
++  $run=app(App\Services\Parsing\StatementParsing::class)->request($actor,$id,['request_key'=>(string)Ramsey\Uuid\Uuid::uuid5(Ramsey\Uuid\Uuid::NAMESPACE_URL,'faros:confirmed-upload-period:'.$selection['event_id'])]);
++ }elseif(in_array('--queue',$argv,true)){
++  if(App\Models\BankStatement::where('approved_import_id',$id)->exists())throw new RuntimeException('APPROVED_SOURCE_LOCKED');
++  $actor=App\Models\User::findOrFail($prior->actor_id);
++  $input=['request_key'=>(string)Ramsey\Uuid\Uuid::uuid5(Ramsey\Uuid\Uuid::NAMESPACE_URL,'faros:parsing-policy-recovery:20261214:'.$id)];
++  $run=app(App\Services\Parsing\StatementParsing::class)->request($actor,$id,$input);
++ }else $run=$prior;
++ $data=['import'=>$id,'run'=>$run->id,'status'=>$run->status,'error'=>$run->error_code,'source_checksum'=>$i->checksum,'source_unchanged'=>$i->checksum===hash_file('sha256',app(App\Services\Intake\StatementIntake::class)->privatePath($i)),'mapping_date_order'=>$run->mapping['date_order']??null];
++ if($run->status==='completed'){
++  $s=App\Models\BankStatement::where('statement_parse_run_id',$run->id)->firstOrFail();
++  $proof=app(App\Services\Parsing\StatementEvidence::class)->check($s);
++  $data+=['statement'=>$s->id,'statement_status'=>$s->status,'rows'=>count($proof['rows']),'checks'=>$proof['validation']['checks'],'upload_period'=>$proof['result']['upload_period']??null,'approved_at'=>$s->approved_at];
++ }
++ $out[]=$data;
++}
++$out=['at'=>gmdate('c'),'items'=>$out,'bank_transactions'=>App\Models\BankTransaction::count(),'migrations'=>Illuminate\Support\Facades\DB::table('migrations')->count()];
++file_put_contents($dir.(in_array('--queue',$argv,true)?'/queued.json':'/actual-results.json'),json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out,JSON_PRETTY_PRINT);
+--- /dev/null
++++ b/scripts/parsing-recurrence-render.php
+@@ -0,0 +1,23 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();Illuminate\Support\Facades\Cache::setDefaultDriver('array');
++Illuminate\Support\Facades\DB::connection()->beforeExecuting(function($sql){if(preg_match('/^\s*(insert|update|delete|replace|alter|create|drop)\b/i',$sql)&&!preg_match('/^\s*(?:insert\s+into|update)\s+`?(audit_events|audit_streams)`?\b/i',$sql))throw new RuntimeException('NON_AUDIT_RENDER_MUTATION');});
++$actor=App\Models\User::findOrFail(4);Illuminate\Support\Facades\Auth::setUser($actor);Illuminate\Support\Facades\View::share('errors',new Illuminate\Support\ViewErrorBag);
++$context=app(App\Services\GlobalSourceContext::class)->select($actor,'sap:4',null);$out=[];
++$dir=__DIR__.'/../docs/evidence/parsing-recurrence/2026-12-14';
++foreach(['43475295-d915-4965-87b6-e73d21235f44','91956e6d-720c-4359-9634-54e6b4848336','b0fa989c-0612-4706-81a4-880d02e3a87d','f73baeeb-8f10-4c26-a73b-679ef0886a9c','upload'] as $id){
++ $tab=$id==='upload'?'Upload Manual':'Spreadsheet Mapping';
++ $r=Illuminate\Http\Request::create('http://127.0.0.1:8871/workspace/statements','GET',['tab'=>$tab,'mode'=>'operational','company_id'=>4,'environment'=>'Production','import_id'=>$id==='upload'?null:$id,'q'=>str_repeat('f',36)]);
++ $r->setUserResolver(fn()=>$actor);$r->setLaravelSession(app('session')->driver());$route=new Illuminate\Routing\Route('GET','workspace/{module}',fn()=>null);$route->name('workspace.show');$route->bind($r);$r->setRouteResolver(fn()=>$route);
++ $r->attributes->set('faros.context',$context);$r->attributes->set('faros.scope_financial',true);$app->instance('request',$r);
++ $view=app(App\Http\Controllers\IntakeController::class)->page($r,config('faros.modules.statements'),$tab);$d=$view->getData();$html=$view->render();
++ foreach($d['selectedEvidence']['rows']??[] as $row)foreach(['description','reference','native_id'] as $key)if($v=$row[$key]??'')$html=str_replace([e($v),$v],'Rincian privat',$html);
++ foreach(App\Models\BankAccount::withoutGlobalScopes()->get() as $a)if($v=$a->account_number)$html=str_replace([e($v),$v],'REDACTED',$html);
++ foreach(App\Models\User::get() as $u)foreach(['name','email'] as $key)if($v=$u->$key)$html=str_replace([e($v),$v],'Pengguna privat',$html);
++ $html=preg_replace('/((?:content|value|data-source-revision|data-csrf-token)="?)([A-Za-z0-9]{40,})("?)/','$1REDACTED$3',$html);
++ $prefix=substr($id,0,8);file_put_contents($dir.'/'.$prefix.'.html',$html);
++ $p=app(App\Services\Parsing\ParsingProgress::class)->forRun($d['parseRuns']->first());
++ $out[]=['import'=>$prefix,'parsing'=>$p['parsing_percent'],'validation'=>$p['validation_percent'],'has_period_form'=>str_contains($html,'data-csv-period-confirmation'),'date_policy_selected'=>str_contains($html,'value="dmy" selected'),'upload_summary'=>str_contains($html,'data-upload-period-summary'),'error'=>$d['parseError']];
++}
++Illuminate\Support\Facades\Http::assertNothingSent();file_put_contents($dir.'/actual-renders.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out);
+--- /dev/null
++++ b/scripts/update-intake-signatures.ps1
+@@ -0,0 +1,22 @@
++$ErrorActionPreference = 'Stop'
++$taskRoot = Split-Path -Parent $PSScriptRoot
++$taskBinary = Join-Path $taskRoot '.runtime\clamav\clamav-1.5.5\clamav-1.5.5.win.x64\freshclam.exe'
++$taskConfig = Join-Path $taskRoot '.runtime\clamav\freshclam.conf'
++$taskLogDir = Join-Path $taskRoot 'faros-app\storage\app\private\runtime'
++if (!(Test-Path -LiteralPath $taskBinary -PathType Leaf) -or !(Test-Path -LiteralPath $taskConfig -PathType Leaf)) { throw 'Configured local FreshClam is unavailable.' }
++$taskMutex = [System.Threading.Mutex]::new($false, 'Local\FAROS-Intake-Signatures-3307')
++$taskHeld = $false
++try {
++    try { $taskHeld = $taskMutex.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $taskHeld = $true }
++    if (!$taskHeld) { exit 0 }
++    New-Item -ItemType Directory -Force -Path $taskLogDir | Out-Null
++    # Vendor updater authenticates/validates the definitions before replacing them. No bank file is accessed.
++    $taskOutput = & $taskBinary "--config-file=$taskConfig" --stdout 2>&1
++    $taskExit = $LASTEXITCODE
++    $taskRecord = @{ at = [DateTime]::UtcNow.ToString('o'); exit_code = $taskExit; updated = ($taskExit -eq 0) } | ConvertTo-Json -Compress
++    [System.IO.File]::WriteAllText((Join-Path $taskLogDir 'scanner-signature-update.json'), $taskRecord)
++    if ($taskExit -ne 0) { throw 'FreshClam update failed; current scan freshness protection remains enforced.' }
++} finally {
++    if ($taskHeld) { $taskMutex.ReleaseMutex() }
++    $taskMutex.Dispose()
++}
+--- /dev/null
++++ b/scripts/install-intake-signature-schedule.ps1
+@@ -0,0 +1,17 @@
++$ErrorActionPreference = 'Stop'
++$taskRoot = Split-Path -Parent $PSScriptRoot
++$taskName = 'FAROS-Local-Intake-Signatures-3307'
++$taskScript = Join-Path $PSScriptRoot 'update-intake-signatures.ps1'
++$taskPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
++$taskUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
++$taskAction = New-ScheduledTaskAction -Execute $taskPowerShell -Argument ('-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $taskScript + '"') -WorkingDirectory $taskRoot
++$taskTriggers = @((New-ScheduledTaskTrigger -Daily -At '06:00'),(New-ScheduledTaskTrigger -AtLogOn -User $taskUser))
++$taskPrincipal = New-ScheduledTaskPrincipal -UserId $taskUser -LogonType Interactive -RunLevel Limited
++$taskSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -RestartCount 2 -RestartInterval (New-TimeSpan -Minutes 10)
++if (Get-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue) { throw 'Existing exact schedule must be inspected before changing it.' }
++Register-ScheduledTask -TaskName $taskName -Action $taskAction -Trigger $taskTriggers -Principal $taskPrincipal -Settings $taskSettings -Description 'Refresh signed ClamAV definitions for local FAROS intake; no bank parsing, approvals, SAP or worker activation.' | Out-Null
++$task = Get-ScheduledTask -TaskName $taskName
++$taskInfo = Get-ScheduledTaskInfo -TaskName $taskName
++$taskEvidence = @{ name=$task.TaskName; state=[string]$task.State; user_logon='Interactive'; run_level='Limited'; daily='06:00 WIB'; logon_trigger=$true; start_when_available=$true; no_credentials_stored=$true; worker_activation=$false; next_run=$taskInfo.NextRunTime.ToString('o') }
++$taskEvidence | ConvertTo-Json | Set-Content -Encoding UTF8 -LiteralPath (Join-Path $taskRoot 'docs\evidence\parsing-recurrence\2026-12-14\scanner-schedule.json')
++$taskEvidence | ConvertTo-Json

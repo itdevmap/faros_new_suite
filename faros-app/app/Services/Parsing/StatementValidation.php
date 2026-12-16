@@ -18,7 +18,7 @@ class StatementValidation
             'account_identity' => $m['account'] !== null && ($m['account'] === strtoupper($account->account_number)
                 || app(StatementAccountConfirmation::class)->matches($account, $m['account'], $sourceChecksum)),
             'currency' => $m['currency'] !== null && $m['currency'] === $account->currency_code,
-            'period' => $m['period_start'] !== null && $m['period_end'] !== null && $m['period_start'] <= $m['period_end'] && $m['period_end'] <= now('Asia/Jakarta')->toDateString() && (strtotime($m['period_end']) - strtotime($m['period_start'])) <= 366 * 86400,
+            'period' => !($result['upload_period']['conflict']??false) && $m['period_start'] !== null && $m['period_end'] !== null && $m['period_start'] <= $m['period_end'] && $m['period_end'] <= now('Asia/Jakarta')->toDateString() && (strtotime($m['period_end']) - strtotime($m['period_start'])) <= 366 * 86400,
             'opening' => $m['opening'] !== null && $derivedEvidenceValid, 'closing' => $m['closing'] !== null && $derivedEvidenceValid,
             'source_headers' => ! $m['ambiguous'], 'source_environment' => ! $m['synthetic'],
             'all_rows_read' => empty($result['unparsed']) && (count($rows) > 0 || $m['no_transactions']),

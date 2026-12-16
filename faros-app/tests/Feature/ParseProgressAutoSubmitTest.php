@@ -186,7 +186,7 @@ class ParseProgressAutoSubmitTest extends TestCase
     {
         $path = tempnam(sys_get_temp_dir(), 'faros-no-export-period-');
         try {
-            $text = preg_replace('/^#Period (?:Start|End):[^\r\n]*\r?\n/m', '', file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));
+            $text = preg_replace('/^#Period (?:Start|End):[^\r\n]*\r?\n/m', '', file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv')));
             file_put_contents($path, $text);
             $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, $path, 'bank-export-synthetic.csv');
         } finally {
@@ -281,7 +281,7 @@ class ParseProgressAutoSubmitTest extends TestCase
         $p=app(ParsingProgress::class)->forRun($r);$this->assertSame('failed',$p['parse_status']);$this->assertNull($p['total']);
         $html=view('workspace.operations.parse-progress',['progressRun'=>$r,'environment'=>'Testing'])->render();
         $this->assertMatchesRegularExpression('/data-parse-bar[^>]*value="0"/',$html);
-        $this->assertStringContainsString('Parsing berhenti; periksa pesan error',$html);
+        $this->assertStringContainsString('Parsing gagal; periksa alasan pada hasil dokumen sebelum mengulang.',$html);
         $this->assertStringNotContainsString('Menunggu jumlah data diketahui',$html);
     }
 

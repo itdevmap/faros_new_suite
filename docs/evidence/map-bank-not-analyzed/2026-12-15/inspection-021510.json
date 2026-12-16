@@ -1,0 +1,429 @@
+{
+    "at_wib": "2026-12-15T09:15:09+07:00",
+    "company_id": 4,
+    "source_id": 4,
+    "source_version": 4,
+    "environment": "Production",
+    "inspection_actor_id": 4,
+    "migration_count": 38,
+    "read_only": 1,
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    },
+    "supervisor": {
+        "running": true,
+        "locked": true,
+        "state": "running",
+        "failures": 0
+    },
+    "cooperative_stop": false,
+    "accounts": [
+        {
+            "account_id": 12,
+            "bank": "BCA",
+            "tail": "490511",
+            "currency": "IDR",
+            "statements": [
+                {
+                    "id": "fa21136e-e2b1-4518-b002-594169b52197",
+                    "bank_statement_id": "cf55fb7d-aa3d-434c-834f-515d233bdc00",
+                    "period_start": "2026-12-01",
+                    "period_end": "2026-12-10",
+                    "approved_at": "2026-12-14 14:13:48.000000"
+                }
+            ],
+            "transactions": 7,
+            "first_date": "2026-12-02",
+            "last_date": "2026-12-09",
+            "label_counts": {
+                "Belum dianalisis": 7
+            },
+            "current_state_counts": {
+                "UNMATCHED|DRAFT|NO_RESULT": 7
+            },
+            "current_result_reasons": [],
+            "current_run_ids": [],
+            "runs": [
+                {
+                    "id": "ed7f4dd7-01d1-4d9b-a964-1138195879ed",
+                    "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+                    "cutoff": "2026-12-14",
+                    "generation": 3,
+                    "source_version": 4,
+                    "status": "failed",
+                    "processed": 0,
+                    "total": null,
+                    "error_code": "BANK_GL_CURRENCY_UNPROVEN",
+                    "created_at": "2026-12-15T01:51:20.000000Z",
+                    "started_at": "2026-12-15T01:51:21.000000Z",
+                    "completed_at": "2026-12-15T01:51:30.000000Z",
+                    "proof_authenticated": true,
+                    "failure_proof": {
+                        "id": "1de22904-dc12-4f87-8a80-05fea66e067b",
+                        "at": "2026-12-15T01:51:30.765523Z",
+                        "status": "failed",
+                        "reason": "BANK_GL_CURRENCY_UNPROVEN",
+                        "authenticated": true
+                    },
+                    "immutable_results": 0,
+                    "automatic_state": {
+                        "status": "queued",
+                        "reason_code": null
+                    }
+                },
+                {
+                    "id": "a725c81b-b1f0-4856-8d2e-57f19bf28aa3",
+                    "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+                    "cutoff": "2026-12-14",
+                    "generation": 2,
+                    "source_version": 4,
+                    "status": "failed",
+                    "processed": 0,
+                    "total": null,
+                    "error_code": "BANK_GL_CURRENCY_UNPROVEN",
+                    "created_at": "2026-12-15T01:47:28.000000Z",
+                    "started_at": "2026-12-15T01:47:56.000000Z",
+                    "completed_at": "2026-12-15T01:48:05.000000Z",
+                    "proof_authenticated": true,
+                    "failure_proof": {
+                        "id": "5d69e2e6-762a-4a63-85af-96dde6e4e2f9",
+                        "at": "2026-12-15T01:48:05.375640Z",
+                        "status": "failed",
+                        "reason": "BANK_GL_CURRENCY_UNPROVEN",
+                        "authenticated": true
+                    },
+                    "immutable_results": 0,
+                    "automatic_state": {
+                        "status": "queued",
+                        "reason_code": null
+                    }
+                },
+                {
+                    "id": "e625ce44-b7fd-464d-bf62-42550ac60ee0",
+                    "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+                    "cutoff": "2026-12-10",
+                    "generation": 1,
+                    "source_version": 4,
+                    "status": "failed",
+                    "processed": 0,
+                    "total": null,
+                    "error_code": "BANK_GL_CURRENCY_UNPROVEN",
+                    "created_at": "2026-12-14T14:17:58.000000Z",
+                    "started_at": "2026-12-14T14:17:59.000000Z",
+                    "completed_at": "2026-12-14T14:18:04.000000Z",
+                    "proof_authenticated": true,
+                    "failure_proof": {
+                        "id": "c68fb0e6-9b88-4b4d-9612-7d84058a0f32",
+                        "at": "2026-12-14T14:18:04.787557Z",
+                        "status": "failed",
+                        "reason": "BANK_GL_CURRENCY_UNPROVEN",
+                        "authenticated": true
+                    },
+                    "immutable_results": 0,
+                    "automatic_state": {
+                        "status": "queued",
+                        "reason_code": null
+                    }
+                }
+            ],
+            "immutable_results_all_runs": 0,
+            "publication_blocks": [],
+            "current_proofs_authenticated": 7
+        },
+        {
+            "account_id": 13,
+            "bank": "BCA",
+            "tail": "403535",
+            "currency": "IDR",
+            "statements": [
+                {
+                    "id": "71e9b715-40e5-49d1-86a7-6bfef4729152",
+                    "bank_statement_id": "24642737-73f7-4ad6-bb29-3376b0f240c8",
+                    "period_start": "2026-12-01",
+                    "period_end": "2026-12-10",
+                    "approved_at": "2026-12-14 14:14:02.000000"
+                }
+            ],
+            "transactions": 4,
+            "first_date": "2026-12-01",
+            "last_date": "2026-12-02",
+            "label_counts": {
+                "Belum dianalisis": 4
+            },
+            "current_state_counts": {
+                "UNMATCHED|DRAFT|NO_RESULT": 4
+            },
+            "current_result_reasons": [],
+            "current_run_ids": [],
+            "runs": [
+                {
+                    "id": "95eb4ace-975a-4223-8d54-604ebdd09085",
+                    "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+                    "cutoff": "2026-12-10",
+                    "generation": 1,
+                    "source_version": 4,
+                    "status": "failed",
+                    "processed": 0,
+                    "total": null,
+                    "error_code": "BANK_GL_CURRENCY_UNPROVEN",
+                    "created_at": "2026-12-14T14:17:58.000000Z",
+                    "started_at": "2026-12-14T14:18:04.000000Z",
+                    "completed_at": "2026-12-14T14:18:10.000000Z",
+                    "proof_authenticated": true,
+                    "failure_proof": {
+                        "id": "98fb9dfc-ad35-460d-9140-57d3caa437f1",
+                        "at": "2026-12-14T14:18:10.577537Z",
+                        "status": "failed",
+                        "reason": "BANK_GL_CURRENCY_UNPROVEN",
+                        "authenticated": true
+                    },
+                    "immutable_results": 0,
+                    "automatic_state": {
+                        "status": "queued",
+                        "reason_code": null
+                    }
+                }
+            ],
+            "immutable_results_all_runs": 0,
+            "publication_blocks": [],
+            "current_proofs_authenticated": 4
+        },
+        {
+            "account_id": 14,
+            "bank": "CIMB",
+            "tail": "610300",
+            "currency": "IDR",
+            "statements": [
+                {
+                    "id": "55593165-96c2-40b9-9798-7fc584ee1d4a",
+                    "bank_statement_id": "f92f5c12-bcca-4600-81a1-6eb9f6a7f4ee",
+                    "period_start": "2026-12-01",
+                    "period_end": "2026-12-10",
+                    "approved_at": "2026-12-14 14:14:15.000000"
+                }
+            ],
+            "transactions": 2,
+            "first_date": "2026-12-07",
+            "last_date": "2026-12-08",
+            "label_counts": {
+                "Belum dianalisis": 2
+            },
+            "current_state_counts": {
+                "UNMATCHED|DRAFT|NO_RESULT": 2
+            },
+            "current_result_reasons": [],
+            "current_run_ids": [],
+            "runs": [
+                {
+                    "id": "3bb49db4-30fe-4b40-9bb2-5c5c7012ffa8",
+                    "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+                    "cutoff": "2026-12-10",
+                    "generation": 1,
+                    "source_version": 4,
+                    "status": "failed",
+                    "processed": 0,
+                    "total": null,
+                    "error_code": "BANK_GL_CURRENCY_UNPROVEN",
+                    "created_at": "2026-12-14T14:17:58.000000Z",
+                    "started_at": "2026-12-14T14:18:10.000000Z",
+                    "completed_at": "2026-12-14T14:18:16.000000Z",
+                    "proof_authenticated": true,
+                    "failure_proof": {
+                        "id": "c2ad1f43-f3f4-4520-8e63-d3fdff04876d",
+                        "at": "2026-12-14T14:18:16.236523Z",
+                        "status": "failed",
+                        "reason": "BANK_GL_CURRENCY_UNPROVEN",
+                        "authenticated": true
+                    },
+                    "immutable_results": 0,
+                    "automatic_state": {
+                        "status": "queued",
+                        "reason_code": null
+                    }
+                }
+            ],
+            "immutable_results_all_runs": 0,
+            "publication_blocks": [],
+            "current_proofs_authenticated": 2
+        },
+        {
+            "account_id": 15,
+            "bank": "PANIN",
+            "tail": "070059",
+            "currency": "IDR",
+            "statements": [
+                {
+                    "id": "28f03323-71c2-413a-af68-42dc132e0535",
+                    "bank_statement_id": "5ccdf686-6155-4a67-9eaf-6def19fefeec",
+                    "period_start": "2026-12-01",
+                    "period_end": "2026-12-10",
+                    "approved_at": "2026-12-14 14:14:27.000000"
+                }
+            ],
+            "transactions": 20,
+            "first_date": "2026-12-01",
+            "last_date": "2026-12-10",
+            "label_counts": {
+                "Belum dianalisis": 20
+            },
+            "current_state_counts": {
+                "UNMATCHED|DRAFT|NO_RESULT": 20
+            },
+            "current_result_reasons": [],
+            "current_run_ids": [],
+            "runs": [
+                {
+                    "id": "9bd09397-e913-4652-b08d-61fa2c2f85fe",
+                    "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+                    "cutoff": "2026-12-10",
+                    "generation": 1,
+                    "source_version": 4,
+                    "status": "failed",
+                    "processed": 0,
+                    "total": null,
+                    "error_code": "BANK_GL_CURRENCY_UNPROVEN",
+                    "created_at": "2026-12-14T14:17:59.000000Z",
+                    "started_at": "2026-12-14T14:18:16.000000Z",
+                    "completed_at": "2026-12-14T14:18:22.000000Z",
+                    "proof_authenticated": true,
+                    "failure_proof": {
+                        "id": "6cd94d14-9aed-42c7-8d09-e7f84cd05997",
+                        "at": "2026-12-14T14:18:22.276087Z",
+                        "status": "failed",
+                        "reason": "BANK_GL_CURRENCY_UNPROVEN",
+                        "authenticated": true
+                    },
+                    "immutable_results": 0,
+                    "automatic_state": {
+                        "status": "queued",
+                        "reason_code": null
+                    }
+                }
+            ],
+            "immutable_results_all_runs": 0,
+            "publication_blocks": [],
+            "current_proofs_authenticated": 20
+        }
+    ],
+    "snapshots": [
+        {
+            "id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+            "sap_data_source_id": 4,
+            "environment": "Production",
+            "period_start": "2026-01-01",
+            "period_end": "2026-12-14",
+            "captured_at": "2026-12-14 14:17:05.000000"
+        },
+        {
+            "id": "47ab7d27-342c-4e1f-84dd-ca82e715358f",
+            "sap_data_source_id": 4,
+            "environment": "Production",
+            "period_start": "2025-01-01",
+            "period_end": "2025-12-31",
+            "captured_at": "2026-12-14 13:12:41.000000"
+        }
+    ],
+    "automation": {
+        "feature_matching": true,
+        "feature_automatic": true,
+        "available_for_source": true,
+        "directive": {
+            "event_id": "1b5f2711-a32f-4b22-9c9a-228c13b8bccd",
+            "enabled": true,
+            "executor_id": 4
+        }
+    },
+    "queue_summary": [],
+    "jobs": [],
+    "failed_jobs": [
+        {
+            "id": "db43a4b8-21be-4e7b-8550-3bbe411e433c",
+            "at": "2026-12-13 14:52:19",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "reason": "BANK_DISPLAY_PREPARATION_FAILED"
+        },
+        {
+            "id": "13e235e1-b506-4e62-96a5-6ede16d6d6bc",
+            "at": "2026-12-13 14:51:46",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "reason": "BANK_DISPLAY_PREPARATION_FAILED"
+        },
+        {
+            "id": "b02d83f4-a3b1-48f1-bc80-ce5edee9d1a2",
+            "at": "2026-12-13 14:50:47",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "reason": "BANK_DISPLAY_PREPARATION_FAILED"
+        },
+        {
+            "id": "492da930-9814-413c-a42d-025e47e5407f",
+            "at": "2026-12-13 14:49:32",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "reason": "BANK_DISPLAY_PREPARATION_FAILED"
+        },
+        {
+            "id": "2a0f8268-235d-4255-8c35-e894787d11a7",
+            "at": "2026-12-13 14:46:44",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "reason": "BANK_DISPLAY_PREPARATION_FAILED"
+        },
+        {
+            "id": "c6051ed4-2977-4cc9-9301-c07b2f8cd04a",
+            "at": "2026-12-13 08:15:51",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmReportDisplay",
+            "reason": "BANK_DISPLAY_PREPARATION_TIMEOUT"
+        },
+        {
+            "id": "93e784e3-7054-436b-abe4-7cf955e33eee",
+            "at": "2026-12-13 07:33:30",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmReportDisplay",
+            "reason": "SANITIZED_OTHER"
+        },
+        {
+            "id": "cdf42230-03dc-49c2-a803-d22c987d32a6",
+            "at": "2026-12-13 07:33:26",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmReportDisplay",
+            "reason": "SANITIZED_OTHER"
+        },
+        {
+            "id": "71a99629-ba97-4bfd-9525-ca5d02f6efbd",
+            "at": "2026-12-13 07:33:24",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmReportDisplay",
+            "reason": "SANITIZED_OTHER"
+        },
+        {
+            "id": "1f0423ca-9451-4a82-8cc8-d5aec451126f",
+            "at": "2026-12-13 07:33:19",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmReportDisplay",
+            "reason": "SANITIZED_OTHER"
+        },
+        {
+            "id": "41f094ab-edca-40d3-9906-c2d571b8f8c5",
+            "at": "2026-12-13 07:33:17",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmReportDisplay",
+            "reason": "SANITIZED_OTHER"
+        },
+        {
+            "id": "aaad0201-f8dd-4a30-8543-6b22998cd06a",
+            "at": "2026-12-13 07:33:13",
+            "queue": "reconciliation_batches",
+            "job": "App\\Jobs\\WarmReportDisplay",
+            "reason": "SANITIZED_OTHER"
+        }
+    ],
+    "sap_http": 0
+}

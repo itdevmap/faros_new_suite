@@ -222,8 +222,8 @@ class ArReceiptPlanningTest extends TestCase
         $this->post('/capital/ar-plans', $this->input(['_source_revision' => $context['revision']]))->assertRedirect()->assertSessionHas('status');
         $w = CashWorkflow::where('kind', ArReceiptPlanning::KIND)->where('company_id', $this->company->id)->sole();
         $this->get($this->url(['case_id' => $w->id]))->assertNotFound();
-        $preview = app(\App\Services\GlobalSourceContext::class)->select($this->maker, 'preview', null);
-        $this->withSession([\App\Services\GlobalSourceContext::KEY => $preview])->post('/capital/ar-plans', $this->input())->assertStatus(409);
+        $this->post('/capital/ar-plans', $this->input(['_source_revision' => $context['revision'], 'mode' => 'preview']))
+            ->assertStatus(409);
     }
 
     public function test_idempotency_key_cannot_be_reused_for_different_selection_note(): void

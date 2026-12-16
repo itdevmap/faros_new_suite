@@ -21,6 +21,7 @@
 <div class="control-feedback" data-reference-exception style="grid-column:1/-1;margin:0" role="status"><strong>Pengecualian referensi sementara aktif.</strong> Untuk sosialisasi, kecocokan referensi dianggap terpenuhi dan poin referensi diberikan penuh. Berlaku untuk seluruh sumber/perusahaan yang berwenang sampai dinonaktifkan kembali; bukti referensi asli tetap ditampilkan apa adanya.
 @if(app(\App\Services\AccessControl::class)->allows(auth()->user(),'admin.roles'))<form method="post" action="{{ route('bank.reference-exception') }}" data-pending-form>@csrf<input type="hidden" name="enabled" value="0"><input type="hidden" name="_source_revision" value="{{ request()->attributes->get('faros.context')['revision']??'' }}"><button type="submit" class="control-button" data-pending-label="Memulihkan validasi…">Aktifkan kembali validasi referensi</button></form>@endif</div>
 @endif
+@include('workspace.pages.bank-worker', ['bankWorker' => app(\App\Services\Reconciliation\ReconciliationWorkerControl::class)->status(auth()->user(), $account->id)])
 <section class="wb-card wb-list" aria-labelledby="wb-list-title">
     @if($glKey ?? null)
     <div class="control-feedback" role="status">Kandidat mutasi bank untuk GL {{ $glKey }}. <a class="control-link" href="{{ request()->fullUrlWithQuery(['gl_key' => null, 'bank_transaction_id' => null, 'page' => null]) }}">Semua mutasi</a></div>

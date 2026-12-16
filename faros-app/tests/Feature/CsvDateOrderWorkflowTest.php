@@ -40,6 +40,35 @@ class CsvDateOrderWorkflowTest extends TestCase
         return app(StatementParsing::class)->request($this->maker,$this->importId,['request_key'=>$key??(string)Str::uuid(),'mapping'=>['mode'=>'auto','date_order'=>'dmy']]);
     }
 
+    public function test_organization_default_is_signed_idempotent_and_completes_ambiguous_dates(): void
+    {
+        $input=['request_key'=>(string)Str::uuid()];
+        $svc=app(StatementParsing::class);$r=$svc->request($this->maker,$this->importId,$input);
+        $this->assertSame('dmy',$r->mapping['date_order']);
+        $this->assertSame($r->id,$svc->request($this->maker,$this->importId,$input)->id);
+        $e=AuditEvent::where('entity_id',$r->id)->where('action','parse.date_order_confirmed')->sole();
+        $this->assertSame('ORGANIZATION_DATE_POLICY',$e->after_data['reason_code']);
+        $this->assertTrue(app(AuditTrailService::class)->authenticate($e->id));
+        $svc->execute($r->id);
+        $this->assertSame('completed',$r->fresh()->status);
+        $s=BankStatement::where('statement_parse_run_id',$r->id)->sole();
+        $this->assertTrue(app(StatementEvidence::class)->check($s)['validation']['validated']);
+        $this->assertSame('2026-12-10',$s->period_end);
+        $this->assertNull($s->approved_at);
+    }
+
+    public function test_explicit_auto_keeps_ambiguity_guard_and_actionable_progress(): void
+    {
+        $svc=app(StatementParsing::class);
+        $r=$svc->request($this->maker,$this->importId,['request_key'=>(string)Str::uuid(),'mapping'=>['mode'=>'auto','date_order'=>'auto']]);
+        $svc->execute($r->id);$r->refresh();
+        $this->assertSame('PARSER_DATE_AMBIGUOUS',$r->error_code);
+        $p=app(\App\Services\Parsing\ParsingProgress::class)->forRun($r);
+        $this->assertStringContainsString('DD/MM/YYYY',$p['recovery_message']);
+        $this->assertSame(0,$p['validation_percent']);
+        $this->assertFalse(BankStatement::where('statement_parse_run_id',$r->id)->exists());
+    }
+
     public function test_confirmed_mapping_is_idempotent_signed_and_does_not_approve():void
     {
         $key=(string)Str::uuid();$r=$this->request($key);

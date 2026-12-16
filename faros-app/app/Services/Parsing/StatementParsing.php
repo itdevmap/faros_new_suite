@@ -27,6 +27,12 @@ class StatementParsing
         $d = Validator::make($input, ['request_key' => ['required', 'uuid'], 'mapping' => ['sometimes', 'array:mode,delimiter,date_format,date_order,amount_locale,columns,sheet,pdf_mode,order,period,layout,layout_confirmed'], 'mapping.layout' => ['sometimes', Rule::in([MaybankCsvLayout::NAME])], 'mapping.layout_confirmed' => ['exclude_without:mapping.layout','required','accepted'], 'mapping.mode' => [Rule::in(['auto', 'manual'])], 'mapping.delimiter' => [Rule::in(['comma', 'semicolon', 'tab'])], 'mapping.date_format' => [Rule::in(['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'excel'])], 'mapping.date_order' => [Rule::in(['auto', 'dmy', 'mdy', 'ymd'])], 'mapping.amount_locale' => [Rule::in(['plain', 'id', 'international'])], 'mapping.sheet' => ['integer', 'min:1', 'max:20'], 'mapping.pdf_mode' => [Rule::in(['auto', 'ocr'])], 'mapping.order' => [Rule::in(['ascending', 'descending'])], 'mapping.columns' => ['array:date,reference,description,debit,credit,balance,native_id'], 'mapping.columns.*' => ['string', 'max:80'], 'mapping.period' => ['sometimes', 'required', 'array:start,end,confirmed'], 'mapping.period.start' => ['required_with:mapping.period', 'date_format:Y-m-d'], 'mapping.period.end' => ['required_with:mapping.period', 'date_format:Y-m-d', 'after_or_equal:mapping.period.start', 'before_or_equal:'.now('Asia/Jakarta')->toDateString()], 'mapping.period.confirmed' => ['exclude_without:mapping.period', 'required', 'accepted']])->validate();
         $mapping = array_merge(['delimiter' => 'comma', 'date_format' => 'Y-m-d', 'amount_locale' => 'plain', 'sheet' => 1, 'pdf_mode' => 'auto', 'order' => 'ascending', 'columns' => []], $d['mapping'] ?? []);
         $mapping['mode'] = $d['mapping']['mode'] ?? (in_array($i->format, ['csv', 'xlsx', 'xls'], true) && empty($d['mapping']) ? 'auto' : 'manual');
+        $policyDateOrder = !isset($d['mapping']['date_order']) && $mapping['mode'] === 'auto' && in_array($i->format, ['csv','xlsx','xls'], true);
+        if ($policyDateOrder) $mapping['date_order'] = config('parsing.default_date_order', 'auto');
+        if($selection=app(StatementUploadPeriod::class)->read($i)){
+            if(isset($mapping['period']))throw new DomainException('PARSER_PERIOD_SOURCE_PRESENT');
+            $mapping['upload_period']=$selection;
+        }
         if (isset($mapping['layout'])) {
             if ($i->format!=='csv' || $mapping['mode']!=='auto' || $this->ready($i)->bank_code!=='MAYBANK') {
                 throw \Illuminate\Validation\ValidationException::withMessages(['mapping.layout'=>'Layout ini hanya untuk CSV MAYBANK otomatis yang telah dikonfirmasi.']);
@@ -37,9 +43,9 @@ class StatementParsing
             throw \Illuminate\Validation\ValidationException::withMessages(['mapping.date_order' => 'Urutan tanggal terkonfirmasi hanya untuk CSV atau Excel otomatis.']);
         }
         if (isset($mapping['period'])) {
-            if ($i->format !== 'csv' || $mapping['mode'] !== 'auto'
+            if (!in_array($i->format, ['csv','xlsx','xls'], true) || $mapping['mode'] !== 'auto'
                 || \Carbon\CarbonImmutable::parse($mapping['period']['start'])->diffInDays(\Carbon\CarbonImmutable::parse($mapping['period']['end'])) > 366) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['mapping.period' => 'Konfirmasi periode hanya untuk CSV otomatis, maksimal 366 hari.']);
+                throw \Illuminate\Validation\ValidationException::withMessages(['mapping.period' => 'Konfirmasi periode hanya untuk CSV atau Excel otomatis, maksimal 366 hari.']);
             }
             $mapping['period']['confirmed'] = true;
             ksort($mapping['period']);
@@ -49,9 +55,10 @@ class StatementParsing
             unset($mapping['date_order']); // Preserve normalized mapping identity of earlier requests.
         }
         ksort($mapping['columns']);
+        if(isset($mapping['upload_period']))ksort($mapping['upload_period']);
         ksort($mapping);
 
-        return DB::transaction(function () use ($actor, $id, $d, $mapping, $i) {
+        return DB::transaction(function () use ($actor, $id, $d, $mapping, $i, $policyDateOrder) {
             app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $i->company_id);
             $source = StatementImport::whereKey($id)->lockForUpdate()->firstOrFail();
             $key = hash('sha256', $d['request_key']);
@@ -59,6 +66,7 @@ class StatementParsing
                 $oldMapping = $old->mapping;
                 $oldMapping['mode'] ??= 'manual';
                 if (isset($oldMapping['period'])) { ksort($oldMapping['period']); }
+                if (isset($oldMapping['upload_period'])) { ksort($oldMapping['upload_period']); }
                 ksort($oldMapping['columns']);
                 ksort($oldMapping);
                 if ($oldMapping !== $mapping) {
@@ -68,6 +76,7 @@ class StatementParsing
                 return $old;
             }
             $this->ready($source);
+            if(($mapping['upload_period']['event_id']??null)!==(app(StatementUploadPeriod::class)->read($source)['event_id']??null))throw new DomainException('PARSER_SOURCE_CHANGED');
             if (BankStatement::where('approved_import_id', $id)->exists()) {
                 throw new DomainException('PARSER_APPROVED_SOURCE_LOCKED');
             }
@@ -82,10 +91,10 @@ class StatementParsing
                     after:['label'=>MaybankCsvLayout::NAME,'checksum'=>app(MaybankCsvLayout::class)->checksum($run),'reason_code'=>'USER_CONFIRMED_HEADERLESS_LAYOUT']);
             }
             if (isset($mapping['date_order']) && $mapping['mode'] === 'auto') {
-                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => $this->mappingChecksum($mapping)]);
+                app(AuditTrailService::class)->append('statements', 'parse.date_order_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_DATE_ORDER_'.strtoupper($mapping['date_order']), 'checksum' => $this->mappingChecksum($mapping), 'reason_code' => $policyDateOrder ? 'ORGANIZATION_DATE_POLICY' : 'USER_CONFIRMED_DATE_ORDER']);
             }
             if (isset($mapping['period'])) {
-                app(AuditTrailService::class)->append('statements', 'parse.period_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => 'CSV_EXPORT_PERIOD_CONFIRMED', 'reason_code' => 'bank_download_selection', 'checksum' => $this->mappingChecksum($mapping)]);
+                app(AuditTrailService::class)->append('statements', 'parse.period_confirmed', 'statement_parse_run', $run->id, $actor->id, $i->company_id, after: ['label' => strtoupper($i->format).'_EXPORT_PERIOD_CONFIRMED', 'reason_code' => 'bank_download_selection', 'checksum' => $this->mappingChecksum($mapping)]);
             }
             ParseStatement::dispatch($run->id)->onQueue('parsing')->afterCommit();
 
@@ -109,6 +118,7 @@ class StatementParsing
     {
         if (isset($mapping['columns'])) { ksort($mapping['columns']); }
         if (isset($mapping['period'])) { ksort($mapping['period']); }
+        if (isset($mapping['upload_period'])) { ksort($mapping['upload_period']); }
         ksort($mapping);
 
         return hash('sha256', json_encode($mapping, JSON_THROW_ON_ERROR));
@@ -176,6 +186,8 @@ class StatementParsing
                 }
             });
             $result = app(CsvPeriodConfirmation::class)->apply($run, $result);
+            $result = app(StatementUploadPeriod::class)->apply($run, $result);
+            $result = app(DerivedStatementBalances::class)->apply($result);
             $validation = app(StatementValidation::class)->check($a, $result, $result['rows'], $source->checksum);
             DB::transaction(function () use ($run, $source, $actor, $result, $validation) {
                 app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $source->company_id);

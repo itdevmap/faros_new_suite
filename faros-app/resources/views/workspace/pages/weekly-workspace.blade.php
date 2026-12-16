@@ -28,8 +28,9 @@ $tabUrl=fn($name)=>route('workspace.show',$query+['tab'=>$name]);
 <label>Tanggal cut-off<input type="date" name="cutoff" value="{{ $cutoff }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label><label>Minggu rencana (Senin)<input type="date" name="week_start" value="{{ $week }}" required></label><label>Currency<input name="currency" value="{{ $currency }}" pattern="[A-Z]{3}" maxlength="3" size="3" required></label><button class="control-button control-primary">Terapkan</button></form>
 <p class="control-caption">{{ count($selected) }} perusahaan · {{ $accounts->count() }} rekening · W+1 {{ $week }} — {{ $end }} · {{ $totals['valid'] }} saldo dokumen bank valid. Saldo kandidat lama dan rencana belum approved bukan dana yang sudah diterima. Untuk penyimpanan lintas sumber, pilih Semua Sumber pada toolbar global.</p>
 @if($tab==='Saldo Cut-off')@include('workspace.pages.weekly.cutoff')
-@elseif(in_array($tab,['Budget Mingguan','Rencana AR','Rencana AP'],true))@include('workspace.pages.weekly.editor')
-@elseif($tab==='Forecast')@include('workspace.pages.weekly.forecast')
+@elseif($tab==='Budget Mingguan')
+@include('workspace.pages.weekly.editor')
+@include('workspace.pages.weekly.forecast')
 @elseif($tab==='Funding Holding')@include('workspace.pages.weekly.funding')
 @elseif($tab==='Budget vs Actual')@include('workspace.pages.weekly.actual')
 @endif

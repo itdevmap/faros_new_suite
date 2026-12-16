@@ -1,6 +1,8 @@
 <?php
 
 return [
+    // Finance policy confirmed for all companies on 14 December 2026. ISO/Excel dates retain their native meaning.
+    'default_date_order' => 'dmy',
     'auto_submit_on_valid' => env('FAROS_AUTO_SUBMIT_ON_VALID', true),
     'max_rows' => 10000,
     'max_pages' => 50,

@@ -79,6 +79,10 @@
                 </p>
             </noscript>
         @endif
+        @include('workspace.operations.upload-period', [
+            'uploadPeriodHidden' => $selectingCard,
+            'uploadPeriodDisabled' => $selectingCard || ! $canUpload,
+        ])
         <div class="ops-drop statement-upload-drop">
             <x-statements-icon name="upload" :size="30"/>
             <div>

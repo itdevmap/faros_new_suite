@@ -2,7 +2,6 @@
 
 namespace App\Services\Reconciliation;
 
-use App\Services\Sap\SapLocalCurrency;
 use App\Models\BankAccount;
 use App\Models\BankTransaction;
 use App\Support\Decimal as D;
@@ -15,7 +14,6 @@ class BankCandidateGraph
     public function index(array $e, BankAccount $account, string $cutoff): array
     {
         $lines = app(BankReconciliation::class)->lines($e, $account, $cutoff);
-        $localCurrency = app(SapLocalCurrency::class)->resolve($e['source'] ?? (object) ['id' => $account->sap_data_source_id]);
         $journals = collect($e['objects']['JournalEntries'])->keyBy(fn ($je) => (string) $je['JdtNum']);
         $partners = app(BankBusinessPartnerEvidence::class)->forLines($e, $account, $lines, $cutoff);
         $documents = [];
@@ -53,7 +51,7 @@ class BankCandidateGraph
                 $date = substr($payment['DocDate'] ?? '', 0, 10);
                 $matches = false;
                 try {
-                    $field = $localCurrency === $account->currency_code ? $sumField : ($sumField ? $sumField.'FC' : null);
+                    $field = ($line['amount_basis'] ?? null) === 'local' ? $sumField : ($sumField ? $sumField.'FC' : null);
                     $matches = $field !== null && D::cmp(D::of($payment[$field] ?? null, 'sap', false), $line['amount']) === 0;
                 } catch (DomainException) {
                     $matches = false;
@@ -64,14 +62,14 @@ class BankCandidateGraph
             } elseif (count($linked) > 1) {
                 $line['relationship_reasons'] = ['PAYMENT_JOURNAL_IDENTITY_AMBIGUOUS'];
             }
-            $line['counter_account'] = $line['relationship_proven'] ? $this->counterAccount($line, $je, $account, $localCurrency) : null;
+            $line['counter_account'] = $line['relationship_proven'] ? $this->counterAccount($line, $je, $account) : null;
             $line['cash_classification'] = $line['relationship_proven'] ? $this->classification($line, $payment, $account) : null;
         }
         unset($line);
         return $lines;
     }
 
-    private function counterAccount(array $line, array $journal, BankAccount $bank, ?string $localCurrency): ?string
+    private function counterAccount(array $line, array $journal, BankAccount $bank): ?string
     {
         $entries = $journal['JournalEntryLines'] ?? [];
         if (count($entries) !== 2) {
@@ -81,7 +79,7 @@ class BankCandidateGraph
         if (! is_string($counter['AccountCode'] ?? null)) {
             return null;
         }
-        $foreign = $localCurrency !== $bank->currency_code;
+        $foreign = $line['amount_basis'] === 'foreign';
         if (($foreign && ($counter['FCCurrency'] ?? null) !== $bank->currency_code)
             || (! $foreign && ! empty($counter['FCCurrency']) && $counter['FCCurrency'] !== $bank->currency_code)) {
             return null;
