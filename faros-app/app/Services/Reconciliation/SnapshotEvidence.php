@@ -96,7 +96,13 @@ class SnapshotEvidence
         return $this->read($id, ['JournalEntries', 'ChartOfAccounts'], $cutoff, $current, financial: true, bankAccount: $account);
     }
 
-    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null, ?DocumentEvidenceScope $documentScope = null, bool $retain = true, bool $coaDiscovery = false): array
+    /** Authenticate one publication and retain the journals needed by its bank GLs. */
+    public function readBankBalances(string $id, string $cutoff, array $glAccounts): array
+    {
+        return $this->read($id, ['JournalEntries', 'ChartOfAccounts'], $cutoff, financial: true, balanceAccounts: array_fill_keys($glAccounts, true));
+    }
+
+    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null, ?DocumentEvidenceScope $documentScope = null, bool $retain = true, bool $coaDiscovery = false, ?array $balanceAccounts = null): array
     {
         $s = SapSnapshot::findOrFail($id);
         $source = SapDataSource::findOrFail($s->sap_data_source_id);
@@ -168,6 +174,7 @@ class SnapshotEvidence
         $projection = $financial && ! $coaDiscovery ? app($bankAccount ? BankFinancialProjection::class : FinancialEvidenceProjection::class) : null;
         $coaFields = $coaDiscovery ? array_flip(SapCoaAccount::METADATA) : [];
         $projectedBytes = 0;
+        $balanceJournals = [];
         $orderedIndex = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'mysql'
             && \Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id');
         hash_update($hash, '{');
@@ -215,6 +222,14 @@ class SnapshotEvidence
                     unset($p, $json);
                     continue;
                 }
+                $journalAccounts = [];
+                if ($balanceAccounts !== null && $object !== 'ChartOfAccounts') {
+                    $journalAccounts = $object === 'JournalEntries' ? $this->bankJournalAccounts($p, $balanceAccounts) : [];
+                    if ($journalAccounts === []) {
+                        unset($p, $json);
+                        continue;
+                    }
+                }
                 $view = $coaDiscovery
                     ? array_intersect_key($p, $coaFields)
                     : ($documentScope ? $projection->documentRow($object, $p) : ($projection?->row($object, $p) ?? $p));
@@ -224,7 +239,13 @@ class SnapshotEvidence
                         throw new DomainException('RECON_SNAPSHOT_MEMORY_BUDGET');
                     }
                 }
-                $all[$object][] = $view;
+                if ($journalAccounts === []) {
+                    $all[$object][] = $view;
+                } else {
+                    foreach (array_keys($journalAccounts) as $account) {
+                        $balanceJournals[$account][] = $view;
+                    }
+                }
                 unset($p, $json);
             }
             hash_update($hash, ']');
@@ -250,17 +271,33 @@ class SnapshotEvidence
         }
 
         return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'objects' => $all, 'coverage' => $coverage]
+            + ($balanceAccounts !== null ? ['balance_journals' => $balanceJournals] : [])
             + ($bankAccount ? ['bank_projection' => ['account_id' => $bankAccount->id, 'gl_account' => $bankAccount->gl_account, 'retained_bytes' => $projectedBytes]] : [])
             + ($documentScope ? ['document_projection' => ['module' => $documentScope->module, 'retained_bytes' => $projectedBytes, 'scope' => 'Module documents and complete related journals; not a company-wide ledger']] : []);
     }
 
     private function unrelatedJournal(array $journal, string $glAccount): bool
     {
-        if (! isset($journal['JdtNum'], $journal['ReferenceDate']) || ! is_array($journal['JournalEntryLines'] ?? null)) { return false; }
-        foreach ($journal['JournalEntryLines'] as $line) {
-            if (! is_array($line) || ! isset($line['AccountCode']) || $line['AccountCode'] === $glAccount) { return false; }
+        return $this->bankJournalAccounts($journal, [$glAccount => true]) === [];
+    }
+
+    private function bankJournalAccounts(array $journal, array $accounts): array
+    {
+        if (! isset($journal['JdtNum'], $journal['ReferenceDate']) || ! is_array($journal['JournalEntryLines'] ?? null)) {
+            return $accounts;
         }
-        return true;
+        $matching = [];
+        foreach ($journal['JournalEntryLines'] as $line) {
+            if (! is_array($line) || ! isset($line['AccountCode'])) {
+                return $accounts;
+            }
+            $code = $line['AccountCode'];
+            if (is_string($code) && isset($accounts[$code])) {
+                $matching[$code] = true;
+            }
+        }
+
+        return $matching;
     }
 
     private function pendingPublication(SapSnapshot $snapshot): bool

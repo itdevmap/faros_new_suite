@@ -93,7 +93,6 @@ class CreditCardDocumentController extends Controller
         $fetchRuns = collect();
         $evidenceError = false;
         $emailAdmin = $access->allows($user, 'admin.email');
-        $canViewStatements = $access->allows($user, 'admin.companies') || $emailAdmin || $access->companyIds($user, 'bank.statement.view');
         $cards = CreditCardAccount::query()->with(['bank', 'company'])->where('environment', $environment)
             ->whereIn('company_id', $ids)->orderBy('name')->get();
         $uploadCards = self::uploadCards($user, $environment);
@@ -131,7 +130,7 @@ class CreditCardDocumentController extends Controller
 
         return view('workspace.pages.credit-card-documents', compact('definition', 'tab', 'operational', 'preview', 'workspaceModule',
             'filter', 'cards', 'uploadCards', 'documents', 'selected', 'rows', 'actions', 'evidenceError',
-            'canViewStatements', 'mailboxes', 'emailAdmin', 'uploadIds', 'fetchRuns'));
+            'mailboxes', 'emailAdmin', 'uploadIds', 'fetchRuns'));
     }
 
     public function upload(Request $request, Documents $documents)

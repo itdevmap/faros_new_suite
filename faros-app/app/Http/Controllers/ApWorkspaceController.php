@@ -22,7 +22,8 @@ class ApWorkspaceController extends Controller {
     }
 
     public function page(Request $r,array $definition,string $tab){
-        $this->enabled();$f=$this->filters($r);$f['balance_basis']??='snapshot';$search=null;if(!empty($f['search'])){$stored=$r->session()->get('ap.private_search.'.$f['search']);if($stored&&($stored['revision']??null)===($r->attributes->get('faros.context')['revision']??null)){$search=$stored['query'];}}
+        $this->enabled();$f=$this->filters($r);$f['balance_basis']??='snapshot';
+        $search = app(\App\Http\WorkspaceDocumentSearch::class)->query($r, 'ap', $f['search'] ?? null);
         $handoff = null;
         $handoffId = $r->validate(['handoff_id' => 'nullable|uuid'])['handoff_id'] ?? null;
         if ($handoffId) {
@@ -49,6 +50,8 @@ class ApWorkspaceController extends Controller {
         $case=null;if(!empty($f['case_id'])){$case=ReconciliationCase::where('module','ap')->whereIn('sap_data_source_id',$data['sources']->pluck('id'))->findOrFail($f['case_id']);app(ReconciliationWorkflow::class)->integrity($case);}
         $task=null;if(!empty($f['task_id'])){$task=ApExceptionTask::whereIn('sap_data_source_id',$data['sources']->pluck('id'))->findOrFail($f['task_id']);app(ApExceptions::class)->verify($task);}
         $resolutionResultId=$task?ApDocumentResult::whereIn('ap_analysis_run_id',collect($data['runs'])->where('sap_data_source_id',$task->sap_data_source_id)->pluck('id'))->where('family',$task->family)->where('source_key',$task->source_key)->where('matching_status','MATCHED')->value('id'):null;
+        $data['supplierOptions'] = app(\App\Http\WorkspacePartnerOptions::class)
+            ->complete($r->user(), 'ap', $data['supplierOptions'], $data['runs']);
         $data['runsById'] = collect($data['runs'])->keyBy('id');
         $data['companiesById'] = Company::whereIn('id', $data['runsById']->pluck('company_id')->unique())
             ->get(['id', 'company_code', 'company_name'])->keyBy('id');
@@ -66,11 +69,22 @@ class ApWorkspaceController extends Controller {
         }
         $assignees=[];if($task&&app(AccessControl::class)->allows($r->user(),'ap.review',$task->company_id)){foreach(User::where('is_active',true)->limit(200)->get() as $u){if(app(AccessControl::class)->allows($u,'ap.reconcile',$task->company_id)&&app(AccessControl::class)->allows($u,'ap.view',$task->company_id)){$assignees[]=$u;}}}
         $holding=$tab==='Pembayaran Holding'?app(\App\Services\Reconciliation\ApHoldingWorkspace::class)->data($r->user(),$data,$f['holding_case_id']??null):[];
-        return view('workspace.pages.ap-workspace',$holding+$data+['handoff'=>$handoff,'apEnhanced'=>true,'arEnhanced'=>true,'definition'=>$definition,'module'=>'ap','operational'=>true,'preview'=>['company'=>'Sesuai hak akses','as_of'=>$data['cutoff']],'case'=>$case,'task'=>$task,'resolutionResultId'=>$resolutionResultId,'assignees'=>$assignees,'bankLinks'=>$bankLinks,'selectedRun'=>$selectedRun,'error'=>null]);
+        return view('workspace.pages.ap-workspace',$holding+$data+['searchQuery'=>$search,'handoff'=>$handoff,'apEnhanced'=>true,'arEnhanced'=>true,'definition'=>$definition,'module'=>'ap','operational'=>true,'preview'=>['company'=>'Sesuai hak akses','as_of'=>$data['cutoff']],'case'=>$case,'task'=>$task,'resolutionResultId'=>$resolutionResultId,'assignees'=>$assignees,'bankLinks'=>$bankLinks,'selectedRun'=>$selectedRun,'error'=>null]);
     }
     private function refused(DomainException $e){$code=preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'AP_OPERATION_REFUSED';app(AuditTrailService::class)->append('ap','ap.operation_rejected','ap_workspace',actorId:auth()->id(),after:['reason_code'=>$code]);return back()->with('control_error',OperationMessage::forCode($code));}
     public function analyze(Request $r){$this->enabled();try{$run=app(ApAnalysis::class)->request($r->user(),$r->all());return redirect()->route('workspace.show',['module'=>'ap','mode'=>'operational','tab'=>'Dashboard AP','source_id'=>$run->sap_data_source_id,'cutoff'=>$run->cutoff,'currency'=>$run->currency_code])->with('status','Analisis AP mengantre. Muat ulang untuk melihat hasil terverifikasi.');}catch(DomainException $e){return $this->refused($e);}}
-    public function search(Request $r){$this->enabled();$d=$r->validate(['balance_basis'=>'nullable|in:snapshot,cutoff','query'=>'nullable|string|max:128','return_tab'=>['required',Rule::in(ApWorkspace::TABS)],'cutoff'=>'nullable|date_format:Y-m-d','currency'=>'nullable|regex:/^[A-Z]{3}$/D']);$scope=array_intersect_key($this->filters($r),array_flip(['source_id','snapshot_id','company_id','environment','evidence_type']));$token=(string)Str::uuid();$stored=$r->session()->get('ap.private_search',[]);$stored=array_slice($stored,-4,null,true);$stored[$token]=['query'=>$d['query']??'','revision'=>$r->attributes->get('faros.context')['revision']??null];$r->session()->put('ap.private_search',$stored);return redirect()->route('workspace.show',['module'=>'ap','mode'=>'operational','tab'=>$d['return_tab'],'balance_basis'=>$d['balance_basis']??'snapshot','search'=>$token,'cutoff'=>$d['cutoff']??null,'currency'=>$d['currency']??null]+$scope);}
+    public function search(Request $r)
+    {
+        $this->enabled();
+        $data = $r->validate([
+            'query' => 'nullable|string|max:128',
+            'return_tab' => ['required', Rule::in(ApWorkspace::TABS)],
+        ]);
+
+        return app(\App\Http\WorkspaceDocumentSearch::class)->redirect(
+            $r, 'ap', $data['return_tab'], $this->filters($r), $data['query'] ?? null,
+        );
+    }
     public function proposal(Request $r){$this->enabled();if($r->has('edges')){$d=$r->validate(['run_id'=>'required|uuid','edges'=>'required|array|min:1|max:100','edges.*'=>'required|string|max:180','amounts'=>'required|array']);$matrixRun=ApAnalysisRun::findOrFail($d['run_id']);app(ApAnalysis::class)->verify($r->user(),$matrixRun);$lines=[];foreach($d['edges'] as $edge){$parts=explode('|',$edge);abort_unless(count($parts)===2,422);$row=ApDocumentResult::where('ap_analysis_run_id',$d['run_id'])->where('family','PurchaseInvoices')->findOrFail($parts[0]);$p=app(ApAnalysis::class)->document($row);$lines[]=['invoice_key'=>$p['source_key'],'payment_key'=>$parts[1],'amount'=>$d['amounts'][$edge]??''];}$r->merge(['lines'=>$lines]);}try{$case=app(ApProposals::class)->create($r->user(),$r->all());return redirect()->route('workspace.show',['module'=>'ap','mode'=>'operational','tab'=>'Approval','case_id'=>$case->id,'cutoff'=>$case->cutoff,'currency'=>$case->currency_code])->with('status','Draft atribusi FAROS disimpan. Saldo dan alokasi SAP tetap mengikuti bukti sumber.');}catch(DomainException $e){return $this->refused($e);}}
     public function taskOpen(Request $r){$this->enabled();$d=$r->validate(['document_id'=>'required|uuid','category'=>'required|string|max:48']);try{$task=app(ApExceptions::class)->open($r->user(),$d['document_id'],$d['category']);return redirect()->route('workspace.show',['module'=>'ap','mode'=>'operational','tab'=>'Exception & Review','task_id'=>$task->id])->with('status','Exception AP tersimpan.');}catch(DomainException $e){return $this->refused($e);}}
     public function task(Request $r,string $task,string $action){$this->enabled();$d=$r->validate(['version'=>'required|integer|min:1','assignee_id'=>'nullable|integer','note'=>'nullable|string|max:2000','result_id'=>'nullable|uuid']);try{app(ApExceptions::class)->change($r->user(),$task,(int)$d['version'],$action,$d);return back()->with('status','Tindak lanjut AP tersimpan.');}catch(DomainException $e){return $this->refused($e);}}

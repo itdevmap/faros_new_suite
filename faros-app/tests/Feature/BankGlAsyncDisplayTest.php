@@ -48,13 +48,31 @@ class BankGlAsyncDisplayTest extends TestCase
     public function test_cold_tab_shows_pending_without_any_raw_source_build_then_resolves(): void
     {
         $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
-        $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-bank-gl-pending',false)->assertSee('Menyiapkan bukti Bank-to-GL')->assertDontSee('Belum ada rekening koran approved yang seluruh periodenya');
+        $page = $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-bank-gl-pending',false)->assertSee('Menyiapkan bukti Bank-to-GL')->assertDontSee('Belum ada rekening koran approved yang seluruh periodenya');
+        $dom = \Dom\HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR, 'UTF-8');
+        $this->assertNotNull($dom->querySelector('#bank-transfer button:not([disabled])'));
         $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
         Queue::assertPushed(WarmBankWorkspaceProjection::class);
         (new WarmBankWorkspaceProjection($this->maker->id,$this->account->id,$this->sap->id,'2026-11-02'))->handle();
         $this->get($this->url())->assertOk()->assertDontSee('data-bank-gl-pending',false)->assertSee('data-gl-metric=',false)->assertSee('data-bank-balance-overview',false);
         $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());
         $this->assertSame(0,DB::table('reconciliation_cases')->where('company_id',$this->company->id)->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_sidebar_and_reports_open_while_bank_projection_is_cold(): void
+    {
+        $this->mock(\App\Services\Reconciliation\BankAllocationDocuments::class)->shouldNotReceive('index');
+        $this->actingAs($this->maker)->post('/context/source', [
+            'source_choice' => 'faros:Testing',
+            'company_id' => $this->company->id,
+        ])->assertRedirect('/context');
+        $this->get('/workspace/bank')->assertOk()
+            ->assertSee('data-bank-tab-content="Matching"', false)
+            ->assertSee('data-bank-summary-pending', false);
+        $this->get(route('workspace.show', ['module' => 'bank', 'tab' => 'Laporan']))->assertOk()
+            ->assertSee('Laporan Rekonsiliasi');
+        Queue::assertPushed(WarmBankWorkspaceProjection::class);
         Http::assertNothingSent();
     }
 

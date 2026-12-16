@@ -3,7 +3,7 @@
 namespace App\Services\Reporting;
 
 use App\Models\User;
-use App\Services\{AccessControl, AuditTrailService};
+use App\Services\{AccessControl, AuditTrailService, ManagedWorkerSupervisor};
 use App\Services\Reconciliation\DashboardDocumentPortfolio;
 use App\Support\OperationalDashboard;
 use DomainException;
@@ -72,7 +72,10 @@ class DashboardDisplayProjection
                 if (config('queue.default') === 'sync') { return ['status' => 'WORKER_REQUIRED', 'data' => null, 'prepared_at' => null]; }
                 \App\Jobs\WarmDashboardDisplay::dispatch($actor->id, $kind, $input, $scope)->onQueue($kind==='components'?config('v2.display_queue','reconciliation_display'):config('v2.dashboard_queue', 'reconciliation_dashboard'))->afterCommit();
                 app($kind==='components'?\App\Services\Reconciliation\DisplayRuntime::class:\App\Services\Reconciliation\DashboardRuntime::class)->ensure();
-                if (in_array($kind, ['financial','bank_consolidation'], true) && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids'],$kind))) {
+                if ($kind === 'bank_consolidation') {
+                    return $this->pendingConsolidation($actor, $input, $key, $scope);
+                }
+                if ($kind === 'financial' && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids'],$kind))) {
                     return $last;
                 }
                 if ($kind === 'financial' && ($partial = $this->componentDisplay($actor, $input))) { return $partial; }
@@ -123,6 +126,38 @@ class DashboardDisplayProjection
         });
     }
 
+    private function pendingConsolidation(User $actor, array $input, string $key, string $scope): array
+    {
+        $waitingMemory = app(ManagedWorkerSupervisor::class)->state('dashboard')['state'] === 'waiting_memory';
+        $status = $waitingMemory ? 'WAITING_MEMORY' : 'PREPARING';
+        if ($last = $this->lastVerifiedDisplay($actor, $key, $scope, $input['company_ids'], 'bank_consolidation')) {
+            return $waitingMemory ? array_replace($last, ['status' => $status]) : $last;
+        }
+
+        $previewKey = $key.':bank-only';
+        $cache = Cache::store('file');
+        if ($preview = $this->cached($previewKey, $scope)) {
+            return array_replace($preview, ['status' => $status]);
+        }
+        if ($waitingMemory && ($lock = $cache->lock('faros:consolidation:bank-only:build', 30))->get()) {
+            try {
+                $data = app(BankBalanceConsolidation::class)->build($actor, $input, bankOnly: true);
+                $preview = ['scope' => $scope, 'status' => 'READY', 'data' => $data, 'prepared_at' => gmdate('c'), 'verified_at' => time()];
+                $cache->put($previewKey, Crypt::encryptString(json_encode($preview, JSON_THROW_ON_ERROR)), 300);
+                return array_replace($preview, ['status' => $status]);
+            } catch (DomainException $e) {
+                // A larger or non-verifiable scope stays queued for the full worker.
+                $cache->put($previewKey, Crypt::encryptString(json_encode([
+                    'scope'=>$scope,'status'=>'FAILED','data'=>null,'prepared_at'=>null,'verified_at'=>time(),
+                ], JSON_THROW_ON_ERROR)), 60);
+            } finally {
+                $lock->release();
+            }
+        }
+
+        return ['status' => $status, 'data' => null, 'prepared_at' => null];
+    }
+
     private function scope(string $kind,User $actor,array $input):string
     {
             $access = app(AccessControl::class);
@@ -130,7 +165,7 @@ class DashboardDisplayProjection
             foreach (['reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view', 'working_capital.view', 'testing.workflow.single_actor'] as $right) { $rights[$right] = $access->companyIds($actor, $right); }
             return app(\App\Services\Reconciliation\MatchingEvidence::class)->hash([$kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
                 $actor->id, $input, $rights, in_array($kind,['portfolio','components'],true)?$input['cutoff']:now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
-                app(DashboardDisplayVersion::class)->read($kind === 'bank_consolidation' ? 'financial' : ($kind==='components'?'portfolio':$kind), $input)]);
+                app(DashboardDisplayVersion::class)->read($kind==='components'?'portfolio':$kind, $input)]);
     }
 
     private function storeComponents(User $actor,array $input,array $value):void

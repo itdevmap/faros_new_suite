@@ -17,10 +17,11 @@ return [
         'administrasi' => ['label' => 'Administrasi & Master Data', 'items' => ['administration', 'master-data']],
     ],
     'modules' => [
-        'statements' => ['label' => 'Dokumen Bank', 'phase' => '04–05', 'tabs' => ['Email Inbox', 'Kartu Kredit', 'Upload Manual', 'PDF OCR Review', 'Spreadsheet Mapping', 'Review & Approval', 'Riwayat'],
+        'statements' => ['label' => 'Dokumen Bank', 'phase' => '04–05', 'tabs' => ['Email Inbox', 'Review & Approval', 'Riwayat'],
+            'inbox_tools' => ['Kartu Kredit', 'Upload Manual', 'PDF OCR Review', 'Spreadsheet Mapping'],
             'credit_card_tab' => 'Kartu Kredit', 'tab_labels' => ['Email Inbox' => 'Inbox Masuk'],
             'tab_aliases' => ['Inbox Masuk' => 'Email Inbox', 'Dokumen Kartu Kredit' => 'Kartu Kredit']],
-        'bank' => ['label' => 'Rekonsiliasi Bank', 'phase' => '06', 'tabs' => ['Matching', 'Command Center', 'Transfer', 'Selisih & Issue', 'Bank-to-GL', 'Laporan']],
+        'bank' => ['label' => 'Rekonsiliasi Bank', 'phase' => '06', 'tabs' => ['Matching', 'Selisih & Issue', 'Bank-to-GL', 'Laporan']],
         'ar' => ['label' => 'Rekonsiliasi AR', 'phase' => '07', 'tabs' => ArWorkspace::TABS],
         'ap' => ['label' => 'Rekonsiliasi AP', 'phase' => '08', 'tabs' => ApWorkspace::TABS],
         'working-capital' => ['label' => 'Working Capital', 'phase' => '09', 'tabs' => ['Ringkasan', 'Saldo Cut-off', 'Budget Mingguan', 'Rencana AR', 'Rencana AP', 'Forecast', 'Funding Holding', 'Budget vs Actual', 'Laporan']],

@@ -35,7 +35,7 @@ class IntakeController extends Controller
         $cardViewIds = $tab === 'Email Inbox' ? $access->companyIds($r->user(), CreditCardDocuments::VIEW) : [];
         $manage = $access->allows($r->user(), 'admin.companies');
         $emailAdmin = $access->allows($r->user(), 'admin.email');
-        $cardUploadPage = $tab === 'Upload Manual' && in_array($definition['credit_card_tab'], $definition['tabs'], true);
+        $cardUploadPage = $tab === 'Upload Manual' && in_array($definition['credit_card_tab'], $definition['inbox_tools'], true);
         if (! $ids && ! $cardViewIds && ! $manage && ! $emailAdmin && ! $cardUploadPage) {
             $access->authorize($r->user(), 'bank.statement.view');
         }

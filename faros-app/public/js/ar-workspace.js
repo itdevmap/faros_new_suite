@@ -3,6 +3,135 @@ const starts = new Map();
 const lookups = new Map();
 const mountedLookups = new WeakSet();
 
+function normalizePartnerName(value) {
+    return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+}
+
+function mountPartnerFilter(filter) {
+    const select = filter.querySelector('select');
+    if (select.hidden || select.options.length < 2) return;
+
+    const input = filter.querySelector('input');
+    const popup = filter.querySelector('[data-ar-partner-dropdown]');
+    const list = popup.querySelector('[role="listbox"]');
+    const empty = popup.querySelector('[data-ar-partner-empty]');
+    const status = filter.querySelector('[data-ar-partner-status]');
+    const options = Array.from(select.options, option => ({
+        value: option.value,
+        label: option.text,
+        searchable: normalizePartnerName(option.text),
+    }));
+    const [all, ...partners] = options;
+    const collator = new Intl.Collator('id');
+    partners.sort((a, b) => collator.compare(a.label, b.label));
+    let results = [];
+    let active = -1;
+
+    function close() {
+        popup.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+        active = -1;
+    }
+
+    function highlight(index) {
+        list.children[active]?.setAttribute('aria-selected', 'false');
+        active = index;
+        const item = list.children[index];
+        item.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', item.id);
+        item.scrollIntoView({block: 'nearest'});
+    }
+
+    function selectOption(option) {
+        select.value = option.value;
+        input.value = option.value ? option.label : '';
+        input.setCustomValidity('');
+        close();
+    }
+
+    const selected = () => options.find(option => option.value === select.value);
+    const selectedText = () => select.value ? selected().label : '';
+
+    function show(query) {
+        const term = normalizePartnerName(query);
+        const words = term.split(/\s+/);
+        if (term === '') {
+            results = [all, ...partners.slice(0, 7)];
+        } else {
+            const prefix = [];
+            const other = [];
+            for (const option of partners) {
+                if (option.searchable.startsWith(term)) prefix.push(option);
+                else if (words.every(word => option.searchable.includes(word))) other.push(option);
+            }
+            results = [...prefix, ...other].slice(0, 8);
+        }
+        list.replaceChildren(...results.map((option, index) => {
+            const item = document.createElement('li');
+            item.id = list.id + '-' + index;
+            item.setAttribute('role', 'option');
+            item.setAttribute('aria-selected', 'false');
+            item.dataset.index = index;
+            item.textContent = option.label;
+            return item;
+        }));
+        active = -1;
+        input.removeAttribute('aria-activedescendant');
+        empty.hidden = results.length !== 0;
+        popup.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        status.textContent = results.length ? results.length + ' saran tersedia.' : empty.textContent;
+    }
+
+    input.addEventListener('focus', () => {
+        const current = selectedText();
+        if (input.value === current) input.select();
+        show(input.value === current ? '' : input.value);
+    });
+    input.addEventListener('click', () => {
+        if (popup.hidden) show(input.value === selectedText() ? '' : input.value);
+    });
+    input.addEventListener('blur', close);
+    input.addEventListener('input', () => {
+        if (input.value.trim() === '') {
+            select.value = '';
+            input.setCustomValidity('');
+        } else {
+            input.setCustomValidity('Pilih nama dari daftar saran.');
+        }
+        show(input.value);
+    });
+    list.addEventListener('mousedown', event => event.preventDefault());
+    list.addEventListener('click', event => {
+        const item = event.target.closest('[role="option"]');
+        if (item) selectOption(results[Number(item.dataset.index)]);
+    });
+    input.addEventListener('keydown', event => {
+        if (event.isComposing) return;
+        if (event.key === 'Escape' && !popup.hidden) {
+            event.preventDefault();
+            event.stopPropagation();
+            selectOption(selected());
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            if (popup.hidden) show(input.value);
+            if (!results.length) return;
+            const last = results.length - 1;
+            highlight(event.key === 'ArrowDown' ? (active === last ? 0 : active + 1) : (active < 1 ? last : active - 1));
+        } else if (event.key === 'Enter' && !popup.hidden) {
+            event.preventDefault();
+            if (active >= 0) selectOption(results[active]);
+            else if (input.value === selectedText()) selectOption(selected());
+            else if (results.length) selectOption(results[0]);
+        }
+    });
+    selectOption(selected());
+    select.hidden = true;
+    input.hidden = false;
+    filter.querySelector('label').htmlFor = input.id;
+}
+
 async function requestDownPayment(form) {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 10000);
@@ -74,6 +203,7 @@ async function lookupDownPayment(form) {
 }
 
 export function mount(root) {
+    root.querySelectorAll('[data-ar-partner-filter]').forEach(mountPartnerFilter);
     for (const form of root.querySelectorAll('[data-dp-lookup]')) {
         if (mountedLookups.has(form)) continue;
         mountedLookups.add(form);

@@ -69,6 +69,47 @@ class BankReferenceExceptionTest extends TestCase
         foreach([['200000','100000',true],['0','200000',true],['200000','200000',false]] as [$bank,$gl,$coverage]){$this->assertFalse($graph->evaluate($tx,$candidate,$bank,$gl,'2026-11-03',$coverage,[],$exception)['eligible']);}
     }
 
+    public function test_temporary_display_awards_reference_points_without_changing_saved_candidate(): void
+    {
+        $this->objects['JournalEntries'][1]['Reference'] = 'DIFFERENT_REFERENCE';
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+        $run = app(SmartBankMatching::class)->request($this->maker, [
+            'bank_account_id' => $this->account->id,
+            'sap_snapshot_id' => $this->sap->id,
+            'cutoff' => '2026-11-03',
+            'request_key' => (string) Str::uuid(),
+        ]);
+        app(SmartBankMatching::class)->execute($run->id);
+        $this->assertSame('completed', $run->fresh()->status);
+        $result = BankMatchResult::where('bank_matching_run_id', $run->id)->where('bank_transaction_id', $this->tx[0]->id)->sole();
+        $candidate = \App\Models\BankMatchCandidate::where('bank_match_result_id', $result->id)
+            ->where('economic_key', $this->source->id.':2:0')->sole();
+        $this->assertFalse($candidate->eligible);
+        $this->assertSame(60, $candidate->payload['confidence']['score']);
+
+        $url = '/workspace/bank?'.http_build_query([
+            'tab' => 'Matching',
+            'account_id' => $this->account->id,
+            'snapshot_id' => $this->sap->id,
+            'bank_transaction_id' => $this->tx[0]->id,
+            'cutoff' => '2026-11-03',
+        ]);
+        config(['v2.bank_reference_score_preview' => true]);
+        $response = $this->actingAs($this->maker)->get($url)->assertOk()
+            ->assertSee('Rincian skor 90/100 sementara')->assertSee('Total poin tersimpan')->assertSee('Perlu Review');
+        $dom = new \DOMDocument;
+        $dom->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING | LIBXML_NONET);
+        $xpath = new \DOMXPath($dom);
+        $article = '//article[@data-recommendation="'.$candidate->id.'"]';
+        $this->assertSame('30', $xpath->evaluate('string('.$article.'//tr[@data-score-component="reference"]/td[3])'));
+        $this->assertSame('60', $xpath->evaluate('string('.$article.'//tfoot/tr[th[1]="Total poin tersimpan"]/th[3])'));
+        $this->assertSame($candidate->payload, $candidate->fresh()->payload);
+        $this->assertFalse($candidate->fresh()->eligible);
+
+        config(['v2.bank_reference_score_preview' => false]);
+        $this->get($url)->assertOk()->assertSee('Rincian skor 60/100')->assertDontSee('Total poin sementara');
+    }
+
     public function test_ambiguous_missing_reference_candidates_are_not_automatically_approved(): void
     {
         $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=21;$copy['Reference']='OTHER_REFERENCE';$this->objects['JournalEntries'][]=$copy;

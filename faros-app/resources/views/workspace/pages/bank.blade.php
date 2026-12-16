@@ -16,9 +16,9 @@
 @unless($tab==='Matching')@include('workspace.pages.bank-filters')@endunless
 
 @if($tab==='Bank-to-GL')
+<p class="control-caption"><a class="control-link" href="#bank-transfer">Ke bagian Transfer</a></p>
 @include('workspace.pages.bank-gl-analysis')
-@elseif($tab==='Transfer')
-<x-ui.card title="Transfer antarbank / antarcompany" icon="sync"><p class="ops-note">Hubungkan dua mutasi berlawanan yang sudah sepenuhnya matched dan mempunyai bukti independen. Kedua company memerlukan hak akses. Transfer FX diblokir sampai bukti kurs tersedia. Linking tidak menambah kas.</p><form method="post" action="{{ route('bank.create') }}" data-pending-form class="control-form">@csrf<input type="hidden" name="kind" value="transfer"><input type="hidden" name="bank_account_id" value="{{ $account?->id }}"><input type="hidden" name="sap_snapshot_id" value="{{ $snapshot?->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><label>ID transaksi bank sisi pertama<input name="left" required maxlength="36"></label><label>ID transaksi bank sisi kedua<input name="right" required maxlength="36"></label><button type="submit" class="control-button control-primary" @disabled(!$evidence||!$abilities['create']) data-pending-label="Memeriksa dua sisi…">Buat Draft Transfer</button></form></x-ui.card>
+@include('workspace.pages.bank-transfer')
 @elseif($tab==='Matching')
 @if($workbench ?? null)
 @include('workspace.pages.bank-workbench')
@@ -38,7 +38,7 @@
 
 </div>
 @endif
-@elseif($tab==='Selisih & Issue' || $tab==='Command Center')
+@elseif($tab==='Selisih & Issue')
 <x-ui.card :title="$tab" icon="alert"><p class="ops-empty">Pemantauan dan antrean tugas Bank belum diaktifkan untuk workspace ini.</p></x-ui.card>
 @else
 <x-ui.card title="Laporan Rekonsiliasi" icon="report">

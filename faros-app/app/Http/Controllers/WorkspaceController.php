@@ -45,11 +45,21 @@ class WorkspaceController extends Controller
         abort_unless(is_array($definition), 404);
         $tab = $request->query('tab');
         abort_if($tab !== null && ! is_string($tab), 404);
+        $validTabs = $definition['tabs'];
 
         if ($module === 'statements') {
             $tab = StatementPage::tab($tab ?? $definition['tabs'][0]);
-            $definition['tabs'] = StatementPage::tabsFor($request->user(), $definition);
-            abort_if($tab === $definition['credit_card_tab'] && ! in_array($tab, $definition['tabs'], true), 403);
+            $validTabs = StatementPage::routes($definition);
+            $definition = StatementPage::navigationFor($request->user(), $definition);
+            abort_if($tab === $definition['credit_card_tab'] && ! in_array($tab, $definition['inbox_tools'], true), 403);
+        } elseif ($module === 'bank' && in_array($tab, ['Command Center', 'Transfer'], true)) {
+            $transfer = $tab === 'Transfer';
+            $url = route('workspace.show', [
+                'module' => 'bank',
+                'tab' => $transfer ? 'Bank-to-GL' : 'Matching',
+            ] + $request->query());
+
+            return redirect()->to($url.($transfer ? '#bank-transfer' : ''));
         } elseif ($module === 'ar') {
             $tab = $tab === null ? $definition['tabs'][0] : (ArWorkspace::ALIASES[$tab] ?? $tab);
         } elseif ($module === 'ap') {
@@ -59,7 +69,7 @@ class WorkspaceController extends Controller
             $tab = ['Roles & Permissions' => 'Roles', 'Approval Workflow' => 'Approval Matrix'][$tab ?? ''] ?? $tab;
         }
         $tab ??= $definition['tabs'][0];
-        abort_unless(in_array($tab, $definition['tabs'], true), 404);
+        abort_unless(in_array($tab, $validTabs, true), 404);
 
         return match ($module) {
             'master-data' => app(MasterDataController::class)->page($request, $definition, $tab),

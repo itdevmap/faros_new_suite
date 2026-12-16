@@ -8,6 +8,7 @@ use App\Models\BankMatchCurrent;
 use App\Models\BankMatchResult;
 use App\Models\BankMatchingRun;
 use App\Models\ReconciliationCase;
+use App\Services\Reconciliation\BankGlAnalysis;
 use App\Services\Reconciliation\SmartBankMatching;
 use App\Services\Reconciliation\ReconciliationWorkflow;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -60,6 +61,18 @@ class SmartBankMatchingV2Test extends TestCase
         $this->assertSame(2, BankMatchCurrent::where('bank_account_id', $this->account->id)->where('matching_status', 'MATCHED')->where('workflow_status', 'READY_FOR_REVIEW')->count());
         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
         $this->assertSame(0, ReconciliationCase::where('bank_account_id', $this->account->id)->count());
+
+        $reservationProofQueries = 0;
+        DB::listen(function ($query) use (&$reservationProofQueries) {
+            if (in_array('matching.reservation_changed', $query->bindings, true)) {
+                $reservationProofQueries++;
+            }
+        });
+        $analysis = app(BankGlAnalysis::class)->read($this->maker, $this->account, $this->sap->id, '2026-11-02');
+        $this->assertSame(1, $reservationProofQueries);
+        $this->assertSame(['provisional', 'provisional'], array_column($analysis['pairs']['rows'], 'status'));
+        $this->assertSame(['2:0', '3:0'], array_column($analysis['pairs']['rows'], 'gl_id'));
+        $this->assertSame(2, $analysis['bank_allocation']['open_count']);
     }
 
     public function test_accept_uses_existing_three_stage_workflow_and_converts_reservations_atomically(): void
@@ -78,11 +91,11 @@ class SmartBankMatchingV2Test extends TestCase
         $this->assertSame($case->id, app(SmartBankMatching::class)->accept($this->maker, $ids, $key)->id);
     }
 
-    public function test_command_center_workspace_and_run_progress_render_scoped_evidence(): void
+    public function test_issue_workspace_and_run_progress_render_scoped_evidence(): void
     {
         config(['v2.command_center'=>true]);
         $run=$this->runMatching();
-        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Command Center','account_id'=>$this->account->id,'period_start'=>'2026-11-01','period_end'=>'2026-11-02']))->assertOk()->assertSee('Exception &amp; Task Queue',false)->assertSee('NOT_CONFIGURED')->assertDontSee('@php');
+        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Selisih & Issue','account_id'=>$this->account->id,'period_start'=>'2026-11-01','period_end'=>'2026-11-02']))->assertOk()->assertSee('data-bank-issues-table', false)->assertDontSee('@php');
         $this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']))->assertOk()->assertSee('Satu kandidat memenuhi syarat exact')->assertSee('Terima Saran ke Draft')->assertDontSee('@include(');
         $this->getJson('/bank/matching-runs/'.$run->id)->assertOk()->assertJsonPath('status','completed')->assertJsonPath('processed',2);
         $this->actingAs($this->admin)->getJson('/bank/matching-runs/'.$run->id)->assertForbidden();

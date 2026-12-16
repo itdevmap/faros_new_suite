@@ -39,7 +39,17 @@ class BankMatchingWorkbench
         app(BankMatchingState::class)->verifyMany($states);
         $results = BankMatchResult::whereIn('id', $states->pluck('bank_match_result_id')->filter())->get()->keyBy('id');
         $payloads = [];
-        foreach ($results as $result) { $payloads[$result->id] = app(SmartBankMatching::class)->resultIntegrity($result); }
+        if ($results->isNotEmpty()) {
+            $events = app(MatchingEvidence::class)->latestRecords('matching.evaluated', $results->keys());
+            $matching = app(SmartBankMatching::class);
+            foreach ($results as $result) {
+                $event = $events->get($result->id);
+                if (! $event) {
+                    throw new DomainException('BANK_MATCH_EVIDENCE_INTEGRITY');
+                }
+                $payloads[$result->id] = $matching->resultIntegrity($result, $event);
+            }
+        }
         $runs = BankMatchingRun::whereIn('id', $results->pluck('bank_matching_run_id'))->get()->keyBy('id');
         foreach ($runs as $run) { app(SmartBankMatching::class)->runIntegrity($run); }
         $cases = \App\Models\ReconciliationCase::whereIn('id', $states->pluck('reconciliation_case_id')->filter())->get()->keyBy('id');

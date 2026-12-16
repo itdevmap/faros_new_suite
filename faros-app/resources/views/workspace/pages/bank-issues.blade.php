@@ -1,12 +1,16 @@
 @extends('layouts.bank-workspace')
 
 @section('bank-content')
+@include('workspace.pages.bank-document-issues')
 <div class="bank-monitoring-period">
-    <strong>{{ $taskTotal }} tugas sesuai filter</strong>
+    @unless($periodError)<strong>{{ $taskTotal }} tugas sesuai filter</strong>@endunless
     <span>Periode mutasi {{ $start }} — {{ $end }}</span>
 </div>
 @include('workspace.pages.bank-center-filters', ['bankIssues' => true])
 <x-ui.card title="Antrean Selisih & Issue" icon="alert">
+    @if($periodError)
+        <p class="control-feedback" role="status">{{ $periodError }}</p>
+    @else
     <div class="control-scroll">
         <table data-bank-issues-table>
             <thead><tr><th>Tanggal</th><th>Rekening</th><th>Referensi</th><th>Alasan Issue</th><th>Nominal Bank</th><th>Status / Prioritas</th><th>Aksi</th></tr></thead>
@@ -74,8 +78,11 @@
         </table>
     </div>
     <div class="control-pagination">{{ $taskRows->links() }}</div>
+    @endif
 </x-ui.card>
+@unless($periodError)
 <p class="control-caption"><a class="control-link" data-premium-nav href="{{ route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Bank-to-GL']
     + array_filter(['account_id' => $f['account_id'] ?? null, 'cutoff' => $end, 'period_start' => $start])
     + request()->only('snapshot_id', 'statement_snapshot_id')) }}">Periksa selisih saldo dan mutasi di Bank-to-GL</a></p>
+@endunless
 @endsection

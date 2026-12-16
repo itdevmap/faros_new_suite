@@ -23,7 +23,7 @@
     @endif
     @if($parseRuns->first())<div data-progress-only @if(in_array($parseRuns->first()->status,['queued','running'])) data-ops-job="{{ route('parsing.status',$parseRuns->first()->id) }}" @endif>@include('workspace.operations.parse-progress',['progressRun'=>$parseRuns->first()])</div>@endif
     @if(in_array($selectedImport->format,['csv','xlsx','xls'],true))
-    <p class="ops-note">Sistem mengenali kolom, pemisah, format tanggal/angka dan DB/CR dari dokumen. Periksa preview sebelum review; Jika parsing dan seluruh pemeriksaan wajib mencapai 100%, sistem mengajukan review otomatis. Approval keuangan tetap terpisah.</p>
+    <p class="ops-note">Setelah parsing selesai dan semua validasi lulus, dokumen otomatis diajukan untuk review.</p>
     <form method="post" action="{{ route('parsing.request',$selectedImport->id) }}" data-pending-form class="control-form">@csrf
         <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="mapping[mode]" value="auto">
         @if(isset($parseRuns->first()?->mapping['layout']))

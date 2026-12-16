@@ -2,7 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
-use App\Models\{ApprovedStatementSnapshot,BankAccount,BankTransaction,User};
+use App\Models\{ApprovedStatementSnapshot,BankAccount,BankAllocationReservation,BankTransaction,User};
 use App\Services\{AccessControl,Parsing\StatementEvidence};
 use App\Support\Decimal as D;
 use DomainException;
@@ -34,12 +34,15 @@ class BankGlAnalysis
             $bank=$engine->bankBatch($tx,$statement->period_end);
             $movement=$this->movement($bank,$lines);
             if(D::cmp(D::sub($movement['bank_in'],$movement['bank_out']),$comparison['bank_movement'])!==0||D::cmp(D::sub($movement['gl_in'],$movement['gl_out']),$comparison['gl_movement'])!==0)throw new DomainException('BANK_CANONICAL_INTEGRITY');
-            $bankUsed=$engine->bankConsumedBatch(array_keys($bank));$glUsed=$engine->glConsumedBatch($account->sap_data_source_id,$lines);
+            $bankEvidence = $engine->bankAllocationEvidenceBatch(array_keys($bank));
+            $bankUsed=$bankEvidence['amounts'];$glUsed=$engine->glConsumedBatch($account->sap_data_source_id,$lines);
             $bankAllocation=$this->allocation($bank,$bankUsed,'id');$glAllocation=$this->allocation($lines,$glUsed,'key');
             $daily=$movement['days'];unset($movement['days']);
             $offsets=$this->offsets($lines,$glUsed);
             $matching=$this->matchingReasons($account,$context,$cutoff,array_column($bankAllocation['open'],'id'));
-            return ['statement_id'=>$statement->id,'cutoff'=>$cutoff,'currency'=>$account->currency_code,'comparison'=>$comparison,'movement'=>$movement,'offsets'=>$offsets,'matching_reasons'=>$matching['reasons'],'matching_constraints'=>$matching['constraints'],'daily'=>$this->page($daily,(int)($pages['day_page']??1)),'bank'=>$this->page($bankAllocation['open'],(int)($pages['bank_page']??1)),'gl'=>$this->page($glAllocation['open'],(int)($pages['gl_page']??1)),'bank_allocation'=>array_diff_key($bankAllocation,['open'=>true]),'gl_allocation'=>array_diff_key($glAllocation,['open'=>true]),'allocation_basis'=>'Current authenticated finalized FAROS allocations; not historical SAP reconciliation','net_zero_only'=>D::cmp($comparison['movement_difference'],'0')===0&&($bankAllocation['open_count']>0||$glAllocation['open_count']>0||!$comparison['history_complete'])];
+            $finalRows = $bankEvidence['rows']->where('sap_data_source_id', $account->sap_data_source_id)->where('currency_code', $account->currency_code);
+            $pairs = $this->pairs($bank, $lines, $finalRows, $bankAllocation['open'], $glAllocation['open'], $matching['provisional']);
+            return ['statement_id'=>$statement->id,'cutoff'=>$cutoff,'currency'=>$account->currency_code,'comparison'=>$comparison,'movement'=>$movement,'offsets'=>$offsets,'matching_reasons'=>$matching['reasons'],'matching_constraints'=>$matching['constraints'],'daily'=>$this->page($daily,(int)($pages['day_page']??1)),'bank'=>$this->page($bankAllocation['open'],(int)($pages['bank_page']??1)),'gl'=>$this->page($glAllocation['open'],(int)($pages['gl_page']??1)),'pairs'=>$this->page($pairs,(int)($pages['pair_page']??1)),'bank_allocation'=>array_diff_key($bankAllocation,['open'=>true]),'gl_allocation'=>array_diff_key($glAllocation,['open'=>true]),'allocation_basis'=>'Current authenticated finalized FAROS allocations; not historical SAP reconciliation','net_zero_only'=>D::cmp($comparison['movement_difference'],'0')===0&&($bankAllocation['open_count']>0||$glAllocation['open_count']>0||!$comparison['history_complete'])];
         },3);
         return $analysis===null?null:$analysis+['prepared_at'=>$preparedAt, 'refreshing'=>$refreshing];
     }
@@ -70,9 +73,10 @@ class BankGlAnalysis
         return $out;
     }
 
-    private function matchingReasons(BankAccount $account,array $context,string $cutoff,array $ids):array
+    /** Shared evidence for displays using the same account, SAP snapshot and cut-off. */
+    public function matchingReasons(BankAccount $account,array $context,string $cutoff,array $ids,bool $acceptEarlierRun=false):array
     {
-        if(!$ids)return ['reasons'=>[],'constraints'=>[]];
+        if(!$ids)return ['reasons'=>[],'constraints'=>[],'provisional'=>[]];
         $states=\App\Models\BankMatchCurrent::whereIn('bank_transaction_id',$ids)->get()->keyBy('bank_transaction_id');
         app(BankMatchingState::class)->verifyMany($states);
         $results=\App\Models\BankMatchResult::whereIn('id',$states->pluck('bank_match_result_id')->filter())->get()->keyBy('id');
@@ -80,13 +84,14 @@ class BankGlAnalysis
         $runs=\App\Models\BankMatchingRun::whereIn('id',$results->pluck('bank_matching_run_id')->unique())->get()->keyBy('id');
         $engine=app(SmartBankMatching::class);foreach($runs as $run)$engine->runIntegrity($run);
         $candidates=\App\Models\BankMatchCandidate::whereIn('bank_match_result_id',$results->keys())->where('rank',1)->get()->keyBy('bank_match_result_id');
-        $reference=app(BankReferenceException::class)->current();$out=$constraints=[];
+        $reference=app(BankReferenceException::class)->current();$out=$constraints=$provisionalResults=[];
         foreach($ids as $id){$state=$states->get($id);$result=$state?$results->get($state->bank_match_result_id):null;$reason='NOT_ANALYZED';
             if($state&&($state->company_id!==$account->company_id||$state->sap_data_source_id!==$account->sap_data_source_id||$state->bank_account_id!==$account->id||$state->environment!==$account->environment))throw new DomainException('BANK_MATCH_STATE_INTEGRITY');
             if($result){$p=$engine->resultIntegrity($result,$resultEvents->get($result->id));$run=$runs->get($result->bank_matching_run_id);
                 if(!$run||$result->bank_transaction_id!==$id||$run->company_id!==$account->company_id||$run->sap_data_source_id!==$account->sap_data_source_id||$run->environment!==$account->environment||$run->bank_account_id!==$account->id)throw new DomainException('BANK_MATCH_RESULT_INTEGRITY');
                 $reason=$p['reason_code'];
-                if($run->sap_snapshot_id!==$context['snapshot']->id||$run->cutoff!==$cutoff||$run->source_version!==$context['source']->version||!app(BankReferenceException::class)->same($run->policy['reference_exception']??null,$reference))$reason='STALE_ANALYSIS';
+                $cutoffMismatch = $acceptEarlierRun ? $run->cutoff > $cutoff : $run->cutoff !== $cutoff;
+                if($run->sap_snapshot_id!==$context['snapshot']->id||$cutoffMismatch||$run->source_version!==$context['source']->version||!app(BankReferenceException::class)->same($run->policy['reference_exception']??null,$reference))$reason='STALE_ANALYSIS';
                 if($reason==='HARD_CONSTRAINT_REVIEW'&&($candidate=$candidates->get($result->id))){$cp=$candidate->payload;
                     if(($p['candidate_hashes'][$candidate->id]??null)!==$candidate->content_hash||!hash_equals($candidate->content_hash,app(MatchingEvidence::class)->hash($cp)))throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY');
                     foreach($cp['hard_constraints'] as $key=>$fulfilled)if($fulfilled===false)$constraints[$key]=($constraints[$key]??0)+1;
@@ -94,9 +99,102 @@ class BankGlAnalysis
             }
             if($state?->workflow_status==='ON_HOLD')$reason='HUMAN_HOLD_REVIEW';
             if(in_array($state?->workflow_status,['RETURNED','REJECTED'],true))$reason='HUMAN_REJECTED_REVIEW';
+            if ($result && $run->status === 'completed' && $state->matching_status === 'MATCHED' && $state->workflow_status !== 'FINALIZED'
+                && app(BankConfidenceSelection::class)->provisional($reason)) {
+                $provisionalResults[$result->id] = $id;
+            }
             $out[$reason]=($out[$reason]??0)+1;
         }
-        ksort($out);ksort($constraints);return ['reasons'=>$out,'constraints'=>$constraints];
+        ksort($out);ksort($constraints);
+        return ['reasons'=>$out, 'constraints'=>$constraints, 'provisional'=>$this->provisionalPairs($account, $provisionalResults)];
+    }
+
+    private function provisionalPairs(BankAccount $account, array $resultTransactions): array
+    {
+        if (! $resultTransactions) {
+            return [];
+        }
+
+        $rows = BankAllocationReservation::where('sap_data_source_id', $account->sap_data_source_id)
+            ->whereIn('bank_match_result_id', array_keys($resultTransactions))->where('state', 'ACTIVE')->get();
+        if ($rows->isEmpty()) {
+            return [];
+        }
+        $events = app(MatchingEvidence::class)->latestRecords('matching.reservation_changed', $rows->modelKeys());
+        $reservations = app(BankReservations::class);
+        foreach ($rows as $row) {
+            $event = $events->get($row->id);
+            if (! $event || $row->bank_transaction_id !== $resultTransactions[$row->bank_match_result_id]
+                || $row->bank_account_id !== $account->id || $row->company_id !== $account->company_id
+                || $row->environment !== $account->environment || $row->currency_code !== $account->currency_code) {
+                throw new DomainException('BANK_RESERVATION_INTEGRITY');
+            }
+            $reservations->verify($row, $event);
+        }
+
+        return $rows->all();
+    }
+
+    private function pairs(array $bank, array $gl, iterable $final, array $bankOpen, array $glOpen, array $provisional): array
+    {
+        $pairs = [];
+        foreach ($final as $row) {
+            $glId = $row->journal_key.':'.$row->line_id;
+            if (! isset($gl[$glId])) {
+                continue;
+            }
+            $bankId = $row->bank_transaction_id;
+            $key = $bankId.'|'.$glId;
+            $pairs[$key] ??= $this->pair($bankId, $bank[$bankId], $glId, $gl[$glId], 'final', '0.0000');
+            $pairs[$key]['amount'] = D::add($pairs[$key]['amount'], $row->amount);
+        }
+        $pairs = array_values($pairs);
+
+        $openBank = array_column($bankOpen, null, 'id');
+        $openGl = array_column($glOpen, null, 'id');
+        $reservedBank = $reservedGl = [];
+        foreach ($provisional as $row) {
+            $bankId = $row->bank_transaction_id;
+            $glId = $row->gl_key;
+            $reservedBank[$bankId] = $reservedGl[$glId] = true;
+            if (isset($openBank[$bankId], $openGl[$glId])
+                && D::cmp($row->amount, $openBank[$bankId]['remaining']) <= 0
+                && D::cmp($row->amount, $openGl[$glId]['remaining']) <= 0) {
+                $pairs[] = $this->pair($bankId, $bank[$bankId], $glId, $gl[$glId], 'provisional', $row->amount);
+            }
+        }
+
+        // Determine uniqueness before pagination and on both sides. A same-day amount is only a review hint.
+        $signature = fn (array $row) => $row['date'].'|'.(D::cmp($row['signed'], '0') > 0 ? '+' : '-').$row['remaining'];
+        $bankCounts = array_count_values(array_map($signature, $bankOpen));
+        $glGroups = [];
+        foreach ($glOpen as $row) {
+            $glGroups[$signature($row)][] = $row['id'];
+        }
+        foreach ($bankOpen as $row) {
+            $key = $signature($row);
+            if ($bankCounts[$key] !== 1 || count($glGroups[$key] ?? []) !== 1) {
+                continue;
+            }
+            $bankId = $row['id'];
+            $glId = $glGroups[$key][0];
+            if (! isset($reservedBank[$bankId]) && ! isset($reservedGl[$glId])) {
+                $pairs[] = $this->pair($bankId, $bank[$bankId], $glId, $gl[$glId], 'candidate', $row['remaining']);
+            }
+        }
+
+        usort($pairs, fn ($a, $b) => [$a['bank_date'], $a['bank_id'], $a['gl_date'], $a['gl_id'], $a['status']] <=> [$b['bank_date'], $b['bank_id'], $b['gl_date'], $b['gl_id'], $b['status']]);
+
+        return $pairs;
+    }
+
+    private function pair(string $bankId, array $bank, string $glId, array $gl, string $status, string $amount): array
+    {
+        return [
+            'bank_id' => $bankId, 'bank_date' => $bank['date'], 'bank_signed' => $bank['signed'],
+            'gl_id' => $glId, 'gl_date' => $gl['date'], 'gl_signed' => $gl['signed'],
+            'status' => $status, 'amount' => $amount,
+        ];
     }
 
     private function allocation(array $rows,array $used,string $identity):array

@@ -56,7 +56,7 @@ class GlobalSourceController extends Controller
             $tabs = $definition['tabs'];
             $tab = $data['return_tab'] ?? null;
             if ($data['return_module'] === 'statements' && $tab !== null) {
-                $tabs = StatementPage::tabsFor($request->user(), $definition);
+                $tabs = StatementPage::routes(StatementPage::navigationFor($request->user(), $definition));
                 $tab = StatementPage::tab($tab);
             }
             if (in_array($tab, $tabs, true)) {

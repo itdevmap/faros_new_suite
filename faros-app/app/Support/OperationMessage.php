@@ -29,6 +29,7 @@ class OperationMessage
             'CASH_PLAN_AR_RECEIPT_ALREADY_RECEIVED' => 'Invoice terkait dana masuk yang sudah diterima tetapi belum dialokasikan di SAP. Selesaikan verifikasi alokasi sebelum merencanakannya sebagai penerimaan baru.',
             'AR_ALLOCATION_CAPACITY' => 'Kapasitas pembayaran atau invoice sudah dipakai/dicadangkan. Muat ulang dan periksa alokasi.',
             'AR_CAPACITY_UNKNOWN','AR_SOURCE_APPLICATION_UNPROVEN' => 'Saldo atau aplikasi pembayaran belum dapat dibuktikan. Lengkapi sumber sebelum membuat alokasi.',
+            'AR_CLOSED_UNMATCHED_REQUIRES_EVIDENCE_GAP' => 'Kategori ini berlaku untuk invoice Closed di SAP dengan alokasi yang masih belum terbukti penuh.',
             'AR_TASK_ON_HOLD' => 'Dokumen sedang ditahan atau menunggu koreksi SAP. Reviewer perlu memvalidasi dan membuka kembali tugas.',
             'AR_AUTOMATION_DISABLED','AR_AUTOMATION_POLICY_CHANGED' => 'Kebijakan approval AR otomatis dinonaktifkan atau berubah. Administrator perlu memeriksa pengaturan sebelum proses dilanjutkan.',
             'AR_AUTOMATION_POLICY_INTEGRITY','AR_AUTOMATION_CASE_AUTHORITY' => 'Bukti otorisasi approval AR otomatis tidak sesuai. Periksa audit dan sumber; persetujuan ditahan.',

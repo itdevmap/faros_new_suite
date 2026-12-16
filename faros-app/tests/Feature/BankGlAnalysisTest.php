@@ -55,6 +55,38 @@ class BankGlAnalysisTest extends TestCase
         $w=app(ReconciliationWorkflow::class);$c=$w->createBank($this->maker,$this->bankInput([['bank_transaction_id'=>$this->tx[0]->id,'gl_key'=>'2:0','amount'=>'75000']]));$this->assertSame('200000.0000',$this->read()['bank_allocation']['remaining_in']);
         $this->approvedCase($c);$r=$this->read();$this->assertSame(1,$r['bank_allocation']['partial']);$this->assertSame('125000.0000',$r['bank_allocation']['remaining_in']);$this->assertSame('125000.0000',$r['gl_allocation']['remaining_in']);
         $this->approvedCase($w->createBank($this->maker,$this->bankInput([['bank_transaction_id'=>$this->tx[0]->id,'gl_key'=>'2:0','amount'=>'125000']])));$r=$this->read();$this->assertSame(1,$r['bank_allocation']['fully_allocated']);$this->assertSame(1,$r['gl_allocation']['fully_allocated']);$this->assertSame('0.0000',$r['bank_allocation']['remaining_in']);
+        $pairs = $r['pairs']['rows'];
+        $this->assertSame(['final', 'candidate'], array_column($pairs, 'status'));
+        $this->assertSame(['2:0', '3:0'], array_column($pairs, 'gl_id'));
+        $this->assertSame(['200000.0000', '300000.0000'], array_column($pairs, 'amount'));
+    }
+
+    public function test_row_pairs_show_dates_and_keep_ambiguous_or_opposite_direction_rows_open(): void
+    {
+        $pairs = $this->read()['pairs']['rows'];
+        $this->assertSame(['candidate', 'candidate'], array_column($pairs, 'status'));
+        $this->assertSame([$this->tx[0]->id, $this->tx[1]->id], array_column($pairs, 'bank_id'));
+        $this->assertSame(['2:0', '3:0'], array_column($pairs, 'gl_id'));
+        $this->assertSame(['2026-11-01', '2026-11-02'], array_column($pairs, 'bank_date'));
+        $this->assertSame(array_column($pairs, 'bank_date'), array_column($pairs, 'gl_date'));
+        $this->actingAs($this->maker)->get($this->url())->assertOk()
+            ->assertSee('Pasangan mutasi bank dan SAP GL')->assertSee('data-gl-pair-status="candidate"', false)
+            ->assertSee('Kandidat · perlu review')->assertSee('gl_key=3%3A0', false)
+            ->assertDontSee('data-gl-pair-status="final"', false);
+
+        $duplicate = $this->objects['JournalEntries'][1];
+        $duplicate['JdtNum'] = 4;
+        $this->objects['JournalEntries'][] = $duplicate;
+        $this->objects['JournalEntries'][2]['ReferenceDate'] = '2026-11-01';
+        $this->objects['JournalEntries'][] = ['JdtNum' => 5, 'ReferenceDate' => '2026-11-02',
+            'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => 'BANK_GL', 'Debit' => '300000', 'Credit' => '0']]];
+        $this->sap = $this->snapshot();
+
+        $result = $this->read();
+        $this->assertSame([], $result['pairs']['rows']);
+        $this->assertSame(2, $result['bank_allocation']['open_count']);
+        $this->assertSame(4, $result['gl_allocation']['open_count']);
+        $this->actingAs($this->maker)->get($this->url(['pair_gl_page' => 0]))->assertSessionHasErrors('pair_gl_page');
     }
     public function test_missing_historical_baseline_remains_unknown_despite_equal_movement():void{
         $o=$this->objects;$o['JournalEntries']=array_slice($o['JournalEntries'],1);$this->sap=$this->snapshot($o,'2026-11-01');$r=$this->read();$this->assertNull($r['comparison']['gl_closing']);$this->assertNull($r['comparison']['closing_difference']);$this->assertFalse($r['comparison']['history_complete']);$this->assertSame('0.0000',$r['comparison']['movement_difference']);$this->assertTrue($r['net_zero_only']);

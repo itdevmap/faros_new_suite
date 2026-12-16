@@ -71,13 +71,13 @@ class DashboardDocumentPortfolioTest extends TestCase
         config(['v2.command_center'=>true]);$this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);
         $this->get('/dashboard')->assertOk()->assertViewHas('end','2026-11-02')->assertViewHas('metrics',fn($m)=>$m['total_transactions']===2&&$m['received_documents']===1)->assertViewHas('portfolioInput',fn($p)=>$p['cutoff']==='2026-11-03')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['amount']==='0.0000'&&$p['ar']['amount']==='0.0000');
         $this->get('/dashboard?period_end=2026-11-02')->assertOk()->assertViewHas('end','2026-11-02')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['amount']===null);
-        $this->get('/workspace/bank?mode=operational&tab=Command%20Center')->assertOk()->assertViewHas('end','2026-11-02')->assertDontSee('data-dashboard-document-portfolios',false);
+        $this->get('/workspace/bank?tab=Selisih%20%26%20Issue')->assertOk()->assertViewHas('end','2026-11-02')->assertDontSee('data-dashboard-document-portfolios',false);
     }
     public function test_main_monitoring_dashboard_includes_portfolio_but_bank_workspace_does_not_and_no_finance_is_written():void{
         $this->analyze();Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();config(['v2.command_center'=>true]);$before=[];foreach(['reconciliation_cases','bank_allocations','ar_allocation_claims','ap_allocation_claims','cash_plan_lines','jobs'] as $table)$before[$table]=DB::table($table)->count();
         $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);$this->get('/dashboard?period_start=2026-11-01&period_end=2026-11-02')->assertOk()->assertSee('data-dashboard-document-portfolios',false)->assertSee('data-document-module="ap"',false);
         $this->get('/dashboard?cutoff=2026-11-01')->assertOk()->assertViewHas('end','2026-11-01')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['display_amount']===null);
-        $this->get('/workspace/bank?mode=operational&tab=Command%20Center&period_start=2026-11-01&period_end=2026-11-02')->assertOk()->assertDontSee('data-dashboard-document-portfolios',false);
+        $this->get('/workspace/bank?tab=Selisih%20%26%20Issue&period_start=2026-11-01&period_end=2026-11-02')->assertOk()->assertDontSee('data-dashboard-document-portfolios',false);
         foreach($before as $table=>$count)$this->assertSame($count,DB::table($table)->count(),$table);Http::assertNothingSent();
     }
 }

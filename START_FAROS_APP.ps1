@@ -1,10 +1,27 @@
 param([ValidateRange(1024, 65535)][int]$Port = 8871)
 $ErrorActionPreference = 'Stop'
 $taskApp = Join-Path $PSScriptRoot 'faros-app'
-if (-not (Get-Command php -ErrorAction SilentlyContinue)) { throw 'PHP 8.3+ diperlukan.' }
-if (-not (Test-Path -LiteralPath (Join-Path $taskApp 'vendor/autoload.php'))) { throw 'Jalankan composer install di faros-app terlebih dahulu.' }
+if (-not (Test-Path -LiteralPath (Join-Path $taskApp 'vendor/autoload.php'))) { throw 'Jalankan composer install dengan PHP 64-bit di faros-app terlebih dahulu.' }
 if (-not (Test-Path -LiteralPath (Join-Path $taskApp '.env'))) { throw 'Konfigurasi privat environment belum tersedia.' }
-$taskPhp = (Get-Command php).Source
+
+$taskPhpCandidates = @(Get-Command php -All -CommandType Application -ErrorAction SilentlyContinue |
+    Select-Object -ExpandProperty Source)
+if ($env:LOCALAPPDATA) {
+    $taskRuntimeDirectory = Join-Path $env:LOCALAPPDATA 'FAROS/runtime'
+    $taskPhpCandidates += @(Get-ChildItem -LiteralPath $taskRuntimeDirectory -Directory -Filter 'php-*-x64' -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTimeUtc -Descending |
+        ForEach-Object { Join-Path $_.FullName 'php.exe' })
+}
+$taskPhp = $null
+foreach ($taskCandidate in $taskPhpCandidates) {
+    if (-not (Test-Path -LiteralPath $taskCandidate -PathType Leaf)) { continue }
+    $taskPhpCompatible = & $taskCandidate -r 'echo (PHP_INT_SIZE === 8 && PHP_VERSION_ID >= 80401) ? 1 : 0;'
+    if ($LASTEXITCODE -eq 0 -and $taskPhpCompatible -eq '1') {
+        $taskPhp = $taskCandidate
+        break
+    }
+}
+if (-not $taskPhp) { throw 'FAROS memerlukan PHP 64-bit versi 8.4.1 atau lebih baru yang kompatibel dengan composer.lock.' }
 $previousAppEnv = [Environment]::GetEnvironmentVariable('APP_ENV', 'Process')
 $previousAppDebug = [Environment]::GetEnvironmentVariable('APP_DEBUG', 'Process')
 # Supplemental project PHP extensions; machine php.ini remains untouched.

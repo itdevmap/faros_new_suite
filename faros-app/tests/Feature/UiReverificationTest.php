@@ -51,7 +51,6 @@ class UiReverificationTest extends TestCase
                     $view = match (true) {
                         $module === 'ar' => 'ar-workspace',
                         $module === 'ap' => 'ap-workspace',
-                        $module === 'bank' && $tab === 'Command Center' => 'bank-monitoring',
                         $module === 'bank' && $tab === 'Selisih & Issue' => 'bank-issues',
                         $module === 'statements' && $tab === $definition['credit_card_tab'] => 'credit-card-documents',
                         $module === 'working-capital' && ! in_array($tab, ['Ringkasan', 'Laporan'], true) => 'weekly-workspace',

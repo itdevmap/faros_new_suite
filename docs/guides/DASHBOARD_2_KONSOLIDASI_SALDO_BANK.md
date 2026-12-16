@@ -13,3 +13,7 @@ Pada cut-off 12 Desember 2026 di lingkup lokal Production yang diperiksa, tersed
 Setelah pembaruan tampilan dipasang, gunakan Ctrl+F5 sekali untuk memuat JavaScript terbaru. Bukti pengujian dan tangkapan layar: [perbaikan pemuatan](../reviews/DASHBOARD_2_LOADING_REPAIR_20261213.md).
 
 Pembaruan14Desember2026: hasil parsial yang selesai langsung dimuat walaupun rekening/GL lain masih diproses. Saat refresh, hasil terakhir dengan scope/bukti/izin yang sama dapat tetap terlihat maksimal24jam, disertai waktu persiapan dan label sementara/N/A. Ini tidak mengubah saldo sementara menjadi terverifikasi. Bila sumber, izin, bukti, mata uang atau cut-off berubah, hasil lama tidak dipakai. Tekan Ctrl+F5 sekali untuk memuat modul browser terbaru.
+
+Pada 16 Desember 2026, pembacaan GL Dashboard 2 disatukan per snapshot SAP. Worker memverifikasi publikasi sekali, menyimpan jurnal yang menyentuh rekening terpetakan, dan menghitung saldo per rekening pada cut-off yang dipilih. Bila hasil gabungan melampaui batas memori pembaca, FAROS memakai pembacaan bertahap per rekening. Pesan **Worker menunggu memori server** muncul jika RAM fisik yang tersedia kurang dari 512 MiB saat proses worker akan dimulai. Antrean dilanjutkan otomatis saat RAM tersedia.
+
+Verifikasi pada Production untuk SMA, cut-off 10 Desember 2026, menghasilkan 6 dari 6 saldo GL. Satu rekening mempunyai rekening koran approved tepat pada cut-off dan selisihnya Rp 0.

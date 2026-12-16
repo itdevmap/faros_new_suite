@@ -36,5 +36,11 @@ $inboxQuery = array_filter(['module'=>'statements','tab'=>'Review & Approval','i
     <h3>Preview Hasil Ekstraksi Transaksi</h3>
     <div class="control-scroll"><table data-inbox-extraction><thead><tr><th>Tanggal</th><th>Keterangan</th><th>Kredit</th><th>Debit</th><th>Saldo</th></tr></thead><tbody>@forelse($inboxRows as $row)<tr><td>{{ $row['date']??'Belum tersedia' }}</td><td>{{ $row['description'] }}</td><td>{{ $row['credit']??'Belum tersedia' }}</td><td>{{ $row['debit']??'Belum tersedia' }}</td><td>{{ $row['balance']??'Belum tersedia' }}</td></tr>@empty<tr><td colspan="5" class="ops-empty">Belum ada ekstraksi yang dapat ditampilkan.</td></tr>@endforelse</tbody></table></div>
     @if($parseError)<p class="control-feedback error" role="alert">{{ $parseError }}</p>@endif
-    <div class="control-actions">@foreach(['PDF OCR Review'=>'Review OCR','Spreadsheet Mapping'=>'CSV / Excel Mapping','Review & Approval'=>'Validasi & Approval'] as $target=>$label)<a class="control-button" data-premium-nav href="{{ route('workspace.show',array_filter(['module'=>'statements','tab'=>$target,'import_id'=>$selectedImport?->id])) }}">{{ $label }}</a>@endforeach</div>
+    <div class="control-actions">
+        @foreach(['PDF OCR Review'=>'Review OCR','Spreadsheet Mapping'=>'CSV / Excel Mapping','Review & Approval'=>'Validasi & Approval'] as $target=>$label)
+            @if(in_array($target, $definition['inbox_tools'], true) || in_array($target, $definition['tabs'], true))
+                <a class="control-button" data-premium-nav href="{{ route('workspace.show',array_filter(['module'=>'statements','tab'=>$target,'import_id'=>$selectedImport?->id])) }}">{{ $label }}</a>
+            @endif
+        @endforeach
+    </div>
 </x-ui.card></div>

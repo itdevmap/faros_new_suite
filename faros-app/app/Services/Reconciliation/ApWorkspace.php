@@ -54,7 +54,6 @@ class ApWorkspace {
                 $from=new \DateTimeImmutable($f['payment_from']??$f['payment_to']);$to=new \DateTimeImmutable($f['payment_to']??$cutoff);if($from>$to||$from->diff($to)->days>366){throw new DomainException('AP_PAYMENT_DATE_RANGE');}$dates=[];for($date=$from;$date<=$to;$date=$date->modify('+1 day')){$dates[]=app(ApAnalysis::class)->searchHash('payment_date:'.$date->format('Y-m-d'));}
                 $filtered->where(function($q)use($dates){foreach($dates as $hash){$q->orWhereJsonContains('search_tokens',$hash);}});
             }
-            if($search!==null&&$search!==''){$filtered->whereJsonContains('search_tokens',app(ApAnalysis::class)->searchHash($search));}
             foreach(['card_hash','sap_status',...($currentBasis?[]:['aging_bucket'])] as $key){if(!empty($f[$key])){$filtered->where($key,$f[$key]);}}
             if($currentBasis&&!empty($f['aging_bucket'])){$filtered->where(fn($q)=>$q->where('family','VendorPayments')->orWhereRaw('JSON_CONTAINS(portfolio_buckets, JSON_QUOTE(?))',[$f['aging_bucket']]));}
             foreach(['date_from'=>['posting_date','>='],'date_to'=>['posting_date','<='],'amount_min'=>['document_total','>='],'amount_max'=>['document_total','<=']] as $key=>[$column,$op]){if(isset($f[$key])&&$f[$key]!==''){$value=str_starts_with($key,'amount_')?D::of($f[$key],'plain',false):$f[$key];if($currentBasis&&$column==='document_total'){$filtered->whereRaw("IF(family = 'PurchaseInvoices', portfolio_total, document_total) $op ?",[$value]);}else{$filtered->where($column,$op,$value);}}}
@@ -68,6 +67,7 @@ class ApWorkspace {
                 foreach((clone $base)->select(['id','ap_analysis_run_id','family','source_key'])->toBase()->lazyById(1000) as $r){if($f['workflow_status']===$workflowFor($r)['status']){$workflowIds[]=$r->id;}}
                 $filtered->whereIn('id',$workflowIds);
             }
+            app(InvoiceWorkspaceSearch::class)->apply($filtered, app(ApAnalysis::class), $search);
             // Every index was authenticated above in this transaction. Summary scans need
             // only scalar columns; avoid hydrating models and their unused JSON indexes.
             $invoices = (clone $filtered)->where('family', 'PurchaseInvoices');

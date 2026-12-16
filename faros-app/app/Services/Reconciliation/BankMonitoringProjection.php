@@ -9,12 +9,15 @@ use Illuminate\Support\Facades\Cache;
 /** Signed aggregate of verified states. Financial workflows never consume this read model. */
 class BankMonitoringProjection {
     /** Pagination count only. The actual page and its original signed task evidence are read fresh. */
-    public function taskCount($tasks,$accounts): int
+    public function taskCount($tasks,$accounts,bool $cacheCount = true): int
     {
         $epochs=[];
         foreach(['exception.changed','statement.approved'] as $action){
             $event=\Illuminate\Support\Facades\DB::table('audit_events')->where('action',$action)->whereIn('company_id',$accounts->pluck('company_id')->unique())->orderByDesc('sequence')->first();
             if($event&&!app(AuditTrailService::class)->authenticateRecord($event)){throw new DomainException('BANK_TASK_INTEGRITY');}$epochs[$action]=$event?->event_hash;
+        }
+        if (! $cacheCount) {
+            return (clone $tasks)->count();
         }
         $scope=app(MatchingEvidence::class)->hash(['schema'=>'bank-task-count-v1','runtime'=>app()->environment().'|'.config('database.connections.mysql.database'),'query'=>$tasks->toSql(),'bindings'=>$tasks->getBindings(),'accounts'=>$accounts->map(fn($a)=>$a->only(['id','company_id','sap_data_source_id','environment','version']))->sortBy('id')->values()->all()]);
         $epoch=app(MatchingEvidence::class)->hash($epochs);$key='faros:v2:task-count:'.$scope;$cache=Cache::store('file');

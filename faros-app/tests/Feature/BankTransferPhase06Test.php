@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\BankAllocation;
 use App\Models\BankStatement;
 use App\Models\BankTransaction;
+use App\Models\ReconciliationCase;
 use App\Services\Intake\StatementIntake;
 use App\Services\Parsing\StatementParsing;
 use App\Services\Parsing\StatementWorkflow;
@@ -90,7 +91,22 @@ class BankTransferPhase06Test extends TestCase
         $input['kind'] = 'transfer';
         $input['left'] = $this->tx[0]->id;
         $input['right'] = $other->id;
-        $c = $w->createBank($this->maker, $input);
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect('/context');
+        $page = $this->get(route('workspace.show', [
+            'module' => 'bank', 'tab' => 'Bank-to-GL', 'account_id' => $input['bank_account_id'],
+            'snapshot_id' => $input['sap_snapshot_id'], 'cutoff' => $input['cutoff'],
+        ]))->assertOk();
+        $form = \Dom\HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR, 'UTF-8');
+        $revision = $form->querySelector('#bank-transfer input[name="_source_revision"]');
+        $this->assertNotEmpty($revision?->getAttribute('value'));
+        $input['_source_revision'] = $revision->getAttribute('value');
+        $response = $this->post(route('bank.create'), $input)->assertSessionHas('status');
+        $c = ReconciliationCase::where('request_key', hash('sha256', $input['request_key']))->sole();
+        $response->assertRedirect(route('workspace.show', ['module' => 'bank', 'mode' => 'operational',
+            'tab' => 'Bank-to-GL', 'case_id' => $c->id, 'account_id' => $c->bank_account_id,
+            'snapshot_id' => $c->sap_snapshot_id, 'cutoff' => $c->cutoff, 'environment' => $c->environment]).'#bank-review-approval');
+        $this->get($response->headers->get('Location'))->assertOk()
+            ->assertSee('id="bank-transfer"', false)->assertSee('id="bank-review-approval"', false);
         $this->assertSame('paired_transfer', $c->payload['result']);
         $s = $this->approvedCase($c);
         $this->assertSame(2, DB::table('bank_transfer_legs')->where('reconciliation_snapshot_id', $s->id)->count());

@@ -86,7 +86,8 @@ export function mountShell(root) {
         $('[data-menu-empty]').hidden=visible>0;
     });
     $('[data-page-period]')?.addEventListener('click',()=>{
-        const field=root.querySelector('#main-content input[name="cutoff"],#main-content input[name="from"]');
+        const field=root.querySelector('#main-content [data-page-period-field]')
+            ?? root.querySelector('#main-content input[name="cutoff"],#main-content input[name="from"]');
         if(field){field.closest('details')?.setAttribute('open','');field.scrollIntoView({block:'center',behavior:'smooth'});field.focus({preventScroll:true});}
         else {const details=root.querySelector('.live-dashboard-details');if(details){details.open=true;details.scrollIntoView({block:'center'});}else $('[data-period-note]').hidden=!$('[data-period-note]').hidden;}
     });

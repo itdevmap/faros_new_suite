@@ -6,6 +6,10 @@ AP menggunakan kerangka [AR](ar-reconciliation.md) dengan koleksi Purchase, pemb
 
 Filter **Jenis dokumen SAP** menampilkan tagihan dengan relasi AP Down Payment, AP Credit Memo, atau Outgoing Payment langsung. Relasi yang masih menunggu bukti ikut ditampilkan sesuai jenisnya.
 
+Pada filter **Supplier**, ketik sebagian nama untuk melihat saran dari sumber yang sedang dibuka. Pilih supplier, lalu klik **Terapkan Filter**.
+
+Kolom **Cari** juga menerima sebagian nomor invoice, nama atau kode supplier, dan referensi SAP. Pencarian mengikuti sumber, cut-off, dan filter yang sedang diterapkan. Kosongkan kolom lalu klik **Cari** untuk menghapus kata pencarian.
+
 Kode BU tampil di bawah nomor invoice atau payment. Panel detail memuat kode dan nama perusahaan dari sumber dokumen yang dipilih.
 
 Portfolio AP memisahkan residual native dari rekonstruksi historis. Invoice closed dengan draw DP dapat memiliki residual nol bila nominal native yang valid membuktikannya. Credit memo, DP dan payment tidak dikurangkan ulang dari basis native. Proposal penggunaan pembayaran existing tunduk pada kapasitas dan approval lokal.

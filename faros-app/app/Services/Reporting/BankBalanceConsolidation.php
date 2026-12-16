@@ -29,39 +29,47 @@ class BankBalanceConsolidation
         }
     }
 
-    public function build(User $actor, array $input): array
+    public function build(User $actor, array $input, bool $bankOnly = false): array
     {
         $this->authorize($actor, $input);
-        return app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn ()=>$this->buildRead($actor,$input));
+        return app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn ()=>$this->buildRead($actor,$input,$bankOnly));
     }
 
-    private function buildRead(User $actor, array $input): array
+    private function buildRead(User $actor, array $input, bool $bankOnly): array
     {
         $accounts = BankAccount::whereIn('company_id', $input['company_ids'])->where('environment', $input['environment'])
             ->where('is_active', true)->when($input['source_id'] ?? null, fn ($q, $id) => $q->where('sap_data_source_id', $id))
             ->orderBy('company_id')->orderBy('id')->limit(1001)->get();
         if ($accounts->count() > 1000) { throw new DomainException('CONSOLIDATION_ACCOUNT_LIMIT'); }
         $companies = Company::whereIn('id', $input['company_ids'])->orderBy('company_code')->get();
-        $sources = SapDataSource::whereIn('id', $accounts->pluck('sap_data_source_id'))->whereIn('company_id', $input['company_ids'])
+        $sources = $bankOnly ? collect() : SapDataSource::whereIn('id', $accounts->pluck('sap_data_source_id'))->whereIn('company_id', $input['company_ids'])
             ->where('environment', $input['environment'])->where('is_active', true)->get()->keyBy('id');
         $dates = [];
-        for ($i = 5; $i >= 0; $i--) {
+        for ($i = $bankOnly ? 0 : 5; $i >= 0; $i--) {
             $month = C::parse($input['cutoff'])->startOfMonth()->subMonths($i)->endOfMonth()->toDateString();
             $dates[] = min($month, $input['cutoff']);
         }
-        $statements = BankStatement::whereIn('bank_account_id', $accounts->modelKeys())->whereIn('company_id', $input['company_ids'])
+        $candidates = BankStatement::whereIn('bank_account_id', $accounts->modelKeys())->whereIn('company_id', $input['company_ids'])
             ->where('environment', $input['environment'])->where('period_end', '<=', $input['cutoff'])
             ->where(function($query)use($dates){
                 // Select latest-date candidates for each point, not every
                 // historical encrypted statement/transaction payload.
                 foreach($dates as $date)$query->orWhereRaw('period_end = (SELECT MAX(candidate.period_end) FROM bank_statements candidate WHERE candidate.bank_account_id = bank_statements.bank_account_id AND candidate.company_id = bank_statements.company_id AND candidate.environment = bank_statements.environment AND candidate.currency_code = bank_statements.currency_code AND candidate.period_end <= ?)',[$date]);
-            })
-            ->orderByDesc('period_end')->orderByDesc('created_at')->limit(6001)->get();
+            });
+        if ($bankOnly) {
+            $this->checkPreviewSize(clone $candidates, 'OCTET_LENGTH(normalized_rows)');
+        }
+        $statements = $candidates->orderByDesc('period_end')->orderByDesc('created_at')->limit(6001)->get();
         if ($statements->count() > 6000) { throw new DomainException('CONSOLIDATION_STATEMENT_LIMIT'); }
-        $approved = ApprovedStatementSnapshot::whereIn('bank_account_id', $accounts->modelKeys())->whereIn('company_id', $input['company_ids'])
+        $approvedQuery = ApprovedStatementSnapshot::whereIn('bank_account_id', $accounts->modelKeys())->whereIn('company_id', $input['company_ids'])
             ->whereIn('bank_statement_id',$statements->modelKeys())
-            ->where('environment', $input['environment'])->where('period_end', '<=', $input['cutoff'])
-            ->orderByDesc('approved_at')->limit(6001)->get()->groupBy('bank_statement_id');
+            ->where('environment', $input['environment'])->where('period_end', '<=', $input['cutoff']);
+        if ($bankOnly) {
+            $this->checkPreviewSize(clone $approvedQuery, 'OCTET_LENGTH(payload)');
+            $this->checkPreviewSize(\App\Models\StatementParseRun::whereIn('id', $statements->pluck('statement_parse_run_id')), 'OCTET_LENGTH(result)');
+            $this->checkPreviewSize(\App\Models\StatementCorrection::whereIn('bank_statement_id', $statements->modelKeys()), 'OCTET_LENGTH(before_data) + OCTET_LENGTH(after_data)');
+        }
+        $approved = $approvedQuery->orderByDesc('approved_at')->limit(6001)->get()->groupBy('bank_statement_id');
         if ($approved->flatten(1)->count() > 6000) { throw new DomainException('CONSOLIDATION_STATEMENT_LIMIT'); }
         $byAccount = $statements->groupBy('bank_account_id'); $proofs = []; $gl = []; $sync = []; $rows = []; $trend = []; $failures=[]; $pending=false;
         foreach ($sources as $source) {
@@ -73,10 +81,9 @@ class BankBalanceConsolidation
                 ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
             if (!$snapshot) { continue; }
             try {
-                // Reuse the full published snapshot's existing projection. The
-                // balance date remains the user's exact cut-off; later lines
-                // are excluded by the canonical overview, never carried back.
-                $overview = app(BankBalanceOverview::class)->read($actor, $snapshot->id, $snapshot->period_end, $input['cutoff']);
+                // The consolidation worker authenticates one snapshot per source.
+                // The overview still computes the balance at the exact report date.
+                $overview = app(BankBalanceOverview::class)->read($actor, $snapshot->id, $snapshot->period_end, $input['cutoff'], prepareBalances: true);
                 $sync[$source->id] = $snapshot->captured_at;
                 foreach ($overview['groups'] as $group) foreach ($group['rows'] as $row) {
                     $gl[$row['id']] = $row + ['snapshot_id' => $snapshot->id, 'snapshot_cutoff'=>$snapshot->period_end];
@@ -98,27 +105,29 @@ class BankBalanceConsolidation
                 'account_id' => $a->id, 'environment' => $input['environment'], 'cutoff' => $ledger['snapshot_cutoff'] ?? $input['cutoff'],
                 'snapshot_id' => $ledger['snapshot_id'] ?? null, 'statement_snapshot_id' => $position['snapshot_id']]);
             $unfinished = null;
-            try {
-                $tx = \App\Models\BankTransaction::where('bank_account_id',$a->id)->where('company_id',$a->company_id)
-                    ->where('environment',$a->environment)->where('currency_code',$a->currency_code)
-                    ->whereBetween('transaction_date',[C::parse($input['cutoff'])->startOfMonth()->toDateString(),$input['cutoff']]);
-                if (!(clone $tx)->exists()) { $unfinished=0; }
-                else {
-                $states = \App\Models\BankMatchCurrent::where('bank_account_id',$a->id)->where('company_id',$a->company_id)
-                    ->where('environment',$a->environment)->whereIn('bank_transaction_id',(clone $tx)->select('bank_transactions.id'));
-                $monitor = app(\App\Services\Reconciliation\BankMonitoringProjection::class)->read($states,$tx,collect([$a]),C::parse($input['cutoff'])->startOfMonth()->toDateString(),$input['cutoff']);
-                $unfinished = 0;
-                foreach($monitor['groups'] as $g)if($g['matching_status']==='MATCHED'&&$g['workflow_status']!=='FINALIZED')$unfinished+=(int)$g['n'];
-                }
-            } catch (DomainException) { /* Unknown matching evidence stays unknown. */ }
+            if (!$bankOnly) {
+                try {
+                    $tx = \App\Models\BankTransaction::where('bank_account_id',$a->id)->where('company_id',$a->company_id)
+                        ->where('environment',$a->environment)->where('currency_code',$a->currency_code)
+                        ->whereBetween('transaction_date',[C::parse($input['cutoff'])->startOfMonth()->toDateString(),$input['cutoff']]);
+                    if (!(clone $tx)->exists()) { $unfinished=0; }
+                    else {
+                        $states = \App\Models\BankMatchCurrent::where('bank_account_id',$a->id)->where('company_id',$a->company_id)
+                            ->where('environment',$a->environment)->whereIn('bank_transaction_id',(clone $tx)->select('bank_transactions.id'));
+                        $monitor = app(\App\Services\Reconciliation\BankMonitoringProjection::class)->read($states,$tx,collect([$a]),C::parse($input['cutoff'])->startOfMonth()->toDateString(),$input['cutoff']);
+                        $unfinished = 0;
+                        foreach($monitor['groups'] as $g)if($g['matching_status']==='MATCHED'&&$g['workflow_status']!=='FINALIZED')$unfinished+=(int)$g['n'];
+                    }
+                } catch (DomainException) { /* Unknown matching evidence stays unknown. */ }
+            }
             $rows[] = $position + ['id' => $a->id, 'company_id' => $a->company_id, 'bank' => $a->bank_code,
                 'account' => '••••'.$a->last_six, 'currency' => $a->currency_code, 'coa' => $a->gl_account,
                 'source_id' => $a->sap_data_source_id, 'gl' => $shared ? null : ($ledger['gl_balance'] ?? null),
                 'difference' => $difference, 'status' => $status, 'shared_coa' => $shared, 'url' => $url,
-                'gl_reason' => $shared ? 'COA dipakai beberapa rekening; selisih ditahan' : ($ledger['gl_status'] ?? ('Snapshot SAP / pemetaan GL pada cut-off belum tersedia'.(isset($failures[$a->sap_data_source_id])?' · '.$failures[$a->sap_data_source_id]:''))),
+                'gl_reason' => $bankOnly ? 'Menunggu worker untuk memeriksa saldo GL' : ($shared ? 'COA dipakai beberapa rekening; selisih ditahan' : ($ledger['gl_status'] ?? ('Snapshot SAP / pemetaan GL pada cut-off belum tersedia'.(isset($failures[$a->sap_data_source_id])?' · '.$failures[$a->sap_data_source_id]:'')))),
                 'last_sync' => $sync[$a->sap_data_source_id] ?? null, 'snapshot_cutoff'=>$ledger['snapshot_cutoff']??null, 'unfinished' => $unfinished,
                 'source_url' => $position['import_id'] ? route('workspace.show', ['module' => 'statements', 'mode' => 'operational', 'import_id' => $position['import_id']]) : null];
-            foreach ($dates as $date) {
+            foreach ($bankOnly ? [] : $dates as $date) {
                 $p = $this->position($a, $byAccount->get($a->id, collect()), $approved, $date, $proofs);
                 $trend[$date][] = $p + ['currency' => $a->currency_code];
             }
@@ -130,11 +139,22 @@ class BankBalanceConsolidation
                 'rows' => $detail, 'accounts' => count($detail), 'groups' => $this->groups($detail)];
         }
         $history = [];
-        foreach ($dates as $date) { $history[] = ['date' => $date, 'groups' => $this->groups($trend[$date] ?? [])]; }
+        foreach ($bankOnly ? [] : $dates as $date) { $history[] = ['date' => $date, 'groups' => $this->groups($trend[$date] ?? [])]; }
         return ['companies' => $companyRows, 'rows' => $rows, 'groups' => $this->groups($rows), 'trend' => $history,
             'currencies' => $accounts->pluck('currency_code')->unique()->sort()->values()->all(),
             'company_count' => $companies->count(), 'account_count' => $accounts->count(), 'cutoff' => $input['cutoff'],
-            'last_sync' => $sync ? max($sync) : null, 'environment' => $input['environment'], 'pending'=>$pending];
+            'last_sync' => $sync ? max($sync) : null, 'environment' => $input['environment'], 'pending'=>$pending || $bankOnly]
+            + ($bankOnly ? ['bank_only'=>true] : []);
+    }
+
+    private function checkPreviewSize(\Illuminate\Database\Eloquent\Builder $query, string $bytes): void
+    {
+        // These SQL expressions are fixed encrypted columns. Bound the work
+        // before reading payloads into the HTTP process during memory pressure.
+        $size = $query->toBase()->selectRaw("COUNT(*) AS records, COALESCE(SUM($bytes), 0) AS bytes")->first();
+        if ((int) $size->records > 250 || (int) $size->bytes > 4 * 1024 * 1024) {
+            throw new DomainException('CONSOLIDATION_PREVIEW_LIMIT');
+        }
     }
 
     /** Exact closing dates only. Older data remains explicitly provisional, never carried forward as verified. */

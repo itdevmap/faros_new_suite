@@ -49,10 +49,44 @@
 /* A global source already fixes namespace-only filter forms. */
 .v3-operations .control-filter:has(>label[hidden] select[name="environment"]):not(:has(>label:not([hidden]))){display:none}
 
-.v3-operations .statements-workspace-tabs{max-width:100%;overflow-x:auto}
-.v3-operations .statements-workspace-tabs>a{flex:1 0 max-content;min-width:max-content}
-@media(min-width:1201px) and (max-width:1500px){
- .v3-operations .statements-workspace-tabs>a{padding-inline:9px}
+.v3-operations .statements-workspace-tabs > a {
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+}
+.statement-inbox-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 12px;
+    padding: 9px 10px;
+    border: 1px solid var(--v3-border);
+    border-radius: 10px;
+    background: var(--v3-surface);
+}
+.v3-operations .statement-inbox-tools > a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+}
+.statement-inbox-tools svg {
+    flex: none;
+    width: 16px;
+    height: 16px;
+}
+.v3-operations .statement-inbox-tools > [aria-current="page"] {
+    border-color: #78bc97;
+    background: #e3f6e9;
+    color: #07552d;
+    font-weight: 650;
+}
+@media (max-width: 480px) {
+    .v3-operations .statements-workspace-tabs > a { gap: 5px; padding-inline: 5px; }
+    .v3-operations .statements-workspace-tabs > a svg { width: 16px; height: 16px; }
 }
 
 @media (max-width: 360px) {

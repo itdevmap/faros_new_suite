@@ -30,7 +30,8 @@ class WorkspaceNavigationTest extends TestCase
         $this->assertSame(['administration', 'master-data'], $this->attributes($response, '//*[@data-nav-group="administrasi"]//*[@data-nav-item]', 'data-nav-item'));
         $this->assertSame(['statements'], $this->attributes($response, '//nav//*[@data-nav-item and @aria-current="page"]', 'data-nav-item'));
         $this->assertSame($this->attributes($response, '//*[@data-nav-item]', 'href'), $this->attributes($response, '//*[@data-menu-result]', 'href'));
-        $this->assertSame(1, count($this->attributes($response, '//nav[@aria-label="Dokumen Bank"]/a[@aria-current="page" and span="Kartu Kredit"]', 'href')));
+        $this->assertSame(1, count($this->attributes($response, '//nav[@aria-label="Dokumen Bank"]/a[@aria-current="page" and span="Inbox Masuk"]', 'href')));
+        $this->assertSame(1, count($this->attributes($response, '//nav[@aria-label="Alat Inbox Masuk"]/a[@aria-current="page" and span="Kartu Kredit"]', 'href')));
         $this->assertSame(['Dokumen Bank'], $this->attributes($response, '//section[.//h1]/following-sibling::nav[1][@aria-label="Dokumen Bank"]', 'aria-label'));
         $this->assertSame(['v3-sidebar'], $this->attributes($response, '//*[@data-v3-sidebar-toggle]', 'aria-controls'));
 
@@ -55,8 +56,28 @@ class WorkspaceNavigationTest extends TestCase
         $this->assertSame(['utama', 'rekonsiliasi', 'administrasi'], $this->attributes($response, '//*[@data-nav-group]', 'data-nav-group'));
         $this->assertSame(['dashboard', 'statements', 'master-data'], $this->attributes($response, '//*[@data-nav-item]', 'data-nav-item'));
         $this->assertSame($this->attributes($response, '//*[@data-nav-item]', 'href'), $this->attributes($response, '//*[@data-menu-result]', 'href'));
+        $this->assertSame([], $this->attributes($response, '//nav[@aria-label="Alat Inbox Masuk"]/a[span="Kartu Kredit"]', 'href'));
         $this->get('/workspace/statements?tab=Kartu%20Kredit')->assertForbidden();
         $this->get('/workspace/master-data?tab=Bank')->assertForbidden();
+    }
+
+    public function test_card_only_reader_can_open_inbox_tools_with_their_existing_access(): void
+    {
+        $this->financeFixture();
+        $reader = User::factory()->create();
+        $role = Role::create(['code' => 'layout_credit_card_reader', 'label' => 'Synthetic card reader', 'is_active' => true]);
+        $permission = DB::table('permissions')->where('code', \App\Services\Intake\CreditCardDocuments::VIEW)->value('id');
+        DB::table('role_permissions')->insert(['role_id' => $role->id, 'permission_id' => $permission]);
+        DB::table('user_roles')->insert(['user_id' => $reader->id, 'role_id' => $role->id]);
+        app(SecurityAdministration::class)->grantCompany($this->admin, $reader->id, $this->company->id, true, false);
+
+        $page = $this->actingAs($reader)->get('/workspace/statements?tab=Kartu+Kredit')->assertOk();
+        $this->assertCount(1, $this->attributes($page, '//nav[@aria-label="Dokumen Bank"]/a', 'href'));
+        $this->assertCount(3, $this->attributes($page, '//nav[@aria-label="Alat Inbox Masuk"]/a', 'href'));
+        $this->assertStringContainsString('document_type=credit_card_statement', $this->attributes(
+            $page, '//nav[@aria-label="Alat Inbox Masuk"]/a[span="Upload Manual"]', 'href',
+        )[0]);
+        $this->get('/workspace/statements?tab=Review+%26+Approval')->assertForbidden();
     }
 
     private function attributes(TestResponse $response, string $query, string $attribute): array

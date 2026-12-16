@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Reconciliation\{ApAnalysis,ApWorkspace};
+use App\Support\DocumentRunDisplay;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
 use Tests\Support\{ApParityFixture,ReconciliationFixture};
@@ -51,5 +52,45 @@ class ApUiParityTest extends TestCase
         $this->assertSame($dashboard['summary'],$ten['summary']);
         $this->assertNull($dashboard['summary']['open']);
         $this->assertSame(12,$dashboard['summary']['unknown_open']);
+    }
+
+    public function test_supplier_search_can_select_a_partner_beyond_the_previous_option_limit(): void
+    {
+        $objects = $this->apParityUnresolved($this->apParityObjects());
+        $base = $objects['PurchaseInvoices'][0];
+        $objects['PurchaseInvoices'] = [];
+        for ($i = 1; $i <= 102; $i++) {
+            $objects['PurchaseInvoices'][] = array_replace($base, [
+                'DocEntry' => 100 + $i, 'DocNum' => 1000 + $i, 'TransNum' => 10000 + $i,
+                'CardCode' => 'VENDOR_'.$i, 'CardName' => 'Supplier Uji '.$i,
+            ]);
+        }
+        $snapshot = $this->snapshot($objects);
+        $analysis = app(ApAnalysis::class);
+        $run = $analysis->request($this->maker, [
+            'sap_snapshot_id' => $snapshot->id, 'cutoff' => '2026-11-02', 'currency' => 'IDR', 'request_key' => (string) Str::uuid(),
+        ], false);
+        $analysis->execute($run->id);
+        $scope = ['source_id' => $this->source->id, 'cutoff' => $run->cutoff, 'currency' => 'IDR', 'tab' => 'Daftar Invoice'];
+        $this->actingAs($this->maker);
+        $page = $this->get('/workspace/ap?'.http_build_query($scope));
+        $page->assertOk()->assertSee('data-ar-partner-filter', false)
+            ->assertViewHas('supplierOptions', fn ($options) => count($options) === 102);
+        $preparedRun = new DocumentRunDisplay($run->only(['id']), []);
+        $this->assertSame($page->viewData('supplierOptions'), app(\App\Http\WorkspacePartnerOptions::class)->complete(
+            $this->maker, 'ap', array_slice($page->viewData('supplierOptions'), 0, 100), [$preparedRun],
+        ));
+
+        $hash = hash_hmac('sha256', $this->source->id.':VENDOR_102', config('intake.account_hash_key'));
+        $this->get('/workspace/ap?'.http_build_query($scope + ['card_hash' => $hash]))->assertOk()
+            ->assertSee('value="'.$hash.'" selected', false)
+            ->assertViewHas('rows', fn ($rows) => $rows->total() === 1 && $rows->first()->source_key === '202');
+
+        $search = $this->post(route('ap.search'), $scope + [
+            'return_tab' => 'Daftar Invoice', 'card_hash' => $hash, 'query' => 'pplier uj',
+        ])->assertRedirect();
+        $this->get($search->headers->get('Location'))->assertOk()
+            ->assertSee('value="pplier uj"', false)
+            ->assertViewHas('rows', fn ($rows) => $rows->total() === 1 && $rows->first()->source_key === '202');
     }
 }

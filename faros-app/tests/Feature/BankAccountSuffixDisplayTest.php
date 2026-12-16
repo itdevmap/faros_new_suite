@@ -37,15 +37,10 @@ class BankAccountSuffixDisplayTest extends TestCase
         $this->assertArrayNotHasKey('account_number',$a->toArray());
     }
 
-    public function test_command_center_and_compact_matching_account_queries_load_the_same_suffix(): void
+    public function test_compact_matching_account_query_loads_the_masked_suffix(): void
     {
-        config(['v2.command_center'=>true]);
-        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
-            'mode'=>'operational','environment'=>'Testing','tab'=>'Command Center',
-            'period_start'=>'2026-11-01','period_end'=>'2026-11-02',
-        ]))->assertOk()->assertSee('001234')->assertDontSee('QA00001234');
         config(['v2.matching_workbench'=>false]);
-        $this->get('/workspace/bank?'.http_build_query([
+        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
             'mode'=>'operational','environment'=>'Testing','tab'=>'Matching','account_id'=>$this->account->id,
             'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02',
         ]))->assertOk()->assertSee('001234')->assertDontSee('QA00001234');

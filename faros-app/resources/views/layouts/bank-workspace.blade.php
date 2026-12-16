@@ -22,7 +22,7 @@
         'bank' => is_string($contextBank) ? $contextBank : null,
         'environment' => $environment ?? config('faros.data_partition'),
     ]);
-    $bankTabs = ['Matching' => 'search', 'Command Center' => 'chart', 'Transfer' => 'sync',
+    $bankTabs = ['Matching' => 'search',
         'Selisih & Issue' => 'alert', 'Bank-to-GL' => 'coins', 'Laporan' => 'report'];
 @endphp
 <div class="bank-workspace" data-canonical-page="bank" data-page-contract="faros.financial.v3.1" data-bank-workspace>

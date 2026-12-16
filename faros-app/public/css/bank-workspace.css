@@ -50,6 +50,108 @@
 .bank-monitoring-period { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-block: 4px 9px; }
 .bank-monitoring-progress { display: grid; min-width: 76px; gap: 3px; }
 .bank-monitoring-progress progress { width: 100%; max-width: 110px; accent-color: var(--v3-primary); }
+.bank-document-panel {
+    min-width: 0;
+    border-top: 3px solid var(--v3-primary);
+    scroll-margin-top: 70px;
+}
+.bank-document-panel .bank-document-filters { margin: 4px 0 14px; }
+.bank-document-filters > label:first-of-type { flex: 1 1 230px; min-width: 0; }
+.bank-document-filters select { width: 100%; }
+.bank-document-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    align-items: start;
+    gap: 12px;
+}
+.bank-document-results {
+    min-width: 0;
+    border: 1px solid var(--v3-border);
+    border-top: 3px solid var(--v3-primary);
+    border-radius: 12px;
+    background: var(--v3-surface);
+    color: var(--v3-text);
+    scroll-margin-top: 70px;
+}
+.bank-document-results[data-bank-document-issues="sap"] { border-top-color: var(--v3-warning); }
+.bank-document-results-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 12px;
+    min-block-size: 90px;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--v3-border);
+    border-radius: 9px 9px 0 0;
+    background: #edf9f1;
+}
+.bank-document-results[data-bank-document-issues="sap"] .bank-document-results-heading { background: #fff9eb; }
+.bank-document-results-heading h3 { margin: 0; font-size: 15px; line-height: 1.3; }
+.bank-document-results-heading p, .bank-document-summary-status { margin: 4px 0 0; color: var(--v3-text); font-size: 11px; }
+.bank-document-summary-status { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 0; list-style: none; }
+.bank-document-count { text-align: end; font-size: 11px; }
+.bank-document-count strong { display: block; font-size: 24px; line-height: 1.1; }
+.bank-document-items { margin: 0; padding: 0; list-style: none; }
+.bank-document-item { padding: 10px 14px; border-bottom: 1px solid var(--v3-border); }
+.bank-document-item:nth-child(even) { background: #f7fbf8; }
+.bank-document-item-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+    align-items: start;
+    gap: 8px;
+    font-size: 13px;
+}
+.bank-document-item-status { display: grid; justify-items: start; gap: 4px; }
+.bank-document-amount { text-align: end; font-variant-numeric: tabular-nums; }
+.bank-document-amount small, .bank-document-note { display: block; font-size: 11px; color: #496950; }
+.bank-document-evidence {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px 10px;
+    margin-top: 6px;
+    color: #496950;
+    font-size: 12px;
+}
+.bank-document-sap-detail {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 5px 12px;
+    margin: 9px 0 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--v3-border);
+    font-size: 12px;
+    line-height: 1.45;
+}
+.bank-document-sap-detail dt, .bank-document-meta { color: #496950; }
+.bank-document-sap-detail dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.bank-document-sap-detail dd > strong + .bank-document-meta { margin-inline-start: 6px; }
+.bank-document-detail-values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 9px; }
+.bank-document-detail-values strong { font-variant-numeric: tabular-nums; }
+.bank-document-related {
+    margin-top: 8px;
+    padding: 7px 9px;
+    border: 1px solid var(--v3-border);
+    border-radius: 7px;
+    background: #edf9f1;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+.bank-document-related ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.bank-document-related li + li { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--v3-border); }
+.bank-document-related li .bank-document-meta { margin-top: 3px; }
+.bank-document-results .control-pagination, .bank-document-empty { padding: 8px 14px; }
+.bank-document-empty { font-size: 13px; }
+.bank-document-status {
+    display: inline-block;
+    padding: 3px 7px;
+    border-radius: 6px;
+    font-weight: 650;
+    font-size: 11px;
+    background: #fff2d9;
+    color: #795216;
+}
+.bank-document-status.is-matched { background: #ddf5e6; color: #126036; }
+.bank-document-status.is-missing { background: #fde9eb; color: #922d38; }
 .bank-issue-detail {
     width: min(38rem, calc(100% - 24px));
     max-height: calc(100% - 24px);
@@ -76,4 +178,6 @@
 @media (max-width: 760px) {
     .v3-dashboard .bank-workspace > .bank-workspace-tabs > a { flex-grow: 0; }
     .bank-monitoring-period { gap: 5px; }
+    .v3-control .bank-document-filters > label:first-of-type { flex-basis: 100%; }
+    .v3-control .bank-document-filters > label { flex: 1 1 125px; width: auto; min-width: 0; }
 }

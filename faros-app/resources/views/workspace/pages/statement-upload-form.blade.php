@@ -1,7 +1,7 @@
 @php
     $bankAccounts = $uploadAccounts ?? collect();
     $cards = $uploadCards ?? collect();
-    $canChooseCard = in_array($definition['credit_card_tab'], $definition['tabs'], true);
+    $canChooseCard = in_array($definition['credit_card_tab'], $definition['inbox_tools'], true);
     $types = ['bank_statement' => 'Rekening Koran'];
     if ($canChooseCard) {
         $types['credit_card_statement'] = 'Kartu Kredit';

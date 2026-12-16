@@ -25,7 +25,10 @@ class BankV3Test extends TestCase
         $this->actingAs($this->maker);
         $this->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect('/context');
         $before = ReconciliationCase::count();
-        foreach (config('faros.modules.bank.tabs') as $tab) {
+        $tabs = ['Matching', 'Selisih & Issue', 'Bank-to-GL', 'Laporan'];
+        $this->assertSame($tabs, config('faros.modules.bank.tabs'));
+        $this->get('/workspace/bank')->assertOk()->assertSee('data-bank-tab-content="Matching"', false);
+        foreach ($tabs as $tab) {
             $response = $this->get('/workspace/bank?'.http_build_query(['tab' => $tab]))->assertOk()
                 ->assertSee('data-canonical-page="bank"', false)->assertDontSee('bank-preview-data')->assertDontSee('SIMULASI LOKAL')
                 ->assertSeeInOrder(['v3-page-header ops-heading', 'data-bank-workspace-tabs', 'data-bank-tab-content="'.e($tab).'"'], false);
@@ -33,12 +36,18 @@ class BankV3Test extends TestCase
             if ($tab === 'Matching') {
                 $response->assertSeeInOrder(['data-bank-workspace-tabs', 'data-bank-summary'], false);
             }
+            if ($tab === 'Bank-to-GL') {
+                $response->assertSee('href="#bank-transfer"', false)->assertSee('id="bank-transfer"', false)
+                    ->assertSee('name="kind" value="transfer"', false);
+            } else {
+                $response->assertDontSee('id="bank-transfer"', false);
+            }
         }
         $this->assertSame($before, ReconciliationCase::count());
         Http::assertNothingSent();
     }
 
-    public function test_monitoring_and_issue_queue_render_separate_views_and_only_search_scoped_tasks(): void
+    public function test_legacy_tabs_redirect_and_issue_queue_only_searches_scoped_tasks(): void
     {
         config(['v2.command_center' => true, 'v2.matching' => true, 'v2.automatic_matching' => false]);
         $this->financeFixture();
@@ -52,9 +61,17 @@ class BankV3Test extends TestCase
         $scope = ['account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
             'period_start' => '2026-10-31', 'period_end' => '2026-11-02', 'cutoff' => '2026-11-02'];
 
-        $this->get('/workspace/bank?'.http_build_query(['tab' => 'Command Center'] + $scope))->assertOk()
-            ->assertSee('data-bank-monitoring-table', false)->assertDontSee('data-bank-issues-table', false)
-            ->assertDontSee('/bank/tasks/', false);
+        foreach (['Command Center' => 'Matching', 'Transfer' => 'Bank-to-GL'] as $legacyTab => $currentTab) {
+            $redirect = $this->get('/workspace/bank?'.http_build_query(['tab' => $legacyTab] + $scope))
+                ->assertRedirect();
+            $location = parse_url($redirect->headers->get('Location'));
+            parse_str($location['query'], $query);
+            $this->assertSame('/workspace/bank', $location['path']);
+            $this->assertSame($currentTab, $query['tab']);
+            $this->assertEquals($scope, array_intersect_key($query, $scope));
+            $this->assertEquals($this->source->id, $query['source_id']);
+            $this->assertSame($legacyTab === 'Transfer' ? 'bank-transfer' : null, $location['fragment'] ?? null);
+        }
         $this->get('/workspace/bank?'.http_build_query(['tab' => 'Selisih & Issue',
             'issue_q' => substr($task->bank_transaction_id, 0, 12), 'issue_reason' => $task->reason_code] + $scope))->assertOk()
             ->assertSee('data-bank-issues-table', false)->assertDontSee('data-bank-monitoring-table', false)

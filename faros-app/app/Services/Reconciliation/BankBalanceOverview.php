@@ -11,10 +11,11 @@ use Illuminate\Support\Facades\DB;
 /** Display only: registered accounts of one authenticated company/source, at one date. */
 class BankBalanceOverview
 {
-    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate, ?string $statementId = null, bool $pairedOnly = false): array
+    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate, ?string $statementId = null, bool $pairedOnly = false, bool $prepareBalances = false): array
     {
-        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate, $statementId, $pairedOnly) {
-            $context = app(SnapshotEvidence::class)->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate, $statementId, $pairedOnly, $prepareBalances) {
+            $reader = app(SnapshotEvidence::class);
+            $context = $reader->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
             $snapshot = $context['snapshot'];
             app(AccessControl::class)->authorize($actor, 'bank.match.view', $snapshot->company_id);
             $start = app(SapActivityWindow::class)->start($context);
@@ -42,6 +43,7 @@ class BankBalanceOverview
             $complete = ($coverage['journal_collection_checked'] ?? false) === true
                 && (($coverage['first_journal_date'] ?? null) === null || $snapshot->period_start <= $coverage['first_journal_date']);
             $groups = []; $gl = [];
+            $balanceEvidence = null;
             $openingEvidence = app(BankGlOpeningEvidence::class);
             $openingState = $openingEvidence->state($snapshotId);
             foreach ($accounts as $account) {
@@ -82,9 +84,25 @@ class BankBalanceOverview
                 if ($needGl && ($complete || $opening !== null) && $account->gl_account) {
                     $key = $currency.'|'.$account->gl_account;
                     if (! isset($gl[$key])) {
+                        if ($prepareBalances && $balanceEvidence === null) {
+                            try {
+                                $balanceEvidence = $reader->readBankBalances($snapshotId, $cutoff, $accounts->pluck('gl_account')->filter()->unique()->all());
+                            } catch (DomainException $error) {
+                                if ($error->getMessage() !== 'RECON_SNAPSHOT_MEMORY_BUDGET') {
+                                    throw $error;
+                                }
+                                $prepareBalances = false;
+                            }
+                        }
                         try {
-                            // Other accounts never force a synchronous full-source rebuild on navigation.
-                            $p = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, dailyOnly: true, deferBuild: true);
+                            if ($balanceEvidence !== null) {
+                                $evidence = $balanceEvidence;
+                                $evidence['objects']['JournalEntries'] = $balanceEvidence['balance_journals'][$account->gl_account] ?? [];
+                                $p = ['lines' => app(BankReconciliation::class)->lines($evidence, $account, $cutoff)];
+                            } else {
+                                // Keep navigation on the existing prepared display route.
+                                $p = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, dailyOnly: true, deferBuild: true);
+                            }
                             $gl[$key] = ['balance' => D::add($opening??'0.0000', D::sum(array_column(array_filter($p['lines'], fn ($l) => $l['date'] <= $balanceDate), 'signed'))),
                                 'status' => !empty($p['refreshing']) ? 'Hasil terakhir terverifikasi '.$p['prepared_at'].'; pemeriksaan ulang berjalan' : 'Saldo awal dan mutasi GL terverifikasi', 'refreshing' => !empty($p['refreshing'])];
                         } catch (DomainException $e) {

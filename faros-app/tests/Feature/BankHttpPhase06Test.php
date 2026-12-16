@@ -26,7 +26,7 @@ class BankHttpPhase06Test extends TestCase
     public function test_real_bank_tabs_candidates_confidence_invoice_context_and_no_mock_payload(): void
     {
         $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-bank-transactions', false)->assertSee('Matching Candidates')->assertSee('200000.0000')->assertSee('Nominal sama')->assertSee('Nominal sama · Tanggal sama · Referensi sama')->assertSee('Invoice #10')->assertSee('allocations[0][amount]', false)->assertDontSee('bank-preview-data')->assertDontSee('@include(')->assertDontSee('@php');
-        foreach (['Transfer', 'Selisih & Issue', 'Bank-to-GL', 'Laporan'] as $tab) {
+        foreach (['Selisih & Issue', 'Bank-to-GL', 'Laporan'] as $tab) {
             $this->get($this->url($tab))->assertOk()->assertDontSee('bank-preview-data');
         }
     }

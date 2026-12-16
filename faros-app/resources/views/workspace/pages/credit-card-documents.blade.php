@@ -6,7 +6,7 @@
     <div class="v3-heading-copy"><h1>Dokumen Kartu Kredit</h1></div>
     <img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="">
 </section>
-@include('workspace.pages.statement-tabs', ['tabItems' => $canViewStatements ? $definition['tabs'] : [$definition['tabs'][0], $tab, 'Upload Manual']])
+@include('workspace.pages.statement-tabs')
 @include('workspace.pages.master-feedback')
     @php
         $list = ['module'=>'statements', 'tab'=>$tab, 'mode'=>'operational'];

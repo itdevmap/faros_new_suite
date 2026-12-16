@@ -269,11 +269,18 @@ class BankReconciliation
 
     public function bankConsumedBatch(iterable $ids): array
     {
+        return $this->bankAllocationEvidenceBatch($ids)['amounts'];
+    }
+
+    /** Authenticate final allocation rows before using them for totals or exposing counterparties. */
+    public function bankAllocationEvidenceBatch(iterable $ids): array
+    {
         $ids = collect($ids)->unique()->values();
-        $groups = app(BankAllocationReversal::class)->active(BankAllocation::whereIn('bank_transaction_id', $ids)->get())->groupBy('bank_transaction_id');
+        $rows = app(BankAllocationReversal::class)->active(BankAllocation::whereIn('bank_transaction_id', $ids)->get());
+        $groups = $rows->groupBy('bank_transaction_id');
         $amounts = $proofs = [];
         foreach ($ids as $id) { $amounts[$id] = $this->consumed($groups->get($id, collect()), $proofs); }
-        return $amounts;
+        return ['amounts' => $amounts, 'rows' => $rows];
     }
 
     private function consumed($rows, array &$snapshots = []): string

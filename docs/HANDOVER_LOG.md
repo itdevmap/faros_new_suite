@@ -4,6 +4,58 @@ Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsi
 
 Path ini dipertahankan untuk tautan atau tooling lama.
 
+## 2026-12-16 · Filter Menunggu Data SAP di AR
+
+Daftar dan hitungan **Menunggu Data SAP** di workspace AR mengecualikan invoice yang berada di **Closed SAP · Belum Matched**. Penghitungan ini berlaku untuk penyajian workspace. Status analisis, bukti alokasi, dan riwayat exception tetap bersumber dari rekamannya. Perubahan meliputi query daftar dan hitungan di `ArWorkspace`, label hitungan Blade, serta uji regresi untuk kedua filter. Tidak ada migrasi. Rollback cukup mengembalikan delta penyajian ini.
+
+Pada analisis SMA per 15 Desember 2026, keenam invoice Closed masuk filter khusus. QA lulus 33 tes Laravel dengan 301 assertion dan enam pemeriksaan Chrome. [Tangkapan layar QA](evidence/ar-closed-unmatched/2026-12-16/closed-without-duplicate-waiting.png).
+
+## 2026-12-16 · Kasus invoice AR Closed SAP dan belum Matched
+
+Filter **Closed SAP · Belum Matched** mengelompokkan invoice dengan status SAP Closed dan pencocokan FAROS menunggu bukti, belum cocok, atau baru cocok sebagian. Hasil dari run analisis yang telah ada otomatis dapat difilter. Detail memperlihatkan sisa alokasi yang belum didukung bukti jika nilainya dapat dihitung. Pendataan tugas memakai **Tugaskan / Investigasi** dan alur **Exception & Review**. Kategori ini dicatat pada audit tugas saat petugas membuka exception. Keunikan memakai identitas sumber, invoice, dan kategori yang sudah tersedia. Dokumen yang sudah Matched, dibatalkan, atau berstatus Open tidak dapat dibuka lewat kategori tersebut.
+
+Perubahan mencakup filter dan penghitung `ArWorkspace`, validasi `ArWorkspaceController`, kategori `ArExceptions`, tampilan daftar/detail/exception, dan tes. Tidak ada migrasi. Aturan analisis, pengaturan approval, dan posting SAP berada di luar perubahan. Rollback mengembalikan perubahan filter dan tampilan secara selektif. Jika kategori sudah dipakai, pertahankan riwayat tugas dan audit yang tersimpan.
+
+Analisis SMA Production per 15 Desember 2026 diperiksa baca-saja. Enam invoice sesuai kriteria dengan total alokasi belum terbukti Rp92.500,03. QA MySQL lulus 70 tes dan 552 assertion. Lima pemeriksaan Chrome pada QA terisolasi lulus, termasuk membuka tugas investigasi melalui tampilan. [Tangkapan Chrome QA](evidence/ar-closed-unmatched/2026-12-16/closed-unmatched.png).
+
+## 2026-12-16 ? Periode dan waktu muat Selisih & Issue
+
+Filter dokumen dan antrean mempertahankan rentang yang dikirim, termasuk ketika semua rekening dipilih atau bukti SAP belum mencakup tanggal itu. **Periode tersedia** mengembalikan periode rekening koran yang tercakup. Rentang terbalik dan rentang lebih dari 366 hari dapat diperbaiki langsung di formulir. Tombol **Periode halaman** mengarahkan fokus ke tanggal Dari.
+
+`BankCommandCenter` membatasi perhitungan monitoring ke Dashboard dan memakai hitungan antrean langsung untuk Selisih & Issue. `BankMonitoringProjection` tetap mengautentikasi audit terkait hitungan. `BankDocumentIssues` hanya mencocokkan bukti AR/AP untuk temuan yang berpotensi muncul pada periode yang dipilih. Pembacaan tab tercatat sebagai `bank.issue_queue_viewed`. Cakupan perubahan meliputi controller bank, layanan tersebut, filter Blade, tombol periode V3, dan tes regresi. Tidak ada migrasi. Rollback mengembalikan perubahan tersebut secara selektif dan mempertahankan audit historis.
+
+MySQL QA terisolasi menghasilkan 67 tes lulus dan 724 assertion. Delapan pemeriksaan Chrome lulus, termasuk pengiriman kedua filter, pemulihan rentang terbalik, tombol periode, dan pemilihan periode tersedia. Waktu hingga respons awal empat pengiriman terakhir 207?316 ms pada data sintetis. Endpoint kesehatan port 8001 merespons HTTP 200. Durasi dengan data dan sesi pengguna produksi belum diukur. Identitas browser QA dinonaktifkan setelah uji. [Tangkapan Chrome](evidence/bank-workspace/2026-12-16/selisih-issue-filter-qa.png).
+
+## 2026-12-16 · Pemulihan akses Rekonsiliasi Bank
+
+Log produksi mencatat HTTP 500 setelah 30 detik ketika halaman menunggu persiapan bukti. Konfigurasi produksi kini memakai worker untuk menyiapkan bukti tampilan bank secara default. Pemeriksaan audit untuk hasil dan reservasi matching memakai pembacaan batch. Ringkasan Matching hanya dihitung pada tab yang menampilkannya. Form Transfer menjaga revisi sumber global dan dapat digunakan setelah konteksnya sah saat rincian GL masih disiapkan.
+
+QA MySQL terisolasi mencatat 13 tes lulus dan 178 assertion, termasuk navigasi empat tab, bukti yang belum siap, pembatasan akses, serta draft Transfer. Runtime produksi membaca konfigurasi async dan endpoint kesehatan merespons HTTP 200. Sesi pengguna produksi tidak diuji melalui browser. Tidak ada migrasi. Untuk rollback, tinjau delta konfigurasi v2, controller dan service bank, serta form Transfer. Mengembalikan pembacaan sinkron di produksi dapat memicu timeout yang sama.
+
+## 2026-12-16 · Navigasi Rekonsiliasi Bank
+
+Workspace bank membuka Matching dan menampilkan empat tab, diikuti Selisih & Issue, Bank-to-GL, dan Laporan. Transfer memakai form yang sama di bagian Bank-to-GL. Setelah draft dibuat, pengguna dibawa ke panel review kasus di tab tersebut. Tautan lama Transfer membuka bagian Transfer dan tautan Command Center membuka Matching.
+
+Perubahan ada di registri tab, controller Workspace dan Rekonsiliasi Bank, layout bank, partial Transfer, serta tes yang mencakup navigasi dan pembuatan draft. Rollback mengembalikan perubahan pada file tersebut. Dampak migrasi nihil. Draft dan approval transfer mengikuti audit kasus FAROS.
+
+QA MySQL terisolasi menghasilkan 8 tes lulus dan 111 assertion, ditambah pemeriksaan render Blade dengan 5 assertion. Tiga kegagalan pada rangkaian pendamping terulang dengan controller dan tampilan dasar sebelum perubahan. [Tangkapan Chrome komponen QA](evidence/bank-workspace/2026-12-16/bank-to-gl-transfer.png) memakai data sintetis.
+
+## 2026-12-15 · Pasangan mutasi Bank-to-GL
+
+Tab Bank-to-GL kini menampilkan tanggal, mutasi, jurnal:line, nominal dan status pada satu baris pasangan. Alokasi final memakai bukti yang sama dengan kalkulasi sisa. Reservation yang masih aktif dari hasil matching pada snapshot dan cut-off yang sama ditampilkan sebagai Matched sementara. Tanggal, arah dan nominal sisa yang unik di kedua sisi hanya memberi kandidat untuk review. Daftar sisa alokasi tetap tersedia untuk baris yang belum memiliki pasangan unik.
+
+Perubahan mencakup `BankGlAnalysis`, pembacaan bukti di `BankReconciliation`, paginasi controller, Blade Bank-to-GL, dan tes terfokus. Tidak ada migrasi atau perubahan approval maupun SAP. Rollback mengembalikan delta tampilan dan pembacaan pasangan pada file tersebut.
+
+QA MySQL terisolasi dengan PHP x64 menghasilkan 5 tes terfokus lulus dan 55 assertion, plus 1 pemeriksaan render Blade dengan fixture sintetis. Dari 79 tes terkait, 74 lulus dan lima gagal. Kelima kegagalan juga muncul saat mengulang dengan implementasi Bank-to-GL praedit. HTML hasil render tersedia sebagai bukti sementara. Chromium headless tidak menghasilkan tangkapan karena startup melewati batas waktu. Data operasional dan UAT bisnis di luar cakupan pemeriksaan.
+
+## 2026-12-15 · Ringkasan teks tampilan
+
+Checkpoint praedit tersimpan secara lokal di direktori FAROS/checkpoints/ui-copy-20261215-130846. Manifest menunjuk branch merging dan HEAD de3785b, beserta patch untuk empat file yang sudah berubah sebelum perapian. Checksum patch telah diverifikasi.
+
+Dashboard Konsolidasi menampilkan lingkungan, cut-off, mata uang, dan status SAP dalam satu baris. Banner berulang dihapus dan keterangan saldo dipadatkan. AR/AP memakai rincian kandidat untuk menjelaskan skor. Review Dokumen Bank memakai satu kalimat tentang pengajuan review otomatis. Status error, loading, bukti belum lengkap, dan tindakan pengguna tetap tersedia.
+
+Kompilasi Blade lulus. QA terfokus lulus 41 tes dengan 578 asersi. Port 8001 mengembalikan HTTP 200 pada /up dan menyajikan kedua stylesheet yang diperbarui. Cakupan pekerjaan adalah tampilan dan satu assertion regresi. Tidak ada migrasi, commit, atau push.
+
 ## 2026-12-15 ? Integrasi ba03653
 
 Pembaruan pembacaan SAP, tampilan AR/AP terverifikasi, dan pesan akses upload dari ba03653 digabung dengan fitur branch features dan 15 perbaikan lokal. Merge disiapkan dalam index folder asal tanpa commit tambahan. Cadangan privat menyimpan patch kerja sebelum merge.

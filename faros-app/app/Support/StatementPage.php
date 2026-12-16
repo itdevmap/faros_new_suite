@@ -17,12 +17,26 @@ class StatementPage
         return config('faros.modules.statements.tab_aliases', [])[$tab] ?? $tab;
     }
 
-
-    public static function tabsFor(User $user, array $definition): array
+    public static function routes(array $definition): array
     {
-        $canViewCards = app(AccessControl::class)->companyIds($user, CreditCardDocuments::VIEW);
+        return array_merge($definition['tabs'], $definition['inbox_tools']);
+    }
 
-        return array_values(array_filter($definition['tabs'], fn ($tab) => $tab !== $definition['credit_card_tab'] || $canViewCards));
+    public static function navigationFor(User $user, array $definition): array
+    {
+        $access = app(AccessControl::class);
+        $canViewCards = (bool) $access->companyIds($user, CreditCardDocuments::VIEW);
+        $canViewBank = $access->allows($user, 'admin.companies') || $access->allows($user, 'admin.email')
+            || $access->allows($user, 'bank.statement.view') || $access->companyIds($user, 'bank.statement.view');
+
+        $definition['tabs'] = $canViewBank ? $definition['tabs'] : [$definition['tabs'][0]];
+        $definition['inbox_tools'] = array_values(array_filter($definition['inbox_tools'], fn ($tool) => match ($tool) {
+            $definition['credit_card_tab'] => $canViewCards,
+            'Upload Manual' => $canViewBank || $canViewCards,
+            default => $canViewBank,
+        }));
+
+        return $definition;
     }
 
     public static function uploadType(Request $request, array $definition, string $tab): string
@@ -32,7 +46,7 @@ class StatementPage
         }
         $type = $request->query('document_type', 'bank_statement');
         abort_unless(in_array($type, ['bank_statement', 'credit_card_statement'], true), 404);
-        abort_if($type === 'credit_card_statement' && ! in_array($definition['credit_card_tab'], $definition['tabs'], true), 403);
+        abort_if($type === 'credit_card_statement' && ! in_array($definition['credit_card_tab'], $definition['inbox_tools'], true), 403);
 
         return $type;
     }

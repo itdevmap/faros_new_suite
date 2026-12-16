@@ -50,6 +50,38 @@
 @endif
 </x-ui.card>
 @if($ga)
+<x-ui.card title="Pasangan mutasi bank dan SAP GL" icon="layers">
+    <p class="control-caption">Urut berdasarkan tanggal mutasi bank. Kandidat ditampilkan jika tanggal, arah, dan nominal sisa sama serta hanya ada satu baris di masing-masing sisi. Periksa referensi kandidat di Matching.</p>
+    <div class="control-scroll" tabindex="0" role="region" aria-label="Pasangan mutasi bank dan SAP GL">
+        <table data-gl-row-pairs>
+            <thead><tr><th scope="col">Tanggal bank</th><th scope="col">Mutasi bank</th><th scope="col">Tanggal GL</th><th scope="col">Jurnal : Line</th><th scope="col">Nominal pasangan</th><th scope="col">Status</th></tr></thead>
+            <tbody>
+            @forelse($ga['pairs']['rows'] as $pair)
+                <tr data-gl-pair-status="{{ $pair['status'] }}">
+                    <td>{{ $pair['bank_date'] }}</td>
+                    <td><a data-premium-nav href="{{ route('workspace.show',array_replace($gbase,['tab'=>'Matching','statement_snapshot_id'=>null,'bank_transaction_id'=>$pair['bank_id']])) }}">Mutasi #{{ substr($pair['bank_id'],0,8) }}</a><br>{{ $gm($pair['bank_signed']) }}</td>
+                    <td>{{ $pair['gl_date'] }}</td>
+                    <td>
+                        @if(config('v2.matching_workbench') && config('v2.matching'))
+                            <a data-premium-nav href="{{ route('workspace.show',array_replace($gbase,['tab'=>'Matching','statement_snapshot_id'=>null,'gl_key'=>$pair['gl_id']])) }}">{{ $pair['gl_id'] }}</a>
+                        @else
+                            {{ $pair['gl_id'] }}
+                        @endif
+                        <br>{{ $gm($pair['gl_signed']) }}
+                    </td>
+                    <td>{{ $gm(\App\Support\Decimal::cmp($pair['bank_signed'],'0') < 0 ? '-'.$pair['amount'] : $pair['amount']) }}</td>
+                    <td>{{ match($pair['status']) {'final' => 'Alokasi final', 'provisional' => 'Matched sementara', 'candidate' => 'Kandidat · perlu review'} }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="6">Belum ada pasangan yang dapat ditampilkan pada periode ini. Periksa sisa alokasi di bawah.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    @if($ga['pairs']['total'])
+        @include('workspace.pages.bank-gl-pagination',['gp'=>$ga['pairs'],'gparam'=>'pair_gl_page'])
+    @endif
+</x-ui.card>
 <div class="bank-gl-pair">
 @foreach(['bank'=>'Mutasi bank','gl'=>'Baris jurnal SAP GL'] as $side=>$title)
 @php($allocation=$ga[$side.'_allocation'])

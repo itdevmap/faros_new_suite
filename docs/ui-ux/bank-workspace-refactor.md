@@ -2,6 +2,8 @@
 
 10 Desember 2026
 
+Per 16 Desember 2026, workspace memakai empat tab. Lihat [panduan Rekonsiliasi Bank](../modules/bank-reconciliation.md) untuk penempatan Transfer dan navigasi aktif.
+
 ## Cakupan
 
 Enam tab `/workspace/bank` menggunakan header modul dan navigasi yang sama. Perubahan mencakup Blade, CSS, pemilihan view, serta query baca untuk daftar tugas dan opsi filter. Approval, matching, confidence, allocation, alur transfer, perhitungan finansial, SAP, schema dan route publik memakai jalur yang sebelumnya digunakan. QA memakai schema stabilisasi yang sudah tersedia.

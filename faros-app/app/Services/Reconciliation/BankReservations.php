@@ -26,12 +26,12 @@ class BankReservations
     }
     private const FIELDS = ['id', 'company_id', 'sap_data_source_id', 'bank_account_id', 'environment', 'bank_transaction_id', 'reconciliation_case_id', 'bank_match_result_id', 'gl_key', 'amount', 'currency_code', 'state', 'version'];
 
-    public function verify(BankAllocationReservation $row): void
+    public function verify(BankAllocationReservation $row, ?object $event = null): void
     {
         if (D::cmp($row->amount, '0') <= 0 || ! hash_equals($row->content_hash, app(MatchingEvidence::class)->hash($row->only(self::FIELDS)))) {
             throw new DomainException('BANK_RESERVATION_INTEGRITY');
         }
-        app(MatchingEvidence::class)->event('matching.reservation_changed', $row->id, $row->content_hash);
+        app(MatchingEvidence::class)->event('matching.reservation_changed', $row->id, $row->content_hash, $event);
     }
 
     private function write(User $actor, array $values, ?BankAllocationReservation $old = null): BankAllocationReservation

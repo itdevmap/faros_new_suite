@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\{BankAccount, Company, SapDataSource};
-use App\Services\{AccessControl, AuditTrailService};
+use App\Services\{AccessControl, AuditTrailService, ManagedWorkerSupervisor};
 use App\Services\Reporting\{BankBalanceConsolidation, DashboardDisplayProjection};
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -46,53 +46,80 @@ class BankConsolidationController extends Controller
             ->selectRaw('company_id, currency_code, COUNT(*) AS account_count')->groupBy('company_id','currency_code')->get();
         $currencies = $accountSummary->pluck('currency_code')->unique()->sort()->values()->all();
         $currency = $data['currency'] ?? ($currencies[0] ?? 'IDR');
+        $export = ($data['format'] ?? null) === 'csv';
+        $canExport = !array_filter($ids,fn($id)=>!app(AccessControl::class)->allows($request->user(),'reports.export',$id));
+        abort_if($export && !$canExport, 403);
+
         try { $display = app(DashboardDisplayProjection::class)->read('bank_consolidation', $request->user(), $input); }
         catch (\DomainException) { $display = ['status'=>'FAILED','data'=>null,'prepared_at'=>null]; }
-        $canExport = !array_filter($ids,fn($id)=>!app(AccessControl::class)->allows($request->user(),'reports.export',$id));
         $model = $display['data'];
-        if ($request->input('format') === 'csv') {
-            abort_unless($canExport,403); abort_unless($model,409,'Ringkasan masih disiapkan; ekspor setelah siap.');
-            app(AuditTrailService::class)->append('reports','reports.bank_consolidation_exported','dashboard',actorId:$request->user()->id,
-                after:['environment'=>$input['environment'],'description'=>'Exact cutoff '.$input['cutoff']]);
-            return response()->streamDownload(function () use ($model,$input,$data,$currency) {
-                $f=fopen('php://output','w'); fwrite($f,"\xEF\xBB\xBF");
-                fputcsv($f,['Company','Bank','Account (last six)','Currency','Cut-off','Verified bank','Provisional bank','Evidence date','SAP GL','Bank minus GL','Status','Statement snapshot','Source ID','Last sync'],escape:'');
-                foreach($model['companies'] as $company) foreach($company['rows'] as $r) {
-                    if($r['currency']!==$currency || (!$this->matches($company,$r,$data)))continue;
-                    $values=[$company['code'],$r['bank'],$r['account'],$r['currency'],$input['cutoff'],$r['verified'],$r['provisional'],$r['evidence_date'],$r['gl'],$r['difference'],$r['status'],$r['snapshot_id'],$r['source_id'],$r['last_sync']];
-                    fputcsv($f,array_map(fn($v)=>is_string($v)&&preg_match('/^[=+@\t\r-]/',$v)&&!is_numeric($v)?"'".$v:$v,$values),escape:'');
-                } fclose($f);
-            },'faros-bank-consolidation-'.$input['cutoff'].'.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store']);
+        $status = match (true) {
+            !empty($display['refresh_error']) => 'FAILED',
+            !empty($model['pending']) && in_array($display['status'], ['READY','PREPARING','REFRESHING'], true)
+                && app(ManagedWorkerSupervisor::class)->state('dashboard')['state'] === 'waiting_memory' => 'WAITING_MEMORY',
+            $display['status'] === 'READY' && !empty($model['pending']) => 'PREPARING',
+            default => $display['status'],
+        };
+        $bankOnly = !empty($model['bank_only']);
+        $canExport = $canExport && !$bankOnly;
+        $revision=$model?hash('sha256',json_encode($model,JSON_THROW_ON_ERROR)):null;
+        if ($request->boolean('refresh') && !$export) {
+            return response()->json(['status'=>$status,'revision'=>$revision])->header('Cache-Control','private, no-store');
         }
-        $visible=[];
-        foreach($model['companies']??[] as $company) {
-            $company['visible_rows']=array_values(array_filter($company['rows'],fn($r)=>$r['currency']===$currency && $this->matches($company,$r,$data)));
-            if((!empty($data['status'])||!empty($data['issue'])) && !$company['visible_rows'])continue;
-            if(!empty($data['q']) && !$company['visible_rows'] && !str_contains(mb_strtolower($company['code'].' '.$company['name']),mb_strtolower($data['q'])))continue;
-            $visible[]=$company;
+
+        $filtered = isset($data['q']) || isset($data['status']) || isset($data['issue']);
+        $visible = [];
+        foreach ($model['companies'] ?? [] as $company) {
+            $company['visible_rows'] = array_values(array_filter($company['rows'], fn ($row) =>
+                $row['currency'] === $currency && $this->matches($company, $row, $data)));
+            if ($filtered && !$company['visible_rows']) {
+                continue;
+            }
+            $visible[] = $company;
         }
         $sort=$data['sort']??'company'; $direction=($data['direction']??'asc')==='desc'?-1:1;
         usort($visible,function($a,$b)use($sort,$currency,$direction){
             if($sort==='company')return $direction*strcmp($a['code'],$b['code']);
-            if($sort==='accounts')return $direction*($a['accounts']<=>$b['accounts']);
+            if($sort==='accounts')return $direction*(($a['groups'][$currency]['accounts']??0)<=>($b['groups'][$currency]['accounts']??0));
             $x=$a['groups'][$currency][$sort]??null;$y=$b['groups'][$currency][$sort]??null;
             if($x===null||$y===null)return $x===$y?0:($x===null?1:-1);
             return $direction*\App\Support\Decimal::cmp($x,$y);
         });
-        $revision=$model?hash('sha256',json_encode($model,JSON_THROW_ON_ERROR)):null;
-        if($request->boolean('refresh'))return response()->json([
-            'status'=>!empty($model['pending'])?'PREPARING':$display['status'],'revision'=>$revision,
-        ])->header('Cache-Control','private, no-store');
+        $visibleAccounts = array_sum(array_map(fn ($company) => count($company['visible_rows']), $visible));
+        if ($export) {
+            abort_if($bankOnly,409,'Saldo bank sudah tersedia. Ekspor dibuka setelah pemeriksaan GL dan rekonsiliasi selesai.');
+            abort_unless($model,409,'Ringkasan belum tersedia. Muat ulang sebelum mengekspor.');
+            return $this->export($request, $input, $visible);
+        }
         app(AuditTrailService::class)->append('reports','reports.bank_consolidation_viewed','dashboard',actorId:$request->user()->id,
-            after:['environment'=>$input['environment'],'status'=>$display['status'],'counts'=>['companies'=>count($ids)],'description'=>'Exact cutoff '.$input['cutoff']]);
+            after:['environment'=>$input['environment'],'status'=>$status,'counts'=>['companies'=>count($ids)],'description'=>'Exact cutoff '.$input['cutoff']]);
         $operational=true;$dashboard2=true;$dashboardWorkspace=true;$preview=[];
-        return response()->view('workspace.pages.bank-consolidation',compact('input','display','model','visible','currency','currencies','companies','accountSummary','data','canExport','operational','dashboard2','dashboardWorkspace','preview','revision'))->header('Cache-Control','private, no-store');
+        return response()->view('workspace.pages.bank-consolidation',compact('input','display','status','model','bankOnly','visible','visibleAccounts','filtered','currency','currencies','companies','accountSummary','data','canExport','operational','dashboard2','dashboardWorkspace','preview','revision'))->header('Cache-Control','private, no-store');
+    }
+
+    private function export(Request $request, array $input, array $visible)
+    {
+        app(AuditTrailService::class)->append('reports','reports.bank_consolidation_exported','dashboard',actorId:$request->user()->id,
+            after:['environment'=>$input['environment'],'description'=>'Exact cutoff '.$input['cutoff']]);
+
+        return response()->streamDownload(function () use ($visible, $input) {
+            $file = fopen('php://output', 'w');
+            fwrite($file, "\xEF\xBB\xBF");
+            fputcsv($file,['Company','Bank','Account (last six)','Currency','Cut-off','Verified bank','Provisional bank','Evidence date','SAP GL','Bank minus GL','Status','Statement snapshot','Source ID','Last sync'],escape:'');
+            foreach ($visible as $company) {
+                foreach ($company['visible_rows'] as $row) {
+                    $values = [$company['code'],$row['bank'],$row['account'],$row['currency'],$input['cutoff'],$row['verified'],$row['provisional'],$row['evidence_date'],$row['gl'],$row['difference'],$row['status'],$row['snapshot_id'],$row['source_id'],$row['last_sync']];
+                    fputcsv($file,array_map(fn($value)=>is_string($value)&&preg_match('/^[=+@\t\r-]/',$value)&&!is_numeric($value)?"'".$value:$value,$values),escape:'');
+                }
+            }
+            fclose($file);
+        },'faros-bank-consolidation-'.$input['cutoff'].'.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store']);
     }
 
     private function matches(array $company,array $r,array $data): bool
     {
         if(($data['issue']??null)==='difference' && ($r['difference']===null || \App\Support\Decimal::cmp($r['difference'],'0')===0))return false;
         if(($data['issue']??null)==='gl_missing' && ($r['verified']===null || $r['gl']!==null))return false;
-        return (empty($data['status'])||$r['status']===$data['status']) && (empty($data['q'])||str_contains(mb_strtolower(implode(' ',[$company['code'],$company['name'],$r['bank'],$r['account'],$r['coa']??''])),mb_strtolower($data['q'])));
+        return (!isset($data['status'])||$r['status']===$data['status']) && (!isset($data['q'])||str_contains(mb_strtolower(implode(' ',[$company['code'],$company['name'],$r['bank'],$r['account'],$r['coa']??''])),mb_strtolower($data['q'])));
     }
 }

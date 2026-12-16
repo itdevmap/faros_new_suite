@@ -54,7 +54,7 @@ class BankBalanceOverviewTest extends TestCase
         // A second genuine fixture document with the same canonical transactions,
         // through the normal scan/parse/three-actor approval path (no unique bypass).
         $path = storage_path('app/private/runtime/qa-same-period-'.\Illuminate\Support\Str::uuid().'.csv');
-        file_put_contents($path, file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'))."\n\n");
+        file_put_contents($path, file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'))."\n\n");
         try {
             $intake = app(\App\Services\Intake\StatementIntake::class);
             $import = $intake->upload($this->maker, $this->account->id, $path, 'synthetic-second.csv');

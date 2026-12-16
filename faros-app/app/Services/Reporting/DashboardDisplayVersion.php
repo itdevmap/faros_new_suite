@@ -12,6 +12,8 @@ class DashboardDisplayVersion
     private array $columns = [];
     public function read(string $kind, array $input): string
     {
+        $consolidation = $kind === 'bank_consolidation';
+        $kind = $consolidation ? 'financial' : $kind;
         $companies = $input['company_ids'];
         if ($kind === 'financial') {
             $auditEntities=null;
@@ -19,15 +21,25 @@ class DashboardDisplayVersion
             $relatedSnapshots=DB::table('bank_allocations')->whereIn('bank_transaction_id',DB::table('bank_transactions')->whereIn('bank_account_id',$accounts)->select('id'))->select('reconciliation_snapshot_id');
             $companies=array_merge($companies,DB::table('reconciliation_snapshots')->whereIn('id',$relatedSnapshots)->pluck('company_id')->all());
             foreach (DB::table('holding_payment_links')->where('environment',$input['environment'])->where(fn($q)=>$q->whereIn('company_id',$input['company_ids'])->orWhereIn('holding_company_id',$input['company_ids']))->get(['company_id','holding_company_id']) as $link) { $companies=array_merge($companies,[$link->company_id,$link->holding_company_id]); }
-            foreach (ReconciliationCase::whereIn('company_id', $companies)->where('environment', $input['environment'])->get(['payload']) as $case) { $companies = array_merge($companies, $case->payload['company_ids'] ?? []); }
+            $cases = ReconciliationCase::whereIn('company_id', $companies)->where('environment', $input['environment']);
+            if ($consolidation) { $cases->withoutGlobalScope('workspace_source'); }
+            foreach ($cases->get(['payload']) as $case) { $companies = array_merge($companies, $case->payload['company_ids'] ?? []); }
             foreach (DB::table('cash_workflows')->where('environment',$input['environment'])->where(fn ($q) => $q->whereIn('company_id', $input['company_ids'])->orWhereIn('counterparty_company_id', $input['company_ids']))->get(['company_id', 'counterparty_company_id']) as $workflow) {
                 $companies = array_merge($companies, [$workflow->company_id, $workflow->counterparty_company_id]);
             }
             $companies = array_values(array_unique(array_filter($companies)));
         }
-        $sources = SapDataSource::whereIn('company_id', $companies)->where('environment', $input['environment'])
-            ->when($kind==='portfolio'&&($input['source_id']??null),fn($q)=>$q->whereKey($input['source_id']))->pluck('id');
-        $snapshots = SapSnapshot::whereIn('sap_data_source_id', $sources)->pluck('id');
+        $sourceQuery = SapDataSource::whereIn('company_id', $companies)->where('environment', $input['environment'])
+            ->when($kind==='portfolio'&&($input['source_id']??null),fn($q)=>$q->whereKey($input['source_id']));
+        if ($consolidation) { $sourceQuery->withoutGlobalScope('workspace_source')->orderBy('id'); }
+        $sources = $sourceQuery->pluck('id');
+        $snapshotQuery = SapSnapshot::whereIn('sap_data_source_id', $sources);
+        if ($consolidation) {
+            // The job has no HTTP source attributes. Use the same explicitly
+            // authorized company/partition evidence and ordering in both runtimes.
+            $snapshotQuery->withoutGlobalScope('workspace_source')->where('environment', $input['environment'])->orderBy('id');
+        }
+        $snapshots = $snapshotQuery->pluck('id');
         $parts = [];
         foreach (['sap_data_sources', 'sap_sync_runs', 'sap_snapshots'] as $table) {
             $parts[$table] = $this->digest($table, DB::table($table)->whereIn($table === 'sap_data_sources' ? 'id' : 'sap_data_source_id', $sources));
@@ -111,6 +123,9 @@ class DashboardDisplayVersion
         }
         foreach (['Services', 'Models', 'Support'] as $directory) {
             foreach (File::allFiles(app_path($directory)) as $file) { $parts['code'][$file->getRelativePathname().'|'.$directory] = hash_file('sha256', $file->getPathname()); }
+        }
+        if ($consolidation) {
+            return app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($parts);
         }
         ksort($parts['code']);
         return hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR));

@@ -78,7 +78,7 @@ class MasterDataCreditCardTest extends TestCase
         $this->get($url.'&q=Pilot&bank_id='.$inactive->id)->assertOk()->assertViewHas('records', fn ($rows) => $rows->isEmpty());
     }
 
-    public function test_statement_navigation_keeps_card_second_and_preserves_source_switch(): void
+    public function test_statement_navigation_groups_intake_tools_under_inbox_and_preserves_source_switch(): void
     {
         $company = $this->company();
         $maker = $this->actor('finance_staff', $company);
@@ -88,14 +88,18 @@ class MasterDataCreditCardTest extends TestCase
             'name' => 'Navigation Test Card', 'last_four' => '0073', 'currency_code' => 'IDR',
         ]);
         $url = '/workspace/statements';
-        $expected = ['Inbox Masuk', 'Kartu Kredit', 'Upload Manual', 'PDF OCR Review', 'Spreadsheet Mapping', 'Review & Approval', 'Riwayat'];
+        $expectedTabs = ['Inbox Masuk', 'Review & Approval', 'Riwayat'];
+        $expectedTools = ['Dokumen Masuk', 'Kartu Kredit', 'Upload Manual', 'PDF OCR Review', 'Spreadsheet Mapping'];
 
         foreach (['preview', 'operational'] as $mode) {
             $home = $this->actingAs($maker)->get($url.'?mode='.$mode)->assertOk();
             $nav = explode('</nav>', explode('class="control-tabs ops-tabs statements-workspace-tabs"', $home->getContent(), 2)[1], 2)[0];
             preg_match_all('/<span>(.*?)<\/span>/', $nav, $labels);
-            $this->assertSame($expected, array_map('html_entity_decode', $labels[1]));
+            $this->assertSame($expectedTabs, array_map('html_entity_decode', $labels[1]));
             $home->assertViewHas('tab', 'Email Inbox');
+            $inboxTools = explode('</nav>', explode('aria-label="Alat Inbox Masuk"', $home->getContent(), 2)[1], 2)[0];
+            preg_match_all('/<span>(.*?)<\/span>/', $inboxTools, $labels);
+            $this->assertSame($expectedTools, array_map('html_entity_decode', $labels[1]));
 
             $credit = $this->get($url.'?mode='.$mode.'&tab=Kartu+Kredit')->assertOk()
                 ->assertViewIs('workspace.pages.credit-card-documents')->assertViewHas('tab', 'Kartu Kredit')
@@ -112,6 +116,20 @@ class MasterDataCreditCardTest extends TestCase
             $this->assertSame(1, $xpath->query('//form[@data-statement-upload]//div[@data-upload-kind="credit_card_statement" and not(@hidden)]')->length);
             $manual->assertSee(route('intake.document.upload'))->assertSee('Navigation Test Card')
                 ->assertSee('Kelola Master Kartu Kredit');
+        }
+
+        foreach ([
+            'PDF OCR Review' => 'Dokumen Sumber & OCR',
+            'Spreadsheet Mapping' => 'Mapping & Parsing',
+            'Review & Approval' => 'Dokumen Sumber & OCR',
+            'Riwayat' => 'Riwayat Import & Pemeriksaan Keamanan',
+        ] as $tab => $heading) {
+            $page = $this->get($url.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee($heading);
+            if (in_array($tab, $expectedTabs, true)) {
+                $page->assertDontSee('aria-label="Alat Inbox Masuk"', false);
+            } else {
+                $page->assertSee('aria-label="Alat Inbox Masuk"', false);
+            }
         }
 
         $this->get($url.'?tab=Dokumen+Kartu+Kredit')->assertOk()->assertViewHas('tab', 'Kartu Kredit');

@@ -79,7 +79,7 @@ class ArSourceAutomationTest extends TestCase
         $this->assertTrue($credit[0]['settlement_verified']);$this->assertSame('100000.0000',$credit[0]['applied_amount']);
     }
 
-    public function test_closed_cancellation_document_is_reviewed_as_a_cancellation(): void
+    public function test_closed_cancellation_document_is_excluded_from_matching(): void
     {
         $objects = $this->standard();
         $objects['IncomingPayments'] = [];
@@ -90,7 +90,7 @@ class ArSourceAutomationTest extends TestCase
         $invoice = $this->calculate($objects)['documents'][0];
 
         $this->assertSame('CANCELED', $invoice['sap_status']);
-        $this->assertSame('NEEDS_REVIEW', $invoice['matching_status']);
+        $this->assertSame('EXCLUDED', $invoice['matching_status']);
         $this->assertTrue($invoice['sap_cancellation_document']);
         $this->assertSame('0.0000', $invoice['portfolio']['open']);
         $this->assertNull($invoice['open_amount']);

@@ -1,10 +1,13 @@
-<details class="v2-filters" id="bank-workspace-filters" @if($bankIssues && (!empty($f['issue_q']) || !empty($f['issue_reason']))) open @endif>
+<details class="v2-filters" id="bank-workspace-filters" @if($bankIssues && (request()->anyFilled(['period_start', 'period_end', 'issue_q', 'issue_reason']) || $periodError)) open @endif>
     <summary>{{ $bankIssues ? 'Filter dan cari tugas' : 'Filter monitoring' }}</summary>
-    <form method="get" action="{{ route('workspace.show', ['module' => 'bank']) }}" class="v2-filter-grid">
+    <form method="get" action="{{ route('workspace.show', ['module' => 'bank']) }}{{ $bankIssues ? '#bank-workspace-filters' : '' }}" class="v2-filter-grid">
         <input type="hidden" name="mode" value="operational">
         <input type="hidden" name="tab" value="{{ $tab }}">
-        <label>Dari<input type="date" name="period_start" value="{{ $start }}" required></label>
-        <label>Sampai<input type="date" name="period_end" value="{{ $end }}" max="{{ now()->toDateString() }}" required></label>
+        @if($bankIssues && request()->filled('source_id'))
+            <input type="hidden" name="source_id" value="{{ request()->query('source_id') }}">
+        @endif
+        <label>Dari<input type="date" name="period_start" value="{{ $start }}" @if($bankIssues) data-page-period-field @endif required></label>
+        <label>Sampai<input type="date" name="period_end" value="{{ $end }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
         <label>Perusahaan<select name="company_id"><option value="">Semua yang diizinkan</option>
             @foreach($companies as $company)<option value="{{ $company->id }}" @selected(($f['company_id'] ?? '') == $company->id)>{{ $company->company_code }}</option>@endforeach
         </select></label>
