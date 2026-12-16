@@ -1,0 +1,760 @@
+diff --git a/faros-app/app/Services/Reconciliation/BankAllocationDocuments.php b/faros-app/app/Services/Reconciliation/BankAllocationDocuments.php
+index b0fdb96..8284dd9 100644
+--- a/faros-app/app/Services/Reconciliation/BankAllocationDocuments.php
++++ b/faros-app/app/Services/Reconciliation/BankAllocationDocuments.php
+@@ -66,7 +66,9 @@ public function index(array $e, BankAccount $account, array $lines, string $cuto
+                     $child['unavailable'] = 'Invoice belum memiliki hubungan sumber, currency, BP dan tanggal yang sesuai.';
+                 }
+                 try {
+-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? 'SumApplied' : 'AppliedFC';
++                    $local = match ($line['amount_basis'] ?? null) { 'local' => true, 'foreign' => false, default => app(BankCurrencyBasis::class)->local($e, $account) };
++                    if ($local === null) { throw new DomainException('BANK_GL_CURRENCY_UNPROVEN'); }
++                    $field = $local ? 'SumApplied' : 'AppliedFC';
+                     $child['amount'] = D::of($link[$field] ?? null, 'sap', false);
+                     if (D::cmp($child['amount'], '0') <= 0) { $child['unavailable'] = 'Nominal aplikasi sumber tidak positif.'; }
+                 } catch (DomainException) { $child['amount'] = null; $child['unavailable'] = 'Nominal aplikasi sumber belum terbukti.'; }
+@@ -81,7 +83,9 @@ public function index(array $e, BankAccount $account, array $lines, string $cuto
+                 $line = ['key' => '', 'journal_key' => '', 'date' => substr($doc['DocDate'], 0, 10), 'amount' => '0.0000', 'signed' => '0.0000', 'currency' => $account->currency_code];
+                 $row = $this->row($family, $type, (string) $id, $doc, $line, 'unlinked', $account, $partnerReader->document($doc, $family, $partnerIndex, $cutoff));
+                 try {
+-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? 'DocTotal' : 'DocTotalFc';
++                    $local = app(BankCurrencyBasis::class)->local($e, $account);
++                    if ($local === null) { throw new DomainException('BANK_GL_CURRENCY_UNPROVEN'); }
++                    $field = $local ? 'DocTotal' : 'DocTotalFc';
+                     $row['amount'] = D::of($doc[$field] ?? null, 'sap', false);
+                 } catch (DomainException) { $row['amount'] = null; }
+                 $row['unavailable'] = 'Belum ada baris GL rekening bank yang menghubungkan dokumen ini. Tidak dapat dijadikan alokasi kas.';
+diff --git a/faros-app/app/Services/Reconciliation/BankCandidateGraph.php b/faros-app/app/Services/Reconciliation/BankCandidateGraph.php
+index e0658b0..d520f27 100644
+--- a/faros-app/app/Services/Reconciliation/BankCandidateGraph.php
++++ b/faros-app/app/Services/Reconciliation/BankCandidateGraph.php
+@@ -51,7 +51,7 @@ public function index(array $e, BankAccount $account, string $cutoff): array
+                 $date = substr($payment['DocDate'] ?? '', 0, 10);
+                 $matches = false;
+                 try {
+-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? $sumField : ($sumField ? $sumField.'FC' : null);
++                    $field = ($line['amount_basis'] ?? null) === 'local' ? $sumField : ($sumField ? $sumField.'FC' : null);
+                     $matches = $field !== null && D::cmp(D::of($payment[$field] ?? null, 'sap', false), $line['amount']) === 0;
+                 } catch (DomainException) {
+                     $matches = false;
+diff --git a/faros-app/app/Services/Reconciliation/BankReconciliation.php b/faros-app/app/Services/Reconciliation/BankReconciliation.php
+index 3a72fff..dacfebf 100644
+--- a/faros-app/app/Services/Reconciliation/BankReconciliation.php
++++ b/faros-app/app/Services/Reconciliation/BankReconciliation.php
+@@ -40,6 +40,10 @@ public function lines(array $e, BankAccount $a, string $cutoff): array
+         if (! $coa || $conflict || ! is_string($accountCurrency) || ! in_array($accountCurrency, [$a->currency_code, '##'], true)) {
+             throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
+         }
++        // The registered account is the bank currency authority. A matching
++        // fixed-currency SAP GL proves the same basis without a duplicate env entry.
++        // Multi-currency GLs still need an explicit line currency or known local basis.
++        $localBasis = app(BankCurrencyBasis::class)->local($e, $a);
+         $lines = [];
+         $scanned = 0;
+         foreach ($e['objects']['JournalEntries'] as $je) {
+@@ -64,8 +68,16 @@ public function lines(array $e, BankAccount $a, string $cutoff): array
+                 if ($currency !== null && $currency !== '' && $currency !== $a->currency_code) {
+                     throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
+                 }
+-                if (! $currency && (! isset($e['source']) || config('sap.local_currencies.'.$e['source']->id) !== $a->currency_code)) {
+-                    throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
++                if (! $currency) {
++                    if ($localBasis !== true) {
++                        throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
++                    }
++                    // A missing FC label cannot conceal an actual foreign amount.
++                    foreach (['FCDebit', 'FCCredit'] as $field) {
++                        if (isset($line[$field]) && D::cmp(D::of($line[$field], 'sap', false), '0') !== 0) {
++                            throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
++                        }
++                    }
+                 }
+                 // For explicit foreign-currency lines use FC amounts; local-currency account uses LC amounts.
+                 $debit = D::of($currency ? ($line['FCDebit'] ?? null) : $line['Debit'], 'sap', false);
+@@ -81,7 +93,7 @@ public function lines(array $e, BankAccount $a, string $cutoff): array
+                 if (isset($lines[$key])) {
+                     throw new DomainException('BANK_JOURNAL_DUPLICATE');
+                 }
+-                $lines[$key] = ['key' => $key, 'journal_key' => (string) $je['JdtNum'], 'line_id' => $line['Line_ID'], 'date' => $date, 'currency' => $a->currency_code, 'signed' => $signed, 'amount' => D::abs($signed), 'reference' => (string) ($line['Reference1'] ?? $je['Reference'] ?? ''), 'description' => (string) ($line['LineMemo'] ?? $je['Memo'] ?? '')];
++                $lines[$key] = ['key' => $key, 'journal_key' => (string) $je['JdtNum'], 'line_id' => $line['Line_ID'], 'date' => $date, 'currency' => $a->currency_code, 'amount_basis' => $currency ? 'foreign' : 'local', 'signed' => $signed, 'amount' => D::abs($signed), 'reference' => (string) ($line['Reference1'] ?? $je['Reference'] ?? ''), 'description' => (string) ($line['LineMemo'] ?? $je['Memo'] ?? '')];
+             }
+         }
+ 
+diff --git a/faros-app/app/Services/Reconciliation/SmartBankMatching.php b/faros-app/app/Services/Reconciliation/SmartBankMatching.php
+index 8c18631..952216a 100644
+--- a/faros-app/app/Services/Reconciliation/SmartBankMatching.php
++++ b/faros-app/app/Services/Reconciliation/SmartBankMatching.php
+@@ -25,7 +25,7 @@
+ 
+ class SmartBankMatching
+ {
+-    public const ENGINE='bank-v2.5';
++    public const ENGINE='bank-v2.6';
+     private const RUN_FIELDS = ['id', 'company_id', 'sap_data_source_id', 'bank_account_id', 'environment', 'company_db', 'source_version', 'generation', 'actor_id', 'sap_snapshot_id', 'cutoff', 'policy_version', 'policy', 'request_key'];
+ 
+     /** Idempotent candidate reading for the applied context; never enables financial autoapproval. */
+diff --git a/faros-app/tests/Feature/BankGlAnalysisTest.php b/faros-app/tests/Feature/BankGlAnalysisTest.php
+index dd0a467..02bc7c0 100644
+--- a/faros-app/tests/Feature/BankGlAnalysisTest.php
++++ b/faros-app/tests/Feature/BankGlAnalysisTest.php
+@@ -17,7 +17,9 @@ private function read(?string $id=null,string $cutoff='2026-11-02',array $pages=
+     private function url(array $extra=[]):string{return '/workspace/bank?'.http_build_query(array_replace(['mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02'],$extra));}
+     public function test_automatic_statement_gross_arithmetic_and_daily_sum_match_shared_calculator():void{
+         $r=$this->read();$s=ApprovedStatementSnapshot::where('bank_statement_id',$this->statement->id)->sole();
+-        $this->assertSame($s->id,$r['statement_id']);$this->assertSame(app(BankReconciliation::class)->compare($this->account->id,$this->sap->id,$s->id,'2026-11-02'),$r['comparison']);
++        $this->assertSame($s->id,$r['statement_id']);
++        $comparison=$r['comparison'];$this->assertFalse($comparison['refreshing']);$this->assertNotEmpty($comparison['prepared_at']);unset($comparison['refreshing'],$comparison['prepared_at']);
++        $this->assertSame(app(BankReconciliation::class)->compare($this->account->id,$this->sap->id,$s->id,'2026-11-02'),$comparison);
+         foreach(['bank_in'=>'200000.0000','bank_out'=>'300000.0000','gl_in'=>'200000.0000','gl_out'=>'300000.0000','in_difference'=>'0.0000','out_difference'=>'0.0000'] as $key=>$amount)$this->assertSame($amount,$r['movement'][$key]);
+         $this->assertSame('900000.0000',$r['comparison']['gl_closing']);$this->assertSame(2,$r['bank_allocation']['open_count']);$this->assertSame(2,$r['gl_allocation']['open_count']);$this->assertSame(['NOT_ANALYZED'=>2],$r['matching_reasons']);$this->assertTrue($r['net_zero_only']);$this->assertSame('0.0000',\App\Support\Decimal::sum(array_column($r['daily']['rows'],'difference')));
+     }
+@@ -46,7 +48,8 @@ public function test_summary_drillthrough_preserves_snapshot_cutoff_and_names_mo
+         $this->sap=$this->snapshot($this->objects,'2026-10-31','2026-11-03');
+         $response=$this->actingAs($this->maker)->get($this->url(['cutoff'=>'2026-11-03']));
+         $response->assertOk()->assertSee('Selisih Mutasi Neto Bank–GL')->assertSee('bukan selisih saldo akhir');
+-        $html=$response->getContent();preg_match('/class="bank-summary-link"[^>]*href="([^"]+)"/',$html,$matches);
++        $html=$response->getContent();preg_match('/class="[^"\r\n]*\bbank-summary-link\b[^"\r\n]*"[^>]*href="([^"]+)"/',$html,$matches);
++        $this->assertArrayHasKey(1,$matches);
+         parse_str(parse_url(html_entity_decode($matches[1]),PHP_URL_QUERY),$query);
+         $this->assertSame('2026-11-03',$query['cutoff']);
+         $this->assertSame($this->sap->id,$query['snapshot_id']);
+diff --git a/faros-app/tests/Feature/BankPhase06Test.php b/faros-app/tests/Feature/BankPhase06Test.php
+index 4fc875d..dcfbe6a 100644
+--- a/faros-app/tests/Feature/BankPhase06Test.php
++++ b/faros-app/tests/Feature/BankPhase06Test.php
+@@ -211,10 +211,12 @@ public function test_admin_or_unscoped_finance_cannot_create_and_audit_failure_i
+         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
+     }
+ 
+-    public function test_local_currency_must_be_explicit_and_foreign_lines_use_fc_amount_only(): void
++    public function test_registered_fixed_currency_needs_no_duplicate_config_but_multicurrency_and_fc_remain_guarded(): void
+     {
+         $e = app(SnapshotEvidence::class)->read($this->sap->id, ['JournalEntries', 'ChartOfAccounts'], '2026-11-02');
+         config(['sap.local_currencies.'.$this->source->id => null]);
++        $this->assertNotEmpty(app(BankReconciliation::class)->lines($e, $this->account, '2026-11-02'));
++        $e['objects']['ChartOfAccounts'][0]['Currency'] = '##';
+         try {
+             app(BankReconciliation::class)->lines($e, $this->account, '2026-11-02');
+             $this->fail();
+diff --git a/faros-app/tests/Feature/BankScopedSourceReadTest.php b/faros-app/tests/Feature/BankScopedSourceReadTest.php
+index 2574474..67fd6a2 100644
+--- a/faros-app/tests/Feature/BankScopedSourceReadTest.php
++++ b/faros-app/tests/Feature/BankScopedSourceReadTest.php
+@@ -64,8 +64,12 @@ public function test_tampered_unrelated_row_is_rejected_even_though_it_would_be_
+         $objects['JournalEntries'][] = ['JdtNum' => 90, 'ReferenceDate' => '2026-11-01', 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => 'OTHER_GL', 'Debit' => '1', 'Credit' => '0']]];
+         $this->sap = $this->snapshot($objects);
+         $row = SapSnapshotRow::where('sap_snapshot_id', $this->sap->id)->where('object_type', 'JournalEntries')->orderByDesc('id')->firstOrFail()->replicate();
++        $payload = $row->payload;
+         $row->source_key = 'TAMPERED_UNRELATED';
+         $row->version_hash = str_repeat('0', 64);
++        // Rebind encrypted payload to the clone's identity, then exercise the
++        // intended invalid row hash rather than failing at the earlier pointer guard.
++        $row->payload = $payload;
+         $row->save();
+         $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
+         app(SnapshotEvidence::class)->readBank($this->sap->id, $this->account->id, '2026-11-02');
+@@ -103,10 +107,13 @@ public function test_bank_projection_rejects_cross_source_mapping_before_reading
+         app(SnapshotEvidence::class)->readBank($this->sap->id, $wrong->id, '2026-11-02');
+     }
+ 
+-    public function test_bank_projection_does_not_infer_missing_local_currency(): void
++    public function test_fixed_bank_currency_does_not_fill_global_registry_and_multicurrency_stays_unknown(): void
+     {
+         config(['sap.local_currencies.'.$this->source->id => null]);
+         $e = app(SnapshotEvidence::class)->readBank($this->sap->id, $this->account->id, '2026-11-02');
++        $this->assertNotEmpty(app(BankReconciliation::class)->lines($e, $this->account, '2026-11-02'));
++        $this->assertNull(config('sap.local_currencies.'.$this->source->id));
++        $e['objects']['ChartOfAccounts'][0]['Currency'] = '##';
+         $this->expectExceptionMessage('BANK_GL_CURRENCY_UNPROVEN');
+         app(BankReconciliation::class)->lines($e, $this->account, '2026-11-02');
+     }
+diff --git a/faros-app/tests/Feature/BankSnapshotCapacityTest.php b/faros-app/tests/Feature/BankSnapshotCapacityTest.php
+index 400d7ba..8ab3c6b 100644
+--- a/faros-app/tests/Feature/BankSnapshotCapacityTest.php
++++ b/faros-app/tests/Feature/BankSnapshotCapacityTest.php
+@@ -75,9 +75,9 @@ public function test_bank_omits_unused_settlement_detail_with_exact_candidate_ca
+     public function test_omitted_invoice_detail_is_still_authenticated_and_extra_valid_rows_break_canonical_hash(): void
+     {
+         $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->where('object_type','Invoices')->firstOrFail()->replicate();
+-        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->payload=$p;$row->source_key='EXTRA_INVOICE_DETAIL';
++        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->source_key='EXTRA_INVOICE_DETAIL';
+         // Valid per-row hash cannot replace the original publication digest.
+-        $row->version_hash=app(SnapshotEvidence::class)->hash($p);$row->save();
++        $row->version_hash=app(SnapshotEvidence::class)->hash($p);$row->payload=$p;$row->save();
+         $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
+         app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');
+     }
+@@ -89,7 +89,7 @@ public function test_bank_retention_guard_remains_finite_and_tampered_discarded_
+         catch(DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
+         config(['sap.snapshot_financial_max_bytes'=>16*1024*1024]);
+         $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->where('object_type','Invoices')->firstOrFail()->replicate();
+-        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->payload=$p;$row->source_key='BAD_INVOICE_DETAIL';$row->save();
++        $p=$row->payload;$p['DocumentLines'][0]['BaseEntry']=999;$row->source_key='BAD_INVOICE_DETAIL';$row->payload=$p;$row->save();
+         $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
+         app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');
+     }
+@@ -104,6 +104,9 @@ public function test_source_cutoff_and_unconfirmed_local_currency_guards_remain_
+         catch(DomainException $e){$this->assertSame('BANK_ACCOUNT_MAPPING_REQUIRED',$e->getMessage());}
+         config(['sap.local_currencies.'.$this->source->id=>null]);
+         $bank=$reader->readBank($this->sap->id,$this->account->id,'2026-11-02');
++        $this->assertNotEmpty(app(BankReconciliation::class)->lines($bank,$this->account,'2026-11-02'));
++        $this->assertNull(config('sap.local_currencies.'.$this->source->id));
++        $bank['objects']['ChartOfAccounts'][0]['Currency']='##';
+         $this->expectExceptionMessage('BANK_GL_CURRENCY_UNPROVEN');
+         app(BankReconciliation::class)->lines($bank,$this->account,'2026-11-02');
+     }
+diff --git a/faros-app/tests/Unit/BankAllocationDocumentsTest.php b/faros-app/tests/Unit/BankAllocationDocumentsTest.php
+index 9b28896..48609aa 100644
+--- a/faros-app/tests/Unit/BankAllocationDocumentsTest.php
++++ b/faros-app/tests/Unit/BankAllocationDocumentsTest.php
+@@ -8,6 +8,36 @@
+ 
+ class BankAllocationDocumentsTest extends TestCase
+ {
++    protected function setUp(): void
++    {
++        parent::setUp();
++        // Unit isolation only; real partner/account guard covered in feature tests.
++        $this->partialMock(\App\Services\Reconciliation\BankBusinessPartnerEvidence::class)
++            ->shouldReceive('forLines')->andReturn([]);
++    }
++
++    public function test_application_and_unlinked_amounts_share_the_registered_bank_basis(): void
++    {
++        foreach (['IDR'=>'local','USD'=>'foreign'] as $currency=>$basis) {
++            config(['sap.local_currencies'=> $basis==='foreign' ? [1=>'IDR'] : []]);
++            $account=(new BankAccount)->forceFill(['id'=>7,'sap_data_source_id'=>1,'currency_code'=>$currency,'gl_account'=>'BANK']);
++            $invoice=['DocEntry'=>10,'DocDate'=>'2026-11-01','DocCurrency'=>$currency,'Cancelled'=>'tNO','CardCode'=>'TEST_BP','DocTotal'=>'100','DocTotalFc'=>'7.25'];
++            $objects=['ChartOfAccounts'=>[['Code'=>'BANK','AcctCurrency'=>$currency]],'JournalEntries'=>[['JdtNum'=>2,'OriginalJournal'=>'ttReceipt','Original'=>20]],
++                'Invoices'=>[$invoice,array_replace($invoice,['DocEntry'=>11])], 'IncomingPayments'=>[['DocEntry'=>20,'DocDate'=>'2026-11-01','DocCurrency'=>$currency,'Cancelled'=>'tNO','CardCode'=>'TEST_BP',
++                    'PaymentInvoices'=>[['InvoiceType'=>'13','DocEntry'=>10,'SumApplied'=>'100','AppliedFC'=>'7.25']]]]];
++            $amount=$basis==='local'?'100.0000':'7.2500';
++            $line=['key'=>'2:0','journal_key'=>'2','date'=>'2026-11-01','amount'=>$amount,'signed'=>$amount,'currency'=>$currency,'amount_basis'=>$basis];
++            $rows=app(BankAllocationDocuments::class)->index(['objects'=>$objects],$account,['2:0'=>$line],'2026-11-02');
++            $child=collect($rows)->firstWhere('role','child');
++            $this->assertSame($amount,$child['amount']);
++            $this->assertNull($child['unavailable']);
++            $unlinked=collect($rows)->firstWhere('role','unlinked');
++            $this->assertSame($amount,$unlinked['amount']);
++            $this->assertSame('',$unlinked['gl_key']);
++            $this->assertNotNull($unlinked['unavailable']);
++        }
++    }
++
+     public function test_all_document_families_are_bound_to_their_existing_bank_leg(): void
+     {
+         $families = ['IncomingPayments' => 'ttReceipt', 'VendorPayments' => 'ttVendorPayment', 'Invoices' => 'ttARInvoice', 'PurchaseInvoices' => 'ttAPInvoice', 'CreditNotes' => 'ttARCredItnote', 'PurchaseCreditNotes' => 'ttAPCreditNote'];
+diff --git a/faros-app/tests/Unit/BankCandidateGraphV2Test.php b/faros-app/tests/Unit/BankCandidateGraphV2Test.php
+index 42d666d..a3805ff 100644
+--- a/faros-app/tests/Unit/BankCandidateGraphV2Test.php
++++ b/faros-app/tests/Unit/BankCandidateGraphV2Test.php
+@@ -10,12 +10,23 @@
+ 
+ class BankCandidateGraphV2Test extends TestCase
+ {
++    protected function setUp(): void
++    {
++        parent::setUp();
++        // These pure graph tests use nonpersistent models. Integration tests
++        // exercise real partner evidence and the database-backed account guard.
++        $this->partialMock(\App\Services\Reconciliation\BankReconciliation::class)
++            ->shouldReceive('account')->with(7, \Mockery::type('array'))
++            ->andReturn((new BankAccount)->forceFill(['id'=>7]));
++    }
++
+     private function scenario(): array
+     {
+         $account = (new BankAccount)->forceFill(['id' => 7, 'company_id' => 2, 'sap_data_source_id' => 9, 'environment' => 'Testing', 'currency_code' => 'IDR', 'gl_account' => 'BANK']);
+         $source = (new SapDataSource)->forceFill(['id' => 9]);
+         config(['sap.local_currencies.9' => 'IDR']);
+         $e = ['source' => $source, 'objects' => ['ChartOfAccounts' => [['Code' => 'BANK', 'AcctCurrency' => 'IDR']], 'JournalEntries' => [['JdtNum' => 30, 'ReferenceDate' => '2026-10-08', 'Reference' => 'REF-ONE', 'OriginalJournal' => 'ttReceipt', 'Original' => 20, 'UseAutoStorno' => 'tNO', 'StornoDate' => null, 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => 'BANK', 'Debit' => '100', 'Credit' => '0']]]], 'IncomingPayments' => [['DocEntry' => 20, 'DocNum' => 200, 'DocDate' => '2026-10-08', 'DocCurrency' => 'IDR', 'Cancelled' => 'tNO', 'TransferAccount' => 'BANK', 'TransferSum' => '100', 'TransferReference' => 'REF-ONE', 'PaymentInvoices' => [['InvoiceType' => 'it_Invoice', 'DocEntry' => 50, 'SumApplied' => '100']]]]]];
++        $e['snapshot'] = new \App\Models\SapSnapshot(['period_start'=>'2026-10-01','period_end'=>'2026-10-31']);
+         $tx = new BankTransaction(['id' => 'synthetic', 'currency_code' => 'IDR', 'transaction_date' => '2026-10-01', 'credit_amount' => '100', 'debit_amount' => '0', 'reference' => 'REF-ONE']);
+         return [$account, $e, $tx];
+     }
+diff --git a/faros-app/app/Services/Reconciliation/BankCurrencyBasis.php b/faros-app/app/Services/Reconciliation/BankCurrencyBasis.php
+new file mode 100644
+--- /dev/null
++++ b/faros-app/app/Services/Reconciliation/BankCurrencyBasis.php
+@@ -0,0 +1,22 @@
++<?php
++
++namespace App\Services\Reconciliation;
++
++use App\Models\BankAccount;
++
++/** Account-scoped amount basis from registered identity and authenticated SAP evidence.
++ * Never infer another account's currency or change the company-wide configuration.
++ */
++class BankCurrencyBasis
++{
++    public function local(array $e, BankAccount $account): ?bool
++    {
++        $sourceId = $account->sap_data_source_id ?? ($e['source']->id ?? null);
++        $local = $sourceId !== null ? config('sap.local_currencies.'.$sourceId) : null;
++        if ($local !== null) { return $local === $account->currency_code; }
++        $coa = collect($e['objects']['ChartOfAccounts'] ?? [])->firstWhere('Code', $account->gl_account);
++        $currency = $coa['AcctCurrency'] ?? $coa['Currency'] ?? null;
++        $conflict = isset($coa['AcctCurrency'], $coa['Currency']) && $coa['AcctCurrency'] !== $coa['Currency'];
++        return $coa && ! $conflict && $currency === $account->currency_code ? true : null;
++    }
++}
+diff --git a/faros-app/tests/Unit/BankAccountCurrencyTest.php b/faros-app/tests/Unit/BankAccountCurrencyTest.php
+new file mode 100644
+--- /dev/null
++++ b/faros-app/tests/Unit/BankAccountCurrencyTest.php
+@@ -0,0 +1,84 @@
++<?php
++
++namespace Tests\Unit;
++
++use App\Models\{BankAccount, SapDataSource, SapSnapshot};
++use App\Services\Reconciliation\BankReconciliation;
++use DomainException;
++use PHPUnit\Framework\Attributes\DataProvider;
++use Tests\TestCase;
++
++class BankAccountCurrencyTest extends TestCase
++{
++    private function scenario(array $change): array
++    {
++        config(['sap.local_currencies' => []]);
++        $account = (new BankAccount)->forceFill(['id'=>7,'company_id'=>2,'sap_data_source_id'=>9,'environment'=>'Testing','currency_code'=>$change['bank']??'IDR','gl_account'=>'BANK']);
++        if (array_key_exists('local', $change)) config(['sap.local_currencies.9'=>$change['local']]);
++        $coa = $change['coa'] ?? ['Code'=>'BANK','AcctCurrency'=>'IDR'];
++        $line = array_replace(['Line_ID'=>0,'AccountCode'=>'BANK','Debit'=>'100','Credit'=>'0'], $change['line']??[]);
++        $e = ['snapshot'=>new SapSnapshot(['period_start'=>'2026-10-01','period_end'=>'2026-10-31']), 'source'=>(new SapDataSource)->forceFill(['id'=>9]),
++            'objects'=>['ChartOfAccounts'=>[$coa], 'JournalEntries'=>[['JdtNum'=>30,'ReferenceDate'=>'2026-10-08','JournalEntryLines'=>[$line]]]]];
++        return [$account,$e];
++    }
++
++    public static function validBasis(): array
++    {
++        return [
++            'fixed registered IDR without env entry'=>[[], '100.0000'],
++            'fixed registered IDR null FC'=>[['line'=>['FCCurrency'=>null]], '100.0000'],
++            'fixed registered IDR empty FC and zero FC values'=>[['line'=>['FCCurrency'=>'','FCDebit'=>'0','FCCredit'=>'0']], '100.0000'],
++            'fixed registered non-IDR without env entry'=>[['bank'=>'USD','coa'=>['Code'=>'BANK','AcctCurrency'=>'USD']], '100.0000'],
++            'legacy fixed currency alias'=>[['coa'=>['Code'=>'BANK','Currency'=>'IDR']], '100.0000'],
++            'matching configured local basis'=>[['local'=>'IDR'], '100.0000'],
++            'multicurrency known local basis'=>[['local'=>'IDR','coa'=>['Code'=>'BANK','AcctCurrency'=>'##']], '100.0000'],
++            'foreign uses FC amounts instead of LC'=>[['bank'=>'USD','local'=>'IDR','coa'=>['Code'=>'BANK','AcctCurrency'=>'USD'],'line'=>['FCCurrency'=>'USD','FCDebit'=>'7.25','FCCredit'=>'0']], '7.2500'],
++            'multicurrency explicit matching FC'=>[['coa'=>['Code'=>'BANK','AcctCurrency'=>'##'],'line'=>['FCCurrency'=>'IDR','FCDebit'=>'8.5','FCCredit'=>'0']], '8.5000'],
++        ];
++    }
++
++    #[DataProvider('validBasis')]
++    public function test_registered_currency_selects_an_explicit_safe_amount_basis(array $change, string $amount): void
++    {
++        [$account,$e]=$this->scenario($change);
++        $lines=app(BankReconciliation::class)->lines($e,$account,'2026-10-31');
++        $this->assertSame($amount,$lines['30:0']['amount']);
++        $this->assertSame($account->currency_code,$lines['30:0']['currency']);
++    }
++
++    public static function invalidBasis(): array
++    {
++        return [
++            'multi without LC or FC'=>[['coa'=>['Code'=>'BANK','AcctCurrency'=>'##']]],
++            'missing mapped GL'=>[['coa'=>['Code'=>'OTHER','AcctCurrency'=>'IDR']]],
++            'missing GL currency'=>[['coa'=>['Code'=>'BANK']]],
++            'wrong GL currency'=>[['coa'=>['Code'=>'BANK','AcctCurrency'=>'USD']]],
++            'conflicting GL aliases'=>[['coa'=>['Code'=>'BANK','AcctCurrency'=>'IDR','Currency'=>'USD']]],
++            'explicit different FC'=>[['line'=>['FCCurrency'=>'USD','FCDebit'=>'100','FCCredit'=>'0']]],
++            'malformed FC'=>[['line'=>['FCCurrency'=>false]]],
++            'whitespace FC'=>[['line'=>['FCCurrency'=>' ']]],
++            'known contradictory LC'=>[['local'=>'USD']],
++            'invalid empty LC config'=>[['local'=>'']],
++            'multicurrency contradictory LC'=>[['local'=>'USD','coa'=>['Code'=>'BANK','AcctCurrency'=>'##']]],
++            'missing FC label with nonzero debit'=>[['line'=>['FCDebit'=>'2','FCCredit'=>'0']]],
++            'missing FC label with nonzero credit'=>[['line'=>['FCDebit'=>'0','FCCredit'=>'2']]],
++            'known LC does not hide unlabeled foreign amount'=>[['local'=>'IDR','line'=>['FCDebit'=>'2']]],
++        ];
++    }
++
++    #[DataProvider('invalidBasis')]
++    public function test_conflicting_or_ambiguous_evidence_cannot_override_account_identity(array $change): void
++    {
++        [$account,$e]=$this->scenario($change);
++        $this->expectException(DomainException::class);
++        $this->expectExceptionMessage('BANK_GL_CURRENCY_UNPROVEN');
++        app(BankReconciliation::class)->lines($e,$account,'2026-10-31');
++    }
++
++    public function test_explicit_fc_never_falls_back_to_lc_when_fc_amounts_are_missing(): void
++    {
++        [$account,$e]=$this->scenario(['line'=>['FCCurrency'=>'IDR']]);
++        $this->expectExceptionMessage('DECIMAL_EXACT_STRING_REQUIRED');
++        app(BankReconciliation::class)->lines($e,$account,'2026-10-31');
++    }
++}
+diff --git a/faros-app/tests/Feature/BankAccountCurrencyMatchingTest.php b/faros-app/tests/Feature/BankAccountCurrencyMatchingTest.php
+new file mode 100644
+--- /dev/null
++++ b/faros-app/tests/Feature/BankAccountCurrencyMatchingTest.php
+@@ -0,0 +1,60 @@
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{BankAllocation, BankMatchCandidate, BankMatchResult, ReconciliationCase, StatementParseRun};
++use App\Services\AuditTrailService;
++use App\Services\Reconciliation\SmartBankMatching;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Support\Facades\Http;
++use Illuminate\Http\Client\Factory;
++use Tests\Support\ReconciliationFixture;
++use Tests\TestCase;
++
++class BankAccountCurrencyMatchingTest extends TestCase
++{
++    use DatabaseTransactions, ReconciliationFixture;
++
++    public function test_matching_uses_registered_currency_without_duplicate_source_currency_configuration(): void
++    {
++        config(['v2.matching'=>true]);
++        $this->financeFixture();
++        $this->objects['JournalEntries'][1] += ['OriginalJournal'=>'ttReceipt','Original'=>20,'UseAutoStorno'=>'tNO','StornoDate'=>null];
++        $this->objects['IncomingPayments'][0] += ['TransferAccount'=>'BANK_GL','TransferSum'=>'200000','TransferSumFC'=>'0'];
++        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');
++        config(['sap.local_currencies.'.$this->source->id=>null]);
++        Http::swap(new Factory);
++        Http::preventStrayRequests();
++        $engine=app(SmartBankMatching::class);
++        $input=['bank_account_id'=>$this->account->id,'sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02'];
++        $run=$engine->refresh($this->maker,$input);
++        $this->assertSame($run->id,$engine->refresh($this->maker,$input)->id);
++        $engine->execute($run->id);
++        $run->refresh();
++        $this->assertSame('completed',$run->status,$run->error_code??'');
++        $this->assertSame(2,$run->processed);
++        $this->assertSame(2,$run->total);
++        $results=BankMatchResult::where('bank_matching_run_id',$run->id)->get();
++        $this->assertCount(2,$results);
++        foreach($results as $result) $this->assertSame($this->source->id,$engine->resultIntegrity($result)['source_id']);
++        $details=BankMatchCandidate::whereIn('bank_match_result_id',$results->pluck('id'))->get()->map(fn($c)=>array_intersect_key($c->payload,array_flip(['hard_constraints','relationship_reasons','amount_basis'])))->all();
++        $this->assertSame(1,$results->where('reason_code','UNIQUE_EXACT_PROVISIONAL')->count(),json_encode(['reasons'=>$results->pluck('reason_code')->all(),'candidates'=>$details]));
++        $candidate=BankMatchCandidate::whereIn('bank_match_result_id',$results->pluck('id'))->where('eligible',true)->sole();
++        $this->assertSame('IDR',$candidate->payload['currency']);
++        $this->assertSame('local',$candidate->payload['amount_basis']);
++        $this->assertTrue($candidate->payload['relationship_proven']);
++        $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
++        $this->assertSame(0,ReconciliationCase::where('bank_account_id',$this->account->id)->count());
++        $this->assertTrue(app(AuditTrailService::class)->verify());
++        // Fixtures fake SAP registration; matching reads retained evidence only.
++        $this->assertSame('IDR',$this->account->currency_code);
++        Http::assertNothingSent();
++        // File metadata is cross-checked against identity and cannot overwrite it.
++        $parsed=StatementParseRun::findOrFail($this->statement->statement_parse_run_id)->result;
++        $parsed['metadata']['currency']='USD';
++        $validation=app(\App\Services\Parsing\StatementValidation::class)->check($this->account,$parsed,$parsed['rows']);
++        $this->assertFalse($validation['checks']['currency']);
++        $this->assertFalse($validation['validated']);
++        $this->assertSame('IDR',$this->account->fresh()->currency_code);
++    }
++}
+diff --git a/scripts/bank-account-currency-preview.php b/scripts/bank-account-currency-preview.php
+new file mode 100644
+--- /dev/null
++++ b/scripts/bank-account-currency-preview.php
+@@ -0,0 +1,33 @@
++<?php
++// Authenticated retained-evidence preview, no jobs/configuration/financial writes.
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.host')!=='127.0.0.1'||(int)config('database.connections.mysql.port')!==3307||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++Illuminate\Support\Facades\DB::statement('SET SESSION TRANSACTION READ ONLY');
++$actor=App\Models\User::findOrFail(4);
++$source=App\Models\SapDataSource::findOrFail(4);
++if($source->company_id!==4||$source->environment!=='Production'||App\Models\Company::findOrFail(4)->company_code!=='MAP')exit(3);
++$out=Illuminate\Support\Facades\DB::transaction(function()use($actor){
++    $out=['at_wib'=>now('Asia/Jakarta')->toIso8601String(),'engine'=>App\Services\Reconciliation\SmartBankMatching::ENGINE,'source_id'=>4,'company_id'=>4,'environment'=>'Production','read_only'=>true,'configured_local_currency'=>config('sap.local_currencies.4'),'accounts'=>[]];
++    foreach(App\Models\BankAccount::where('company_id',4)->where('sap_data_source_id',4)->where('environment','Production')->where('is_active',true)->orderBy('id')->get() as $a){
++        app(App\Services\AccessControl::class)->authorize($actor,'bank.match.view',4);
++        $s=App\Models\ApprovedStatementSnapshot::where('bank_account_id',$a->id)->orderByDesc('period_end')->firstOrFail();
++        $snapshot=App\Models\SapSnapshot::where('company_id',4)->where('sap_data_source_id',4)->where('environment','Production')->where('period_start','<=',$s->period_start)->where('period_end','>=',$s->period_end)->orderByDesc('captured_at')->firstOrFail();
++        $e=app(App\Services\Reconciliation\SnapshotEvidence::class)->readBank($snapshot->id,$a->id,$s->period_end);
++        $lines=app(App\Services\Reconciliation\BankReconciliation::class)->lines($e,$a,$s->period_end);
++        $graph=app(App\Services\Reconciliation\BankCandidateGraph::class)->index($e,$a,$s->period_end);
++        $documents=app(App\Services\Reconciliation\BankAllocationDocuments::class)->index($e,$a,$lines,$s->period_end);
++        $tx=App\Models\BankTransaction::where('bank_account_id',$a->id)->whereBetween('transaction_date',[$s->period_start,$s->period_end])->get();
++        $banks=app(App\Services\Reconciliation\BankReconciliation::class)->bankBatch($tx,$s->period_end);
++        $workbench=app(App\Services\Reconciliation\BankMatchingWorkbench::class)->data($actor,$a,$snapshot->id,$s->period_end,new Illuminate\Pagination\LengthAwarePaginator($tx,$tx->count(),50),null);
++        $out['accounts'][]=['account_id'=>$a->id,'bank'=>$a->bank_code,'tail'=>$a->last_six,'registered_currency'=>$a->currency_code,'statement_currency'=>$s->currency_code,'snapshot_id'=>$snapshot->id,'cutoff'=>$s->period_end,'source_authenticated'=>true,'verified_bank_rows'=>count($banks),'gl_lines'=>count($lines),'gl_amount_basis'=>array_count_values(array_column($lines,'amount_basis')),'graph_candidates'=>count($graph),'verified_relationships'=>count(array_filter($graph,fn($r)=>$r['relationship_proven'])),'document_rows'=>count($documents),'labels'=>array_count_values(array_column($workbench['labels'],'label')),'latest'=>$workbench['latest']?->only(['id','status','error_code','processed','total'])];
++        unset($e,$lines,$graph,$documents,$banks,$workbench,$tx);
++    }
++    return $out;
++});
++Illuminate\Support\Facades\Http::assertNothingSent();$out['sap_http']=0;
++$dir=__DIR__.'/../docs/evidence/bank-account-currency/2026-12-15';
++file_put_contents($dir.'/preview-'.gmdate('His').'.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++echo json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
+diff --git a/scripts/bank-account-currency-recover.php b/scripts/bank-account-currency-recover.php
+new file mode 100644
+--- /dev/null
++++ b/scripts/bank-account-currency-recover.php
+@@ -0,0 +1,81 @@
++<?php
++// Original candidate-only matching and cooperative worker reload for this repair.
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.host')!=='127.0.0.1'||(int)config('database.connections.mysql.port')!==3307||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++$mode=$argv[1]??'status';if(!in_array($mode,['reload','request','status'],true))exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++$db=Illuminate\Support\Facades\DB::class;
++if($mode==='status')$db::statement('SET SESSION TRANSACTION READ ONLY');
++$actor=App\Models\User::findOrFail(4);$source=App\Models\SapDataSource::findOrFail(4);
++if($source->company_id!==4||$source->environment!=='Production'||App\Models\Company::findOrFail(4)->company_code!=='MAP'||App\Services\Reconciliation\SmartBankMatching::ENGINE!=='bank-v2.6')exit(3);
++$accounts=App\Models\BankAccount::where('company_id',4)->where('sap_data_source_id',4)->where('environment','Production')->where('is_active',true)->orderBy('id')->get();
++if($accounts->pluck('id')->all()!==[12,13,14,15])exit(3);
++foreach($accounts as $a)app(App\Services\AccessControl::class)->authorize($actor,$mode==='status'?'bank.match.view':'bank.match.create',4);
++$dir=__DIR__.'/../docs/evidence/bank-account-currency/2026-12-15';
++$runtime=app(App\Services\Reconciliation\ReconciliationRuntime::class);$supervisor=app(App\Services\ManagedWorkerSupervisor::class);
++$audit=app(App\Services\AuditTrailService::class);
++$out=['at_wib'=>now('Asia/Jakarta')->toIso8601String(),'mode'=>$mode,'source_id'=>4,'environment'=>'Production','engine'=>App\Services\Reconciliation\SmartBankMatching::ENGINE,'sap_http'=>0,'accounts'=>[]];
++if($mode==='reload'){
++    if(is_file($dir.'/worker-reloaded.json')||is_file($runtime->path().'.stop'))throw new DomainException('REPAIR_RELOAD_ALREADY_REQUESTED');
++    if($db::table('jobs')->whereIn('queue',['bank_matching','reconciliation_batches'])->exists())throw new DomainException('REPAIR_WAIT_FOR_EXISTING_JOBS');
++    $out['before']=['worker'=>$runtime->worker(),'supervisor'=>$supervisor->state('reconciliation')];
++    $out['request_audit']=$audit->append('engineering','engineering.bank_currency_worker_reload_requested','sap_data_source',4,null,4,after:['reason_code'=>'BANK_ACCOUNT_CURRENCY_ENGINE_RELOAD','status'=>'requested','label'=>'Cooperative original reconciliation command; no kill or forced unlock']);
++    Illuminate\Support\Facades\Artisan::call('faros:reconciliation:stop');
++    $deadline=microtime(true)+30;
++    while($runtime->worker()['running']||($supervisor->state('reconciliation')['locked']??false)){
++        if(microtime(true)>$deadline)throw new DomainException('REPAIR_COOPERATIVE_STOP_PENDING');
++        usleep(250000);
++    }
++    $out['launcher']=app(App\Services\ManagedWorkerLauncher::class)->ensure('reconciliation');
++    $deadline=microtime(true)+15;
++    while(!$runtime->worker()['running']){
++        if(microtime(true)>$deadline)throw new DomainException('REPAIR_WORKER_START_PENDING');
++        usleep(250000);
++    }
++    $out['after']=['worker'=>$runtime->worker(),'supervisor'=>$supervisor->state('reconciliation')];
++    file_put_contents($dir.'/worker-reloaded.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++}elseif($mode==='request'){
++    if(is_file($dir.'/candidate-request.json'))throw new DomainException('REPAIR_CANDIDATES_ALREADY_REQUESTED');
++    if(!$runtime->worker()['running'])throw new DomainException('REPAIR_WORKER_REQUIRED');
++    $out['financial_before']=['cases'=>App\Models\ReconciliationCase::where('company_id',4)->where('sap_data_source_id',4)->count(),'allocations'=>App\Models\BankAllocation::where('sap_data_source_id',4)->count()];
++    foreach($accounts as $a){
++        $statement=App\Models\ApprovedStatementSnapshot::where('bank_account_id',$a->id)->orderByDesc('period_end')->firstOrFail();
++        $snapshot=App\Models\SapSnapshot::where('company_id',4)->where('sap_data_source_id',4)->where('environment','Production')->where('period_start','<=',$statement->period_start)->where('period_end','>=',$statement->period_end)->orderByDesc('captured_at')->firstOrFail();
++        $run=app(App\Services\Reconciliation\SmartBankMatching::class)->refresh($actor,['bank_account_id'=>$a->id,'sap_snapshot_id'=>$snapshot->id,'cutoff'=>$statement->period_end]);
++        if(App\Models\AuditEvent::where('action','matching.automation_requested')->where('entity_id',$run->id)->exists())throw new DomainException('REPAIR_NOT_CANDIDATE_ONLY');
++        $out['accounts'][]=$run->only(['id','bank_account_id','sap_snapshot_id','cutoff','status','generation']);
++        file_put_contents($dir.'/candidate-request.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++    }
++    $id=$audit->append('engineering','engineering.bank_currency_candidates_requested','sap_data_source',4,null,4,after:['status'=>'requested','source_id'=>4,'environment'=>'Production','counts'=>['accounts'=>count($out['accounts'])],'description'=>'Original candidate-only refresh after account currency repair; no automatic approval request or financial transition.']);
++    $out['audit']=['id'=>$id,'authenticated'=>$audit->authenticate($id)];
++    file_put_contents($dir.'/candidate-request.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++}else{
++    $db::beginTransaction();
++    $request=json_decode(file_get_contents($dir.'/candidate-request.json'),true,flags:JSON_THROW_ON_ERROR);
++    foreach($request['accounts'] as $r){
++        $run=App\Models\BankMatchingRun::findOrFail($r['id']);app(App\Services\Reconciliation\SmartBankMatching::class)->runIntegrity($run);
++        $results=App\Models\BankMatchResult::where('bank_matching_run_id',$run->id)->get();
++        $reviewGates=[];
++        foreach($results as $result){
++            $p=app(App\Services\Reconciliation\SmartBankMatching::class)->resultIntegrity($result);
++            if($result->reason_code==='HARD_CONSTRAINT_REVIEW'){
++                $candidate=App\Models\BankMatchCandidate::where('bank_match_result_id',$result->id)->orderBy('rank')->first();
++                if($candidate){
++                    if(($p['candidate_hashes'][$candidate->id]??null)!==$candidate->content_hash||!hash_equals($candidate->content_hash,app(App\Services\Reconciliation\MatchingEvidence::class)->hash($candidate->payload)))throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY');
++                    foreach($candidate->payload['hard_constraints']??[] as $gate=>$passed)if($passed===false)$reviewGates[$gate]=($reviewGates[$gate]??0)+1;
++                }
++            }
++        }
++        $current=App\Models\BankMatchCurrent::whereIn('bank_transaction_id',$results->pluck('bank_transaction_id'))->get();app(App\Services\Reconciliation\BankMatchingState::class)->verifyMany($current);
++        $out['accounts'][]=$run->only(['id','bank_account_id','sap_snapshot_id','cutoff','status','processed','total','error_code','completed_at'])+['results'=>$results->count(),'reasons'=>$results->countBy('reason_code')->all(),'statuses'=>$results->countBy('matching_status')->all(),'review_top_failed_gates'=>$reviewGates,'current_proofs'=>$current->count(),'result_proofs_authenticated'=>true,'financial_automation_requested'=>App\Models\AuditEvent::where('action','matching.automation_requested')->where('entity_id',$run->id)->exists()];
++    }
++    $out['financial_before']=$request['financial_before'];
++    $out['financial_after']=['cases'=>App\Models\ReconciliationCase::where('company_id',4)->where('sap_data_source_id',4)->count(),'allocations'=>App\Models\BankAllocation::where('sap_data_source_id',4)->count()];
++    $out['worker']=$runtime->worker();
++    $db::commit();
++    file_put_contents($dir.'/candidate-status-'.gmdate('His').'.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++}
++Illuminate\Support\Facades\Http::assertNothingSent();$out['sap_http']=0;
++echo json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
+diff --git a/scripts/bank-currency-test-state.php b/scripts/bank-currency-test-state.php
+new file mode 100644
+--- /dev/null
++++ b/scripts/bank-currency-test-state.php
+@@ -0,0 +1,8 @@
++<?php
++// Read-only diagnosis of this isolated testing connection's wait state; no SQL text.
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++App\Services\TestDatabaseGuard::assertSafe($app->environment(),config('database.connections.mysql'),$app->configurationIsCached());
++Illuminate\Support\Facades\DB::statement('SET SESSION TRANSACTION READ ONLY');
++echo json_encode(Illuminate\Support\Facades\DB::select('SELECT COMMAND AS command, STATE AS state, TIME AS seconds FROM information_schema.PROCESSLIST WHERE DB = DATABASE() AND ID <> CONNECTION_ID()'),JSON_PRETTY_PRINT).PHP_EOL;
+diff --git a/scripts/bank-account-currency-completion.php b/scripts/bank-account-currency-completion.php
+new file mode 100644
+--- /dev/null
++++ b/scripts/bank-account-currency-completion.php
+@@ -0,0 +1,27 @@
++<?php
++// Engineering delivery audit only. Never changes financial approval or configuration.
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app=require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.host')!=='127.0.0.1'||(int)config('database.connections.mysql.port')!==3307||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++$dir=__DIR__.'/../docs/evidence/bank-account-currency/2026-12-15';
++if(is_file($dir.'/completion.json'))exit(2);
++$bytes=file_get_contents($dir.'/manifest.json');$manifest=json_decode($bytes,true,flags:JSON_THROW_ON_ERROR);
++foreach($manifest['files'] as $f)if(!hash_equals($f['sha256'],hash_file('sha256',__DIR__.'/../'.$f['path'])))throw new DomainException('REPAIR_DELIVERY_CHANGED');
++$tests=json_decode(file_get_contents($dir.'/tests-summary.json'),true,flags:JSON_THROW_ON_ERROR);
++if(!$tests['currency_integration_passed']||$tests['introduced_failures']!==0)throw new DomainException('REPAIR_CHECKS_INCOMPLETE');
++$live=json_decode(file_get_contents($dir.'/'.$manifest['live_status']),true,flags:JSON_THROW_ON_ERROR);
++$rows=0;foreach($live['accounts'] as $a){if($a['status']!=='completed'||$a['error_code']!==null||$a['processed']!==$a['total']||$a['results']!==$a['total']||!$a['result_proofs_authenticated']||$a['financial_automation_requested'])throw new DomainException('REPAIR_LIVE_INCOMPLETE');$rows+=$a['results'];}
++if($rows!==33||$live['financial_before']!==$live['financial_after'])throw new DomainException('REPAIR_FINANCIAL_SCOPE_CHANGED');
++$migrations=Illuminate\Support\Facades\DB::table('migrations')->count();if($migrations!==38)throw new DomainException('REPAIR_MIGRATIONS_CHANGED');
++$audit=app(App\Services\AuditTrailService::class);
++$id=$audit->append('engineering','engineering.bank_account_currency_repaired','sap_data_source',4,null,4,after:[
++    'status'=>'LOCALLY_VERIFIED','source_id'=>4,'environment'=>'Production','checksum'=>hash('sha256',$bytes),'reason_code'=>'REGISTERED_BANK_CURRENCY_FIXED_GL_EVIDENCE',
++    'counts'=>['bank_accounts'=>4,'processed_rows'=>33,'provisional_matched'=>16,'review'=>16,'unmatched'=>1,'tests_passed'=>$tests['unique_passed'],'assertions'=>$tests['passed_assertions'],'baseline_fixture_failures'=>$tests['baseline_failures'],'migrations'=>$migrations],
++    'description'=>'Registered bank currency and authenticated fixed GL basis; original candidate-only runs, cooperative original worker reload, no persistent currency config change, financial approval or SAP HTTP. See manifest for focused test provenance.']);
++Illuminate\Support\Facades\Http::assertNothingSent();
++$out=['at_utc'=>gmdate('c'),'audit_id'=>$id,'audit_authenticated'=>$audit->authenticate($id),'manifest_sha256'=>hash('sha256',$bytes),'migrations'=>$migrations,'processed_rows'=>$rows,'tests'=>$tests,'sap_http'=>0];
++file_put_contents($dir.'/completion.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++echo json_encode(['audit_id'=>$id,'authenticated'=>$out['audit_authenticated'],'manifest_sha256'=>$out['manifest_sha256'],'processed_rows'=>$rows,'tests_passed'=>$tests['unique_passed'],'baseline_fixture_failures'=>$tests['baseline_failures']]).PHP_EOL;
++if(!$out['audit_authenticated'])exit(1);
+diff --git a/docs/architecture/BANK_ACCOUNT_CURRENCY.md b/docs/architecture/BANK_ACCOUNT_CURRENCY.md
+new file mode 100644
+--- /dev/null
++++ b/docs/architecture/BANK_ACCOUNT_CURRENCY.md
+@@ -0,0 +1,25 @@
++# Bank account currency evidence - 15 December 2026
++
++Registered bank identity is the currency authority for bank transactions. Statement currency remains a consistency assertion, never an account-setting override. StatementIntake registration/SapBankGl/StatementValidation remain unchanged and continue enforcing their permissions, signed evidence and source isolation.
++
++BankCurrencyBasis.local returns true for known matching source-local currency or, when that source value is absent, matching fixed-currency authenticated COA and bank identity. A known contradictory value returns false; absent fixed proof/multicurrency returns null. This is an account-scoped basis, not a persisted or inferred company-wide currency setting. No new global registry value is written.
++
++BankReconciliation.lines still validates mapped COA currency/conflicting aliases before reading journals. Blank FC requires local basis=true and cannot contain nonzero FCDebit/FCCredit. Explicit matching FCCurrency selects FC amounts, with no fallback to LC. New internal field `amount_basis` is local/foreign on verified GL lines and follows them into signed candidates; existing source/currency/signed-amount fields are retained. BankCandidateGraph uses this basis for TransferSum/CashSum versus their FC fields. BankAllocationDocuments uses it for SumApplied/AppliedFC; standalone informational document amounts resolve the same account basis and remain unavailable as cash legs.
++
++Engine bank-v2.6 invalidates old recommendation contexts and request identities through original version checks/idempotency. Old signed runs/results/finalized allocations remain immutable history; no raw update of their policy/hash/status occurs. Existing workspace display code hashes change with the consumers, forcing ordinary read-model regeneration. No alternative matching, financial publisher, approval rule or SAP-write path is added.
++
++```mermaid
++flowchart LR
++  A[Registered bank currency] --> B[Compare authenticated fixed GL currency]
++  S[Known source local currency] --> B
++  B --> C[Verified journal LC or explicit FC basis]
++  C --> D[Journal amounts]
++  C --> E[Payment and application amounts]
++  D --> M[Original matching and capacity gates]
++  E --> M
++  F[File currency] --> V[Compare against registered account]
++  V --> T[Approved canonical bank transactions]
++  T --> M
++```
++
++No table, column, migration or relationship changes; 38 existing migrations. Existing relationships remain BankAccount -> ApprovedStatementSnapshot -> BankTransaction -> BankMatchCurrent/BankMatchResult -> BankMatchingRun -> SapSnapshot, with original cases/reservations/allocations and immutable audit. Optional `amount_basis` is payload/read-model metadata only. Existing namespace/cutoff/permission/double-allocation/approval negatives remain required. This repair does not alter AR/AP invoice balance interpretation, source configuration, historical GL closing evidence or formal company-wide reporting currency.
+diff --git a/docs/guides/BANK_ACCOUNT_CURRENCY.md b/docs/guides/BANK_ACCOUNT_CURRENCY.md
+new file mode 100644
+--- /dev/null
++++ b/docs/guides/BANK_ACCOUNT_CURRENCY.md
+@@ -0,0 +1,17 @@
++# Mata uang rekening bank
++
++Mata uang pada **Rekening Koran > Akun Bank & Identitas** menjadi acuan setiap rekening. Saat mendaftarkan rekening, pilih company/sumber/environment, mata uang dan akun GL SAP yang sesuai. Validasi pendaftaran memeriksa akun bank/kas SAP yang aktif dan mata uang GL-nya; nomor rekening tetap terenkripsi dan hanya suffix ditampilkan.
++
++Mulai perbaikan 15 Desember 2026, matching tidak memerlukan isian mata uang lokal tambahan apabila rekening dan akun GL SAP bermata uang tetap menunjukkan currency yang sama. Contoh MAP: rekening IDR dan GL IDR dapat membaca jurnal tanpa FCCurrency dengan basis Debit/Credit yang diperiksa, walau registry mata uang lokal sumber belum diisi.
++
++Aturan penting:
++
++- Currency file rekening koran diperiksa terhadap identitas rekening. File tidak mengubah currency rekening. Jika file berbeda, periksa pilihan rekening/dokumennya dan selesaikan review; jangan mengganti label mata uang untuk memaksa validasi.
++- Jurnal dengan FCCurrency eksplisit harus sesuai rekening dan menggunakan FCDebit/FCCredit. Sistem tidak mengganti nilai FC yang hilang dengan nilai LC, dan tidak melakukan konversi kurs otomatis.
++- GL multivaluta (`##`) memerlukan bukti mata uang jurnal atau mata uang lokal yang diketahui. Mata uang rekening saja tidak menentukan basis nilai GL multivaluta.
++- Konfigurasi mata uang lokal yang diketahui bertentangan dengan rekening tetap memblokir jurnal tanpa FC. Nominal FC tidak nol tanpa label mata uang juga diblokir.
++- Nominal jurnal, pembayaran dan aplikasi invoice menggunakan basis LC/FC yang konsisten. Analisis dan approval tetap melalui aturan sumber, tanggal, kapasitas, hak akses dan workflow existing.
++
++Untuk memeriksa hasil, buka **Rekonsiliasi Bank > Matching**, pilih sumber dan rekening yang benar, lalu perbarui status. Run baru memakai engine bank-v2.6. Riwayat failed lama dipertahankan sebagai bukti; ia tidak berubah menjadi completed. Analisis yang selesai dapat menghasilkan Matched, Perlu Review atau Unmatched sesuai bukti, dan bukan posting SAP.
++
++Panel Status Proses digunakan untuk memeriksa/menjalankan worker bila berhenti. Menyalakan worker tidak mengganti currency rekening, menyelesaikan review dokumen atau menyetujui rekonsiliasi.
+diff --git a/docs/reviews/BANK_ACCOUNT_CURRENCY_SCOPE_20261215.md b/docs/reviews/BANK_ACCOUNT_CURRENCY_SCOPE_20261215.md
+new file mode 100644
+--- /dev/null
++++ b/docs/reviews/BANK_ACCOUNT_CURRENCY_SCOPE_20261215.md
+@@ -0,0 +1,19 @@
++# Bank account currency repair scope - 15 December 2026
++
++User correction: bank transaction currency follows Akun Bank & Identitas. Do not require a duplicate source-local-currency environment entry when the registered bank currency agrees with authenticated fixed-currency SAP GL evidence. File currency remains a consistency check and cannot override account identity.
++
++Impact: Rekening Koran account registration/validation, Bank Matching candidate reading and versioned runs; directly related Bank-to-GL, allocation/approval and bank GL readers used by reporting/Working Capital. Preserve namespace, cutoff, permissions, decimal basis, capacity and approval negatives. AR/AP calculations, parser interpretation, source settings, global currency registry and SAP remain unchanged.
++
++Owned runtime files: BankReconciliation.php, SmartBankMatching.php, new BankCurrencyBasis.php and directly dependent BankCandidateGraph.php/BankAllocationDocuments.php. The dependency inspection found that payment amounts and invoice applications independently selected LC/FC from the missing registry; they must share the resolved journal basis. Existing display cache hashes include the changed consumers and invalidate normally. Owned tests: BankPhase06Test currency contract and new BankAccountCurrencyTest/BankAccountCurrencyMatchingTest; additional existing focused tests run unchanged. Own repair scripts, guide, architecture note, review and evidence under bank-account-currency/2026-12-15. Shared handover is byte-appended only. Preserve all current dirty availability and previous diagnostic artifacts.
++
++Acceptance: fixed GL currency equal to registered bank currency accepts blank FCCurrency without duplicate local-currency configuration; explicit contradictory local currency still blocks blank FC; multivaluta GL requires explicit matching FC or known matching LC; explicit FC uses FC amounts only; conflicting/missing GL currency, mismatching account/statement currency, wrong namespace and cutoff cannot qualify. Empty FC must not conceal nonzero FC amounts. New engine version prevents reuse of an old failed request. Preserve original audit/result integrity and permissions.
++
++Verification: meaningful unit currency matrix, integration of missing-registry bank matching, existing statement/registration/GL/approval/capacity/source negatives; live MAP preview against authenticated retained evidence with database enforced read-only, no SAP HTTP. Candidate recovery, if used, must call original candidate-only refresh, preserve existing financial approval authority, and be separately evidenced. No forced match, file editing, SAP posting or approval bypass.
++
++Focused regression discovered eight already-broken pure unit fixtures: six lacked snapshot window metadata and two also supplied nonpersistent account models to a newer database-backed partner lookup. The same eight errors were reproduced with all three original consumer preimages loaded in an isolated PHPUnit bootstrap (baseline-unit-fixtures.xml). Update fixture metadata and isolate partner lookup for those unit tests only; retain every original assertion. Real partner/account/source guards remain covered by unchanged integration tests. No production guard is relaxed to accommodate a fixture.
++
++Two directly related old currency expectations in BankScopedSourceReadTest and BankSnapshotCapacityTest also require the user-authorized contract update: assert fixed-currency success without filling the global registry, then retain the unknown-multicurrency rejection. Their namespace/cutoff/tamper/capacity negatives are retained. Save their preimages before editing. Historical company-wide GL opening still requires source-local-currency proof and is not changed.
++
++The broader focused run exposed stale BankGlAnalysisTest display-metadata/HTML class assertions and cloned shared-payload fixtures that changed source_key after encryption. Own that test preimage before fixing the selectors/metadata comparison; rebind clone payload after final identity before checking the original canonical hash negative. No security expected failure is removed or widened. Retest the deliberately large source under 512MiB, matching the existing configured SAP/reconciliation worker, while retaining the 32KB projection budget and every source/hash/scan limit; the initial 128MiB ingestion rejection is valid resource protection, not a changed runtime guard.
++
++Before editing save preimages/hashes of owned runtime and existing test; record 38 existing migrations. No schema/relationship change. Rollback owned hunks using preimages/patch, retain old/new runs and immutable audit/finance. Existing completed results remain historical evidence; new work uses a bumped matching engine version. No new business phase or repeated implementation approval gate.
+diff --git a/docs/reviews/BANK_ACCOUNT_CURRENCY_REPAIR_20261215.md b/docs/reviews/BANK_ACCOUNT_CURRENCY_REPAIR_20261215.md
+new file mode 100644
+--- /dev/null
++++ b/docs/reviews/BANK_ACCOUNT_CURRENCY_REPAIR_20261215.md
+@@ -0,0 +1,55 @@
++# Perbaikan currency berdasarkan Akun Bank & Identitas
++
++15 Desember 2026. Permintaan pengguna mengoreksi acuan currency: gunakan mata uang rekening yang didaftarkan, tidak meminta isian konfigurasi duplikat untuk rekening dengan GL bermata uang tetap yang sudah sesuai. Diagnosis lama MAP pada pagi hari tetap merupakan riwayat perilaku sebelum perbaikan; rekomendasi menambah registry source-local currency untuk kasus fixed GL tersebut digantikan implementasi ini.
++
++## Hasil aktual MAP
++
++Empat run baru selesai pada 14:05:54-14:06:06 WIB, sekitar 20 detik dari permintaan empat rekening. Semua memakai snapshot MAP Production tersimpan `b61078dc-dbaa-4681-a623-96f8b8325132`, cutoff rekening koran 10 Desember 2026, dan engine bank-v2.6. Seluruh 33 mutasi sudah mempunyai hasil evaluasi yang diautentikasi; error_code seluruh run null.
++
++| Rekening | Diproses | Matched sementara | Perlu Review | Unmatched | Belum dianalisis |
++|---|---:|---:|---:|---:|---:|
++| BCA ******490511 | 7/7 | 4 | 3 | 0 | 0 |
++| BCA ******403535 | 4/4 | 2 | 2 | 0 | 0 |
++| CIMB ******610300 | 2/2 | 1 | 0 | 1 | 0 |
++| PANIN ******070059 | 20/20 | 9 | 11 | 0 | 0 |
++| **Total** | **33/33** | **16** | **16** | **1** | **0** |
++
++Perlu Review terdiri dari 11 MULTIPLE_EXACT_CANDIDATES dan lima HARD_CONSTRAINT_REVIEW. Pada kelima kasus hard review, kandidat teratas tidak memenuhi exact_residual_amount: satu BCA akun 12 dan empat PANIN akun 15. Satu CIMB NO_RELIABLE_CANDIDATE tetap Unmatched. Ini hasil analisis yang telah selesai, bukan kegagalan currency atau alasan untuk memaksa pencocokan.
++
++Registry mata uang lokal source 4 tetap null; tidak ada perubahan .env atau konfigurasi sumber. Identitas keempat rekening tetap IDR dan sesuai fixed GL SAP IDR. Hasil di atas diverifikasi kembali melalui BankMatchingWorkbench original dalam database transaction read-only pada 14:06 WIB, bukan sekadar menghitung job antrean atau mengganti teks label.
++
++Tidak ada permintaan financial automation untuk keempat run kandidat ini. Jumlah kasus rekonsiliasi dan final bank allocations MAP tetap 0 sebelum/sesudah pemrosesan ulang. Matched adalah provisional/reservasi, belum approval final. Workflow dan kebijakan otomatis existing tetap berlaku apabila kemudian diminta melalui alur berwenang. Tidak ada SAP HTTP/posting dari helper pemulihan.
++
++## Perubahan sistem
++
++- BankCurrencyBasis membaca currency identitas rekening dan bukti COA SAP yang telah diautentikasi. Jika konfigurasi local currency belum ada, fixed GL dengan currency yang sama cukup untuk basis rekening tersebut; sistem tidak mengisi atau mengasumsikan currency perusahaan/sumber lain.
++- BankReconciliation tetap memeriksa keberadaan GL, kesamaan currency dan konflik field COA. FCCurrency kosong pada fixed GL yang sesuai menggunakan Debit/Credit; explicit FCCurrency harus sesuai rekening dan memakai FCDebit/FCCredit. GL multivaluta tanpa bukti basis tetap ditolak. Konfigurasi LC yang diketahui bertentangan dan nominal FC tak nol tanpa label juga tetap ditolak.
++- Verified GL line membawa amount_basis=local/foreign. BankCandidateGraph memakai basis yang sama untuk nominal pembayaran. BankAllocationDocuments memakai basis tersebut untuk aplikasi invoice; nominal dokumen standalone mengikuti bukti basis rekening dan tetap tidak menciptakan cash leg.
++- SmartBankMatching engine bank-v2.5 -> bank-v2.6 menghasilkan konteks/request baru melalui idempotency original. Riwayat run gagal lama, signed results, approvals dan allocations tidak diubah. Cache tampilan existing mengikat hash consumer yang berubah dan diregenerasi normal.
++- Pendaftaran rekening, parser, StatementValidation, permission/source isolation dan workflow approval tidak diganti. Currency file tetap dibandingkan dengan identitas rekening; file berbeda tidak dapat mengubah currency master. AR/AP dan formal historical GL closing bukan scope perubahan.
++
++## Verifikasi dan provenance
++
++Scope, ownership, acceptance dan rollback ditulis sebelum coding di BANK_ACCOUNT_CURRENCY_SCOPE_20261215.md. Preimage sepuluh file existing yang dimiliki disimpan sebelum edit. Lima file runtime dimiliki: BankReconciliation, SmartBankMatching, BankCandidateGraph, BankAllocationDocuments dan BankCurrencyBasis baru; delapan file test dimiliki: BankPhase06, BankCandidateGraphV2, BankAllocationDocuments, BankAccountCurrency, BankAccountCurrencyMatching, BankScopedSourceRead, BankSnapshotCapacity dan BankGlAnalysis. File dirty awal-access recovery dan diagnosis MAP sebelumnya dipertahankan.
++
++Pengujian memakai TestDatabaseGuard/schema faros_phase01_testing, bukan database operasional. **153 kasus unik terbaru / 1.018 assertions lulus, nol kegagalan tersisa; 17 syntax checks dan sembilan pemeriksaan bukti aktual juga lulus.** Penghitungan menggabungkan kasus terbaru per identitas test, bukan menjumlahkan rerun yang tumpang tindih. Rincian terdapat di tests-summary.json serta JUnit XML dalam direktori bukti. Bukti awal yang gagal tidak dihapus:
++
++- Initial 47 kasus/245 assertions lulus sebelum dependency nominal pembayaran/aplikasi ditemukan; angka ini bukan tambahan kasus unik terhadap run berikutnya.
++- Delapan pure unit fixture sudah gagal pada implementasi awal: snapshot metadata hilang dan model account nonpersistent melewati lookup partner berbasis database. Error yang sama direproduksi dengan ketiga preimage consumer original di isolated baseline-bootstrap.php. Fixture dilengkapi metadata window dan lookup unit diisolasi; semua assertion original dipertahankan. Real account/partner/source guard tetap diuji pada feature tests.
++- Positive integration fixture awal memakai window mulai 31 Oktober untuk mutasi 1 November. Gate original dengan benar menghasilkan SEARCH_WINDOW_INCOMPLETE. Positive fixture diubah menjadi mulai 20 Oktober; gate coverage tidak diubah.
++- Final pure unit currency/candidate/document suite: 33 kasus/104 assertions lulus. JUnit berikutnya memverifikasi integrasi, approval, capacity, source/cutoff dan GL terkait; tidak ada full application sweep atau penggantian business UAT.
++- Related-flows awal: 97 kasus, 89 lulus/8 gagal. Dua ekspektasi currency lama diganti dengan fixed-GL positive plus unknown-multicurrency negative, tanpa mengisi registry global. Dua assertion tampilan disesuaikan terhadap metadata freshness/class HTML existing. Tiga clone payload fixture diikat kembali ke source_key baru sebelum enkripsi agar benar-benar menguji hash/canonical negative, bukan berhenti pada pointer namespace. Satu fixture ingestion tahunan diuji dengan 512MiB sesuai worker existing; batas projection 32KB dan semua guard tetap berlaku. Delapan retest tersebut lulus/49 assertions; runtime guard tidak diubah untuk menyesuaikan fixture.
++- Final positive matching integration dengan window lengkap lulus/21 assertions, termasuk satu unique exact provisional dan pemeriksaan bahwa file USD tidak mengubah identitas rekening IDR. Jumlah assertion initial/retest dan penggantian nama contract test tercatat dalam provenance agregat.
++- Preview MAP sebelum pemrosesan ulang berhasil memverifikasi 33 canonical bank rows dan seluruh snapshot pada empat rekening. Terdapat 1.081 GL lines pada window 1 Januari-10 Desember; ini bukan jumlah mutasi rekening koran 1-10 Desember. Semua amount basis local sesuai registered IDR. Preview setelah pemrosesan ulang membaca label final tabel di atas.
++
++Runtime supervisor/worker direload kooperatif melalui command original saat antrean matching/batch kosong. Tidak ada force kill/unlock atau penghapusan job. Empat kandidat diminta melalui SmartBankMatching.refresh original dengan hak existing executor dan namespace MAP Production; tidak ada publisher alternatif atau bypass approval. Worker kembali healthy.
++
++Tidak ada UI/layout/teks produk yang diubah; screenshot visual baru dan penerimaan browser berlogin tidak diklaim. Acuan UI tetap tabel Akun Bank & Identitas yang diberikan pengguna. Label hasil aktual diperiksa melalui pembaca original aplikasi. Canonical UAT checklist tidak diubah.
++
++## Artefak, audit dan rollback
++
++Direktori bukti: docs/evidence/bank-account-currency/2026-12-15. Preview JSON, candidate-request/status, signed proof checks, JUnit dan manifest/checksum disimpan di sana. Engineering audit sistem mengikat manifest final; bukan tanda tangan login pengguna atau approval finansial. Audit permintaan kandidat `34a4515c-9202-43c5-b068-0a6b88930a28` terautentikasi. Reload request audit `ce745f15-2c4e-4847-99aa-29faec59686d` memakai metadata engineering sistem. Run/result/current proofs original tetap dipakai.
++
++Tidak ada migration, tabel, kolom atau hubungan yang berubah; 38 migrations existing. [Arsitektur dan relasi](../architecture/BANK_ACCOUNT_CURRENCY.md), [panduan pengguna](../guides/BANK_ACCOUNT_CURRENCY.md). Rollback hanya owned source hunks menggunakan preimages/owned.patch; jangan restore whole shared files, menghapus run baru, atau membatalkan immutable finance/audit. Jika engine dibalik, rekomendasi mengikuti mekanisme stale/version existing. Ini maintenance menu existing, tidak membuka fase bisnis baru atau meminta approval implementasi berulang.
++
++Keterbatasan: hasil berasal dari bukti snapshot Production tersimpan, bukan pengambilan SAP live baru. Sisa review/Unmatched memerlukan penilaian pasangan/bukti, bukan pengubahan currency atau status secara paksa. Status otomatisasi queued pada riwayat run gagal lama tidak diubah oleh perbaikan currency ini.

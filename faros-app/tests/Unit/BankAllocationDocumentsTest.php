@@ -8,6 +8,36 @@ use Tests\TestCase;
 
 class BankAllocationDocumentsTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Unit isolation only; real partner/account guard covered in feature tests.
+        $this->partialMock(\App\Services\Reconciliation\BankBusinessPartnerEvidence::class)
+            ->shouldReceive('forLines')->andReturn([]);
+    }
+
+    public function test_application_and_unlinked_amounts_share_the_registered_bank_basis(): void
+    {
+        foreach (['IDR'=>'local','USD'=>'foreign'] as $currency=>$basis) {
+            config(['sap.local_currencies'=> $basis==='foreign' ? [1=>'IDR'] : []]);
+            $account=(new BankAccount)->forceFill(['id'=>7,'sap_data_source_id'=>1,'currency_code'=>$currency,'gl_account'=>'BANK']);
+            $invoice=['DocEntry'=>10,'DocDate'=>'2026-11-01','DocCurrency'=>$currency,'Cancelled'=>'tNO','CardCode'=>'TEST_BP','DocTotal'=>'100','DocTotalFc'=>'7.25'];
+            $objects=['ChartOfAccounts'=>[['Code'=>'BANK','AcctCurrency'=>$currency]],'JournalEntries'=>[['JdtNum'=>2,'OriginalJournal'=>'ttReceipt','Original'=>20]],
+                'Invoices'=>[$invoice,array_replace($invoice,['DocEntry'=>11])], 'IncomingPayments'=>[['DocEntry'=>20,'DocDate'=>'2026-11-01','DocCurrency'=>$currency,'Cancelled'=>'tNO','CardCode'=>'TEST_BP',
+                    'PaymentInvoices'=>[['InvoiceType'=>'13','DocEntry'=>10,'SumApplied'=>'100','AppliedFC'=>'7.25']]]]];
+            $amount=$basis==='local'?'100.0000':'7.2500';
+            $line=['key'=>'2:0','journal_key'=>'2','date'=>'2026-11-01','amount'=>$amount,'signed'=>$amount,'currency'=>$currency,'amount_basis'=>$basis];
+            $rows=app(BankAllocationDocuments::class)->index(['objects'=>$objects],$account,['2:0'=>$line],'2026-11-02');
+            $child=collect($rows)->firstWhere('role','child');
+            $this->assertSame($amount,$child['amount']);
+            $this->assertNull($child['unavailable']);
+            $unlinked=collect($rows)->firstWhere('role','unlinked');
+            $this->assertSame($amount,$unlinked['amount']);
+            $this->assertSame('',$unlinked['gl_key']);
+            $this->assertNotNull($unlinked['unavailable']);
+        }
+    }
+
     public function test_all_document_families_are_bound_to_their_existing_bank_leg(): void
     {
         $families = ['IncomingPayments' => 'ttReceipt', 'VendorPayments' => 'ttVendorPayment', 'Invoices' => 'ttARInvoice', 'PurchaseInvoices' => 'ttAPInvoice', 'CreditNotes' => 'ttARCredItnote', 'PurchaseCreditNotes' => 'ttAPCreditNote'];

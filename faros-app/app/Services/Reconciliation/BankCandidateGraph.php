@@ -51,7 +51,7 @@ class BankCandidateGraph
                 $date = substr($payment['DocDate'] ?? '', 0, 10);
                 $matches = false;
                 try {
-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? $sumField : ($sumField ? $sumField.'FC' : null);
+                    $field = ($line['amount_basis'] ?? null) === 'local' ? $sumField : ($sumField ? $sumField.'FC' : null);
                     $matches = $field !== null && D::cmp(D::of($payment[$field] ?? null, 'sap', false), $line['amount']) === 0;
                 } catch (DomainException) {
                     $matches = false;

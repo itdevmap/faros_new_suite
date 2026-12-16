@@ -4,6 +4,7 @@ $taskApp = Join-Path $PSScriptRoot 'faros-app'
 if (-not (Get-Command php -ErrorAction SilentlyContinue)) { throw 'PHP 8.3+ diperlukan.' }
 if (-not (Test-Path -LiteralPath (Join-Path $taskApp 'vendor/autoload.php'))) { throw 'Jalankan composer install di faros-app terlebih dahulu.' }
 if (-not (Test-Path -LiteralPath (Join-Path $taskApp $(if($Environment -eq 'Testing'){'.env.testing'}else{'.env'})))) { throw 'Konfigurasi privat environment belum tersedia.' }
+& (Join-Path $PSScriptRoot 'scripts\ensure-faros-local-database.ps1') -Environment $Environment
 $taskPhp = (Get-Command php).Source
 # Supplemental project PHP extensions; machine php.ini remains untouched.
 $taskPreviousPhpScan = $env:PHP_INI_SCAN_DIR

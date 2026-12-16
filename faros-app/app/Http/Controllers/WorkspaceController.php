@@ -53,6 +53,13 @@ class WorkspaceController extends Controller
             $definition['tabs']=\App\Services\Reconciliation\ApWorkspace::TABS;
             $tab=$request->filled('holding_case_id')?'Pembayaran Holding':(\App\Services\Reconciliation\ApWorkspace::ALIASES[$request->query('tab','Dashboard AP')]??$request->query('tab','Dashboard AP'));
         }
+        if ($module === 'working-capital' && is_string($tab) && in_array($tab, ['Rencana AR', 'Rencana AP', 'Forecast'], true)) {
+            if ($tab !== 'Forecast' && ! $request->filled('invoice_module')) {
+                $request->query->set('invoice_module', $tab === 'Rencana AR' ? 'ar' : 'ap');
+            }
+            $tab = 'Budget Mingguan';
+            $request->query->set('tab', $tab);
+        }
         if ($module === 'administration' && is_string($tab)) {
             $tab = ['Roles & Permissions' => 'Roles', 'Approval Workflow' => 'Approval Matrix'][$tab] ?? $tab;
         }

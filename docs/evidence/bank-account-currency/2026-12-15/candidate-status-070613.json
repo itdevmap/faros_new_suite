@@ -1,0 +1,121 @@
+{
+    "at_wib": "2026-12-15T14:06:12+07:00",
+    "mode": "status",
+    "source_id": 4,
+    "environment": "Production",
+    "engine": "bank-v2.6",
+    "sap_http": 0,
+    "accounts": [
+        {
+            "id": "3177bce4-d6e7-4ba9-9521-a97957faba54",
+            "bank_account_id": 12,
+            "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+            "cutoff": "2026-12-10",
+            "status": "completed",
+            "processed": 7,
+            "total": 7,
+            "error_code": null,
+            "completed_at": "2026-12-15T07:05:54.000000Z",
+            "results": 7,
+            "reasons": {
+                "UNIQUE_EXACT_PROVISIONAL": 4,
+                "MULTIPLE_EXACT_CANDIDATES": 2,
+                "HARD_CONSTRAINT_REVIEW": 1
+            },
+            "statuses": {
+                "MATCHED": 4,
+                "AMBIGUOUS": 2,
+                "NEEDS_REVIEW": 1
+            },
+            "current_proofs": 7,
+            "result_proofs_authenticated": true,
+            "financial_automation_requested": false
+        },
+        {
+            "id": "d8c7c305-5f1c-41be-87c6-609c5f9e0b24",
+            "bank_account_id": 13,
+            "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+            "cutoff": "2026-12-10",
+            "status": "completed",
+            "processed": 4,
+            "total": 4,
+            "error_code": null,
+            "completed_at": "2026-12-15T07:05:58.000000Z",
+            "results": 4,
+            "reasons": {
+                "MULTIPLE_EXACT_CANDIDATES": 2,
+                "UNIQUE_EXACT_PROVISIONAL": 2
+            },
+            "statuses": {
+                "AMBIGUOUS": 2,
+                "MATCHED": 2
+            },
+            "current_proofs": 4,
+            "result_proofs_authenticated": true,
+            "financial_automation_requested": false
+        },
+        {
+            "id": "431d5e22-3e2b-48dc-be9f-083c170db773",
+            "bank_account_id": 14,
+            "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+            "cutoff": "2026-12-10",
+            "status": "completed",
+            "processed": 2,
+            "total": 2,
+            "error_code": null,
+            "completed_at": "2026-12-15T07:06:01.000000Z",
+            "results": 2,
+            "reasons": {
+                "NO_RELIABLE_CANDIDATE": 1,
+                "UNIQUE_EXACT_PROVISIONAL": 1
+            },
+            "statuses": {
+                "UNMATCHED": 1,
+                "MATCHED": 1
+            },
+            "current_proofs": 2,
+            "result_proofs_authenticated": true,
+            "financial_automation_requested": false
+        },
+        {
+            "id": "c6e11899-47f1-42a0-b084-c616de8f9fd3",
+            "bank_account_id": 15,
+            "sap_snapshot_id": "b61078dc-dbaa-4681-a623-96f8b8325132",
+            "cutoff": "2026-12-10",
+            "status": "completed",
+            "processed": 20,
+            "total": 20,
+            "error_code": null,
+            "completed_at": "2026-12-15T07:06:06.000000Z",
+            "results": 20,
+            "reasons": {
+                "UNIQUE_EXACT_PROVISIONAL": 9,
+                "HARD_CONSTRAINT_REVIEW": 4,
+                "MULTIPLE_EXACT_CANDIDATES": 7
+            },
+            "statuses": {
+                "MATCHED": 9,
+                "NEEDS_REVIEW": 4,
+                "AMBIGUOUS": 7
+            },
+            "current_proofs": 20,
+            "result_proofs_authenticated": true,
+            "financial_automation_requested": false
+        }
+    ],
+    "financial_before": {
+        "cases": 0,
+        "allocations": 0
+    },
+    "financial_after": {
+        "cases": 0,
+        "allocations": 0
+    },
+    "worker": {
+        "running": true,
+        "queues": [
+            "bank_matching",
+            "reconciliation_batches"
+        ]
+    }
+}

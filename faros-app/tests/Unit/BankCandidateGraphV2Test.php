@@ -10,12 +10,23 @@ use Tests\TestCase;
 
 class BankCandidateGraphV2Test extends TestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // These pure graph tests use nonpersistent models. Integration tests
+        // exercise real partner evidence and the database-backed account guard.
+        $this->partialMock(\App\Services\Reconciliation\BankReconciliation::class)
+            ->shouldReceive('account')->with(7, \Mockery::type('array'))
+            ->andReturn((new BankAccount)->forceFill(['id'=>7]));
+    }
+
     private function scenario(): array
     {
         $account = (new BankAccount)->forceFill(['id' => 7, 'company_id' => 2, 'sap_data_source_id' => 9, 'environment' => 'Testing', 'currency_code' => 'IDR', 'gl_account' => 'BANK']);
         $source = (new SapDataSource)->forceFill(['id' => 9]);
         config(['sap.local_currencies.9' => 'IDR']);
         $e = ['source' => $source, 'objects' => ['ChartOfAccounts' => [['Code' => 'BANK', 'AcctCurrency' => 'IDR']], 'JournalEntries' => [['JdtNum' => 30, 'ReferenceDate' => '2026-10-08', 'Reference' => 'REF-ONE', 'OriginalJournal' => 'ttReceipt', 'Original' => 20, 'UseAutoStorno' => 'tNO', 'StornoDate' => null, 'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => 'BANK', 'Debit' => '100', 'Credit' => '0']]]], 'IncomingPayments' => [['DocEntry' => 20, 'DocNum' => 200, 'DocDate' => '2026-10-08', 'DocCurrency' => 'IDR', 'Cancelled' => 'tNO', 'TransferAccount' => 'BANK', 'TransferSum' => '100', 'TransferReference' => 'REF-ONE', 'PaymentInvoices' => [['InvoiceType' => 'it_Invoice', 'DocEntry' => 50, 'SumApplied' => '100']]]]]];
+        $e['snapshot'] = new \App\Models\SapSnapshot(['period_start'=>'2026-10-01','period_end'=>'2026-10-31']);
         $tx = new BankTransaction(['id' => 'synthetic', 'currency_code' => 'IDR', 'transaction_date' => '2026-10-01', 'credit_amount' => '100', 'debit_amount' => '0', 'reference' => 'REF-ONE']);
         return [$account, $e, $tx];
     }

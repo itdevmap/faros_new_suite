@@ -4,7 +4,9 @@
 A new FAROS module using the prior FAROS Working Capital concepts: per-company and per-bank weekly ending balance, next-week planned AR receipts and AP payments, **weekly budget**, budget-versus-actual, funding shortfall, and Holding funding for subsidiaries. Across 13 companies, not PMO only. SAP Business One is read-only source of AR/AP and journal evidence; parsed bank statements are bank actual evidence; FAROS hosts planning budgets and approvals in MySQL.
 
 ## One menu / related tabs
-Working Capital → Ringkasan | Saldo Cut-off | Budget Mingguan | Rencana AR | Rencana AP | Forecast | Funding Holding | Budget vs Actual | Laporan.
+Working Capital → Ringkasan | Saldo Cut-off | Budget Mingguan | Funding Holding | Budget vs Actual | Laporan.
+
+User-directed UI consolidation,15December2026: AR receipts, AP payments, non-AP expenses and cash projection are distinct sections/components within Budget Mingguan. Choose the invoice type using a form selector; there are no separate Rencana AR/Rencana AP/Forecast navigation tabs. Historical GET links resolve to Budget Mingguan with the corresponding invoice type. Existing planning, source, approval and calculation contracts below remain in force. No schema change. See [delivery](../reviews/WEEKLY_BUDGET_SINGLE_TAB_20261215.md).
 
 ## Required budget workflow
 1. Finance selects company or permitted consolidation, week range (local ISO Monday–Sunday), currency and cut-off.

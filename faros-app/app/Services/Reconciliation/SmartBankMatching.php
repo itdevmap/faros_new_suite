@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
 
 class SmartBankMatching
 {
-    public const ENGINE='bank-v2.5';
+    public const ENGINE='bank-v2.6';
     private const RUN_FIELDS = ['id', 'company_id', 'sap_data_source_id', 'bank_account_id', 'environment', 'company_db', 'source_version', 'generation', 'actor_id', 'sap_snapshot_id', 'cutoff', 'policy_version', 'policy', 'request_key'];
 
     /** Idempotent candidate reading for the applied context; never enables financial autoapproval. */

@@ -40,6 +40,10 @@ class BankReconciliation
         if (! $coa || $conflict || ! is_string($accountCurrency) || ! in_array($accountCurrency, [$a->currency_code, '##'], true)) {
             throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
         }
+        // The registered account is the bank currency authority. A matching
+        // fixed-currency SAP GL proves the same basis without a duplicate env entry.
+        // Multi-currency GLs still need an explicit line currency or known local basis.
+        $localBasis = app(BankCurrencyBasis::class)->local($e, $a);
         $lines = [];
         $scanned = 0;
         foreach ($e['objects']['JournalEntries'] as $je) {
@@ -64,8 +68,16 @@ class BankReconciliation
                 if ($currency !== null && $currency !== '' && $currency !== $a->currency_code) {
                     throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
                 }
-                if (! $currency && (! isset($e['source']) || config('sap.local_currencies.'.$e['source']->id) !== $a->currency_code)) {
-                    throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
+                if (! $currency) {
+                    if ($localBasis !== true) {
+                        throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
+                    }
+                    // A missing FC label cannot conceal an actual foreign amount.
+                    foreach (['FCDebit', 'FCCredit'] as $field) {
+                        if (isset($line[$field]) && D::cmp(D::of($line[$field], 'sap', false), '0') !== 0) {
+                            throw new DomainException('BANK_GL_CURRENCY_UNPROVEN');
+                        }
+                    }
                 }
                 // For explicit foreign-currency lines use FC amounts; local-currency account uses LC amounts.
                 $debit = D::of($currency ? ($line['FCDebit'] ?? null) : $line['Debit'], 'sap', false);
@@ -81,7 +93,7 @@ class BankReconciliation
                 if (isset($lines[$key])) {
                     throw new DomainException('BANK_JOURNAL_DUPLICATE');
                 }
-                $lines[$key] = ['key' => $key, 'journal_key' => (string) $je['JdtNum'], 'line_id' => $line['Line_ID'], 'date' => $date, 'currency' => $a->currency_code, 'signed' => $signed, 'amount' => D::abs($signed), 'reference' => (string) ($line['Reference1'] ?? $je['Reference'] ?? ''), 'description' => (string) ($line['LineMemo'] ?? $je['Memo'] ?? '')];
+                $lines[$key] = ['key' => $key, 'journal_key' => (string) $je['JdtNum'], 'line_id' => $line['Line_ID'], 'date' => $date, 'currency' => $a->currency_code, 'amount_basis' => $currency ? 'foreign' : 'local', 'signed' => $signed, 'amount' => D::abs($signed), 'reference' => (string) ($line['Reference1'] ?? $je['Reference'] ?? ''), 'description' => (string) ($line['LineMemo'] ?? $je['Memo'] ?? '')];
             }
         }
 

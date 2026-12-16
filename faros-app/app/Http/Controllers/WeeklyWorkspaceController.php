@@ -16,6 +16,8 @@ class WeeklyWorkspaceController extends Controller
     {
         $u=$r->user();$access=app(AccessControl::class);$ids=$access->companyIds($u,'working_capital.view');if(!$ids)$access->authorize($u,'working_capital.view');
         $f=$r->validate(['company'=>['nullable','regex:/^(all|custom|[1-9][0-9]*)$/D'],'company_ids'=>'nullable|array|min:1|max:100','company_ids.*'=>'integer|distinct|min:1','bank_account_id'=>'nullable|integer|min:1','environment'=>['nullable',Rule::in(['Testing','Production'])],'currency'=>'nullable|regex:/^[A-Z]{3}$/D','cutoff'=>'nullable|date_format:Y-m-d|before_or_equal:'.C::now('Asia/Jakarta')->toDateString().'','week_start'=>'nullable|date_format:Y-m-d','search'=>'nullable|string|max:100','open_status'=>['nullable',Rule::in(['full','partial'])],'match_status'=>['nullable',Rule::in(['MATCHED','PARTIAL_MATCH','UNMATCHED','NEEDS_REVIEW','DISCREPANCY','WAITING_SOURCE'])],'due_from'=>'nullable|date_format:Y-m-d','due_to'=>'nullable|date_format:Y-m-d','invoice_page'=>'nullable|integer|between:1,10000','case_id'=>'nullable|uuid','version_id'=>'nullable|uuid','selected_only'=>'nullable|boolean','actual_from'=>'nullable|date_format:Y-m-d','actual_to'=>'nullable|date_format:Y-m-d|before_or_equal:'.C::now('Asia/Jakarta')->toDateString().'']);
+        $f += $r->validate(['invoice_module' => ['nullable', Rule::in(['ar', 'ap'])]]);
+        $invoiceModule=$f['invoice_module']??'ar';
         $environment=$f['environment']??(app()->environment('production')?'Production':'Testing');$currency=$f['currency']??'IDR';$cutoff=$f['cutoff']??C::now('Asia/Jakarta')->toDateString();$week=$f['week_start']??C::parse($cutoff)->startOfWeek()->addWeek()->toDateString();
         abort_unless(C::parse($week)->dayOfWeekIso===1&&$week>$cutoff&&$cutoff>=C::parse($week)->subDays(7)->toDateString(),422);
         $companies=Company::whereIn('id',$ids)->where('is_active',true)->orderBy('company_code')->get();$selection=(string)($f['company']??'all');$selected=$selection==='all'?$ids:($selection==='custom'?array_map('intval',$f['company_ids']??[]):[(int)$selection]);abort_unless($selected&&!array_diff($selected,$ids),403);
@@ -27,7 +29,11 @@ class WeeklyWorkspaceController extends Controller
         if($plan&&in_array($tab,['Budget Mingguan','Rencana AR','Rencana AP','Budget vs Actual'],true)){foreach(array_unique(array_column($plan->payload['data']['selections'],'module')) as $module)$access->authorize($u,$module.'.view',$plan->company_id);}
         if($case)abort_unless(in_array($case->company_id,$selected,true)&&$case->environment===$environment&&$case->currency_code===$currency,404);
         $catalog=null;$catalogError=null;
-        if($account&&in_array($tab,['Rencana AR','Rencana AP'],true)){try{$catalog=app(WeeklyInvoiceCatalog::class)->page($u,$account,$tab==='Rencana AR'?'ar':'ap',$f);}catch(DomainException){$catalogError='Analisis invoice terbaru belum tersedia atau belum lolos verifikasi. Periksa hasil sync dan menu rekonsiliasi terkait.';}}
+        if($account&&$tab==='Budget Mingguan'){
+            if(!$access->allows($u,$invoiceModule.'.view',$account->company_id)){
+                $catalogError='Hak akses untuk melihat invoice '.strtoupper($invoiceModule).' belum tersedia. Hubungi administrator untuk memeriksa akses perusahaan dan modul.';
+            }else{try{$catalog=app(WeeklyInvoiceCatalog::class)->page($u,$account,$invoiceModule,$f);}catch(DomainException){$catalogError='Analisis invoice terbaru belum tersedia atau belum lolos verifikasi. Periksa hasil sync dan menu rekonsiliasi terkait.';}}
+        }
         $snapshots=CashSnapshot::where('kind','weekly_plan')->whereIn('bank_account_id',$accounts->modelKeys())->where('environment',$environment)->where('currency_code',$currency)->where('week_start',$week)->where('cutoff',$cutoff)->orderBy('approved_at')->orderBy('revision')->limit(1001)->get();abort_if($snapshots->count()>1000,422);
         $baseline=null;$actual=null;
         if($account){$baseline=isset($f['version_id'])?$snapshots->firstWhere('id',$f['version_id']):$snapshots->firstWhere('bank_account_id',$account->id);if(isset($f['version_id']))abort_unless($baseline&&$baseline->bank_account_id===$account->id,404);}
@@ -51,13 +57,18 @@ class WeeklyWorkspaceController extends Controller
         $draft=$plan?->payload['data']??['selections'=>[],'expenses'=>[],'minimum_cash'=>null];$editable=$abilities['plan']&&(!$plan||($plan->maker_id===$u->id&&in_array($plan->status,['draft','changes_requested','withdrawn'],true))||$plan->status==='approved');
         $operational=true;$module='working-capital';$preview=['company'=>'Sesuai hak akses','as_of'=>$cutoff];$financialPage=['schema'=>'faros.financial.v3.1','label'=>'DATA OPERASIONAL FAROS','note'=>'Perencanaan kas; sumber SAP read-only dan bukti bank lokal'];
         app(AuditTrailService::class)->append('working_capital','cash.weekly_workspace_viewed','workspace',actorId:$u->id,after:['entity_ids'=>$selected,'environment'=>$environment,'counts'=>['accounts'=>$accounts->count(),'valid'=>$totals['valid']],'label'=>'Weekly '.$week.' / '.$tab]);
-        return view('workspace.pages.weekly-workspace',compact('definition','tab','module','operational','preview','financialPage','companies','accounts','account','selection','selected','environment','currency','cutoff','week','f','positions','forecasts','companyForecasts','totals','plans','plan','case','draft','editable','warnings','catalog','catalogError','funding','effectiveFunding','snapshots','baseline','actual','actualCompany','actualTransactions','actualCases','abilities','holdingCompanyIds','canConfigureHolding'));
+        return view('workspace.pages.weekly-workspace',compact('definition','tab','module','operational','preview','financialPage','companies','accounts','account','selection','selected','environment','currency','cutoff','week','f','invoiceModule','positions','forecasts','companyForecasts','totals','plans','plan','case','draft','editable','warnings','catalog','catalogError','funding','effectiveFunding','snapshots','baseline','actual','actualCompany','actualTransactions','actualCases','abilities','holdingCompanyIds','canConfigureHolding'));
     }
     public function save(Request $r,string $kind)
     {
         try{
             $input=$r->all();if($r->filled('plan_payload')){$r->validate(['plan_payload'=>'required|json|max:1000000']);$payload=json_decode($r->input('plan_payload'),true,flags:JSON_THROW_ON_ERROR);$input=array_replace($input,array_intersect_key($payload,array_flip(['selections','expenses','minimum_cash','confirmed'])));}
-            $w=app(WeeklyPlanning::class)->save($r->user(),$kind,$input);$url=route('workspace.show',['module'=>'working-capital','mode'=>'operational','tab'=>$r->input('return_tab','Budget Mingguan'),'bank_account_id'=>$w->bank_account_id,'cutoff'=>$w->cutoff,'week_start'=>$w->week_start,'case_id'=>$w->id]);
+            $returnTab=$r->input('return_tab','Budget Mingguan');
+            if(in_array($returnTab,['Rencana AR','Rencana AP','Forecast'],true))$returnTab='Budget Mingguan';
+            $w=app(WeeklyPlanning::class)->save($r->user(),$kind,$input);
+            $destination=['module'=>'working-capital','mode'=>'operational','tab'=>$returnTab,'bank_account_id'=>$w->bank_account_id,'cutoff'=>$w->cutoff,'week_start'=>$w->week_start,'case_id'=>$w->id];
+            if($kind==='weekly_plan'&&in_array($r->input('invoice_module'),['ar','ap'],true))$destination['invoice_module']=$r->input('invoice_module');
+            $url=route('workspace.show',$destination);
             if($r->expectsJson())return response()->json(['id'=>$w->id,'version'=>$w->version,'revision'=>$w->revision,'status'=>$w->status,'url'=>$url]);return redirect($url)->with('status','Draft tersimpan sebagai versi baru; tidak ada transaksi SAP/bank.');
         }catch(DomainException $e){return $this->failure($r,$e);}
     }

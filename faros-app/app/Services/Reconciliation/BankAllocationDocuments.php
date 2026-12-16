@@ -66,7 +66,9 @@ class BankAllocationDocuments
                     $child['unavailable'] = 'Invoice belum memiliki hubungan sumber, currency, BP dan tanggal yang sesuai.';
                 }
                 try {
-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? 'SumApplied' : 'AppliedFC';
+                    $local = match ($line['amount_basis'] ?? null) { 'local' => true, 'foreign' => false, default => app(BankCurrencyBasis::class)->local($e, $account) };
+                    if ($local === null) { throw new DomainException('BANK_GL_CURRENCY_UNPROVEN'); }
+                    $field = $local ? 'SumApplied' : 'AppliedFC';
                     $child['amount'] = D::of($link[$field] ?? null, 'sap', false);
                     if (D::cmp($child['amount'], '0') <= 0) { $child['unavailable'] = 'Nominal aplikasi sumber tidak positif.'; }
                 } catch (DomainException) { $child['amount'] = null; $child['unavailable'] = 'Nominal aplikasi sumber belum terbukti.'; }
@@ -81,7 +83,9 @@ class BankAllocationDocuments
                 $line = ['key' => '', 'journal_key' => '', 'date' => substr($doc['DocDate'], 0, 10), 'amount' => '0.0000', 'signed' => '0.0000', 'currency' => $account->currency_code];
                 $row = $this->row($family, $type, (string) $id, $doc, $line, 'unlinked', $account, $partnerReader->document($doc, $family, $partnerIndex, $cutoff));
                 try {
-                    $field = config('sap.local_currencies.'.$account->sap_data_source_id) === $account->currency_code ? 'DocTotal' : 'DocTotalFc';
+                    $local = app(BankCurrencyBasis::class)->local($e, $account);
+                    if ($local === null) { throw new DomainException('BANK_GL_CURRENCY_UNPROVEN'); }
+                    $field = $local ? 'DocTotal' : 'DocTotalFc';
                     $row['amount'] = D::of($doc[$field] ?? null, 'sap', false);
                 } catch (DomainException) { $row['amount'] = null; }
                 $row['unavailable'] = 'Belum ada baris GL rekening bank yang menghubungkan dokumen ini. Tidak dapat dijadikan alokasi kas.';
