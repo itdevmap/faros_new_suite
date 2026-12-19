@@ -41,7 +41,7 @@ export function mount(root) {
         const week=data.weeks[Number($('[data-live-budget-week]').value)]; if(!week)return;
         $('[data-live-budget]').textContent=money(week.budget); $('[data-live-spent]').textContent=money(week.spent);
         $('[data-live-absorption]').textContent=week.absorption===null?'—':`${week.absorption}%`;
-        $('[data-live-remaining]').textContent=`Sisa Budget: ${money(week.remaining)}`;
+        $('[data-live-remaining]').textContent=money(week.remaining);
         const bar=$('[data-live-budget-progress]');bar.hidden=week.absorption===null;
         if(week.absorption!==null){const percent=Math.max(0,Math.min(100,Number(week.absorption)));bar.setAttribute('aria-valuenow',String(percent));bar.firstElementChild.style.width=`${percent}%`;}
     }

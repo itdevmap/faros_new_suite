@@ -26,7 +26,7 @@ class DashboardDocumentPortfolio
                     ->select('sap_snapshots.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id','sap_snapshots.id')->where('action','sync.completed')->orderByDesc('sequence')->limit(1),'publication_sequence')
                     ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
                 if(!$snapshot)continue;
-                $run=$class::where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])
+                $run=DocumentAnalysisPeriod::fullRuns($class::query(), $module)->where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])
                     ->select($module.'_analysis_runs.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$module.'_analysis_runs.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
                 if(!$run||in_array($run->status,['queued','running'],true)||$this->capacityRetry($module,$run)||$this->codeRetry($module,$run))return true;
             }
@@ -72,7 +72,7 @@ class DashboardDocumentPortfolio
 
     private function empty(string $module):array
     {
-        return ['module'=>$module,'enabled'=>false,'status'=>'DISABLED','amount'=>null,'display_amount'=>null,'known_amount'=>'0.0000','overdue'=>null,'display_overdue'=>null,'known_overdue'=>'0.0000','due_soon'=>'0.0000','due_today'=>'0.0000','future'=>'0.0000','documents'=>0,'excluded'=>0,'open_count'=>0,'unknown'=>0,'unknown_due'=>0,'overdue_count'=>0,'due_soon_count'=>0,'done'=>0,'partial_matches'=>0,'waiting'=>0,'review'=>0,'discrepancy'=>0,'unmatched'=>0,'strict_unknown'=>0,'aging'=>array_fill_keys(ArPortfolio::BUCKETS,'0.0000'),'as_of'=>[],'expected_sources'=>0,'verified_sources'=>0,'issues'=>[],'runs'=>[],'partial'=>false,'overdue_partial'=>false,'scope_complete'=>false];
+        return ['module'=>$module,'enabled'=>false,'status'=>'DISABLED','amount'=>null,'display_amount'=>null,'known_amount'=>'0.0000','overdue'=>null,'display_overdue'=>null,'known_overdue'=>'0.0000','due_soon'=>'0.0000','due_today'=>'0.0000','future'=>'0.0000','documents'=>0,'excluded'=>0,'open_count'=>0,'unknown'=>0,'unknown_due'=>0,'overdue_count'=>0,'due_soon_count'=>0,'done'=>0,'partial_matches'=>0,'closed_unmatched'=>0,'waiting'=>0,'review'=>0,'discrepancy'=>0,'unmatched'=>0,'strict_unknown'=>0,'aging'=>array_fill_keys(ArPortfolio::BUCKETS,'0.0000'),'as_of'=>[],'expected_sources'=>0,'verified_sources'=>0,'issues'=>[],'runs'=>[],'partial'=>false,'overdue_partial'=>false,'scope_complete'=>false];
     }
 
     private function module(User $actor,array $f,string $module,bool $prepare=false):array
@@ -93,7 +93,7 @@ class DashboardDocumentPortfolio
                 ->where('period_start', '<=', $f['cutoff'])->where('period_end', '>=', $f['cutoff'])
                 ->withRequiredObjects($objects)->inPublicationOrder()->first();
             if(!$snapshot){$out['issues'][]='SNAPSHOT_MISSING';continue;}
-            $run=$runClass::where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])->select($module.'_analysis_runs.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$module.'_analysis_runs.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
+            $run=DocumentAnalysisPeriod::fullRuns($runClass::query(), $module)->where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$f['cutoff'])->where('currency_code',$f['currency'])->select($module.'_analysis_runs.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$module.'_analysis_runs.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')->orderByDesc('request_sequence')->first();
             $capacityRetry=$run&&$this->capacityRetry($module,$run);
             if((!$run||$capacityRetry||$this->codeRetry($module,$run))&&$prepare&&app(AccessControl::class)->allows($actor,$module.'.reconcile',$source->company_id)){
                 // Build the existing read-only analysis from the local mirror once;
@@ -113,11 +113,11 @@ class DashboardDocumentPortfolio
                 if(!$this->recoverQueuedAnalysis($module,$run,$actor)){$out['issues'][]='ANALYSIS_QUEUE_RETRY_EXHAUSTED';continue;}
             }
             if(!$run||$run->status!=='completed'){$out['issues'][]=$run&&in_array($run->status,['queued','running'],true)?'ANALYSIS_PENDING':($run?->reason_code==='RECON_SNAPSHOT_MEMORY_BUDGET'?'ANALYSIS_CAPACITY_LIMIT':'ANALYSIS_MISSING');continue;}
-            try{$p=$service->verify($actor,$run);$index=app(ArPortfolioView::class)->index([$run]);$rows=DB::table($table)->where($runColumn,$run->id)->where('family',$family)->get(['id','matching_status','open_amount']);if($rows->count()!==count($index))throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');}
+            try{$p=$service->verify($actor,$run);$index=app(ArPortfolioView::class)->index([$run]);$rows=DB::table($table)->where($runColumn,$run->id)->where('family',$family)->get(['id','matching_status','sap_status','open_amount']);if($rows->count()!==count($index))throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');}
             catch(DomainException){$out['issues'][]='ANALYSIS_UNVERIFIED';continue;}
             $out['verified_sources']++;$out['as_of'][]=\Carbon\CarbonImmutable::parse($snapshot->captured_at,'UTC')->timezone('Asia/Jakarta')->toDateString();$out['runs'][]=['source_id'=>$source->id,'company_id'=>$source->company_id,'id'=>$run->id,'snapshot_id'=>$snapshot->id];$unclassified+=(int)($p['coverage']['unclassified_currency']['invoices']??0);
             foreach($rows as $row){$v=$index[$row->id]??null;if(!$v)throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');$out['documents']++;$out['as_of'][]=$v['as_of'];if($row->open_amount===null)$out['strict_unknown']++;if($row->matching_status==='EXCLUDED'){$out['excluded']++;continue;}
-                $key=match($row->matching_status){'MATCHED'=>'done','PARTIAL_MATCH'=>'partial_matches','WAITING_SOURCE'=>'waiting','NEEDS_REVIEW'=>'review','DISCREPANCY'=>'discrepancy',default=>'unmatched'};$out[$key]++;
+                $key=ClosedInvoiceStatus::matches($row->sap_status, $row->matching_status) ? 'closed_unmatched' : match($row->matching_status){'MATCHED'=>'done','PARTIAL_MATCH'=>'partial_matches','WAITING_SOURCE'=>'waiting','NEEDS_REVIEW'=>'review','DISCREPANCY'=>'discrepancy',default=>'unmatched'};$out[$key]++;
                 if($v['open']===null){$out['unknown']++;continue;}$out['known_amount']=D::add($out['known_amount'],$v['open']);if(D::cmp($v['open'],'0')<=0)continue;$out['open_count']++;
                 foreach($v['aging'] as $bucket=>$amount)$out['aging'][$bucket]=D::add($out['aging'][$bucket],$amount);
                 foreach(['overdue'=>'known_overdue','due_soon'=>'due_soon','due_today'=>'due_today','not_due'=>'future'] as $from=>$to)$out[$to]=D::add($out[$to],$v[$from]);

@@ -95,7 +95,44 @@ class BankMultipleAllocationTest extends TestCase
         $this->postJson('/bank/allocation-documents/search', $search)->assertOk()->assertJsonPath('total', 1);
         $this->postJson('/bank/allocation-documents/search', array_replace($search, ['_source_revision' => 'STALE']))->assertStatus(409);
         $this->assertSame(0, ReconciliationCase::where('company_id', $this->company->id)->count());
-        $this->get('/workspace/bank?tab=Matching&snapshot_id='.$this->sap->id.'&cutoff=2026-11-02')->assertOk()->assertSee('data-bank-document-allocation', false)->assertDontSee('Contoh 123:0');
+        $this->get('/workspace/bank?tab=Matching&snapshot_id='.$this->sap->id.'&cutoff=2026-11-02')->assertOk()
+            ->assertSee('data-bank-document-allocation', false)
+            ->assertSee('aria-label="Tutup pemilih dokumen">Tutup</button>', false)
+            ->assertSee('aria-label="Tutup detail dokumen">Tutup</button>', false)
+            ->assertDontSee('Contoh 123:0');
+    }
+
+    public function test_allocation_form_submits_the_active_source_revision_and_reads_snapshot_once(): void
+    {
+        config(['v2.bank_async_display' => false]);
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $page = $this->get('/workspace/bank?'.http_build_query([
+            'tab' => 'Matching', 'account_id' => $this->account->id,
+            'snapshot_id' => $this->sap->id, 'bank_transaction_id' => $this->tx[0]->id, 'cutoff' => '2026-11-02',
+        ]))->assertOk();
+        $document = new \DOMDocument;
+        $document->loadHTML($page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+        $form = $xpath->query('//form[@data-bank-document-allocation]')->item(0);
+        $this->assertNotNull($form);
+        $fields = [];
+        foreach ($xpath->query('.//input[@type="hidden"]', $form) as $field) {
+            $fields[$field->getAttribute('name')] = $field->getAttribute('value');
+        }
+        $this->assertNotEmpty($fields['_source_revision'] ?? null);
+        $this->assertSame($form->getAttribute('data-source-revision'), $fields['_source_revision']);
+        $fields['document_allocations'] = $this->input($this->children())['document_allocations'];
+        $this->post('/bank/cases', array_replace($fields, ['_source_revision' => 'STALE']))->assertStatus(409);
+        $this->assertSame(0, ReconciliationCase::where('company_id', $this->company->id)->count());
+
+        $this->partialMock(SnapshotEvidence::class, fn ($mock) => $mock->shouldReceive('readBank')->once()
+            ->with($this->sap->id, $this->account->id, '2026-11-02')->passthru());
+        $this->post('/bank/cases', $fields)->assertRedirect()->assertSessionHasNoErrors()->assertSessionMissing('control_error');
+        $case = ReconciliationCase::where('company_id', $this->company->id)->sole();
+        $this->assertSame('draft', $case->status);
+        $this->assertSame('200000.0000', $case->payload['allocations'][0]['amount']);
+        $this->assertCount(2, $case->payload['document_evidence']);
+        $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
     }
 
     public function test_wrong_bank_transaction_and_revoked_document_permission_are_rejected(): void

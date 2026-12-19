@@ -12,7 +12,7 @@
         ['Statement Belum Diterima', $metrics['receipt_errors'] ? null : $metrics['accounts_without_documents'], 'Rekening tanpa dokumen tervalidasi'],
         ['Total Transaksi', $metrics['total_transactions'], 'Pada periode terpilih'],
         ['Matched Auto / Manual', $metrics['auto_matched'].' / '.$metrics['manual_matched'], 'Termasuk matched sebelum approval'],
-        ['Perlu Tindakan', $metrics['unmatched'] + $metrics['needs_review'] + $metrics['partial_matched'], 'Buka Selisih & Issue'],
+        ['Perlu Tindakan', $metrics['unmatched'] + $metrics['needs_review'] + $metrics['partial_matched'], 'Buka daftar isu'],
     ] as [$label, $value, $note])
         <article class="v2-kpi">
             <a href="{{ $loop->last ? $issueUrl : '#account-monitoring' }}" @if($loop->last) data-premium-nav @endif>
@@ -90,7 +90,7 @@
     </div>
     <div class="control-pagination">{{ $accounts->links() }}</div>
 </x-ui.card>
-<p class="control-caption"><a class="control-link" data-premium-nav href="{{ $issueUrl }}">Lihat {{ $taskTotal }} tugas sesuai filter di Selisih &amp; Issue</a></p>
+<p class="control-caption"><a class="control-link" data-premium-nav href="{{ $issueUrl }}">Lihat isu Bank dan Dokumen SAP</a></p>
 @include('workspace.pages.v2.trend')
 @include('workspace.pages.v2.runs')
 <details class="ops-details">

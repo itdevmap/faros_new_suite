@@ -139,6 +139,13 @@ require __DIR__.'/sap-runtime.php';
 require __DIR__.'/managed-runtime.php';
 require __DIR__.'/evidence-maintenance.php';
 
+Artisan::command('faros:performance:views', function () {
+    $this->line(json_encode([
+        'budget_ms' => \App\Support\ViewLoadBudget::MILLISECONDS,
+        'views' => app(\App\Services\OperationalTelemetry::class)->recentViewLoads(),
+    ], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
+})->purpose('Show recent FAROS view response times against the one-second budget');
+
 Artisan::command('faros:test-seed {action : create, list, status, cleanup, reset or refresh} {--batch=} {--dry-run} {--variant=closed}', function () {
     $runtime = app(\App\Services\Uat\UatRuntime::class);
     $runtime->guard();

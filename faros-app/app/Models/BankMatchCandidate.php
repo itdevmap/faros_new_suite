@@ -2,6 +2,9 @@
 
 namespace App\Models;
 
+use App\Casts\EvidencePayload;
+use App\Services\EvidencePayloadStore;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
 class BankMatchCandidate extends Model
@@ -11,7 +14,14 @@ class BankMatchCandidate extends Model
     protected $keyType = 'string';
     protected $guarded = [];
     protected $hidden = ['payload'];
-    protected function casts(): array { return ['payload' => 'encrypted:array', 'eligible' => 'boolean']; }
+    protected function casts(): array { return ['payload' => EvidencePayload::class, 'eligible' => 'boolean']; }
+
+    public function newCollection(array $models = []): Collection
+    {
+        app(EvidencePayloadStore::class)->prime($models);
+
+        return parent::newCollection($models);
+    }
     protected static function booted(): void
     {
         static::updating(fn () => throw new \DomainException('BANK_MATCH_CANDIDATE_IMMUTABLE'));

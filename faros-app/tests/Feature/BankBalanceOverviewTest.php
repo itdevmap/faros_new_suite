@@ -54,6 +54,7 @@ class BankBalanceOverviewTest extends TestCase
         // A second genuine fixture document with the same canonical transactions,
         // through the normal scan/parse/three-actor approval path (no unique bypass).
         $path = storage_path('app/private/runtime/qa-same-period-'.\Illuminate\Support\Str::uuid().'.csv');
+        \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
         file_put_contents($path, file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'))."\n\n");
         try {
             $intake = app(\App\Services\Intake\StatementIntake::class);
@@ -77,9 +78,7 @@ class BankBalanceOverviewTest extends TestCase
             'mode'=>'operational','tab'=>'Bank-to-GL','environment'=>'Testing','account_id'=>$this->account->id,
             'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','statement_snapshot_id'=>$original->id,
         ]));
-        $response->assertOk()->assertViewHas('bankBalanceOverview', fn ($v) => $v['groups'][0]['rows'][0]['statement_id'] === $original->id)
-            ->assertViewHas('bankGlAnalysis', fn ($v) => $v['statement_id'] === $original->id)
-            ->assertViewHas('bankSummary', fn ($v) => $v['difference']['statement_id'] === $original->id);
+        $response->assertOk()->assertViewHas('bankGlAnalysis', fn ($v) => $v['statement_id'] === $original->id);
     }
 
     public function test_explicit_overview_statement_outside_date_or_scope_never_falls_back(): void
@@ -94,21 +93,26 @@ class BankBalanceOverviewTest extends TestCase
         }
     }
 
-    public function test_native_page_shows_company_totals_and_detail_before_original_kpis_without_finance_writes(): void
+    public function test_native_page_combines_account_summary_without_company_reads_or_finance_writes(): void
     {
         $before = [];
         foreach (['bank_allocations', 'reconciliation_cases', 'reconciliation_snapshots', 'jobs'] as $table) {
             $before[$table] = DB::table($table)->count();
         }
         Http::swap(new \Illuminate\Http\Client\Factory); Http::preventStrayRequests();
+        $this->mock(BankBalanceOverview::class)->shouldNotReceive('read');
         $response = $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
             'mode' => 'operational', 'tab' => 'Bank-to-GL', 'environment' => 'Testing',
             'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02',
         ]));
-        $response->assertOk()->assertSee('data-bank-balance-overview', false)->assertSee('BANK_GL')
-            ->assertViewHas('bankBalanceOverview', fn ($v) => $v['groups'][0]['bank_total'] === '900000.0000'
-                && $v['groups'][0]['gl_total'] === '900000.0000' && $v['groups'][0]['difference'] === '0.0000');
-        $this->assertLessThan(strpos($response->getContent(), 'data-gl-metric='), strpos($response->getContent(), 'data-bank-balance-overview'));
+        $response->assertOk()->assertSee('BANK_GL')
+            ->assertViewHas('comparison', fn ($v) => $v['bank_closing'] === '900000.0000'
+                && $v['gl_closing'] === '900000.0000' && $v['closing_difference'] === '0.0000')
+            ->assertSeeInOrder(['data-gl-metric=', 'data-gl-opening-bridge', 'data-gl-allocation=', 'data-gl-row-pairs'], false)
+            ->assertDontSee('data-bank-balance-overview', false)->assertDontSee('Riwayat Kasus & Snapshot');
+        $page = \Dom\HTMLDocument::createFromString($response->getContent(), LIBXML_NOERROR, 'UTF-8');
+        $this->assertSame(2, $page->querySelectorAll('.bank-gl-summary [data-gl-allocation]')->length);
+        $this->assertNotNull($page->querySelector('dialog#bank-transfer:not([open])'));
         foreach ($before as $table => $count) { $this->assertSame($count, DB::table($table)->count(), $table); }
         Http::assertNothingSent();
     }

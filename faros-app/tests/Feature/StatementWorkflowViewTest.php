@@ -6,9 +6,13 @@ use App\Models\{BankStatement, Role, StatementImport, User};
 use App\Services\{AuditTrailService, SecurityAdministration, SecurityCatalog};
 use App\Services\Intake\{MalwareScanner, StatementIntake};
 use App\Services\Parsing\{StatementParsing, StatementWorkflow, StatementWorkflowView};
+use App\Support\StatementPage;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\{DB, Http, Queue, Storage};
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class StatementWorkflowViewTest extends TestCase
@@ -47,7 +51,7 @@ class StatementWorkflowViewTest extends TestCase
 
     private function parsed(): BankStatement
     {
-        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, resource_path('fixtures/parsing/statement-valid.csv'), 'synthetic-status.csv');
+        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'), 'synthetic-status.csv');
         app(StatementIntake::class)->scan($i->id);
         $r = app(StatementParsing::class)->request($this->maker, $i->id, ['request_key' => (string) Str::uuid()]);
         app(StatementParsing::class)->execute($r->id);
@@ -66,6 +70,36 @@ class StatementWorkflowViewTest extends TestCase
         return '/workspace/statements?'.http_build_query(['mode' => 'operational', 'environment' => 'Testing', 'tab' => $tab, 'statement_id' => $s->id]);
     }
 
+    public function test_review_source_table_opens_details_only_for_the_selected_document(): void
+    {
+        $statement = $this->parsed();
+        $listUrl = route('workspace.show', [
+            'module' => 'statements', 'tab' => 'Review & Approval', 'account_id' => $this->account->id, 'environment' => 'Testing',
+        ]);
+        $detailUrl = $listUrl.'&import_id='.$statement->statement_import_id;
+        $before = $this->counts();
+
+        $this->actingAs($this->reviewer)->get($listUrl)->assertOk()
+            ->assertSee('data-statement-review-sources', false)
+            ->assertSee('synthetic-status.csv')
+            ->assertSee($detailUrl.'#statement-review-details')
+            ->assertViewHas('selectedImport', null)
+            ->assertDontSee('id="statement-review-details"', false)
+            ->assertDontSee('Validasi Sumber & Pemisahan Tugas');
+
+        $this->get($detailUrl)->assertOk()
+            ->assertSee('<dialog id="statement-review-details"', false)->assertSee('open data-inbox-auto-open', false)
+            ->assertSee('Validasi Sumber')
+            ->assertSee('Rp 1.000.000')
+            ->assertSee('Rp 900.000')
+            ->assertSee('Review Bukti')
+            ->assertDontSee('Approve for Reconciliation')
+            ->assertDontSee('Ajukan Review')->assertDontSee('Jalankan Parsing')
+            ->assertSee('Tutup');
+
+        $this->assertSame($before, $this->counts());
+    }
+
     public function test_signed_submission_and_maker_separation_are_clear(): void
     {
         $s = $this->parsed(); $v = $this->summary($s);
@@ -76,7 +110,7 @@ class StatementWorkflowViewTest extends TestCase
         $this->assertStringContainsString('reviewer yang berbeda', $v['next']);
         $this->actingAs($this->maker)->get($this->url($s))->assertOk()->assertSee('Menunggu review')->assertSee('Belum selesai')->assertSee('QA Maker')
             ->assertSee('data-statement-review-bank', false)->assertSee('QA_STATUS')
-            ->assertSee('data-statement-review-account>••••001234 · IDR</dd>', false);
+            ->assertSee('data-statement-review-account>••••001234 · IDR</span>', false);
     }
 
     public function test_reviewed_is_distinct_from_approved_and_reviewer_cannot_self_approve(): void
@@ -139,6 +173,13 @@ class StatementWorkflowViewTest extends TestCase
         $v = $this->summary($s);
         $this->assertSame('changes_requested', $v['state']);
         $this->assertSame([false, false, false], array_column($v['steps'], 'done'));
+
+        $this->actingAs($this->maker)->get('/workspace/statements?tab=Email%20Inbox')->assertOk()
+            ->assertViewHas('imports', fn ($rows) => $rows->contains('id', $s->statement_import_id))->assertSee('Perlu perbaikan');
+        $this->get($this->url($s, 'Email Inbox').'&document_detail=1')->assertOk()
+            ->assertSee('Ajukan Review')->assertDontSee('Approve for Reconciliation');
+        $this->get('/workspace/statements?tab=Review%20%26%20Approval&workflow_stage=review')->assertOk()
+            ->assertViewHas('imports', fn ($rows) => ! $rows->contains('id', $s->statement_import_id));
     }
 
     public function test_latest_current_statement_wins_over_superseded_archive(): void
@@ -161,11 +202,103 @@ class StatementWorkflowViewTest extends TestCase
         }
     }
 
-    public function test_history_has_page_scoped_summary_and_stage_links_without_finance_mutation(): void
+    public function test_history_uses_one_row_and_read_only_details_without_finance_mutation(): void
     {
         $s = $this->parsed(); $before = $this->counts();
-        $this->actingAs($this->maker)->get('/workspace/statements?'.http_build_query(['mode' => 'operational', 'environment' => 'Testing', 'tab' => 'Riwayat', 'q' => substr($s->statement_import_id, 0, 8)]))->assertOk()->assertSee('Ringkasan 1 dokumen')->assertSee('Menunggu review')->assertSee('Belum direview')->assertSee('Belum disetujui')->assertSee('Lihat tahap &amp; tindakan', false);
+        $scope = ['environment' => 'Testing', 'q' => substr($s->statement_import_id, 0, 8)];
+        $history = route('workspace.show', ['module' => 'statements', 'tab' => 'Riwayat'] + $scope);
+        $this->actingAs($this->maker)->get($history)->assertOk()
+            ->assertSee('data-statement-history data-table-single-line', false)->assertSee('Menunggu review')
+            ->assertSee(StatementPage::documentUrl($s->statement_import_id, 'Riwayat', scope: $scope))
+            ->assertDontSee('Rincian Riwayat Dokumen')->assertDontSee('Riwayat Parsing');
+        $this->get(StatementPage::documentUrl($s->statement_import_id, 'Riwayat', scope: $scope))
+            ->assertOk()->assertViewHas('tab', 'Riwayat')->assertSee('open data-inbox-auto-open', false)
+            ->assertSee('Riwayat Parsing')->assertSee('Menunggu persetujuan untuk rekonsiliasi')
+            ->assertDontSee('Buka Review &amp; Approval', false)->assertDontSee('Ulangi Scan');
         $this->assertSame($before, $this->counts());
+    }
+
+    public function test_review_and_approval_forms_follow_the_applied_source_and_the_current_stage(): void
+    {
+        $s = $this->parsed();
+        $queue = route('workspace.show', ['module' => 'statements', 'tab' => 'Review & Approval']);
+        $context = ['source_choice' => 'faros:Testing', 'context_company_id' => $this->account->company_id];
+        $queueScope = ['environment' => 'Testing', 'company_id' => $this->account->company_id];
+
+        $this->actingAs($this->reviewer)->post('/context/source', $context)->assertRedirect();
+        $this->get($queue)->assertOk()->assertSee('Buka untuk Review')->assertDontSee('Buka untuk Approval');
+        $historyDocument = StatementPage::documentUrl($s->statement_import_id, 'Riwayat', scope: ['environment' => 'Testing']);
+        $reviewUrl = route('statement.review', $s->id);
+        $review = $this->get($this->url($s))->assertOk()->assertSee('Review Bukti');
+        $this->get($historyDocument)->assertOk()->assertDontSee('Review Bukti');
+        $this->post($reviewUrl, ['version' => $s->version])->assertConflict();
+        $this->post($reviewUrl, $this->formInputs($review, $reviewUrl))
+            ->assertRedirect(StatementPage::reviewQueueUrl($queueScope))
+            ->assertSessionHas('status', 'Review bukti tersimpan. Dokumen masuk antrean Menunggu approval.');
+        $this->assertSame('reviewed', $s->fresh()->status);
+        $this->get($queue)->assertOk()->assertViewHas('imports', fn ($rows) => $rows->total() === 0);
+        $this->get($this->url($s))->assertOk()->assertDontSee('Approve for Reconciliation');
+
+        $this->flushSession();
+        $this->actingAs($this->approver)->post('/context/source', $context)->assertRedirect();
+        $this->get($queue.'&workflow_stage=approval')->assertOk()
+            ->assertViewHas('imports', fn ($rows) => $rows->total() === 1)->assertSee('Buka untuk Approval');
+        $approvalUrl = route('statement.approve', $s->id);
+        $approval = $this->get($this->url($s).'&workflow_stage=approval')->assertOk()->assertSee('Approve for Reconciliation');
+        $this->post($approvalUrl, $this->formInputs($approval, $approvalUrl))
+            ->assertRedirect(StatementPage::reviewQueueUrl(['environment' => 'Testing', 'workflow_stage' => 'approval'] + $queueScope))
+            ->assertSessionHas('status', 'Dokumen disetujui dan siap digunakan untuk rekonsiliasi bank.');
+        $this->assertSame('approved', $s->fresh()->status);
+        $this->assertDatabaseHas('approved_statement_snapshots', ['bank_statement_id' => $s->id]);
+        $this->get($queue.'&workflow_stage=approval')->assertOk()->assertViewHas('imports', fn ($rows) => $rows->total() === 0);
+        $this->followingRedirects()->get($queue.'&workflow_stage=approved')->assertOk()->assertViewHas('tab', 'Riwayat')->assertSee('Disetujui untuk rekonsiliasi');
+    }
+
+    public function test_document_explains_when_the_company_has_no_independent_reviewer(): void
+    {
+        $statement = $this->parsed();
+        app(SecurityAdministration::class)->grantCompany($this->admin, $this->reviewer->id, $this->account->company_id, false, false);
+        $url = $this->url($statement);
+
+        $this->actingAs($this->approver)->get($url)->assertOk()
+            ->assertSee('Perusahaan ini memerlukan reviewer aktif yang berbeda dari pengunggah.')
+            ->assertDontSee('Approve for Reconciliation');
+
+        app(SecurityAdministration::class)->grantCompany($this->admin, $this->reviewer->id, $this->account->company_id, true, false);
+        $this->actingAs($this->reviewer)->get($url)->assertOk()
+            ->assertSee('Review Bukti')
+            ->assertDontSee('Perusahaan ini memerlukan reviewer aktif yang berbeda dari pengunggah.');
+    }
+
+    public function test_manager_sees_that_company_approval_is_disabled_for_their_account(): void
+    {
+        $statement = $this->parsed();
+        app(StatementWorkflow::class)->review($this->reviewer, $statement->id, $statement->version);
+        $access = app(SecurityAdministration::class);
+        $url = $this->url($statement);
+
+        $access->grantCompany($this->admin, $this->approver->id, $this->account->company_id, true, false);
+        $this->actingAs($this->approver)->get($url)->assertOk()
+            ->assertSee('Izin approval perusahaan ini belum aktif untuk akun Anda.')
+            ->assertDontSee('Approve for Reconciliation');
+
+        $access->grantCompany($this->admin, $this->approver->id, $this->account->company_id, true, true);
+        $this->get($url)->assertOk()
+            ->assertSee('Approve for Reconciliation')
+            ->assertDontSee('Izin approval perusahaan ini belum aktif untuk akun Anda.');
+    }
+
+    private function formInputs(TestResponse $page, string $action): array
+    {
+        $dom = new DOMDocument;
+        $dom->loadHTML($page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $fields = [];
+        foreach ((new DOMXPath($dom))->query(sprintf('//form[@action="%s"]/input[@type="hidden"]', $action)) as $input) {
+            $fields[$input->getAttribute('name')] = $input->getAttribute('value');
+        }
+        $this->assertTrue(Str::isUuid($fields['_source_revision'] ?? null));
+
+        return $fields;
     }
 
     private function counts(): array

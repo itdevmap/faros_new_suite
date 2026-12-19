@@ -27,6 +27,7 @@ Route::get('/gmail/callback', [GmailController::class, 'callback'])->middleware(
 Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/context', [GlobalSourceController::class, 'index'])->name('context.index');
     Route::post('/context/source', [GlobalSourceController::class, 'update'])->name('context.update');
+    Route::post('/context/period', [\App\Http\Controllers\WorkspacePeriodController::class, 'update'])->name('context.period');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     Route::get('/reports', [ReportCenterController::class, 'index'])->name('reports.index');
     Route::post('/reports', [ReportCenterController::class, 'capture'])->name('reports.capture');

@@ -162,8 +162,9 @@ class DashboardDisplayPerformanceTest extends TestCase
             ->withArgs(fn($actor,$parameters)=>$actor->id===$this->maker->id&&$parameters['balance_date_mode']==='latest_available'&&$parameters['source_id']===$this->source->id)
             ->andReturn($bank);
         $r=$this->get('/dashboard?'.http_build_query($input+['mode'=>'operational','monitoring'=>0]));
-        $r->assertOk()->assertSee('data-dashboard-display-pending',false)->assertSee('1 / 2 rekening sudah dibandingkan.')
-            ->assertSee('data-dashboard-bank-revision',false)->assertSee('Parsial');
+        $r->assertOk()->assertDontSee('data-dashboard-display-pending',false)->assertSee('1 / 2 rekening')
+            ->assertSee('data-bank-difference-url',false)->assertSee('memeriksa saldo GL secara otomatis')
+            ->assertSee('Parsial')->assertDontSee('Projected Cash')->assertDontSee('v3-skyline');
         $this->assertSame('-10.0000',$r->viewData('dashboard')['bank_difference']);
         $this->assertSame($analysis,$r->viewData('analysis'));
         $this->assertTrue($r->viewData('dashboardDisplay')['bank_pending']);
@@ -187,6 +188,30 @@ class DashboardDisplayPerformanceTest extends TestCase
         $this->assertSame($first['bank_revision'],$second['bank_revision']);
         $this->assertFalse($third['bank_pending']);$this->assertNotSame($first['bank_revision'],$third['bank_revision']);
         $this->assertSame($before,$this->financeCounts());Http::assertNothingSent();
+    }
+
+    public function test_live_bank_card_reads_latest_evidence_without_preparing_the_dashboard(): void
+    {
+        [$bank,,$input]=$this->pendingBankDisplay();
+        $this->mock(DashboardDisplayProjection::class)->shouldNotReceive('read');
+        $complete=array_replace($bank,['value'=>'-10.0000','total'=>'-10.0000','paired'=>2,'complete'=>true,
+            'pending'=>false,'status'=>'COMPLETE','detail_url'=>route('workspace.show',['module'=>'bank','tab'=>'Bank-to-GL'])]);
+        $this->mock(\App\Services\Reconciliation\DashboardBankDifference::class)->shouldReceive('read')->twice()
+            ->withArgs(fn ($actor, $parameters, $auditView) => $actor->id === $this->maker->id
+                && $parameters['source_id'] === $this->source->id && $parameters['balance_date_mode'] === 'latest_available' && !$auditView)
+            ->andReturn($bank,$complete);
+        $revision=session(\App\Services\GlobalSourceContext::KEY)['revision'];
+        $url='/dashboard?'.http_build_query($input+['bank_difference_status'=>1,'source_revision'=>$revision]);
+
+        $response=$this->getJson($url)->assertOk()->assertJson(['value'=>'Belum tersedia','pending'=>true]);
+        $this->assertTrue($response->headers->hasCacheControlDirective('private'));
+        $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
+        $this->getJson($url)->assertOk()->assertExactJson([
+            'value'=>app(\App\Support\OperationalDashboard::class)->money('-10.0000','IDR'),
+            'pending'=>false,'badge'=>'FAROS','note'=>'2 / 2 rekening · 2026-11-02','detail_url'=>$complete['detail_url'],
+        ]);
+        $this->getJson('/dashboard?'.http_build_query($input+['bank_difference_status'=>1,'source_revision'=>'outdated']))->assertStatus(409);
+        Http::assertNothingSent();
     }
 
     public function test_verified_bank_can_display_while_the_full_report_is_still_preparing(): void

@@ -26,7 +26,7 @@
             <p>Gunakan Sumber Global di bagian atas, lalu terapkan perusahaan dan lingkungan yang sesuai.</p>
             @break
         @default
-            {{ $uploadAccounts->count() }} rekening aktif tersedia pada sumber {{ $environment }} terpilih. Nomor rekening ditampilkan sebagian untuk menjaga kerahasiaan.
+            {{ $uploadAccounts->count() }} rekening aktif tersedia pada sumber terpilih. Cocokkan nomor dengan rekening koran yang akan diunggah.
     @endswitch
     @if($uploadAccounts->isEmpty() && $operational && in_array('Company Access', app(\App\Http\Controllers\AdministrationController::class)->allowedTabs(auth()->user()), true))
         <a class="control-button" href="{{ route('workspace.show',['module'=>'administration','tab'=>'Company Access','user_id'=>auth()->id()]) }}">Periksa Company Access</a>

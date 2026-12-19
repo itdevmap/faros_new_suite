@@ -26,7 +26,7 @@ class ApSourceGraph
             if((string)($line['BaseType']??'')==='18')$add((string)($line['BaseEntry']??''),'PurchaseCreditNotes',$c,'DocumentLines.BaseEntry / BaseType 18');
         }
         $down=[];$downInvoices=[];foreach($objects['PurchaseDownPayments']??[] as $d)$down[(string)$d['DocEntry']]=$d;
-        $raw=[];foreach($objects['PurchaseInvoices']??[] as $i){$raw[(string)$i['DocEntry']]=$i;foreach($i['DownPaymentsToDraw']??[] as $draw){$key=(string)($draw['DocEntry']??'');$downInvoices[$key][]=(string)$i['DocEntry'];if(isset($down[$key]))$add((string)$i['DocEntry'],'PurchaseDownPayments',$down[$key],'DownPaymentsToDraw.DocEntry / ObjectType 204');elseif(isset($edges[(string)$i['DocEntry']]))$edges[(string)$i['DocEntry']]['DownPayments:'.$key]=['family'=>'PurchaseDownPayments','source_key'=>$key,'doc_num'=>$key,'date'=>null,'basis'=>'DownPaymentsToDraw; dokumen sumber belum tercakup','checks'=>[],'settlement_verified'=>false,'applied_amount'=>null];}}
+        $raw=[];foreach($objects['PurchaseInvoices']??[] as $i){$raw[(string)$i['DocEntry']]=$i;foreach($i['DownPaymentsToDraw']??[] as $draw){$key=(string)($draw['DocEntry']??'');$downInvoices[$key][]=(string)$i['DocEntry'];if(isset($down[$key]))$add((string)$i['DocEntry'],'PurchaseDownPayments',$down[$key],'DownPaymentsToDraw.DocEntry / ObjectType 204');}}
         foreach($objects['VendorPayments']??[] as $p)foreach($p['PaymentInvoices']??[] as $line){if(in_array((string)($line['InvoiceType']??''),['204','it_PurchaseDownPayment'],true))foreach($downInvoices[(string)($line['DocEntry']??'')]??[] as $id)$add($id,'VendorPayments',$p,'PaymentInvoices -> AP Down Payment -> invoice; bukan aplikasi kas langsung');}
         $journalTargets=[];$supplierTargets=[];foreach($raw as $id=>$i){if(isset($i['TransNum']))$journalTargets[(string)$i['TransNum']][]=(string)$id;$supplierTargets[$i['CardCode']??''][]=(string)$id;}
         $manualBySupplier=[];$scan=[];
@@ -39,6 +39,8 @@ class ApSourceGraph
         }
         foreach($supplierTargets as $card=>$targets){$manual=$manualBySupplier[$card]??[];foreach($targets as $id){if(!isset($edges[$id]))continue;$scan[$id]=['manual_je_found'=>count($manual),'manual_je_displayed'=>min(10,count($manual)),'manual_je_preview_truncated'=>count($manual)>10];foreach(array_slice($manual,0,10,true) as $j)$add($id,'JournalEntries',$j,'JE supplier sama; aplikasi invoice memerlukan bukti Internal Reconciliation');}}
         foreach($objects['InternalReconciliations']??[] as $ir)foreach($ir['InternalReconciliationRows']??[] as $line){if((string)($line['SrcObjTyp']??'')==='18')$add((string)($line['SrcObjAbs']??''),'InternalReconciliations',$ir,'InternalReconciliationRows.SrcObjAbs / SrcObjTyp 18');}
+        $edges = app(InvoiceSourceReferences::class)->attach($objects, $raw, $edges, 'ap');
+
         return ['links'=>array_map('array_values',$edges),'scan'=>$scan];
     }
 }

@@ -1,4 +1,8 @@
-@php($progress=app(\App\Services\Parsing\ParsingProgress::class)->forRun($progressRun))
+@php
+    $progress = app(\App\Services\Parsing\ParsingProgress::class)->forRun($progressRun);
+    $inspectionScope = ['environment' => $environment ?? null] + request()->query();
+    $inlineProgress = $inlineInspection ?? false;
+@endphp
 <div data-parse-progress aria-live="polite">
     @if(config('v2.inventory') && $progressRun?->status==='completed' && in_array($progressRun->parser_version,['faros-inventory-v2.2','faros-inventory-v2.3'],true))
     <a class="control-link" data-premium-nav href="{{ route('parsing.inventory',['module'=>'statements','run'=>$progressRun->id]) }}">Inventaris Accepted / Rejected / Duplicate / Unresolved</a>
@@ -15,12 +19,16 @@
         <small data-content-state>Isi transaksi: {{ $progress['content_state'] }}</small>
         <small data-period-state>Periode laporan: {{ $progress['period_state'] }}</small>
         <small data-validation-meaning @if(!$progress['period_missing']) hidden @endif>Persentase menunjukkan kelengkapan pemeriksaan, bukan tingkat akurasi CSV.</small>
-        <a class="control-link" data-confirm-period-link data-premium-nav @if(!$progress['period_missing']) hidden @endif href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Spreadsheet Mapping','import_id'=>$progressRun->statement_import_id,'environment'=>$environment??null]) }}#csv-period-confirmation">Lengkapi periode unduhan</a>
+        @unless($readOnlyProgress ?? false)
+            <a class="control-link" data-confirm-period-link @if(!$progress['period_missing']) hidden @endif href="{{ $inlineProgress ? '#csv-period-confirmation' : \App\Support\StatementPage::documentUrl($progressRun->statement_import_id, $tab ?? 'Email Inbox', true, $inspectionScope, 'csv-period-confirmation') }}">Lengkapi periode unduhan</a>
+        @endunless
     </div>
     @endif
     <small data-submission-state>{{ $progress['submission_state'] }}</small>
     @if($progressRun)
-    <a class="control-link" data-parse-recovery-link data-premium-nav href="{{ route('workspace.show',['module'=>'statements','mode'=>'operational','tab'=>'Spreadsheet Mapping','import_id'=>$progressRun->statement_import_id,'environment'=>$environment??null]) }}">Buka hasil &amp; tindakan parsing</a>
+    @unless($inlineProgress || ($readOnlyProgress ?? false))
+        <a class="control-link" data-parse-recovery-link href="{{ \App\Support\StatementPage::documentUrl($progressRun->statement_import_id, $tab ?? 'Email Inbox', true, $inspectionScope) }}">Buka hasil &amp; tindakan parsing</a>
+    @endunless
     @if($progressRun->status==='failed' && $progressRun->error_code==='PARSER_MAPPING_REQUIRED')
     <small data-parse-mapping-help>Susunan kolom belum dikenali. Periksa worksheet dan judul kolom pada dokumen asli; format bank yang berbeda memerlukan mapping yang sesuai. Mengulang scan tanpa memperbaiki mapping tidak menyelesaikan error.</small>
     @endif

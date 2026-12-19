@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\SapSnapshotRow;
+use App\Services\EvidencePayloadStore;
 use App\Services\Reconciliation\SnapshotEvidence;
 use App\Services\Sap\SapClient;
 use App\Services\Sap\SapPolicy;
@@ -40,6 +41,17 @@ class SapAdditionalEvidenceV2Test extends TestCase
         $rows=SapSnapshotRow::where('sap_snapshot_id',$snapshot->id)->whereIn('object_type',['DownPayments','PurchaseDownPayments','Deposits'])->get();
         $this->assertCount(3,$rows);
         foreach($rows as $row){$this->assertSame($this->source->id,$row->sap_data_source_id);$this->assertSame('Testing',$row->environment);$this->assertSame($this->company->id,$row->company_id);}
+        if (app(EvidencePayloadStore::class)->schemaReady()) {
+            $second = $this->snapshot($objects);
+            $copies = SapSnapshotRow::where('sap_snapshot_id', $second->id)
+                ->whereIn('object_type', ['DownPayments', 'PurchaseDownPayments', 'Deposits'])->get()->keyBy('object_type');
+            $this->assertSame($snapshot->content_hash, $second->content_hash);
+            foreach ($rows as $row) {
+                $this->assertStringStartsWith(EvidencePayloadStore::PREFIX, $row->getRawOriginal('payload'));
+                $this->assertSame($row->getRawOriginal('payload'), $copies[$row->object_type]->getRawOriginal('payload'));
+                $this->assertSame($row->payload, $copies[$row->object_type]->payload);
+            }
+        }
         $this->assertTrue(app(\App\Services\Reconciliation\DocumentExposure::class)->hasDrawnAdvance(['DocTotal'=>'0','DownPaymentsToDraw'=>[['DocEntry'=>702,'GrossAmountToDraw'=>'200']]]));
         $this->assertSame(0,\App\Models\BankAllocation::where('sap_data_source_id',$this->source->id)->count());
         Http::assertSent(fn($request)=>str_contains($request->url(),'Deposits')&&$request->method()==='GET');

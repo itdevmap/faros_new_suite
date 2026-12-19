@@ -58,16 +58,24 @@ export async function mount(root){
         if(button.dataset.controlDialog){const dialog=root.querySelector('#'+CSS.escape(button.dataset.controlDialog));dialog.showModal();dialog.querySelector('input:not([type=hidden])')?.focus();}
         if(button.hasAttribute('data-control-close'))button.closest('dialog').close();
     });
+    const transfer = root.querySelector('dialog#bank-transfer');
+    if (transfer && (location.hash === '#bank-transfer' || transfer.hasAttribute('data-bank-transfer-retry'))) {
+        if (location.hash === '#bank-transfer') history.replaceState(history.state, '', location.pathname + location.search);
+        const trigger = root.querySelector('[data-control-dialog="bank-transfer"]');
+        trigger?.focus({preventScroll: true});
+        trigger?.click();
+    }
     try{
         // Start recovery before chart/other module setup can fail or delay it.
-        if(root.querySelector('[data-dashboard-display-pending]'))(await import('./dashboard-display.js?v=20261213-availability')).mountDashboardDisplay(root);
+        if(root.querySelector('[data-dashboard-display-pending]'))(await import('./dashboard-display.js?v=20261219-bank-live')).mountDashboardDisplay(root);
+        if(root.querySelector('[data-bank-issue-pending]'))(await import('./bank-issue-display.js')).mountBankIssueDisplay(root);
         if(root.querySelector('[data-bank-summary-pending]') && !root.querySelector('[data-bank-gl-pending]'))
             (await import('./bank-summary-refresh.js?v=20261213-speed')).mountBankSummary(root);
         if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js?v=4')).mount(root);
         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
-        if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
+        if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js?v=20261219-bank-live')).mount(root);
         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
-        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261214-parsing-recovery')).mount(root);
+        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261218-bank-document-tabs')).mount(root);
         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
         if(root.querySelector('[data-cash-operations]'))(await import('./wc-operations.js')).mount(root);
         root.dataset.ready='true';

@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 /** Display only; a paired subtotal never establishes WC readiness or company-wide balance. */
 class DashboardBankDifference
 {
-    public function read(User $actor, array $input): array
+    public function read(User $actor, array $input, bool $auditView = true): array
     {
         $f = Validator::make($input, [
             'company_ids' => 'required|array|min:1|max:100', 'company_ids.*' => 'required|integer|min:1|distinct',
@@ -30,7 +30,7 @@ class DashboardBankDifference
                 }
             }
         }
-        return DB::transaction(function () use ($actor, $f, $empty) {
+        return DB::transaction(function () use ($actor, $f, $empty, $auditView) {
             $out = $empty;
             $accounts = BankAccount::whereIn('company_id', $f['company_ids'])->where('environment', $f['environment'])
                 ->where('currency_code', $f['currency'])->where('is_active', true)
@@ -82,9 +82,11 @@ class DashboardBankDifference
             $out['partial'] = $out['value'] !== null && !$out['complete'];
             $out['status'] = $out['complete'] ? 'COMPLETE' : ($out['partial'] ? 'PARTIAL' : ($out['pending'] ? 'PREPARING' : 'UNAVAILABLE'));
             if($out['historical'] && $out['value']!==null)$out['status']='HISTORICAL_'.$out['status'];
-            app(AuditTrailService::class)->append('reports', 'reports.bank_difference_viewed', 'dashboard', actorId: $actor->id,
-                after: ['environment' => $f['environment'], 'status' => $out['status'],
-                    'counts' => ['paired' => $out['paired'], 'accounts' => $out['accounts']], 'description' => 'Bank/GL balance date '.$balanceDate.'; requested cutoff '.$f['cutoff']]);
+            if ($auditView) {
+                app(AuditTrailService::class)->append('reports', 'reports.bank_difference_viewed', 'dashboard', actorId: $actor->id,
+                    after: ['environment' => $f['environment'], 'status' => $out['status'],
+                        'counts' => ['paired' => $out['paired'], 'accounts' => $out['accounts']], 'description' => 'Bank/GL balance date '.$balanceDate.'; requested cutoff '.$f['cutoff']]);
+            }
             return $out;
         }, 3);
     }

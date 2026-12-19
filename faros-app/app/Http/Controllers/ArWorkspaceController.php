@@ -12,7 +12,7 @@ use Illuminate\Validation\Rule;
 
 class ArWorkspaceController extends Controller {
     private function enabled():void{abort_unless(config('v2.ar_workspace'),404);}
-    private function filters(Request $r):array{return $r->validate(['balance_basis'=>'nullable|in:snapshot,cutoff','due_state'=>'nullable|in:OVERDUE,DUE_TODAY,DUE_SOON,NOT_YET_DUE,DUE_DATE_UNVERIFIED,UNKNOWN,SETTLED,CANCELED','source_id'=>'nullable|integer|min:1','snapshot_id'=>'nullable|uuid','company_id'=>'nullable|integer|min:1','environment'=>['nullable',Rule::in(['Testing','Production'])],'cutoff'=>'nullable|date_format:Y-m-d|before_or_equal:today','currency'=>'nullable|regex:/^[A-Z]{3}$/D','document_key'=>'nullable|string|max:128','selected'=>'nullable|uuid','case_id'=>'nullable|uuid','task_id'=>'nullable|uuid','search'=>'nullable|uuid','card_hash'=>'nullable|regex:/^[a-f0-9]{64}$/D','sap_status'=>'nullable|in:OPEN,CLOSED,CANCELED,UNKNOWN,ACTIVE','workflow_status'=>'nullable|in:NO_REVIEW,draft,submitted,reviewed,approved,changes_requested,rejected','matching_status'=>['nullable',Rule::in(['MATCHED','PARTIAL_MATCH','UNMATCHED','NEEDS_REVIEW','DISCREPANCY','WAITING_SOURCE','EXCLUDED',ArExceptions::CLOSED_UNMATCHED])],'aging_bucket'=>'nullable|in:not_due,0_30,31_60,61_90,90_plus,unknown','evidence_type'=>['nullable',Rule::in(\App\Services\Reconciliation\InvoiceEvidenceFilter::TYPES)],'payment_from'=>'nullable|date_format:Y-m-d','payment_to'=>'nullable|date_format:Y-m-d','date_from'=>'nullable|date_format:Y-m-d','date_to'=>'nullable|date_format:Y-m-d|after_or_equal:date_from','amount_min'=>'nullable|string|max:32','amount_max'=>'nullable|string|max:32','sort'=>'nullable|in:invoice,date,due,amount,open,score','direction'=>'nullable|in:asc,desc','per_page'=>'nullable|integer|in:8,10,15,25,50','payment_state'=>'nullable|in:UNAPPLIED,PARTIALLY_APPLIED,APPLIED,PENDING_VERIFICATION']);}
+    private function filters(Request $r):array{return $r->validate(['balance_basis'=>'nullable|in:snapshot,cutoff','due_state'=>'nullable|in:OVERDUE,DUE_TODAY,DUE_SOON,NOT_YET_DUE,DUE_DATE_UNVERIFIED,UNKNOWN,SETTLED,CANCELED','source_id'=>'nullable|integer|min:1','snapshot_id'=>'nullable|uuid','company_id'=>'nullable|integer|min:1','environment'=>['nullable',Rule::in(['Testing','Production'])],'cutoff'=>'nullable|date_format:Y-m-d|before_or_equal:today','currency'=>'nullable|regex:/^[A-Z]{3}$/D','document_key'=>'nullable|string|max:128','selected'=>'nullable|uuid','case_id'=>'nullable|uuid','task_id'=>'nullable|uuid','search'=>'nullable|uuid','card_hash'=>'nullable|regex:/^[a-f0-9]{64}$/D','sap_status'=>'nullable|in:OPEN,CLOSED,CANCELED,UNKNOWN,ACTIVE','workflow_status'=>'nullable|in:NO_REVIEW,draft,submitted,reviewed,approved,changes_requested,rejected','balance_finding'=>['nullable',Rule::in(array_keys(\App\Services\Reconciliation\InvoiceBalanceFinding::LABELS))],'matching_status'=>['nullable',Rule::in(['MATCHED','PARTIAL_MATCH','UNMATCHED','NEEDS_REVIEW','DISCREPANCY','WAITING_SOURCE','EXCLUDED',...array_keys(\App\Services\Reconciliation\InvoiceMatchingStatus::LABELS)])],'aging_bucket'=>'nullable|in:not_due,0_30,31_60,61_90,90_plus,unknown','evidence_type'=>['nullable',Rule::in(\App\Services\Reconciliation\InvoiceEvidenceFilter::TYPES)],'payment_from'=>'nullable|date_format:Y-m-d','payment_to'=>'nullable|date_format:Y-m-d','date_from'=>'nullable|date_format:Y-m-d','date_to'=>'nullable|date_format:Y-m-d|after_or_equal:date_from','amount_min'=>'nullable|string|max:32','amount_max'=>'nullable|string|max:32','sort'=>'nullable|in:invoice,date,due,amount,open,score','direction'=>'nullable|in:asc,desc','per_page'=>'nullable|integer|in:8,10,15,25,50','payment_state'=>'nullable|in:UNAPPLIED,PARTIALLY_APPLIED,APPLIED,PENDING_VERIFICATION'] + \App\Services\Reconciliation\DocumentAnalysisPeriod::rules());}
     public function refreshSource(Request $r,int $source){
         $this->enabled();$d=$r->validate(['cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','request_key'=>'required|uuid']);
         try{
@@ -23,6 +23,7 @@ class ArWorkspaceController extends Controller {
 
     public function page(Request $r,array $definition,string $tab){
         $this->enabled();$f=$this->filters($r);$f['balance_basis']??='snapshot';
+        \App\Http\WorkspacePeriod::rememberAnalysis($r, $f);
         $search = app(\App\Http\WorkspaceDocumentSearch::class)->query($r, 'ar', $f['search'] ?? null);
         $handoff = null;
         $handoffId = $r->validate(['handoff_id' => 'nullable|uuid'])['handoff_id'] ?? null;
@@ -50,15 +51,19 @@ class ArWorkspaceController extends Controller {
         $case=null;if(!empty($f['case_id'])){$case=ReconciliationCase::where('module','ar')->whereIn('sap_data_source_id',$data['sources']->pluck('id'))->findOrFail($f['case_id']);app(ReconciliationWorkflow::class)->integrity($case);}
         $task=null;if(!empty($f['task_id'])){$task=ArExceptionTask::whereIn('sap_data_source_id',$data['sources']->pluck('id'))->findOrFail($f['task_id']);app(ArExceptions::class)->verify($task);}
         $resolutionResultId=$task?ArDocumentResult::whereIn('ar_analysis_run_id',collect($data['runs'])->where('sap_data_source_id',$task->sap_data_source_id)->pluck('id'))->where('family',$task->family)->where('source_key',$task->source_key)->where('matching_status','MATCHED')->value('id'):null;
-        $data['customerOptions'] = app(\App\Http\WorkspacePartnerOptions::class)
-            ->complete($r->user(), 'ar', $data['customerOptions'], $data['runs']);
+        if (! isset($data['documentDisplay'])) {
+            $data['customerOptions'] = app(\App\Http\WorkspacePartnerOptions::class)
+                ->complete($r->user(), 'ar', $data['customerOptions'], $data['runs']);
+        }
         $data['runsById'] = collect($data['runs'])->keyBy('id');
         $data['companiesById'] = Company::whereIn('id', $data['runsById']->pluck('company_id')->unique())
             ->get(['id', 'company_code', 'company_name'])->keyBy('id');
         $selectedRun = $data['runsById']->get($data['selected']?->ar_analysis_run_id);
         $bankLinks=[];$selected=$data['selectedData'];
-        if($selected&&$selectedRun&&app(AccessControl::class)->allows($r->user(),'bank.match.view',$selectedRun->company_id)){
-            $paymentKeys=$selected['family']==='IncomingPayments'?[$selected['source_key']]:array_values(array_unique(array_column(array_filter($selected['applications'],fn($a)=>$a['kind']==='payment'),'source_key')));
+        $paymentKeys = $selected === null ? [] : ($selected['family'] === 'IncomingPayments'
+            ? [$selected['source_key']]
+            : array_values(array_unique(array_column(array_filter($selected['applications'], fn ($a) => $a['kind'] === 'payment'), 'source_key'))));
+        if ($paymentKeys && $selectedRun && app(AccessControl::class)->allows($r->user(), 'bank.match.view', $selectedRun->company_id)) {
             foreach(\App\Models\ReconciliationSnapshot::where('module','bank')->where('sap_data_source_id',$selectedRun->sap_data_source_id)->where('cutoff','<=',$data['cutoff'])->orderByDesc('approved_at')->limit(100)->get() as $s){
                 $bankCase=ReconciliationCase::findOrFail($s->reconciliation_case_id);app(ReconciliationWorkflow::class)->integrity($bankCase);
                 if($bankCase->status!=='approved'||!hash_equals($s->content_hash,app(\App\Services\Reconciliation\SnapshotEvidence::class)->hash($s->payload))||$bankCase->content_hash!==$s->content_hash){throw new DomainException('AR_BANK_TRACE_INTEGRITY');}
@@ -71,7 +76,28 @@ class ArWorkspaceController extends Controller {
         return view('workspace.pages.ar-workspace',$data+['searchQuery'=>$search,'handoff'=>$handoff,'arEnhanced'=>true,'definition'=>$definition,'module'=>'ar','operational'=>true,'preview'=>['company'=>'Sesuai hak akses','as_of'=>$data['cutoff']],'case'=>$case,'task'=>$task,'resolutionResultId'=>$resolutionResultId,'assignees'=>$assignees,'bankLinks'=>$bankLinks,'selectedRun'=>$selectedRun,'error'=>null]);
     }
     private function refused(DomainException $e){$code=preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'AR_OPERATION_REFUSED';app(AuditTrailService::class)->append('ar','ar.operation_rejected','ar_workspace',actorId:auth()->id(),after:['reason_code'=>$code]);return back()->with('control_error',OperationMessage::forCode($code));}
-    public function analyze(Request $r){$this->enabled();try{$run=app(ArAnalysis::class)->request($r->user(),$r->all());return redirect()->route('workspace.show',['module'=>'ar','mode'=>'operational','tab'=>'Dashboard AR','source_id'=>$run->sap_data_source_id,'cutoff'=>$run->cutoff,'currency'=>$run->currency_code])->with('status','Analisis AR mengantre. Muat ulang untuk melihat hasil terverifikasi.');}catch(DomainException $e){return $this->refused($e);}}
+    public function analyze(Request $r)
+    {
+        $this->enabled();
+        $period = $r->validate(\App\Services\Reconciliation\DocumentAnalysisPeriod::rules(required: true));
+        try {
+            $run = app(\App\Services\Reconciliation\DocumentAnalysisResults::class)->request('ar', $r->user(), $r->all());
+            \App\Http\WorkspacePeriod::rememberAnalysis($r, $period);
+            $message = match ($run->status) {
+                'completed' => 'Hasil analisis AR yang tersedia dipakai untuk rentang pilihan.',
+                'failed' => OperationMessage::forCode($run->reason_code),
+                default => 'Analisis AR untuk rentang yang dipilih mengantre.',
+            };
+
+            return redirect()->route('workspace.show', [
+                'module' => 'ar', 'mode' => 'operational', 'tab' => 'Matching Workspace',
+                'source_id' => $run->sap_data_source_id, 'snapshot_id' => $run->sap_snapshot_id,
+                'cutoff' => $run->cutoff, 'currency' => $run->currency_code,
+            ] + $period)->with($run->status === 'failed' ? 'control_error' : 'status', $message);
+        } catch (DomainException $e) {
+            return $this->refused($e);
+        }
+    }
     public function search(Request $r)
     {
         $this->enabled();

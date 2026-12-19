@@ -8,6 +8,7 @@ use App\Services\Reconciliation\ArWorkspace;
 use App\Support\DashboardPage;
 use App\Support\OperationalDashboard;
 use App\Support\StatementPage;
+use App\Support\ViewLoadBudget;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,12 +19,11 @@ class WorkspaceController extends Controller
     public function dashboard(Request $request)
     {
         $access = app(AccessControl::class);
-        if (config('v2.command_center') && $request->query('monitoring') !== '0' && ! $request->boolean('details')
-            && ! $request->filled('tab') && ! $request->filled(['period_start', 'cutoff'])
-            && $access->companyIds($request->user(), 'bank.match.view')) {
-            return app(BankMatchingController::class)->center($request, config('faros.modules.bank'), 'Command Center', true);
+        if (! $request->filled('cutoff') && $request->filled('period_end')) {
+            $request->query->set('cutoff', $request->query('period_end'));
         }
         if (! $access->companyIds($request->user(), 'reports.view') && ! $request->boolean('details')
+            && ! $request->boolean('bank_difference_status')
             && ! $request->anyFilled(['tab', 'cutoff', 'period_start'])) {
             $today = now('Asia/Jakarta');
             $input = ['environment' => config('faros.data_partition'), 'currency' => 'IDR',
@@ -60,6 +60,8 @@ class WorkspaceController extends Controller
             ] + $request->query());
 
             return redirect()->to($url.($transfer ? '#bank-transfer' : ''));
+        } elseif ($module === 'bank' && in_array($tab, ['Temuan', 'Isu'], true)) {
+            $tab = 'Selisih & Issue';
         } elseif ($module === 'ar') {
             $tab = $tab === null ? $definition['tabs'][0] : (ArWorkspace::ALIASES[$tab] ?? $tab);
         } elseif ($module === 'ap') {
@@ -80,6 +82,8 @@ class WorkspaceController extends Controller
         }
         $tab ??= $definition['tabs'][0];
         abort_unless(in_array($tab, $validTabs, true), 404);
+        ViewLoadBudget::register($request, $module, $tab);
+        \App\Http\WorkspacePeriod::apply($request, $module, $tab);
 
         return match ($module) {
             'master-data' => app(MasterDataController::class)->page($request, $definition, $tab),

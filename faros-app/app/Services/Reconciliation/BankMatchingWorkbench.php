@@ -14,7 +14,10 @@ class BankMatchingWorkbench
         $runs = BankMatchingRun::select('id')->where('bank_account_id', $account->id)
             ->where('sap_snapshot_id', $snapshotId)->where('cutoff', $cutoff)->where('status', 'completed');
         $candidates = BankMatchCandidate::select('bank_match_result_id')->where('economic_key', $account->sap_data_source_id.':'.$glKey);
-        $results = BankMatchResult::select('id')->whereIn('bank_matching_run_id', $runs)->whereIn('id', $candidates);
+        $reserved = \App\Models\BankAllocationReservation::select('bank_match_result_id')
+            ->where('bank_account_id', $account->id)->where('gl_key', $glKey)->whereIn('state', ['ACTIVE', 'CONVERTED']);
+        $results = BankMatchResult::select('id')->whereIn('bank_matching_run_id', $runs)
+            ->where(fn ($query) => $query->whereIn('id', $candidates)->orWhereIn('id', $reserved));
 
         return BankMatchCurrent::select('bank_transaction_id')->where('bank_account_id', $account->id)
             ->whereIn('bank_match_result_id', $results);
@@ -63,7 +66,8 @@ class BankMatchingWorkbench
         foreach ($visible as $tx) {
             $state = $states->get($tx->id); $result = $state ? $results->get($state->bank_match_result_id) : null;
             $run = $result ? $runs->get($result->bank_matching_run_id) : null;
-            $stale = $run && ($run->sap_snapshot_id !== $snapshotId || $run->cutoff !== $cutoff || $run->source_version !== $context['source']->version || ($run->policy['engine_version']??null)!==SmartBankMatching::ENGINE || !app(BankReferenceException::class)->same($run->policy['reference_exception'] ?? null,$referenceException));
+            $stale = $run && ($run->sap_snapshot_id !== $snapshotId || $run->cutoff !== $cutoff || $run->source_version !== $context['source']->version || ($run->policy['engine_version']??null)!==SmartBankMatching::ENGINE || !app(BankReferenceException::class)->same($run->policy['reference_exception'] ?? null,$referenceException)
+                || ($result->reason_code === 'GROUP_EXACT_PROVISIONAL' && $run->status !== 'completed'));
             $status = $state?->matching_status ?? 'UNMATCHED';
             if ($state?->workflow_status === 'ON_HOLD') { $status = 'ON_HOLD'; }
             elseif ($stale && $state?->workflow_status !== 'FINALIZED') { $status = 'NEEDS_REVIEW'; }
@@ -71,13 +75,16 @@ class BankMatchingWorkbench
             $labels[$tx->id]['automatic_approved'] = $state?->workflow_status === 'FINALIZED' && $autoProofs->has($state->reconciliation_case_id) && $cases->get($state->reconciliation_case_id)?->status === 'approved';
             if ($status === 'UNMATCHED' && ! $result) { $labels[$tx->id]['label'] = 'Belum dianalisis'; }
             $labels[$tx->id]['automatic_proposal'] = $state?->workflow_status === 'FINALIZED' && $autoProofs->has($state->reconciliation_case_id) && $cases->get($state->reconciliation_case_id)?->status === 'approved';
+            $labels[$tx->id]['group'] = $payloads[$result?->id]['group'] ?? null;
         }
         $state = $selected ? $states->get($selected->id) : null;
         $result = $state ? $results->get($state->bank_match_result_id) : null;
         $resultPayload = $result ? $payloads[$result->id] : null;
         $scoreWeights = $result ? $runs->get($result->bank_matching_run_id)->policy['weights'] : [];
+        $groupForGl = $glKey && in_array($glKey, array_column($resultPayload['group']['allocations'] ?? [], 'gl_key'), true)
+            ? $resultPayload['selected_economic_key'] : null;
         $candidates = BankMatchCandidate::where('bank_match_result_id', $result?->id ?? '')
-            ->when($glKey, fn ($query, $key) => $query->where('economic_key', $account->sap_data_source_id.':'.$key))
+            ->when($glKey, fn ($query, $key) => $query->whereIn('economic_key', array_filter([$account->sap_data_source_id.':'.$key, $groupForGl])))
             ->orderBy('rank')->paginate($all ? 15 : 3, ['*'], 'candidate_page')->withQueryString();
         $cardEvidence = [];
         foreach ($candidates as $candidate) {
@@ -122,8 +129,8 @@ class BankMatchingWorkbench
         $statement = $selected ? ApprovedStatementSnapshot::findOrFail($selected->approved_statement_snapshot_id) : null;
         $original = $statement ? BankStatement::findOrFail($statement->bank_statement_id) : null;
         $manualAllowed = $state && $result && ! $state->reconciliation_case_id && ! in_array($state->workflow_status, ['ON_HOLD', 'RETURNED', 'REJECTED', 'FINALIZED'], true) && ! ($labels[$selected->id]['stale'] ?? true) && app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
-        $acceptAllowed = $manualAllowed && $result->reason_code === 'UNIQUE_EXACT_PROVISIONAL'
-            && ($glKey === null || ($resultPayload['selected_economic_key'] ?? null) === $account->sap_data_source_id.':'.$glKey);
+        $acceptAllowed = $manualAllowed && in_array($result->reason_code, ['UNIQUE_EXACT_PROVISIONAL', 'GROUP_EXACT_PROVISIONAL'], true)
+            && ($glKey === null || $groupForGl || ($resultPayload['selected_economic_key'] ?? null) === $account->sap_data_source_id.':'.$glKey);
         $access = app(AccessControl::class);
         $dismissAllowed = $result && ! $state->reconciliation_case_id && ! in_array($state->workflow_status, ['ON_HOLD', 'FINALIZED'], true)
             && ($access->allows($actor, 'bank.match.review', $account->company_id)

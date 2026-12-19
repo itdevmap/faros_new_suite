@@ -23,15 +23,17 @@ $opsAllowed = app(\App\Services\AccessControl::class)->allows(auth()->user(),'ad
 <html lang="id"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="faros-login-url" content="{{ route('login', ['expired' => 1], absolute: false) }}">
+<meta name="faros-view-budget-ms" content="{{ \App\Support\ViewLoadBudget::MILLISECONDS }}">
 <title>@yield('title') · FAROS</title>
-<link rel="stylesheet" href="{{ asset('css/faros.css') }}"><link rel="stylesheet" href="{{ asset('css/premium.css') }}">
+<link rel="icon" href="{{ asset('favicon.ico') }}?v={{ filemtime(public_path('favicon.ico')) }}" type="image/x-icon">
+<link rel="stylesheet" href="{{ asset('css/faros.css') }}?v={{ filemtime(public_path('css/faros.css')) }}"><link rel="stylesheet" href="{{ asset('css/premium.css') }}">
 <link rel="stylesheet" href="{{ asset('css/responsive-workspace.css') }}?v={{ filemtime(public_path('css/responsive-workspace.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/dashboard-v3.css') }}?v={{ filemtime(public_path('css/dashboard-v3.css')) }}">
 <script src="{{ asset('js/faros.js') }}" defer></script><script src="{{ asset('js/premium.js') }}?v={{ filemtime(public_path('js/premium.js')) }}" defer></script>
 <script src="{{ asset('js/responsive-tables.js') }}?v={{ filemtime(public_path('js/responsive-tables.js')) }}" defer></script>
 </head><body class="premium-page">
 <a class="skip-link" href="#main-content">Lewati ke konten</a>
-<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ ($dashboard2??false)?' v3-bank-consolidation':'' }}{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ filemtime(public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
-<link rel="stylesheet" href="{{ asset('css/dashboard-v3.css') }}">
+<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ filemtime(public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
 @if($isStatements)<link rel="stylesheet" href="{{ asset('css/statements-v3.css') }}">@endif
 @if($isBank)<link rel="stylesheet" href="{{ asset('css/bank-v3.css') }}">@endif
 @if($isAr && !($arEnhanced??false))<link rel="stylesheet" href="{{ asset('css/ar-v3.css') }}">@endif
@@ -42,9 +44,9 @@ $opsAllowed = app(\App\Services\AccessControl::class)->allows(auth()->user(),'ad
 @if($isWc)<link rel="stylesheet" href="{{ asset('css/wc-operations.css') }}">@endif
 @if(!$isFinanceDashboard || $isV2Dashboard)<link rel="stylesheet" href="{{ asset('css/operations-v3.css') }}">@endif
 @if(($isManagement || request()->routeIs('management.show')) && !$isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/management-reports.css') }}">@endif
-@if(!$isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/workspace-parity.css') }}">@endif
-@if($isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/premium-dashboard.css') }}">@endif
-<link rel="stylesheet" href="{{ asset('css/canonical-pages.css') }}">
+@if(!$isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/workspace-parity.css') }}?v={{ filemtime(public_path('css/workspace-parity.css')) }}">@endif
+@if($isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/premium-dashboard.css') }}?v={{ filemtime(public_path('css/premium-dashboard.css')) }}">@endif
+<link rel="stylesheet" href="{{ asset('css/canonical-pages.css') }}?v={{ filemtime(public_path('css/canonical-pages.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/workspace-shell.css') }}?v={{ filemtime(public_path('css/workspace-shell.css')) }}">
 @if(($v2Workspace ?? false) || (config('v2.batch_actions') && $isOperational && ($isBank || $isAr || $isAp)))<link rel="stylesheet" href="{{ asset('css/reconciliation-v2.css') }}?v={{ filemtime(public_path('css/reconciliation-v2.css')) }}">@endif
 @include('layouts.workspace-sidebar')

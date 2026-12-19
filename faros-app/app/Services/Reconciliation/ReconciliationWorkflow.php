@@ -148,11 +148,18 @@ class ReconciliationWorkflow
 
                 return $old;
             }
-            $e = app(SnapshotEvidence::class)->readBank($d['sap_snapshot_id'], $account->id, $d['cutoff']);
-            app(BankReconciliation::class)->account($account->id, $e);
-            $s = $e['snapshot'];
-            unset($e); // Release payload before independently preparing the draft.
-            $p = $d['kind'] === 'transfer' ? app(BankReconciliation::class)->transfer($d['left'], $d['right'], $d['cutoff']) : app(BankReconciliation::class)->prepare($account->id, $d['sap_snapshot_id'], $d['cutoff'], $d);
+            $bank = app(BankReconciliation::class);
+            if ($d['kind'] === 'transfer') {
+                $e = app(SnapshotEvidence::class)->readBank($d['sap_snapshot_id'], $account->id, $d['cutoff']);
+                $bank->account($account->id, $e);
+                $s = $e['snapshot'];
+                unset($e);
+                $p = $bank->transfer($d['left'], $d['right'], $d['cutoff']);
+            } else {
+                // prepare() authenticates the full snapshot and account before resolving the allocation.
+                $p = $bank->prepare($account->id, $d['sap_snapshot_id'], $d['cutoff'], $d);
+                $s = SapSnapshot::findOrFail($p['snapshot_id']);
+            }
             if ($d['kind'] === 'transfer' && ! in_array($account->id, array_column($p['legs'], 'account_id'), true)) {
                 throw new DomainException('BANK_TRANSFER_PRIMARY_ACCOUNT');
             }

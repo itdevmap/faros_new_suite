@@ -1,9 +1,12 @@
 <section class="wb-card bank-worker-panel" data-bank-worker data-state="{{ $bankWorker['state'] }}" data-status-url="{{ route('bank.worker.status', ['account_id' => $account->id]) }}" data-source-revision="{{ request()->attributes->get('faros.context')['revision'] ?? '' }}" aria-labelledby="bank-worker-title">
     <div class="bank-worker-copy">
-        <div class="bank-worker-heading"><h2 id="bank-worker-title"><x-ui.icon name="sync" :size="20"/>Status Proses Rekonsiliasi</h2><span class="control-pill {{ $bankWorker['running'] ? 'yes' : '' }}" data-bank-worker-badge>{{ $bankWorker['label'] }}</span></div>
-        <p data-bank-worker-message role="status" aria-live="polite">{{ $bankWorker['message'] }}</p>
-        <small data-bank-worker-checked>Terakhir diperiksa: {{ $bankWorker['checked_at'] }}</small>
-        <details><summary>Tentang pemulihan proses</summary><p>Aktivasi melanjutkan antrean FAROS yang sudah tersimpan melalui proses asli. Pencocokan dan approval tetap mengikuti bukti serta hak akses masing-masing pekerjaan. Satu proses rekonsiliasi melayani instalasi ini.</p></details>
+        <div class="bank-worker-heading"><h2 id="bank-worker-title"><x-ui.icon name="sync" :size="20"/>Status Proses Rekonsiliasi</h2><span class="control-pill {{ $bankWorker['running'] ? 'yes' : '' }}" data-bank-worker-badge role="status">{{ $bankWorker['label'] }}</span></div>
+        <details>
+            <summary>Rincian proses</summary>
+            <p data-bank-worker-message role="status" aria-live="polite">{{ $bankWorker['message'] }}</p>
+            <small data-bank-worker-checked>Terakhir diperiksa: {{ $bankWorker['checked_at'] }}</small>
+            <p>Aktivasi melanjutkan antrean FAROS yang sudah tersimpan. Pencocokan dan approval mengikuti bukti serta hak akses masing-masing pekerjaan.</p>
+        </details>
         <p data-bank-worker-feedback role="alert" hidden></p>
     </div>
     <div class="bank-worker-actions">

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\{Role,User};
 use App\Services\{OperationalTelemetry,SecurityCatalog};
+use App\Support\ViewLoadBudget;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -25,6 +26,31 @@ class PerformanceTelemetryTest extends TestCase
     public function test_unprivileged_user_cannot_read_infrastructure_status(): void
     {
         $this->actingAs(User::factory()->create())->getJson('/sap/worker/status')->assertForbidden();
+    }
+
+    public function test_dashboard_reports_the_one_second_view_budget_and_server_timing(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/dashboard')->assertOk()
+            ->assertHeader('X-Faros-View-Budget-Ms', '1000')->assertHeader('Server-Timing');
+        $views = app(OperationalTelemetry::class)->recentViewLoads();
+        $this->assertContains('dashboard.main', array_column($views, 'view'));
+    }
+
+    public function test_ready_and_preparing_samples_are_counted_separately_at_the_one_second_threshold(): void
+    {
+        $html = new \Illuminate\Http\Response('<main data-dashboard-display-pending></main>');
+        $html->headers->set('Content-Type', 'text/html');
+        $this->assertSame('preparing', ViewLoadBudget::phase($html));
+        $html->setContent('<main data-bank-difference-pending="0"></main>');
+        $this->assertSame('ready', ViewLoadBudget::phase($html));
+
+        $stats = app(OperationalTelemetry::class)->viewLoads([
+            ['view' => 'bank.matching', 'view_phase' => 'ready', 'duration_ms' => 1000],
+            ['view' => 'bank.matching', 'view_phase' => 'ready', 'duration_ms' => 1001],
+            ['view' => 'bank.matching', 'view_phase' => 'preparing', 'duration_ms' => 150],
+        ]);
+        $this->assertSame([1, 0], array_column($stats, 'over_1000_ms'));
+        $this->assertSame([1001, 150], array_column($stats, 'p95_ms'));
     }
 
     public function test_display_uniqueness_is_source_revision_bound_and_shared_across_actors(): void

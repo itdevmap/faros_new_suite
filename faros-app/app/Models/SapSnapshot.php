@@ -17,6 +17,21 @@ class SapSnapshot extends Model
 
     protected $dateFormat = 'Y-m-d H:i:s.u';
 
+    public const ACTIVE_PUBLICATION = 'active_publication';
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(self::ACTIVE_PUBLICATION, function (Builder $query): void {
+            $query->whereNotExists(AuditEvent::selectRaw('1')->whereColumn('entity_id', 'sap_snapshots.id')
+                ->where('action', 'sync.snapshot_archived')->whereNotExists(
+                    AuditEvent::from('audit_events as restoration')->selectRaw('1')
+                        ->whereColumn('restoration.entity_id', 'audit_events.entity_id')
+                        ->whereColumn('restoration.sequence', '>', 'audit_events.sequence')
+                        ->where('restoration.action', 'sync.snapshot_restored')
+                ));
+        });
+    }
+
     public function scopeWithPublicationSequence(Builder $query): Builder
     {
         return $query->select('sap_snapshots.*')->selectSub(

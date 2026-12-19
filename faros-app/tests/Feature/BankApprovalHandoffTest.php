@@ -2,7 +2,7 @@
 namespace Tests\Feature;
 
 use App\Models\{BankAllocation,BankMatchCurrent,BankMatchResult,ReconciliationCase,User};
-use App\Services\{GlobalSourceContext,SecurityAdministration,TestingWorkflowAccess};
+use App\Services\{GlobalSourceContext,SecurityAdministration,WorkflowIndependence};
 use App\Services\Reconciliation\{SmartBankMatching,ReconciliationWorkflow,BankMatchingState};
 use DomainException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -33,7 +33,9 @@ class BankApprovalHandoffTest extends TestCase
     public function test_matched_handoff_creates_only_draft_then_existing_independent_stages_finalize():void
     {
         $r=$this->matchBank();$this->assertSame('MATCHED',$r->matching_status);$rev=$this->context($this->maker);
-        $this->get($this->url())->assertOk()->assertSee('data-bank-accept-draft',false)->assertSee('Terima Saran ke Draft')->assertSee('belum final; lanjutkan pengajuan/review/approval');
+        $page = $this->get($this->url())->assertOk()->assertSee('data-bank-accept-draft',false)->assertSee('Terima Saran ke Draft')->assertSee('belum final; lanjutkan pengajuan/review/approval');
+        $this->assertSame(1, substr_count($page->getContent(), 'data-bank-accept-draft'));
+        $this->assertSame(1, substr_count($page->getContent(), 'action="'.route('bank.matching.accept').'"'));
         $this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());$input=['result_ids'=>[$r->id],'request_key'=>(string)Str::uuid(),'_source_revision'=>$rev];
         $this->post('/bank/matching/accept',array_replace($input,['_source_revision'=>'wrong']))->assertConflict();
         $res=$this->post('/bank/matching/accept',$input)->assertRedirect();$c=ReconciliationCase::where('sap_data_source_id',$this->source->id)->sole();$this->assertSame('draft',$c->status);$this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
@@ -41,7 +43,7 @@ class BankApprovalHandoffTest extends TestCase
         $this->post('/bank/matching/accept',$input)->assertRedirect();$this->assertSame(1,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
         $w=app(ReconciliationWorkflow::class);$w->transition($this->maker,$c->id,'submit',$c->version);$c->refresh();
         try { $w->transition($this->maker,$c->id,'review',$c->version);$this->fail('Maker self-review accepted'); } catch(DomainException $e) { $this->assertSame('RECON_INDEPENDENCE_REQUIRED',$e->getMessage()); }
-        $this->assertTrue(app(TestingWorkflowAccess::class)->overlaps($this->maker,'Production',$this->company->id,[$this->maker->id]));
+        $this->assertTrue(app(WorkflowIndependence::class)->overlaps($this->maker,[$this->maker->id]));
         $w->transition($this->reviewer,$c->id,'review',$c->version);$c->refresh();$w->transition($this->approver,$c->id,'approve',$c->version);
         $this->assertSame('approved',$c->fresh()->status);$this->assertSame(1,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
         $this->get($this->url())->assertOk()->assertDontSee('data-bank-accept-draft',false);

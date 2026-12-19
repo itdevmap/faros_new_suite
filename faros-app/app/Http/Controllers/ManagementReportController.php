@@ -7,6 +7,8 @@ use App\Models\Company;
 use App\Models\ManagementReport;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
+use App\Services\Reconciliation\BankDisplayReadScope;
+use App\Services\Reconciliation\DashboardBankDifference;
 use App\Services\Reporting\ManagementReports;
 use App\Support\DashboardPage;
 use App\Support\OperationalDashboard;
@@ -26,7 +28,7 @@ class ManagementReportController extends Controller
             app(AccessControl::class)->authorize($r->user(), 'reports.view');
         }$tab = $r->validate(['tab' => ['nullable', Rule::in(ManagementReports::TABS)], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'history_page' => ['nullable', 'integer', 'min:1', 'max:1000']])['tab'] ?? 'Ringkasan';
         $dashboardDisplay = null;
-        $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
+        $bankStatus = $report === null && $r->boolean('bank_difference_status');
         $error = null;
         $analysis = null;
         $input = array_replace(['company_ids' => $ids, 'environment' => config('faros.data_partition'), 'currency' => 'IDR', 'period_start' => CarbonImmutable::now('Asia/Jakarta')->startOfMonth()->toDateString(), 'cutoff' => now('Asia/Jakarta')->toDateString(), 'sla_hours' => 48, 'ar_control' => null, 'ap_control' => null], $r->only('company_ids', 'environment', 'source_id', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours'));
@@ -50,13 +52,26 @@ class ManagementReportController extends Controller
                     $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),$input);
                     if($default){$input['cutoff']=$default;$input['period_start']=CarbonImmutable::parse($default)->startOfMonth()->toDateString();}
                 }
+                if ($bankStatus) {
+                    $revision = $r->attributes->get('faros.context')['revision'] ?? '';
+                    abort_unless(($r->query('source_revision') ?? '') === $revision, 409);
+                    $bank = app(BankDisplayReadScope::class)->run(fn () => app(DashboardBankDifference::class)
+                        ->read($r->user(), array_replace($input, ['balance_date_mode' => 'latest_available']), auditView: false));
+                    abort_if($bank['status'] === 'NOT_AUTHORIZED', 403);
+
+                    return response()->json(app(DashboardPage::class)->bankCard($bank, $bank['value'], $input), 200, [
+                        'Cache-Control' => 'private, no-store',
+                    ]);
+                }
                 if ($tab === 'Ringkasan' && !$r->boolean('details') && config('v2.dashboard_async_display')) {
                     $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('financial', $r->user(), $input);
                     $analysis = $dashboardDisplay['data']['analysis'] ?? null;
+                    $displayStatus = $r->boolean('display_status');
                     // A ready report may still contain a deferred Bank-to-GL component.
                     // Refresh that cheap, authorized component on status GETs as well
                     // as page reads; never repeat the complete report calculation.
-                    if (empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']) || !empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']['pending'])) {
+                    if (!($displayStatus && $r->boolean('summary_only'))
+                        && (empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']) || !empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']['pending']))) {
                         $difference = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($r->user(),array_replace($input,['balance_date_mode'=>'latest_available'])));
                         $dashboardDisplay['bank_evidence']=$difference;
                         if (!empty($dashboardDisplay['data'])) {
@@ -68,7 +83,7 @@ class ManagementReportController extends Controller
                     $dashboardDisplay['bank_pending']=!empty($bank['pending']);
                     $dashboardDisplay['bank_revision']=$bank ? hash('sha256',json_encode($bank,JSON_THROW_ON_ERROR)) : null;
                     $dashboardDisplay['document_revision']=hash('sha256',json_encode($dashboardDisplay['data']['dashboard']['document_portfolio']??[],JSON_THROW_ON_ERROR));
-                    if ($r->boolean('display_status')) {
+                    if ($displayStatus) {
                         return response(json_encode(['status'=>$dashboardDisplay['status'],'prepared_at'=>$dashboardDisplay['prepared_at'] ?? null,
                             'bank_pending'=>$dashboardDisplay['bank_pending'],'bank_revision'=>$dashboardDisplay['bank_revision'],
                             'document_revision'=>$dashboardDisplay['document_revision']],JSON_THROW_ON_ERROR),200,
@@ -80,23 +95,8 @@ class ManagementReportController extends Controller
             }
         } catch (DomainException $e) {
             $svc->rejected($r->user(), 'REPORT_CALCULATION_REFUSED');
+            abort_if($bankStatus, 422, 'Bank Difference belum dapat dihitung untuk filter ini.');
             $error = 'Laporan belum dapat dihitung: '.$e->getMessage().'. Periksa sumber dan hak akses terkait.';
-        }
-        $historyIds = $ids;
-        foreach (['bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view'] as $right) {
-            $historyIds = array_values(array_intersect($historyIds, app(AccessControl::class)->companyIds($r->user(), $right)));
-        }
-        $history = ManagementReport::whereRaw('JSON_CONTAINS(?, member_company_ids)', [json_encode(array_map('intval', $historyIds))])->where('environment', $input['environment'])->where('currency_code', $input['currency'])->orderByDesc('captured_at')->orderByDesc('id')->paginate(10, ['id', 'creator_id', 'captured_at', 'cutoff', 'currency_code'], 'history_page')->withQueryString();
-        $data = match ($tab) {
-            'Bank' => $analysis['banks'] ?? [],'AR' => array_values(array_filter($analysis['documents'] ?? [], fn ($d) => $d['module'] === 'ar')),'AP' => array_values(array_filter($analysis['documents'] ?? [], fn ($d) => $d['module'] === 'ap')),'Exceptions' => $analysis['exceptions'] ?? [],'SLA' => $analysis['sla'] ?? [],default => $analysis['companies'] ?? []
-        };
-        $page = (int) $r->query('rows_page', 1);
-        $rows = new LengthAwarePaginator(array_slice($data, ($page - 1) * 15, 15), count($data), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'rows_page']);
-        $canExport = $analysis !== null;
-        foreach ($analysis['access_company_ids'] ?? [] as $id) {
-            if (! app(AccessControl::class)->allows($r->user(), 'reports.export', (int) $id)) {
-                $canExport = false;
-            }
         }
         $managementWorkspace = true;
         $operational = true;
@@ -119,7 +119,23 @@ class ManagementReportController extends Controller
             }
             $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
 
-            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardDisplay', 'dashboardWorkspace', 'tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));
+            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardDisplay', 'dashboardWorkspace', 'tab', 'input', 'error', 'analysis', 'report', 'managementWorkspace', 'operational', 'preview'));
+        }
+
+        $companies = Company::whereIn('id', $ids)->orderBy('company_code')->get();
+        $historyRights = app(AccessControl::class)->companyScopes($r->user(), ['bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view']);
+        $historyIds = array_values(array_intersect($ids, ...array_values($historyRights)));
+        $history = ManagementReport::whereRaw('JSON_CONTAINS(?, member_company_ids)', [json_encode(array_map('intval', $historyIds))])->where('environment', $input['environment'])->where('currency_code', $input['currency'])->orderByDesc('captured_at')->orderByDesc('id')->paginate(10, ['id', 'creator_id', 'captured_at', 'cutoff', 'currency_code'], 'history_page')->withQueryString();
+        $data = match ($tab) {
+            'Bank' => $analysis['banks'] ?? [],'AR' => array_values(array_filter($analysis['documents'] ?? [], fn ($d) => $d['module'] === 'ar')),'AP' => array_values(array_filter($analysis['documents'] ?? [], fn ($d) => $d['module'] === 'ap')),'Exceptions' => $analysis['exceptions'] ?? [],'SLA' => $analysis['sla'] ?? [],default => $analysis['companies'] ?? []
+        };
+        $page = (int) $r->query('rows_page', 1);
+        $rows = new LengthAwarePaginator(array_slice($data, ($page - 1) * 15, 15), count($data), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'rows_page']);
+        $canExport = $analysis !== null;
+        foreach ($analysis['access_company_ids'] ?? [] as $id) {
+            if (! app(AccessControl::class)->allows($r->user(), 'reports.export', (int) $id)) {
+                $canExport = false;
+            }
         }
 
         return view(\App\Support\ManagementPage::VIEW, compact('tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview'));

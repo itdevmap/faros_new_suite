@@ -35,21 +35,25 @@
                 <span class="control-data-label">{{ $financialPage['label'] ?? 'Data FAROS' }} ? {{ $environment ?? config('faros.data_partition') }}@if($contextPeriodEnd) ? Cut-off {{ $contextPeriodEnd }}@endif</span>
             </x-ui.workspace-heading-info>
         </div>
-        <img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true">
         <button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang"><x-ui.icon name="sync" :size="18"/></button>
     </section>
 
     <nav class="control-tabs ops-tabs bank-workspace-tabs" aria-label="Rekonsiliasi Bank" data-bank-workspace-tabs>
         @foreach($definition['tabs'] as $name)
-            <a data-premium-nav href="{{ route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => $name] + $bankWorkspaceContext) }}" @if($tab === $name) aria-current="page" @endif>
-                <x-ui.icon :name="$bankTabs[$name]" :size="19"/><span>{{ $name }}</span>
+            @php
+                $tabContext = $name === 'Matching' && ($tab === 'Selisih & Issue' || request()->boolean('issue_evidence'))
+                    ? (\App\Http\BankMatchingPeriod::previous(request()) ?: array_intersect_key($bankWorkspaceContext, array_flip(['account_id', 'environment'])))
+                    : $bankWorkspaceContext;
+            @endphp
+            <a data-premium-nav href="{{ route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => $name] + $tabContext) }}" @if($tab === $name) aria-current="page" @endif>
+                <x-ui.icon :name="$bankTabs[$name]" :size="19"/><span>{{ $definition['tab_labels'][$name] ?? $name }}</span>
             </a>
         @endforeach
     </nav>
 
     <div class="bank-workspace-content" data-bank-tab-content="{{ $tab }}">
         @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
-        @if(session('control_error') || !empty($error))<p class="control-feedback error" role="alert">{{ session('control_error') ?? $error }}</p>@endif
+        @if(session('control_error') || ($tab !== 'Bank-to-GL' && !empty($error)))<p class="control-feedback error" role="alert">{{ session('control_error') ?? $error }}</p>@endif
         @if($errors->any())
             <div class="control-feedback error" role="alert">
                 Belum disimpan.

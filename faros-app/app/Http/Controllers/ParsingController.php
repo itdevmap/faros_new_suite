@@ -11,9 +11,12 @@ use App\Services\Parsing\ParsingProgress;
 use App\Services\Parsing\PdfPreview;
 use App\Services\Parsing\StatementParsing;
 use App\Services\Parsing\StatementWorkflow;
+use App\Services\Parsing\StatementWorkflowView;
 use App\Support\OperationMessage;
+use App\Support\StatementPage;
 use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ParsingController extends Controller
 {
@@ -50,6 +53,11 @@ class ParsingController extends Controller
     public function requestParse(Request $r, string $import)
     {
         $source = $this->source($r, $import, 'bank.statement.upload');
+        $tab = StatementPage::dialogReturnTab($r) ?? 'Email Inbox';
+        $url = StatementPage::documentUrl($source->id, $tab, true, [
+            'environment' => $source->environment,
+            'document_detail' => $r->boolean('return_to_detail') ? 1 : null,
+        ]);
         $input = $r->only('request_key', 'mapping');
         if (is_array($input['mapping']['columns'] ?? null)) {
             $input['mapping']['columns'] = array_filter($input['mapping']['columns'], fn ($v) => $v !== null && $v !== '');
@@ -57,10 +65,11 @@ class ParsingController extends Controller
         try {
             $run = app(StatementParsing::class)->request($r->user(), $source->id, $input);
         } catch (DomainException $e) {
-            return $this->failure($r, $e, $source->environment);
+            return $this->failure($r, $e, $url);
         }
 
-        return redirect()->route('workspace.show', ['module' => 'statements', 'mode' => 'operational', 'tab' => $source->format === 'pdf' ? 'PDF OCR Review' : 'Spreadsheet Mapping', 'import_id' => $source->id, 'environment' => $source->environment])->with('status', 'Parsing telah mengantre atau sudah diminta sebelumnya. Periksa progres aktual dan hasil validasi sumber.');
+        return redirect()->to($url)
+            ->with('status', 'Parsing telah mengantre atau sudah diminta sebelumnya. Periksa progres aktual dan hasil validasi sumber.');
     }
 
     public function status(Request $r, string $run)
@@ -144,19 +153,43 @@ class ParsingController extends Controller
 
     private function action(Request $r, BankStatement $s, callable $callback)
     {
+        $tab = StatementPage::dialogReturnTab($r);
+        $action = $r->route()?->getName();
+        if ($tab === null && in_array($action, ['statement.submit', 'statement.correct'], true)) {
+            $tab = 'Email Inbox';
+        }
+        $scope = ['environment' => $s->environment] + $r->validate([
+            'workflow_stage' => ['nullable', Rule::in(array_keys(StatementWorkflowView::QUEUES))],
+            'company_id' => ['nullable', 'integer', 'min:1'],
+            'account_id' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $url = $tab === null
+            ? StatementPage::reviewUrl($s->id, $scope)
+            : StatementPage::documentUrl($s->statement_import_id, $tab, $r->boolean('return_inspection'), [
+                'document_detail' => $r->boolean('return_to_detail') ? 1 : null,
+            ] + $scope);
+
         try {
             $callback();
         } catch (DomainException $e) {
-            return $this->failure($r, $e, $s->environment, $s->id);
+            return $this->failure($r, $e, $url);
         }
 
-        return redirect()->route('workspace.show', ['module' => 'statements', 'mode' => 'operational', 'tab' => 'Review & Approval', 'statement_id' => $s->id, 'environment' => $s->environment])->with('status', 'Tindakan tersimpan. Approval rekening koran hanya membuka kelayakan rekonsiliasi; bukan Bank Matched atau pelunasan AR/AP.');
+        $message = match ($action) {
+            'statement.submit' => 'Dokumen sudah diajukan. Reviewer dapat membuka antrean Menunggu review.',
+            'statement.review' => 'Review bukti tersimpan. Dokumen masuk antrean Menunggu approval.',
+            'statement.return' => 'Dokumen dikembalikan ke maker untuk diperbaiki.',
+            'statement.approve' => 'Dokumen disetujui dan siap digunakan untuk rekonsiliasi bank.',
+            default => 'Koreksi dokumen tersimpan.',
+        };
+
+        return redirect()->to($tab === null ? StatementPage::reviewQueueUrl($scope) : $url)->with('status', $message);
     }
 
-    private function failure(Request $r, DomainException $e, string $environment, ?string $statement = null)
+    private function failure(Request $r, DomainException $e, string $url)
     {
-        app(AuditTrailService::class)->append('statements', 'operation.rejected', 'statement_processing', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^(STATEMENT|PARSER|INTAKE|DECIMAL)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'STATEMENT_POLICY_REJECTED']);
+        app(AuditTrailService::class)->append('statements', 'operation.rejected', 'statement_processing', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^(STATEMENT|PARSER|INTAKE|DECIMAL|APPROVAL)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'STATEMENT_POLICY_REJECTED']);
 
-        return redirect()->route('workspace.show', ['module' => 'statements', 'mode' => 'operational', 'tab' => 'Review & Approval', 'statement_id' => $statement, 'environment' => $environment])->with('control_error', OperationMessage::forCode($e->getMessage()));
+        return redirect()->to($url)->with('control_error', OperationMessage::forCode($e->getMessage()));
     }
 }

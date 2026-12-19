@@ -55,8 +55,23 @@ class OperationalDashboard
     public function withDocumentPortfolio(array $dashboard,array $portfolio):array
     {
         $dashboard['document_portfolio']=$portfolio;
-        foreach(['ar','ap'] as $module){$p=$portfolio[$module];if(!$p['enabled'])continue;$dashboard[$module]=$p['display_amount'];
-            foreach($dashboard['progress'] as &$progress){if($progress['module']===$module){$progress['done']=$p['scope_complete']?$p['done']+$p['partial_matches']:null;$progress['total']=$p['scope_complete']?$p['documents']:null;$progress['unit']='invoice matched';}}unset($progress);
+        foreach (['ar', 'ap'] as $module) {
+            $p = $portfolio[$module];
+            if (! $p['enabled']) {
+                continue;
+            }
+            $dashboard[$module] = $p['display_amount'];
+            $counts = $p['scope_complete']
+                ? \App\Services\Reconciliation\InvoiceReconciliationProgress::totals(
+                    $p['documents'], $p['excluded'], $p['done'], $p['partial_matches'], $p['closed_unmatched'],
+                )
+                : ['total' => null, 'done' => null, 'closed_check' => null];
+            foreach ($dashboard['progress'] as &$progress) {
+                if ($progress['module'] === $module) {
+                    $progress = array_replace($progress, $counts, ['unit' => 'invoice']);
+                }
+            }
+            unset($progress);
         }
         return $dashboard;
     }

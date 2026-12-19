@@ -42,7 +42,7 @@ class BankPartnerNameMatcher
                 $specific = array_diff($name, self::GENERIC);
                 if (!$specific || ($count === 1 && strlen($name[0]) < 10) || strlen(implode('', $name)) < 8) { continue; }
                 if ($this->contains($bank, $name)) {
-                    $hits[$code] ??= ['method'=>'normalized_full_name', 'matched_tokens'=>$count];
+                    $hits[$code] ??= ['method'=>'normalized_full_name', 'matched_tokens'=>$count, 'native_name'=>$name];
                     continue;
                 }
                 // A shortened name must be the terminal prefix of a native name, never an arbitrary fuzzy substring.
@@ -50,7 +50,7 @@ class BankPartnerNameMatcher
                     $prefix = array_slice($name, 0, $take);
                     if ($take/$count < 0.6 || strlen(implode('', $prefix)) < 12 || !array_diff($prefix, self::GENERIC)) { continue; }
                     if (array_slice($bank, -$take) === $prefix) {
-                        $hits[$code] ??= ['method'=>'unique_terminal_name_prefix', 'matched_tokens'=>$take];
+                        $hits[$code] ??= ['method'=>'unique_terminal_name_prefix', 'matched_tokens'=>$take, 'native_name'=>$name];
                         break;
                     }
                 }
@@ -61,7 +61,26 @@ class BankPartnerNameMatcher
         if (count($codes) !== 1 || count($catalog[$codes[0]]['types']) !== 1) {
             return array_replace($empty, ['status'=>'ambiguous', 'candidate_codes'=>$codes]);
         }
-        return array_replace($empty, $hits[$codes[0]], ['status'=>'matched', 'code'=>(string)$codes[0], 'candidate_codes'=>$codes]);
+        $hit = $hits[$codes[0]];
+        $name = $hit['native_name'] ?? [];
+        // A shortened claimant in a journal must be unambiguous in the source catalog.
+        if ($name && $hit['method'] === 'normalized_full_name' && in_array('PERDIN', $bank, true)) {
+            $surname = end($name);
+            $hit['unique_surname'] = true;
+            foreach ($catalog as $code => $known) {
+                if ($code === $codes[0]) {
+                    continue;
+                }
+                foreach ($known['names'] as $otherName) {
+                    if (end($otherName) === $surname) {
+                        $hit['unique_surname'] = false;
+                        break 2;
+                    }
+                }
+            }
+        }
+
+        return array_replace($empty, $hit, ['status'=>'matched', 'code'=>(string)$codes[0], 'candidate_codes'=>$codes]);
     }
 
     public function verify(?array $resolution, array $partner): array

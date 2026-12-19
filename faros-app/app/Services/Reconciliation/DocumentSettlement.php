@@ -24,6 +24,11 @@ abstract class DocumentSettlement
 
     protected function validatePaymentTotal(array $payment, string $sum, ?string $capacity): void {}
 
+    protected function paymentWithholdingProofs(array $payments, array $invoices, array $journals, string $currency, string $local, string $cutoff): array
+    {
+        return [];
+    }
+
     public function paymentAllocationCapacity(array $payment, ?string $cash, string $currency, string $lc, array $journals): ?string
     {
         return $cash;
@@ -48,7 +53,7 @@ abstract class DocumentSettlement
 
     /** @internal Read-only controller preview, using its freshly verified evidence.
      * Financial workflow mutations always call prepare() and independently re-read evidence. */
-    public function previewVerified(array $e, string $cutoff, string $currency, string $control, #[\SensitiveParameter] ?string $bp = null, bool $isolatePaymentConflicts = false): array
+    public function previewVerified(array $e, string $cutoff, string $currency, string $control, #[\SensitiveParameter] ?string $bp = null, bool $isolatePaymentConflicts = false, ?array $paymentInvoices = null): array
     {
         $this->economicIndex = [];
         $snapshotId = $e['snapshot']->id;
@@ -151,6 +156,9 @@ abstract class DocumentSettlement
         $creditViews = [];
         $paymentCapacity = [];
         $creditCapacity = [];
+        $withholding = $this->paymentWithholdingProofs(
+            $objects[$p['payments']], $paymentInvoices ?? $objects[$p['invoices']], $this->economicIndex, $currency, $lc, $cutoff,
+        );
         foreach ($objects[$p['payments']] as $payment) {
             $paymentId = (string) $payment['DocEntry'];
             $payments[$paymentId] = $payment;
@@ -160,16 +168,18 @@ abstract class DocumentSettlement
             $date = $this->date($payment['DocDate'] ?? null);
             if ($date > $cutoff) {
                 continue;
-            }$sum = '0.0000';
+            }$sum = $appliedCash = '0.0000';
             $viewLinks = [];
             $lineSeen = [];
             $paymentKnown = ($payment['Cancelled'] ?? null) === 'tNO';
             $globalSum = '0.0000';
             $nativeSum = '0.0000';
-            $globalComplete = true;
+            $withholdingLines = $withholding[$paymentId] ?? [];
+            $withholdingRejected = array_key_exists($paymentId, $withholding) && $withholding[$paymentId] === null;
+            $globalComplete = ! $withholdingRejected;
             $globalSeen = [];
             $nativeFailure = null;
-            foreach ($payment['PaymentInvoices'] ?? [] as $sourceLine) {
+            foreach ($payment['PaymentInvoices'] ?? [] as $position => $sourceLine) {
                 try {
                     $type = (string) ($sourceLine['InvoiceType'] ?? '');
                     $isAdvance = in_array($type, $p['advance_types'], true);
@@ -181,12 +191,13 @@ abstract class DocumentSettlement
                     if (isset($globalSeen[$identity])) {
                         throw new DomainException('SETTLEMENT_DUPLICATE_APPLICATION');
                     }$globalSeen[$identity] = true;
-                    if ($this->paymentLinkDate($sourceLine, $payment, ($isAdvance ? $advances[$target] ?? null : $invoices[$target] ?? null)) > $cutoff) {
+                    $lineProof = $withholdingLines[$position] ?? null;
+                    if (($lineProof['date'] ?? $this->paymentLinkDate($sourceLine, $payment, ($isAdvance ? $advances[$target] ?? null : $invoices[$target] ?? null))) > $cutoff) {
                         continue;
                     }$lineAmount = D::of($sourceLine[$currency === $lc ? 'SumApplied' : 'AppliedFC'] ?? null, 'sap', false);
                     $nativeSum = D::add($nativeSum, $lineAmount);
                     if (!$isAdvance && $this->paymentCapacityInScope($sourceLine, $invoices)) {
-                        $globalSum = D::add($globalSum, $lineAmount);
+                        $globalSum = D::add($globalSum, $lineProof['amount'] ?? $lineAmount);
                     }
                 } catch (DomainException $ex) {
                     if ($ex->getMessage() === 'SETTLEMENT_DUPLICATE_APPLICATION' && !$isolatePaymentConflicts) {
@@ -197,7 +208,7 @@ abstract class DocumentSettlement
                 }
             }
             $globalCapacity = null;
-            $nativeFailure = null;
+            $nativeFailure = $withholdingRejected ? 'PAYMENT_WITHHOLDING_UNPROVEN' : null;
             $cash = $this->paymentCash($payment, $currency, $lc);
             $allocationCapacity = $this->paymentAllocationCapacity($payment, $cash, $currency, $lc, $this->economicIndex[$p['payment_journal'].':'.$paymentId] ?? []);
             if ($globalComplete) {
@@ -237,7 +248,8 @@ abstract class DocumentSettlement
                     if (($payment['CardCode'] ?? null) !== ($invoice['CardCode'] ?? null)) {
                         throw new DomainException('PAYMENT_BP_MISMATCH');
                     }
-                    $linkDate = $this->paymentLinkDate($line, $payment, $invoice);
+                    $lineProof = $withholdingLines[$position] ?? null;
+                    $linkDate = $lineProof['date'] ?? $this->paymentLinkDate($line, $payment, $invoice);
                     if ($linkDate < $date) {
                         throw new DomainException('PAYMENT_LINK_DATE_CONFLICT');
                     }if ($linkDate > $cutoff) {
@@ -246,10 +258,11 @@ abstract class DocumentSettlement
                     if (! array_key_exists('DiscountPercent', $line) || ! array_key_exists('TotalDiscount', $line) || D::cmp(D::of($line['DiscountPercent'], 'sap'), '0') || D::cmp(D::of($line['TotalDiscount'], 'sap'), '0')) {
                         throw new DomainException('PAYMENT_DISCOUNT_UNSUPPORTED');
                     }
-                    if (D::cmp(D::of($invoice['WTApplied'] ?? null, 'sap'), '0') !== 0) {
+                    if ($lineProof === null && D::cmp(D::of($invoice['WTApplied'] ?? null, 'sap'), '0') !== 0) {
                         throw new DomainException('PAYMENT_WITHHOLDING_UNSUPPORTED');
                     }
-                    $amount = D::of($line[$currency === $lc ? 'SumApplied' : 'AppliedFC'] ?? null, 'sap', false);
+                    $cashAmount = D::of($line[$currency === $lc ? 'SumApplied' : 'AppliedFC'] ?? null, 'sap', false);
+                    $amount = $lineProof['amount'] ?? $cashAmount;
                     if (D::cmp($amount, '0') <= 0) {
                         continue;
                     }
@@ -264,8 +277,11 @@ abstract class DocumentSettlement
                         throw new DomainException('SETTLEMENT_PAYMENT_CAPACITY');
                     }
                     $sum = $nextSum;
+                    $appliedCash = D::add($appliedCash, $cashAmount);
                     $key = 'payment:'.$paymentId.':'.$id.':'.$lineId;
-                    $this->apply($applications, $id, $key, $amount, $linkDate, 'payment', $paymentId, $capacity['journal_id']);
+                    $components = $lineProof !== null && D::cmp($lineProof['withholding_amount'], '0') > 0
+                        ? ['cash_amount' => $cashAmount, 'withholding_amount' => $lineProof['withholding_amount']] : [];
+                    $this->apply($applications, $id, $key, $amount, $linkDate, 'payment', $paymentId, $capacity['journal_id'], $components);
                     $viewLinks[] = ['invoice_key' => $id, 'amount' => $amount, 'date' => $linkDate, 'key' => $key];
                 } catch (DomainException $ex) {
                     $paymentKnown = false;
@@ -284,12 +300,12 @@ abstract class DocumentSettlement
                             $targetApplications = array_filter($targetApplications, fn ($a) => $a['kind'] !== 'payment' || $a['source_key'] !== $paymentId);
                         }
                         unset($targetApplications);
-                        $sum = '0.0000'; $viewLinks = [];
+                        $sum = $appliedCash = '0.0000'; $viewLinks = [];
                         $globalComplete = false; $nativeFailure = $ex->getMessage();
                     }$invoiceRows[$id]['reasons'][] = $ex->getMessage();
                 }
             }
-            $paymentViews[] = ['source_key' => $paymentId, 'card_code' => $payment['CardCode'] ?? '', 'date' => $date, 'currency' => $currency, 'source_active' => ($payment['Cancelled'] ?? null) === 'tNO', 'cash_total' => $cash, 'known_applied' => $sum, 'unapplied' => $paymentKnown && $allocationCapacity !== null && D::cmp($allocationCapacity, $sum) >= 0 ? D::sub($allocationCapacity, $sum) : null, 'links' => $viewLinks];
+            $paymentViews[] = ['source_key' => $paymentId, 'card_code' => $payment['CardCode'] ?? '', 'date' => $date, 'currency' => $currency, 'source_active' => ($payment['Cancelled'] ?? null) === 'tNO', 'cash_total' => $cash, 'known_applied' => $appliedCash, 'unapplied' => $paymentKnown && $allocationCapacity !== null && D::cmp($allocationCapacity, $appliedCash) >= 0 ? D::sub($allocationCapacity, $appliedCash) : null, 'links' => $viewLinks];
         }
         foreach ($objects[$p['credits']] as $credit) {
             $cid = (string) $credit['DocEntry'];
@@ -323,7 +339,15 @@ abstract class DocumentSettlement
                     throw new DomainException('CREDIT_CANCELLATION_ASOF_UNPROVEN');
                 }$amount = $this->docAmount($credit, $currency, $lc);
                 $creditCapacity[$cid] = $this->documentJournal($credit, $journals, $p['credit_journal'], $control, $currency, $lc, -$p['direction'], $amount);
-                $this->apply($applications, $id, 'credit:'.$cid.':'.$id, $amount, $date, 'credit', $cid, $creditCapacity[$cid]['journal_id']);
+                $advance = $advanceSettlements[$id] ?? null;
+                // The verified draw left no control balance for a later base-linked credit to settle.
+                $closedByAdvance = isset($advance['net'])
+                    && D::cmp($advance['net'], '0') === 0
+                    && ($invoices[$id]['DocumentStatus'] ?? null) === 'bost_Close'
+                    && $date > $invoiceRows[$id]['posting_date'];
+                if (!$closedByAdvance) {
+                    $this->apply($applications, $id, 'credit:'.$cid.':'.$id, $amount, $date, 'credit', $cid, $creditCapacity[$cid]['journal_id']);
+                }
             } catch (DomainException $ex) {
                 $reason = $ex->getMessage();
                 foreach ($targets as $id) {
@@ -530,11 +554,11 @@ abstract class DocumentSettlement
         return ['kind' => 'document_review', 'module' => $p['module'], 'company_ids' => [$e['snapshot']->company_id], 'snapshot_id' => $snapshotId, 'cutoff' => $cutoff, 'currency' => $currency, 'control_account' => $control, 'card_code' => $bp, 'rows' => array_values($invoiceRows), 'payments' => $paymentViews, 'credits' => $creditViews, 'internal_reconciliations' => $irWarnings, 'summary' => ['documents' => count($invoiceRows), 'settled_evidenced' => $settled, 'unknown' => $unknown, 'document_total' => $amountsComplete ? $total : null, 'known_applied' => $applied, 'residual_upper_bound' => $amountsComplete ? $residual : null, 'open_amount' => $open, 'aging_upper_bounds' => $aging], 'gl' => ['history_complete' => $history, 'subledger_complete' => ! $unknown, 'gl_balance' => $history && ! $glProblem ? $gl : null, 'subledger_open' => $open, 'difference' => $complete ? D::sub($open, $gl) : null, 'status' => $complete ? (D::cmp(D::sub($open, $gl), '0') === 0 ? 'balanced' : 'difference') : 'needs_evidence'], 'result' => $unknown || ! $complete ? 'needs_evidence' : (D::cmp(D::sub($open, $gl), '0') === 0 ? 'review_complete' : 'difference'), 'coverage' => ['invoice_window' => [$e['snapshot']->period_start, $cutoff], 'internal_reconciliation_ids' => $e['run']->reconciliation_ids ?? [], 'internal_reconciliation_exhaustive' => false, 'ledger_capacity_proof' => 'Exact positive residual only with full history, bound invoice debit total and all BP credit capacity already applied; net equality alone insufficient', 'scope' => 'Snapshot window, currency, control account and optional BP only; no global company total'], 'evidence_scope' => 'Source applications only; approval does not create SAP settlement or external verification'];
     }
 
-    private function apply(array &$all, string $invoice, string $key, string $amount, string $date, string $kind, string $source, string $journal): void
+    private function apply(array &$all, string $invoice, string $key, string $amount, string $date, string $kind, string $source, string $journal, array $components = []): void
     {
         if (isset($all[$invoice][$key])) {
             throw new DomainException('SETTLEMENT_DUPLICATE_APPLICATION');
-        }$all[$invoice][$key] = ['key' => $key, 'kind' => $kind, 'source_key' => $source, 'journal_id' => $journal, 'amount' => $amount, 'date' => $date];
+        }$all[$invoice][$key] = ['key' => $key, 'kind' => $kind, 'source_key' => $source, 'journal_id' => $journal, 'amount' => $amount, 'date' => $date] + $components;
     }
 
     private function date(mixed $value): string

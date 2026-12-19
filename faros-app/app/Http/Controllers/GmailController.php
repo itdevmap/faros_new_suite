@@ -126,7 +126,7 @@ class GmailController extends Controller
             return redirect()->route('workspace.show', ['module' => 'statements', 'mode' => 'operational', 'tab' => config('faros.modules.statements.credit_card_tab')]);
         }
 
-        return redirect()->route('workspace.show', ['module' => 'statements', 'mode' => 'operational', 'tab' => 'Email Inbox']);
+        return redirect()->route('workspace.show', ['module' => 'statements', 'mode' => 'operational', 'tab' => 'Email Inbox', 'gmail_settings' => 1]);
     }
 
     private function change(Request $r, callable $callback)

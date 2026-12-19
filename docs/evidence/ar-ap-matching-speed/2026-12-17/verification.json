@@ -1,0 +1,127 @@
+{
+    "environment":  "Synthetic MySQL Testing",
+    "invoice_rows_per_module":  136,
+    "direct_read":  "Median of five Matching Workspace reads after the first sample, with Down Payment evidence filter",
+    "prepared_read":  "Initial selection from a prepared page, excluding browser time and queue polling",
+    "ranking":  "Median of three runs, each ranking 300 invoices against synthetic payment pools of 150 or 450 records",
+    "chrome_checks":  [
+                          {
+                              "name":  "ar_only_one_job_for_first_unprepared_page",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ar_checkbox_keeps_page_two",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ar_row_link_keeps_page_two",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ar_second_invoice_ready_without_new_job",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ar_requested_invoice_in_detail",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ar-matching-page-two.png_no_page_overflow",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ap_only_one_job_for_first_unprepared_page",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ap_checkbox_keeps_page_two",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ap_row_link_keeps_page_two",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ap_second_invoice_ready_without_new_job",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ap_requested_invoice_in_detail",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "ap-matching-page-two.png_no_page_overflow",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "no_financial_forms_submitted",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "financial_case_and_allocation_totals_unchanged",
+                              "passed":  true
+                          },
+                          {
+                              "name":  "no_runtime_javascript_errors",
+                              "passed":  true
+                          }
+                      ],
+    "ar":  {
+               "direct_before_ms":  132.69,
+               "direct_after_ms":  103.01,
+               "direct_output_unchanged":  true,
+               "prepared_before":  {
+                                       "ms":  65.76,
+                                       "sql":  31,
+                                       "sql_ms":  13.58,
+                                       "status":  "PREPARING"
+                                   },
+               "prepared_worker_before":  {
+                                              "ms":  215.18,
+                                              "sql":  132,
+                                              "sql_ms":  65.14,
+                                              "status":  "READY"
+                                          },
+               "prepared_after":  {
+                                      "ms":  73.64,
+                                      "sql":  43,
+                                      "sql_ms":  17.75,
+                                      "status":  "READY"
+                                  },
+               "prepared_output_unchanged":  true,
+               "ranking_before_ms":  1422.97,
+               "ranking_after_ms":  1196.7,
+               "ranking_output_unchanged":  true
+           },
+    "ap":  {
+               "direct_before_ms":  139.32,
+               "direct_after_ms":  103,
+               "direct_output_unchanged":  true,
+               "prepared_before":  {
+                                       "ms":  70.56,
+                                       "sql":  31,
+                                       "sql_ms":  13.51,
+                                       "status":  "PREPARING"
+                                   },
+               "prepared_worker_before":  {
+                                              "ms":  217.66,
+                                              "sql":  131,
+                                              "sql_ms":  71.71,
+                                              "status":  "READY"
+                                          },
+               "prepared_after":  {
+                                      "ms":  71.25,
+                                      "sql":  43,
+                                      "sql_ms":  17.95,
+                                      "status":  "READY"
+                                  },
+               "prepared_output_unchanged":  true,
+               "ranking_before_ms":  1525.78,
+               "ranking_after_ms":  1208.34,
+               "ranking_output_unchanged":  true
+           },
+    "phpunit":  {
+                    "assertions":  843,
+                    "tests":  88
+                }
+}

@@ -3,6 +3,8 @@
 namespace App\Services\Reconciliation;
 
 use App\Models\SapSnapshotRow;
+use App\Models\BankStatement;
+use App\Services\Parsing\StatementEvidence;
 use Illuminate\Support\Facades\DB;
 
 /** One consistent display read. Never shared across requests, transactions or queue jobs. */
@@ -14,7 +16,7 @@ class BankDisplayReadScope
     private int $level = 0;
     private int $connection = 0;
 
-    public function run(callable $read): mixed
+    public function run(callable $read, int $attempts = 1): mixed
     {
         if ($this->active) { return $read(); }
         return DB::transaction(function () use ($read) {
@@ -22,7 +24,13 @@ class BankDisplayReadScope
             $this->level=DB::transactionLevel();$this->connection=spl_object_id(DB::connection()->getPdo());
             try { return $read(); }
             finally { $this->active = false; $this->invalidate(); }
-        });
+        }, $attempts);
+    }
+
+    public function statementProof(BankStatement $statement): array
+    {
+        return $this->remember('bank-statement-proof:'.$statement->id,
+            fn () => app(StatementEvidence::class)->check($statement));
     }
 
     public function fingerprint(string $snapshotId): string

@@ -87,20 +87,22 @@ class BankMatchingAutomation
             app(BankReconciliation::class)->account($accountId, $context);
             $rows = BankTransaction::where('bank_account_id', $accountId)->whereBetween('transaction_date', [app(SapActivityWindow::class)->start($context), $cutoff])->orderBy('id')->get(['id', 'fingerprint']);
             if ($rows->isEmpty()) { throw new DomainException('BANK_AUTOMATION_NO_TRANSACTIONS'); }
-            $rule = app(BankMatchingRules::class)->current($source->id);
+            $rules = app(BankMatchingRules::class);
+            $rule = $rules->current($source->id);
+            $settingsHash = app(MatchingEvidence::class)->hash($rules->policy($rule));
             // Returning A -> B -> A needs a new A evaluation, not the original
             // completed A run. This epoch remains stable while A is processed,
             // so duplicate requests still reuse one run and pending guards hold.
             $foreignGeneration = BankMatchingRun::where('bank_account_id', $accountId)
                 ->where(fn ($q) => $q->where('sap_snapshot_id', '!=', $snapshotId)->orWhere('cutoff', '!=', $cutoff))
                 ->max('generation') ?? 0;
-            $key = Uuid::uuid5(Uuid::NAMESPACE_URL, app(MatchingEvidence::class)->hash(['policy' => $policy['event']->id, 'reference_exception' => app(BankReferenceException::class)->current(), 'source_version' => $source->version, 'account' => $accountId, 'snapshot' => $snapshotId, 'cutoff' => $cutoff, 'rows' => $rows->toArray(), 'context_epoch' => (int) $foreignGeneration, 'rule' => $rule?->content_hash, 'engine' => hash_file('sha256', (new \ReflectionClass(SmartBankMatching::class))->getFileName()), 'retry' => $retry ? (string) \Illuminate\Support\Str::uuid() : null]))->toString();
+            $key = Uuid::uuid5(Uuid::NAMESPACE_URL, app(MatchingEvidence::class)->hash(['policy' => $policy['event']->id, 'reference_exception' => app(BankReferenceException::class)->current(), 'source_version' => $source->version, 'account' => $accountId, 'snapshot' => $snapshotId, 'cutoff' => $cutoff, 'rows' => $rows->toArray(), 'context_epoch' => (int) $foreignGeneration, 'rule' => $rule?->content_hash, 'settings' => $settingsHash, 'engine' => hash_file('sha256', (new \ReflectionClass(SmartBankMatching::class))->getFileName()), 'retry' => $retry ? (string) \Illuminate\Support\Str::uuid() : null]))->toString();
             // Bind a current completed candidate-only run instead of reserving its GL twice.
             $run = null;
             if ($source->environment === 'Production' && ($policy['definition']['production_exact_approval'] ?? false) && !$retry) {
                 $latest = BankMatchingRun::where('bank_account_id', $accountId)->orderByDesc('generation')->lockForUpdate()->first();
                 $existing = $latest ? AuditEvent::where('action', 'matching.automation_requested')->where('entity_id', $latest->id)->first() : null;
-                if ($latest && $latest->status === 'completed' && $latest->actor_id === $actor->id && $latest->sap_snapshot_id === $snapshotId && $latest->cutoff === $cutoff && $latest->source_version === $source->version && $latest->total === $rows->count() && ($latest->policy['engine_version'] ?? null) === SmartBankMatching::ENGINE && ($latest->policy['rule_id'] ?? null) === $rule?->id && app(BankReferenceException::class)->same($latest->policy['reference_exception'] ?? null, app(BankReferenceException::class)->current()) && (!$existing || ($existing->after_data['entity_ids']['policy'] ?? null) === $policy['event']->id)) {
+                if ($latest && $latest->status === 'completed' && $latest->actor_id === $actor->id && $latest->sap_snapshot_id === $snapshotId && $latest->cutoff === $cutoff && $latest->source_version === $source->version && $latest->total === $rows->count() && ($latest->policy['engine_version'] ?? null) === SmartBankMatching::ENGINE && ($latest->policy['rule_id'] ?? null) === $rule?->id && ($latest->policy['settings_hash'] ?? null) === $settingsHash && app(BankReferenceException::class)->same($latest->policy['reference_exception'] ?? null, app(BankReferenceException::class)->current()) && (!$existing || ($existing->after_data['entity_ids']['policy'] ?? null) === $policy['event']->id)) {
                     app(SmartBankMatching::class)->lockCurrentContext($latest, $actor);
                     $run = $latest;
                 }

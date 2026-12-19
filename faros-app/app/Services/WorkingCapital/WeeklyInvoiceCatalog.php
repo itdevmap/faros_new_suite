@@ -3,7 +3,7 @@ namespace App\Services\WorkingCapital;
 
 use App\Models\{ArAnalysisRun,ApAnalysisRun,ArDocumentResult,ApDocumentResult,AuditEvent,BankAccount,SapDataSource,SapSnapshot,User};
 use App\Services\AccessControl;
-use App\Services\Reconciliation\{ArAnalysis,ApAnalysis,ArPortfolioView,ArReconciliation,ApSourceSettlement};
+use App\Services\Reconciliation\{ArAnalysis,ApAnalysis,ArPortfolioView,ArReconciliation,ApSourceSettlement,DocumentAnalysisPeriod};
 use App\Support\Decimal as D;
 use DomainException;
 
@@ -31,7 +31,7 @@ class WeeklyInvoiceCatalog
             ->first();
         if(!$snapshot||!$snapshot->publication_sequence)throw new DomainException('WEEKLY_SOURCE_MISSING');
         $class=$module==='ar'?ArAnalysisRun::class:ApAnalysisRun::class;$table=$module.'_analysis_runs';
-        $run=$class::select($table.'.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$table.'.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')
+        $run=DocumentAnalysisPeriod::fullRuns($class::query(), $module)->select($table.'.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$table.'.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')
             ->where('company_id',$a->company_id)->where('sap_data_source_id',$source->id)->where('environment',$a->environment)->where('company_db',$source->company_db)
             ->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$snapshot->period_end)->where('currency_code',$a->currency_code)->orderByDesc('request_sequence')->first();
         if(!$run||$run->status!=='completed'||!$run->request_sequence)throw new DomainException('WEEKLY_ANALYSIS_NOT_READY');

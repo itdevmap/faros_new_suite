@@ -2,8 +2,8 @@
 
 namespace App\Services\Reconciliation;
 
-use App\Models\{ApprovedStatementSnapshot,BankAccount,BankAllocationReservation,BankTransaction,User};
-use App\Services\{AccessControl,Parsing\StatementEvidence};
+use App\Models\{ApprovedStatementSnapshot,BankAccount,BankAllocationReservation,BankStatement,BankTransaction,User};
+use App\Services\AccessControl;
 use App\Support\Decimal as D;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +15,8 @@ class BankGlAnalysis
     {
         app(AccessControl::class)->authorize($actor,'bank.match.view',$account->company_id);
         $preparedAt=null;$refreshing=false;
-        $analysis=DB::transaction(function()use($actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,&$preparedAt,&$refreshing){
+        $scope = app(BankDisplayReadScope::class);
+        $analysis=$scope->run(function()use($scope,$actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,&$preparedAt,&$refreshing){
             $engine=app(BankReconciliation::class);
             $context=app(SnapshotEvidence::class)->publishedContext($snapshotId,['JournalEntries','ChartOfAccounts'],$cutoff);
             $engine->account($account->id,$context);
@@ -25,13 +26,13 @@ class BankGlAnalysis
             if(!$statement){if($statementId)throw new DomainException('BANK_COMPARISON_WINDOW');return null;}
             $projection=app(BankWorkspaceProjection::class)->read($actor,$account->id,$snapshotId,$cutoff,deferBuild:$deferBuild,linesOnly:true);
             $preparedAt=$projection['prepared_at']??null;
-            $comparison=$engine->displayComparison($actor,$account->id,$snapshotId,$statement->id,$statement->period_end,$cutoff,deferBuild:$deferBuild);
-            $refreshing=!empty($projection['refreshing'])||!empty($comparison['refreshing']);
+            $comparison=$engine->comparisonFromProjection($account->id,$projection,$statement->id,$statement->period_end);
+            $refreshing=!empty($projection['refreshing']);
             $lines=array_filter($projection['lines'],fn($l)=>$l['date']>=$statement->period_start&&$l['date']<=$statement->period_end);
             $tx=BankTransaction::where('company_id',$account->company_id)->where('bank_account_id',$account->id)->where('environment',$account->environment)->whereIn('id',DB::table('statement_transaction_links')->where('approved_statement_snapshot_id',$statement->id)->select('bank_transaction_id'))->orderBy('transaction_date')->orderBy('id')->get();
-            $proof=app(StatementEvidence::class)->check(\App\Models\BankStatement::findOrFail($statement->bank_statement_id));
+            $proof=$scope->statementProof(BankStatement::findOrFail($statement->bank_statement_id));
             if(count($proof['rows'])!==$tx->count())throw new DomainException('BANK_CANONICAL_INTEGRITY');
-            $bank=$engine->bankBatch($tx,$statement->period_end);
+            $bank=$engine->bankBatch($tx,$statement->period_end,useDisplayProof:true);
             $movement=$this->movement($bank,$lines);
             if(D::cmp(D::sub($movement['bank_in'],$movement['bank_out']),$comparison['bank_movement'])!==0||D::cmp(D::sub($movement['gl_in'],$movement['gl_out']),$comparison['gl_movement'])!==0)throw new DomainException('BANK_CANONICAL_INTEGRITY');
             $bankEvidence = $engine->bankAllocationEvidenceBatch(array_keys($bank));
@@ -74,7 +75,7 @@ class BankGlAnalysis
     }
 
     /** Shared evidence for displays using the same account, SAP snapshot and cut-off. */
-    public function matchingReasons(BankAccount $account,array $context,string $cutoff,array $ids,bool $acceptEarlierRun=false):array
+    public function matchingReasons(BankAccount $account,array $context,string $cutoff,array $ids,bool $acceptEarlierRun=false,bool $includeConstraints=true):array
     {
         if(!$ids)return ['reasons'=>[],'constraints'=>[],'provisional'=>[]];
         $states=\App\Models\BankMatchCurrent::whereIn('bank_transaction_id',$ids)->get()->keyBy('bank_transaction_id');
@@ -83,8 +84,7 @@ class BankGlAnalysis
         $resultEvents=app(MatchingEvidence::class)->latestRecords('matching.evaluated',$results->keys());
         $runs=\App\Models\BankMatchingRun::whereIn('id',$results->pluck('bank_matching_run_id')->unique())->get()->keyBy('id');
         $engine=app(SmartBankMatching::class);foreach($runs as $run)$engine->runIntegrity($run);
-        $candidates=\App\Models\BankMatchCandidate::whereIn('bank_match_result_id',$results->keys())->where('rank',1)->get()->keyBy('bank_match_result_id');
-        $reference=app(BankReferenceException::class)->current();$out=$constraints=$provisionalResults=[];
+        $reference=app(BankReferenceException::class)->current();$out=$constraints=$provisionalResults=$reviewCandidateHashes=[];
         foreach($ids as $id){$state=$states->get($id);$result=$state?$results->get($state->bank_match_result_id):null;$reason='NOT_ANALYZED';
             if($state&&($state->company_id!==$account->company_id||$state->sap_data_source_id!==$account->sap_data_source_id||$state->bank_account_id!==$account->id||$state->environment!==$account->environment))throw new DomainException('BANK_MATCH_STATE_INTEGRITY');
             if($result){$p=$engine->resultIntegrity($result,$resultEvents->get($result->id));$run=$runs->get($result->bank_matching_run_id);
@@ -92,9 +92,8 @@ class BankGlAnalysis
                 $reason=$p['reason_code'];
                 $cutoffMismatch = $acceptEarlierRun ? $run->cutoff > $cutoff : $run->cutoff !== $cutoff;
                 if($run->sap_snapshot_id!==$context['snapshot']->id||$cutoffMismatch||$run->source_version!==$context['source']->version||!app(BankReferenceException::class)->same($run->policy['reference_exception']??null,$reference))$reason='STALE_ANALYSIS';
-                if($reason==='HARD_CONSTRAINT_REVIEW'&&($candidate=$candidates->get($result->id))){$cp=$candidate->payload;
-                    if(($p['candidate_hashes'][$candidate->id]??null)!==$candidate->content_hash||!hash_equals($candidate->content_hash,app(MatchingEvidence::class)->hash($cp)))throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY');
-                    foreach($cp['hard_constraints'] as $key=>$fulfilled)if($fulfilled===false)$constraints[$key]=($constraints[$key]??0)+1;
+                if ($includeConstraints && $reason === 'HARD_CONSTRAINT_REVIEW') {
+                    $reviewCandidateHashes[$result->id] = $p['candidate_hashes'] ?? [];
                 }
             }
             if($state?->workflow_status==='ON_HOLD')$reason='HUMAN_HOLD_REVIEW';
@@ -104,6 +103,20 @@ class BankGlAnalysis
                 $provisionalResults[$result->id] = $id;
             }
             $out[$reason]=($out[$reason]??0)+1;
+        }
+        if ($reviewCandidateHashes) {
+            $evidence = app(MatchingEvidence::class);
+            $candidates = \App\Models\BankMatchCandidate::whereIn('bank_match_result_id', array_keys($reviewCandidateHashes))->where('rank', 1)->get();
+            foreach ($candidates as $candidate) {
+                $payload = $candidate->payload;
+                if (($reviewCandidateHashes[$candidate->bank_match_result_id][$candidate->id] ?? null) !== $candidate->content_hash
+                    || ! hash_equals($candidate->content_hash, $evidence->hash($payload))) {
+                    throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY');
+                }
+                foreach ($payload['hard_constraints'] as $key => $fulfilled) {
+                    if ($fulfilled === false) { $constraints[$key] = ($constraints[$key] ?? 0) + 1; }
+                }
+            }
         }
         ksort($out);ksort($constraints);
         return ['reasons'=>$out, 'constraints'=>$constraints, 'provisional'=>$this->provisionalPairs($account, $provisionalResults)];

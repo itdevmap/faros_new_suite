@@ -18,6 +18,19 @@ class ArPortfolioWorkspaceTest extends TestCase
         $o=$this->unresolvedAr($this->arObjects());$o['Invoices'][0]['PaidToDate']='150000';$o['Invoices'][0]['NumberOfInstallments']=1;$o['Invoices'][0]['DocumentStatus']='bost_Open';unset($o['Invoices'][0]['UpdateDate']);return $o;
     }
     private function data(array $f=[]):array{return app(ArWorkspace::class)->data($this->maker,$f+['source_id'=>$this->source->id,'cutoff'=>'2026-11-02','currency'=>'IDR','balance_basis'=>'snapshot'],'Dashboard AR');}
+
+    public function test_visible_document_range_filters_posting_dates_without_moving_snapshot(): void
+    {
+        $this->analyze($this->objects());
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $base = '/workspace/ar?tab=Daftar%20Invoice&cutoff=2026-11-02';
+        $this->get($base.'&date_from=2026-10-31&date_to=2026-10-31')->assertOk()
+            ->assertViewHas('cutoff', '2026-11-02')->assertViewHas('rows', fn ($rows) => $rows->total() === 1)
+            ->assertSee('data-workspace-period', false)->assertSee('Rentang tanggal');
+        $this->get($base.'&date_from=2026-11-01&date_to=2026-11-01')->assertOk()
+            ->assertViewHas('rows', fn ($rows) => $rows->total() === 0);
+    }
+
     public function test_snapshot_native_balance_due_and_aging_are_available_without_inventing_historical_open():void{
         $r=$this->analyze($this->objects());$d=$this->data();$this->assertSame('50000.0000',$d['summary']['open']);$this->assertSame(1,$d['summary']['strict_unknown_open']);$this->assertSame('50000.0000',$d['summary']['overdue']);$this->assertSame(1,$d['summary']['overdue_count']);$this->assertSame(1,$d['portfolioStats']['bucket_customers']['0_30']);
         $row=ArDocumentResult::where('ar_analysis_run_id',$r->id)->where('family','Invoices')->sole();$this->assertNull($row->open_amount);$this->assertSame('WAITING_SOURCE',$row->matching_status);$this->assertNull($this->data(['balance_basis'=>'cutoff'])['summary']['open']);
@@ -52,7 +65,7 @@ class ArPortfolioWorkspaceTest extends TestCase
         ]))->assertOk();
 
         foreach (['Piutang Outstanding (SAP)', 'Invoice Jatuh Tempo'] as $title) {
-            $response->assertSee('<h2>'.$title.'</h2><strong>Rp 50.000</strong><small>Subtotal diketahui. Total belum final.', false);
+            $response->assertSee('<h2>'.$title.'</h2><strong>Rp 50.000</strong><small>Subtotal diketahui.', false);
         }
 
         $summary = $this->data()['summary'];
@@ -63,7 +76,7 @@ class ArPortfolioWorkspaceTest extends TestCase
 
     public function test_controller_defaults_to_snapshot_and_explicit_cutoff_preserves_historical_view():void{
         $this->analyze($this->objects());$url='/workspace/ar?'.http_build_query(['mode'=>'operational','source_id'=>$this->source->id,'cutoff'=>'2026-11-02']);
-        $this->actingAs($this->maker)->get($url)->assertOk()->assertSee('Piutang Outstanding (SAP)')->assertSee('50.000')->assertSee('Analisis Outstanding, Aging')->assertSee('SAP saat snapshot');
+        $this->actingAs($this->maker)->get($url)->assertOk()->assertSee('Piutang Outstanding (SAP)')->assertSee('50.000')->assertSee('Saldo & aging: SAP saat snapshot')->assertViewHas('basis', 'snapshot');
         $this->get($url.'&balance_basis=cutoff')->assertOk()->assertSee('Piutang Terbukti (Cut-off)')->assertSee('Belum tersedia');$this->get($url.'&balance_basis=forged')->assertSessionHasErrors('balance_basis');
     }
 }

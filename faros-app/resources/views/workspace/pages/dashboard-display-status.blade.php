@@ -1,9 +1,9 @@
-@if(in_array($dashboardDisplay['status'] ?? null, ['PREPARING','REFRESHING'], true) || !empty($dashboardDisplay['bank_pending']))
-<div role="status" class="live-feedback" data-dashboard-display-pending data-dashboard-bank-revision="{{ $dashboardDisplay['bank_revision'] ?? '' }}" data-dashboard-document-revision="{{ $dashboardDisplay['document_revision'] ?? '' }}">
+@if(in_array($dashboardDisplay['status'] ?? null, ['PREPARING','REFRESHING'], true))
+<div role="status" class="live-feedback" data-dashboard-display-pending data-dashboard-document-revision="{{ $dashboardDisplay['document_revision'] ?? '' }}">
     @if(($dashboardDisplay['status'] ?? null)==='REFRESHING')
     <strong data-dashboard-last-verified>Hasil terakhir terverifikasi {{ \Carbon\CarbonImmutable::parse($dashboardDisplay['prepared_at'])->timezone('Asia/Jakarta')->format('d M Y H:i:s') }} WIB tetap ditampilkan untuk sumber dan periode yang sama. {{ !empty($dashboardDisplay['refresh_error'])?'Pemeriksaan ulang belum berhasil; sistem akan mencoba kembali.':'Pemeriksaan ulang berjalan.' }}</strong>
     @endif
-    <span data-dashboard-display-message>@if(($dashboardDisplay['status']??null)==='REFRESHING')Memperbarui ringkasan secara otomatis; hasil terakhir tetap terlihat sampai pemeriksaan selesai.@elseif(!empty($dashboardDisplay['bank_pending']))Bank Difference: {{ $dashboard['bank_difference_evidence']['paired'] }} / {{ $dashboard['bank_difference_evidence']['accounts'] }} rekening sudah dibandingkan. Rekening lain masih diperiksa worker. Hasil diperbarui otomatis; subtotal tetap parsial sampai bukti lengkap.@else Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis; angka yang belum terverifikasi tetap belum tersedia.@endif</span>
+    <span data-dashboard-display-message>@if(($dashboardDisplay['status']??null)==='REFRESHING')Memperbarui ringkasan secara otomatis. Hasil terakhir tetap terlihat sampai pemeriksaan selesai.@else Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis. Angka yang belum terverifikasi tetap belum tersedia.@endif</span>
     <button type="button" class="control-button" data-dashboard-display-retry>Coba periksa kembali</button>
 </div>
 @elseif(($dashboardDisplay['status'] ?? null) === 'WORKER_REQUIRED')

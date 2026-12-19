@@ -64,6 +64,6 @@ class GlobalSourceController extends Controller
             }
         }
 
-        return redirect()->route($target, $parameters)->with('status', 'Sumber global diterapkan. Pilihan rekening, dokumen dan filter sumber lama direset; tab yang relevan dipertahankan. Tidak ada sinkronisasi atau posting SAP otomatis.');
+        return redirect()->route($target, $parameters);
     }
 }

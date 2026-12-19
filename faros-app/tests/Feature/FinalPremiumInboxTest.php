@@ -28,10 +28,13 @@ class FinalPremiumInboxTest extends TestCase
         $r = $this->get('/workspace/statements?'.http_build_query(['tab' => 'Email Inbox', 'import_id' => $id]));
         $r->assertOk()->assertViewIs(StatementPage::VIEW)->assertViewHas('selectedImport', fn ($i) => $i->id === $id)
             ->assertViewHas('selectedEvidence', fn ($e) => count($e['rows']) > 0)->assertSee('data-inbox-extraction', false);
-        $message = $r->viewData('statementPage')['messages'][0];
-        parse_str(parse_url($message['url'], PHP_URL_QUERY), $query);
-        $this->assertSame('Email Inbox', $query['tab']);
-        $this->assertSame($id, $query['import_id']);
+        $r->assertSeeInOrder(['Dokumen Perlu Ditangani', 'data-inbox-actions', 'inbox-document-detail', 'data-inbox-document-actions',
+            'data-inbox-extraction', 'Email Gmail'], false);
+        $this->assertSame([], $r->viewData('statementPage')['messages']);
+        $r->assertDontSee('inspect=1', false)->assertDontSee('id="inbox-document-inspection"', false);
+        $this->get('/workspace/statements?'.http_build_query(['tab' => 'Email Inbox', 'import_id' => $id, 'inspect' => 1]))
+            ->assertOk()->assertViewHas('tab', 'Email Inbox')->assertSee('id="inbox-document-detail"', false)
+            ->assertSee('open data-inbox-auto-open', false)->assertDontSee('id="inbox-document-inspection"', false);
         Http::assertNothingSent();
     }
 
@@ -42,9 +45,33 @@ class FinalPremiumInboxTest extends TestCase
             ->assertViewHas('imports', fn ($rows) => $rows->total() === 0)->assertViewHas('selectedImport', null)
             ->assertViewHas('selectedEvidence', null)->assertDontSee('synthetic.csv');
         $this->get('/workspace/statements?tab=Email%20Inbox&q='.substr($this->statement->statement_import_id, 0, 8))
-            ->assertOk()->assertViewHas('imports', fn ($rows) => $rows->total() === 1);
+            ->assertOk()->assertViewHas('imports', fn ($rows) => $rows->total() === 0);
         $this->getJson('/workspace/statements?tab=Email%20Inbox&q=%25')->assertUnprocessable();
         $this->getJson('/workspace/statements?tab=Email%20Inbox&origin=unknown')->assertUnprocessable();
+    }
+
+    public function test_history_opens_read_only_document_details_on_the_same_tab(): void
+    {
+        $id = $this->statement->statement_import_id;
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $history = $this->get('/workspace/statements?tab=Riwayat')->assertOk();
+        $history->assertViewHas('selectedImport', null);
+        $dom = new \DOMDocument;
+        $dom->loadHTML($history->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $link = (new \DOMXPath($dom))->query('//table[@data-statement-history]//a[@aria-haspopup="dialog"]')->item(0);
+        $this->assertNotNull($link);
+        $href = $link->getAttribute('href');
+        parse_str(parse_url($href, PHP_URL_QUERY), $query);
+        $this->assertSame('Riwayat', $query['tab']);
+        $this->assertSame('1', $query['document_detail']);
+        $this->assertSame($id, $query['import_id']);
+        $this->assertSame('statement-history-detail', parse_url($href, PHP_URL_FRAGMENT));
+        $this->get($href)->assertOk()->assertViewHas('tab', 'Riwayat')
+            ->assertViewHas('selectedImport', fn ($import) => $import->id === $id)
+            ->assertSee('id="statement-history-detail"', false)
+            ->assertSee('open data-inbox-auto-open', false)
+            ->assertSee('Riwayat Parsing')->assertDontSee('Jalankan Parsing')->assertDontSee('Approve for Reconciliation');
+        Http::assertNothingSent();
     }
 
     public function test_upload_grants_are_applied_before_catalog_limit_and_master_is_paginated(): void

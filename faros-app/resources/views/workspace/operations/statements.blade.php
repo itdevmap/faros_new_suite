@@ -1,7 +1,7 @@
 @extends('layouts.dashboard-v3')
 @section('title','Rekening Koran — Data Operasional')
 @section('content')
-<section class="v3-page-header ops-heading"><span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="statement" :size="34"/></span><div class="v3-heading-copy"><h1>Dokumen Bank</h1><x-ui.workspace-heading-info><p>Upload privat, Gmail OAuth, pemeriksaan dokumen dan jejak asal.</p><span class="control-data-label">DATA OPERASIONAL FAROS <span>· dokumen privat · pilihan GL dari sumber SAP</span></span></x-ui.workspace-heading-info></div><img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="" aria-hidden="true"><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data operasional"><x-ui.icon name="sync" :size="18"/></button></section>
+<section class="v3-page-header ops-heading"><span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="statement" :size="34"/></span><div class="v3-heading-copy"><h1>Dokumen Bank</h1><x-ui.workspace-heading-info><p>Upload privat, Gmail OAuth, pemeriksaan dokumen dan jejak asal.</p><span class="control-data-label">DATA OPERASIONAL FAROS <span>· dokumen privat · pilihan GL dari sumber SAP</span></span></x-ui.workspace-heading-info></div><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang data operasional"><x-ui.icon name="sync" :size="18"/></button></section>
 <x-ui.operational-kpis :items="[
  ['title'=>'Email Terhubung','value'=>$connections->where('is_active',true)->count().' mailbox','icon'=>'statement','note'=>'Mailbox aktif dalam sumber terpilih'],
  ['title'=>'Berkas Masuk','value'=>$imports->total().' berkas','icon'=>'search','tone'=>'amber','note'=>'Total sesuai filter dan hak akses'],

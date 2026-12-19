@@ -15,7 +15,7 @@ class WorkspacePartnerOptions
     public function complete(User $actor, string $module, array $displayOptions, array $displayRuns): array
     {
         if (count($displayOptions) < 100) {
-            return $displayOptions;
+            return collect($displayOptions)->unique('hash')->values()->all();
         }
 
         [$model, $analysis, $field] = $module === 'ar'
@@ -41,6 +41,6 @@ class WorkspacePartnerOptions
             return $displayOptions;
         }
 
-        return $options;
+        return collect($options)->unique('hash')->values()->all();
     }
 }

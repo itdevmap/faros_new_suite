@@ -21,20 +21,26 @@ class BankConfidenceSelection
     public function choose(array $candidates, ?int $minimum): ?array
     {
         if($minimum===null)return null;
-        if($minimum<90||$minimum>100)throw new DomainException('BANK_CONFIDENCE_POLICY_INVALID');
-        $eligible=array_values(array_filter($candidates,function($c)use($minimum){
-            if(($c['eligible']??false)!==true||!is_int($c['confidence']['score']??null)||$c['confidence']['score']<$minimum||$c['confidence']['score']>100)return false;
-            foreach(['namespace_currency','direction','within_seven_days_and_cutoff','positive_capacity','exact_residual_amount','strong_reference','verified_relationship','search_coverage_complete'] as $gate){if(($c['hard_constraints'][$gate]??false)!==true)return false;}
-            return !in_array(false,$c['hard_constraints'],true);
-        }));
+        $eligible = $this->meetsThreshold($candidates, $minimum);
         if(!$eligible)return null;
         $highest=max(array_column(array_column($eligible,'confidence'),'score'));
         $best=array_values(array_filter($eligible,fn($c)=>$c['confidence']['score']===$highest));
         return count($best)===1?$best[0]:null;
     }
 
+    public function meetsThreshold(array $candidates, ?int $minimum): array
+    {
+        if ($minimum === null) { return $candidates; }
+        if($minimum<90||$minimum>100)throw new DomainException('BANK_CONFIDENCE_POLICY_INVALID');
+        return array_values(array_filter($candidates,function($c)use($minimum){
+            if(($c['eligible']??false)!==true||!is_int($c['confidence']['score']??null)||$c['confidence']['score']<$minimum||$c['confidence']['score']>100)return false;
+            foreach(['namespace_currency','direction','within_seven_days_and_cutoff','positive_capacity','exact_residual_amount','strong_reference','verified_relationship','search_coverage_complete'] as $gate){if(($c['hard_constraints'][$gate]??false)!==true)return false;}
+            return !in_array(false,$c['hard_constraints'],true);
+        }));
+    }
+
     public function provisional(string $reason): bool
     {
-        return in_array($reason,['UNIQUE_EXACT_PROVISIONAL','CONFIDENCE_SCORE_PROVISIONAL'],true);
+        return in_array($reason,['UNIQUE_EXACT_PROVISIONAL','CONFIDENCE_SCORE_PROVISIONAL','CAPACITY_EXACT_PROVISIONAL','GROUP_EXACT_PROVISIONAL','INVOICE_PAYEE_EXACT_PROVISIONAL','ACCOUNT_NARRATIVE_EXACT_PROVISIONAL'],true);
     }
 }

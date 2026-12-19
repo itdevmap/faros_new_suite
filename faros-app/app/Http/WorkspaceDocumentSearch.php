@@ -11,7 +11,7 @@ class WorkspaceDocumentSearch
 {
     public const FILTERS = [
         'company_id', 'source_id', 'snapshot_id', 'environment', 'balance_basis', 'cutoff', 'currency',
-        'evidence_type', 'card_hash', 'matching_status', 'due_state', 'aging_bucket', 'date_from', 'date_to',
+        'evidence_type', 'card_hash', 'matching_status', 'balance_finding', 'due_state', 'aging_bucket', 'date_from', 'date_to', 'analysis_from', 'analysis_to',
         'payment_from', 'payment_to', 'amount_min', 'amount_max', 'sap_status', 'workflow_status',
         'sort', 'direction', 'per_page', 'payment_state',
     ];

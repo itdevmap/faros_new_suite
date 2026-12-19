@@ -43,6 +43,12 @@ class BankIssueDocuments
 
     private array $documents = [];
 
+    private array $advanceFunders = [];
+
+    private array $accountNames = [];
+
+    private array $invoiceControlAccounts = [];
+
     public function __construct(
         array $objects,
         private readonly array $visible,
@@ -51,9 +57,23 @@ class BankIssueDocuments
         foreach ($objects['JournalEntries'] as $journal) {
             $this->journals[(string) $journal['JdtNum']] = $journal;
         }
+        foreach ($objects['ChartOfAccounts'] ?? [] as $account) {
+            $this->accountNames[$account['Code']] = $account['Name'] ?? '';
+        }
         foreach (array_intersect_key($objects, self::FAMILIES) as $family => $rows) {
             foreach ($rows as $document) {
                 $this->documents[$family][(string) $document['DocEntry']][] = $document;
+                if (! empty($document['ControlAccount'])) {
+                    $this->invoiceControlAccounts[$document['ControlAccount']] = true;
+                }
+                if (in_array($family, ['IncomingPayments', 'VendorPayments'], true) && ! app(DocumentSourceFacts::class)->excluded($document)) {
+                    foreach ($document['PaymentInvoices'] ?? [] as $allocation) {
+                        $target = self::PAYMENT_TARGETS[(string) ($allocation['InvoiceType'] ?? '')] ?? null;
+                        if (in_array($target, ['DownPayments', 'PurchaseDownPayments'], true) && ! empty($allocation['DocEntry'])) {
+                            $this->advanceFunders[$target][$allocation['DocEntry']][$document['DocEntry']] = substr($document['DocDate'] ?? '', 0, 10);
+                        }
+                    }
+                }
             }
         }
     }
@@ -118,12 +138,175 @@ class BankIssueDocuments
             'partner' => $doc['CardCode'] ?? $line['business_partner'], 'cash_proven' => $cashProven, 'known' => $known, 'advance_keys' => $advances];
     }
 
-    public function detail(array $line, array $verifiedLinks, string $cutoff, ?string $localCurrency): array
+    public function isDirectGl(array $line): bool
+    {
+        $journal = $this->journals[$line['journal_key']];
+        // The candidate graph verifies the opposite amount and currency for a two-line journal.
+        if (! $line['relationship_proven'] || $line['counter_account'] === null
+            || ($journal['OriginalJournal'] ?? null) !== 'ttJournalEntry'
+            || isset($this->invoiceControlAccounts[$line['counter_account']])
+            || $line['business_partner'] !== null) {
+            return false;
+        }
+
+        foreach ($journal['JournalEntryLines'] as $entry) {
+            $account = $entry['AccountCode'] ?? null;
+            if (! isset($this->accountNames[$account]) || ($entry['ShortName'] ?? null) !== $account) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    public function invoiceLinks(array $line, array $detail, array $verified, string $cutoff, string $snapshotDate, ?string $localCurrency): array
+    {
+        $verifiedByKey = array_column($verified, null, 'key');
+        $invoices = array_filter($verifiedByKey, fn ($invoice) => $invoice['sap_status'] === 'OPEN');
+        if (! $line['cash_proven']) {
+            return array_values($invoices);
+        }
+
+        $family = $line['module'] === 'ar' ? 'Invoices' : 'PurchaseInvoices';
+        if ($line['family'] === $family && ! isset($verifiedByKey[$line['source_key']])
+            && $detail['document'] && $detail['sap_invoice_status'] === 'OPEN') {
+            $invoices[$line['source_key']] = $this->nativeInvoice($detail['document'], $snapshotDate, $localCurrency);
+        }
+        foreach ($detail['references'] as $reference) {
+            if ($reference['family'] !== $family || isset($verifiedByKey[$reference['key']])
+                || $reference['reference_issue'] !== null || $reference['sap_invoice_status'] !== 'OPEN') {
+                continue;
+            }
+            if ($this->hasPaymentAllocation($reference, $cutoff)) {
+                $invoices[$reference['key']] = $this->nativeInvoice($reference, $snapshotDate, $localCurrency);
+            }
+        }
+
+        return array_values($invoices);
+    }
+
+    private function nativeInvoice(array $reference, string $snapshotDate, ?string $localCurrency): array
+    {
+        $document = ($this->documents[$reference['family']][$reference['key']] ?? [])[0] ?? [];
+        $local = $this->currency === $localCurrency;
+        $total = $paid = $outstanding = null;
+        if ($localCurrency !== null && ($document['DocCurrency'] ?? null) === $this->currency) {
+            $total = $this->amount($document[$local ? 'DocTotal' : 'DocTotalFc'] ?? null);
+            $paid = $this->amount($document[$local ? 'PaidToDate' : 'PaidToDateFC'] ?? null);
+            if (empty($document['bank_invoice_drawn_advance']) && $total !== null && $paid !== null
+                && D::cmp($paid, '0') >= 0 && D::cmp($total, $paid) >= 0) {
+                $outstanding = D::sub($total, $paid);
+            }
+        }
+
+        return array_intersect_key($reference, array_flip(['family', 'key', 'module', 'tab', 'label'])) + [
+            'sap_status' => 'OPEN',
+            'status_date' => $snapshotDate,
+            'balance_date' => $snapshotDate,
+            'outstanding' => $outstanding,
+            'total' => $total,
+            'paid' => $paid,
+            'cutoff_outstanding' => null,
+            'cutoff_date' => null,
+            'outstanding_difference' => null,
+        ];
+    }
+
+    public function missingInvoiceLinks(array $line, array $detail, array $verified, string $cutoff): array
+    {
+        if (! $line['cash_proven']) {
+            return [];
+        }
+
+        $verifiedByKey = array_column($verified, null, 'key');
+        $family = $line['module'] === 'ar' ? 'Invoices' : 'PurchaseInvoices';
+        $missing = [];
+        foreach ($detail['references'] as $reference) {
+            if ($reference['family'] === $family && $reference['reference_issue'] === 'missing'
+                && ! isset($verifiedByKey[$reference['key']]) && $this->hasPaymentAllocation($reference, $cutoff)) {
+                $missing[$family.':'.$reference['key']] = true;
+            }
+        }
+
+        return $missing;
+    }
+
+    private function hasPaymentAllocation(array $reference, string $cutoff): bool
+    {
+        foreach ($reference['allocations'] as $allocation) {
+            if ($allocation['date'] !== '' && $allocation['date'] <= $cutoff && $allocation['amount'] !== null
+                && D::cmp($allocation['amount'], '0') > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function fundedAdvance(array $line, string $cutoff, ?string $localCurrency): ?array
+    {
+        if ($localCurrency === null || ! $line['cash_proven'] || count($line['advance_keys']) !== 1) {
+            return null;
+        }
+        $payment = $this->documents[$line['family']][$line['source_key']][0];
+        $allocations = $payment['PaymentInvoices'];
+        $ar = $line['module'] === 'ar';
+        if (count($allocations) !== 1 || ($payment['DocType'] ?? null) !== ($ar ? 'rCustomer' : 'rSupplier')
+            || ! empty($payment['PaymentAccounts']) || empty($payment['CardCode'])) {
+            return null;
+        }
+        $allocation = reset($allocations);
+        $key = (string) array_key_first($line['advance_keys']);
+        $family = $ar ? 'DownPayments' : 'PurchaseDownPayments';
+        $matches = $this->documents[$family][$key] ?? [];
+        $advance = count($matches) === 1 ? $matches[0] : null;
+        $funders = array_filter($this->advanceFunders[$family][$key] ?? [], fn ($date) => $date <= $cutoff);
+        if (count($funders) !== 1 || ! isset($funders[$line['source_key']]) || ! $advance
+            || ! in_array($advance['DownPaymentType'] ?? null, ['dptInvoice', 1, '1'], true)
+            || ($advance['CardCode'] ?? null) !== $payment['CardCode'] || ($advance['DocCurrency'] ?? null) !== $this->currency
+            || app(DocumentSourceFacts::class)->cancellation($advance) !== 'ACTIVE' || empty($advance['TransNum'])) {
+            return null;
+        }
+        try {
+            $date = app(ArApplicationDates::class)->date($allocation, $payment, $advance);
+            $local = $this->currency === $localCurrency;
+            $amount = $line['amount'];
+            $cash = app(PaymentInstruments::class)->total($payment, $this->currency, $localCurrency);
+            $paid = D::of($advance[$local ? 'PaidToDate' : 'PaidToDateFC'] ?? null, 'sap', false);
+            $total = D::of($advance[$local ? 'DocTotal' : 'DocTotalFc'] ?? null, 'sap', false);
+            $applied = D::of($allocation[$local ? 'SumApplied' : 'AppliedFC'] ?? null, 'sap', false);
+            if ($date > $cutoff || $cash === null || D::cmp($amount, '0') <= 0
+                || D::cmp($amount, $cash) !== 0 || D::cmp($amount, $paid) !== 0
+                || D::cmp($amount, $total) !== 0 || D::cmp($amount, $applied) !== 0
+                || D::cmp(D::of($allocation['DiscountPercent'] ?? null, 'sap'), '0') !== 0
+                || D::cmp(D::of($allocation['TotalDiscount'] ?? null, 'sap'), '0') !== 0) {
+                return null;
+            }
+
+            return ['key' => $key, 'journal' => (string) $advance['TransNum'], 'date' => $date, 'amount' => $amount];
+        } catch (DomainException) {
+            return null;
+        }
+    }
+
+    public function detail(array $line, array $verifiedLinks, string $cutoff, ?string $localCurrency, array $advanceLinks = []): array
     {
         $family = $line['family'];
         $key = $line['source_key'];
         $doc = $line['known'] ? ($this->documents[$family][$key][0] ?? null) : null;
         $payment = in_array($family, ['IncomingPayments', 'VendorPayments'], true);
+        $partnerType = match ($doc['DocType'] ?? null) {
+            'rCustomer' => 'Customer',
+            'rSupplier' => 'Supplier',
+            default => match ($line['module']) {
+                'ar' => 'Customer',
+                'ap' => 'Supplier',
+                default => null,
+            },
+        };
+        $otherPartnerPayment = (($family === 'VendorPayments' && ($doc['DocType'] ?? null) === 'rCustomer')
+            || ($family === 'IncomingPayments' && ($doc['DocType'] ?? null) === 'rSupplier'))
+            && ($doc['PaymentInvoices'] ?? null) === [];
         $partner = $doc['CardCode'] ?? $line['business_partner'];
         $name = $doc['CardName'] ?? ($partner === $line['business_partner'] ? $line['business_partner_name'] : null);
         $amount = null;
@@ -135,10 +318,18 @@ class BankIssueDocuments
 
         $targets = [];
         foreach ($doc['PaymentInvoices'] ?? [] as $allocation) {
-            $type = self::PAYMENT_TARGETS[$allocation['InvoiceType'] ?? ''] ?? null;
+            $type = self::PAYMENT_TARGETS[(string) ($allocation['InvoiceType'] ?? '')] ?? null;
             $entry = (string) ($allocation['DocEntry'] ?? '');
-            $date = substr($allocation['LinkDate'] ?? '', 0, 10);
-            if ($type === null || self::FAMILIES[$type][0] !== $line['module'] || $entry === '' || $date > $cutoff) {
+            if ($type === null || self::FAMILIES[$type][0] !== $line['module'] || $entry === '') {
+                continue;
+            }
+            $matches = $this->documents[$type][$entry] ?? [];
+            try {
+                $date = app(ArApplicationDates::class)->date($allocation, $doc, count($matches) === 1 ? $matches[0] : null);
+            } catch (DomainException) {
+                continue;
+            }
+            if ($date > $cutoff) {
                 continue;
             }
             $field = $this->currency === $localCurrency ? 'SumApplied' : 'AppliedFC';
@@ -149,7 +340,14 @@ class BankIssueDocuments
         }
         $verified = [];
         foreach ($verifiedLinks as $link) {
-            $verified[$link['family']][$link['key']] = true;
+            $applications = array_values(array_filter(
+                $link['applications'],
+                fn ($application) => $application['date'] && $application['date'] <= $cutoff,
+            ));
+            if ($applications === []) {
+                continue;
+            }
+            $verified[$link['family']][$link['key']] = $applications;
             $targets[$link['family']][$link['key']] ??= [];
         }
         $references = [];
@@ -158,31 +356,82 @@ class BankIssueDocuments
                 $matches = $this->documents[$type][$entry] ?? [];
                 $target = count($matches) === 1 ? $matches[0] : null;
                 $date = substr($target['DocDate'] ?? '', 0, 10);
-                if (! $partner || ($target['CardCode'] ?? null) !== $partner || ($target['DocCurrency'] ?? null) !== $this->currency
-                    || $date === '' || $date > $cutoff) {
-                    $target = null;
-                }
+                $referenceIssue = match (true) {
+                    $matches === [] => 'missing',
+                    count($matches) !== 1 => 'duplicate',
+                    ! $partner => 'partner_unknown',
+                    ($target['CardCode'] ?? null) !== $partner => 'partner_mismatch',
+                    ($target['DocCurrency'] ?? null) !== $this->currency => 'currency_mismatch',
+                    $date === '' => 'date_missing',
+                    $date > $cutoff => 'after_cutoff',
+                    default => null,
+                };
+                $target = $referenceIssue === null ? $target : null;
+                $advance = in_array($type, ['DownPayments', 'PurchaseDownPayments'], true);
+                $activeAdvance = $advance && $target && app(DocumentSourceFacts::class)->cancellation($target) === 'ACTIVE';
+                $nativeAmount = $localCurrency === null ? null
+                    : $this->amount($target[$this->currency === $localCurrency ? 'DocTotal' : 'DocTotalFc'] ?? null);
+                $verifiedApplications = $verified[$type][$entry] ?? [];
+                $amounts = array_column($verifiedApplications ?: $allocations, 'amount');
                 $references[] = self::reference($type, (string) $entry, $target['DocNum'] ?? null) + [
                     'date' => $target ? $date : null,
+                    'reference_issue' => $referenceIssue,
+                    'sap_invoice_status' => $this->invoiceStatus($type, $target),
                     'allocations' => $allocations,
                     'verified' => isset($verified[$type][$entry]),
+                    'verified_applications' => $verifiedApplications,
+                    'related_amount' => $amounts && ! in_array(null, $amounts, true) ? D::sum($amounts) : null,
+                    'total' => $nativeAmount,
+                    'paid_at_snapshot' => $activeAdvance && $localCurrency !== null
+                        ? $this->amount($target[$this->currency === $localCurrency ? 'PaidToDate' : 'PaidToDateFC'] ?? null) : null,
+                    'draws' => $activeAdvance ? ($advanceLinks[$entry] ?? []) : [],
                 ];
             }
         }
 
+        $document = isset(self::FAMILIES[$family]) ? self::reference($family, $key, $doc['DocNum'] ?? null) : null;
+        if ($otherPartnerPayment) {
+            $document['tab'] = null;
+        }
+        $journal = $this->journals[$line['journal_key']]['JournalEntryLines'] ?? [];
+
         return [
-            'document' => isset(self::FAMILIES[$family]) ? self::reference($family, $key, $doc['DocNum'] ?? null) : null,
+            'document' => $document,
             'document_date' => $doc ? substr($doc['DocDate'], 0, 10) : null,
-            'partner_label' => $line['module'] === 'ar' ? 'Customer' : 'Supplier',
+            'sap_invoice_status' => $this->invoiceStatus($family, $doc),
+            'partner_label' => $partnerType,
+            'other_partner_payment' => $otherPartnerPayment,
+            'empty_payment_allocations' => $payment && ($doc['PaymentInvoices'] ?? null) === [],
             'partner_code' => $partner,
             'partner_name' => $name !== $partner ? $name : null,
             'total' => $amount,
             'total_label' => $payment ? 'Total payment SAP' : 'Total dokumen SAP',
             'journal_note' => trim($line['description']),
             'journal_reference' => trim($line['reference']),
+            'counter_account' => $line['counter_account'],
+            'counter_account_name' => $this->accountNames[$line['counter_account'] ?? ''] ?? null,
             'journal_side' => D::cmp($line['signed'], '0') > 0 ? 'Debit' : 'Kredit',
+            'journal_currency' => $localCurrency,
+            'journal_lines' => array_map(fn ($row) => [
+                'line' => $row['Line_ID'] ?? null, 'account' => $row['AccountCode'] ?? null,
+                'debit' => $this->amount($row['Debit'] ?? null), 'credit' => $this->amount($row['Credit'] ?? null),
+            ], $journal),
             'references' => $references,
         ];
+    }
+
+    private function invoiceStatus(string $family, ?array $document): ?string
+    {
+        if ($document === null || ! in_array($family, ['Invoices', 'PurchaseInvoices'], true)
+            || app(DocumentSourceFacts::class)->cancellation($document) !== 'ACTIVE') {
+            return null;
+        }
+
+        return match ($document['DocumentStatus'] ?? null) {
+            'bost_Open' => 'OPEN',
+            'bost_Close' => 'CLOSED',
+            default => null,
+        };
     }
 
     private function amount(mixed $value): ?string

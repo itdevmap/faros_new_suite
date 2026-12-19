@@ -12,7 +12,7 @@ Sidebar dan pencarian menu memakai daftar yang sama dari registry FAROS. Hanya g
 
 Gambar Referensi tetap berada setelah grup terakhir. Otorisasi & Audit membuka workspace dengan tab sesuai izin, termasuk Audit Trail. Master Data tetap satu entry dengan tab Bank, Rekening Bank, dan Kartu Kredit. Akses admin dan grant perusahaan menentukan tab yang tampil.
 
-Dokumen Bank membuka Inbox Masuk sebagai default. Tab berada pada baris tersendiri di bawah kartu ringkasan. Pada halaman Kartu Kredit, baris tab berada di bawah judul halaman. Urutannya **Inbox Masuk**, **Kartu Kredit**, **Upload Manual**, **PDF OCR Review**, **Spreadsheet Mapping**, **Review & Approval**, dan **Riwayat**. Akses tab mengikuti izin dokumen. Tautan lama `Email Inbox` dan `Dokumen Kartu Kredit` tetap bisa dibuka. Sidebar menandai Dokumen Bank sebagai menu aktif pada semua tab.
+Dokumen Bank memiliki tiga tab utama, **Inbox Masuk**, **Review & Approval**, dan **Riwayat**. Dalam Inbox Masuk, filter **Jenis dokumen** mengganti isi daftar antara Bank dan Kartu Kredit. Upload, detail, dan pemeriksaan PDF atau spreadsheet terbuka dalam dialog. Akses mengikuti izin dokumen. Tautan lama untuk upload, OCR, mapping, dan kartu kredit tetap berlaku.
 
 Header global memuat kontrol sidebar, pilihan perusahaan dan sumber, filter periode jika tersedia, status integrasi, notifikasi, dan profil. Pada layar sempit, tombol Sumber membuka form perusahaan dan sumber yang sama. Pilihan sumber tetap berlaku pada tautan, filter, paginasi, dan aksi melalui mekanisme scope yang sudah dipakai workspace.
 

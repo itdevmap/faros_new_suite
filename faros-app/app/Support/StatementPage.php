@@ -6,11 +6,44 @@ use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\Intake\CreditCardDocuments;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
+use Illuminate\Validation\Rule;
 
 /** Normalizes presentation only; no fixture can become a financial document. */
 class StatementPage
 {
     public const VIEW = 'workspace.pages.statements';
+
+    private const DIALOG_TABS = ['Email Inbox', 'Riwayat'];
+
+    public static function documentUrl(string $import, string $tab, bool $inspect = false, array $scope = [], ?string $anchor = null): string
+    {
+        $tab = in_array($tab, self::DIALOG_TABS, true) ? $tab : 'Email Inbox';
+        $parameters = ['module' => 'statements', 'tab' => $tab, 'import_id' => $import]
+            + ($inspect ? ['inspect' => 1] + Arr::only($scope, ['document_detail']) : ['document_detail' => 1])
+            + Arr::only($scope, ['environment', 'company_id', 'account_id', 'status', 'origin', 'q', 'page']);
+
+        return route('workspace.show', $parameters)
+            .'#'.($anchor ?? ($tab === 'Riwayat' ? 'statement-history-detail' : ($inspect ? 'inbox-document-inspection' : 'inbox-document-detail')));
+    }
+
+    public static function reviewUrl(string $statement, array $scope = []): string
+    {
+        return self::reviewQueueUrl(['statement_id' => $statement] + $scope).'#statement-review-details';
+    }
+
+    public static function reviewQueueUrl(array $scope = []): string
+    {
+        return route('workspace.show', ['module' => 'statements', 'tab' => 'Review & Approval']
+            + Arr::only($scope, ['statement_id', 'environment', 'workflow_stage', 'company_id', 'account_id', 'page']));
+    }
+
+    public static function dialogReturnTab(Request $request): ?string
+    {
+        $data = $request->validate(['return_tab' => ['nullable', Rule::in(self::DIALOG_TABS)]]);
+
+        return $data['return_tab'] ?? ($request->boolean('inbox') ? 'Email Inbox' : null);
+    }
 
     public static function tab(string $tab): string
     {
@@ -54,8 +87,21 @@ class StatementPage
     public function operational(array $data): array
     {
         $messages = [];
-        foreach ($data['imports'] as $i) {
-            $messages[] = ['id' => $i->id, 'sender' => $i->source === 'gmail' ? 'Lampiran Gmail' : 'Upload manual', 'subject' => $i->original_filename ?? strtoupper($i->format).' #'.substr($i->id, 0, 8), 'received' => $i->created_at?->timezone('Asia/Jakarta')->format('d M Y H:i'), 'status' => OperationMessage::status($i->status), 'format' => strtoupper($i->format), 'url' => request()->fullUrlWithQuery(['tab' => 'Email Inbox', 'import_id' => $i->id, 'statement_id' => null, 'pdf_page' => null, 'rows_page' => null])];
+        $inboxImports = $data['tab'] === 'Email Inbox' && $data['inboxKind'] === 'bank' ? $data['imports'] : [];
+        foreach ($inboxImports as $i) {
+            $url = self::documentUrl($i->id, 'Email Inbox', scope: request()->query());
+            $workflow = $data['workflowHistory'][$i->id]['state'] ?? null;
+            $status = match (true) {
+                $workflow === 'changes_requested' => 'Perlu perbaikan',
+                $workflow === 'draft' && $i->scan_status === 'clean' => $data['workflowHistory'][$i->id]['action'] === 'submit' ? 'Siap diajukan' : 'Perlu pemeriksaan',
+                $i->scan_status === 'blocked' => 'Scan terhambat',
+                $i->scan_status === 'scanning' => 'Sedang diperiksa',
+                $i->scan_status === 'pending' => 'Menunggu scan',
+                $i->scan_status === 'clean' && $i->latestParseRun?->status === 'failed' => 'Parsing gagal',
+                $i->scan_status === 'clean' && in_array($i->latestParseRun?->status, ['queued', 'running'], true) => 'Sedang diproses',
+                default => OperationMessage::status($i->status),
+            };
+            $messages[] = ['id' => $i->id, 'sender' => $i->source === 'gmail' ? 'Lampiran Gmail' : 'Upload manual', 'subject' => $i->original_filename ?? strtoupper($i->format).' #'.substr($i->id, 0, 8), 'received' => $i->created_at?->timezone('Asia/Jakarta')->format('d M Y H:i'), 'status' => $status, 'format' => strtoupper($i->format), 'url' => $url];
         }
         $data['statementPage'] = ['schema' => 'faros.statements.v3.1', 'label' => 'DATA OPERASIONAL FAROS', 'note' => 'Dokumen privat · sumber dan hak akses terpilih', 'messages' => $messages, 'document' => $data['selectedEvidence']['result']['metadata'] ?? null, 'example_rows' => [], 'description' => 'Lampiran dihubungkan ke dokumen privat. Isi badan email tidak disimpan pada workspace ini.'];
 

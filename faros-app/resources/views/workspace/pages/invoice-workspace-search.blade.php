@@ -10,7 +10,7 @@
     <label class="ar-search-label">
         <span class="ar-sr-only">Cari No Invoice / {{ $partnerLabel }} / Referensi</span>
         <input type="search" name="query" value="{{ old('query', $searchQuery ?? '') }}"
-            placeholder="Cari No Invoice / {{ $partnerLabel }} / Referensi…" maxlength="128">
+            placeholder="Cari dokumen…" title="Cari No Invoice / {{ $partnerLabel }} / Referensi" maxlength="128">
     </label>
     <button type="submit" class="control-button ar-search-button">Cari</button>
 </form>

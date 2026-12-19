@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\WarmBankIssueEvidence;
 use App\Services\Sap\SapLocalCurrency;
 use App\Models\ApprovedStatementSnapshot;
 use App\Models\BankAccount;
@@ -18,6 +19,7 @@ use App\Services\AuditTrailService;
 use App\Services\Reconciliation\BankCommandCenter;
 use App\Services\Reconciliation\BankDocumentIssues;
 use App\Services\Reconciliation\BankMatchingState;
+use App\Services\Reconciliation\DisplayRuntime;
 use App\Services\Reconciliation\MatchingEvidence;
 use App\Services\Reconciliation\ReconciliationTasks;
 use App\Services\Reconciliation\ReconciliationWorkflow;
@@ -42,8 +44,11 @@ class BankMatchingController extends Controller
     {
         abort_unless(config('v2.command_center'), 404);
         $centerInput=$r->query();
-        if ($tab === 'Selisih & Issue' && $r->query('document_period') === 'latest') {
-            unset($centerInput['period_start'], $centerInput['period_end']);
+        if ($tab === 'Selisih & Issue') {
+            $centerInput = $r->only('account_id', 'company_id', 'source_id', 'environment', 'bank', 'period_start', 'period_end');
+            if ($r->query('document_period') === 'latest') {
+                unset($centerInput['period_start'], $centerInput['period_end']);
+            }
         }
         $portfolioDefault=null;
         if($dashboard&&!$r->filled('cutoff')&&!$r->filled('period_start')&&!$r->filled('period_end')&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
@@ -59,6 +64,15 @@ class BankMatchingController extends Controller
         $data += ['definition' => $definition, 'tab' => $tab, 'module' => 'bank', 'operational' => true, 'v2Workspace' => true, 'dashboardWorkspace' => $dashboard, 'preview' => ['company' => 'Sesuai hak akses', 'as_of' => $data['end']]];
         if (! $dashboard && $tab === 'Selisih & Issue') {
             $data['documentIssues'] = $this->documentIssues($r, $data);
+            $data['start'] = $data['documentIssues']['from'] ?? $data['start'];
+            $data['end'] = $data['documentIssues']['until'] ?? $data['end'];
+            $data['account'] = $data['documentIssues']['account'] ?? null;
+            $data['snapshot'] = $data['documentIssues']['snapshot'] ?? null;
+            if ($r->header('X-Faros-Bank-Issues') === '1') {
+                return isset($data['documentIssues']['reloadUrl'])
+                    ? response()->noContent(headers: ['Cache-Control' => 'no-store'])
+                    : response()->view('workspace.pages.bank-document-issues', $data, headers: ['Cache-Control' => 'no-store']);
+            }
         }
         if ($dashboard) {
             $data['dashboardPage'] = ['input' => ['cutoff' => $data['end']]];
@@ -76,12 +90,14 @@ class BankMatchingController extends Controller
 
     private function documentIssues(Request $request, array $data): array
     {
-        $pages = $request->validate([
-            'bank_document_page' => ['nullable', 'integer', 'between:1,2500'],
+        $filters = $request->validate([
+            'invoice_module' => ['nullable', Rule::in(['ar', 'ap'])],
             'sap_document_page' => ['nullable', 'integer', 'between:1,2500'],
         ]);
+        $invoiceModule = $filters['invoice_module'] ?? null;
+        $selection = compact('invoiceModule');
         if ($data['all']->isEmpty()) {
-            return ['message' => 'Belum ada rekening aktif pada sumber yang dipilih.'];
+            return $selection + ['message' => 'Belum ada rekening aktif pada sumber yang dipilih.'];
         }
         $accounts = $data['all']->sortBy([['bank_code', 'asc'], ['id', 'asc']]);
         $mapped = $accounts->filter(fn ($account) => $account->gl_account && $account->sap_data_source_id);
@@ -89,7 +105,7 @@ class BankMatchingController extends Controller
         $until = $data['end'];
         $account = $mapped->first() ?? $accounts->first();
         if ($data['periodError']) {
-            return compact('account', 'from', 'until') + ['message' => $data['periodError']];
+            return compact('account', 'from', 'until') + $selection + ['message' => $data['periodError']];
         }
 
         $useLatest = ! $request->anyFilled(['period_start', 'period_end'])
@@ -123,7 +139,7 @@ class BankMatchingController extends Controller
                 }
             }
         }
-        $scope = compact('account', 'from', 'until');
+        $scope = compact('account', 'from', 'until') + $selection;
         $snapshot = SapSnapshot::withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])->where('company_id', $account->company_id)
             ->where('sap_data_source_id', $account->sap_data_source_id)->where('environment', $account->environment)
             ->where('period_start', '<=', $from)->where('period_end', '>=', $until)->inPublicationOrder()->first();
@@ -135,22 +151,67 @@ class BankMatchingController extends Controller
             return $scope + ['message' => $message];
         }
 
+        $query = $request->only('company_id', 'source_id', 'environment', 'bank') + [
+            'tab' => $data['tab'],
+            'account_id' => $account->id,
+            'period_start' => $from,
+            'period_end' => $until,
+            'invoice_module' => $invoiceModule,
+        ];
+        $job = new WarmBankIssueEvidence($request->user()->id, $account->id, $snapshot->id, $from, $until, $invoiceModule);
+        $pending = fn () => $scope + [
+            'snapshot' => $snapshot,
+            'reloadUrl' => route('workspace.show', ['module' => 'bank'] + $query + $filters).'#selisih-bank-sap',
+        ];
+        if (config('v2.bank_async_display') && $job->isPreparing()) {
+            return $pending();
+        }
         try {
-            $issues = app(BankDocumentIssues::class)->read($request->user(), $account, $snapshot, $from, $until);
+            $findings = app(BankDocumentIssues::class)->invoiceLinks(
+                $request->user(), $account, $snapshot, $from, $until, $invoiceModule,
+                deferEvidence: (bool) config('v2.bank_async_display'),
+            );
         } catch (DomainException $error) {
-            return $scope + ['message' => OperationMessage::forCode($error->getMessage())];
-        }
-        $documentStatuses = array_count_values(array_column($issues['bank'], 'document_status'));
-        $bankStatuses = array_count_values(array_column($issues['sap'], 'bank_status'));
-        foreach ($issues as $side => $rows) {
-            $name = $side.'_document_page';
-            $page = min((int) ($pages[$name] ?? 1), max(1, (int) ceil(count($rows) / 15)));
-            $issues[$side] = new LengthAwarePaginator(array_slice($rows, ($page - 1) * 15, 15), count($rows), 15, $page, [
-                'path' => $request->url(), 'query' => $request->query(), 'pageName' => $name,
-            ]);
-        }
+            if ($error->getMessage() !== BankDocumentIssues::EVIDENCE_PENDING) {
+                return $scope + ['message' => OperationMessage::forCode($error->getMessage())];
+            }
 
-        return $issues + $scope + compact('snapshot', 'bankStatuses', 'documentStatuses');
+            $messageCode = $job->preparationError();
+            if ($messageCode !== null || config('queue.default') !== 'database') {
+                return $scope + ['message' => OperationMessage::forCode($messageCode ?? 'BANK_ISSUE_PREPARATION_FAILED')];
+            }
+
+            try {
+                if ($job->markQueued()) {
+                    dispatch($job)->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
+                    app(DisplayRuntime::class)->ensure();
+                }
+            } catch (\Throwable) {
+                $job->clearPreparation();
+                report(new \RuntimeException('BANK_ISSUE_PREPARATION_FAILED'));
+
+                return $scope + ['message' => OperationMessage::forCode('BANK_ISSUE_PREPARATION_FAILED')];
+            }
+
+            return $pending();
+        }
+        $items = $findings['items'];
+        $perPage = 15;
+        $page = min((int) ($filters['sap_document_page'] ?? 1), max(1, (int) ceil(count($items) / $perPage)));
+        $rows = new LengthAwarePaginator(
+            array_slice($items, ($page - 1) * $perPage, $perPage),
+            count($items),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $query, 'pageName' => 'sap_document_page'],
+        );
+
+        return $scope + compact('snapshot', 'rows') + [
+            'matchedTransactions' => $findings['matched_transactions'],
+            'missingInvoices' => $findings['missing_invoices'],
+            'zeroBalances' => $findings['zero_balances'] ?? 0,
+            'unknownBalances' => $findings['unknown_balances'] ?? 0,
+        ];
     }
 
     public function workspace(Request $r, array $definition)
@@ -163,6 +224,10 @@ class BankMatchingController extends Controller
         abort_unless(config('v2.matching'), 404);
         $ids = $this->ids($r);
         $f = $r->validate(['account_id' => ['nullable', 'integer'], 'environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'PARTIAL_MATCH', 'UNMATCHED', 'DISCREPANCY', 'AMBIGUOUS', 'NEEDS_REVIEW', 'ON_HOLD'])], 'q' => ['nullable', 'string', 'max:64']]);
+        $f = array_replace($f, \App\Http\BankMatchingPeriod::filters($r));
+        if (isset($f['period_end'])) {
+            $f['cutoff'] = $f['period_end'];
+        }
         $environment = $f['environment'] ?? (config('faros.data_partition'));
         $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('bank_code')->orderBy('id')->get(['id', 'company_id', 'sap_data_source_id', 'environment', 'bank_code', 'last_four', 'account_number', 'currency_code']);
         $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
@@ -175,9 +240,23 @@ class BankMatchingController extends Controller
         $latestStatement=$account?\App\Models\ApprovedStatementSnapshot::where('bank_account_id',$account->id)->orderByDesc('period_end')->first(['period_start','period_end']):null;
         $cutoff=$f['cutoff']??$explicitSnapshot?->period_end??$latestStatement?->period_end??$snapshots->first()?->period_end??now('Asia/Jakarta')->toDateString();
         $start=$f['period_start']??($latestStatement?->period_end===$cutoff?$latestStatement->period_start:($explicitSnapshot?->period_start??substr($cutoff,0,7).'-01'));
-        $snapshot=$explicitSnapshot??$snapshots->filter(fn($s)=>$s->period_start<=$start&&$s->period_end>=$cutoff)->sortByDesc('captured_at')->first()??$snapshots->first();
+        $snapshot = $explicitSnapshot
+            ?? $snapshots->first(fn ($s) => $s->period_start <= $start && $s->period_end >= $cutoff)
+            ?? $snapshots->first(fn ($s) => $s->period_start <= $cutoff && $s->period_end >= $cutoff)
+            ?? $snapshots->first();
         if ($start > $cutoff) { throw new DomainException('BANK_COMMAND_CENTER_WINDOW'); }
-        $query = BankTransaction::whereIn('company_id', $ids)->where('environment', $environment)->where('bank_account_id', $account?->id ?? 0)->whereBetween('transaction_date', [$start, $cutoff]);
+        $periodCoverageWarning = isset($f['period_start'], $f['period_end'])
+            && (! $snapshot || $snapshot->period_start > $start || $snapshot->period_end < $cutoff);
+        if ($periodCoverageWarning && $explicitSnapshot === null && $snapshot
+            && $snapshot->period_end >= $start && $snapshot->period_end < $cutoff) {
+            $cutoff = $snapshot->period_end;
+        }
+        if ($snapshot && $periodCoverageWarning) {
+            $startOfEvidence = max($start, $snapshot->period_start);
+        } else {
+            $startOfEvidence = $start;
+        }
+        $query = BankTransaction::whereIn('company_id', $ids)->where('environment', $environment)->where('bank_account_id', $account?->id ?? 0)->whereBetween('transaction_date', [$startOfEvidence, $cutoff]);
         if (! empty($f['matching_status'])) { $query->whereIn('id', BankMatchCurrent::select('bank_transaction_id')->where($f['matching_status']==='ON_HOLD'?'workflow_status':'matching_status', $f['matching_status'])); }
         if (! empty($f['q'])) {
             $hash = hash_hmac('sha256', mb_strtoupper(trim($f['q'])), config('intake.account_hash_key'));
@@ -216,23 +295,32 @@ class BankMatchingController extends Controller
         app(AuditTrailService::class)->append('bank', 'matching.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $transactions->count()], 'environment' => $environment]);
         $summary = app(\App\Services\Reconciliation\BankWorkspaceSummary::class);
         try {
-            $bankSummary = $summary->read($r->user(), $account, $snapshot, $cutoff, deferBuild: (bool) config('v2.bank_async_display'));
+            $bankSummary = $summary->read($r->user(), $account, $snapshot, $cutoff, deferBuild: (bool) config('v2.bank_async_display'), periodStart: $start);
         } catch (DomainException) {
             $bankSummary = $summary->empty();
         }
+        if ($account && $snapshot && $bankSummary['verified'] && $cutoff >= $snapshot->period_start && $cutoff <= $snapshot->period_end) {
+            \App\Http\BankMatchingPeriod::remember($r, array_filter([
+                'account_id' => $account->id, 'snapshot_id' => $snapshot->id, 'cutoff' => $cutoff,
+                'period_start' => $f['period_start'] ?? null, 'period_end' => isset($f['period_end']) ? $cutoff : null,
+            ]));
+        }
 
-        return view('workspace.pages.bank-matching-v2', compact('definition', 'f', 'environment', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'transactions', 'selected', 'states', 'selectedState', 'result', 'resultPayload', 'selectedTask', 'candidates', 'runs', 'case', 'cases', 'operational', 'v2Workspace', 'module', 'tab', 'preview', 'canDismiss','canManualReview','manualReviewProof', 'bankSummary'));
+        return view('workspace.pages.bank-matching-v2', compact('definition', 'f', 'environment', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'transactions', 'selected', 'states', 'selectedState', 'result', 'resultPayload', 'selectedTask', 'candidates', 'runs', 'case', 'cases', 'operational', 'v2Workspace', 'module', 'tab', 'preview', 'canDismiss','canManualReview','manualReviewProof', 'bankSummary', 'periodCoverageWarning'));
     }
 
     public function store(Request $r)
     {
         $this->ids($r, 'bank.match.create');
+        $viewPeriod = $r->expectsJson() ? [] : $r->validate([
+            'period_start' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:cutoff'],
+        ]);
         try {
             $run = $r->expectsJson() && $r->boolean('automatic_candidate')
                 ? app(SmartBankMatching::class)->refresh($r->user(), $r->only('bank_account_id','sap_snapshot_id','cutoff'), $r->boolean('retry'))
                 : app(SmartBankMatching::class)->request($r->user(), $r->only('bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key'));
             if ($r->expectsJson()) { return response()->json(['id'=>$run->id,'status'=>$run->status,'status_url'=>route('bank.matching.status',$run->id),'wait_only'=>true,'source_revision'=>$r->attributes->get('faros.context')['revision']??null])->header('Cache-Control','private, no-store'); }
-            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $run->bank_account_id, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff])->with('status', 'Pencarian kandidat mengantre. Hasil dan progres mengikuti worker; approval tetap terpisah.');
+            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $run->bank_account_id, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff] + $viewPeriod)->with('status', 'Pencarian kandidat mengantre. Hasil dan progres mengikuti worker; approval tetap terpisah.');
         } catch (DomainException $e) {
             if ($r->expectsJson()) {
                 if ($e->getMessage()==='BANK_MATCH_ALREADY_PENDING' && ($pending=app(SmartBankMatching::class)->pending((int)$r->input('bank_account_id'))) && in_array($pending->company_id,$this->ids($r),true)) {
@@ -359,14 +447,19 @@ class BankMatchingController extends Controller
         $source=\App\Models\SapDataSource::findOrFail($source);
         if(!app(AccessControl::class)->allows($r->user(),'admin.roles')){app(AccessControl::class)->authorize($r->user(),'bank.match.view',$source->company_id);}
         $rules=\App\Models\BankMatchingRuleVersion::where('sap_data_source_id',$source->id)->orderByDesc('version')->paginate(20);
-        foreach($rules as $rule){app(\App\Services\Reconciliation\BankMatchingRules::class)->verify($rule);}
+        $registry = app(\App\Services\Reconciliation\BankMatchingRules::class);
+        foreach ($rules as $rule) {
+            $registry->verify($rule);
+        }
+        $published = $registry->current($source->id);
+        $settings = $registry->policy($published);
         $operational=$v2Workspace=true;$module='bank';$definition=config('faros.modules.bank');$preview=['company'=>'Sesuai hak akses','as_of'=>now()->toDateString()];
-        return view('workspace.pages.v2.rules',compact('source','rules','operational','v2Workspace','module','definition','preview'));
+        return view('workspace.pages.v2.rules',compact('source','rules','published','settings','operational','v2Workspace','module','definition','preview'));
     }
 
     public function ruleDraft(Request $r, int $source)
     {
-        try{app(\App\Services\Reconciliation\BankMatchingRules::class)->draft($r->user(),$source,$r->all());return back()->with('status','Draft bobot tersimpan. Publisher independen diperlukan.');}catch(DomainException $e){return $this->refused($e);}
+        try{app(\App\Services\Reconciliation\BankMatchingRules::class)->draft($r->user(),$source,$r->all());return back()->with('status','Draft aturan tersimpan. Publisher independen diperlukan.');}catch(DomainException $e){return $this->refused($e);}
     }
     public function rulePublish(Request $r, string $rule)
     {

@@ -2,12 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\WarmBankIssueEvidence;
 use App\Services\Intake\StatementIntake;
 use App\Services\Reconciliation\ApAnalysis;
 use App\Services\Reconciliation\ArAnalysis;
 use App\Services\Reconciliation\BankDocumentIssues;
+use App\Services\Reconciliation\BankIssueSnapshot;
+use App\Services\Reconciliation\BankWorkspaceProjection;
 use App\Services\Reconciliation\ReconciliationWorkflow;
 use App\Services\Reconciliation\SmartBankMatching;
+use App\Services\Reconciliation\SnapshotEvidence;
 use App\Services\SecurityAdministration;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -15,7 +19,9 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\ParallelTesting;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\ApFixture;
 use Tests\Support\ArFixture;
 use Tests\Support\ReconciliationFixture;
@@ -65,26 +71,206 @@ class BankDocumentIssuesTest extends TestCase
         $this->assertSame('50000.0000', $sap['4:0']['sap_detail']['total']);
         $this->assertSame('50000.0000', $sap['4:0']['sap_detail']['references'][0]['allocations'][0]['amount']);
         $this->assertTrue($sap['4:0']['sap_detail']['references'][0]['verified']);
+        $this->assertSame('50000.0000', $sap['4:0']['sap_detail']['references'][0]['related_amount']);
         $this->assertSame([], $bank['2:0']['sap_detail']['references']);
         $this->assertSame('Menunggu rekening koran', $sap['5:0']['bank_status']);
+        $this->assertSame('Lengkapi rekening koran', $sap['5:0']['recommendation']['title']);
+        $this->assertSame('2026-11-02', $sap['5:0']['bank_covered_until']);
+        $this->assertSame('Tanggal jurnal 3 Nov 2026 belum tercakup rekening koran yang disetujui. Cakupan tersedia sampai 2 Nov 2026.', $sap['5:0']['recommendation']['reason']);
+        $this->assertSame('Periksa akun lawan', $bank['2:0']['recommendation']['title']);
+        $this->assertSame('Tanpa dokumen tujuan', $bank['2:0']['display_status']);
         $this->assertCount(2, $sap);
 
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
-        $this->get($this->issuesUrl())->assertOk()
-            ->assertSee('data-bank-document-columns', false)
-            ->assertSee('data-bank-document-issues="bank"', false)
-            ->assertSee('data-bank-document-issues="sap"', false)
-            ->assertSee('AR · Belum Matched')->assertSee('AP · Matched')
-            ->assertSee('Sisa AR/AP')->assertSee('Invoice AP #26110059')
-            ->assertSee('Invoice AP · DocEntry 105')
-            ->assertSee('Menunggu rekening koran')->assertSee('OP #301')
-            ->assertSee('Customer Uji')->assertSee('Supplier Uji')
-            ->assertSee('Jurnal pengeluaran pengujian')
-            ->assertSee('Total payment SAP')->assertSee('Alokasi SAP')->assertSee('Terverifikasi AR/AP')
-            ->assertSee('gl_key=4%3A0', false)->assertSee('document_key=20', false);
-        $this->get($this->issuesUrl().'&sap_document_page=0')->assertSessionHasErrors('sap_document_page');
+        $url = $this->issuesUrl();
+        $this->get($url)->assertOk()
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['rows']->total() === 0)
+            ->assertSee('Temuan Rekonsiliasi Bank')
+            ->assertSee('0 temuan')
+            ->assertSee('Tidak ada invoice Open yang memenuhi kriteria pada filter ini.')
+            ->assertDontSee('mutasi pada rekening ini sudah cocok penuh')
+            ->assertDontSee('data-bank-document-table', false);
+        $this->get($url.'&document_issue_side=bank&document_issue_group=coverage')->assertOk()
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['rows']->total() === 0);
+        $this->get($url.'&sap_document_page=0')->assertSessionHasErrors('sap_document_page');
+        $this->get($url.'&invoice_module=invalid')->assertSessionHasErrors('invoice_module');
         Http::assertNothingSent();
         $this->assertSame($before, array_map(fn ($table) => DB::table($table)->count(), $tables));
+    }
+
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_open_ap_invoice_with_the_same_outstanding_as_the_mutation_is_visible(bool $deferEvidence): void
+    {
+        $this->prepareEvidence();
+        $this->objects['PurchaseInvoices'][0] = array_replace($this->objects['PurchaseInvoices'][0], [
+            'DocNum' => 26110001, 'DocTotal' => '600000', 'PaidToDate' => '300000', 'DocumentStatus' => 'bost_Open',
+        ]);
+        $this->objects['VendorPayments'][0]['DocNum'] = 26120001;
+        $this->objects['JournalEntries'][3]['JournalEntryLines'][0]['Credit'] = '600000';
+        $this->objects['JournalEntries'][3]['JournalEntryLines'][1]['Debit'] = '600000';
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+        $run = $this->analyzeModule(ApAnalysis::class, '2026-11-03');
+        $invoice = app(ApAnalysis::class)->document(\App\Models\ApDocumentResult::where('ap_analysis_run_id', $run->id)
+            ->where('family', 'PurchaseInvoices')->where('source_key', '100')->sole());
+        $this->assertSame('OPEN', $invoice['sap_status']);
+        $this->assertSame('300000.0000', $invoice['portfolio']['open']);
+        $this->autoMatch();
+
+        $before = DB::table('bank_allocations')->count();
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $url = str_replace('Selisih+%26+Issue', 'Temuan', $this->issuesUrl()).'&invoice_module=ap';
+        if ($deferEvidence) {
+            config(['v2.bank_async_display' => true, 'queue.default' => 'database']);
+            Queue::fake();
+            DB::enableQueryLog();
+            try {
+                $this->get($url)->assertOk()->assertSee('Bukti SAP sedang diperiksa')
+                    ->assertSee('Muat ulang temuan')
+                    ->assertDontSee('0 temuan')
+                    ->assertDontSee('Tidak ada invoice Open yang memenuhi kriteria pada filter ini.');
+                $this->assertFalse(collect(DB::getQueryLog())->contains(
+                    fn ($query) => str_contains($query['query'], 'sap_snapshot_rows'),
+                ));
+            } finally {
+                DB::disableQueryLog();
+            }
+            Queue::assertPushedOn(config('v2.display_queue', 'reconciliation_display'), WarmBankIssueEvidence::class);
+            $queued = Queue::pushed(WarmBankIssueEvidence::class)->sole();
+            $this->assertSame($this->maker->id, $queued->actorId);
+            $this->assertSame($this->sap->id, $queued->snapshotId);
+            $this->assertSame('ap', $queued->invoiceModule);
+
+            app(BankIssueSnapshot::class)->read($this->account, $this->sap, $queued->until);
+            $this->get($url)->assertOk()->assertSee('Bukti SAP sedang diperiksa')
+                ->assertDontSee('Invoice AP #26110001');
+            $this->get($url, ['X-Faros-Bank-Issues' => '1'])->assertNoContent();
+            $queued->handle(app(BankDocumentIssues::class));
+            $this->get($url, ['X-Faros-Bank-Issues' => '1'])->assertOk()
+                ->assertSee('Invoice AP #26110001')->assertDontSee('v3-sidebar')
+                ->assertDontSee('data-bank-issue-pending', false);
+        }
+        $response = $this->get($url)
+            ->assertOk()->assertSee('Temuan Rekonsiliasi Bank')
+            ->assertSee('Invoice Open terkait')->assertSee('Cocok otomatis')
+            ->assertSee('JE 3:0')->assertSee('Invoice AP #26110001')->assertSee('Rp 300.000')
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['rows']->total() === 1);
+        $row = $response->viewData('documentIssues')['rows']->first();
+        $response->assertSee('data-bank-open-invoice', false)->assertSee('Outstanding SAP');
+        $this->assertSame('OPEN', $row['invoice_observations'][0]['sap_status']);
+        $this->assertSame('300000.0000', $row['invoice_observations'][0]['outstanding']);
+        $this->assertSame([$this->tx[1]->id], array_column($row['bank_transactions'], 'id'));
+        $this->assertSame($row['bank_transactions'][0]['amount'], $row['invoice_observations'][0]['outstanding']);
+        $this->assertSame($invoice['portfolio']['as_of'], $row['invoice_observations'][0]['balance_date']);
+        $this->get($this->issuesUrl().'&invoice_module=ar')->assertOk()
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['rows']->total() === 0);
+        $this->assertSame($before, DB::table('bank_allocations')->count());
+    }
+
+    public function test_mutations_without_sap_evidence_are_not_invoice_findings(): void
+    {
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $this->get($this->issuesUrl())->assertOk()
+            ->assertSee('Snapshot SAP belum mencakup periode ini.')
+            ->assertDontSee('data-bank-document-table', false);
+    }
+
+    public function test_unmatched_bank_activity_does_not_queue_sap_evidence_for_findings(): void
+    {
+        $this->prepareEvidence();
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+        config(['v2.bank_async_display' => true, 'queue.default' => 'database']);
+        Queue::fake();
+        $this->mock(BankIssueSnapshot::class)->shouldNotReceive('read');
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $this->get($this->issuesUrl())->assertOk()
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['matchedTransactions'] === 0 && $issues['rows']->total() === 0)
+            ->assertDontSee('data-bank-issue-pending', false);
+        Queue::assertNotPushed(WarmBankIssueEvidence::class);
+    }
+
+    #[TestWith([null, 1])]
+    #[TestWith(['2026-11-02', 0])]
+    public function test_findings_reuse_a_later_matching_run_but_keep_the_application_date_filter(?string $linkDate, int $expected): void
+    {
+        $this->prepareEvidence();
+        $this->objects['Invoices'][0] = array_replace($this->objects['Invoices'][0], [
+            'DocumentStatus' => 'bost_Open', 'DocTotal' => '400000', 'PaidToDate' => '200000',
+        ]);
+        $this->objects['IncomingPayments'][0]['PaymentInvoices'] = [array_filter([
+            'DocEntry' => 10, 'InvoiceType' => 'it_Invoice', 'SumApplied' => '200000', 'LinkDate' => $linkDate,
+        ], fn ($value) => $value !== null)];
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+        $this->autoMatch();
+
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $url = '/workspace/bank?'.http_build_query([
+            'tab' => 'Temuan', 'account_id' => $this->account->id,
+            'period_start' => '2026-11-01', 'period_end' => '2026-11-01', 'invoice_module' => 'ar',
+        ]);
+        $this->get($url)->assertOk()->assertViewHas('documentIssues', fn ($issues) =>
+            $issues['matchedTransactions'] === 1 && $issues['rows']->total() === $expected
+        );
+    }
+
+    public function test_missing_invoice_keeps_the_empty_view_compact(): void
+    {
+        $this->prepareEvidence();
+        $this->objects['IncomingPayments'][0]['PaymentInvoices'] = [[
+            'DocEntry' => 999, 'InvoiceType' => 'it_Invoice', 'SumApplied' => '200000',
+        ]];
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+        $this->autoMatch();
+
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $this->get($this->issuesUrl().'&invoice_module=ar')->assertOk()
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['missingInvoices'] === 1 && $issues['rows']->total() === 0)
+            ->assertSee('0 temuan')
+            ->assertDontSee('invoice yang dirujuk pembayaran belum ada di snapshot SAP');
+        $this->get($this->issuesUrl().'&invoice_module=ap')->assertOk()
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['missingInvoices'] === 0)
+            ->assertDontSee('invoice yang dirujuk pembayaran belum ada di snapshot SAP');
+    }
+
+    #[TestWith(['200000', true])]
+    #[TestWith(['100000', false])]
+    #[TestWith(['200000', false, '200000'])]
+    #[TestWith(['200000', false, '400000.25', 'zeroBalances'])]
+    #[TestWith(['200000', false, null, 'unknownBalances'])]
+    #[TestWith(['200000', false, '200000.25', null, 'bost_Close'])]
+    public function test_ar_native_invoice_link_requires_full_matching_open_status_and_exact_outstanding(
+        string $amount, bool $visible, ?string $paid = '200000.25', ?string $excludedCount = null,
+        string $sapStatus = 'bost_Open',
+    ): void
+    {
+        $this->prepareEvidence();
+        $this->objects['Invoices'][0] = array_replace($this->objects['Invoices'][0], [
+            'DocNum' => 26110010, 'DocumentStatus' => $sapStatus, 'DocTotal' => '400000.25', 'PaidToDate' => $paid,
+        ]);
+        $this->objects['IncomingPayments'][0]['TransferSum'] = $amount;
+        $this->objects['IncomingPayments'][0]['PaymentInvoices'] = [[
+            'DocEntry' => 10, 'InvoiceType' => 'it_Invoice', 'SumApplied' => $amount, 'LinkDate' => '2026-11-01',
+        ]];
+        $this->objects['JournalEntries'][1]['JournalEntryLines'][0]['Debit'] = $amount;
+        $this->objects['JournalEntries'][1]['JournalEntryLines'][1]['Credit'] = $amount;
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+        $this->approvedCase(app(ReconciliationWorkflow::class)->createBank($this->maker, $this->bankInput([
+            ['bank_transaction_id' => $this->tx[0]->id, 'gl_key' => '2:0', 'amount' => $amount],
+        ])));
+
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $response = $this->get($this->issuesUrl().'&invoice_module=ar')->assertOk()
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['rows']->total() === ($visible ? 1 : 0));
+        if ($visible) {
+            $response->assertSee('Invoice AR #26110010')->assertSee('JE 2:0')->assertSee('Rp 200.000');
+        } else {
+            $response->assertDontSee('Invoice AR #26110010');
+        }
+        if ($excludedCount !== null) {
+            $response->assertViewHas('documentIssues', fn ($issues) => $issues[$excludedCount] === 1);
+            $response->assertDontSee('invoice Open dengan saldo SAP nol')
+                ->assertDontSee('invoice Open dengan outstanding SAP belum terverifikasi');
+        }
     }
 
     public function test_auto_matched_bank_waits_for_same_cutoff_analysis_and_permissions(): void
@@ -99,7 +285,10 @@ class BankDocumentIssuesTest extends TestCase
         $this->assertSame('Menunggu bukti AP', $bank['3:0']['document_status']);
         $this->assertSame('Invoice AP · DocEntry 100', $bank['3:0']['sap_detail']['references'][0]['label']);
         $this->assertFalse($bank['3:0']['sap_detail']['references'][0]['verified']);
+        $this->assertNull($bank['3:0']['sap_detail']['references'][0]['reference_issue']);
         $this->assertSame('300000.0000', $bank['3:0']['sap_detail']['references'][0]['allocations'][0]['amount']);
+        $this->assertSame('300000.0000', $bank['3:0']['sap_detail']['references'][0]['related_amount']);
+        $this->assertSame([], $bank['3:0']['sap_detail']['references'][0]['verified_applications']);
         $this->assertSame([], $data['sap']);
 
         $viewer = $this->actor('finance_staff');
@@ -111,10 +300,30 @@ class BankDocumentIssuesTest extends TestCase
             'permission_id' => DB::table('permissions')->where('code', 'bank.match.view')->value('id')]);
         app(SecurityAdministration::class)->grantCompany($this->admin, $viewer->id, $this->company->id, true, false);
         $data = app(BankDocumentIssues::class)->read($viewer, $this->account, $this->sap, '2026-11-01', '2026-11-03');
-        $this->assertSame(['bank' => [], 'sap' => []], $data);
+        $this->assertSame(['bank' => [], 'sap' => [], 'direct_gl' => []], $data);
 
         $this->expectException(AuthorizationException::class);
         app(BankDocumentIssues::class)->read($this->admin, $this->account, $this->sap, '2026-11-01', '2026-11-03');
+    }
+
+    public function test_issue_explains_why_an_exact_bank_candidate_with_a_different_partner_remains_open(): void
+    {
+        $this->prepareEvidence();
+        $this->objects['IncomingPayments'][0]['CardName'] = 'Test Payment';
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+        $this->analyzeModule(ApAnalysis::class, '2026-11-03');
+        $this->autoMatch();
+
+        $issue = array_column($this->issues()['sap'], null, 'line')['3:0'];
+        $this->assertSame('AP · Matched', $issue['document_status']);
+        $this->assertSame('Kandidat mutasi · perlu review', $issue['bank_status']);
+        $this->assertSame([], $issue['bank_transactions']);
+        $this->assertSame($this->tx[1]->id, $issue['bank_candidates'][0]['id']);
+        $this->assertSame('conflict', $issue['bank_candidates'][0]['partner_check']);
+
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $this->get($this->issuesUrl())->assertOk()->assertDontSee('JE 3:0');
+
     }
 
     public function test_later_analysis_confirms_only_settlements_already_applied_at_bank_cutoff(): void
@@ -137,26 +346,52 @@ class BankDocumentIssuesTest extends TestCase
         $this->assertSame([], $after['sap']);
     }
 
-    public function test_unfiltered_issue_tab_shows_findings_immediately_with_multiple_accounts(): void
+    public function test_bank_workspace_prepares_snapshot_once_for_findings_across_dates_and_rechecks_changed_rows(): void
     {
-        $other = app(StatementIntake::class)->account($this->admin, [
-            'company_id' => $this->company->id, 'sap_data_source_id' => $this->source->id, 'environment' => 'Testing',
-            'bank_code' => 'QA_ANOTHER', 'account_number' => 'QA00005678', 'currency_code' => 'IDR', 'gl_account' => 'BANK_SECOND',
-        ]);
         $this->prepareEvidence();
-        $this->analyze('2026-11-02');
-        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
-        $this->get('/workspace/bank?'.http_build_query(['tab' => 'Selisih & Issue']))
-            ->assertOk()
-            ->assertViewHas('documentIssues', fn ($issues) => $issues['account']->id === $this->account->id
-                && $issues['from'] === $this->statement->period_start && $issues['until'] === $this->statement->period_end
-                && $issues['sap']->total() > 0)
-            ->assertSee('value="'.$other->id.'"', false)
-            ->assertSeeInOrder(['Selisih Bank ↔ Dokumen SAP', 'Bank Matched, AR/AP belum terhubung', 'AR/AP Matched, Bank belum terhubung', 'Antrean Selisih &amp; Issue'], false);
-        $this->get($this->issuesUrl().'&document_period=latest')
-            ->assertOk()
-            ->assertViewHas('documentIssues', fn ($issues) => $issues['until'] === $this->statement->period_end)
-            ->assertSee('Periode tersedia');
+        $this->partialMock(SnapshotEvidence::class)->shouldReceive('readBank')->twice()->passthru();
+        $reader = app(BankIssueSnapshot::class);
+        app(BankWorkspaceProjection::class)->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', linesOnly: true);
+        $first = $reader->read($this->account, $this->sap, '2026-11-02', defer: true);
+        $second = $reader->read($this->account, $this->sap, '2026-11-03', defer: true);
+        $this->assertSame($first['objects'], $second['objects']);
+
+        $limit = config('sap.snapshot_financial_max_bytes', 16 * 1024 * 1024);
+        config(['sap.snapshot_financial_max_bytes' => 1]);
+        try {
+            $reader->read($this->account, $this->sap, '2026-11-03', defer: true);
+            $this->fail('Cached projection exceeds the configured budget');
+        } catch (\DomainException $exception) {
+            $this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET', $exception->getMessage());
+        } finally {
+            config(['sap.snapshot_financial_max_bytes' => $limit]);
+        }
+
+        $row = \App\Models\SapSnapshotRow::where('sap_snapshot_id', $this->sap->id)->firstOrFail();
+        $extra = $row->replicate();
+        $extra->object_type = 'UnknownEvidenceFamily';
+        $extra->save();
+
+        $this->expectException(\DomainException::class);
+        $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
+        $reader->read($this->account, $this->sap, '2026-11-03');
+    }
+
+    public function test_verified_ap_manifest_cannot_be_reused_after_an_extra_result_row(): void
+    {
+        $this->prepareEvidence();
+        $this->analyze('2026-11-03');
+        $this->assertArrayHasKey('3:0', array_column($this->issues()['sap'], null, 'line'));
+        $this->assertArrayHasKey('3:0', array_column($this->issues()['sap'], null, 'line'));
+
+        $run = \App\Models\ApAnalysisRun::where('sap_data_source_id', $this->source->id)->where('status', 'completed')->sole();
+        $row = \App\Models\ApDocumentResult::where('ap_analysis_run_id', $run->id)->firstOrFail();
+        $extra = $row->replicate();
+        $extra->id = (string) Str::uuid();
+        $extra->source_key = 'EXTRA-AP-ROW';
+        $extra->save();
+
+        $this->assertArrayNotHasKey('3:0', array_column($this->issues()['sap'], null, 'line'));
     }
 
     public function test_explicit_issue_period_is_kept_with_multiple_accounts_without_building_monitoring(): void
@@ -166,29 +401,41 @@ class BankDocumentIssuesTest extends TestCase
             'bank_code' => 'A_QA_ANOTHER', 'account_number' => 'QA00005678', 'currency_code' => 'IDR', 'gl_account' => 'BANK_SECOND',
         ]);
         $this->prepareEvidence();
+        $this->objects['PurchaseInvoices'][0] = array_replace($this->objects['PurchaseInvoices'][0], [
+            'DocumentStatus' => 'bost_Open', 'DocTotal' => '600000', 'PaidToDate' => '300000',
+        ]);
+        $this->objects['JournalEntries'][3]['JournalEntryLines'][0]['Credit'] = '600000';
+        $this->objects['JournalEntries'][3]['JournalEntryLines'][1]['Debit'] = '600000';
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
         $this->analyze('2026-11-02');
+        $this->autoMatch();
         $this->partialMock(\App\Services\Reconciliation\BankMonitoringProjection::class, function ($projection) {
-            $projection->shouldNotReceive('read', 'activity');
+            $projection->shouldNotReceive('read', 'activity', 'taskCount');
         });
 
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
         $url = '/workspace/bank?'.http_build_query(['tab' => 'Selisih & Issue', 'period_start' => '2026-11-02', 'period_end' => '2026-11-02']);
-        $this->get($url)->assertOk()
+        $this->get($url.'&invoice_module=ap&sap_document_page=2')
+            ->assertOk()
             ->assertViewHas('start', '2026-11-02')->assertViewHas('end', '2026-11-02')
             ->assertViewHas('documentIssues', fn ($issues) => $issues['account']->id === $this->account->id
-                && $issues['from'] === '2026-11-02' && $issues['until'] === '2026-11-02'
-                && $issues['sap']->total() > 0
-                && $issues['sap']->getCollection()->every(fn ($row) => $row['date'] === '2026-11-02'));
-        $this->get($url.'&sap_document_page=2')->assertOk()
-            ->assertViewHas('documentIssues', fn ($issues) => $issues['from'] === '2026-11-02' && $issues['until'] === '2026-11-02');
+                && $issues['rows']->total() > 0
+                && $issues['rows']->getCollection()->every(fn ($row) => $row['date'] === '2026-11-02'))
+            ->assertSee('data-bank-document-observations', false)
+            ->assertDontSee('data-bank-issues-table', false);
+        $this->get($url.'&document_period=latest')->assertOk()
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['until'] === $this->statement->period_end);
+        $this->get('/workspace/bank?'.http_build_query(['tab' => 'Selisih & Issue']))
+            ->assertOk()->assertViewHas('documentIssues', fn ($issues) => $issues['account']->id === $this->account->id
+                && $issues['from'] === $this->statement->period_start && $issues['until'] === $this->statement->period_end);
         $this->get('/workspace/bank?'.http_build_query([
             'tab' => 'Selisih & Issue', 'account_id' => $this->account->id, 'period_start' => '2026-12-01', 'period_end' => '2026-12-02',
         ]))->assertOk()
-            ->assertViewHas('documentIssues', fn ($issues) => $issues['from'] === '2026-12-01' && $issues['until'] === '2026-12-02')
-            ->assertSee('Snapshot SAP belum mencakup periode ini');
+            ->assertViewHas('start', '2026-12-01')->assertViewHas('end', '2026-12-02')
+            ->assertSee('Snapshot SAP belum mencakup periode ini.');
     }
 
-    public function test_issue_date_validation_leaves_both_filters_available_to_correct(): void
+    public function test_issue_date_validation_preserves_dates_for_correction(): void
     {
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
         $this->get('/workspace/bank?'.http_build_query([
@@ -197,7 +444,7 @@ class BankDocumentIssuesTest extends TestCase
             ->assertSee('Tanggal Dari harus sama dengan atau sebelum tanggal Sampai.')
             ->assertSee('name="period_start" value="2026-11-03"', false)
             ->assertSee('name="period_end" value="2026-11-01"', false)
-            ->assertSee('Tampilkan selisih')->assertSee('Terapkan');
+            ->assertSee('Tampilkan temuan');
     }
 
     public function test_manual_journal_from_verified_ap_reconciliation_qualifies_when_it_has_a_bank_leg(): void
@@ -214,8 +461,132 @@ class BankDocumentIssuesTest extends TestCase
         $right = array_column($this->issues()['sap'], null, 'line');
         $this->assertSame('AP · Matched', $right['3:0']['document_status']);
         $this->assertSame(['Invoice AP #100'], array_column($right['3:0']['links'], 'label'));
+        $this->assertSame('300000.0000', $right['3:0']['sap_detail']['references'][0]['related_amount']);
         $this->autoMatch();
         $this->assertArrayNotHasKey('3:0', array_column($this->issues()['sap'], null, 'line'));
+        $this->assertSame([], $this->issues()['direct_gl']);
+    }
+
+    public function test_matched_manual_gl_journal_is_classified_separately_from_invoice_issues(): void
+    {
+        $this->prepareEvidence();
+        $this->objects['ChartOfAccounts'][] = ['Code' => 'INCOME', 'Currency' => 'IDR', 'Name' => 'Pendapatan lain'];
+        $this->objects['IncomingPayments'] = [];
+        $journal = &$this->objects['JournalEntries'][1];
+        $journal['OriginalJournal'] = 'ttJournalEntry';
+        $journal['Original'] = 2;
+        $journal['JournalEntryLines'][0]['ShortName'] = 'BANK_GL';
+        $journal['JournalEntryLines'][1]['AccountCode'] = 'INCOME';
+        $journal['JournalEntryLines'][1]['ShortName'] = 'INCOME';
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+
+        $this->assertSame([], $this->issues()['direct_gl']);
+        $this->approvedCase(app(ReconciliationWorkflow::class)->createBank($this->maker, $this->bankInput([
+            ['bank_transaction_id' => $this->tx[0]->id, 'gl_key' => '2:0', 'amount' => '200000'],
+        ])));
+        $data = $this->issues();
+        $this->assertArrayNotHasKey('2:0', array_column($data['bank'], null, 'line'));
+        $this->assertSame(['2:0'], array_column($data['direct_gl'], 'line'));
+        $this->assertSame('Pendapatan lain', $data['direct_gl'][0]['sap_detail']['counter_account_name']);
+
+    }
+
+    public function test_bank_issues_classify_outgoing_customer_payment_by_cash_direction_and_accept_matched_manual_journal(): void
+    {
+        $this->prepareEvidence();
+        $this->objects['IncomingPayments'] = [];
+        $journal = &$this->objects['JournalEntries'][1];
+        $journal['OriginalJournal'] = 'ttJournalEntry';
+        $journal['Original'] = 2;
+        $this->objects['VendorPayments'][0] = array_replace($this->objects['VendorPayments'][0], [
+            'DocType' => 'rCustomer', 'CardCode' => 'TEST_CUSTOMER', 'PaymentInvoices' => [],
+        ]);
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-03');
+        $this->approvedCase(app(ReconciliationWorkflow::class)->createBank($this->maker, $this->bankInput([
+            ['bank_transaction_id' => $this->tx[0]->id, 'gl_key' => '2:0', 'amount' => '200000'],
+            ['bank_transaction_id' => $this->tx[1]->id, 'gl_key' => '3:0', 'amount' => '300000'],
+        ])));
+
+        $data = $this->issues();
+        $bank = array_column($data['bank'], null, 'line');
+        $this->assertSame(['3:0'], array_keys($bank));
+        $this->assertSame('Customer', $bank['3:0']['sap_detail']['partner_label']);
+        $this->assertSame('ap', $bank['3:0']['cash_flow_module']);
+        $this->assertSame('payment_without_allocation', $bank['3:0']['recommendation']['kind']);
+
+    }
+
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function test_closed_invoice_draw_clears_only_a_fully_funded_down_payment_issue(bool $fullAllocation): void
+    {
+        $objects = $this->apObjects();
+        $objects['VendorPayments'][0] = array_replace($objects['VendorPayments'][0], [
+            'DocNum' => 201, 'DocType' => 'rSupplier', 'TransferAccount' => 'BANK_GL',
+            'TransferSum' => '300000', 'CashSum' => '0', 'PaymentAccounts' => [],
+        ]);
+        $objects['VendorPayments'][0]['PaymentInvoices'][0]['DocEntry'] = 400;
+        $objects['VendorPayments'][0]['PaymentInvoices'][0]['InvoiceType'] = 'it_PurchaseDownPayment';
+        $objects['VendorPayments'][0]['PaymentInvoices'][0]['SumApplied'] = $fullAllocation ? '300000' : '250000';
+        $objects['JournalEntries'][2] += ['UseAutoStorno' => 'tNO', 'StornoDate' => null];
+        $objects['JournalEntries'][] = [
+            'JdtNum' => 400, 'Original' => 400, 'OriginalJournal' => 'ttPurchaseDownPayment',
+            'ReferenceDate' => '2026-10-31', 'UseAutoStorno' => 'tNO', 'StornoDate' => null,
+            'JournalEntryLines' => [
+                ['Line_ID' => 0, 'AccountCode' => 'AP_GL', 'ShortName' => 'TEST_VENDOR', 'Debit' => '0', 'Credit' => '300000'],
+                ['Line_ID' => 1, 'AccountCode' => 'DP_GL', 'ShortName' => 'DP_GL', 'Debit' => '300000', 'Credit' => '0'],
+            ],
+        ];
+        $invoice = $objects['PurchaseInvoices'][0];
+        $objects['PurchaseDownPayments'] = [array_replace($invoice, [
+            'DocEntry' => 400, 'DocNum' => 401, 'TransNum' => 400, 'PaidToDate' => '300000', 'DownPaymentType' => 'dptInvoice',
+        ])];
+        $objects['PurchaseInvoices'][0] = array_replace($invoice, [
+            'DocNum' => 101, 'DocDate' => '2026-11-03', 'DocTotal' => '0', 'PaidToDate' => '0', 'DownPaymentAmount' => '300000',
+            'DownPaymentsToDraw' => [['DocEntry' => 400, 'AmountToDraw' => '300000', 'GrossAmountToDraw' => '300000']],
+        ]);
+        $objects['JournalEntries'][3]['ReferenceDate'] = '2026-11-03';
+        $objects['JournalEntries'][3] += ['UseAutoStorno' => 'tNO', 'StornoDate' => null];
+        $objects['JournalEntries'][3]['JournalEntryLines'][0]['Credit'] = '0';
+        $objects['JournalEntries'][3]['JournalEntryLines'][1]['ShortName'] = 'EXPENSE';
+        $objects['JournalEntries'][3]['JournalEntryLines'][] = ['Line_ID' => 2, 'AccountCode' => 'DP_GL', 'ShortName' => 'DP_GL', 'Debit' => '0', 'Credit' => '300000'];
+        $this->sap = $this->snapshot($objects, '2026-10-20', '2026-11-03');
+        $run = $this->analyzeModule(ApAnalysis::class, '2026-11-03');
+        $invoiceResult = \App\Models\ApDocumentResult::where('ap_analysis_run_id', $run->id)
+            ->where('family', 'PurchaseInvoices')->where('source_key', '100')->sole();
+        $this->assertSame('MATCHED', $invoiceResult->matching_status, implode(', ', $invoiceResult->payload['reasons']));
+        $this->assertSame('CLOSED', $invoiceResult->sap_status);
+
+        if ($fullAllocation) {
+            $issue = array_column($this->issues()['sap'], null, 'line')['3:0'];
+            $this->assertSame('MATCHED', $issue['document_state']);
+            $this->assertSame($this->tx[1]->id, $issue['bank_candidates'][0]['id']);
+            $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+            $this->get($this->issuesUrl())->assertOk()->assertDontSee('Invoice AP #101');
+        }
+        $this->autoMatch();
+        $bankIssues = array_column($this->issues()['bank'], null, 'line');
+        if ($fullAllocation) {
+            $this->assertArrayNotHasKey('3:0', $bankIssues);
+        } else {
+            $issue = $bankIssues['3:0'];
+            $this->assertNotSame('MATCHED', $issue['document_state']);
+            $this->assertSame($this->tx[1]->id, $issue['bank_transactions'][0]['id']);
+        }
+        $dp = $issue['sap_detail']['references'][0];
+        $this->assertSame('300000.0000', $dp['paid_at_snapshot']);
+        $this->assertSame('Invoice AP #101', $dp['draws'][0]['label']);
+        $this->assertTrue($dp['draws'][0]['matched']);
+        $this->assertSame('100', $dp['draws'][0]['journal']);
+        $this->assertCount(2, $issue['sap_detail']['journal_lines']);
+        $this->assertArrayNotHasKey('3:0', array_column($this->issues()['sap'], null, 'line'));
+        $earlier = app(BankDocumentIssues::class)->read($this->maker, $this->account, $this->sap, '2026-11-01', '2026-11-02');
+        $earlierIssue = array_column($earlier['bank'], null, 'line')['3:0'];
+        $this->assertSame([], $earlierIssue['sap_detail']['references'][0]['draws']);
+        $this->assertNotSame('MATCHED', $earlierIssue['document_state']);
+
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $this->get($this->issuesUrl())->assertOk()->assertDontSee('Invoice AP #101');
     }
 
     private function issuesUrl(): string
@@ -291,14 +662,16 @@ class BankDocumentIssuesTest extends TestCase
         }
     }
 
-    private function analyzeModule(string $class, string $cutoff): void
+    private function analyzeModule(string $class, string $cutoff): \App\Models\ArAnalysisRun|\App\Models\ApAnalysisRun
     {
         $analysis = app($class);
         $run = $analysis->request($this->maker, [
             'sap_snapshot_id' => $this->sap->id, 'cutoff' => $cutoff, 'currency' => 'IDR', 'request_key' => (string) Str::uuid(),
         ], false);
         $analysis->execute($run->id);
-        $this->assertSame('completed', $run->fresh()->status, $run->fresh()->reason_code ?? '');
+        $run->refresh();
+        $this->assertSame('completed', $run->status, $run->reason_code ?? '');
+        return $run;
     }
 
     private function issues(): array

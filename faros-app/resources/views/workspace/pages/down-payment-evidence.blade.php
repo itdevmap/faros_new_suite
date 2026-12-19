@@ -10,7 +10,7 @@
                 <td>{{ $advance['document'] ?? $advance['source_key'] ?? 'Belum terbukti' }}</td>
                 <td>{{ $advance['canceled'] ? 'Dibatalkan' : match($advance['type']) {'request' => 'DP Request', 'invoice' => 'DP Invoice', default => 'Belum terbukti'} }}</td>
                 @foreach(['total', 'paid_at_capture', 'drawn_on_invoice'] as $field)
-                <td>{{ $advance[$field] === null ? 'Belum terbukti' : app(\App\Support\OperationalDashboard::class)->money($advance[$field], $advanceCurrency) }}</td>
+                <td><span class="faros-amount">{{ $advance[$field] === null ? 'Belum terbukti' : app(\App\Support\OperationalDashboard::class)->money($advance[$field], $advanceCurrency) }}</span></td>
                 @endforeach
                 <td>{{ ($advance['settlement_verified'] ?? false) ? 'Terverifikasi' : 'Menunggu bukti' }}</td>
             </tr>

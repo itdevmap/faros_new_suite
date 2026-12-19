@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Company;
 use App\Models\SapDataSource;
+use App\Models\SapSnapshot;
 use App\Models\SapSyncRun;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
@@ -31,7 +32,13 @@ class SapController extends Controller
         $query = SapDataSource::query()->where('environment', config('faros.data_partition'))->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids));
         $sources = (clone $query)->orderBy('company_id')->limit(100)->get();
         $selected = ! empty($filters['source_id']) ? (clone $query)->whereKey($filters['source_id'])->firstOrFail() : $sources->first();
-        $runs = SapSyncRun::query()->where('environment', config('faros.data_partition'))->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids))->when($selected, fn ($q) => $q->where('sap_data_source_id', $selected->id))->orderByDesc('created_at')->paginate(5)->withQueryString();
+        $runs = SapSyncRun::query()->where('environment', config('faros.data_partition'))
+            ->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids))
+            ->when($selected, fn ($q) => $q->where('sap_data_source_id', $selected->id))
+            ->withExists([
+                'snapshot as has_active_snapshot',
+                'snapshot as has_snapshot' => fn ($q) => $q->withoutGlobalScope(SapSnapshot::ACTIVE_PUBLICATION),
+            ])->orderByDesc('created_at')->paginate(5)->withQueryString();
         $companies = Company::where('is_active', true)->when(! $manage, fn ($q) => $q->whereIn('id', $ids))->orderBy('company_code')->limit(100)->get();
         $context = $request->attributes->get('faros.context');
         $withinContext = $selected && ($context['company_id'] ?? $selected->company_id) === $selected->company_id

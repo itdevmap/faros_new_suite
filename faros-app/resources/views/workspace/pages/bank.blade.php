@@ -1,11 +1,17 @@
 @extends('layouts.bank-workspace')
 
 @section('bank-content')
+@if($periodCoverageWarning ?? false)
+<p class="control-feedback" role="status">Snapshot SAP belum mencakup seluruh rentang. Daftar mengikuti tanggal yang dipilih dan cakupan snapshot yang tersedia.</p>
+@endif
 @if($tab === 'Matching')
     @include('workspace.pages.bank-summary')
 @endif
 @if($bankPeriodDefaulted ?? false)
-<p class="control-feedback" role="status">Periode awal mengikuti mutasi bank yang tersedia. Snapshot SAP terpilih: {{ $snapshot->period_start }} sampai {{ $snapshot->period_end }}. Sync bulan berikutnya tetap tersimpan dan dapat dipilih melalui Filter mutasi &amp; bukti.</p>
+<details class="canonical-source-filters bank-period-note">
+    <summary>Periode awal mengikuti mutasi bank yang tersedia</summary>
+    <p class="control-caption">Snapshot SAP mencakup {{ $snapshot->period_start }} sampai {{ $snapshot->period_end }}. Pilih snapshot melalui {{ ($workbench ?? null) ? 'Rekening & snapshot' : 'Filter mutasi & bukti' }}.</p>
+</details>
 @endif
 @if($tab==='Matching' && $transactions->total()===0 && ($bankPeriodAlternative ?? null) && $bankPeriodAlternative->id!==$snapshot?->id)
 <p class="control-feedback" role="status">Tidak ada mutasi bank pada periode snapshot terpilih. Data periode lain masih tersedia.
@@ -13,12 +19,15 @@
 @endif
 
 @if(str_starts_with($snapshot?->company_db??'','SYNTHETIC_'))<p class="control-feedback" role="note"><strong>SKENARIO SINTETIS TESTING</strong> · Bukti kontrak uji lokal, bukan SAP atau bank live.</p>@endif
-@unless($tab==='Matching')@include('workspace.pages.bank-filters')@endunless
+@unless(in_array($tab, ['Matching', 'Bank-to-GL'], true))@include('workspace.pages.bank-filters')@endunless
 
 @if($tab==='Bank-to-GL')
-<p class="control-caption"><a class="control-link" href="#bank-transfer">Ke bagian Transfer</a></p>
-@include('workspace.pages.bank-gl-analysis')
-@include('workspace.pages.bank-transfer')
+<link rel="stylesheet" href="{{ asset('css/bank-gl-analysis.css') }}?v={{ filemtime(public_path('css/bank-gl-analysis.css')) }}">
+<div class="bank-gl-workspace">
+    @include('workspace.pages.bank-gl-controls')
+    @include('workspace.pages.bank-gl-analysis')
+    @include('workspace.pages.bank-transfer')
+</div>
 @elseif($tab==='Matching')
 @if($workbench ?? null)
 @include('workspace.pages.bank-workbench')
@@ -27,9 +36,9 @@
 <p class="control-caption" role="status">Matching memerlukan rekening terpetakan, snapshot SAP dan statement approved. <a class="control-link" data-premium-nav href="{{ route('workspace.show',['module'=>'statements']) }}">Buka Dokumen Bank</a></p>
 @endif
 <div class="canonical-bank-grid bank-legacy-matching" data-canonical-workspace="bank-matching">
-<x-ui.card title="Daftar Mutasi Bank" icon="bank">@include('workspace.pages.bank-filters')<p class="control-caption">{{ $transactions->total() }} mutasi dalam filter terpilih.</p><div class="control-scroll"><table data-bank-transactions><thead><tr><th>Tanggal / Referensi</th><th>Deskripsi Mutasi</th><th>Nominal / Dialokasikan</th></tr></thead><tbody>@forelse($transactions as $tx)<tr @if($selected?->id===$tx->id) class="canonical-selected-row" aria-selected="true" @endif><td>{{ $tx->transaction_date }}<small>{{ $tx->reference?:'Tanpa referensi' }}</small></td><td><a data-premium-nav class="control-link" href="{{ request()->fullUrlWithQuery(['bank_transaction_id'=>$tx->id]) }}">{{ $tx->description }}</a></td><td><strong>{{ $tx->currency_code }} {{ app(\App\Support\OperationalDashboard::class)->money(\App\Support\Decimal::sub($tx->credit_amount,$tx->debit_amount),'') }}</strong><small>Dialokasikan {{ $consumedAmounts[$tx->id]??'Belum tersedia' }}</small></td></tr>@empty<tr><td colspan="3" class="ops-empty">Belum ada mutasi approved dalam periode dan scope ini.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $transactions->links() }}</div></x-ui.card>
-<div class="canonical-detail-stack"><x-ui.card title="Matching Candidates · SAP GL" icon="layers"><section class="canonical-selected-bank"><span><strong>Detail Mutasi Bank</strong><small>{{ $selected?->transaction_date??'Pilih mutasi' }} &middot; {{ $selected?->reference??'Referensi belum tersedia' }}</small></span><strong>{{ $selected?app(\App\Support\OperationalDashboard::class)->money(\App\Support\Decimal::sub($selected->credit_amount,$selected->debit_amount),$selected->currency_code):'Belum tersedia' }}</strong></section><p class="control-caption">Skor menunjukkan kecocokan nominal, tanggal, referensi; bukan probabilitas atau approval.</p><div class="control-scroll"><table><thead><tr><th>Jurnal / Tanggal</th><th>Nominal / Tersedia</th><th>Confidence</th></tr></thead><tbody>@forelse($candidates as $candidate)<tr><td><strong>{{ $candidate['key'] }}</strong><button type="button" class="control-button" data-use-bank-candidate data-bank-id="{{ $selected?->id }}" data-gl-key="{{ $candidate['key'] }}" data-amount="{{ $candidate['suggested_amount'] }}" @disabled(\App\Support\Decimal::cmp($candidate['suggested_amount'],'0')<=0)>Gunakan</button><small>{{ $candidate['date'] }} · {{ $candidate['reference'] }}</small></td><td>{{ $candidate['amount'] }}<small>Sisa {{ $candidate['remaining'] }}</small></td><td><span class="control-pill">{{ $candidate['confidence']['score'] }} / 100</span><small>{{ implode(' · ',$candidate['confidence']['reasons'])?:'Belum ada sinyal tambahan' }}</small></td></tr>@empty<tr><td colspan="3" class="ops-empty">Tidak ada kandidat berbukti. Pilih mutasi dan snapshot lengkap dengan mapping bank GL/currency.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $candidates->links() }}</div>
-<details class="ops-details"><summary>SAP Documents & Multiple Invoice Context</summary>@forelse(array_slice($context['payments']??[],0,20) as $payment)<p>#{{ $payment['DocEntry'] }} · {{ $payment['DocDate'] }} · {{ $payment['DocCurrency']??'Currency belum terbukti' }}</p><ul>@foreach($payment['PaymentInvoices']??[] as $allocation)<li>Invoice #{{ $allocation['DocEntry']??'?' }} · {{ $allocation['InvoiceType']??'tipe belum tersedia' }} · {{ $allocation['SumApplied']??'nilai belum tersedia' }}</li>@endforeach</ul>@empty<p class="ops-empty">Snapshot tidak memuat payment pendukung. Alokasi uang tetap menggunakan baris jurnal bank saja.</p>@endforelse</details></x-ui.card>
+<x-ui.card title="Daftar Mutasi Bank" icon="bank">@include('workspace.pages.bank-filters')<p class="control-caption">{{ $transactions->total() }} mutasi dalam filter terpilih.</p><div class="control-scroll workspace-compact-scroll" role="region" aria-label="Daftar mutasi bank" tabindex="0"><table data-bank-transactions><thead><tr><th>Tanggal / Referensi</th><th>Deskripsi Mutasi</th><th>Nominal / Dialokasikan</th></tr></thead><tbody>@forelse($transactions as $tx)<tr @if($selected?->id===$tx->id) class="canonical-selected-row" aria-selected="true" @endif><td>{{ $tx->transaction_date }}<small>{{ $tx->reference?:'Tanpa referensi' }}</small></td><td><a data-premium-nav class="control-link" href="{{ request()->fullUrlWithQuery(['bank_transaction_id'=>$tx->id]) }}">{{ $tx->description }}</a></td><td><strong><span class="faros-amount">{{ $tx->currency_code }} {{ app(\App\Support\OperationalDashboard::class)->money(\App\Support\Decimal::sub($tx->credit_amount,$tx->debit_amount),'') }}</span></strong><small>Dialokasikan {{ $consumedAmounts[$tx->id]??'Belum tersedia' }}</small></td></tr>@empty<tr><td colspan="3" class="ops-empty">Belum ada mutasi approved dalam periode dan scope ini.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $transactions->links() }}</div></x-ui.card>
+<div class="canonical-detail-stack"><x-ui.card title="Matching Candidates · SAP GL" icon="layers"><section class="canonical-selected-bank"><span><strong>Detail Mutasi Bank</strong><small>{{ $selected?->transaction_date??'Pilih mutasi' }} &middot; {{ $selected?->reference??'Referensi belum tersedia' }}</small></span><strong><span class="faros-amount">{{ $selected?app(\App\Support\OperationalDashboard::class)->money(\App\Support\Decimal::sub($selected->credit_amount,$selected->debit_amount),$selected->currency_code):'Belum tersedia' }}</span></strong></section><p class="control-caption">Skor menunjukkan kecocokan nominal, tanggal, referensi; bukan probabilitas atau approval.</p><div class="control-scroll workspace-compact-scroll" role="region" aria-label="Kandidat SAP GL" tabindex="0"><table><thead><tr><th>Jurnal / Tanggal</th><th>Nominal / Tersedia</th><th>Confidence</th></tr></thead><tbody>@forelse($candidates as $candidate)<tr><td><strong>{{ $candidate['key'] }}</strong><button type="button" class="control-button" data-use-bank-candidate data-bank-id="{{ $selected?->id }}" data-gl-key="{{ $candidate['key'] }}" data-amount="{{ $candidate['suggested_amount'] }}" @disabled(\App\Support\Decimal::cmp($candidate['suggested_amount'],'0')<=0)>Gunakan</button><small>{{ $candidate['date'] }} · {{ $candidate['reference'] }}</small></td><td><span class="faros-amount">{{ $candidate['amount'] }}</span><small>Sisa {{ $candidate['remaining'] }}</small></td><td><span class="control-pill">{{ $candidate['confidence']['score'] }} / 100</span><small>{{ implode(' · ',$candidate['confidence']['reasons'])?:'Belum ada sinyal tambahan' }}</small></td></tr>@empty<tr><td colspan="3" class="ops-empty">Tidak ada kandidat berbukti. Pilih mutasi dan snapshot lengkap dengan mapping bank GL/currency.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $candidates->links() }}</div>
+<details class="ops-details"><summary>SAP Documents & Multiple Invoice Context</summary>@forelse(array_slice($context['payments']??[],0,20) as $payment)<p>#{{ $payment['DocEntry'] }} · {{ $payment['DocDate'] }} · {{ $payment['DocCurrency']??'Currency belum terbukti' }}</p><ul>@foreach($payment['PaymentInvoices']??[] as $allocation)<li>Invoice #{{ $allocation['DocEntry']??'—' }} · {{ $allocation['InvoiceType']??'tipe belum tersedia' }} · {{ $allocation['SumApplied']??'nilai belum tersedia' }}</li>@endforeach</ul>@empty<p class="ops-empty">Snapshot tidak memuat payment pendukung. Alokasi uang tetap menggunakan baris jurnal bank saja.</p>@endforelse</details></x-ui.card>
 <x-ui.card title="Allocation & Remaining Difference" icon="check"><p class="ops-note">Satu atau beberapa mutasi dapat dialokasikan ke beberapa baris jurnal. Isi nominal positif yang sama arah, dalam currency rekening.</p>
 <form method="post" action="{{ route('bank.create') }}" data-pending-form data-bank-allocation-form>@csrf<input type="hidden" name="kind" value="matching"><input type="hidden" name="bank_account_id" value="{{ $account?->id }}"><input type="hidden" name="sap_snapshot_id" value="{{ $snapshot?->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><div data-allocation-rows>
 @for($position=0;$position<1;$position++)<div class="ops-allocation-row"><label>Transaksi bank<select name="allocations[{{ $position }}][bank_transaction_id]"><option value="">Pilih mutasi</option>@foreach($transactions as $tx)<option value="{{ $tx->id }}" data-remaining="{{ isset($consumedAmounts[$tx->id])?\App\Support\Decimal::sub(\App\Support\Decimal::abs(\App\Support\Decimal::sub($tx->credit_amount,$tx->debit_amount)),$consumedAmounts[$tx->id]):'' }}" @selected($position===0&&$selected?->id===$tx->id)>{{ $tx->transaction_date }} · {{ $tx->reference }} · #{{ substr($tx->id,0,8) }}</option>@endforeach</select></label><label>Baris jurnal<input name="allocations[{{ $position }}][gl_key]" placeholder="Contoh 123:0" maxlength="140"></label><label>Nominal<input name="allocations[{{ $position }}][amount]" inputmode="decimal" placeholder="1234.0000" pattern="[0-9]+(\.[0-9]{1,4})?"></label><button type="button" class="control-button" data-remove-allocation aria-label="Hapus baris alokasi draft">Hapus</button></div>@endfor
@@ -39,7 +48,7 @@
 </div>
 @endif
 @elseif($tab==='Selisih & Issue')
-<x-ui.card :title="$tab" icon="alert"><p class="ops-empty">Pemantauan dan antrean tugas Bank belum diaktifkan untuk workspace ini.</p></x-ui.card>
+<x-ui.card title="Daftar Isu" icon="alert"><p class="ops-empty">Antrean isu belum diaktifkan untuk workspace ini.</p></x-ui.card>
 @else
 <x-ui.card title="Laporan Rekonsiliasi" icon="report">
     <p class="control-caption">Hasil mengikuti rekening, sumber, mata uang dan cut-off terpilih.</p>
@@ -50,7 +59,7 @@
 </x-ui.card>
 @endif
 @include('workspace.pages.v2.batch-form')
-@if($case)<x-ui.card title="Review & Approval Actions" icon="shield" id="bank-review-approval"><p><strong>Kasus #{{ substr($case->id,0,8) }}</strong> · {{ \App\Support\OperationMessage::status($case->status) }} · versi {{ $case->version }} · hasil {{ $case->payload['result'] }}</p>@if($case->payload['kind']==='matching')<div class="control-scroll"><table><thead><tr><th>Transaksi Bank</th><th>Baris GL</th><th>Nominal</th></tr></thead><tbody>@foreach($case->payload['allocations'] as $allocation)<tr><td>{{ $allocation['bank_transaction_id'] }}</td><td>{{ $allocation['gl_key'] }}</td><td>{{ $allocation['amount'] }}</td></tr>@endforeach</tbody></table></div>@endif
+@if($case)<x-ui.card title="Review & Approval Actions" icon="shield" id="bank-review-approval"><p><strong>Kasus #{{ substr($case->id,0,8) }}</strong> · {{ \App\Support\OperationMessage::status($case->status) }} · versi {{ $case->version }} · hasil {{ $case->payload['result'] }}</p>@if($case->payload['kind']==='matching')<div class="control-scroll"><table><thead><tr><th>Transaksi Bank</th><th>Baris GL</th><th>Nominal</th></tr></thead><tbody>@foreach($case->payload['allocations'] as $allocation)<tr><td>{{ $allocation['bank_transaction_id'] }}</td><td>{{ $allocation['gl_key'] }}</td><td><span class="faros-amount">{{ $allocation['amount'] }}</span></td></tr>@endforeach</tbody></table></div>@endif
 @if($case->payload['kind'] === 'reversal')
 <p>Permintaan pembalikan alokasi #{{ substr($case->payload['original_snapshot_id'], 0, 8) }}. {{ $case->payload['reason'] }}</p>
 @elseif($case->status === 'approved' && $case->payload['kind'] === 'matching' && $abilities['create'])
@@ -70,7 +79,7 @@
 <p>Alokasi telah dibalik melalui approval FAROS.</p>
 @endif
 @endif
-@if(!empty($case->payload['document_evidence']))<details class="ops-details" open><summary>Dokumen pilihan pada draft ini</summary><div class="control-scroll"><table data-selected-allocation-documents><thead><tr><th>Dokumen SAP</th><th>Tipe / Partner</th><th>Alokasi</th><th>Baris bank SAP</th></tr></thead><tbody>@foreach($case->payload['document_evidence'] as $document)<tr><td>{{ $document['document'] }}@if($document['parent_document'])<small>Melalui {{ $document['parent_document'] }}</small>@endif</td><td>{{ $document['type'] }}<small>{{ $document['partner'] }}</small></td><td>{{ app(\App\Support\OperationalDashboard::class)->money($document['allocation'],$case->currency_code) }}</td><td>{{ $document['gl_key'] }}</td></tr>@endforeach</tbody></table></div></details>@endif<div class="control-actions">@foreach(['submit'=>'Submit Review','review'=>'Review Bukti','return'=>'Kembalikan','reject'=>'Tolak Kasus','approve'=>'Approve FAROS'] as $action=>$label)
+@if(!empty($case->payload['document_evidence']))<details class="ops-details" open><summary>Dokumen pilihan pada draft ini</summary><div class="control-scroll"><table data-selected-allocation-documents><thead><tr><th>Dokumen SAP</th><th>Tipe / Partner</th><th>Alokasi</th><th>Baris bank SAP</th></tr></thead><tbody>@foreach($case->payload['document_evidence'] as $document)<tr><td>{{ $document['document'] }}@if($document['parent_document'])<small>Melalui {{ $document['parent_document'] }}</small>@endif</td><td>{{ $document['type'] }}<small>{{ $document['partner'] }}</small></td><td><span class="faros-amount">{{ app(\App\Support\OperationalDashboard::class)->money($document['allocation'],$case->currency_code) }}</span></td><td>{{ $document['gl_key'] }}</td></tr>@endforeach</tbody></table></div></details>@endif<div class="control-actions">@foreach(['submit'=>'Submit Review','review'=>'Review Bukti','return'=>'Kembalikan','reject'=>'Tolak Kasus','approve'=>'Approve FAROS'] as $action=>$label)
 @php($allowed=app(\App\Services\AccessControl::class)->allows(auth()->user(),'bank.match.'.(in_array($action,['return','reject'],true)?'review':$action),$case->company_id)&&($action==='submit'?($case->maker_id===auth()->id()&&in_array($case->status,['draft','changes_requested'])):(!app(\App\Services\WorkflowIndependence::class)->overlaps(auth()->user(), [$case->maker_id])&&($action==='review'?$case->status==='submitted':(in_array($action,['return','reject'],true)?in_array($case->status,['submitted','reviewed']):($case->status==='reviewed'&&!app(\App\Services\WorkflowIndependence::class)->overlaps(auth()->user(), [$case->reviewer_id])))))))
 <form method="post" action="{{ route('bank.transition',['case'=>$case->id,'action'=>$action]) }}" data-pending-form>@csrf<input type="hidden" name="version" value="{{ $case->version }}"><button class="control-button {{ $action==='approve'?'control-primary':'' }}" type="submit" @disabled(!$allowed) data-pending-label="Memproses…">{{ $label }}</button></form>
 @endforeach
@@ -84,11 +93,12 @@
     </form>
 @endif
 </div><p class="control-caption">Snapshot diterbitkan setelah approval dan pemeriksaan kapasitas serta bukti terbaru.</p></x-ui.card>@endif
-@unless($tab === 'Laporan')
-<details class="ops-details bank-case-history"><summary>Riwayat Kasus &amp; Snapshot</summary>
-@endunless
-<x-ui.card title="Riwayat Kasus & Snapshot" icon="clock"><div class="control-scroll"><table><thead><tr><th>Kasus / Versi</th><th>Cut-off / Currency</th><th>Status</th><th>Review</th></tr></thead><tbody>@forelse($cases as $item)<tr><td>#{{ substr($item->id,0,8) }} · v{{ $item->version }}</td><td>{{ $item->cutoff }} · {{ $item->currency_code }}</td><td>{{ \App\Support\OperationMessage::status($item->status) }}</td><td><a data-premium-nav class="control-link" href="{{ request()->fullUrlWithQuery(['case_id'=>$item->id]) }}">Buka Bukti</a></td></tr>@empty<tr><td colspan="4" class="ops-empty">Belum ada kasus rekonsiliasi. Tidak ada status matched/approval contoh.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $cases->links() }}</div></x-ui.card>
-@unless($tab === 'Laporan')
-</details>
-@endunless
+@if($tab === 'Laporan')
+    @include('workspace.pages.bank-case-history')
+@elseif($tab !== 'Bank-to-GL')
+    <details class="ops-details bank-case-history">
+        <summary>Riwayat Kasus &amp; Snapshot</summary>
+        @include('workspace.pages.bank-case-history')
+    </details>
+@endif
 @endsection

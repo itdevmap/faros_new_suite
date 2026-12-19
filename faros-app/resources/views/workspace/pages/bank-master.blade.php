@@ -49,9 +49,26 @@
             <thead><tr><th>Perusahaan</th><th>Bank / Rekening</th><th>Mata Uang</th><th>GL SAP</th><th>Sumber</th><th>Status</th><th>Aksi</th></tr></thead>
             <tbody>
             @forelse($accountPage as $account)
-                <tr>
+                <tr id="master-account-{{ $account->id }}">
                     <td>{{ $companies->firstWhere('id', $account->company_id)?->company_code }}</td>
-                    <td>{{ $account->bank?->name ?? $account->bank_code }} · ••••{{ $account->last_four }}
+                    <td>{{ $account->bank?->name ?? $account->bank_code }} ·
+                        @if($showAccountId === $account->id && $revealedAccountNumber !== null && $revealedAccountNumber !== '')
+                            <strong>{{ $revealedAccountNumber }}</strong>
+                        @else
+                            ••••{{ $account->last_four }}
+                        @endif
+                        @if($manage)
+                            <small>
+                                @if($showAccountId === $account->id)
+                                    @if($revealedAccountNumber === null || $revealedAccountNumber === '')
+                                        <span>Nomor lengkap tidak tersedia.</span>
+                                    @endif
+                                    <a class="control-link" href="{{ request()->fullUrlWithQuery(['tab' => 'Rekening Bank', 'show_account' => null]) }}#master-account-{{ $account->id }}">Sembunyikan nomor</a>
+                                @else
+                                    <a class="control-link" href="{{ request()->fullUrlWithQuery(['tab' => 'Rekening Bank', 'show_account' => $account->id]) }}#master-account-{{ $account->id }}">Lihat nomor lengkap</a>
+                                @endif
+                            </small>
+                        @endif
                         @unless($account->bank)<small>Belum ditautkan ke Master Bank</small>@endunless
                     </td>
                     <td>{{ $account->currency_code }}</td><td>{{ $account->gl_account ?? '—' }}

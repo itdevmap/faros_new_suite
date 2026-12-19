@@ -93,8 +93,8 @@ class BankConsolidationController extends Controller
         }
         app(AuditTrailService::class)->append('reports','reports.bank_consolidation_viewed','dashboard',actorId:$request->user()->id,
             after:['environment'=>$input['environment'],'status'=>$status,'counts'=>['companies'=>count($ids)],'description'=>'Exact cutoff '.$input['cutoff']]);
-        $operational=true;$dashboard2=true;$dashboardWorkspace=true;$preview=[];
-        return response()->view('workspace.pages.bank-consolidation',compact('input','display','status','model','bankOnly','visible','visibleAccounts','filtered','currency','currencies','companies','accountSummary','data','canExport','operational','dashboard2','dashboardWorkspace','preview','revision'))->header('Cache-Control','private, no-store');
+        $operational=true;$preview=[];
+        return response()->view('workspace.pages.bank-consolidation',compact('input','display','status','model','bankOnly','visible','visibleAccounts','filtered','currency','currencies','companies','accountSummary','data','canExport','operational','preview','revision'))->header('Cache-Control','private, no-store');
     }
 
     private function export(Request $request, array $input, array $visible)

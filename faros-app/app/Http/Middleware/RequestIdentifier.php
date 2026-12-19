@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\ViewLoadBudget;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -27,14 +28,15 @@ final class RequestIdentifier
 
         $timing=(object)['queries'=>0,'queryMs'=>0.0,'started'=>microtime(true),'done'=>false];
         app()->instance('faros.request.timing',$timing);
-        $record=static function(string $event,int $status,?string $reason=null)use($request,$timing,$id){
+        $record=static function(string $event,int $status,?string $reason=null,array $viewTiming=[])use($request,$timing,$id){
             $context=$request->attributes->get('faros.context',[]);
             $module=$request->route('module');
             if(!in_array($module,['bank','ar','ap','sap','statements','working-capital','administration'],true))$module=$request->is('bank/*')?'bank':($request->is('sap/*')?'sap':'http');
             $cutoff=$request->input('cutoff');$cutoff=is_string($cutoff)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$cutoff)?$cutoff:null;
             app(\App\Services\OperationalTelemetry::class)->record(['event'=>$event,'request_id'=>$id,'route'=>$request->route()?->getName()??'unrouted','method'=>$request->method(),
                 'company_id'=>$context['company_id']??null,'source_id'=>$context['source_id']??null,'environment'=>$context['environment']??null,'status'=>$status,'processing_type'=>$module,'period_end'=>$cutoff,
-                'duration_ms'=>round((microtime(true)-$timing->started)*1000,2),'query_count'=>$timing->queries,'query_ms'=>round($timing->queryMs,2),'reason'=>$reason]);
+                'query_count'=>$timing->queries,'query_ms'=>round($timing->queryMs,2),'reason'=>$reason]
+                + $viewTiming + ['duration_ms'=>round((microtime(true)-$timing->started)*1000,2)]);
         };
         self::$emergencyMemory=str_repeat(' ',262144);
         self::$fatalRecord=$record;
@@ -57,7 +59,19 @@ final class RequestIdentifier
             throw $error;
         }
         finally { $timing->done=true; self::$fatalRecord=null; self::$emergencyMemory=null; app()->forgetInstance('faros.request.timing'); }
-        $record('request.completed',$response->getStatusCode());
+        $viewTiming = [];
+        if (($view = ViewLoadBudget::view($request)) !== null && ($phase = ViewLoadBudget::phase($response)) !== null) {
+            $duration = (microtime(true) - $timing->started) * 1000;
+            $viewTiming = [
+                'view' => $view,
+                'view_phase' => $phase,
+                'view_over_budget' => $duration > ViewLoadBudget::MILLISECONDS,
+                'duration_ms' => round($duration, 2),
+            ];
+            $response->headers->set('Server-Timing', 'faros;dur='.number_format($duration, 2, '.', ''), false);
+            $response->headers->set('X-Faros-View-Budget-Ms', (string) ViewLoadBudget::MILLISECONDS);
+        }
+        $record('request.completed', $response->getStatusCode(), viewTiming: $viewTiming);
         $response->headers->set('X-Request-ID', $id);
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'DENY');

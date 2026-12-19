@@ -13,11 +13,10 @@ class BankAccountSuffixDisplayTest extends TestCase
     use DatabaseTransactions,ReconciliationFixture;
     protected function setUp():void{parent::setUp();$this->financeFixture();config(['v2.matching'=>true,'v2.matching_workbench'=>true]);Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();}
 
-    public function test_upload_history_matching_and_bank_gl_use_same_mask_without_exposing_full_number(): void
+    public function test_history_matching_and_bank_gl_use_same_mask_without_exposing_full_number(): void
     {
         $before=$this->account->getRawOriginal('account_number');
         foreach([
-            '/workspace/statements?mode=operational&environment=Testing&tab=Upload%20Manual',
             '/workspace/statements?mode=operational&environment=Testing&tab=Riwayat',
             '/workspace/bank?'.http_build_query(['mode'=>'operational','environment'=>'Testing','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']),
             '/workspace/bank?'.http_build_query(['mode'=>'operational','environment'=>'Testing','tab'=>'Bank-to-GL','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']),

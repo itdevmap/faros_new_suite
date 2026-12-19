@@ -160,9 +160,10 @@ class DashboardDisplayProjection
 
     private function scope(string $kind,User $actor,array $input):string
     {
-            $access = app(AccessControl::class);
-            $rights = [];
-            foreach (['reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view', 'working_capital.view', 'testing.workflow.single_actor'] as $right) { $rights[$right] = $access->companyIds($actor, $right); }
+            $rights = app(AccessControl::class)->companyScopes($actor, [
+                'reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view',
+                'working_capital.view', 'testing.workflow.single_actor',
+            ]);
             return app(\App\Services\Reconciliation\MatchingEvidence::class)->hash([$kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
                 $actor->id, $input, $rights, in_array($kind,['portfolio','components'],true)?$input['cutoff']:now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
                 app(DashboardDisplayVersion::class)->read($kind==='components'?'portfolio':$kind, $input)]);

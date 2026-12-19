@@ -11,11 +11,19 @@ use DomainException;
 /** Pure analysis of already authenticated snapshot rows; no provider call or allocation publication. */
 class BankCandidateGraph
 {
-    public function index(array $e, BankAccount $account, string $cutoff): array
+    public function index(array $e, BankAccount $account, string $cutoff, ?array $verifiedLines = null): array
     {
-        $lines = app(BankReconciliation::class)->lines($e, $account, $cutoff);
+        $lines = $verifiedLines ?? app(BankReconciliation::class)->lines($e, $account, $cutoff);
+        if ($lines === []) {
+            return [];
+        }
         $journals = collect($e['objects']['JournalEntries'])->keyBy(fn ($je) => (string) $je['JdtNum']);
         $partners = app(BankBusinessPartnerEvidence::class)->forLines($e, $account, $lines, $cutoff);
+        $payeeProof = app(BankInvoicePayee::class);
+        $invoices = [];
+        foreach ($e['objects']['PurchaseInvoices'] ?? [] as $invoice) {
+            $invoices[$invoice['DocEntry']][] = $invoice;
+        }
         $documents = [];
         foreach (['IncomingPayments' => 'ttReceipt', 'VendorPayments' => 'ttVendorPayment'] as $family => $type) {
             foreach ($e['objects'][$family] ?? [] as $payment) {
@@ -64,6 +72,13 @@ class BankCandidateGraph
             }
             $line['counter_account'] = $line['relationship_proven'] ? $this->counterAccount($line, $je, $account) : null;
             $line['cash_classification'] = $line['relationship_proven'] ? $this->classification($line, $payment, $account) : null;
+            if ($line['cash_classification'] === 'account_payment' && $family === 'VendorPayments'
+                && ($payment['TransferAccount'] ?? null) === $account->gl_account) {
+                $line['account_transfer'] = true;
+            }
+            if ($payment && ($payee = $payeeProof->forPayment($line, $payment, $invoices, $account->gl_account))) {
+                $line['invoice_payee'] = $payee;
+            }
         }
         unset($line);
         return $lines;
@@ -114,9 +129,9 @@ class BankCandidateGraph
         return null;
     }
 
-    public function evaluate(BankTransaction $tx, array $candidate, string $bankRemaining, string $glRemaining, string $cutoff, bool $coverageComplete, array $weights = [], ?array $referenceException = null, ?array $partnerResolution = null): array
+    public function evaluate(BankTransaction $tx, array $candidate, string $bankRemaining, string $glRemaining, string $cutoff, bool $coverageComplete, array $weights = [], ?array $referenceException = null, ?array $partnerResolution = null, ?int $dateTolerance = null): array
     {
-        $weights = array_replace(['amount' => 30, 'reference' => 30, 'relationship' => 20, 'date' => 10, 'business_partner' => 10], $weights);
+        $weights = array_replace(BankMatchingRules::DEFAULT_WEIGHTS, $weights);
         $bankSigned = D::sub($tx->credit_amount, $tx->debit_amount);
         $exact = D::cmp($bankRemaining, $glRemaining) === 0 && D::cmp($bankRemaining, '0') > 0;
         $reference = trim($tx->reference) !== '' && in_array(mb_strtoupper(trim($tx->reference)), array_map(fn ($r) => mb_strtoupper(trim($r)), $candidate['references']), true);
@@ -125,10 +140,26 @@ class BankCandidateGraph
         $bankDate = $this->date($tx->transaction_date);
         $candidateDate = $this->date($candidate['date']);
         $days = abs((int) $bankDate->diff($candidateDate)->format('%r%a'));
-        $dateAllowed = $days <= 7 && $candidate['date'] <= $cutoff && $tx->transaction_date <= $cutoff;
+        $dateTolerance ??= (int) config('bank_matching.date_tolerance_days');
+        $dateAllowed = $days <= $dateTolerance && $candidate['date'] <= $cutoff && $tx->transaction_date <= $cutoff;
         $constraints = ['namespace_currency' => $candidate['currency'] === $tx->currency_code, 'direction' => D::cmp($bankSigned, '0') === D::cmp($candidate['signed'], '0'), 'within_seven_days_and_cutoff' => $dateAllowed, 'positive_capacity' => D::cmp($bankRemaining, '0') > 0 && D::cmp($glRemaining, '0') > 0, 'exact_residual_amount' => $exact, 'strong_reference' => $referenceEffective, 'verified_relationship' => $candidate['relationship_proven'], 'search_coverage_complete' => $coverageComplete];
-        $parts = ['amount' => $exact ? $weights['amount'] : 0, 'reference' => $referenceEffective ? $weights['reference'] : 0, 'relationship' => $candidate['relationship_proven'] ? $weights['relationship'] : 0, 'date' => $dateAllowed ? (int) floor($weights['date'] * (8 - $days) / 8) : 0, 'business_partner' => 0];
+        $parts = ['amount' => $exact ? $weights['amount'] : 0, 'reference' => $referenceEffective ? $weights['reference'] : 0, 'relationship' => $candidate['relationship_proven'] ? $weights['relationship'] : 0, 'date' => $dateAllowed ? intdiv($weights['date'] * ($dateTolerance + 1 - $days), $dateTolerance + 1) : 0, 'business_partner' => 0];
         $partnerVerification = app(BankPartnerNameMatcher::class)->verify($partnerResolution, $candidate['business_partner_evidence'] ?? []);
+        if (isset($candidate['invoice_payee'])) {
+            $payeeMatched = $exact && app(BankInvoicePayee::class)->matches($tx, $candidate, $partnerResolution);
+            $constraints['invoice_payee_consistent'] = $payeeMatched;
+            if ($payeeMatched) {
+                $partnerVerification = array_replace($partnerVerification, ['matched' => true, 'compatible' => true,
+                    'status' => 'matched', 'method' => 'sap_invoice_payee', 'matched_tokens' => $candidate['invoice_payee']['tokens']]);
+            }
+        }
+        $narrative = $exact ? app(BankAccountPaymentNarrative::class)->match($tx, $candidate, $partnerResolution) : null;
+        if ($narrative !== null) {
+            $partnerVerification = array_replace($partnerVerification, [
+                'matched' => true, 'compatible' => true, 'status' => 'matched',
+                'method' => $narrative, 'matched_tokens' => $partnerResolution['matched_tokens'],
+            ]);
+        }
         $parts['business_partner'] = $partnerVerification['matched'] ? $weights['business_partner'] : 0;
         if (($partnerResolution['status'] ?? 'unproven') !== 'unproven') { $constraints['bank_partner_consistent'] = $partnerVerification['compatible']; }
         $eligible = ! in_array(false, $constraints, true);
@@ -145,10 +176,10 @@ class BankCandidateGraph
         return $date;
     }
 
-    public function groupProposal(BankTransaction $tx, array $candidates, string $remaining): ?array
+    public function groupProposal(BankTransaction $tx, array $candidates, string $remaining, int $maxComponents): ?array
     {
         $parts=array_values(array_filter($candidates,fn($c)=>!in_array(false,array_diff_key($c['hard_constraints'],['exact_residual_amount'=>true]),true)));
-        if(count($parts)<2||count($parts)>10||D::cmp(D::sum(array_column($parts,'remaining')),$remaining)!==0){return null;}
+        if(count($parts)<2||count($parts)>$maxComponents||D::cmp(D::sum(array_column($parts,'remaining')),$remaining)!==0){return null;}
         $keys=array_column($parts,'key');sort($keys);$first=$parts[0];
         return array_replace($first,['key'=>'group:'.hash('sha256',implode('|',$keys)),'economic_key'=>'group:'.hash('sha256',implode('|',array_column($parts,'economic_key'))),'document_type'=>'GROUP_PROPOSAL','doc_entry'=>'manual review','doc_num'=>null,'amount'=>$remaining,'remaining'=>$remaining,'suggested_amount'=>$remaining,'difference'=>'0.0000','eligible'=>false,'group_allocations'=>array_map(fn($c)=>['bank_transaction_id'=>$tx->id,'gl_key'=>$c['key'],'amount'=>$c['remaining']],$parts),'hard_constraints'=>['group_sum_exact'=>true,'requires_manual_review'=>false],'confidence'=>['score'=>0,'components'=>[],'reasons'=>['EXACT_REFERENCE_GROUP_SUM','MANUAL_GROUP_REVIEW_REQUIRED'],'meaning'=>'Usulan grup; tidak pernah auto-match']]);
     }

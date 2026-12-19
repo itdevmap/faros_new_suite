@@ -4,7 +4,6 @@
 <section class="v3-page-header ops-heading">
     <span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="database" :size="34"/></span>
     <div class="v3-heading-copy"><h1>Master Data</h1></div>
-    <img class="v3-skyline" src="{{ asset('images/v3-skyline.svg') }}" alt="">
 </section>
 <nav class="control-tabs ops-tabs" aria-label="Master Data">
     @foreach($tabs as $name)

@@ -26,6 +26,7 @@ use Illuminate\Support\Str;
 class SmartBankMatching
 {
     public const ENGINE='bank-v2.6';
+    private const GROUP_VERSION = 'bank-group-v6';
     private const RUN_FIELDS = ['id', 'company_id', 'sap_data_source_id', 'bank_account_id', 'environment', 'company_db', 'source_version', 'generation', 'actor_id', 'sap_snapshot_id', 'cutoff', 'policy_version', 'policy', 'request_key'];
 
     /** Idempotent candidate reading for the applied context; never enables financial autoapproval. */
@@ -36,16 +37,19 @@ class SmartBankMatching
         $account = BankAccount::where('is_active',true)->findOrFail($d['bank_account_id']);
         app(AccessControl::class)->authorize($actor,'bank.match.create',$account->company_id);
         return DB::transaction(function()use($actor,$d,$account,$retry){
+            // Follow request() and the worker's authorization/source/account lock order.
+            app(AccessControl::class)->lockForMutation($actor, 'bank.match.create', $account->company_id);
             $source=SapDataSource::whereKey($account->sap_data_source_id)->lockForUpdate()->firstOrFail();
             $account=BankAccount::whereKey($account->id)->lockForUpdate()->firstOrFail();
             $context=app(SnapshotEvidence::class)->publishedContext($d['sap_snapshot_id'],['JournalEntries','ChartOfAccounts'],$d['cutoff']);
             app(BankReconciliation::class)->account($account->id,$context);
             $rows=BankTransaction::where('bank_account_id',$account->id)->whereBetween('transaction_date',[app(SapActivityWindow::class)->start($context),$d['cutoff']])->orderBy('id')->get(['id','fingerprint']);
             $foreign=BankMatchingRun::where('bank_account_id',$account->id)->where(fn($q)=>$q->where('sap_snapshot_id','!=',$d['sap_snapshot_id'])->orWhere('cutoff','!=',$d['cutoff']))->max('generation')??0;
-            $rule=app(BankMatchingRules::class)->current($source->id);
+            $rules = app(BankMatchingRules::class);
+            $rule = $rules->current($source->id);
             $threshold=app(BankConfidenceSelection::class)->threshold($source->id);
             $confidence=$threshold===null?[]:['confidence_threshold'=>$threshold,'confidence_selection_version'=>BankConfidenceSelection::VERSION];
-            $key=\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,app(MatchingEvidence::class)->hash(['actor'=>$actor->id,'account'=>$account->id,'account_version'=>$account->version,'source_version'=>$source->version,'snapshot'=>$d['sap_snapshot_id'],'cutoff'=>$d['cutoff'],'engine'=>self::ENGINE,'rows'=>$rows->toArray(),'foreign_generation'=>(int)$foreign,'rule'=>$rule?->content_hash,'reference_exception'=>app(BankReferenceException::class)->current(),'retry'=>$retry?(string)Str::uuid():null]+$confidence))->toString();
+            $key=\Ramsey\Uuid\Uuid::uuid5(\Ramsey\Uuid\Uuid::NAMESPACE_URL,app(MatchingEvidence::class)->hash(['actor'=>$actor->id,'account'=>$account->id,'account_version'=>$account->version,'source_version'=>$source->version,'snapshot'=>$d['sap_snapshot_id'],'cutoff'=>$d['cutoff'],'engine'=>self::ENGINE,'assignment'=>BankCandidateAssignment::VERSION,'group_assignment'=>self::GROUP_VERSION,'rows'=>$rows->toArray(),'foreign_generation'=>(int)$foreign,'rule'=>$rule?->content_hash,'settings'=>$rules->policy($rule),'reference_exception'=>app(BankReferenceException::class)->current(),'retry'=>$retry?(string)Str::uuid():null]+$confidence))->toString();
             return $this->request($actor,$d+['request_key'=>$key]);
         },3);
     }
@@ -71,14 +75,18 @@ class SmartBankMatching
                 return $old;
             }
             if ($this->pending($account->id)) { throw new DomainException('BANK_MATCH_ALREADY_PENDING'); }
-            $rule = app(BankMatchingRules::class)->current($source->id);
+            $rules = app(BankMatchingRules::class);
+            $rule = $rules->current($source->id);
             $context=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$d['cutoff']);
             $activityStart=app(SapActivityWindow::class)->start($context);
             if($d['cutoff']<$activityStart)throw new DomainException('BANK_MATCH_NAMESPACE_OR_CUTOFF');
-            $policy = ['date_tolerance_days' => 7, 'weights' => $rule?->definition['weights'] ?? BankMatchingRules::DEFAULT_WEIGHTS, 'auto_exact_only' => true, 'source_snapshot_hash' => $snapshot->content_hash, 'rule_id' => $rule?->id];
+            $settings = $rules->policy($rule);
+            $policy = $settings + ['settings_hash' => app(MatchingEvidence::class)->hash($settings), 'auto_exact_only' => true, 'source_snapshot_hash' => $snapshot->content_hash, 'rule_id' => $rule?->id];
             $policy += ['source_snapshot_sequence'=>app(MatchingEvidence::class)->event('sync.completed',$snapshot->id,$snapshot->content_hash)->sequence,'period_start'=>$activityStart,'period_end'=>$snapshot->period_end];
             $policy += ['account_version'=>$account->version,'account_gl'=>$account->gl_account,'account_currency'=>$account->currency_code];
             $policy['engine_version']=self::ENGINE;
+            $policy['candidate_assignment_version'] = BankCandidateAssignment::VERSION;
+            $policy['group_assignment_version'] = self::GROUP_VERSION;
             $policy['partner_name_version']=BankPartnerNameMatcher::VERSION;
             $policy['reference_exception']=app(BankReferenceException::class)->current(true);
             $threshold=app(BankConfidenceSelection::class)->threshold($source->id);
@@ -141,6 +149,43 @@ class SmartBankMatching
         return $account;
     }
 
+    private function releaseSupersededProposal(User $actor, BankMatchingRun $run, BankMatchCurrent $state): void
+    {
+        $result = BankMatchResult::findOrFail($state->bank_match_result_id);
+        $oldRun = BankMatchingRun::findOrFail($result->bank_matching_run_id);
+        $this->runIntegrity($oldRun);
+        $payload = $this->resultIntegrity($result);
+
+        if ($oldRun->sap_snapshot_id === $run->sap_snapshot_id && $oldRun->cutoff === $run->cutoff
+            && $oldRun->source_version === $run->source_version && ($oldRun->policy['engine_version'] ?? null) === self::ENGINE
+            && ($oldRun->policy['rule_id'] ?? null) === ($run->policy['rule_id'] ?? null)
+            && ($oldRun->policy['settings_hash'] ?? null) === ($run->policy['settings_hash'] ?? null)
+            && app(BankReferenceException::class)->same($oldRun->policy['reference_exception'] ?? null, $run->policy['reference_exception'] ?? null)) {
+            return;
+        }
+
+        $owners = $this->groupResults($result, $payload);
+        if (isset($payload['group'])) {
+            $states = BankMatchCurrent::whereIn('bank_transaction_id', $owners->pluck('bank_transaction_id'))->lockForUpdate()->get();
+            app(BankMatchingState::class)->verifyMany($states);
+            if ($states->count() !== $owners->count() || $states->contains(fn ($state) =>
+                $state->reconciliation_case_id || $state->workflow_status !== 'READY_FOR_REVIEW'
+                || ! $owners->contains('id', $state->bank_match_result_id)
+            )) {
+                return;
+            }
+        }
+        foreach ($owners as $owner) {
+            app(BankReservations::class)->releaseResult($actor, $owner);
+            if (isset($payload['group'])) {
+                app(BankMatchingState::class)->save($actor, BankTransaction::findOrFail($owner->bank_transaction_id),
+                    ['bank_match_result_id' => null, 'matching_status' => 'UNMATCHED', 'workflow_status' => 'DRAFT', 'match_origin' => 'NONE']);
+            }
+        }
+        app(AuditTrailService::class)->append('bank', 'matching.proposal_superseded', 'bank_match_result', $result->id, $actor->id, $run->company_id,
+            after: ['checksum' => $result->content_hash, 'entity_ids' => ['replacement_run' => $run->id], 'reason_code' => 'FRESH_MATCHING_CONTEXT']);
+    }
+
     public function execute(string $id): void
     {
         $this->enabled();
@@ -171,17 +216,69 @@ class SmartBankMatching
             }
             $start = app(SapActivityWindow::class)->start($e);
             $end = $e['snapshot']->period_end;
-            unset($e);
             $query = BankTransaction::where('bank_account_id', $account->id)->where('company_id', $run->company_id)->where('environment', $run->environment)->whereBetween('transaction_date', [$start, $run->cutoff]);
             $total = (clone $query)->count();
             if ($total > 100000) { throw new DomainException('BANK_MATCH_TRANSACTION_LIMIT'); }
             $run->update(['total' => $total]);
-            foreach ($query->orderBy('id')->pluck('id')->chunk(100) as $ids) {
+            $groupReview = [];
+            $dateTolerance = $run->policy['date_tolerance_days'] ?? 7;
+            $dateOffsets = [0];
+            for ($days = 1; $days <= $dateTolerance; $days++) {
+                array_push($dateOffsets, -$days, $days);
+            }
+            $groupVersion = $run->policy['group_assignment_version'] ?? null;
+            $groupPolicy = $run->policy['group_policy'] ?? ($groupVersion ? app(BankMatchingRules::class)->legacyGroupPolicy($groupVersion) : null);
+            if ($groupPolicy && in_array(true, $groupPolicy['strategies'], true)) {
+                $documents = app(BankGroupedMatching::class)->documents($e['objects'], $groupPolicy);
+                foreach ((clone $query)->select('transaction_date')->distinct()->orderBy('transaction_date')->pluck('transaction_date') as $date) {
+                    $day = C::parse($date);
+                    if ($start > $day->subDays($dateTolerance)->toDateString() || $end < min($run->cutoff, $day->addDays($dateTolerance)->toDateString())
+                        || empty($dateIndex[1][$date]) && empty($dateIndex[-1][$date])) {
+                        continue;
+                    }
+                    app(ReconciliationRuntime::class)->heartbeat();
+                    $batch = (clone $query)->where('transaction_date', $date)->orderBy('id')->get()->keyBy('id');
+                    $lines = array_intersect_key($index, array_fill_keys(array_merge($dateIndex[1][$date] ?? [], $dateIndex[-1][$date] ?? []), true));
+                    $proposals = $this->matchGroups($actor, $run, $account, $documents, $lines, $batch);
+                    $groupReview += $proposals;
+                }
+                unset($documents);
+            }
+            unset($e);
+            $useAssignment = ($run->policy['candidate_assignment_version'] ?? null) === BankCandidateAssignment::VERSION;
+            if ($useAssignment) {
+                // Release proposals from an old context before any transaction competes for their lines.
+                BankMatchCurrent::where('bank_account_id', $account->id)
+                    ->whereIn('bank_transaction_id', (clone $query)->select('id'))
+                    ->whereIn('bank_match_result_id', BankAllocationReservation::select('bank_match_result_id')->where('bank_account_id', $account->id)->where('state', 'ACTIVE'))
+                    ->whereNull('reconciliation_case_id')->where('workflow_status', '!=', 'ON_HOLD')
+                    ->chunkById(100, function ($batch) use ($run, $actor) {
+                        app(ReconciliationRuntime::class)->heartbeat();
+                        DB::transaction(function () use ($batch, $run, $actor) {
+                            $this->lockContext($run, $actor);
+                            if (BankMatchingRun::whereKey($run->id)->lockForUpdate()->firstOrFail()->status !== 'running') {
+                                throw new DomainException('BANK_MATCH_RUN_CHANGED');
+                            }
+                            foreach (BankMatchCurrent::whereKey($batch->modelKeys())->lockForUpdate()->get() as $state) {
+                                app(BankMatchingState::class)->verify($state);
+                                if ($state->bank_match_result_id && ! $state->reconciliation_case_id && $state->workflow_status !== 'ON_HOLD') {
+                                    $this->releaseSupersededProposal($actor, $run, $state);
+                                }
+                            }
+                        }, 3);
+                    }, 'bank_transaction_id');
+            }
+            $choices = [];
+            $preferred = [];
+            $plan = null;
+            $referenceGroupLimit = ($groupPolicy['strategies']['reference_group_review'] ?? true)
+                ? ($groupPolicy['max_components'] ?? 10) : null;
+            $evaluate = function (iterable $ids) use ($query, $run, $actor, $index, $referenceIndex, $amountIndex, $dateIndex, $dateTolerance, $dateOffsets, $start, $end, $engine, $partnerCatalog, $useAssignment, $groupReview, $referenceGroupLimit, &$choices, &$preferred, &$plan): void {
               app(ReconciliationRuntime::class)->heartbeat();
-              $transactions = (clone $query)->whereIn('id', $ids)->orderBy('id')->get();
+              $transactions = (clone $query)->whereIn('id', $ids)->orderBy('transaction_date')->orderBy('id')->get();
               $banks = $engine->bankBatch($transactions, $run->cutoff);
               foreach ($transactions as $tx) {
-                DB::transaction(function () use ($run, $actor, $tx, $index, $referenceIndex, $amountIndex, $dateIndex, $start, $end, $engine, $banks, $partnerCatalog) {
+                $ranked = DB::transaction(function () use ($run, $actor, $tx, $index, $referenceIndex, $amountIndex, $dateIndex, $dateTolerance, $dateOffsets, $start, $end, $engine, $banks, $partnerCatalog, $useAssignment, $groupReview, $referenceGroupLimit, &$choices, &$preferred, &$plan) {
                     $account = $this->lockContext($run, $actor);
                     $currentRun = BankMatchingRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
                     if ($currentRun->status !== 'running') { throw new DomainException('BANK_MATCH_RUN_CHANGED'); }
@@ -203,15 +300,8 @@ class SmartBankMatching
                             $currentRun->increment('processed'); return;
                         }
                     }
-                    if ($previous?->bank_match_result_id && ! $previous->reconciliation_case_id) {
-                        $oldResult=BankMatchResult::findOrFail($previous->bank_match_result_id);
-                        $oldRun=BankMatchingRun::findOrFail($oldResult->bank_matching_run_id);$this->runIntegrity($oldRun);$this->resultIntegrity($oldResult);
-                        if (!app(BankReferenceException::class)->same($oldRun->policy['reference_exception'] ?? null,$run->policy['reference_exception'] ?? null)
-                            || $oldRun->sap_snapshot_id!==$run->sap_snapshot_id || $oldRun->cutoff!==$run->cutoff || $oldRun->source_version!==$run->source_version
-                            || ($oldRun->policy['engine_version']??null)!==self::ENGINE) {
-                            app(BankReservations::class)->releaseResult($actor,$oldResult);
-                            app(AuditTrailService::class)->append('bank','matching.proposal_superseded','bank_match_result',$oldResult->id,$actor->id,$run->company_id,after:['checksum'=>$oldResult->content_hash,'entity_ids'=>['replacement_run'=>$run->id],'reason_code'=>'FRESH_MATCHING_CONTEXT']);
-                        }
+                    if (! $useAssignment && $previous?->bank_match_result_id && ! $previous->reconciliation_case_id) {
+                        $this->releaseSupersededProposal($actor, $run, $previous);
                     }
                     $partnerResolution=app(BankPartnerNameMatcher::class)->resolve($tx->description??'', $tx->reference??'', $partnerCatalog);
                     $partnerResolution['bank_text_hash']=hash('sha256',($tx->description??'')."\0".($tx->reference??''));
@@ -219,28 +309,35 @@ class SmartBankMatching
                     // A reference exception requires the complete date/direction window, including residual capacities.
                     $referenceWaived=app(BankReferenceException::class)->enabled($run->policy['reference_exception'] ?? null);
                     foreach($referenceWaived?['window']:['reference','amount'] as $kind){
-                        foreach([0,-1,1,-2,2,-3,3,-4,4,-5,5,-6,6,-7,7] as $offset){
+                        foreach($dateOffsets as $offset){
                             $day=$date->addDays($offset)->toDateString();
                             $found=$kind==='window'?($dateIndex[$sign][$day]??[]):($kind==='reference'?($referenceIndex[$sign][$day][$ref]??[]):($amountIndex[$sign][$day][$remaining]??[]));
                             foreach($found as $key){
-                                if($partnerResolution['status']==='matched'&&($index[$key]['business_partner']??null)!==$partnerResolution['code']){continue;}
+                                if ($partnerResolution['status'] === 'matched' && ($index[$key]['business_partner'] ?? null) !== $partnerResolution['code']
+                                    && ! app(BankInvoicePayee::class)->matches($tx, $index[$key], $partnerResolution)
+                                    && app(BankAccountPaymentNarrative::class)->match($tx, $index[$key], $partnerResolution) === null) {
+                                    continue;
+                                }
                                 $keys[$key]=true;if(count($keys)>200){$truncated=true;break 3;}
                             }
                         }
                     }
                     $subset=[];foreach(array_slice(array_keys($keys),0,$truncated?40:200) as $key){$subset[$key]=$index[$key];}
                     $reservations = app(BankReservations::class)->active($run->sap_data_source_id, [$tx->id], array_column($subset, 'key'));
-                    $coverage = $start <= C::parse($tx->transaction_date)->subDays(7)->toDateString() && $end >= min($run->cutoff, C::parse($tx->transaction_date)->addDays(7)->toDateString());
+                    $coverage = $start <= $date->subDays($dateTolerance)->toDateString() && $end >= min($run->cutoff, $date->addDays($dateTolerance)->toDateString());
                     $candidates = [];
                     foreach ($subset as $gl) {
-                        if (D::cmp($bank['signed'], '0') !== D::cmp($gl['signed'], '0') || abs((int) C::parse($tx->transaction_date)->diffInDays(C::parse($gl['date']), false)) > 7) { continue; }
+                        if (D::cmp($bank['signed'], '0') !== D::cmp($gl['signed'], '0') || abs((int) $date->diffInDays(C::parse($gl['date']), false)) > $dateTolerance) { continue; }
                         $glFree = D::sub(D::sub($gl['amount'], $engine->glConsumed($account->sap_data_source_id, $gl)), D::sum($reservations->where('gl_key', $gl['key'])->pluck('amount')->all()));
                         if (D::cmp($glFree, '0') <= 0) { continue; }
-                        $candidates[] = app(BankCandidateGraph::class)->evaluate($tx, $gl, $remaining, $glFree, $run->cutoff, $coverage, $run->policy['weights'], $run->policy['reference_exception'] ?? null, $partnerResolution);
+                        $candidates[] = app(BankCandidateGraph::class)->evaluate($tx, $gl, $remaining, $glFree, $run->cutoff, $coverage, $run->policy['weights'], $run->policy['reference_exception'] ?? null, $partnerResolution, $dateTolerance);
                     }
                     usort($candidates, fn ($a, $b) => $b['eligible'] <=> $a['eligible'] ?: ($b['confidence']['score'] <=> $a['confidence']['score'] ?: strcmp($a['economic_key'], $b['economic_key'])));
                     $eligible = array_values(array_filter($candidates, fn ($c) => $c['eligible']));
-                    if(!$eligible&&!$truncated&&($group=app(BankCandidateGraph::class)->groupProposal($tx,$candidates,$remaining))){array_unshift($candidates,$group);}
+                    if (! $eligible && ! $truncated && $referenceGroupLimit !== null
+                        && ($group = app(BankCandidateGraph::class)->groupProposal($tx, $candidates, $remaining, $referenceGroupLimit))) {
+                        array_unshift($candidates, $group);
+                    }
                     $status = ! $coverage ? 'NEEDS_REVIEW' : ($candidates ? 'NEEDS_REVIEW' : 'UNMATCHED');
                     $reason = ! $coverage ? 'SEARCH_WINDOW_INCOMPLETE' : ($candidates ? 'HARD_CONSTRAINT_REVIEW' : 'NO_RELIABLE_CANDIDATE');
                     if($truncated){$status='NEEDS_REVIEW';$reason='CANDIDATE_LIMIT_REVIEW';$eligible=[];foreach($candidates as &$c){$c['eligible']=false;$c['hard_constraints']['candidate_search_complete']=false;$c['confidence']['reasons'][]='CANDIDATE_LIMIT_REVIEW';}unset($c);}
@@ -251,6 +348,43 @@ class SmartBankMatching
                     $held = $reservations->contains(fn ($r) => $r->bank_transaction_id === $tx->id);
                     if (D::cmp($remaining, '0') === 0) { $status = 'MATCHED'; $reason = 'FINAL_ALLOCATION_ALREADY_COMPLETE'; }
                     elseif ($held) { $status = 'ON_HOLD'; $reason = 'ACTIVE_ALLOCATION_RESERVATION'; }
+                    elseif (isset($groupReview[$tx->id])) {
+                        $candidates = [...$groupReview[$tx->id], ...$candidates];
+                        $status = 'NEEDS_REVIEW';
+                        $reason = 'GROUP_EVIDENCE_REVIEW';
+                    }
+                    elseif ($useAssignment && ! $truncated && $previous?->workflow_status !== 'REJECTED' && ($eligible !== [] || $plan !== null)) {
+                        $choice = app(BankConfidenceSelection::class);
+                        $minimum = $run->policy['confidence_threshold'] ?? null;
+                        if ($plan === null) {
+                            $options = count($eligible) === 1 ? $eligible : $choice->meetsThreshold($eligible, $minimum);
+                            if ($options !== []) {
+                                $best = null;
+                                if (count($eligible) === 1) {
+                                    $best = ['key' => $eligible[0]['key'], 'reason' => 'UNIQUE_EXACT_PROVISIONAL'];
+                                } elseif ($winner = $choice->choose($eligible, $minimum)) {
+                                    $best = ['key' => $winner['key'], 'reason' => 'CONFIDENCE_SCORE_PROVISIONAL'];
+                                }
+
+                                return ['options' => array_column($options, 'key'), 'best' => $best];
+                            }
+                            $status = 'AMBIGUOUS'; $reason = 'MULTIPLE_EXACT_CANDIDATES';
+                        } else {
+                            $plannedLine = $plan['assignments'][$tx->id] ?? null;
+                            $selected = collect($eligible)->firstWhere('key', $plannedLine);
+                            if ($selected) {
+                                $best = $preferred[$tx->id];
+                                $status = 'MATCHED';
+                                $reason = ($best['key'] ?? null) === $plannedLine && $plan['line_uses'][$plannedLine] === 1
+                                    ? $best['reason'] : 'CAPACITY_EXACT_PROVISIONAL';
+                                $eligible = [$selected];
+                            } elseif ($plannedLine === null && ! array_intersect($choices[$tx->id], array_column($eligible, 'key'))) {
+                                $status = 'UNMATCHED'; $reason = 'EXACT_CAPACITY_EXHAUSTED';
+                            } else {
+                                $status = 'NEEDS_REVIEW'; $reason = 'EXACT_ASSIGNMENT_CHANGED';
+                            }
+                        }
+                    }
                     elseif (count($eligible) === 1) { $status = 'MATCHED'; $reason = 'UNIQUE_EXACT_PROVISIONAL'; }
                     elseif (count($eligible) > 1) {
                         $selected=app(BankConfidenceSelection::class)->choose($eligible,$run->policy['confidence_threshold']??null);
@@ -260,8 +394,24 @@ class SmartBankMatching
                     $this->persistResult($actor, $run, $account, $tx, $bank, $candidates, $status, $reason, $eligible, $previous,$truncated);
                     $currentRun->increment('processed');
                 }, 3);
+                if ($ranked !== null) {
+                    $choices[$tx->id] = $ranked['options'];
+                    $preferred[$tx->id] = $ranked['best'];
+                }
               }
-              unset($transactions, $banks);
+            };
+            foreach ($query->orderBy('transaction_date')->orderBy('id')->pluck('id')->chunk(100) as $ids) {
+                $evaluate($ids);
+            }
+            if ($choices !== []) {
+                $plan = app(BankCandidateAssignment::class)->plan($choices);
+                // Reserve the assigned lines before reporting any transactions left without capacity.
+                foreach (array_chunk(array_keys($plan['assignments']), 100) as $ids) {
+                    $evaluate($ids);
+                }
+                foreach (array_chunk(array_keys(array_diff_key($choices, $plan['assignments'])), 100) as $ids) {
+                    $evaluate($ids);
+                }
             }
             DB::transaction(function () use ($run, $actor) {
                 $this->lockContext($run, $actor);
@@ -276,9 +426,199 @@ class SmartBankMatching
         }
     }
 
+    private function matchGroups(User $actor, BankMatchingRun $run, BankAccount $account, array $documents, array $lines, $transactions): array
+    {
+        $feeOwners = BankAllocationReservation::where('bank_account_id', $account->id)
+            ->where('state', 'ACTIVE')->whereIn('bank_transaction_id', $transactions->keys())
+            ->get(['bank_transaction_id', 'gl_key'])->groupBy('gl_key')
+            ->map(fn ($rows) => $rows->pluck('bank_transaction_id')->unique()->values()->all())->all();
+        $groups = app(BankGroupedMatching::class)->proposals($account, $documents, $lines, $transactions, $feeOwners);
+        $bankCompetition = $glCompetition = [];
+        foreach ($groups as $group) {
+            foreach (array_unique(array_column($group['allocations'], 'bank_transaction_id')) as $id) {
+                $bankCompetition[$id] = ($bankCompetition[$id] ?? 0) + 1;
+            }
+            foreach (array_unique(array_column($group['allocations'], 'gl_key')) as $key) {
+                $glCompetition[$key] = ($glCompetition[$key] ?? 0) + 1;
+            }
+        }
+        $review = [];
+        foreach ($groups as $group) {
+            $ids = array_values(array_unique(array_column($group['allocations'], 'bank_transaction_id')));
+            $keys = array_values(array_unique(array_column($group['allocations'], 'gl_key')));
+            $group['journals'] = array_map(fn ($line) => array_intersect_key($line, array_flip(['date', 'description', 'document_type', 'doc_num', 'amount'])),
+                array_intersect_key($lines, array_flip($keys)));
+            $conflict = collect($ids)->contains(fn ($id) => $bankCompetition[$id] > 1)
+                || collect($keys)->contains(fn ($key) => $glCompetition[$key] > 1)
+                || $this->hasSeparateReferenceMatch($transactions->toBase()->only($ids), array_diff_key($lines, array_flip($keys)));
+            $block = match (true) {
+                $group['ambiguous'] => 'ambiguous_components',
+                $conflict => 'competing_candidate',
+                default => $this->publishGroup($actor, $run, $account, $group, $lines, $transactions->toBase()->only($ids)),
+            };
+            if ($block === null) {
+                continue;
+            }
+            $group['review_reason'] = $block;
+            foreach ($ids as $id) {
+                if (count($review[$id] ?? []) < 3) {
+                    $review[$id][] = $this->groupCandidate($group, $id, $lines, false);
+                }
+            }
+        }
+
+        return $review;
+    }
+
+    private function hasSeparateReferenceMatch(iterable $transactions, array $otherLines): bool
+    {
+        foreach ($transactions as $tx) {
+            $reference = mb_strtoupper(trim((string) $tx->reference));
+            if ($reference === '') {
+                continue;
+            }
+            $amount = D::sub($tx->credit_amount, $tx->debit_amount);
+            foreach ($otherLines as $line) {
+                if ($line['relationship_proven'] && D::cmp($line['signed'], $amount) === 0
+                    && in_array($reference, array_map(fn ($value) => mb_strtoupper(trim($value)), $line['references']), true)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function publishGroup(User $actor, BankMatchingRun $run, BankAccount $account, array $group, array $lines, $transactions): ?string
+    {
+        return DB::transaction(function () use ($actor, $run, $account, $group, $lines, $transactions) {
+            $this->lockContext($run, $actor);
+            $live = BankMatchingRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
+            if ($live->status !== 'running') {
+                throw new DomainException('BANK_MATCH_RUN_CHANGED');
+            }
+            $ids = $transactions->keys()->all();
+            $keys = array_unique(array_column($group['allocations'], 'gl_key'));
+            $states = BankMatchCurrent::whereIn('bank_transaction_id', $ids)->lockForUpdate()->get()->keyBy('bank_transaction_id');
+            app(BankMatchingState::class)->verifyMany($states);
+            if ($states->contains(fn ($state) => $state->reconciliation_case_id
+                || ! in_array($state->workflow_status, ['DRAFT', 'READY_FOR_REVIEW'], true))) {
+                return 'existing_case_or_hold';
+            }
+            if (\Illuminate\Support\Facades\Schema::hasTable('reconciliation_tasks')) {
+                try {
+                    app(ReconciliationTasks::class)->assertNotHeld($ids);
+                } catch (DomainException $error) {
+                    if ($error->getMessage() !== 'BANK_MATCH_ON_HOLD') {
+                        throw $error;
+                    }
+
+                    return 'existing_case_or_hold';
+                }
+            }
+            $reservations = app(BankReservations::class);
+            $owned = $reservations->active($account->sap_data_source_id, $ids, $keys);
+            if ($owned->contains(fn ($row) => $row->reconciliation_case_id
+                || $row->company_id !== $account->company_id || $row->bank_account_id !== $account->id
+                || $row->environment !== $account->environment || $row->currency_code !== $account->currency_code
+                || ! in_array($row->gl_key, $keys, true)
+                || $states->get($row->bank_transaction_id)?->bank_match_result_id !== $row->bank_match_result_id
+                || ! in_array($row->bank_transaction_id, $ids, true))) {
+                return 'reservation_conflict';
+            }
+            $engine = app(BankReconciliation::class);
+            $bank = $engine->bankBatch($transactions, $run->cutoff);
+            $usedBanks = $engine->bankConsumedBatch($ids);
+            $usedGl = $engine->glConsumedBatch($account->sap_data_source_id, array_intersect_key($lines, array_flip($keys)));
+            if (collect($usedBanks)->merge(array_values($usedGl))->contains(fn ($amount) => D::cmp($amount, '0') !== 0)) {
+                return 'final_allocation';
+            }
+            $byBank = collect($group['allocations'])->groupBy('bank_transaction_id');
+            $byGl = collect($group['allocations'])->groupBy('gl_key');
+            foreach ($byBank as $id => $legs) {
+                if (D::cmp(D::sum($legs->pluck('amount')->all()), $bank[$id]['amount']) !== 0
+                    || $legs->contains(fn ($leg) => D::cmp($lines[$leg['gl_key']]['signed'], '0') !== D::cmp($bank[$id]['signed'], '0'))) {
+                    return 'bank_component_changed';
+                }
+            }
+            foreach ($byGl as $key => $legs) {
+                if (D::cmp(D::sum($legs->pluck('amount')->all()), $lines[$key]['amount']) !== 0) {
+                    return 'journal_component_changed';
+                }
+            }
+            $group['bank_members'] = $transactions->map(fn ($tx) => [
+                'date' => $tx->transaction_date, 'description' => $tx->description, 'amount' => $bank[$tx->id]['signed'],
+            ])->all();
+            $oldResults = BankMatchResult::whereIn('id', $owned->pluck('bank_match_result_id')->unique())->get();
+            foreach ($oldResults as $old) {
+                $oldProof = $this->resultIntegrity($old);
+                if (! app(BankConfidenceSelection::class)->provisional($oldProof['reason_code'])
+                    || (isset($oldProof['group']) && array_diff(array_column($oldProof['group']['allocations'], 'bank_transaction_id'), $ids))) {
+                    return 'reservation_conflict';
+                }
+            }
+            foreach ($oldResults as $old) {
+                $reservations->releaseResult($actor, $old);
+                app(AuditTrailService::class)->append('bank', 'matching.proposal_superseded', 'bank_match_result', $old->id, $actor->id, $run->company_id,
+                    after: ['checksum' => $old->content_hash, 'entity_ids' => ['replacement_run' => $run->id], 'reason_code' => 'VERIFIED_GROUP_REASSIGNMENT']);
+            }
+            foreach ($transactions as $id => $tx) {
+                $candidate = $this->groupCandidate($group, $id, $lines, true);
+                $this->persistResult($actor, $run, $account, $tx, $bank[$id], [$candidate], 'MATCHED', 'GROUP_EXACT_PROVISIONAL', [$candidate], $states->get($id));
+            }
+            $live->increment('processed', count($ids));
+
+            return null;
+        }, 3);
+    }
+
+    private function groupCandidate(array $group, string $id, array $lines, bool $eligible): array
+    {
+        $own = array_values(array_filter($group['allocations'], fn ($leg) => $leg['bank_transaction_id'] === $id));
+        $line = $lines[$own[0]['gl_key']];
+        $amount = D::sum(array_column($own, 'amount'));
+        $legs = array_map(fn ($leg) => $lines[$leg['gl_key']] + ['suggested_amount' => $leg['amount']], $own);
+
+        return array_replace($line, [
+            'key' => $group['key'], 'economic_key' => $group['key'], 'document_type' => 'GROUP_PROPOSAL',
+            'amount' => $amount, 'remaining' => $amount, 'suggested_amount' => $amount, 'difference' => '0.0000', 'eligible' => $eligible,
+            'group' => $group, 'group_allocations' => $group['allocations'], 'reservation_legs' => $legs,
+            'hard_constraints' => ['group_sum_exact' => true, 'unique_group_and_capacity' => $eligible],
+            'confidence' => ['score' => $eligible ? 100 : 0, 'components' => [], 'reasons' => [],
+                'meaning' => $eligible ? 'Grup terverifikasi dari bukti SAP' : 'Grup memerlukan pemeriksaan'],
+        ]);
+    }
+
+    private function groupResults(BankMatchResult $result, array $payload)
+    {
+        if (! isset($payload['group'])) {
+            return collect([$result]);
+        }
+        $ids = array_unique(array_column($payload['group']['allocations'], 'bank_transaction_id'));
+        $results = BankMatchResult::where('bank_matching_run_id', $result->bank_matching_run_id)
+            ->whereIn('bank_transaction_id', $ids)->get();
+        if ($results->count() !== count($ids) || $results->contains(fn ($member) =>
+            ($this->resultIntegrity($member)['group'] ?? null) !== $payload['group']
+        )) {
+            throw new DomainException('BANK_MATCH_GROUP_INTEGRITY');
+        }
+
+        return $results;
+    }
+
     private function persistResult(User $actor, BankMatchingRun $run, BankAccount $account, BankTransaction $tx, array $bank, array $candidates, string $status, string $reason, array $eligible, ?BankMatchCurrent $previous,bool $searchTruncated=false): void
     {
         $provisional=app(BankConfidenceSelection::class)->provisional($reason);
+        if ($provisional) {
+            if (($eligible[0]['business_partner_verification']['method'] ?? null) === 'sap_invoice_payee') {
+                $reason = 'INVOICE_PAYEE_EXACT_PROVISIONAL';
+            }
+            if (in_array($eligible[0]['business_partner_verification']['method'] ?? null, ['account_transfer_fee', 'account_travel_claim'], true)) {
+                $reason = 'ACCOUNT_NARRATIVE_EXACT_PROVISIONAL';
+            }
+            $selectedKey = $eligible[0]['key'];
+            $candidates = [$eligible[0], ...array_values(array_filter($candidates, fn ($candidate) => $candidate['key'] !== $selectedKey))];
+        }
         $resultId = (string) Str::uuid();
         $candidateRows = [];
         $hashes = [];
@@ -290,10 +630,17 @@ class SmartBankMatching
             $candidateRows[] = ['id' => $id, 'bank_match_result_id' => $resultId, 'economic_key' => $candidate['economic_key'], 'rank' => $rank + 1, 'score' => $candidate['confidence']['score'], 'eligible' => $candidate['eligible'], 'document_type' => $candidate['document_type'], 'payload' => $candidate, 'content_hash' => $hash];
         }
         $payload = ['run_id' => $run->id, 'bank_transaction_id' => $tx->id, 'company_id' => $run->company_id, 'source_id' => $run->sap_data_source_id, 'environment' => $run->environment, 'source_version' => $run->source_version, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff, 'policy_version' => $run->policy_version, 'matching_status' => $status, 'reason_code' => $reason, 'candidate_hashes' => $hashes, 'selected_economic_key' => $provisional ? $eligible[0]['economic_key'] : null,'evaluated_candidate_count'=>$evaluated,'candidate_search_truncated'=>$searchTruncated,'candidate_display_truncated'=>$evaluated>count($candidates)];
+        if ($reason === 'GROUP_EXACT_PROVISIONAL') {
+            $payload['group'] = $eligible[0]['group'];
+        }
         $result = BankMatchResult::create(['id' => $resultId, 'bank_matching_run_id' => $run->id, 'bank_transaction_id' => $tx->id, 'company_id' => $run->company_id, 'sap_data_source_id' => $run->sap_data_source_id, 'environment' => $run->environment, 'matching_status' => $status, 'reason_code' => $reason, 'candidate_count' => count($candidates), 'payload' => $payload, 'content_hash' => app(MatchingEvidence::class)->hash($payload), 'created_at' => now('UTC')]);
-        foreach ($candidateRows as $row) { BankMatchCandidate::create($row); }
+        app(\App\Services\EvidencePayloadStore::class)->insertRows(new BankMatchCandidate, $candidateRows);
         app(AuditTrailService::class)->append('bank', 'matching.evaluated', 'bank_match_result', $result->id, $actor->id, $run->company_id, after: ['checksum' => $result->content_hash, 'status' => $status, 'counts' => ['candidates' => count($candidates)]]);
-        if ($provisional) { app(BankReservations::class)->reserveResult($actor, $account, $result, $bank, $eligible[0]); }
+        if ($provisional) {
+            foreach ($eligible[0]['reservation_legs'] ?? [$eligible[0]] as $leg) {
+                app(BankReservations::class)->reserveResult($actor, $account, $result, $bank, $leg);
+            }
+        }
         // An older held proposal or already finalized state keeps its original allocation owner.
         if ($previous && (in_array($reason,['ACTIVE_ALLOCATION_RESERVATION','HUMAN_HOLD_REVIEW','HUMAN_REJECTED_REVIEW','HUMAN_RETURNED_REVIEW','HUMAN_CASE_IN_REVIEW'],true)||($reason==='FINAL_ALLOCATION_ALREADY_COMPLETE'&&$previous->workflow_status==='FINALIZED'&&$previous->matching_status==='MATCHED'))) { return; }
         $change=['bank_match_result_id' => $result->id, 'matching_status' => $status, 'workflow_status' => $provisional ? 'READY_FOR_REVIEW' : 'DRAFT', 'match_origin' => $provisional ? 'AUTO' : 'NONE'];
@@ -322,12 +669,20 @@ class SmartBankMatching
         return DB::transaction(function () use ($actor, $results, $run, $requestKey) {
             $this->runIntegrity($run);
             $this->lockContext($run, $actor);
+            $results = $results->toBase()->flatMap(function ($result) use ($run) {
+                $payload = $this->resultIntegrity($result);
+                if (isset($payload['group']) && $run->status !== 'completed') {
+                    throw new DomainException('BANK_MATCH_SELECTION_STALE');
+                }
+
+                return $this->groupResults($result, $payload);
+            })->unique('id')->sortBy('bank_transaction_id')->values();
             $old = ReconciliationCase::where('maker_id', $actor->id)->where('module', 'bank')->where('request_key', hash('sha256', $requestKey))->first();
             if ($old) {
                 app(ReconciliationWorkflow::class)->integrity($old);
                 $expected = $results->pluck('bank_transaction_id')->sort()->values()->all();
                 $actual = collect($old->payload['allocations'] ?? [])->pluck('bank_transaction_id')->unique()->sort()->values()->all();
-                $owners = BankAllocationReservation::where('reconciliation_case_id', $old->id)->whereIn('bank_match_result_id', $results->pluck('id'))->count();
+                $owners = BankAllocationReservation::where('reconciliation_case_id', $old->id)->whereIn('bank_match_result_id', $results->pluck('id'))->distinct()->count('bank_match_result_id');
                 if ($expected !== $actual || $owners !== $results->count() || $old->sap_snapshot_id !== $run->sap_snapshot_id) { throw new DomainException('BANK_MATCH_IDEMPOTENCY_CONFLICT'); }
                 return $old;
             }
@@ -340,15 +695,21 @@ class SmartBankMatching
                 if ($current->workflow_status === 'ON_HOLD') { throw new DomainException('BANK_MATCH_ON_HOLD'); }
                 if(in_array($current->workflow_status,['RETURNED','REJECTED'],true)){throw new DomainException('BANK_MATCH_SELECTION_STALE');}
                 if (\Illuminate\Support\Facades\Schema::hasTable('reconciliation_tasks')) { app(ReconciliationTasks::class)->assertNotHeld([$result->bank_transaction_id]); }
-                $reservation = BankAllocationReservation::where('bank_match_result_id', $result->id)->where('state', 'ACTIVE')->lockForUpdate()->sole();
-                app(BankReservations::class)->verify($reservation);
-                if ($reservation->reconciliation_case_id) {
-                    $case = ReconciliationCase::findOrFail($reservation->reconciliation_case_id);
-                    if (count($results) === 1 && $case->maker_id === $actor->id && $case->request_key === hash('sha256', $requestKey)) { return $case; }
-                    throw new DomainException('BANK_MATCH_ALREADY_ACCEPTED');
+                $rows = BankAllocationReservation::where('bank_match_result_id', $result->id)->where('state', 'ACTIVE')->orderBy('gl_key')->lockForUpdate()->get();
+                $expected = isset($p['group']) ? collect($p['group']['allocations'])
+                    ->where('bank_transaction_id', $result->bank_transaction_id)->pluck('amount', 'gl_key')->sortKeys()->all() : null;
+                if ($rows->count() !== ($expected === null ? 1 : count($expected))
+                    || ($expected !== null && $rows->pluck('amount', 'gl_key')->all() !== $expected)) {
+                    throw new DomainException('BANK_MATCH_SELECTION_STALE');
                 }
-                $claim[] = $reservation->id;
-                $allocations[] = ['bank_transaction_id' => $result->bank_transaction_id, 'gl_key' => $reservation->gl_key, 'amount' => $reservation->amount];
+                foreach ($rows as $reservation) {
+                    app(BankReservations::class)->verify($reservation);
+                    if ($reservation->reconciliation_case_id) {
+                        throw new DomainException('BANK_MATCH_ALREADY_ACCEPTED');
+                    }
+                    $claim[] = $reservation->id;
+                    $allocations[] = ['bank_transaction_id' => $result->bank_transaction_id, 'gl_key' => $reservation->gl_key, 'amount' => $reservation->amount];
+                }
             }
             $case = app(ReconciliationWorkflow::class)->createBank($actor, ['kind' => 'matching', 'bank_account_id' => $run->bank_account_id, 'sap_snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff, 'request_key' => $requestKey, 'allocations' => $allocations], $claim);
             app(BankReferenceException::class)->linkCase($case,$run,$actor);
@@ -385,12 +746,27 @@ class SmartBankMatching
         app(AccessControl::class)->authorize($actor,$permission,$run->company_id);
         if($run->actor_id!==$actor->id&&$permission!=='bank.match.review'){throw new DomainException('BANK_MATCH_OWNER_REQUIRED');}
         DB::transaction(function()use($actor,$result,$run,$version,$permission){
-            $this->runIntegrity($run);$this->lockReleaseContext($run,$actor,$permission);$this->resultIntegrity($result);$current=BankMatchCurrent::whereKey($result->bank_transaction_id)->lockForUpdate()->firstOrFail();app(BankMatchingState::class)->verify($current);
+            $this->runIntegrity($run);$this->lockReleaseContext($run,$actor,$permission);$payload=$this->resultIntegrity($result);$current=BankMatchCurrent::whereKey($result->bank_transaction_id)->lockForUpdate()->firstOrFail();app(BankMatchingState::class)->verify($current);
             if($current->version!==$version||$current->bank_match_result_id!==$result->id||$current->reconciliation_case_id){throw new DomainException('BANK_MATCH_SELECTION_STALE');}
             if (\Illuminate\Support\Facades\Schema::hasTable('reconciliation_tasks')) { app(ReconciliationTasks::class)->assertNotHeld([$result->bank_transaction_id]); }
             if ($current->workflow_status === 'ON_HOLD') { throw new DomainException('BANK_MATCH_ON_HOLD'); }
-            app(BankReservations::class)->releaseResult($actor,$result);
-            app(BankMatchingState::class)->save($actor,BankTransaction::findOrFail($result->bank_transaction_id),['bank_match_result_id'=>null,'matching_status'=>'UNMATCHED','workflow_status'=>'DRAFT','match_origin'=>'NONE']);
+            $members = $this->groupResults($result, $payload);
+            if (isset($payload['group'])) {
+                if (\Illuminate\Support\Facades\Schema::hasTable('reconciliation_tasks')) {
+                    app(ReconciliationTasks::class)->assertNotHeld($members->pluck('bank_transaction_id')->all());
+                }
+                foreach ($members as $member) {
+                    $state = BankMatchCurrent::whereKey($member->bank_transaction_id)->lockForUpdate()->firstOrFail();
+                    app(BankMatchingState::class)->verify($state);
+                    if ($state->bank_match_result_id !== $member->id || $state->reconciliation_case_id || $state->workflow_status !== 'READY_FOR_REVIEW') {
+                        throw new DomainException('BANK_MATCH_SELECTION_STALE');
+                    }
+                }
+            }
+            foreach ($members as $member) {
+                app(BankReservations::class)->releaseResult($actor, $member);
+                app(BankMatchingState::class)->save($actor,BankTransaction::findOrFail($member->bank_transaction_id),['bank_match_result_id'=>null,'matching_status'=>'UNMATCHED','workflow_status'=>'DRAFT','match_origin'=>'NONE']);
+            }
             app(AuditTrailService::class)->append('bank','matching.proposal_dismissed','bank_match_result',$result->id,$actor->id,$result->company_id,after:['checksum'=>$result->content_hash,'reason_code'=>'USER_REVIEW_REJECTED_PROPOSAL']);
         },3);
     }

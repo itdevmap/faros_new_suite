@@ -54,7 +54,7 @@ try:
         offset=0 if module=='ar' else 100
         nav(path(module,tab='Dashboard '+module.upper()));wait('!!document.querySelector(".ar-kpis")')
         check(module+'_known_native_subtotals_are_visible_and_qualified',cdp.js('document.querySelectorAll(".ar-kpi")[0].textContent.includes("75.000") && document.querySelectorAll(".ar-kpi")[0].textContent.includes("Subtotal diketahui") && document.querySelectorAll(".ar-kpi")[2].textContent.includes("75.000")'))
-        check(module+'_cancel_not_in_review_or_active_denominator',cdp.js('document.querySelector(".ar-progress").textContent.includes("4 invoice aktif") && document.querySelector(".ar-progress").textContent.includes("1 cancel dikecualikan")'))
+        check(module+'_cancel_excluded_from_progress',cdp.js('document.querySelector(".ar-progress").textContent.includes("/ 4 invoice") && !document.querySelector(\'[data-progress-status="EXCLUDED"]\')'))
         capture(module+'-dashboard.png')
         nav(path(module,tab='Matching Workspace',selected=fixture['rows'][module][str(13+offset)]));wait('!!document.querySelector(".ar-detail-facts")')
         check(module+'_native_net_amount_and_due_visible_without_historical_settlement',cdp.js('document.querySelector(".ar-detail").textContent.includes("100.000") && document.querySelector(".ar-detail").textContent.includes("75.000") && document.querySelector(".ar-detail").textContent.includes("Neto SAP setelah uang muka") && document.querySelector(".ar-detail").textContent.includes("2026-11-01")'))
@@ -64,7 +64,7 @@ try:
         capture(module+'-conflict.png',selector='[data-document-reading-conflicts]')
         nav(path(module,tab='Matching Workspace',matching_status='EXCLUDED',selected=fixture['rows'][module][str(12+offset)]));wait('!!document.querySelector(".ar-detail-facts")')
         check(module+'_cancel_document_status_and_amount_visible',cdp.js('document.querySelector(".ar-detail").textContent.includes("CANCELLATION_DOCUMENT") && document.querySelector(".ar-detail").textContent.includes("200.000") && document.querySelector(".ar-detail").textContent.includes("dikecualikan dari pencocokan")'))
-        check(module+'_cancel_has_no_matching_matrix_or_enabled_actions',cdp.js('!document.querySelector(".ar-detail").textContent.includes("Hasil Penelusuran Otomatis SAP") && !document.querySelector(".ar-detail").textContent.includes("Rekomendasi Kandidat dari SAP") && !document.querySelector("#ar-source-matrix") && ![...document.querySelectorAll(".ar-detail-buttons button")].some(b=>!b.disabled)'))
+        check(module+'_cancel_has_no_matching_matrix_or_enabled_actions',cdp.js('!document.querySelector(".ar-detail").textContent.includes("Penelusuran Otomatis SAP") && !document.querySelector(".ar-detail").textContent.includes("Rekomendasi Kandidat dari SAP") && !document.querySelector("#ar-source-matrix") && ![...document.querySelectorAll(".ar-detail-buttons button")].some(b=>!b.disabled)'))
         capture(module+'-cancel-mobile.png',390,'.ar-detail')
         nav(path(module,tab='Incoming Payments' if module=='ar' else 'Outgoing Payments',matching_status='UNMATCHED'));wait('!!document.querySelector(".ar-invoice-list")')
         check(module+'_unmatched_payment_exposes_only_real_available_cash',cdp.js('document.querySelector(".ar-invoice-list tbody").textContent.includes("50.000") && !document.querySelector(".ar-invoice-list tbody").textContent.includes("100.000")'))

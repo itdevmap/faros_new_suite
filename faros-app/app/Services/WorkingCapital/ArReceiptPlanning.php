@@ -4,7 +4,7 @@ namespace App\Services\WorkingCapital;
 
 use App\Models\{ArAnalysisRun, ArDocumentResult, AuditEvent, BankAccount, CashWorkflow, SapDataSource, SapSnapshot, User};
 use App\Services\{AccessControl, AuditTrailService};
-use App\Services\Reconciliation\{ArAnalysis, ArPortfolioView, SnapshotEvidence};
+use App\Services\Reconciliation\{ArAnalysis, ArPortfolioView, DocumentAnalysisPeriod, SnapshotEvidence};
 use App\Support\Decimal as D;
 use Carbon\CarbonImmutable as C;
 use DomainException;
@@ -39,7 +39,7 @@ class ArReceiptPlanning
             ->where('company_id', $a->company_id)->where('sap_data_source_id', $source->id)->where('environment', $a->environment)
             ->where('company_db', $source->company_db)->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
         if (! $snapshot || ! $snapshot->publication_sequence) { throw new DomainException('AR_PLAN_SOURCE_UNAVAILABLE'); }
-        $run = ArAnalysisRun::select('ar_analysis_runs.*')->selectSub(AuditEvent::select('sequence')
+        $run = DocumentAnalysisPeriod::fullRuns(ArAnalysisRun::query(), 'ar')->select('ar_analysis_runs.*')->selectSub(AuditEvent::select('sequence')
             ->whereColumn('entity_id', 'ar_analysis_runs.id')->where('action', 'ar.analysis_queued')->orderByDesc('sequence')->limit(1), 'request_sequence')
             ->where('company_id', $a->company_id)->where('sap_data_source_id', $source->id)->where('environment', $a->environment)
             ->where('company_db', $source->company_db)->where('sap_snapshot_id', $snapshot->id)->where('cutoff', $snapshot->period_end)

@@ -25,19 +25,24 @@ class BankV3Test extends TestCase
         $this->actingAs($this->maker);
         $this->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect('/context');
         $before = ReconciliationCase::count();
-        $tabs = ['Matching', 'Selisih & Issue', 'Bank-to-GL', 'Laporan'];
+        $tabs = ['Matching', 'Bank-to-GL', 'Selisih & Issue', 'Laporan'];
         $this->assertSame($tabs, config('faros.modules.bank.tabs'));
         $this->get('/workspace/bank')->assertOk()->assertSee('data-bank-tab-content="Matching"', false);
         foreach ($tabs as $tab) {
             $response = $this->get('/workspace/bank?'.http_build_query(['tab' => $tab]))->assertOk()
                 ->assertSee('data-canonical-page="bank"', false)->assertDontSee('bank-preview-data')->assertDontSee('SIMULASI LOKAL')
-                ->assertSeeInOrder(['v3-page-header ops-heading', 'data-bank-workspace-tabs', 'data-bank-tab-content="'.e($tab).'"'], false);
+                ->assertSeeInOrder([
+                    'v3-page-header ops-heading',
+                    'data-bank-workspace-tabs',
+                    '<span>Matching</span>', '<span>Bank-to-GL</span>', '<span>Temuan</span>', '<span>Laporan</span>',
+                    'data-bank-tab-content="'.e($tab).'"',
+                ], false);
             $this->assertSame(1, substr_count($response->getContent(), 'data-bank-workspace-tabs'));
             if ($tab === 'Matching') {
                 $response->assertSeeInOrder(['data-bank-workspace-tabs', 'data-bank-summary'], false);
             }
             if ($tab === 'Bank-to-GL') {
-                $response->assertSee('href="#bank-transfer"', false)->assertSee('id="bank-transfer"', false)
+                $response->assertSee('data-control-dialog="bank-transfer"', false)->assertSee('<dialog id="bank-transfer"', false)
                     ->assertSee('name="kind" value="transfer"', false);
             } else {
                 $response->assertDontSee('id="bank-transfer"', false);
@@ -47,7 +52,7 @@ class BankV3Test extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_legacy_tabs_redirect_and_issue_queue_only_searches_scoped_tasks(): void
+    public function test_legacy_tabs_redirect_and_issue_panel_omits_existing_tasks(): void
     {
         config(['v2.command_center' => true, 'v2.matching' => true, 'v2.automatic_matching' => false]);
         $this->financeFixture();
@@ -74,10 +79,10 @@ class BankV3Test extends TestCase
         }
         $this->get('/workspace/bank?'.http_build_query(['tab' => 'Selisih & Issue',
             'issue_q' => substr($task->bank_transaction_id, 0, 12), 'issue_reason' => $task->reason_code] + $scope))->assertOk()
-            ->assertSee('data-bank-issues-table', false)->assertDontSee('data-bank-monitoring-table', false)
-            ->assertSee('id="bank-issue-'.$task->id.'"', false);
-        $this->get('/workspace/bank?'.http_build_query(['tab' => 'Selisih & Issue', 'issue_q' => 'nonexistent test reference'] + $scope))->assertOk()
-            ->assertSee('Tidak ada tugas rekonsiliasi sesuai filter')->assertDontSee('id="bank-issue-'.$task->id.'"', false);
+            ->assertSee('Temuan Rekonsiliasi Bank')->assertSee('invoice masih Open')->assertDontSee('Dokumen SAP belum terhubung')
+            ->assertDontSee('data-bank-issues-table', false)->assertDontSee('data-bank-monitoring-table', false)
+            ->assertDontSee('id="bank-issue-'.$task->id.'"', false);
+        $this->assertTrue($task->fresh()->exists);
     }
 
     public function test_guests_inactive_users_and_ungranted_users_cannot_read_bank_evidence(): void

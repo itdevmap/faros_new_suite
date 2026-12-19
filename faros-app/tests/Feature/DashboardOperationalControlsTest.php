@@ -22,6 +22,26 @@ class DashboardOperationalControlsTest extends TestCase
         Http::preventStrayRequests();
     }
 
+    public function test_main_dashboard_opens_cash_and_financial_overview_without_tabs(): void
+    {
+        config(['v2.command_center' => true]);
+        $this->actingAs($this->maker)->post('/context/source', [
+            'source_choice' => 'sap:'.$this->source->id, 'return_page' => 'dashboard',
+        ])->assertRedirect('/dashboard')->assertSessionMissing('status');
+
+        foreach (['/dashboard', '/dashboard?mode=operational&monitoring=0'] as $url) {
+            $this->get($url)->assertOk()->assertViewIs(DashboardPage::VIEW)
+                ->assertSee('Dashboard Keuangan')
+                ->assertSee('Progres Rekonsiliasi')
+                ->assertDontSee('Tren Arus Kas')
+                ->assertDontSee('Sumber global diterapkan')
+                ->assertDontSee('Monitoring Rekonsiliasi')
+                ->assertDontSee('<nav class="control-tabs" aria-label="Dashboard"', false);
+        }
+
+        Http::assertNothingSent();
+    }
+
     public function test_native_period_submit_returns_the_operational_overview_for_every_available_provider(): void
     {
         $this->actingAs($this->maker);
@@ -87,7 +107,7 @@ class DashboardOperationalControlsTest extends TestCase
             $this->assertSame($selected->id, session(\App\Services\GlobalSourceContext::KEY)['source_id']);
             $this->assertSame($selected->company_db, \App\Models\SapDataSource::whereKey($selected->id)->value('company_db'));
             $this->assertSame(0, \App\Models\BankAccount::where('company_id', '<>', $selected->company_id)->count());
-            $response->assertSee('data-page-contract="faros.dashboard.v3.1"', false)->assertSee('data-geometry="chart"', false)->assertDontSee('SIM-BANK-1');
+            $response->assertSee('data-page-contract="faros.dashboard.v3.1"', false)->assertSee('data-geometry="overview"', false)->assertDontSee('SIM-BANK-1');
         }
         Http::assertNothingSent();
     }

@@ -127,12 +127,12 @@ class BankAllocationDocuments
         return [$glUsed, $used];
     }
 
-    public function resolve(array $e, BankAccount $account, string $cutoff, string $bankId, array $selections): array
+    public function resolve(array $e, BankAccount $account, string $cutoff, string $bankId, array $selections, ?array $lines = null): array
     {
         if (! $selections || count($selections) > 100) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
-        $lines = app(BankReconciliation::class)->lines($e, $account, $cutoff);
+        $lines ??= app(BankReconciliation::class)->lines($e, $account, $cutoff);
         $catalog = collect($this->index($e, $account, $lines, $cutoff))->keyBy('id');
-        [$glUsed, $used] = $this->capacities($account->sap_data_source_id, $lines);
+        [, $used] = $this->capacities($account->sap_data_source_id, $lines);
         $selected = $roles = $amounts = $input = [];
         foreach ($selections as $item) {
             if (! is_array($item) || array_diff(array_keys($item), ['document_id', 'amount']) || ! is_string($item['document_id'] ?? null) || isset($selected[$item['document_id']])) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }

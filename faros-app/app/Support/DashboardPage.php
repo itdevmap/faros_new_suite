@@ -20,20 +20,45 @@ class DashboardPage
 
         $notes=[];foreach(['ar','ap'] as $module){$p=$dashboard['document_portfolio'][$module]??null;$notes[$module]=$p&&$p['enabled']?($p['partial']?'Subtotal diketahui; total belum final':'Saldo invoice SAP saat snapshot').($p['as_of']?' · '.implode(', ',$p['as_of']):' · menunggu analisis terverifikasi'):($module==='ar'?'Piutang (AR)':'Utang (AP)').' · cut-off terpilih';}
         $bank = $dashboard['bank_difference_evidence'] ?? null;
-        $bankNote = $bank ? ($bank['partial'] ? 'Parsial: ' : '').$bank['paired'].' / '.$bank['accounts'].' rekening · '.$bank['date']
-            .($bank['value'] === null ? (!empty($bank['pending']) ? ' · menyiapkan saldo GL; muat ulang setelah selesai' : ' · belum ada pasangan saldo bank–GL') : '') : 'Selisih Bank vs GL · bukti dalam scope';
-        if (!empty($bank['historical'])) { $bankNote .= ' · saldo terakhir tersedia; batas SAP '.($bank['requested_date']??$input['cutoff']); }
         return $this->contract($dashboard, $input, [
             'label' => 'OPERASIONAL FAROS', 'badge' => 'FAROS', 'provenance' => $input['environment'].' · '.$input['currency'].' · cut-off '.$input['cutoff'],
-            'bank_note' => $bankNote, 'ar_note' => $notes['ar'], 'ap_note' => $notes['ap'],
+            'bank_card' => $this->bankCard($bank, $dashboard['bank_difference'], $input), 'ar_note' => $notes['ar'], 'ap_note' => $notes['ap'],
             'cash_note' => $dashboard['cash_balance'] === null ? 'Saldo terverifikasi belum tersedia pada cut-off; periksa cakupan rekening koran.' : 'Bukti saldo bank pada cut-off terpilih', 'average' => null, 'average_note' => 'Memerlukan rangkaian minggu aktual lengkap',
-            'progress_note' => isset($dashboard['document_portfolio'])?'Bank: hasil matching terakhir dalam periode; approval final terpisah. AR/AP: invoice matched dari analisis sumber; saldo dan approval terpisah.':'Bank: hasil matching dalam periode; approval final terpisah. AR/AP: cakupan control, bukan persentase invoice settled.',
-            'activity_note' => 'Jejak review FAROS; bukan ilustrasi atau klaim aktivitas SAP.', 'details_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'details' => 1])),
-            'alerts_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'tab' => 'Exceptions'])),
-            'activity_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'monitoring'=>0, 'tab' => 'SLA'])),
+            'progress_note' => isset($dashboard['document_portfolio'])?'Closed SAP yang perlu dicek ikut dihitung dalam progres AR/AP. Approval Bank diperiksa terpisah.':'Bank: hasil matching dalam periode; approval final terpisah. AR/AP: cakupan control, bukan persentase invoice settled.',
+            'activity_note' => 'Jejak review FAROS; bukan ilustrasi atau klaim aktivitas SAP.', 'details_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'details' => 1])),
+            'alerts_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'tab' => 'Exceptions'])),
+            'activity_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'tab' => 'SLA'])),
         ]);
     }
 
+    public function bankCard(?array $bank, ?string $value, array $input): array
+    {
+        $note = 'Selisih Bank vs GL · bukti dalam scope';
+        if (($bank['status'] ?? null) === 'NOT_AUTHORIZED') {
+            $note = 'Akses bukti bank belum tersedia untuk cakupan ini.';
+        } elseif ($bank !== null) {
+            $note = ($bank['partial'] ? 'Parsial: ' : '').$bank['paired'].' / '.$bank['accounts'].' rekening · '.$bank['date'];
+            if (!empty($bank['historical'])) {
+                $note .= ' · saldo terakhir tersedia; batas SAP '.($bank['requested_date'] ?? $input['cutoff']);
+            }
+            if (!empty($bank['pending'])) {
+                $note .= ' · memeriksa saldo GL secara otomatis';
+            } elseif ($value === null) {
+                $note .= ' · belum ada pasangan saldo bank–GL';
+            }
+        }
+
+        return [
+            'value' => app(OperationalDashboard::class)->money($value, $input['currency']),
+            'note' => $note,
+            'badge' => !empty($bank['partial']) ? 'Parsial' : 'FAROS',
+            'pending' => !empty($bank['pending']),
+            'detail_url' => $bank['detail_url'] ?? route('workspace.show', [
+                'module' => 'bank', 'cutoff' => $input['cutoff'], 'currency' => $input['currency'],
+                'source_id' => $input['source_id'] ?? null, 'environment' => $input['environment'],
+            ]),
+        ];
+    }
 
     private function contract(array $dashboard, array $input, array $meta): array
     {

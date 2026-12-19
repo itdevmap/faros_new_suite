@@ -1,17 +1,17 @@
 @if($snapshot && $account)
 @php($openingState=app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->state($snapshot->id))
 @php($openingBusy=in_array($openingState['status'],['queued','running'],true))
-<div class="control-feedback" data-gl-opening data-status="{{ $openingState['status'] }}" data-status-url="{{ route('bank.gl-opening.status',$snapshot->id) }}">
-    <strong>Saldo awal GL dari SAP</strong>
+@if(!($gc['history_complete'] ?? false) || $openingBusy || $openingState['status'] === 'failed')
+<div id="bank-gl-opening" class="bank-gl-opening-status" data-gl-opening data-status="{{ $openingState['status'] }}" data-status-url="{{ route('bank.gl-opening.status',$snapshot->id) }}">
     <p role="status" data-gl-opening-label>
         @if($openingState['status']==='completed')
             Bukti saldo GL berhasil diperiksa sampai {{ $openingState['verified_through'] ?? $snapshot->period_end }}.
         @elseif($openingBusy)
             {{ $openingState['status']==='queued'?'Menunggu worker SAP':'Membaca riwayat jurnal SAP' }} · {{ $openingState['progress']??0 }}%
         @elseif($openingState['status']==='failed')
-            Pengambilan saldo awal GL tertahan. Saldo yang belum terbukti tetap kosong.
+            Pengambilan saldo awal GL tertahan.
         @else
-            Ambil saldo awal beserta bukti jurnal historis dari sumber SAP terpilih.
+            Saldo akhir GL menunggu bukti saldo awal atau riwayat jurnal.
         @endif
     </p>
     @if($openingBusy)<progress max="100" value="{{ $openingState['progress']??0 }}" aria-label="Progres pengambilan saldo GL" data-gl-opening-progress></progress>@endif
@@ -28,4 +28,5 @@
     </form>
     @endif
 </div>
+@endif
 @endif

@@ -21,13 +21,15 @@ class DashboardBankMonitoringTest extends TestCase
         $this->assertSame(2,$m['total_transactions']);$this->assertSame(1,$m['unconfigured_accounts']);
         $this->assertNull($m['missing_statements']);$this->assertNull($m['expected_statements']);
         $this->assertSame(0,$m['receipt_errors']);$this->assertSame(1,$data['receipts'][$this->account->id]);
-        $this->actingAs($this->maker)->get('/dashboard?mode=operational&period_start=2026-11-01&period_end=2026-11-02')->assertOk()->assertSee('Periode monitoring bank')->assertSee('Dokumen tervalidasi yang mencakup periode')->assertSee('Jadwal belum diatur')->assertDontSee('<strong>?</strong>',false);
+        $this->actingAs($this->maker)->get('/workspace/bank?tab=Selisih%20%26%20Issue&period_start=2026-11-01&period_end=2026-11-02')
+            ->assertOk()->assertSee('Periode mutasi')->assertViewHas('end', '2026-11-02');
     }
     public function test_explicit_empty_period_never_reuses_older_transactions_and_offers_available_period():void
     {
         $m=$this->read(['period_start'=>'2026-10-01','period_end'=>'2026-10-30'])['metrics'];
         $this->assertSame(0,$m['received_documents']);$this->assertSame(1,$m['accounts_without_documents']);$this->assertSame(0,$m['total_transactions']);$this->assertSame(0,$m['auto_matched']);
-        $this->actingAs($this->maker)->get('/dashboard?mode=operational&period_start=2026-10-01&period_end=2026-10-30')->assertOk()->assertSee('Lihat periode statement tersedia')->assertViewHas('end','2026-10-30');
+        $this->actingAs($this->maker)->get('/workspace/bank?tab=Selisih%20%26%20Issue&period_start=2026-10-01&period_end=2026-10-30')
+            ->assertOk()->assertViewHas('end', '2026-10-30');
     }
 
     public function test_scoped_monitoring_defaults_to_the_sap_snapshot_window_without_a_statement(): void

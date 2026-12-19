@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\{ArDocumentResult, ArExceptionTask, ReconciliationCase};
-use App\Services\Reconciliation\{ArAnalysis,ArExceptions,ArWorkspace};
+use App\Services\Reconciliation\{ArAnalysis,ArExceptions,ArWorkspace,InvoiceMatchingStatus};
 use App\Services\GlobalSourceContext;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
@@ -72,7 +72,7 @@ class ArUiParityTest extends TestCase
         $objects['Invoices'][0] = array_replace($objects['Invoices'][0], ['DocNum' => 620001, 'PaidToDate' => '200000']);
         $objects['Invoices'][] = array_replace($objects['Invoices'][0], [
             'DocEntry' => 11, 'DocNum' => 620002, 'TransNum' => 11,
-            'DocumentStatus' => 'bost_Open', 'PaidToDate' => '0',
+            'DocumentStatus' => 'bost_Open', 'PaidToDate' => '50000',
         ]);
         $objects['Invoices'][] = array_replace($objects['Invoices'][0], [
             'DocEntry' => 12, 'DocNum' => 620003, 'TransNum' => 12, 'Cancelled' => 'tYES',
@@ -91,20 +91,34 @@ class ArUiParityTest extends TestCase
             ->assertSee(ArExceptions::CLOSED_UNMATCHED_LABEL.' (1)')
             ->assertSee('data-ar-closed-unmatched-row', false)->assertSee('data-ar-closed-unmatched-detail', false)
             ->assertSee('Sisa alokasi yang perlu dibuktikan')
+            ->assertSee('Sudah terbayar')
             ->assertSee('value="'.ArExceptions::CLOSED_UNMATCHED.'" selected', false);
         $this->assertSame($docs['10']->id, $page->viewData('selected')->id);
         $this->assertSame('WAITING_SOURCE', $page->viewData('selectedData')['matching_status']);
         $this->assertSame(['10'], $page->viewData('rows')->pluck('source_key')->all());
         $this->assertSame('0.0000', $page->viewData('selectedData')['portfolio']['open']);
-        $waitingUrl = str_replace(ArExceptions::CLOSED_UNMATCHED, 'WAITING_SOURCE', $url);
+        $waitingUrl = str_replace(ArExceptions::CLOSED_UNMATCHED, InvoiceMatchingStatus::OPEN_WAITING, $url);
         $waiting = $this->get($waitingUrl.'&selected='.$docs['10']->id)->assertOk()
-            ->assertSee('Menunggu Data SAP (1)')
+            ->assertSee('Open (1)')
+            ->assertSee('Sudah terbayar sebagian · Ada sisa')
             ->assertSee(ArExceptions::CLOSED_UNMATCHED_LABEL.' (1)')
             ->assertDontSee('data-ar-closed-unmatched-row', false)
             ->assertDontSee('data-ar-closed-unmatched-detail', false);
         $this->assertSame(['11'], $waiting->viewData('rows')->pluck('source_key')->all());
         $this->assertSame($docs['11']->id, $waiting->viewData('selected')->id);
         $this->assertSame(0, ArExceptionTask::where('company_id', $this->company->id)->count());
+
+        $categoryUrl = '/workspace/ar?tab=Daftar+Invoice&cutoff=2026-11-02';
+        $paid = $this->get($categoryUrl.'&balance_finding=PAID&selected='.$docs['11']->id)->assertOk()
+            ->assertSee('Kategori pembayaran invoice')->assertSee('Sudah terbayar (1)')
+            ->assertSee('Sudah terbayar sebagian (1)')
+            ->assertSee('Belum ada pembayaran (0)');
+        $this->assertSame(['10'], $paid->viewData('rows')->pluck('source_key')->all());
+        $this->assertSame($docs['10']->id, $paid->viewData('selected')->id);
+        $partial = $this->get($categoryUrl.'&balance_finding=PARTIAL')->assertOk();
+        $this->assertSame(['11'], $partial->viewData('rows')->pluck('source_key')->all());
+        $historical = $this->get($categoryUrl.'&balance_basis=cutoff&balance_finding=PAID')->assertOk();
+        $this->assertSame(0, $historical->viewData('rows')->total());
 
         $form = ['_source_revision' => session(GlobalSourceContext::KEY.'.revision'), 'category' => ArExceptions::CLOSED_UNMATCHED];
         $first = $this->from($url)->post(route('ar.exceptions.open'), $form + ['document_id' => $docs['10']->id])
@@ -134,6 +148,12 @@ class ArUiParityTest extends TestCase
         $this->assertSame('MATCHED', $newResult->matching_status);
         $newPage = $this->get($url.'&snapshot_id='.$completed->id)->assertOk();
         $this->assertSame(0, $newPage->viewData('rows')->total());
+        $matchedUrl = str_replace(ArExceptions::CLOSED_UNMATCHED, InvoiceMatchingStatus::CLOSED_MATCHED, $url);
+        $matched = $this->get($matchedUrl.'&snapshot_id='.$completed->id)->assertOk()
+            ->assertSee('Closed (Matched) (1)');
+        $this->assertSame(['10'], $matched->viewData('rows')->pluck('source_key')->all());
+        $historicalPaid = $this->get($categoryUrl.'&snapshot_id='.$completed->id.'&balance_basis=cutoff&balance_finding=PAID')->assertOk();
+        $this->assertSame(['10'], $historicalPaid->viewData('rows')->pluck('source_key')->all());
     }
 
     public function test_dashboard_pagination_does_not_change_source_totals_or_other_journey_page_size(): void

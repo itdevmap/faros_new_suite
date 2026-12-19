@@ -5,11 +5,11 @@ use App\Services\{EvidencePayloadStore,EvidenceStorageMaintenance};
 use App\Services\Reconciliation\{ArWorkspace,ApWorkspace,DocumentWorkspaceDisplay,SnapshotEvidence};
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\{DB,Http,Queue,Cache};
-use Tests\Support\{ReconciliationFixture,ArFixture};
+use Tests\Support\{ReconciliationFixture,ApParityFixture};
 use Tests\TestCase;
 class PlatformOptimizationTest extends TestCase
 {
-    use DatabaseTransactions,ReconciliationFixture,ArFixture;
+    use DatabaseTransactions,ReconciliationFixture,ApParityFixture;
     protected function setUp():void
     {
         parent::setUp();config(['performance.shared_payloads'=>false]);$this->financeFixture();$this->give($this->maker,'finance_accounting_manager');
@@ -47,6 +47,65 @@ class PlatformOptimizationTest extends TestCase
         foreach(['ar','ap'] as $module)$this->actingAs($this->maker)->getJson('/workspace/'.$module.'?'.http_build_query($this->filters()+['mode'=>'operational','display_status'=>1]))
             ->assertOk()->assertExactJson(['status'=>'PREPARING'])->assertHeader('Cache-Control','no-store, private');
     }
+
+    public static function matchingModules(): array
+    {
+        return [['ar'], ['ap']];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('matchingModules')]
+    public function test_matching_reuses_verified_page_for_another_visible_invoice(string $module): void
+    {
+        Queue::fake();
+        config(['queue.default' => 'database']);
+        $ar = $module === 'ar';
+        $family = $ar ? 'Invoices' : 'PurchaseInvoices';
+        $objects = $ar ? $this->arObjects() : $this->apParityObjects();
+        for ($n = 1; $n <= 8; $n++) {
+            $objects[$family][] = array_replace($objects[$family][0], [
+                'DocEntry' => 10 + $n, 'DocNum' => 21000 + $n, 'TransNum' => 100 + $n,
+            ]);
+        }
+        $this->sap = $this->snapshot($objects);
+        $analysis = app($ar ? \App\Services\Reconciliation\ArAnalysis::class : \App\Services\Reconciliation\ApAnalysis::class);
+        $run = $analysis->request($this->maker, [
+            'sap_snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02', 'currency' => 'IDR',
+            'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ], false);
+        $analysis->execute($run->id);
+
+        $filters = $this->filters() + ['per_page' => 8];
+        $service = app(DocumentWorkspaceDisplay::class);
+        $work = $ar ? ArWorkspace::class : ApWorkspace::class;
+        $initial = app($work)->data($this->maker, $filters, 'Matching Workspace');
+        $nextId = $initial['rows']->items()[1]->id;
+        $expected = app($work)->data($this->maker, $filters + ['selected' => $nextId], 'Matching Workspace');
+        $directLink = $service->read($module, $this->maker, $filters + ['selected' => $nextId], 'Matching Workspace', prepare: true);
+        $this->assertSame('READY', $directLink['status']);
+        $this->assertSame($nextId, $directLink['data']['selected']->id);
+        $this->mock($work)->shouldNotReceive('data');
+
+        $page = $service->read($module, $this->maker, $filters, 'Matching Workspace');
+        $this->assertSame('READY', $page['status']);
+        $this->assertSame($initial['selected']->id, $page['data']['selected']->id);
+        $this->assertStringNotContainsString('selected=', $page['data']['rows']->url(2));
+
+        $next = $service->read($module, $this->maker, $filters + ['selected' => $nextId], 'Matching Workspace');
+        $this->assertSame('READY', $next['status']);
+        $this->assertNotSame($page['scope'], $next['scope']);
+        $this->assertSame($nextId, $next['data']['selected']->id);
+        $this->assertSame($expected['selectedData'], $next['data']['selectedData']);
+        $this->assertSame($expected['summary'], $next['data']['summary']);
+        $this->assertSame($expected['capabilities'], $next['data']['capabilities']);
+        $this->assertStringContainsString('selected='.$nextId, $next['data']['rows']->url(2));
+        Queue::assertNotPushed(\App\Jobs\WarmDocumentWorkspace::class);
+
+        $other = $service->read($module, $this->maker, $filters + ['selected' => $nextId, '_pagination' => ['page' => 2]], 'Matching Workspace');
+        $this->assertSame('PREPARING', $other['status']);
+        $this->assertNull($other['data']);
+        Queue::assertPushed(\App\Jobs\WarmDocumentWorkspace::class, 1);
+    }
+
     public function test_populated_evidence_storage_migrations_refuse_destructive_rollback():void
     {
         $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail();app(EvidencePayloadStore::class)->put($row,$row->payload);

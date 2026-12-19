@@ -45,16 +45,55 @@ class BankGlAsyncDisplayTest extends TestCase
         $reader->read($this->maker,$this->account->id,$this->sap->id,'2026-11-02',dailyOnly:true,deferBuild:true);
     }
 
+    public function test_daily_worker_prepares_multiple_accounts_with_one_publication_read(): void
+    {
+        Queue::fake();
+        $second = $this->account->replicate();
+        $second->account_hash = hash('sha256', 'another-bank-gl-for-daily-qa');
+        $second->gl_account = 'AR_GL';
+        $second->save();
+        $missing = $second->replicate();
+        $missing->account_hash = hash('sha256', 'unproven-bank-gl-for-daily-qa');
+        $missing->gl_account = 'UNKNOWN_GL';
+        $missing->save();
+
+        $job = new WarmBankWorkspaceProjection($this->maker->id, $this->account->id, $this->sap->id, '2026-11-02', 'first-account-scope', 'daily');
+        $otherJob = new WarmBankWorkspaceProjection($this->maker->id, $second->id, $this->sap->id, '2026-11-02', 'second-account-scope', 'daily');
+        $this->assertSame($job->uniqueId(), $otherJob->uniqueId());
+
+        $snapshots = $this->partialMock(\App\Services\Reconciliation\SnapshotEvidence::class);
+        $snapshots->shouldReceive('readBankBalances')->once()->passthru();
+        $snapshots->shouldNotReceive('readBank');
+        $projection = app(BankWorkspaceProjection::class);
+        $result = $projection->warmDaily($this->maker, $this->account->id, $this->sap->id, '2026-11-02', null);
+        $this->assertSame(2, $result['counts']['accounts_prepared']);
+        $first = $projection->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', dailyOnly: true, deferBuild: true);
+        $other = $projection->read($this->maker, $second->id, $this->sap->id, '2026-11-02', dailyOnly: true, deferBuild: true);
+        $this->assertSame('200000.0000', $first['lines']['2026-11-01']['signed']);
+        $this->assertSame('-200000.0000', $other['lines']['2026-11-01']['signed']);
+        Queue::assertNothingPushed();
+        $this->expectExceptionMessage('BANK_GL_CURRENCY_UNPROVEN');
+        $projection->read($this->maker, $missing->id, $this->sap->id, '2026-11-02', dailyOnly: true, deferBuild: true);
+    }
+
     public function test_cold_tab_shows_pending_without_any_raw_source_build_then_resolves(): void
     {
         $queries=[];DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
         $page = $this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-bank-gl-pending',false)->assertSee('Menyiapkan bukti Bank-to-GL')->assertDontSee('Belum ada rekening koran approved yang seluruh periodenya');
         $dom = \Dom\HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR, 'UTF-8');
-        $this->assertNotNull($dom->querySelector('#bank-transfer button:not([disabled])'));
+        $this->assertNotNull($dom->querySelector('dialog#bank-transfer button[type="submit"]:not([disabled])'));
         $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
-        Queue::assertPushed(WarmBankWorkspaceProjection::class);
-        (new WarmBankWorkspaceProjection($this->maker->id,$this->account->id,$this->sap->id,'2026-11-02'))->handle();
-        $this->get($this->url())->assertOk()->assertDontSee('data-bank-gl-pending',false)->assertSee('data-gl-metric=',false)->assertSee('data-bank-balance-overview',false);
+        $jobs = Queue::pushed(WarmBankWorkspaceProjection::class, fn ($job) => $job->projectionKind === 'lines');
+        $this->assertCount(1, $jobs);
+        $this->mock(\App\Services\Reconciliation\BankBusinessPartnerEvidence::class)->shouldNotReceive('forLines');
+        $this->mock(\App\Services\Reconciliation\BankAllocationDocuments::class)->shouldNotReceive('index');
+        $jobs->first()->handle();
+        $readyQueries = [];
+        DB::listen(function ($query) use (&$readyQueries) { $readyQueries[] = $query; });
+        $this->get($this->url())->assertOk()->assertDontSee('data-bank-gl-pending',false)->assertSee('data-gl-metric=',false)->assertSee('data-gl-allocation',false);
+        $this->assertCount(1, array_filter($readyQueries, fn ($query) => in_array('parse.completed', $query->bindings, true)));
+        $this->assertCount(0, array_filter($readyQueries, fn ($query) => str_contains($query->sql, 'count(*)')
+            && (str_contains($query->sql, '`bank_transactions`') || str_contains($query->sql, '`reconciliation_cases`'))));
         $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());
         $this->assertSame(0,DB::table('reconciliation_cases')->where('company_id',$this->company->id)->count());
         Http::assertNothingSent();

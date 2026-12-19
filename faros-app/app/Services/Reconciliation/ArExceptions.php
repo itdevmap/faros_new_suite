@@ -7,14 +7,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ArExceptions {
-    public const CLOSED_UNMATCHED = 'CLOSED_UNMATCHED';
-    public const CLOSED_UNMATCHED_LABEL = 'Closed SAP · Belum Matched';
-    public const INCOMPLETE_MATCHING_STATUSES = ['WAITING_SOURCE', 'UNMATCHED', 'PARTIAL_MATCH'];
+    public const CLOSED_UNMATCHED = ClosedInvoiceStatus::KEY;
+    public const CLOSED_UNMATCHED_LABEL = ClosedInvoiceStatus::LABEL;
+    public const INCOMPLETE_MATCHING_STATUSES = ClosedInvoiceStatus::INCOMPLETE_STATUSES;
 
     public static function isClosedUnmatched(string $family, string $sapStatus, string $matchingStatus): bool
     {
-        return $family === 'Invoices' && $sapStatus === 'CLOSED'
-            && in_array($matchingStatus, self::INCOMPLETE_MATCHING_STATUSES, true);
+        return $family === 'Invoices' && ClosedInvoiceStatus::matches($sapStatus, $matchingStatus);
     }
 
     public const FIELDS=['id','company_id','sap_data_source_id','environment','company_db','ar_document_result_id','family','source_key','category','priority','state','assignee_id','version','payload'];

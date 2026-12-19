@@ -74,7 +74,7 @@ class ManagedJobLease
     {
         if($this->lost)throw new \DomainException('QUEUE_LEASE_LOST');
         if (!$this->job || $this->renewing || $this->job->isDeleted() || $this->job->isReleased() || $this->now()-$this->lastPulse<15) return;
-        if(in_array($this->context['processing_type']??null,[\App\Jobs\WarmBankWorkspaceProjection::class,\App\Jobs\WarmDashboardDisplay::class,\App\Jobs\WarmReportDisplay::class],true) && $this->now()-$this->startedAt>480){
+        if(in_array($this->context['processing_type']??null,[\App\Jobs\WarmBankWorkspaceProjection::class,\App\Jobs\WarmBankIssueEvidence::class,\App\Jobs\WarmDashboardDisplay::class,\App\Jobs\WarmReportDisplay::class],true) && $this->now()-$this->startedAt>480){
             throw new \DomainException('BANK_DISPLAY_PREPARATION_TIMEOUT');
         }
         $this->renewing=true;

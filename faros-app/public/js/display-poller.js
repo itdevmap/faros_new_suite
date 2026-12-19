@@ -7,7 +7,7 @@ export function createDisplayPoller({current, read, failed, attempts: limit, del
         disposed = true; stopped = true; clearTimeout(timer); controller?.abort(); observer.disconnect();
         document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', dispose);
     }
-    function schedule(wait = delay) {
+    function schedule(wait = typeof delay === 'function' ? delay() : delay) {
         clearTimeout(timer); timer = undefined;
         if (!disposed && !stopped && !document.hidden) timer = setTimeout(() => { timer = undefined; void poll(); }, wait);
     }
@@ -38,6 +38,6 @@ export function createDisplayPoller({current, read, failed, attempts: limit, del
     return {start(reset = false) {
         if (disposed || running || !current()) return;
         if (reset) attempts = 0;
-        stopped = false; schedule(reset ? 0 : delay);
+        stopped = false; schedule(reset ? 0 : undefined);
     }, dispose};
 }

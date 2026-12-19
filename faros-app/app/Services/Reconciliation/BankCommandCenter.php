@@ -34,12 +34,6 @@ class BankCommandCenter
         if (! $companyIds) { $access->authorize($actor, 'bank.match.view'); }
         $today = C::now('Asia/Jakarta')->toDateString();
         $f = Validator::make($input, ['environment' => ['nullable', Rule::in(['Testing', 'Production'])], 'company_id' => ['nullable', 'integer'], 'account_id' => ['nullable', 'integer'], 'bank' => ['nullable', 'string', 'max:32'], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'period_end' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:'.$today], 'exception_state' => ['nullable', Rule::in(['OPEN', 'IN_REVIEW', 'ON_HOLD', 'ESCALATED', 'CLOSED'])], 'priority' => ['nullable', Rule::in(['Normal', 'High'])], 'assignee_id' => ['nullable', 'integer'], 'aging_days' => ['nullable', 'integer', 'between:0,3660'], 'candidate_type' => ['nullable', 'string', 'max:64'], 'amount_min' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,4})?$/D'], 'amount_max' => ['nullable', 'regex:/^\d{1,16}(\.\d{1,4})?$/D']])->validate();
-        if ($bankTab !== null) {
-            $f += Validator::make($input, [
-                'issue_reason' => ['nullable', 'regex:/^[A-Z0-9_]{1,64}$/D'],
-                'issue_q' => ['nullable', 'string', 'max:128'],
-            ])->validate();
-        }
         $environment = $f['environment'] ?? (config('faros.data_partition'));
         $source = Validator::make($input, ['source_id' => ['nullable', 'integer', 'min:1']])->validate()['source_id'] ?? null;
         if (! empty($f['company_id']) && ! in_array((int) $f['company_id'], $companyIds, true)) { abort(403); }
@@ -81,7 +75,11 @@ class BankCommandCenter
             C::parse($start)->diffInDays(C::parse($end)) > 366 => 'Pilih rentang maksimal 366 hari.',
             default => null,
         };
-        if ($periodError && $bankTab !== 'Selisih & Issue') { throw new DomainException('BANK_COMMAND_CENTER_WINDOW'); }
+        $companies = Company::whereIn('id', $companyIds)->orderBy('company_code')->get(['id', 'company_code']);
+        if ($bankTab === 'Selisih & Issue') {
+            return compact('f', 'environment', 'start', 'end', 'all', 'companies', 'filterAccounts', 'periodError');
+        }
+        if ($periodError) { throw new DomainException('BANK_COMMAND_CENTER_WINDOW'); }
         $txQuery = BankTransaction::whereIn('company_id', $companyIds)->whereIn('bank_account_id', $accountIds)->where('environment', $environment)->whereBetween('transaction_date', [$start, $end]);
         $tasks = ReconciliationTask::whereIn('company_id', $companyIds)->whereIn('bank_account_id', $accountIds)->where('environment', $environment)->whereIn('bank_transaction_id', (clone $txQuery)->select('bank_transactions.id'))->when($f['exception_state'] ?? null, fn ($q, $state) => $q->where('state', $state), fn ($q) => $q->where('state', '!=', 'CLOSED'))->when($f['priority'] ?? null, fn ($q, $priority) => $q->where('priority', $priority))->when($f['assignee_id'] ?? null, fn ($q, $id) => $q->where('assignee_id', $id))->when($f['aging_days'] ?? null, fn ($q, $days) => $q->where('opened_at', '<=', C::now('UTC')->subDays($days)));
         if (! empty($f['candidate_type'])) { $tasks->whereIn('bank_match_result_id', \App\Models\BankMatchCandidate::select('bank_match_result_id')->where('document_type', $f['candidate_type'])); }
@@ -89,26 +87,8 @@ class BankCommandCenter
             $amounts = (clone $txQuery)->when($f['amount_min'] ?? null, fn ($q, $n) => $q->whereRaw('ABS(credit_amount-debit_amount) >= ?', [$n]))->when($f['amount_max'] ?? null, fn ($q, $n) => $q->whereRaw('ABS(credit_amount-debit_amount) <= ?', [$n]));
             $tasks->whereIn('bank_transaction_id', $amounts->select('bank_transactions.id'));
         }
-        $issueReasons = $bankTab === 'Selisih & Issue' && ! $periodError
-            ? (clone $tasks)->reorder()->distinct()->orderBy('reason_code')->pluck('reason_code')
-            : collect();
-        if (! empty($f['issue_reason'])) {
-            $tasks->where('reason_code', $f['issue_reason']);
-            $issueReasons = $issueReasons->push($f['issue_reason'])->unique();
-        }
-        $issueSearch = trim($f['issue_q'] ?? '');
-        if ($issueSearch !== '') {
-            $referenceHash = hash_hmac('sha256', mb_strtoupper($issueSearch), config('intake.account_hash_key'));
-            $matchingTransactions = (clone $txQuery)->where(function ($query) use ($issueSearch, $referenceHash) {
-                $query->where('reference_hash', $referenceHash);
-                if (preg_match('/^[a-f0-9-]{1,36}$/iD', $issueSearch)) {
-                    $query->orWhere('id', 'like', $issueSearch.'%');
-                }
-            });
-            $tasks->whereIn('bank_transaction_id', $matchingTransactions->select('bank_transactions.id'));
-        }
-        $taskTotal = $periodError ? 0 : app(BankMonitoringProjection::class)->taskCount($tasks, $all, cacheCount: $bankTab !== 'Selisih & Issue');
-        $taskRows = $taskAbilities = $eligibleUsers = $assigneeOptions = $issueTransactions = collect();
+        $taskTotal = app(BankMonitoringProjection::class)->taskCount($tasks, $all);
+        $taskRows = $taskAbilities = $eligibleUsers = $assigneeOptions = collect();
         if ($bankTab !== 'Command Center') {
             // Wide default queues benefit from an ordered index; selective filters keep the optimizer's choice.
             if($all->count()>20&&!array_intersect(array_keys(array_filter($f,fn($v)=>$v!==null&&$v!=='')),['exception_state','assignee_id','aging_days','candidate_type','amount_min','amount_max'])){
@@ -123,19 +103,9 @@ class BankCommandCenter
             $workCodes=\Illuminate\Support\Facades\DB::table('user_roles')->join('roles','roles.id','=','user_roles.role_id')->join('role_permissions','role_permissions.role_id','=','roles.id')->join('permissions','permissions.id','=','role_permissions.permission_id')->where('roles.is_active',true)->whereIn('user_roles.user_id',$eligibleUsers->pluck('id'))->whereIn('permissions.code',['bank.match.view','bank.match.create','bank.match.review','bank.match.approve'])->get(['user_roles.user_id','permissions.code'])->groupBy('user_id');
             $assigneeMembership=\Illuminate\Support\Facades\DB::table('user_company_access')->whereIn('user_id',$eligibleUsers->pluck('id'))->whereIn('company_id',$companyIds)->where('can_view',true)->get(['user_id','company_id','can_approve'])->groupBy('company_id');
             $assigneeOptions=[];foreach($assigneeMembership as $company=>$members){$allowed=$members->filter(function($m)use($workCodes){$codes=($workCodes->get($m->user_id)??collect())->pluck('code')->all();return in_array('bank.match.view',$codes,true)&&(in_array('bank.match.create',$codes,true)||in_array('bank.match.review',$codes,true)||($m->can_approve&&in_array('bank.match.approve',$codes,true)));});$assigneeOptions[$company]=$eligibleUsers->whereIn('id',$allowed->pluck('user_id'))->values();}
-            if ($bankTab === 'Selisih & Issue') {
-                $issueTransactions = (clone $txQuery)->whereIn('id', $taskRows->pluck('bank_transaction_id'))
-                    ->get(['id', 'transaction_date', 'reference', 'currency_code', 'credit_amount', 'debit_amount'])->keyBy('id');
-            }
         }
-        $companies = Company::whereIn('id', $companyIds)->orderBy('company_code')->get(['id', 'company_code']);
         $queue = compact('f', 'environment', 'start', 'end', 'all', 'latestStatement', 'taskRows', 'companies', 'companyIds',
-            'taskAbilities', 'eligibleUsers', 'assigneeOptions', 'taskTotal', 'issueReasons', 'issueTransactions', 'filterAccounts', 'periodError');
-        if ($bankTab === 'Selisih & Issue') {
-            app(AuditTrailService::class)->append('bank', 'bank.issue_queue_viewed', 'workspace', actorId: $actor->id,
-                after: ['environment' => $environment, 'label' => $start.' / '.$end, 'counts' => ['accounts' => $all->count(), 'tasks' => $taskTotal]]);
-            return $queue;
-        }
+            'taskAbilities', 'eligibleUsers', 'assigneeOptions', 'taskTotal', 'filterAccounts', 'periodError');
 
         return $queue + $this->monitoring($actor, $environment, $start, $end, $all, $accountsQuery, $txQuery, $snapshotScope, $companyIds);
     }

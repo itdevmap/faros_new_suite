@@ -38,11 +38,13 @@ class ManagementReports
         if (! $ids) {
             throw new DomainException('REPORT_SCOPE_REQUIRED');
         }
+        $rights = array_unique(array_merge(self::RIGHTS, [$permission]));
+        $scopes = $lock ? [] : app(AccessControl::class)->companyScopes($u, $rights);
         foreach ($ids as $id) {
-            foreach (array_unique(array_merge(self::RIGHTS, [$permission])) as $code) {
+            foreach ($rights as $code) {
                 if ($lock) {
                     app(AccessControl::class)->lockForMutation($u, $code, (int) $id);
-                } else {
+                } elseif (! in_array((int) $id, $scopes[$code], true)) {
                     app(AccessControl::class)->authorize($u, $code, (int) $id);
                 }
             }

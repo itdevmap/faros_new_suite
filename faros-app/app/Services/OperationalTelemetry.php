@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Cache, DB, Log};
 /** Operational metadata only. No URLs, SQL, binds, provider bodies or financial amounts. */
 class OperationalTelemetry
 {
-    private const KEYS = ['event','request_id','job_id','run_id','company_id','source_id','account_id','environment','company_db_hash','period_start','period_end','processing_type','route','method','status','started_at','completed_at','duration_ms','query_count','query_ms','sap_ms','queue_wait_ms','processed','matched','review','failed','reason','attempt'];
+    private const KEYS = ['event','request_id','job_id','run_id','company_id','source_id','account_id','environment','company_db_hash','period_start','period_end','processing_type','route','method','status','started_at','completed_at','duration_ms','query_count','query_ms','sap_ms','queue_wait_ms','processed','matched','review','failed','reason','attempt','view','view_phase','view_over_budget'];
 
     private function key(): string
     {
@@ -25,11 +25,39 @@ class OperationalTelemetry
         try {
             Log::build(['driver'=>'daily','path'=>storage_path('logs/performance.log'),'days'=>14,'level'=>'info','permission'=>0600])->info('faros.performance', $safe);
             $cache=Cache::store('file');
-            $cache->lock($this->key().':lock', 5)->block(1, function()use($cache,$safe){
+            $cache->lock($this->key().':lock', 5)->get(function()use($cache,$safe){
                 $rows=$cache->get($this->key(),[]);$rows[]= $safe;
                 $cache->put($this->key(),array_slice($rows,-200),86400);
             });
         } catch (\Throwable) { /* Telemetry cannot change a business result or approval. */ }
+    }
+
+    public function viewLoads(array $rows): array
+    {
+        $samples = [];
+        foreach ($rows as $row) {
+            if (isset($row['view'], $row['view_phase'], $row['duration_ms'])) {
+                $samples[$row['view']][$row['view_phase']][] = $row['duration_ms'];
+            }
+        }
+        ksort($samples);
+        $views = [];
+        foreach ($samples as $view => $phases) {
+            foreach ($phases as $phase => $times) {
+                sort($times, SORT_NUMERIC);
+                $count = count($times);
+                $views[] = ['view' => $view, 'phase' => $phase, 'samples' => $count,
+                    'p95_ms' => $times[(int) ceil($count * 0.95) - 1], 'max_ms' => $times[$count - 1],
+                    'over_1000_ms' => count(array_filter($times, fn ($ms) => $ms > \App\Support\ViewLoadBudget::MILLISECONDS))];
+            }
+        }
+
+        return $views;
+    }
+
+    public function recentViewLoads(): array
+    {
+        return $this->viewLoads(Cache::store('file')->get($this->key(), []));
     }
 
     public function infrastructure(): array
@@ -51,6 +79,7 @@ class OperationalTelemetry
         return ['queues'=>$queues,'failed_jobs'=>DB::table('failed_jobs')->count(),'request_samples'=>count($requests),'job_samples'=>count($jobs),
             'average_job_ms'=>$durations?round(array_sum($durations)/count($durations),2):null,
             'slow_requests'=>count(array_filter($requests,fn($r)=>($r['duration_ms']??0)>=3000)),
+            'view_budget_ms'=>\App\Support\ViewLoadBudget::MILLISECONDS,'view_loads'=>$this->viewLoads($requests),
             'last_processing_at'=>$jobs?end($jobs)['completed_at']:null,'slow_endpoints'=>array_slice($slow,0,5),
             'last_sync_at'=>\App\Models\SapSyncRun::where('status','completed')->max('completed_at')];
     }

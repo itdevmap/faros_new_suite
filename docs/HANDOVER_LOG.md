@@ -4,6 +4,348 @@ Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsi
 
 Path ini dipertahankan untuk tautan atau tooling lama.
 
+## 2026-12-19 · Tanda tanya pada label FAROS
+
+Tanda tanya literal pada header sumber, profil, pesan proses, tombol alokasi, dan nilai yang tidak tersedia diganti dengan pemisah, teks tindakan, atau penanda kosong yang sesuai. Akhiran rekening yang tidak tersedia tetap disamarkan. Perubahan dapat di-rollback melalui kode tanpa migrasi.
+
+Chrome memeriksa Dashboard, Konsolidasi Saldo Bank, Dokumen Bank, Rekonsiliasi Bank, AR, AP, dan Working Capital dengan data Testing. PHPUnit lulus 15 tes. Pemeriksaan tambahan pada dua label tombol Tutup juga lulus. [Bukti header](evidence/ui-placeholder-punctuation/2026-12-19/header.png).
+
+## 2026-12-19 · Hasil kosong pada Temuan Bank
+
+Ringkasan Temuan yang selesai dan kosong menampilkan `0 temuan` pada judul hasil. Filter tetap tersedia. Saldo, perhitungan temuan, dan indikator ketika bukti sedang diperiksa mengikuti alur yang sama. Verifikasi Chrome pada lebar 1.350 dan 390 piksel memakai fixture Testing. Perubahan tampilan dapat di-rollback melalui kode tanpa migrasi. [Bukti desktop](evidence/bank-findings-empty/2026-12-19/findings-empty-1350.png).
+
+PHPUnit lulus 26 tes dengan 353 assertion pada skema QA.
+
+Revisi berikutnya menambahkan satu kalimat yang menjelaskan hasil kosong untuk filter aktif. Chrome desktop dan ponsel serta empat tes terfokus lulus. [Tampilan revisi](evidence/bank-findings-empty/2026-12-19/findings-empty-with-message-1350.png).
+
+## 2026-12-19 · Nominal satu baris
+
+Nominal di kartu, tabel, dan detail memakai aturan tipografi bersama. Pada AR/AP, ruang angka di kartu memakai lebar penuh, bucket aging menyesuaikan lebar nominal, dan kolom nominal tabel diberi ruang tambahan. Detail baris tetap memuat nilai lengkap pada viewport sempit. Perubahan menyentuh Blade dan aset tampilan. Rollback melalui kode dan tidak memerlukan migrasi.
+
+Chrome memeriksa 24 kombinasi halaman dan viewport pada 1.350, 780, dan 390 piksel dengan data Testing. Nominal yang terlihat tetap utuh dalam satu baris tanpa gulir horizontal di tingkat halaman. Kasus AR/AP mencakup nominal miliaran dengan desimal pada kartu, aging, tabel, dan detail. [Desktop](evidence/amount-single-line/2026-12-19/reconciliation-ar-1350.png) · [Ponsel](evidence/amount-single-line/2026-12-19/reconciliation-ar-390.png).
+
+PHPUnit lulus 31 tes dengan 361 assertion. Pemeriksaan sintaks lulus untuk 67 templat Blade terkait.
+
+## 2026-12-19 · Dashboard ringkas dan Bank Difference langsung
+
+Dashboard utama menampilkan tiga KPI dengan titik kecil untuk penanda visual. Ilustrasi gedung di header dihapus dari markup workspace, termasuk saat halaman pertama kali dimuat. Kartu Bank Difference memperbarui angka, status, cakupan, dan tautan melalui pembacaan terpisah dengan izin dan konteks sumber yang diperiksa ulang. Audit kunjungan dashboard tetap berjalan. Polling kartu tidak menambah catatan kunjungan berulang. Perubahan ini tidak memerlukan migrasi.
+
+Chrome menguji bukti bank sintetis dari kondisi menunggu hingga **Rp 0** dengan tautan Bank-to-GL. Halaman dan elemen kartu tetap sama saat hasil berubah. Polling berlanjut setelah angka muncul. Tombol muat ulang dan tata letak diuji pada lebar 390 piksel. Data operasional tidak digunakan dalam uji browser. [Desktop](evidence/dashboard-live/2026-12-19/dashboard-live-desktop.png) · [Mobile](evidence/dashboard-live/2026-12-19/dashboard-live-mobile.png).
+
+Regresi dashboard, cakupan bank, dan UI lulus 60 tes dengan 590 assertion pada skema QA. Uji gabungan 95 tes pada skema E2E mencatat 89 lulus dan 6 kendala. Empat kasus efisiensi bergantung pada tabel bukti yang belum tersedia di skema E2E. Dua kasus lainnya gagal pada ekspektasi teks periode di Temuan dan mock retensi ringkasan.
+
+## 2026-12-19 · Waktu muat ringkasan Matching dan Temuan PMI
+
+Proyeksi mutasi harian dibangun sekali per snapshot SAP dan cut-off untuk rekening aktif dalam lingkup sumber yang sama. Cache per rekening tetap terikat pada mata uang, pemetaan, versi sumber, dan seluruh identitas baris SAP. Ringkasan melewati pencarian tren untuk rekening lain. Temuan menggunakan ulang bukti rekening koran dalam satu pembacaan, memeriksa ketersediaan mutasi yang cocok penuh sebelum memuat dokumen SAP, dan menunggu pekerjaan yang sudah masuk antrean tanpa mengulang persiapan di setiap polling. Rollback melalui kode. Cache merupakan hasil turunan dan tidak memerlukan migrasi.
+
+Pembacaan langsung data PMI dilakukan dalam transaksi MySQL baca-saja dengan akses HTTP ke SAP diblokir. Worker menyiapkan 7 proyeksi dalam 12.706 ms. Ringkasan berikutnya selesai dalam 290 ms tanpa status persiapan. Cakupan terverifikasi 2 dari 7 rekening. Temuan selesai dalam 283 ms setelah persiapan dan menghasilkan 2 temuan dari 51 mutasi cocok penuh. Waktu tersebut mengukur layanan di server. [Pengukuran PMI](evidence/bank-matching-findings-speed/2026-12-19/pmi-readonly-performance.json).
+
+Regresi Matching, perhitungan Bank–GL, Temuan, dan validasi cache lulus 76 tes dengan 720 assertion pada skema QA.
+
+## 2026-12-19 · Kecepatan dan status pasangan Bank-to-GL
+
+Bank-to-GL memakai satu proyeksi jurnal untuk perbandingan saldo dan daftar pasangan. Saat cache kosong, worker membangun baris jurnal serta ringkasan harian dengan scope rekening dan snapshot yang terverifikasi. Tampilan memakai bukti rekening koran yang sama dalam satu permintaan, membaca kandidat peringkat pertama hanya untuk hasil yang memerlukan penjelasan kendala, serta melewati paginasi daftar mutasi dan kasus yang ada di tab lain.
+
+Pasangan hasil auto-match tampil sebagai **Matched**. Jejak review, approval, cadangan, dan dasar final untuk perhitungan sisa alokasi mengikuti aturan FAROS yang berlaku. Rollback cukup mengembalikan perubahan kode. Cache memakai sidik jari implementasi dan akan disiapkan ulang sesuai versi kode.
+
+Chrome dengan data sintetis mengonfirmasi panel persiapan, penyelesaian worker jurnal, dua badge **Matched**, dan kecocokan kedua saldo akhir. Identitas fixture dinonaktifkan setelah pemeriksaan. [Tangkapan layar](evidence/bank-to-gl-speed/2026-12-19/matched-desktop.png).
+
+Regresi Bank-to-GL, approval, Matching, dan Temuan lulus 95 tes dengan 920 assertion. Verifikasi memakai skema QA. Waktu respons untuk data operasional SMA belum diukur pada perubahan ini.
+
+## 2026-12-18 · Pemisahan Inbox, Review & Approval, dan Riwayat Dokumen Bank
+
+Inbox memuat berkas kerja yang belum diajukan atau dikembalikan dan menyediakan upload, Gmail, pemeriksaan keamanan, serta parsing. Review & Approval memuat dokumen yang sudah diajukan dan menunggu review atau approval. Tindakan dijalankan di modal dengan bukti sumber serta mutasi. Setelah tindakan berhasil, pengguna kembali ke antrean. Riwayat menampilkan satu baris per dokumen dan satu modal baca-saja untuk bukti, scan, parsing, dan jejak persetujuan. Tautan lama untuk daftar dokumen yang disetujui membuka Riwayat.
+
+Perubahan menggunakan model, izin, transisi, dan skema penyimpanan yang sudah ada. Kueri antrean dan presentasi Dokumen Bank menjadi cakupan revisi.
+
+Pengujian terisolasi menjalankan 55 skenario Dokumen Bank dan akses dokumen. Sebanyak 54 skenario lulus pada suite gabungan. Skenario transisi review dan approval lulus pada uji ulang dengan 35 assertion, termasuk pemulihan konteks perusahaan setelah tindakan dan pembatasan akses berdasarkan tahap.
+
+Chrome di skema Testing memverifikasi upload dan parsing dari Inbox, perpindahan dokumen ke antrean, review lewat modal, serta satu baris per dokumen dan modal baca-saja di Riwayat pada ponsel. [Inbox](evidence/bank-document-tabs/inbox.png) · [Review](evidence/bank-document-tabs/review.png) · [Riwayat desktop](evidence/bank-document-tabs/history.png) · [Riwayat ponsel](evidence/bank-document-tabs/history-mobile.png) · [Rincian di ponsel](evidence/bank-document-tabs/history-details-mobile.png).
+
+Pada 19 Desember, uji browser lanjutan untuk tombol approval terhenti karena koneksi database QA pada port 3306 ditolak. Tindakan approval dan penerbitan snapshot sudah lulus pada pengujian otomatis.
+
+## 2026-12-18 · Profil aturan Matching Bank lintas sumber
+
+Matching Bank memakai profil global dengan versi khusus per sumber SAP. Halaman **Rekonsiliasi Bank → Matching → Aturan Matching** menyediakan draft bobot, rentang tanggal 0–7 hari, dan pilihan strategi grup. Publisher independen mengaktifkan draft untuk run berikutnya. Run menyimpan profil efektif beserta checksum. Perubahan profil memicu evaluasi cadangan lama pada run berikutnya, dan alokasi final mengikuti perlindungan workflow yang berlaku.
+
+Aturan grup mengambil identitas pihak dan komponen nominal dari bukti bank dan SAP. Pembayaran gabungan afiliasi dapat memakai beberapa debit dengan nominal berbeda, sepanjang urutan rekening koran, identitas pihak, dan jumlah penuh terbukti. Pembayaran kartu dapat memakai beberapa komponen pokok yang terbukti melalui biaya dan identitas kartunya. Format uraian tersedia di `config/bank_matching.php`.
+
+Suite Matching dan otomasi lulus 59 tes dengan 528 assertion. Pemeriksaan lanjutan pengelompokan, batas tanggal, dan evaluasi kandidat lulus 18 tes dengan 121 assertion. Pengujian menggunakan database QA dan sumber SAP sintetis. Penyimpanan versi memakai skema aturan yang sudah ada.
+
+Chrome memverifikasi pembuatan draft, publikasi oleh pengguna independen, tampilan profil aktif, serta tampilan desktop dan ponsel. [Desktop](evidence/bank-matching-rules/2026-12-18/rules-desktop.png) · [Ponsel](evidence/bank-matching-rules/2026-12-18/rules-mobile.png).
+
+## 2026-12-18 · Pencocokan pembayaran kartu BCA PMI
+
+Rekening BCA PMI dengan COA `1.1.1.14.21.04` memiliki saldo akhir bank dan GL **Rp218.184.270,17**. Pada 1–10 Desember, arus masuk dan keluar SAP masing-masing lebih besar **Rp205.204.500**. Selisih bruto tersebut berasal dari pasangan pembatalan dan kredit tagihan kartu.
+
+Aturan grup mengaitkan pembayaran BI-FAST dan biaya admin dengan tujuan yang sama saat cadangan biaya memverifikasi identitas kartu dalam jurnal SAP. Run `dfd65809-4311-4994-bba4-6013fd4be0da` memproses 97 mutasi. Debit Rp504.425 dan biaya Rp2.500 dicadangkan ke JE 368589, 368593, dan 368596 untuk Danamon 1051. Hasilnya 91 **Matched** dan enam **Perlu Review**. Jumlah kasus dan alokasi final sama sebelum dan sesudah pemeriksaan.
+
+Lima penerimaan memiliki jumlah yang sesuai ke JE 367573 dan 367575, JE 368112, serta JE 368275. Identitas pengirim bank belum terhubung ke pelanggan SAP. Debit Rp291.600 sesuai jumlah neto JE 368351, 368415, dan 368413 untuk Danamon 3001. Grup debit dan kredit tetap menunggu review. Uji pencocokan grup lulus delapan tes dengan 64 assertion.
+
+## 2026-12-18 · Pemulihan scan dokumen PMI
+
+Dokumen PMI **#902db7eb** dua kali mencapai batas waktu ClamAV. Pemeriksaan ulang lewat antrean standar selesai dalam sekitar 21 detik. Parsing selesai, 97 mutasi lolos validasi, dan dokumen masuk **Menunggu review**. Saat pemeriksaan akhir, antrean intake dan parsing kosong. Dokumen PMI **#ec09fc0d** sudah dipindai dan dibaca, dengan pemeriksaan identitas rekening, nilai transaksi, serta saldo yang masih belum lulus.
+
+Modal **Detail Dokumen** kini mengikuti status scan dan parsing selama terbuka dan memuat ulang tindakan setelah proses selesai. Uji dokumen lulus 18 tes dengan 156 assertion. Chrome memverifikasi perubahan status dan tindakan di dalam modal serta alur review dan approval dengan dokumen sintetis.
+
+## 2026-12-18 · Pencocokan otomatis pembayaran afiliasi BCA PMI
+
+Matching mencadangkan dua debit berurutan ke satu baris GL pada pembayaran afiliasi yang terbukti. Bukti mencakup nominal dan tanggal, identitas pihak pada mutasi bank, akun afiliasi SAP, serta histori pembayaran SAP yang mengikat kode afiliasi ke nama pemasok. Kelayakan grup tetap tunduk pada pemeriksaan kandidat bersaing, cadangan aktif, dan alokasi final.
+
+Pencarian ulang BCA PMI melalui run `96657983-0f67-4311-9e62-6dc3aa8da286` selesai memproses 51 mutasi. Seluruhnya **Matched** dan siap review. Dua debit masing-masing Rp100 juta dicadangkan pada **JE 368964 baris 0 / OP 261200111**. Bukti nama afiliasi menggunakan OP 261200099 dan 261200083. Jumlah kasus rekonsiliasi dan alokasi final tetap nol pada pemeriksaan sebelum dan sesudah run.
+
+Uji grup lulus 7 tes dengan 56 assertion. Uji gabungan lulus 20 tes. Sebelas tes persetujuan otomatis berhenti pada penyiapan fixture dengan validasi environment yang menolak nilai Production. Verifikasi data operasional menggunakan snapshot SAP yang sudah tersimpan.
+
+## 2026-12-18 · Pemulihan izin approval PMI
+
+Reviewer **#12** menyelesaikan review dokumen **#7daa35ec**. Audit mencatat izin approval PMI untuk akun Manager **#14** berubah menjadi nonaktif pada 15.21 WIB. Izin diaktifkan kembali setelah persetujuan operator. Verifikasi dengan sumber **SAP PMI** mengonfirmasi dokumen masuk antrean **Untuk saya** dengan tindakan **Approve for Reconciliation** dan bukti tervalidasi.
+
+Rincian dokumen kini menampilkan pesan khusus saat akun memiliki peran approver dan izin approval perusahaan belum aktif. QA lulus 14 tes dengan 119 assertion pada alur persetujuan dokumen.
+
+## 2026-12-18 · Alur Dokumen Bank dan antrean persetujuan
+
+**Review & Approval** menampilkan antrean berdasarkan tahap dan izin pengguna. **Riwayat** menampilkan satu status per dokumen dan membuka detail, PDF/OCR, serta mapping di modal pada tab yang sama. Rincian antrean dan modal detail menampilkan tindakan review atau approval sesuai tahap. Formulir mengirim revisi sumber aktif dan versi dokumen. Pengaturan Gmail memakai satu panel. Rincian dokumen menunjukkan kebutuhan reviewer atau approver independen saat akses perusahaan belum lengkap.
+
+Di FAROS operasional, akun Admin tercatat sebagai pengunggah dokumen PMI **#7daa35ec**. Dengan persetujuan operator, Finance Supervisor **#12** mendapat akses perusahaan PMI dengan grant approval nonaktif. Pemeriksaan setelah perubahan mengonfirmasi dokumen menunggu review dengan bukti tervalidasi, tindakan review tersedia untuk **#12**, dan Finance & Accounting Manager **#14** memiliki izin approval PMI untuk tahap berikutnya.
+
+QA MySQL lulus 105 tes dengan 945 assertion. Chrome menjalankan 16 pemeriksaan desktop dan ponsel dengan dokumen sintetis, termasuk upload, modal Riwayat, parsing, review, approval, dan penerbitan snapshot. Identitas QA dinonaktifkan setelah uji. Tidak ada migrasi. [Approval di desktop](evidence/bank-documents-flow/2026-12-18/approval-desktop.png) · [Modal Riwayat di ponsel](evidence/bank-documents-flow/2026-12-18/history-modal-mobile.png)
+
+## 2026-12-18 · Nomor rekening lengkap pada pemilih upload
+
+Pilihan **Master Rekening Bank** pada dialog **Upload Dokumen** dan halaman **Upload Manual** menampilkan nomor lengkap dari rekening aktif dalam lingkup izin lihat dan upload pengguna. Audit katalog dan respons privat berlaku saat pemilih menampilkan rekening. Formulir tetap mengirim ID rekening. Nomor pada histori, Matching, dan Bank-to-GL tetap disamarkan. Tidak ada migrasi.
+
+QA MySQL lulus 25 tes upload, inbox, dan penyamaran nomor, serta tiga tes Master Data. Chrome memverifikasi empat pemeriksaan pada desktop dan ponsel dengan dua rekening sintetis yang memiliki akhiran sama. [Desktop](evidence/upload-account-number/2026-12-18/desktop.png) · [Ponsel](evidence/upload-account-number/2026-12-18/mobile.png)
+
+## 2026-12-18 · Nomor rekening lengkap di Master Data
+
+Pengguna dengan izin `admin.companies` dapat membuka satu nomor lengkap dari daftar **Rekening Bank** sesuai lingkup aktif. Respons tampilan nomor memakai `Cache-Control: private, no-store`. Audit menyimpan pengguna, perusahaan, dan identitas record saat nomor dibuka. Tidak ada migrasi.
+
+QA MySQL lulus tiga tes Master Data dengan 92 assertion. Chrome lulus enam pemeriksaan buka dan sembunyikan nomor pada desktop dan ponsel menggunakan data sintetis. Satu tes tambahan pada Dokumen Bank gagal karena tampilan tidak memuat akhiran enam digit yang diharapkan. [Desktop](evidence/master-account-number/2026-12-18/desktop.png) · [Ponsel](evidence/master-account-number/2026-12-18/mobile.png)
+
+## 2026-12-18 · Label status invoice AR/AP
+
+Progres, filter, daftar, dan detail invoice AR/AP memakai label **Open**, **Closed (Matched)**, **Closed (Match belum bisa dibuktikan)**, serta **Cancelled** sesuai status yang tersedia pada masing-masing bagian. Filter pembayaran dan dasar perhitungan progres memakai aturan yang sudah ada.
+
+QA MySQL lulus 21 tes dengan 429 assertion. Chrome lulus enam pemeriksaan pada fixture Blade AR di desktop dan ponsel, mencakup label status invoice dan kategori pembayaran. Tidak ada migrasi. [Desktop](evidence/invoice-status-labels/2026-12-18/desktop.png) · [Ponsel](evidence/invoice-status-labels/2026-12-18/mobile.png)
+
+## 2026-12-18 · Kategori status pembayaran invoice AR/AP
+
+Tabel invoice pada Dashboard AR/AP, Daftar Invoice, dan Matching Workspace memiliki kategori **Sudah terbayar**, **Sudah terbayar sebagian**, dan **Ada sisa**. Jumlah dan daftar per kategori memakai saldo dan nominal pelunasan pada basis snapshot atau cut-off yang dipilih. Filter bekerja sebelum paginasi dan mengikuti pencarian serta filter daftar. Tindakan matching dan approval memakai statusnya yang sudah ada.
+
+QA MySQL lulus 80 tes dengan 755 assertion. Pemeriksaan tambahan pada pencarian AP dan tampilan yang disiapkan worker lulus tiga tes dengan 94 assertion. Chrome lulus enam pemeriksaan pada fixture Blade AR di desktop dan ponsel, termasuk membuka kategori lunas dan mempertahankan pilihan pada formulir filter. Tidak ada migrasi. [Desktop](evidence/invoice-payment-categories/2026-12-18/desktop.png) · [Ponsel](evidence/invoice-payment-categories/2026-12-18/mobile.png)
+
+## 2026-12-18 · Status invoice dan temuan saldo AR/AP
+
+Daftar, detail, filter, dan progres AR/AP membedakan **Invoice masih open** serta **Invoice sudah closed (matched)** berdasarkan status SAP dan hasil matching. Temuan saldo mengikuti basis snapshot atau cut-off yang dipilih. Saldo nol dengan pelunasan tercatat tampil sebagai **Sudah terbayar**. Saldo positif tampil sebagai **Ada sisa**, dengan keterangan pembayaran sebagian saat nominal pelunasan terbukti. Saldo yang belum diketahui tetap ditampilkan sebagai **Belum tersedia**.
+
+Perubahan mencakup proyeksi workspace, validasi filter, Blade dan CSS. QA MySQL lulus 80 tes dengan 729 assertion. Chrome lulus 12 pemeriksaan pada fixture Blade AR di desktop dan ponsel. Data uji sintetis mencakup invoice lunas, terbayar sebagian, dan saldo yang belum tersedia. Tidak ada migrasi. [Desktop](evidence/invoice-balance-findings/2026-12-18/desktop.png) · [Ponsel](evidence/invoice-balance-findings/2026-12-18/mobile.png)
+
+## 2026-12-18 · Reset fisik histori snapshot SAP yang diarsipkan
+
+Setelah persetujuan reset histori, batch `23f8bf86-f87f-4c23-8b5f-4d625a437d54` dihapus dari database aktif `faros_phase01_local`. Cakupan mencakup 29 snapshot, 77.387 baris snapshot, 29 histori sync, 210 analisis AR/AP, 24 run Matching Bank, dan dependensi batch termasuk satu draft. Tidak ada hasil rekonsiliasi final dalam cakupan. Jumlah pengguna, perusahaan, sumber SAP, rekening bank, dokumen bank, mutasi, dan snapshot statement terverifikasi sama sebelum dan setelah reset.
+
+Cadangan penuh `faros_phase01_local.sql.gz` disimpan di direktori privat `%LOCALAPPDATA%\FAROS\backups\snapshot-reset-20261218-23f8bf86`. File sebesar 963.477.296 byte diverifikasi dengan pembacaan ulang dan SHA-256. Pemulihan batch lama kini memerlukan cadangan ini. `sync.history_reset` menyimpan jumlah penghapusan dan checksum cadangan dalam audit FAROS. Definisi 14 trigger proteksi penghapusan sudah dipulihkan dan dicocokkan dengan definisi semula.
+
+Pemadatan 15 tabel berhasil. File tabel InnoDB turun dari 2.271.854.592 byte menjadi 66.289.664 byte. Snapshot SAP aktif tersisa nol. Mode pemeliharaan ditutup setelah pemeriksaan selesai.
+
+## 2026-12-18 · Persiapan uji tarik satu BU
+
+Atas permintaan pengguna, 29 snapshot SAP dikeluarkan dari daftar aktif Production di MySQL FAROS. Pemeriksaan setelah arsip menunjukkan 0 snapshot aktif dan 29 snapshot historis. Sebanyak 77.387 baris sumber, 210 run AR/AP, 24 run matching bank, dan satu kasus rekonsiliasi yang masih merujuk ke snapshot tersebut tetap tersimpan. Worker SAP aktif. Pengguna menjalankan sendiri sinkronisasi untuk BU yang dipilih.
+
+Riwayat Sinkronisasi menandai publikasi lama dengan **Snapshot diarsipkan**. Snapshot yang diterbitkan setelah arsip terlihat kembali sebagai snapshot aktif. Batch `23f8bf86-f87f-4c23-8b5f-4d625a437d54` dapat dipulihkan saat antrean SAP selesai menggunakan `php artisan faros:sap:archive-snapshots Production --restore-batch=23f8bf86-f87f-4c23-8b5f-4d625a437d54`. Tidak ada migrasi skema.
+
+## 2026-12-17 · Periode bersama dan penggabungan hasil AR/AP
+
+Pemilih **Periode** di header menjadi satu-satunya filter tanggal invoice. Pilihan terakhir disimpan dalam sesi AR/AP, termasuk saat sematan global tidak aktif. Ringkasan dan aging tampil langsung. Saat periode belum tercakup, aksi **Jalankan Analisis** memakai tanggal dari header.
+
+Analisis terverifikasi dengan sumber, snapshot, cut-off, mata uang, dan versi yang sama dapat mencakup satu periode pilihan bersama. Cakupan bertumpang tindih memakai hasil yang lebih baru untuk tanggal yang sama. Bukti pembayaran yang muncul di beberapa run dibaca satu kali per identitas dokumen. Cakupan yang masih berlubang membutuhkan hasil baru. Penggabungan membaca hasil yang sudah diterbitkan dan tidak membuat run, approval, atau perubahan skema.
+
+Pemeriksaan AP sumber #1 menemukan 118 invoice pada 1–30 November dan 59 invoice pada 1–15 Desember. Pilihan 1 November–17 Desember menampilkan gabungan 177 invoice sampai cut-off 15 Desember tanpa run baru. Chrome dengan data sintetis lulus 10 pemeriksaan, termasuk AR/AP yang memakai periode terakhir, penggabungan tanpa penggandaan invoice, dan ukuran desktop serta ponsel. [AP desktop](evidence/ar-ap-combined-period/2026-12-17/ap-combined-period.png) · [AR ponsel](evidence/ar-ap-combined-period/2026-12-17/ar-combined-period-mobile.png).
+
+Regresi MySQL lulus 111 tes dengan 1.154 assertion. Kompilasi Blade dan Pint pada layanan serta pengelola periode lulus.
+
+## 2026-12-17 · Pemakaian ulang hasil analisis AR/AP saat mengganti tanggal
+
+Filter tanggal di header dan tombol **Tampilkan Hasil** memakai run terverifikasi yang mencakup rentang pilihan untuk sumber, snapshot, cut-off, mata uang, dan versi analisis yang sama. Tautan bertanggal mempertahankan rentangnya saat periode lain disematkan. Filter header yang melewati tanggal bukti menampilkan data sampai cut-off. **Jalankan Analisis** tersedia untuk rentang dalam snapshot yang membutuhkan hasil baru, dan pengiriman ulang rentang yang sudah tercakup memakai hasil tersedia. Isi run lama dipertahankan dan perhitungan matching serta skema database tidak berubah.
+
+Verifikasi AR lokal sumber #1 memakai analisis 1–15 Desember 2026. Filter 5–8 Desember menampilkan 33 invoice. Filter kembali 1–15 Desember menampilkan 108 invoice. Filter 1–17 Desember juga menampilkan 108 invoice sampai cut-off 15 Desember. Ketiganya tidak membuat run baru.
+
+Regresi MySQL terkait lulus pada 111 tes. Chrome lulus 14 pemeriksaan memakai data sintetis, termasuk perpindahan rentang, kembali ke rentang yang sudah dianalisis, dan antrean yang tetap kosong selama filter digunakan. Kompilasi Blade dan Pint untuk layanan baru lulus. [AR](evidence/ar-ap-analysis-reuse/2026-12-17/ar-reuse-covered-period.png) · [AP](evidence/ar-ap-analysis-reuse/2026-12-17/ap-reuse-covered-period.png).
+
+## 2026-12-17 · Pemulihan analisis Matching AR/AP
+
+Workspace memprioritaskan run yang sesuai dengan versi kode, sumber, snapshot, cut-off, mata uang, dan rentang yang aktif. Run versi lama tidak menutupi hasil terbaru atau tampil sebagai analisis yang sedang berjalan. Jika perlu analisis ulang, panel **Periode, sumber & analisis** langsung terbuka untuk pengguna yang berwenang dan mempertahankan tanggal pilihan yang masih tercakup snapshot. Perubahan hanya menyentuh cara workspace memilih dan menampilkan hasil. Validasi bukti, aturan matching, dan skema database tetap mengikuti implementasi yang ada.
+
+Worker rekonsiliasi lokal dimuat ulang secara kooperatif setelah ditemukan masih memuat kode versi lama. Permintaan AR sumber #1 dengan rentang posting 1–15 Desember 2026 diulang melalui antrean memakai snapshot dan cut-off semula. Hasil terverifikasi dan Matching Workspace menampilkan 108 invoice dengan cakupan lengkap. Tidak ada permintaan approval otomatis dari run rentang ini.
+
+QA MySQL lulus 90 tes dengan 864 assertion. Chrome lulus 17 pemeriksaan dengan sumber sintetis, termasuk pemulihan dari versi lama, tanggal tetap terisi, hasil terbit, dan jumlah kasus serta alokasi finansial tetap sama. Kompilasi Blade lulus. [Pemulihan AR](evidence/ar-ap-analysis-recovery/2026-12-17/ar-retry-failed-version.png) · [Hasil AR](evidence/ar-ap-analysis-recovery/2026-12-17/ar-matching-period-result.png) · [Hasil AP](evidence/ar-ap-analysis-recovery/2026-12-17/ap-matching-period-result.png).
+
+## 2026-12-17 · Rentang sebelum analisis Matching AR/AP
+
+Form **Periode, sumber & analisis** meminta tanggal posting invoice Dari dan Sampai sebelum permintaan analisis diterima. Workspace membaca hasil yang sudah ada saat dibuka. Pekerjaan baru menyimpan rentang bersama identitas snapshot dan cut-off, lalu membuka Matching Workspace dengan rentang tersebut. Permintaan yang identik memakai pekerjaan yang masih berjalan.
+
+Alokasi dan kapasitas pembayaran diperiksa dengan bukti snapshot hingga cut-off. Pencarian relasi, rekomendasi, dan publikasi invoice kemudian dibatasi ke rentang yang dipilih. Pembayaran yang dipakai sebagai bukti atau kandidat tetap tersedia. Dashboard, perencanaan kas, dan Isu Bank memakai analisis cakupan penuh untuk keperluan masing-masing. Rentang tersimpan pada payload yang diautentikasi dan arsip audit menandai hasil yang tercakup sebagian. Perubahan tidak membutuhkan migrasi skema.
+
+QA MySQL terfokus lulus 136 tes dengan 1.430 assertion. Chrome lulus 15 pemeriksaan dengan data sintetis, termasuk validasi tanggal, antrean, penyelesaian oleh worker, dan daftar hasil AR/AP yang hanya memuat invoice pada tanggal pilihan. [Pilih rentang](evidence/ar-ap-analysis-period/2026-12-17/choose-analysis-range.png) · [Hasil AR](evidence/ar-ap-analysis-period/2026-12-17/ar-matching-period-result.png) · [Hasil AP](evidence/ar-ap-analysis-period/2026-12-17/ap-matching-period-result.png).
+
+## 2026-12-17 · Kecepatan Matching AR/AP
+
+Pembacaan langsung memakai satu hasil filter jenis relasi SAP untuk ringkasan dan daftar. Rincian invoice terpilih memakai dokumen yang sudah diverifikasi di daftar jika tersedia. Pencarian bukti Bank berjalan bila invoice memiliki aplikasi pembayaran yang bisa ditelusuri. Kalkulasi kandidat mengindeks alokasi dan referensi invoice sekali serta memakai tanggal jatuh tempo yang sama sepanjang penilaian.
+
+Tampilan yang disiapkan worker dapat langsung membuka invoice lain pada halaman yang sudah terverifikasi. Tautan invoice mempertahankan halaman aktif. Lingkup perusahaan, hak tindakan, filter, periode, dan bukti terbaru ikut diperiksa. Jika pilihan berada di luar halaman, worker memproses lingkup pilihan tersebut seperti biasa. Database lokal saat pengukuran memakai pembacaan langsung. Mode worker diuji dengan skema QA yang sudah memiliki migrasi penyimpanan dan generasi bukti. Perubahan kode ini tidak membutuhkan migrasi baru.
+
+Median pembacaan langsung dengan filter DP dan 136 invoice per modul turun dari 132,69 ke 103,01 ms di AR dan dari 139,32 ke 103,00 ms di AP. Pada halaman yang sudah disiapkan, pemilihan invoice langsung menghasilkan data dalam 73,64 ms di AR dan 71,25 ms di AP, dibanding sebelumnya saat pilihan membutuhkan satu pekerjaan persiapan tersendiri. Median kalkulasi rekomendasi pada 300 invoice sintetis turun dari 1.423 ke 1.197 ms di AR dan dari 1.526 ke 1.208 ms di AP. Hasil ringkasan, detail, dan kandidat yang dibandingkan identik.
+
+QA MySQL terfokus lulus 88 tes dengan 843 assertion. Chrome lulus 15 pemeriksaan data sintetis pada kedua modul, termasuk posisi halaman kedua saat memilih lewat nomor atau kotak pilihan, detail invoice yang benar, dan jumlah pekerjaan persiapan. [Pengukuran](evidence/ar-ap-matching-speed/2026-12-17/verification.json) · [Matching AR](evidence/ar-ap-matching-speed/2026-12-17/ar-matching-page-two.png) · [Matching AP](evidence/ar-ap-matching-speed/2026-12-17/ap-matching-page-two.png).
+
+## 2026-12-17 · Relasi tercatat pada invoice AR/AP
+
+Detail invoice menampilkan jurnal posting dari `TransNum`, DP dari `DownPaymentsToDraw`, dan referensi finansial eksplisit dari `DocumentReferences`. Untuk invoice **Closed SAP · Belum Matched**, daftar relasi terbuka langsung. Jika detail dokumen belum terbaca, label **Tercatat di invoice · Detail belum tersedia** menyertai nomor dokumen atau ID internal yang diketahui. Nominal alokasi hanya ditampilkan saat aplikasi sumber terverifikasi. Analisis membaca referensi dari snapshot terautentikasi dan memperbarui hasil melalui antrean AR/AP. Perubahan mencakup proyeksi, payload analisis, dan Blade tanpa migrasi skema. [Referensi dokumen SAP](https://help.sap.com/doc/089315d8d0f8475a9fc84fb919b501a3/10.0/en-US/SDKHelp/SAPbobsCOM~Document_DocumentReferences_members.html).
+
+QA MySQL terfokus lulus 58 tes dengan 479 assertion. Pada uji gabungan, lima kegagalan terkait status pembatalan AP dan kode alasan DP atau duplikasi pembayaran juga muncul saat pembacaan sebelum perubahan dijalankan. Chrome lulus 13 pemeriksaan dengan data sintetis di desktop dan ponsel. [AR desktop](evidence/ar-ap-invoice-relations/2026-12-17/ar-recorded-links-desktop.png) · [AP desktop](evidence/ar-ap-invoice-relations/2026-12-17/ap-recorded-links-desktop.png) · [AR ponsel](evidence/ar-ap-invoice-relations/2026-12-17/ar-recorded-links-mobile.png) · [AP ponsel](evidence/ar-ap-invoice-relations/2026-12-17/ap-recorded-links-mobile.png).
+
+## 2026-12-17 · Tombol dan paginasi Matching Rekonsiliasi Bank
+
+Detail mutasi menampilkan satu tombol untuk menerima saran ke draft, dengan tindakan lepas cadangan atau tolak saran di sebelahnya jika diizinkan. Tautan review membuka panel kasus. Form review manual mengirim revisi sumber yang tampil bersama kandidat. Paginasi daftar mutasi dan kandidat memakai kontrol berbahasa Indonesia dengan halaman aktif yang terlihat.
+
+QA MySQL lulus 104 tes dengan 855 assertion, termasuk penerimaan draft, validasi revisi sumber dan approval independen. Chrome lulus 18 pemeriksaan pada desktop dan ponsel menggunakan Blade yang dirender dari data QA sintetis. Pemeriksaan meliputi formulir, posisi tombol, halaman aktif, konteks tautan dan ukuran layar. Sebelas skenario kontrak Production lama berhenti saat fixture membuat sumber Production pada partisi Testing. Tidak ada migrasi. [Desktop](evidence/bank-matching-actions/2026-12-17/desktop.png) · [Ponsel](evidence/bank-matching-actions/2026-12-17/mobile.png)
+
+## 2026-12-17 · Tampilan Matching Rekonsiliasi Bank
+
+Matching menampilkan satu pencarian mutasi, memisahkan pemilihan rekening dan snapshot, serta menempatkan ringkasan bukti dalam bagian yang bisa dibuka. Katalog dokumen diminta ketika pengguna membuka alokasi manual atau memilih kandidat. Form alokasi memakai kontrol dan validasi yang sudah ada.
+
+QA MySQL lulus 69 tes dengan 606 assertion. Chrome lulus sembilan pemeriksaan pada Blade yang dirender dengan data QA dan respons katalog dari fixture Laravel. Pemeriksaan meliputi desktop, ponsel, permintaan katalog, pilihan draft saat panel ditutup, dan alokasi dari kandidat. Skenario lama dengan login QA terhenti pada validasi data awal.
+
+Perubahan mencakup Blade, CSS, dan pemuatan katalog di browser. Pemulihan dilakukan dengan membalik perubahan khusus Matching serta versi modul JavaScript yang terkait. Tidak ada migrasi. [Desktop](evidence/bank-matching-compact/2026-12-17/desktop.png) · [Ponsel](evidence/bank-matching-compact/2026-12-17/mobile.png)
+
+## 2026-12-17 · Ringkasan Bank-to-GL dan dialog Transfer
+
+Saldo awal, arus masuk dan keluar, serta sisa alokasi Bank dan SAP GL ditampilkan bersama saldo akhir dan selisih dalam kartu Ringkasan. Tabel pasangan berada tepat di bawahnya. Riwayat tersedia di Laporan, dan saldo lintas rekening di Konsolidasi Saldo Bank. Pembacaan saldo perusahaan dilepas dari Bank-to-GL. Tombol Transfer membuka dialog dan membuka kembali isian saat draft ditolak. Perubahan mencakup tampilan, pembacaan data, dan alur dialog, tanpa migrasi database.
+
+QA MySQL terfokus lulus 60 tes dengan 507 assertion, termasuk penolakan draft tanpa membuat kasus dan penyimpanan draft yang valid. Chrome lulus 27 pemeriksaan dengan data sintetis. Cakupan meliputi ringkasan, tabel pasangan, filter, fokus modal, tombol Tutup dan Escape, tautan Transfer lama, serta pembaruan dari worker. [Ringkasan desktop](evidence/bank-gl-summary/2026-12-17/bank-to-gl-summary-desktop.png) · [Dialog desktop](evidence/bank-gl-summary/2026-12-17/bank-to-gl-transfer-desktop.png) · [Ringkasan ponsel](evidence/bank-gl-summary/2026-12-17/bank-to-gl-summary-mobile.png) · [Dialog ponsel](evidence/bank-gl-summary/2026-12-17/bank-to-gl-transfer-mobile.png).
+
+## 2026-12-17 · Kartu rincian Bank-to-GL
+
+Bagian bawah Bank-to-GL menampilkan enam kartu rincian, form transfer, dan riwayat kasus dalam satu halaman. Daftar panjang bergulir di dalam kartu, dengan navigasi halaman di luar area gulir. Saat worker memperbarui rincian, posisi gulir kartu dipulihkan. Pada ponsel, kartu tersusun satu kolom. Perubahan mencakup Blade, CSS, dan pengelolaan gulir pada JavaScript. Tidak ada migrasi database.
+
+QA MySQL terfokus lulus 50 tes dengan 372 assertion. Chrome lulus 24 pemeriksaan dengan data sintetis pada desktop dan ponsel, termasuk delapan kartu yang langsung terlihat, gulir di dalam kartu, pintasan Transfer, pembaruan worker, dan tidak adanya penulisan transaksi selama pemeriksaan. [Desktop](evidence/bank-gl-cards/2026-12-17/bank-to-gl-cards-desktop.png) · [Ponsel](evidence/bank-gl-cards/2026-12-17/bank-to-gl-cards-mobile.png).
+
+## 2026-12-17 · Tab Isu Rekonsiliasi Bank
+
+Tab **Isu** memakai dua daftar temuan dari panel Bank dan Dokumen SAP. Filter rekening, periode, arah, dan jenis temuan serta detail bukti tersedia. Ringkasan dibuka sesuai kebutuhan. Antrean tugas di bawah panel dan query tugas khusus untuk tab ini dilepas. Parameter tab lama tetap mengarah ke tampilan ini.
+
+Pemilihan rekening dan periode menggunakan scope sumber serta izin yang berlaku. Selisih saldo dan mutasi dapat diperiksa di **Bank-to-GL**. Perubahan cakupannya meliputi controller, pembacaan scope, label, tampilan, dan tes. Pemulihan dapat dilakukan dengan membalik perubahan khusus tab ini. Tidak ada migrasi database.
+
+QA MySQL lulus 52 tes dengan 595 assertion. Chrome lulus sembilan pemeriksaan dengan data sintetis pada desktop dan ponsel, termasuk pembukaan ringkasan, detail jurnal, serta tautan Bank-to-GL. [Desktop](evidence/bank-issues/2026-12-17/desktop.png) · [Ponsel](evidence/bank-issues/2026-12-17/mobile.png)
+
+## 2026-12-17 · Tampilan ringkas Bank-to-GL
+
+Tab Bank-to-GL memakai lebar ruang kerja. Ringkasan saldo dan selisih tampil di atas tabel empat kolom yang mengelompokkan tanggal, nominal, dan tautan sesuai sisi Bank atau SAP GL. Sumber perbandingan dan rekening koran berada dalam panel **Rekening & periode**. Rincian dan transfer bisa dibuka sesuai kebutuhan. Panel rincian yang sedang dibuka tetap terbuka saat worker memperbarui hasil. Perubahan berada pada tampilan, tanpa migrasi.
+
+QA MySQL terfokus lulus 46 tes dengan 352 assertion. Chrome lulus 20 pemeriksaan dengan data sintetis pada desktop dan ponsel, termasuk tautan Matching, filter, transfer, pembaruan worker, dan percobaan ulang GET. Uji gabungan awal menemukan kegagalan pada layar atau kontrak lain, termasuk sintaks Blade Isu dan ekspektasi metadata ringkasan Matching. [Desktop](evidence/bank-gl-layout/2026-12-17/bank-to-gl-desktop.png) dan [ponsel](evidence/bank-gl-layout/2026-12-17/bank-to-gl-mobile.png).
+
+## 2026-12-17 · Waktu muat Selisih & Issue Bank
+
+Pembacaan ulang menggunakan cache terenkripsi 15 menit untuk proyeksi snapshot Bank dan verifikasi manifest AR/AP. Kunci mengikuti rekening, publikasi, versi kode, serta identitas baris. Izin, validitas publikasi, status mutasi, alokasi, dan cut-off tetap diperiksa saat halaman dibuka. Publikasi atau manifest baru diverifikasi penuh sebelum dipakai. Tidak ada migrasi database.
+
+Perbandingan baca saja pada data lokal dalam transaksi yang sama menghasilkan 0,53 detik dengan cache dan 23,58 detik tanpa cache untuk 1–15 Desember. Untuk 3–13 Desember, hasilnya 2,27 detik dengan cache dan 39,02 detik tanpa cache. Kedua pembacaan menghasilkan temuan dan rincian yang identik pada masing-masing rentang. Angka ini mengukur pembacaan panel dan mengikuti beban database lokal.
+
+QA MySQL lulus 41 tes dengan 483 assertion, termasuk penggantian tanggal dan invalidasi setelah ada baris baru. Chrome lulus delapan pemeriksaan alur filter dengan waktu respons awal 156–360 ms pada data sintetis. [Tampilan filter](evidence/bank-issue-performance/2026-12-17/selisih-issue-filter.png).
+
+## 2026-12-17 · Filter jenis dokumen dan gulir Inbox Masuk
+
+Empat kartu ringkasan atas memakai tampilan semula. Filter **Jenis dokumen** di kartu **Dokumen Masuk** mengganti daftar antara **Bank** dan **Kartu Kredit** sesuai izin. Tabel memiliki area gulir sendiri. Detail berkas, pemeriksaan bank, dan Email Gmail terbuka dalam dialog. Tautan lama Kartu Kredit tetap dapat dibuka.
+
+QA MySQL lulus 57 tes dengan 790 assertion. Chrome lulus 11 pemeriksaan menggunakan 25 dokumen bank dan satu tagihan sintetis. Pengujian mencakup pergantian filter, detail tagihan, dan gulir pemeriksaan pada ponsel. Tidak ada migrasi database. [Daftar Bank](evidence/statement-inbox-kind/2026-12-17/inbox-bank.png) dan [daftar Kartu Kredit](evidence/statement-inbox-kind/2026-12-17/inbox-kartu-kredit.png).
+
+## 2026-12-17 · Penempatan tindakan dan keterbacaan Inbox Masuk
+
+Dokumen Masuk tampil sebelum Email Gmail. Tombol **Upload Dokumen** dan **Tagihan Kartu Kredit** tampil di atas filter. Detail berkas menampilkan tindakan pemeriksaan di bawah nama file dan hasil transaksi di bawahnya. Tata letak dua kolom tersusun vertikal di ponsel. Tautan nama berkas membawa pengguna langsung ke detail. Nominal tampil dengan pemisah Indonesia memakai presisi sumber.
+
+Perubahan berada pada Blade dan CSS, tanpa migrasi database. QA MySQL lulus 57 tes dengan 782 assertion. Chrome lulus 12 pemeriksaan dengan data sintetis, termasuk posisi tombol, navigasi ke detail di ponsel dan akses Riwayat. [Desktop](evidence/statement-inbox-layout/2026-12-17/inbox-desktop.png) dan [ponsel](evidence/statement-inbox-layout/2026-12-17/inbox-mobile.png).
+
+## 2026-12-17 · Fitur dalam Inbox Masuk Dokumen Bank
+
+Dokumen Bank tetap memakai tiga tab utama. Di Inbox Masuk, **Upload Dokumen** membuka form dalam dialog. **Tagihan Kartu Kredit** membuka daftar dan detail pada halaman Inbox. Setelah dokumen dipilih, **Periksa PDF / OCR** atau **Mapping CSV / Excel** membuka pemeriksaan pada halaman yang sama. Tautan status setelah upload dari dialog membuka dokumen tersebut di Inbox. Tautan lama tetap dapat dibuka sesuai izin.
+
+QA MySQL lulus 57 tes dengan 781 assertion. Chrome lulus tujuh pemeriksaan menggunakan data sintetis, termasuk dialog pada ponsel, pemeriksaan spreadsheet, dan akses Riwayat. [Tampilan Inbox Masuk](evidence/statement-inbox-actions/2026-12-17/statement-inbox-actions.png).
+
+Tes tambahan `StatementWorkflowViewTest` memakai fixture CSV yang tersimpan di `tests/Fixtures`. Tiga pemeriksaan tampilan Review dan Riwayat gagal dengan hasil yang sama di kode awal dan kode setelah perubahan Inbox.
+
+## 2026-12-16 · Progres AR/AP pada Dashboard utama
+
+Dashboard utama dan dashboard modul memakai rumus progres yang sama. Invoice batal dikeluarkan dari penyebut. Invoice Closed SAP yang belum Matched ikut dihitung dalam progres dan tampil dengan jumlah yang perlu dicek. Rincian status pada kartu Analisis AR/AP menyediakan tautan ke filter invoice tersebut.
+
+Verifikasi baca pada cakupan SMA IDR per 15 Desember 2026 menghasilkan AR 429/610 (70%) dengan 6 perlu dicek, AP 234/315 (74%) dengan 10 perlu dicek, dan Bank 94/109 (86%). Perubahan memakai analisis terbit dan versi proyeksi dashboard mengikuti perubahan kode.
+
+QA MySQL lulus 41 tes dengan 426 assertion. Chrome lulus tujuh pemeriksaan pada data sintetis, termasuk angka progres, tampilan ponsel, dan tautan dari Dashboard ke filter invoice AP. Lint PHP, kompilasi Blade, dan diff check lulus. [Tampilan Dashboard](evidence/dashboard-reconciliation-progress/2026-12-16/dashboard-reconciliation-progress.png).
+
+## 2026-12-16 · Rekomendasi dan modal rincian Selisih & Issue Bank
+
+Kartu selisih menampilkan rekomendasi berdasarkan bukti yang tersedia. Tombol **Lihat Detail** membuka dialog berisi mutasi terhubung dan kandidat, baris debit/kredit jurnal GL, dan dokumen SAP beserta tautan sesuai rekening, sumber, dan cut-off. Dokumen DP menampilkan alokasi IP/OP dan penarikan yang sudah terbukti pada analisis AR/AP, dengan pemeriksaan jenis dokumen, partner, mata uang, serta tanggal aplikasi.
+
+Pembacaan ulang BCA •5454 untuk 1–15 Desember 2026 menemukan 22 temuan sisi Bank dan 9 sisi SAP. OP 261200106 menampilkan DP AP 261200005 yang dibayar Rp439.885 per snapshot. OP 261200096 dan 261200095 menampilkan hubungan melalui DP ke invoice AP 261200045 dan 261200046 yang berstatus Matched. Sebelas OP ke customer tanpa baris aplikasi invoice memperoleh rekomendasi pemeriksaan jurnal lawan dan Internal Reconciliation.
+
+Perubahan berada pada proyeksi bukti baca, rekomendasi, dan tampilan tab. Tidak diperlukan migrasi atau penerbitan ulang analisis. QA MySQL lulus 33 tes dengan 435 assertion. Chrome lulus 10 pemeriksaan pada data sintetis, termasuk tautan, layar ponsel, fokus keyboard, dan pemeriksaan bahwa modal tidak membuat tindakan finansial. [Tampilan desktop](evidence/bank-issue-details/2026-12-16/bank-document-modal.png) dan [tampilan ponsel](evidence/bank-issue-details/2026-12-16/bank-document-modal-mobile.png).
+
+## 2026-12-16 · Donut progres rekonsiliasi AR/AP
+
+Komponen progres bersama memakai jumlah invoice yang tidak dibatalkan sebagai penyebut. Cancel tetap dapat diperiksa dari daftar invoice. Kategori **Closed SAP · Perlu Dicek** menambah pembilang progres dan membuka filter **Closed SAP · Belum Matched**. Selisih tetap muncul dalam kategorinya sendiri. Perubahan ini hanya memakai hitungan analisis yang sudah diterbitkan sehingga tidak perlu migrasi atau analisis ulang.
+
+Snapshot SMA IDR per 15 Desember 2026 menghasilkan AR 429 dari 610 invoice (70%) dengan 6 perlu dicek, dan AP 234 dari 315 invoice (74%) dengan 10 perlu dicek.
+
+QA MySQL lulus 68 tes terfokus dengan 669 assertion. Empat pemeriksaan tambahan dari `ArApReadingRepairTest` masih gagal pada kode alasan DP dan pembayaran duplikat yang diuji langsung di mesin rekonsiliasi. Chrome lulus 10 pemeriksaan pada data sintetis, termasuk tautan filter serta tampilan desktop dan ponsel. [Dashboard AR](evidence/ar-ap-progress/2026-12-16/ar-donut.png) dan [Dashboard AP](evidence/ar-ap-progress/2026-12-16/ap-donut.png).
+
+## 2026-12-16 · Nilai invoice Matched AR/AP dengan DP dan Credit Memo
+
+Daftar dan detail invoice Matched memakai nilai bruto terverifikasi. Filter nominal dan pengurutan nilai pada basis snapshot mengikuti nilai tersebut. Outstanding tetap mengikuti sumber saldo yang dipilih. Mesin penyelesaian mempertahankan relasi sumber Credit Memo yang terbit sesudah invoice Closed ketika DP terverifikasi sudah menutup seluruh nilai invoice dan posting akun kontrol bernilai nol. Credit Memo tetap menjadi aplikasi ketika masih ada saldo yang bisa dilunasi dan buktinya sesuai.
+
+Hasil analisis SMA per 15 Desember 2026 memakai snapshot `400ae5dc-77f5-498b-a649-ceecd43d9537`. AP berisi 30 invoice Matched dengan alokasi DP terverifikasi senilai Rp81.791.806. Untuk AR, filter invoice Matched dengan alokasi DP atau Credit Memo terverifikasi menghasilkan 0 invoice. Invoice AP 261000110 berubah dari Selisih menjadi Matched, dengan DP Rp135.000 dan saldo Rp0. Credit Memo 261100001 Rp85.000 tetap terkait sebagai dokumen sumber. Run AP `15a1cd37-aba8-4623-9d4d-ec2d56b72314` dan run AR `a409a62f-046e-435c-b30f-4eb79012f990` diterbitkan dari snapshot yang sama. Rollback aturan memerlukan analisis ulang dari snapshot terverifikasi.
+
+QA MySQL lulus 94 tes dengan 923 assertion. Chrome lulus lima pemeriksaan dengan data sintetis untuk nilai invoice, saldo, relasi Credit Memo, lebar halaman, dan integritas tindakan finansial. Lint PHP, kompilasi Blade, dan pemeriksaan diff lulus. [Tampilan QA](evidence/invoice-total-dp-credit/2026-12-16/ap-invoice-total.png).
+
+## 2026-12-16 · Closed SAP · Belum Matched di AP
+
+AP memakai kategori yang sama dengan AR untuk invoice berstatus Closed di SAP dengan hasil FAROS Waiting Source, Unmatched, atau Partial Match. Ringkasan, filter, daftar, detail, dan tugas investigasi memakai kategori tersebut. Saat nominal celah alokasi tersedia, detail dan tugas investigasi mencatatnya. Pembuatan tugas dilakukan dari detail invoice, memakai hak rekonsiliasi dan audit existing. Perubahan tampilan dan klasifikasi ini tidak memerlukan migrasi atau analisis ulang.
+
+Snapshot Production SMA dengan cut-off 15 Desember 2026 menghasilkan 223 Matched, 10 Closed SAP · Belum Matched, 1 Selisih, dan 0 Menunggu Data SAP pada filter invoice Closed. Enam dari sepuluh invoice tersebut memakai DP. Lima memiliki pembulatan SAP di baris tersendiri. Pada invoice 261000091, DP Rp300.000 dilepas lewat akun yang berbeda, sedangkan pembanding 261000045 membuktikan nominal yang sama lewat akun asal DP. Pemeriksaan data Production dilakukan dengan akses baca saja.
+
+QA MySQL lulus 73 tes dengan 727 assertion. Chrome lulus lima pemeriksaan untuk pemisahan filter, detail alokasi, lebar halaman, dan pembukaan tugas pada data sintetis. Lint PHP, kompilasi Blade, dan pemeriksaan diff lulus. [Tampilan QA](evidence/ap-closed-unmatched/2026-12-16/ap-closed-unmatched.png).
+
+## 2026-12-16 · Verifikasi potongan pajak Outgoing Payment AP
+
+FAROS membuktikan total kas dan potongan dari baris OP terhadap angka pelunasan per invoice dan per akun kontrol pada jurnal SAP. Satu OP dapat menutup beberapa invoice. Pembayaran tanpa potongan untuk invoice yang sama ikut dihitung ketika total potongan semua OP terverifikasi cocok dengan nilai pada invoice. Detail **Alokasi SAP** menampilkan komponen pembayaran dan potongan. Kapasitas kas OP memakai nominal neto, sementara atribusi sumber memakai total pelunasan yang terverifikasi.
+
+Aturan ini memakai mata uang lokal serta instrumen kas dan transfer yang dapat dipetakan ke akun jurnal. Ketidaksesuaian identitas supplier, tanggal, pembatalan, jumlah, jurnal, atau instrumen menahan seluruh aplikasi dari OP terkait. Perubahan meliputi verifier AP, integrasi mesin penyelesaian, hasil analisis dan atribusi AP, pesan bukti, serta Blade detail. Migrasi tidak diperlukan. Rollback melalui kode dan analisis ulang yang terverifikasi, dengan histori run dipertahankan.
+
+Analisis SMA, cut-off 15 Desember 2026, diterbitkan ulang dari snapshot `400ae5dc-77f5-498b-a649-ceecd43d9537` sebagai run `44c9fe3e-546e-4b99-8f51-5b109753c446`. Seluruh 58 invoice Closed yang tertahan karena potongan pajak berubah menjadi Matched, sehingga total Matched naik dari 165 menjadi 223. Sepuluh invoice Closed menunggu bukti DP, nominal, atau Internal Reconciliation. Pada invoice 261000135, OP 261100006 memuat Rp8.234.764 kas dan Rp10.595 potongan pajak, sesuai jurnal 134069. Pemeriksaan snapshot dan pemrosesan FAROS tidak melakukan mutasi di SAP.
+
+QA MySQL menjalankan 80 tes dengan 750 assertion. Sebanyak 79 lulus. Uji lama `ApPhase08Test::test_drawn_downpayment_net_total_is_quarantined_without_hiding_normal_overapplication` gagal pada pemeriksaan kode alasan DP di versi sebelum dan sesudah perubahan. Empat pemeriksaan Chrome lulus untuk invoice Matched, rincian potongan, dan saldo kas OP dengan data sintetis. Lint PHP dan kompilasi Blade lulus. [Tampilan QA](evidence/ap-payment-withholding/2026-12-16/ap-withholding.png).
+
+## 2026-12-16 · Layout Konsolidasi Saldo Bank
+
+Halaman Konsolidasi menggunakan layout workspace FAROS V3. Sidebar memakai 240 px di desktop lebar, 220 px di layar yang lebih sempit, dan 64 px ketika diciutkan. Pada ponsel, menu dibuka dari tombol di header. Area konten mengikuti jarak Rekonsiliasi Bank. Judul dan info cut-off memakai komponen V3. Pilihan sumber tetap dibatasi oleh hak akses Konsolidasi.
+
+Perubahan mencakup penghapusan aturan layout lama di CSS Konsolidasi, pemakaian header workspace, dan penyesuaian pengujian route. Migrasi tidak diperlukan. Rollback cukup mengembalikan perubahan layout, controller untuk variabel tampilan, dan pilihan sumber.
+
+QA MySQL meluluskan 36 tes dan 504 assertion. Chrome meluluskan 23 pemeriksaan pada lebar 1440, 1280, 1100, 760, dan 390 px dengan saldo dari fixture sintetis. Sidebar, status menu aktif, preferensi ciut antarhalaman, menu ponsel, dan rincian rekening diperiksa. Kompilasi Blade serta lint PHP lulus. [Tampilan desktop](evidence/bank-consolidation-layout/2026-12-16/consolidation-desktop.png) dan [menu ponsel](evidence/bank-consolidation-layout/2026-12-16/consolidation-mobile.png).
+
+## 2026-12-16 · Tipografi dan teks Rekonsiliasi AR/AP
+
+Workspace AR/AP memakai Segoe UI FAROS dengan judul panel 16 px, teks filter dan detail 13 px, serta angka KPI bercetak tebal. Tabel memakai teks 12 px dan catatan padat 11 px. Kontrol periode dan cakupan membungkus sesuai ruang. Tombol detail dan label tanggal mendapat ruang sesuai ukuran teks.
+
+Catatan indikator yang mengulang judul dan keterangan sumber yang berulang dihapus. Peringatan subtotal dan bukti belum lengkap tetap tampil saat berlaku. DocEntry, identitas snapshot, dan saldo per cut-off tersedia di **Sumber dan Bukti SAP**. Perubahan meliputi CSS bersama dan Blade AR/AP. Rollback memakai delta tampilan ini dan tidak memerlukan migrasi.
+
+QA MySQL meluluskan 94 tes dan 830 assertion. Chrome meluluskan 34 pemeriksaan pada viewport 1440, 1280, 768, dan 390 px dengan data sintetis. Cakupan meliputi tipografi, lebar kartu, fokus tabel, pilihan periode, filter status SAP, dan akses ke bukti serta aging. Kompilasi Blade lulus. Endpoint kesehatan lokal merespons HTTP 200. [Dashboard AR](evidence/ar-ap-typography/2026-12-16/ar-dashboard.png), [detail AP](evidence/ar-ap-typography/2026-12-16/ap-detail.png), [AP di ponsel](evidence/ar-ap-typography/2026-12-16/ap-dashboard-mobile.png).
+
+## 2026-12-16 · Ringkasan Dashboard AR dan AP
+
+Dashboard AR/AP memakai satu Rangkuman Aging dan membuka analisis rinci melalui **Lihat Detail**. Kartu **Invoice Open (SAP)** dan **Invoice Closed (SAP)** memakai status SAP yang terverifikasi untuk ruang lingkup invoice yang sedang dibuka. Pembatalan dan dokumen dengan status belum diketahui memiliki hitungan tersendiri. Progres memakai label **invoice** dan satu penyebut untuk persentase ringkasan, Matched, serta Partial Match.
+
+Perubahan mencakup agregasi pada `ArWorkspace` dan `ApWorkspace`, Blade AR/AP, CSS grid bersama, dan uji regresi. Migrasi tidak diperlukan. Rollback melalui perubahan layanan dan tampilan ini, dengan riwayat analisis tetap tersimpan.
+
+QA MySQL meluluskan 67 tes workspace dan 585 assertion. Dua belas pemeriksaan Chrome dengan data sintetis lulus pada desktop dan ponsel, termasuk akses ke detail Aging. Pemeriksaan sintaks PHP dan kompilasi Blade lulus. Empat skenario lama `ArApReadingRepairTest` tentang kode bukti uang muka dan duplikasi aplikasi juga gagal saat dijalankan dengan layanan workspace dari HEAD sebelum perubahan. [Dashboard AR](evidence/ar-ap-dashboard/2026-12-16/ar-dashboard.png) dan [Dashboard AP](evidence/ar-ap-dashboard/2026-12-16/ap-dashboard.png).
+
 ## 2026-12-16 · Integrasi origin/main ke worktree utama
 
 Worktree utama memakai branch `merging`. Checkpoint lokal `35dcb39` dan branch `backup/faros-before-main-20261216-094607` menyimpan 104 perubahan sebelum integrasi. Merge mengambil `origin/main` di `90b90ff`. Resolusi mempertahankan alur AR Closed, dokumen kartu dan master data, navigasi Rekonsiliasi Bank, serta lingkungan operasional. Perubahan dari main mencakup satu tab Budget Mingguan, periode unggah rekening koran, pembacaan basis mata uang akun bank, kontrol worker yang memakai konteks sumber, dan penanganan database tidak tersedia. Pemulihan database untuk target 3307 tersedia melalui skrip dari main. Launcher operasional mengikuti target privat 3306.
@@ -1525,3 +1867,239 @@ Focused13tests/354assertions PASS:5changed controller/UI contracts plus8existing
 
 Owned8runtime/test files plus docs/scripts/evidence. Current38migrations Ran, no schema/ERD relation changes. Original weekly planning/approval/source algorithms and JS unchanged, no SAP request/write, real finance mutation, grant, approval, worker restart or deployment. Existing Bank currency/auth/startup dirty work preserved. Signed engineering audit6a731314-750b-432b-bdd1-653dea95d896 authenticated, manifestdcce01b7bd62f92de36d5081c669ccf8ebc5a873fb8bccfc83d0a93fbe16be83; completion allows audit writes only. Files/hashes/preimages/reverse-checked owned.patch and screenshots under docs/evidence/weekly-single-tab/2026-12-15. Scope/diagram/limitations/rollback docs/reviews/WEEKLY_BUDGET_SINGLE_TAB_20261215.md; guide docs/guides/WEEKLY_BUDGET_SINGLE_TAB.md; canonical architecture weekly UI updated to user's latest instruction. Rollback owned hunks only, retain all budget/audit data. Refresh Working Capital; no data migration or manual budget recreation. Authorized maintenance complete, current business phase unchanged, no repeated implementation approval gate.
 <!-- /WEEKLY_BUDGET_SINGLE_TAB_20261215 -->
+
+## 17 Desember 2026 · Filter jenis temuan Selisih & Issue
+
+Panel kiri membedakan pembayaran tanpa alokasi, invoice Open tanpa pasangan, temuan lain, dan mutasi Bank Matched yang dicatat langsung ke GL. Filter GL langsung hanya menerima jurnal manual dua baris dengan akun GL lawan dan nominal lawan terverifikasi. Daftar tersebut terpisah dari total temuan dokumen. Cakupan, perhitungan matching, dan alokasi tetap memakai alur yang sama. Tidak ada migrasi. Untuk rollback, kembalikan perubahan filter, proyeksi baca, serta Blade pada panel ini.
+
+Pemeriksaan database baca saja pada rekening BCA •005454 periode 1 Oktober–15 Desember 2026 mencatat 20 temuan di panel kiri. Sebanyak 13 berupa pembayaran tanpa alokasi dan 7 temuan lain. GL langsung 0, invoice Open tanpa pasangan 0, dan panel kanan 178. Tes terfokus lulus 14 kasus dengan 218 assertion. Enam pemeriksaan browser pada data Testing lulus, termasuk pilihan filter, panel kanan, dan lebar filter pada 390 px.
+
+Revisi berikutnya memakai arah rekening koran pada kedua filter. Panel kiri BCA •005454 berisi 6 dana masuk dan 14 dana keluar. Panel kanan berisi 95 dana masuk dan 83 dana keluar. OP #261200105 masuk kelompok dana keluar. JE manual yang sepenuhnya Bank Matched tanpa relasi dokumen tidak memunculkan temuan karena ketiadaan IP atau OP. Bukti pelunasan tetap ditentukan di rekonsiliasi dokumen. Tes terfokus revisi lulus 15 kasus dengan 232 assertion.
+
+Tampilan filter kini memakai label **Arah mutasi** dan **Jenis temuan**, lencana jumlah, dan reset per panel. Urutan tab dari registry menjadi Matching, Bank-to-GL, Laporan, lalu Selisih & Issue. Dua belas pemeriksaan Chrome pada data Testing lulus, termasuk reset yang mempertahankan periode dan panel sebelah serta lebar kontrol pada 390 px. Uji terfokus menghasilkan 20 lulus dan dua kasus lama BankHttpPhase06Test gagal. Pengujian ulang dengan urutan lama menghasilkan dua kegagalan yang sama pada label Matching Candidates dan status HTTP lingkungan berbeda. Perubahan ini tidak memerlukan migrasi.
+
+Urutan tab direvisi menjadi Matching, Bank-to-GL, Selisih & Issue, lalu Laporan. Seluruh tiga tes BankV3Test lulus dengan 67 assertion, termasuk urutan tab hasil render.
+
+### Tampilan ringkas Dokumen Bank dan Rekonsiliasi Bank
+
+Review & Approval, Riwayat, Matching, Bank-to-GL, dan Selisih & Issue memakai daftar dengan batas tinggi dan gulir di dalam panel. Filter, tindakan, dan navigasi halaman tetap dapat diakses. Rincian tambahan di Review & Approval dan Bank-to-GL dapat dibuka sesuai kebutuhan. Sisa alokasi dan analisis harian terbuka kembali saat URL membawa halaman tabel terkait. Perubahan terbatas pada Blade dan CSS. Rollback dapat dilakukan pada perubahan tampilan tersebut tanpa migrasi.
+
+Sebelas pemeriksaan Chrome lulus pada sumber sintetis Testing, termasuk gulir dan header tabel, pembukaan rincian, dan lebar Review & Approval pada 390 px. Pemeriksaan otomatis mencakup 96 kasus dengan 92 lulus. Tiga kasus StatementWorkflowViewTest dan satu kasus BankBalanceOverviewTest gagal. Pengujian ulang memakai tampilan sebelum pemadatan juga gagal pada keempat skenario tersebut. Pada kasus BankBalanceOverviewTest, kegagalan ulang terjadi lebih awal di pemilihan snapshot, sebelum pemeriksaan tampilan.
+
+### Rentang tanggal Matching Bank, AR, dan AP
+
+Filter **Dari** dan **Sampai** tersedia pada Matching Bank dan periode dokumen AR serta AP. Matching Bank menggunakan rentang inklusif pada mutasi dan tiga kartu status, termasuk saat ringkasan dimuat ulang. Pemilihan otomatis mengutamakan satu snapshot SAP yang mencakup rentang, dengan keterangan jika cakupan belum lengkap. AR dan AP memfilter tanggal posting tanpa menggeser tanggal bukti saldo SAP. Perubahan tidak memerlukan migrasi atau perubahan aturan matching.
+
+Sembilan pengujian terfokus lulus dengan 158 assertion, termasuk kedua batas tanggal, tanggal terbalik, ringkasan Bank melalui HTTP, serta pemisahan periode dokumen dan tanggal bukti SAP. Sembilan pemeriksaan Chrome menggunakan data sintetis Testing lulus. Rangkaian yang lebih luas mencatat 33 dari 37 kasus lulus. Empat kegagalan ekspektasi tampilan AR dan AP juga muncul ketika filter periode baru disembunyikan pada pengujian pembanding.
+
+### Pemilih periode di header
+
+Header Matching Bank, AR, dan AP kini memuat pilihan Bulanan dan Rentang tanggal. Sematan aktif secara bawaan dan menyimpan periode yang diterapkan dalam sesi. Periode ikut antar ketiga workspace. Header tetap terlihat saat digulir. **Lepas sematan** menghapus periode bersama. Terapkan tanpa mencentang sematan untuk memakai periode hanya pada halaman yang dipilih. Filter tanggal lokal sebelumnya dipindahkan ke menu header.
+
+Sebelas pemeriksaan Chrome Testing lulus, termasuk posisi header setelah gulir, pemakaian periode lintas modul, lepas sematan, pilihan bulanan, dan lebar menu pada 390 px. Rangkaian otomatis mencatat 21 dari 23 kasus lulus, termasuk tes sematan, validasi tanggal, dan penolakan akses data. Dua kegagalan lama pada GlobalSourceTest juga muncul saat pemilih baru disembunyikan. Perubahan tidak memerlukan migrasi.
+
+### Nilai pembayaran yang masih menunggu verifikasi pada Rekonsiliasi AP
+
+Pemeriksaan database baca saja untuk SMA periode 1–15 Desember 2026 menemukan 57 pembayaran. Sebanyak 49 memiliki sisa terverifikasi Rp 0 dan 8 masih menunggu verifikasi dengan total nilai dokumen Rp 268.924.332. Kartu AP kini menampilkan nilai dokumen tersebut jika sisa belum tersedia dan menyediakan tautan ke daftar yang mengecualikan pembayaran dibatalkan. Nilai sisa dan keputusan matching tetap mengikuti bukti alokasi. Lima tes terfokus lulus dengan 78 assertion. Tidak ada migrasi.
+
+### Pemadatan tampilan Matching Bank
+
+Daftar Mutasi dan Detail Mutasi tampil lebih dekat ke atas halaman. Empat kartu ringkasan tetap terlihat. Rincian selisih per rekening bisa dibuka pada panel Bank–GL dan tetap terbuka saat ringkasan diperbarui. Status proses dan kontrol kandidat diringkas. Perubahan ada pada Blade, CSS, dan skrip refresh ringkasan. Tidak ada perubahan migrasi, perhitungan, atau workflow rekonsiliasi. Rollback melalui perubahan tampilan dan skrip tersebut.
+
+Sebanyak 43 tes terfokus lulus dengan 375 assertion. Enam pemeriksaan Chrome pada sumber sintetis Testing lulus. Pada 1366 × 768, baris mutasi pertama terlihat tanpa gulir halaman. Tata letak pada lebar 390 px tidak memerlukan gulir horizontal. Screenshot tersimpan di direktori temporer `faros-issue-browser-ya1_1gd5`. Pengujian lebih luas sebelumnya menghasilkan 76 dari 77 kasus lulus. Satu kasus BankApprovalHandoffTest terhenti karena fixture merujuk kelas TestingWorkflowAccess yang tidak tersedia.
+
+### Kembali dari Selisih & Issue ke Matching
+
+Periode sematan sebelumnya dapat menimpa tanggal pada tautan snapshot tertentu. Filter temuan juga dapat menggantikan periode Matching saat berpindah tab. FAROS sekarang memakai konteks Matching terakhir yang berhasil dibuka dalam sesi dan sumber global yang sama. Tampilan bukti temuan memakai periode tautan dan menonaktifkan permintaan pencocokan otomatis saat bukti dibuka. Perubahan ada pada pemrosesan periode, controller Matching dan tautan workspace. Tidak ada migrasi atau perubahan status bisnis. Rollback melalui perubahan navigasi dan pemrosesan periode tersebut.
+
+Pemeriksaan baca saja pada Production menemukan 94 hasil berstatus MATCHED pada cut-off 15 Desember 2026. Sebanyak 42 tes terfokus lulus dengan 493 assertion, termasuk pemeriksaan hasil tersimpan sebelum dan sesudah navigasi. Lima pemeriksaan Chrome Testing lulus dalam alur Matching, ubah filter Selisih & Issue, kembali ke Matching dan buka detail bukti. Bukti browser tersimpan di direktori temporer `faros-issue-browser-pfp3ao_d`. Sesi browser Production tidak digunakan.
+
+### Pencocokan Bank saat beberapa kandidat exact tersedia
+
+Matching merencanakan pembagian baris GL yang lolos aturan ke mutasi dalam satu run. Setiap pasangan menutup sisa mutasi. Pemilihan mendahulukan mutasi dengan pilihan lebih sedikit dan dapat memindahkan rencana pasangan agar lebih banyak mutasi tertutup. Baris GL yang sudah dipakai tidak dapat dicadangkan kembali. Mutasi tanpa kapasitas berstatus Unmatched. Pasangan yang dipilih melalui pembagian kapasitas berstatus Matched dan masuk jalur review dan approval biasa. Kapasitas dan aturan sumber diperiksa lagi sebelum reservasi. Hasil lama tetap terbaca. Perubahan tidak memerlukan migrasi dan tidak dijalankan ulang pada data Production.
+
+Verifikasi mencakup 74 tes terfokus dengan 650 assertion, 4 pemeriksaan regresi terakhir dengan 51 assertion, dan 3 pemeriksaan Chrome Testing. Uji sintetis memakai tiga mutasi dana masuk dan dua kandidat exact, menghasilkan dua reservasi jurnal berbeda dan satu mutasi Unmatched. Perbandingan dengan pencarian menyeluruh untuk 65.536 kombinasi kandidat empat mutasi mengonfirmasi jumlah pasangan optimum dan tidak ada jurnal terpakai ganda. Bukti browser tersimpan pada direktori temporer `faros-issue-browser-90fte7sb`. Rangkaian yang lebih luas juga menemukan 11 tes kontrak Production yang terhenti pada setup karena fixture Production ditolak pada partisi Testing.
+
+### Alasan konflik identitas pada kandidat mutasi Selisih & Issue
+
+Pemeriksaan baca saja untuk akun Bank BCA •005454 per 15 Desember 2026 memverifikasi OP #261200013 Rp 112.500 dan OP #261200009 Rp 286.000 sebagai Matched pada sisi AP. Mutasi #c7b783d8 masih Perlu Review dan mutasi #4a850a03 masih Unmatched. Keduanya tidak memiliki reservasi aktif atau alokasi Bank final. Pasangan nominal, arah dan tanggal mendapat skor 90/100 dengan pengecualian referensi yang berlaku. Identitas pihak yang dikenali pada mutasi berbeda dari kode supplier Cash pada OP SAP.
+
+Detail kandidat menampilkan alasan pemeriksaan identitas dengan fungsi yang juga digunakan Matching. Perubahan terbatas pada penjelasan tampilan dan tidak mengubah keputusan matching, workflow, atau data Production. Pemeriksaan baca saja pada kedua item mengembalikan konflik identitas. Sebanyak 22 tes terfokus lulus dengan 294 assertion, termasuk render alasan pada detail dan status AP serta Bank yang terpisah.
+
+### Video panduan Dokumen Bank dan Rekonsiliasi
+
+Empat MP4 tersimpan di `docs/guides/panduan-video-faros/`. Format mengikuti video acuan Ringkasan Gatekeeper dengan musik dan suara sintetis Omar dari model yang sama. Sampul, panel langkah, dan penutup memakai warna FAROS. Antarmuka diambil melalui Chrome dari FAROS Testing dengan data demo terisolasi. Hanya login dan pemilihan sumber dikirim dari browser. Fixture dinonaktifkan setelah pengambilan 20 tampilan. Tidak ada migrasi atau perubahan alur aplikasi.
+
+Semua video diverifikasi H.264 1920 × 1080, 24 fps, dan audio AAC. Masing-masing berdurasi 45,56 detik. Semua dapat didekode penuh tanpa kesalahan. Pemeriksaan juga membandingkan checksum video sebelum dan sesudah penyatuan audio serta checksum file keluaran setelah disalin.
+
+### Penyesuaian warna video panduan
+
+Keempat MP4 memakai kembali palet video Ringkasan Gatekeeper untuk latar pembuka dan penutup, panel langkah, dan aksen. Tampilan layar FAROS tetap berasal dari tangkapan Testing sebelumnya. Verifikasi membandingkan piksel sampel latar dan panel dengan video acuan dan mendapatkan selisih RGB nol pada semua sampel. Jejak audio AAC sama dengan versi sebelumnya, durasi tetap 45,56 detik, dan seluruh MP4 berhasil didekode.
+
+### Tabel Dokumen Sumber di Review & Approval · 17 Desember 2026
+
+Tab dibuka dengan tabel berpaginasi sesuai akses dan filter. **Buka Dokumen** menggulir ke rincian di bawah tabel. **Tutup rincian** menghapus pemilihan dan mempertahankan filter daftar. Tautan Inbox dan Riwayat dengan ID dokumen tetap langsung membuka rincian. `IntakeController` meneruskan ringkasan persetujuan yang sudah ada ke Blade agar status di tabel dan panel rincian berasal dari pemeriksaan bukti yang sama. Perubahan ini tidak memerlukan migrasi.
+
+Sebanyak 24 tes terfokus lulus dengan 155 assertion. Chrome Testing memverifikasi daftar awal, pembukaan dan penutupan rincian, tautan Inbox, akses Riwayat, dan tampilan 390 piksel tanpa overflow halaman. Data sintetis dinonaktifkan setelah pengujian. [Daftar desktop](evidence/statement-review-source-table/2026-12-17/01-daftar-desktop.png) · [Rincian](evidence/statement-review-source-table/2026-12-17/02-rincian-desktop.png) · [Daftar mobile](evidence/statement-review-source-table/2026-12-17/03-daftar-mobile.png)
+
+### Rincian ringkas Dokumen Sumber · 17 Desember 2026
+
+Panel **Rincian Dokumen** menyatukan status, rekening, periode, saldo dalam format mata uang, dan tindakan yang tersedia untuk pengguna. Pratinjau, pemeriksaan sumber, hasil serta riwayat parsing, dan alur persetujuan dapat dibuka per bagian. Konflik periode tetap tampil di ringkasan. Perubahan menggunakan Blade dan CSS yang terbatas pada tampilan. Tidak ada migrasi atau perubahan workflow.
+
+Sebanyak 30 tes terfokus lulus dengan 248 assertion. Chrome Testing memverifikasi panel ringkas, pembukaan hasil parsing dan alur persetujuan, penutupan rincian, pagination, serta tampilan 390 piksel. Data QA dinonaktifkan setelah pengujian. [Desktop](evidence/statement-review-compact/2026-12-17/02-rincian-ringkas-desktop.png) · [Mobile](evidence/statement-review-compact/2026-12-17/04-rincian-ringkas-mobile.png)
+
+### Sidebar FAROS tanpa ilustrasi dekoratif · 17 Desember 2026
+
+Ilustrasi mercusuar dihapus dari komponen sidebar bersama beserta aturan CSS yang hanya mengatur ilustrasi itu. Logo FAROS tetap di bagian atas. Perubahan ini tidak memerlukan migrasi. Sebanyak 14 tes navigasi dan Review & Approval lulus dengan 113 assertion.
+
+Chrome Testing memverifikasi logo dan navigasi pada sidebar desktop dan mobile. Data QA dinonaktifkan setelah pengujian. [Desktop](evidence/sidebar-without-illustration/2026-12-17/sidebar-desktop.png) · [Mobile](evidence/sidebar-without-illustration/2026-12-17/sidebar-mobile.png)
+
+### Tampilan ringkas Rekonsiliasi AR dan AP · 17 Desember 2026
+
+Kedua modul memakai filter dan pintasan status bersama. Pencarian, Customer atau Supplier, dan Status Matching terlihat langsung. Filter lainnya, status tanpa hasil, dan bukti teknis tetap dapat diakses melalui kontrol terkait. Dashboard menampilkan KPI, progres, dan aging, dengan progres dan aging sejajar pada layar lebar. Tab lain memuat bagian **Ringkasan AR & aging** atau **Ringkasan AP & aging** yang dapat dibuka. Tindak lanjut dan aktivitas ditampilkan saat pengguna membuka bagiannya. Nomor, nilai, outstanding, dan status tetap berada di panel utama detail, sementara BU, snapshot, alokasi, penelusuran dan kandidat dapat ditinjau sesuai kebutuhan.
+
+Perubahan terbatas pada Blade, CSS, dokumentasi dan penyesuaian assertion tampilan. Tidak ada migrasi. Perhitungan, hak akses dan workflow rekonsiliasi tetap memakai layanan yang sama.
+
+Sebanyak 80 tes AR dan AP lulus dengan 720 assertion. Chrome Testing memverifikasi Dashboard, Daftar Invoice, pembukaan filter dan bukti SAP, serta tabel tanpa overflow horizontal pada desktop dan lebar 390 piksel. Data QA dinonaktifkan setelah pengujian. [Dashboard AR](evidence/ar-ap-compact/2026-12-17/ar-dashboard.png) · [Dashboard AP](evidence/ar-ap-compact/2026-12-17/ap-dashboard.png)
+
+### Alasan pada kartu Isu Bank · 18 Desember 2026
+
+Kartu dan modal **Lihat Detail** menampilkan penyebab temuan dari bukti yang sudah dipakai oleh Rekonsiliasi Bank. Perubahan mencakup layanan penjelasan isu, Blade, dan CSS. Pencocokan dan pengelompokan temuan tetap mengikuti aturan yang sama. Perubahan ini tidak memerlukan migrasi.
+
+Pemeriksaan baca-saja pada database aktif untuk BCA SMA, 1–18 Desember, mengonfirmasi 35 temuan sisi bank dan 15 temuan sisi dokumen. OP #261200121 merujuk invoice AP DocEntry 14384 yang belum ada di snapshot SAP terpilih. Alokasi IP #261200203 ke invoice AR sudah terverifikasi. Tanggal jurnal 16 Desember berada di luar cakupan rekening koran disetujui, yang berakhir 10 Desember.
+
+Sebanyak 16 tes terfokus lulus dengan 223 assertion. Chrome memverifikasi kartu, pembukaan dan penutupan modal, serta tampilan 390 piksel dari HTML yang dirender lingkungan Testing dengan data sintetis. [Desktop](evidence/bank-issue-reasons/2026-12-18/isu-desktop.png) · [Rincian](evidence/bank-issue-reasons/2026-12-18/rincian-desktop.png) · [Mobile](evidence/bank-issue-reasons/2026-12-18/isu-mobile.png)
+
+Label lanjutan **Tanpa dokumen tujuan** dan **Dokumen tujuan belum bisa dicek** membedakan pembayaran tanpa dokumen yang tercantum dari pembayaran yang menyebut dokumen yang masih perlu diperiksa. Perubahan mencakup label filter, status, dan penjelasan di kartu serta modal. Sebanyak 16 tes terfokus lulus dengan 225 assertion. Chrome memverifikasi kedua label dan modal pada data sintetis, termasuk tampilan 390 piksel. [Desktop](evidence/bank-issue-wording/2026-12-18/isu-desktop.png) · [Rincian](evidence/bank-issue-wording/2026-12-18/rincian-desktop.png) · [Mobile](evidence/bank-issue-wording/2026-12-18/isu-mobile.png)
+
+### Satu tabel pada tab Isu Rekonsiliasi Bank · 18 Desember 2026
+
+Tab **Isu** langsung membuka tabel **Bank belum terhubung** dengan filter rekening, periode, serta AR/AP. Tautan lama ke tampilan **Dokumen SAP belum terhubung** membuka tabel yang tersedia. Controller hanya menyiapkan paginasi dan ringkasan untuk tabel yang ditampilkan. Klasifikasi pada layanan rekonsiliasi dan skema data tetap sama. Sebanyak 16 tes lulus dengan 280 assertion.
+
+Chrome Testing memverifikasi tautan lama, satu tabel, serta filter AP dengan periode yang sama. Data sintetis dinonaktifkan setelah pemeriksaan. [Tampilan Isu](evidence/bank-issue-single-view/2026-12-18/isu-bank.png)
+
+### Observasi lintas bank, jurnal dan AR/AP · 18 Desember 2026
+
+**Isu** memakai satu tabel observasi per rekening dan periode. Tabel menampilkan kesenjangan mutasi–JE, kekurangan bukti rekening koran atau SAP, dan sisa maupun status invoice pada relasi yang terverifikasi. Filter arah kas terpisah dari filter jenis bukti invoice, IP/OP, JE, DP, dan CM. Temuan saldo invoice diprioritaskan. Rincian menampilkan dokumen terkait, nominal, tanggal snapshot SAP, dan saldo historis bila tersedia.
+
+Perubahan membaca bukti rekening koran dan hasil analisis AR/AP yang sudah terverifikasi. Saldo snapshot tetap berlabel tanggal snapshot. Status matching, alokasi dan catatan SAP tidak ditulis dari halaman ini. Tidak ada migrasi. Sebanyak 22 tes lulus dengan 328 assertion, termasuk contoh AP dengan sisa Rp 0,25 setelah mutasi dan JE cocok, relasi DP dan CM, serta observasi mutasi tanpa snapshot SAP.
+
+Chrome Testing memverifikasi tabel tunggal, dialog rincian, filter jenis bukti dan arah, serta tampilan pada lebar 390 piksel. Data sintetis dinonaktifkan setelah pengujian. [Desktop](evidence/bank-issue-observations/2026-12-18/isu-desktop.png) · [Rincian](evidence/bank-issue-observations/2026-12-18/rincian-desktop.png) · [Mobile](evidence/bank-issue-observations/2026-12-18/isu-mobile.png)
+
+### Dashboard ringkas dan jarak panel bersama · 18 Desember 2026
+
+Dashboard menampilkan KPI, Analisis AR/AP, Progres Rekonsiliasi, Tindak Lanjut, dan Aktivitas Terbaru. Panel Tren Arus Kas, Weekly Budget, dan Closing Readiness dihapus dari Dashboard bersama data JSON dan kode interaksi grafiknya. Penerapan sumber global memperbarui pemilihan di header tanpa banner konfirmasi. Layout V3 memuat `workspace-spacing.css` untuk jarak tepi, jarak antarpanel, dan padding panel responsif. Perubahan tidak memerlukan migrasi.
+
+Sebanyak 31 tes terfokus lulus dengan 451 assertion. Chrome menguji 14 halaman yang dirender dari data Testing dalam 33 kombinasi halaman dan viewport, termasuk lebar 1.366, 1.024 dan 390 piksel. Pengujian memeriksa jarak tepi, overflow horizontal, isi Dashboard, dan pembukaan filter periode. Suite yang lebih luas masih melaporkan kegagalan pada ekspektasi lama Global Source dan Isu Bank serta mock retensi Dashboard. [Dashboard desktop](evidence/dashboard-workspace-spacing/2026-12-18/dashboard-1366.png) · [Dashboard mobile](evidence/dashboard-workspace-spacing/2026-12-18/dashboard-390.png) · [Rekonsiliasi AR](evidence/dashboard-workspace-spacing/2026-12-18/ar-1366.png) · [Hasil Chrome](evidence/dashboard-workspace-spacing/2026-12-18/browser-results.json)
+
+### Pemulihan jarak dan padding workspace · 18 Desember 2026
+
+Layout V3 kembali memakai jarak dan padding dari stylesheet masing-masing modul. Susunan Dashboard ringkas tetap aktif dengan grid responsif di `premium-dashboard.css`. Sebanyak 15 tes terfokus lulus dengan 220 assertion.
+
+Chrome memverifikasi Dashboard, AR, Bank, dan Dokumen Bank pada lebar 1.366 dan 390 piksel menggunakan data Testing. [Dashboard desktop](evidence/workspace-spacing-rollback/2026-12-18/dashboard-1366.png) · [Dashboard mobile](evidence/workspace-spacing-rollback/2026-12-18/dashboard-390.png)
+
+### Bahasa dan tampilan tab Isu yang lebih ringkas · 18 Desember 2026
+
+Daftar temuan menampilkan transaksi, masalah, nominal, dan langkah berikutnya dalam bahasa sehari-hari. **Jenis temuan** menyaring saldo tagihan, alokasi pembayaran, pencocokan bank, atau data belum lengkap. Jenis bukti teknis ada di **Filter lanjutan**. **Lihat Detail** memuat penjelasan dan memungkinkan pengguna membuka **Rincian bukti transaksi** sesuai dokumen yang tersedia.
+
+Perubahan mencakup presentasi dan filter pada controller, Blade, serta CSS. Kriteria pembacaan bukti dan status rekonsiliasi tetap memakai layanan yang sama. Sebanyak 22 tes lulus dengan 339 assertion, termasuk tagihan dengan sisa Rp 0,25 dan mutasi saat data SAP belum lengkap.
+
+Chrome Testing memverifikasi filter jenis temuan, pembukaan rincian bukti, dan tampilan ponsel tanpa scroll horizontal. Data sintetis dinonaktifkan setelah pengujian. [Desktop](evidence/bank-issue-plain-language/2026-12-18/isu-desktop.png) · [Rincian](evidence/bank-issue-plain-language/2026-12-18/rincian-desktop.png) · [Mobile](evidence/bank-issue-plain-language/2026-12-18/isu-mobile.png)
+
+### Temuan invoice AR/AP Open · 18 Desember 2026
+
+Tab **Temuan** memilih mutasi dan baris jurnal dengan nominal yang sudah cocok penuh serta relasi yang terbukti ke invoice AR/AP **Open** di SAP. Relasi diperoleh dari aplikasi yang terverifikasi atau rujukan invoice yang sah pada dokumen SAP. Sumber bukti dan hak akses tetap mengikuti rekening, perusahaan, sumber SAP, serta periode pilihan. Daftar menampilkan mutasi, jurnal dan invoice Open. Rincian tetap memuat saldo jika tersedia. Tautan Selisih & Issue dan Isu tetap membuka halaman ini. Perubahan tidak memerlukan migrasi atau transaksi finansial.
+
+Sebanyak 24 tes lulus dengan 314 assertion, termasuk invoice Closed, mutasi yang baru cocok sebagian, dan saldo pecahan pada invoice Open. Chrome Testing memverifikasi daftar, filter AR/AP, rincian, dan tampilan ponsel. Data sintetis dinonaktifkan setelah pengujian. [Desktop](evidence/bank-temuan-open-invoice/2026-12-18/temuan-desktop.png) · [Mobile](evidence/bank-temuan-open-invoice/2026-12-18/temuan-mobile.png)
+
+### Temuan membaca hasil matching aktif · 18 Desember 2026
+
+Temuan memakai hasil matching bertanda tangan dari snapshot yang sama meskipun analisis memakai cut-off lebih baru. Rentang mutasi, jurnal, dan tanggal aplikasi invoice tetap berlaku. Untuk PaymentInvoices tanpa tanggal tautan, tanggal posting pembayaran menjadi tanggal aplikasi jika lolos validasi terhadap dokumen sumber. Saat tabel kosong, halaman menampilkan jumlah mutasi cocok penuh dan jumlah invoice rujukan pembayaran yang belum ada di snapshot. Scope rekening, sumber, hak akses, dan status SAP Open tetap berlaku. Perubahan hanya pada jalur baca FAROS, tanpa migrasi atau penulisan data finansial.
+
+Pemeriksaan database Production secara read-only untuk rekening BCA SMA periode 1–10 Desember 2026 mencatat 97 mutasi cocok penuh, 0 relasi terverifikasi ke invoice Open, dan 19 invoice rujukan pembayaran belum tersedia pada snapshot (15 AR dan 4 AP). Sebanyak 27 tes lulus dengan 339 assertion, termasuk hasil matching dengan cut-off lebih baru, aplikasi di luar periode, dan invoice yang belum tersedia.
+
+Chrome Testing memverifikasi penjelasan hasil kosong, tabel dan rincian saat ada invoice Open, pembatasan AR/AP, dan tampilan ponsel. Data sintetis dinonaktifkan kembali. [Hasil kosong](evidence/bank-temuan-empty-state/2026-12-18/temuan-kosong.png)
+
+### Matching Bank dengan grup mutasi · 18 Desember 2026
+
+Worker Matching memeriksa grup sebelum pasangan satu-lawan-satu. Bukti grup memakai rincian nominal jurnal atau aplikasi pembayaran SAP, serta uraian dan pecahan pokok/biaya bank. Reservasi, perpindahan cadangan otomatis, dan perubahan status grup disimpan sebagai satu transaksi FAROS. Hold, draft, dan alokasi final menghalangi penggantian otomatis. Grup yang bersaing ditampilkan untuk review. Satu grup dapat diterima atau dilepas secara utuh. Auto Matched hanya mencadangkan kapasitas dan belum menerbitkan approval. Tidak ada migrasi.
+
+Simulasi baca-saja pada BCA SMA menemukan empat grup yang mencakup tujuh dari dua belas mutasi Perlu Review dan satu koreksi pada mutasi biaya Multi Spunindo yang sudah dicadangkan. Simulasi memverifikasi dua mutasi Dolopo dalam satu JE, dua grup Kariadi, dan pemisahan debit BPJS serta biaya. Group matching belum dijalankan terhadap Production dan worker queue FAROS tidak terdeteksi aktif ketika diperiksa.
+
+Lulus 39 tes dan 456 assertion untuk grup, Matching, Temuan, prioritas kandidat, dan reservasi. Tambahan pengujian alur reservasi, draft, dan hold pada Smart Matching menghasilkan 9 tes dengan 103 assertion, termasuk tes grup yang ikut dijalankan. Chrome Testing menampilkan satu baris per grup serta rincian mutasi dan GL pada desktop dan ponsel. Data sintetis dinonaktifkan setelah pengujian. [Desktop](evidence/bank-grouped-matching/2026-12-18/matching-grup-desktop.png) · [Ponsel](evidence/bank-grouped-matching/2026-12-18/matching-grup-mobile.png)
+
+### Bukti penerima transfer untuk invoice Cash · 18 Desember 2026
+
+Matching bank mengakui nama penerima transfer yang tercantum pada invoice AP jasa dengan pemasok Cash ketika OP, invoice, jurnal, nominal, tanggal, rekening, dan sumber SAP konsisten. Proyeksi bank menyimpan sidik nama dan rujukan invoice. Nomor rekening tujuan dan catatan lengkap tidak masuk payload pencocokan. Hasilnya tetap berupa cadangan untuk review dan approval, dengan aturan referensi sumber yang sama. Grup yang tertahan menampilkan alasan khusus sesuai hasil pemeriksaan kapasitas atau konflik. Pencarian setelah perubahan memakai revisi matching grup baru. Tidak ada migrasi.
+
+Pemeriksaan baca-saja Production mengonfirmasi mutasi klaim Rp 112.500 cocok ke JE 136428:0 dan Invoice AP 261100059, serta klaim Rp 286.000 cocok ke JE 136423:0 dan Invoice AP 261100082. Kedua pasangan memenuhi seluruh syarat dengan kebijakan referensi aktif saat pemeriksaan dan memperoleh 100/100. Run Production sebelumnya selesai dengan 97 Matched, 9 Perlu Review, dan 3 Unmatched. Status Production belum diubah oleh pemeriksaan ini.
+
+Sebanyak 39 tes lulus dengan 470 assertion, termasuk pencocokan penerima yang benar, penolakan nama berbeda atau catatan ambigu, tampilan bukti invoice, dan pemeriksaan bahwa nomor rekening tujuan tidak terbawa ke kandidat.
+
+### Pencocokan transfer keluar yang dicatat ke akun GL · 18 Desember 2026
+
+Matching mempertimbangkan uraian biaya BI-FAST dan klaim perjalanan dinas untuk transfer keluar SAP bertipe akun GL. Jurnal harus aktif, transfer memakai rekening GL yang dipetakan, tanggal posting dan nominal harus sama, serta identitas dari rekening koran dan konteks uraian SAP harus konsisten. Nama belakang yang dipakai sendiri memerlukan identitas tunggal pada katalog sumber dan tanggal perjalanan yang sama. Hasil hanya mencadangkan kapasitas untuk review dan approval FAROS. Aturan referensi tetap berlaku.
+
+Run Production yang diperiksa memuat 106 Matched, 1 Perlu Review, dan 2 Unmatched. Pembacaan ulang bukti memberi masing-masing skor 100/100 untuk biaya BI-FAST Rp 2.500 ke JE 136456:0, klaim Rp 74.000 ke JE 137073:0, dan klaim Rp 171.000 ke JE 136808:0. Jurnal lama yang dibatalkan serta biaya tanpa identitas yang sesuai tetap tersaring. Worker rekonsiliasi Production dimulai ulang secara kooperatif dan terverifikasi aktif; simulasi tidak membuat alokasi, draft, atau approval di Production.
+
+Sebanyak 41 tes lulus dengan 486 assertion, termasuk pembatalan, perbedaan tujuan atau tanggal klaim, biaya pihak lain, dan kebijakan referensi ketat.
+
+### Simpan Draft Alokasi Bank · 18 Desember 2026
+
+Log Production mencatat POST `bank.create` pada sumber 3 pukul 15.29 WIB berhenti setelah 30,2 detik dengan `PHP_EXECUTION_TIMEOUT`. Jalur matching sekarang memeriksa publikasi SAP secara penuh satu kali dan memakai indeks bank GL yang sama untuk dokumen serta alokasi. Formulir membawa revisi sumber aktif. Pemeriksaan sumber, hak akses, nominal, kapasitas, dan review/approval tetap berlaku. Katalog menunjukkan pesan kegagalan dari server ketika permintaan tidak berhasil. Tidak ada migrasi.
+
+Persiapan satu alokasi terhadap snapshot Production yang sama selesai dalam 13,9 detik pada pemeriksaan baca-saja. Chrome Testing berhasil membuka katalog, memilih dokumen, dan menerima konfirmasi draft tersimpan. Data sintetis dinonaktifkan setelah uji. Dua puluh tes alokasi, serah terima approval, dan integritas snapshot lulus dengan 186 assertion. Tiga tes grup di luar perubahan ini masih memakai argumen lama pada `BankGroupedMatching::documents()`. [Simpan Draft](evidence/bank-allocation-save/2026-12-18/simpan-draft.png)
+
+### Waktu muat Temuan Rekonsiliasi Bank · 18 Desember 2026
+
+Log Production mencatat empat permintaan Temuan sumber PMI berhenti dengan `PHP_EXECUTION_TIMEOUT`. Pemeriksaan baca-saja dengan cache kosong membutuhkan 63,5 detik, termasuk 57,2 detik untuk query baris snapshot SAP. Pembacaan bukti yang sudah diperiksa membutuhkan 1,6 detik dan menghasilkan satu temuan yang sama. Pemeriksaan memakai rekening 10 dan rentang 1 November hingga 18 Desember 2026.
+
+Controller Temuan sekarang mengantrekan verifikasi snapshot dan analisis AR/AP ke worker tampilan. Blade menampilkan status pemeriksaan dan tombol muat ulang dengan filter yang sama. Bukti terverifikasi tetap diperiksa terhadap sumber dan izin saat dibaca. Proses membaca hasil matching yang aktif. Perubahan tidak memerlukan migrasi atau perubahan data rekonsiliasi.
+
+Sebanyak 22 tes Temuan dan observasi invoice lulus dengan 296 assertion. Chrome Testing memeriksa status persiapan, job antrean database, muat ulang, hasil invoice Open, filter AR/AP, dan tampilan ponsel. Fixture dinonaktifkan setelah pengujian. Satu tes BankV3 tentang jumlah kasus gagal karena melihat dua kasus tambahan. Jalur sinkron sebelum perubahan menghasilkan kegagalan yang sama. [Status pemeriksaan](evidence/bank-temuan-worker/2026-12-18/temuan-menyiapkan-bukti.png)
+
+### Penyimpanan bukti dan beban worker Production · 18 Desember 2026
+
+Tiga migrasi penyimpanan bersama dijalankan di Testing dan Production pada MySQL 3306 setelah cadangan SQL Production lulus pemeriksaan SHA-256. Versi payload SAP, AR/AP, dan kandidat Matching baru memakai kompresi dan referensi berdasarkan identitas dalam namespace sumber. Batch pada publikasi SAP dan kandidat Matching mengurangi jumlah INSERT per baris di transaksi yang sama. Pembaca menerima bukti lama dan baru, memverifikasi payload terhadap hash asli, dan mempertahankan rujukan tiap hasil. Proyeksi Temuan terverifikasi disimpan terkompresi hingga 24 jam untuk lingkup identik. Prepared workspace AR/AP tetap dinonaktifkan pada konfigurasi lokal Production sehingga penerapan migrasi tidak menambah antrean tampilan AR/AP pada host dengan RAM terbatas.
+
+Pembersihan aktif menghapus 62 berkas cache kedaluwarsa berukuran besar dengan total 92.727.348 byte. Seratus baris SAP lama dikompaksi di Production sebagai batch awal. Semua hash baris lolos pembacaan ulang. Ukuran payload dan referensi batch berubah dari 416.600 menjadi 231.384 byte. Kelanjutan ditunda oleh pemeriksaan ruang kerja host. Laravel Scheduler memuat jadwal pembersihan dan kompaksi SAP, serta jadwal AR/AP yang sudah ada, pada 01.55–02.20 WIB. Ruang fisik InnoDB diukur terpisah dari ukuran payload. Tabel keuangan dan binlog dipertahankan.
+
+Sebanyak 72 tes SAP, Matching Bank, Temuan, dan optimasi penyimpanan lulus dengan 764 assertion. Tes pembersihan cache lulus dengan 8 assertion dan lima pengujian terarah setelah penyesuaian query lulus dengan 68 assertion. Worker SAP dan rekonsiliasi dimuat ulang secara kooperatif. Publikasi SAP sumber PMI yang aktif lolos pemeriksaan identitas dan tanda tangan. Volume dan durasi run Production baru dengan penyimpanan bersama masih perlu diukur ketika proses bisnis berikutnya selesai.
+
+### Outstanding invoice Open di Temuan · 19 Desember 2026
+
+Temuan membatasi hasil untuk mutasi yang cocok penuh dengan jurnal dan memiliki relasi invoice berstatus Open dengan outstanding SAP positif. Tabel menampilkan saldo SAP pada tanggal snapshot dan saldo Rekon AR/AP pada akhir periode jika terverifikasi. Selisih memakai aritmetika desimal dan tanggal pembanding yang sama. Status Open bersaldo nol dan saldo belum terverifikasi tampil sebagai ringkasan. Detail memuat total invoice, nilai yang diterapkan di SAP, dan bukti relasi. Jika hasil Rekon AR/AP belum tersedia, header SAP yang terautentikasi menyediakan saldo native untuk invoice dengan total, nilai yang diterapkan, dan mata uang yang valid. Invoice dengan penarikan uang muka mengikuti bukti saldo AR/AP terverifikasi.
+
+Sebanyak 25 tes Temuan dan observasi invoice lulus dengan 332 assertion. Chrome Testing memeriksa worker persiapan, saldo Rp 0,25 di tabel, rincian, filter AR/AP dan tampilan ponsel dengan data sintetis yang kemudian dinonaktifkan. Tes tautan ringkasan di tab Matching masih gagal pada label saldo. Pengulangan dengan proyeksi bank sebelum perubahan menghasilkan kegagalan yang sama. Perubahan dapat dikembalikan melalui patch aplikasi dan tampilan tanpa migrasi. [Tabel outstanding](evidence/bank-temuan-outstanding/2026-12-19/temuan-desktop.png)
+
+### Target waktu muat view Dashboard, Dokumen dan Rekonsiliasi · 19 Desember 2026
+
+Budget 1.000 ms diterapkan pada GET HTML Dashboard, Konsolidasi Saldo Bank, Dokumen Bank, Matching Bank, AR dan AP. Telemetri mencatat nama tab yang sudah divalidasi, durasi server, serta fase persiapan. Navigasi dalam FAROS memberi status setelah melewati ambang dan tetap menerima respons lengkap. Perintah `faros:performance:views` menampilkan jumlah sampel, P95, maksimum dan jumlah sampel yang melampaui target berdasarkan data terbaru.
+
+Pemeriksaan izin membaca pengguna aktif, peran aktif dan akses perusahaan dalam query gabungan. Ringkasan Dashboard melewati query riwayat yang dipakai halaman laporan terperinci. Konsolidasi membaca metadata kolom MySQL dalam satu query tanpa mengurangi pemeriksaan bukti. Dokumen Bank melewati pemeriksaan kesehatan scanner yang tidak dibutuhkan oleh view tersebut. Pemeriksaan kesehatan saat pemindaian dan aktivasi worker tetap berlaku. Blade telah diprakompilasi. Migrasi designation holding yang sudah ada dilengkapi hanya di Testing untuk menjalankan tes administrasi dan tab AP Holding.
+
+Chrome Testing mengukur 32 view dengan data sintetis yang kemudian dinonaktifkan. Sebanyak 30 mulai tampil dalam 1 detik; Dashboard utama dan Konsolidasi masih melewati ambang. Uji waktu tunggu buatan mengonfirmasi notifikasi muncul dan navigasi tetap selesai. Log Production 18–19 Desember memberi baseline 689 respons, dengan P95 tertinggi pada Dashboard utama 10,03 detik. Hasil Chrome tidak mengukur lamanya worker menyelesaikan semua bukti Production. [Pengukuran per view](evidence/view-load-budget/2026-12-19/view-load-times.md)
+
+Tes terarah untuk telemetri, administrasi, Dashboard, pemindaian dokumen, dan Statement V3 lulus 47 dari 50 kasus, dengan 3 kasus dilewati oleh suite dan 476 assertion. Batch tambahan Temuan masih mempunyai enam assertion yang mengharapkan tampilan dan penyaringan outstanding sebelumnya. Pengujian sinkron dan data Production penuh perlu diulang saat trafik bisnis berikutnya tersedia.
+
+### Tampilan hasil Temuan otomatis · 18 Desember 2026
+
+Jika snapshot belum memiliki proyeksi terverifikasi, permintaan tampilan mengembalikan status pemeriksaan sebelum memindai baris snapshot. Worker memeriksa bukti di latar belakang. Selama pemeriksaan berlangsung, permintaan pembaruan hanya memeriksa status. Setelah siap, hanya bagian hasil yang diperbarui dan perubahan yang belum dikirim pada form filter tetap tersedia. Jalur ini memakai izin dan pemeriksaan bukti yang sama.
+
+Pada probe baca-saja sumber PMI, tahap penentuan status saat cache kosong selesai dalam 23–138 ms. Angka itu mengukur tahap server sebelum worker memproses bukti. Pada sampel BCA SMA tanggal 1–18 Desember, filter AR atau AP turun dari 113 menjadi 94 kueri dengan hasil dan jumlah mutasi cocok yang sama. Tidak ada migrasi atau perubahan data rekonsiliasi.
+
+Sebanyak 21 kasus tes fitur Temuan lulus. Kasus yang sama juga lulus pada run yang menghasilkan fixture browser, dengan total 595 assertion dalam kedua run. Chrome memverifikasi status awal, respons menunggu 204, pembaruan hasil otomatis, filter yang sedang diedit, dan dialog detail menggunakan fixture sintetis. [Menyiapkan](evidence/bank-issue-loading/2026-12-18/menyiapkan.png) · [Hasil siap](evidence/bank-issue-loading/2026-12-18/siap-otomatis.png)
+
+### Pembacaan snapshot Temuan dan Bank-to-GL · 19 Desember 2026
+
+Pembaca snapshot per rekening memakai batch PDO lebih besar saat memori tersedia. Pemeriksaan publikasi, batas memori, dan isi proyeksi tetap berlaku. Tampilan Matching, Bank-to-GL, dan Temuan berbagi cache bukti terverifikasi untuk rekening dan publikasi yang sama. Ringkasan harian dan jalur penulisan rekonsiliasi tidak memakai cache bersama ini. Pemeriksaan hasil asinkron dilakukan setiap dua detik.
+
+Pada probe baca-saja PMI untuk publikasi dengan cut-off 18 Desember, kueri pengambilan baris snapshot turun dari 482 menjadi 193. Proyeksi tetap memuat 3.485 baris. Waktu pemeriksaan pertama bervariasi karena pembacaan metadata dan I/O. Setelah menyiapkan Bank-to-GL untuk tanggal 17 Desember, pembacaan bukti Temuan pada tanggal 18 Desember memakai publikasi yang sama dan selesai dalam 72–147 ms tanpa membaca ulang payload dari MySQL. Chrome dengan fixture sintetis memperbarui panel siap dalam 2,125 detik setelah memuat skrip polling. Angka ini mengukur pembaruan panel yang hasilnya sudah siap.
+
+Empat puluh tes terfokus lulus dengan 415 assertion. Lima kegagalan pada pemeriksaan tambahan BankSwitchPerformance dan SnapshotReadBudget direproduksi dengan kelas sebelum perubahan dan kelas setelah perubahan. Pemeriksaan memakai database QA yang sama dan batas memori CLI 512 MiB.
+
+### Temuan dengan outstanding persis sesuai mutasi · 19 Desember 2026
+
+Temuan memakai relasi JE ke invoice AR/AP Open dan menampilkan invoice hanya bila outstanding SAP positif sama persis dengan nominal mutasi bank yang terkait. Setiap mutasi dibandingkan sendiri. Tabel menampilkan outstanding SAP dan tanggalnya. Saldo pembanding AR/AP serta bukti relasi tersedia di **Lihat Detail**. Perubahan hanya pada pembacaan laporan dan tampilannya.
+
+Pemeriksaan baca-saja PMI untuk periode 1–18 Desember mendapati 91 mutasi cocok penuh dengan jurnal dan 0 temuan dengan nominal yang sama. Sebanyak 54 invoice rujukan belum tersedia di snapshot. Seluruh 28 tes terfokus lulus dengan 359 assertion. Chrome dengan data QA memverifikasi mutasi Rp 300.000, JE, outstanding SAP Rp 300.000, dan pembukaan dialog pada desktop dan mobile. [Desktop](evidence/bank-temuan-exact-outstanding/2026-12-19/temuan-1366.png) · [Mobile](evidence/bank-temuan-exact-outstanding/2026-12-19/temuan-390.png)

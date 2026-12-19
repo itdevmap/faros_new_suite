@@ -132,13 +132,13 @@ class BankReconciliation
     {
         $e = app(SnapshotEvidence::class)->readBank($snapshotId, $accountId, $cutoff);
         $a = $this->account($accountId, $e);
+        $lines = $this->lines($e, $a, $cutoff);
         $documents = [];
         if (isset($input['document_allocations'])) {
             if (! is_string($input['allocation_bank_transaction_id'] ?? null) || isset($input['allocations'])) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
-            $documents = app(BankAllocationDocuments::class)->resolve($e, $a, $cutoff, $input['allocation_bank_transaction_id'], $input['document_allocations']);
+            $documents = app(BankAllocationDocuments::class)->resolve($e, $a, $cutoff, $input['allocation_bank_transaction_id'], $input['document_allocations'], $lines);
             $input['allocations'] = $documents['allocations'];
         }
-        $lines = $this->lines($e, $a, $cutoff);
         if (! is_array($input['allocations'] ?? null) || ! $input['allocations'] || count($input['allocations']) > 100) {
             throw new DomainException('BANK_ALLOCATIONS_REQUIRED');
         }
@@ -193,7 +193,7 @@ class BankReconciliation
     }
 
     /** One bounded analysis batch; no cross-request cache and no authority to publish allocations. */
-    public function bankBatch(iterable $transactions, string $cutoff): array
+    public function bankBatch(iterable $transactions, string $cutoff, bool $useDisplayProof = false): array
     {
         $proofs = $out = $accounts = [];
         foreach ($transactions as $tx) {
@@ -208,7 +208,9 @@ class BankReconciliation
                 if ($statement->status !== 'approved' || $snap->company_id !== $a->company_id || $snap->bank_account_id !== $a->id || $snap->environment !== $a->environment || ! hash_equals($snap->content_hash, app(SnapshotEvidence::class)->hash($snap->payload))) {
                     throw new DomainException('BANK_STATEMENT_EVIDENCE');
                 }
-                $checked = app(StatementEvidence::class)->check($statement);
+                $checked = $useDisplayProof
+                    ? app(BankDisplayReadScope::class)->statementProof($statement)
+                    : app(StatementEvidence::class)->check($statement);
                 if (! $checked['validation']['validated']) { throw new DomainException('BANK_STATEMENT_EVIDENCE'); }
                 $proofs[$sid] = ['rows' => collect($checked['rows'])->keyBy('source_row'), 'links' => DB::table('statement_transaction_links')->where('approved_statement_snapshot_id', $sid)->pluck('source_row', 'bank_transaction_id')];
             }
@@ -356,13 +358,20 @@ class BankReconciliation
     {
         if ($cutoff > $projectionCutoff) { throw new DomainException('BANK_COMPARISON_WINDOW'); }
         $projection = app(BankWorkspaceProjection::class)->read($actor, $accountId, $snapshotId, $projectionCutoff, dailyOnly: true, deferBuild: $deferBuild);
+
+        return $this->comparisonFromProjection($accountId, $projection, $statementSnapshotId, $cutoff);
+    }
+
+    /** Compare an approved statement against an authenticated display projection for the same request. */
+    public function comparisonFromProjection(int $accountId, array $projection, string $statementSnapshotId, string $cutoff): array
+    {
         $a = $this->account($accountId, $projection['evidence']);
         $lines = array_filter($projection['lines'], fn ($line) => $line['date'] <= $cutoff);
-        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff)
+        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff, useDisplayProof: true)
             + ['refreshing' => $projection['refreshing'] ?? false, 'prepared_at' => $projection['prepared_at'] ?? null];
     }
 
-    private function comparison(BankAccount $a, array $e, array $lines, string $statementSnapshotId, string $cutoff): array
+    private function comparison(BankAccount $a, array $e, array $lines, string $statementSnapshotId, string $cutoff, bool $useDisplayProof = false): array
     {
         $s = ApprovedStatementSnapshot::findOrFail($statementSnapshotId);
         $p = $s->payload;
@@ -370,7 +379,13 @@ class BankReconciliation
             throw new DomainException('BANK_COMPARISON_WINDOW');
         }
         $statement = BankStatement::findOrFail($s->bank_statement_id);
-        if ($statement->status !== 'approved' || ! app(StatementEvidence::class)->check($statement)['validation']['validated']) {
+        if ($statement->status !== 'approved') {
+            throw new DomainException('BANK_STATEMENT_EVIDENCE');
+        }
+        $proof = $useDisplayProof
+            ? app(BankDisplayReadScope::class)->statementProof($statement)
+            : app(StatementEvidence::class)->check($statement);
+        if (! $proof['validation']['validated']) {
             throw new DomainException('BANK_STATEMENT_EVIDENCE');
         }
         $movement = D::sum(array_column(array_filter($lines, fn ($l) => $l['date'] >= $s->period_start), 'signed'));

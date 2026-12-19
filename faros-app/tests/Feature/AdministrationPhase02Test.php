@@ -41,6 +41,11 @@ class AdministrationPhase02Test extends TestCase
             }
             $response->assertDontSee('@include', false)->assertDontSee('@foreach', false)->assertDontSee('@endif', false);
             $this->assertSame(4, substr_count($response->getContent(), 'class="v3-kpi"'));
+            if ($tab === 'Roles') {
+                $response->assertSee('data-table-scroll', false)
+                    ->assertSee('<th scope="col">Menu / Tindakan</th>', false)
+                    ->assertSee('<th scope="row">Rekening Koran</th>', false);
+            }
         }
         $this->get('/workspace/administration?tab=Unknown')->assertNotFound();
         $this->get('/workspace/administration?tab[]=Roles')->assertNotFound();

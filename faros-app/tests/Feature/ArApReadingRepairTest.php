@@ -75,6 +75,71 @@ class ArApReadingRepairTest extends TestCase
         $this->assertSame('0.0000',$p['portfolio']['open']);$this->assertNotSame('MATCHED',$p['matching_status']);$this->assertContains('SETTLEMENT_DOWNPAYMENT_CONTRACT_UNVERIFIED',$p['reasons']);
     }
     #[DataProvider('modules')]
+    public function test_closed_invoice_shows_recorded_references_without_drawing_settlement(string $module): void
+    {
+        $ar = $module === 'ar';
+        $family = $ar ? 'Invoices' : 'PurchaseInvoices';
+        $paymentFamily = $ar ? 'IncomingPayments' : 'VendorPayments';
+        $objects = $this->objectsFor($module);
+        $objects[$paymentFamily] = [];
+        $objects[$family][0]['DocumentStatus'] = 'bost_Close';
+        $objects[$family][0]['TransNum'] = 932;
+        $objects[$family][0]['DownPaymentsToDraw'] = [['DocEntry' => 905, 'AmountToDraw' => '200000']];
+        $objects[$family][0]['DocumentReferences'] = [
+            ['refObjType' => 'rot_JournalEntry', 'refDocEntr' => 933],
+            ['refObjType' => 'rot_JournalEntry', 'refDocEntr' => 933],
+            ['ReferencedObjectType' => $ar ? 'rot_IncomingPayments' : 'rot_OutgoingPayments', 'ReferencedDocEntry' => 902, 'ReferencedDocNumber' => 200902],
+            ['refObjType' => $ar ? 14 : 19, 'refDocNum' => 903],
+            ['refObjType' => 'rot_ExternalDocument', 'refDocEntr' => 934],
+            ['refObjType' => 'rot_JournalEntry', 'docEntry' => 999],
+        ];
+        $objects['JournalEntries'][] = [
+            'JdtNum' => 933, 'ReferenceDate' => '2026-11-01', 'OriginalJournal' => 'ttJournalEntry',
+            'JournalEntryLines' => [['AccountCode' => 'OTHER', 'ShortName' => 'OTHER', 'Debit' => '100', 'Credit' => '0']],
+        ];
+
+        $this->sap = $this->snapshot($objects);
+        $engine = $this->engine($module);
+        $run = $engine->request($this->maker, [
+            'sap_snapshot_id' => $this->sap->id,
+            'cutoff' => '2026-11-02', 'currency' => 'IDR', 'request_key' => (string) \Illuminate\Support\Str::uuid(),
+        ], false);
+        $engine->execute($run->id);
+
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $page = $this->get('/workspace/'.$module.'?'.http_build_query([
+            'tab' => 'Daftar Invoice', 'cutoff' => '2026-11-02', 'currency' => 'IDR',
+            'matching_status' => \App\Services\Reconciliation\ClosedInvoiceStatus::KEY,
+        ]))->assertOk()
+            ->assertSee('Tercatat di invoice · Detail belum tersedia')
+            ->assertSee('200902')
+            ->assertDontSee('Alokasi terbukti');
+
+        $invoice = $page->viewData('selectedData');
+        $this->assertSame('CLOSED', $invoice['sap_status']);
+        $this->assertSame('0.0000', $invoice['portfolio']['open']);
+        $this->assertSame([], $invoice['applications']);
+        $this->assertCount(5, $invoice['source_links']);
+        $links = collect($invoice['source_links'])->whereNotNull('source_key')->keyBy('source_key');
+        $this->assertFalse($links['932']['target_available']);
+        $this->assertTrue($links['933']['target_available']);
+        $this->assertSame('2026-11-01', $links['933']['date']);
+        $this->assertFalse($links['902']['target_available']);
+        $this->assertFalse($links['905']['target_available']);
+        foreach ($invoice['source_links'] as $link) {
+            $this->assertTrue($link['recorded_on_invoice']);
+            $this->assertFalse($link['settlement_verified']);
+            $this->assertNull($link['applied_amount']);
+        }
+
+        $html = \Dom\HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR, 'UTF-8');
+        $this->assertNotNull($html->querySelector('.ar-detail-facts .ar-status-closed-unmatched'));
+        $details = $html->querySelector('.ar-source-analysis[open]');
+        $this->assertNotNull($details);
+        $this->assertSame(5, $details->querySelectorAll('[data-invoice-source-reference]')->length);
+    }
+
+    #[DataProvider('modules')]
     public function test_duplicate_payment_is_fully_quarantined_while_unrelated_source_match_survives(string $module):void {
         $o=$this->conflictingPayment($module);$payments=$module==='ar'?'IncomingPayments':'VendorPayments';$o[$payments][1]['PaymentInvoices'][]=$o[$payments][1]['PaymentInvoices'][0];
         $data=$this->engine($module)->calculate($this->evidence($o,$module),'2026-11-02','IDR');$family=$module==='ar'?'Invoices':'PurchaseInvoices';$rows=collect($data['documents'])->where('family',$family)->keyBy('source_key');

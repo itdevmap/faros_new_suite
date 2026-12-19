@@ -50,12 +50,13 @@ class BankReconciliationController extends Controller
 
     private function summaryRead(Request $r)
     {
-        $f=$r->validate(['account_id'=>'required|integer|min:1','snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','statement_snapshot_id'=>'nullable|uuid']);
+        $f=$r->validate(['account_id'=>'required|integer|min:1','snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','statement_snapshot_id'=>'nullable|uuid',
+            'period_start'=>'nullable|date_format:Y-m-d|before_or_equal:cutoff']);
         $account=BankAccount::where('is_active',true)->findOrFail($f['account_id']);
         app(AccessControl::class)->authorize($r->user(),'bank.match.view',$account->company_id);
         $snapshot=SapSnapshot::where('company_id',$account->company_id)->where('sap_data_source_id',$account->sap_data_source_id)->where('environment',$account->environment)->findOrFail($f['snapshot_id']);
         try {
-            $bankSummary=app(\App\Services\Reconciliation\BankWorkspaceSummary::class)->read($r->user(),$account,$snapshot,$f['cutoff'],$f['statement_snapshot_id']??null,deferBuild:true);
+            $bankSummary=app(\App\Services\Reconciliation\BankWorkspaceSummary::class)->read($r->user(),$account,$snapshot,$f['cutoff'],$f['statement_snapshot_id']??null,deferBuild:true,periodStart:$f['period_start']??null);
             return response()->json(['html'=>view('workspace.pages.bank-summary',['bankSummary'=>$bankSummary,'account'=>$account,'snapshot'=>$snapshot,'cutoff'=>$f['cutoff'],'environment'=>$account->environment])->render(),'pending'=>(($bankSummary['movement_overview']['pending']??false)||($bankSummary['difference']['reason_code']??null)==='BANK_PROJECTION_PENDING'),'source_revision'=>$r->attributes->get('faros.context')['revision']??null])->header('Cache-Control','private, no-store');
         } catch (DomainException $e) { return response()->json(['message'=>OperationMessage::forCode($e->getMessage())],422)->header('Cache-Control','private, no-store'); }
     }
@@ -113,7 +114,7 @@ class BankReconciliationController extends Controller
 
     public function page(Request $r, array $definition, string $tab)
     {
-        if ($tab === 'Bank-to-GL') {
+        if (in_array($tab, ['Matching', 'Bank-to-GL', 'Selisih & Issue'], true)) {
             return app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn () => $this->pageRead($r, $definition, $tab));
         }
         return $this->pageRead($r, $definition, $tab);
@@ -131,6 +132,12 @@ class BankReconciliationController extends Controller
             $access->authorize($r->user(), 'bank.match.view');
         }
         $f = $r->validate(['environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
+        if ($tab === 'Matching') {
+            $f += \App\Http\BankMatchingPeriod::filters($r);
+            if (isset($f['period_end'])) {
+                $f['cutoff'] = $f['period_end'];
+            }
+        }
         $environment = $f['environment'] ?? (config('faros.data_partition'));
         $accounts = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('id')->limit(100)->get();
         $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
@@ -142,6 +149,12 @@ class BankReconciliationController extends Controller
         $snapshots = $snapshotScope?->clone()->withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])
             ->inPublicationOrder()->limit(100)->get() ?? collect();
         $snapshot = isset($f['snapshot_id']) ? $snapshotScope?->findOrFail($f['snapshot_id']) : $snapshots->first();
+        if ($tab === 'Matching' && ! isset($f['snapshot_id']) && isset($f['period_end'])) {
+            $snapshot = $snapshots->first(fn ($s) => $s->period_start <= ($f['period_start'] ?? $f['period_end'])
+                && $s->period_end >= $f['period_end'])
+                ?? $snapshots->first(fn ($s) => $s->period_start <= $f['period_end'] && $s->period_end >= $f['period_end'])
+                ?? $snapshot;
+        }
         if ($snapshot && ! $snapshots->contains('id', $snapshot->id)) {
             $snapshots->prepend($snapshot);
         }
@@ -164,8 +177,24 @@ class BankReconciliationController extends Controller
         }
         if (isset($f['snapshot_id']) && ! $snapshot) {
             abort(404);
-        }$cutoff = $f['cutoff'] ?? $snapshot?->period_end ?? now('Asia/Jakarta')->toDateString();
+        }
+        $cutoff = $f['cutoff'] ?? $snapshot?->period_end ?? now('Asia/Jakarta')->toDateString();
+        $start = $f['period_start'] ?? $snapshot?->period_start ?? min($cutoff, substr($cutoff, 0, 7).'-01');
+        if (isset($f['period_start']) && $start > $cutoff) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'period_start' => 'Tanggal Dari harus sama dengan atau sebelum tanggal Sampai.',
+            ]);
+        }
+        $periodCoverageWarning = $tab === 'Matching' && isset($f['period_start'], $f['period_end'])
+            && (! $snapshot || $snapshot->period_start > $start || $snapshot->period_end < $cutoff);
+        if ($periodCoverageWarning && ! isset($f['snapshot_id']) && $snapshot
+            && $snapshot->period_end >= $start && $snapshot->period_end < $cutoff) {
+            $cutoff = $snapshot->period_end;
+        }
         $transactionQuery = BankTransaction::whereIn('company_id', $ids)->where('environment', $environment)->where('bank_account_id', $account?->id ?? 0)->where('transaction_date', '<=', $cutoff)->when($snapshot, fn ($q) => $q->where('transaction_date', '>=', $snapshot->period_start))->when($f['q'] ?? null, fn ($q, $search) => $q->where('id', 'like', str_replace(['%', '_'], ['\\%', '\\_'], $search).'%'));
+        if (isset($f['period_start'])) {
+            $transactionQuery->where('transaction_date', '>=', $start);
+        }
         if (! empty($f['matching_status'])) {
             $status = $f['matching_status'];
             $matching = \App\Models\BankMatchCurrent::select('bank_transaction_id');
@@ -184,10 +213,13 @@ class BankReconciliationController extends Controller
             abort_unless($tab === 'Matching' && $account && $snapshot && config('v2.matching_workbench') && config('v2.matching'), 404);
             $transactionQuery->whereIn('id', $workbenchService->bankCandidatesForGl($account, $snapshot->id, $cutoff, $glKey));
         }
-        $transactions = (clone $transactionQuery)->orderBy('transaction_date')->orderBy('id')->paginate((int) ($f['per_page'] ?? 15))->withQueryString();
+        $bankToGl = $tab === 'Bank-to-GL';
+        $transactions = $bankToGl
+            ? new LengthAwarePaginator([], 0, 15)
+            : (clone $transactionQuery)->orderBy('transaction_date')->orderBy('id')->paginate((int) ($f['per_page'] ?? 15))->withQueryString();
         $selected = isset($f['bank_transaction_id']) ? (clone $transactionQuery)->findOrFail($f['bank_transaction_id']) : $transactions->first();
         $engine = app(BankReconciliation::class);
-        $evidence = $error = $comparison = $case = $bankGlAnalysis = $bankBalanceOverview = null;
+        $evidence = $error = $comparison = $case = $bankGlAnalysis = null;
         $bankGlPending = false;
         $allCandidates = [];
         $context = [];
@@ -200,8 +232,6 @@ class BankReconciliationController extends Controller
                     $evidence=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$cutoff);
                     $bankGlAnalysis=app(\App\Services\Reconciliation\BankGlAnalysis::class)->read($r->user(),$account,$snapshot->id,$cutoff,$f['statement_snapshot_id']??null,['bank_page'=>$pages['bank_gl_page']??1,'gl_page'=>$pages['gl_gl_page']??1,'day_page'=>$pages['day_gl_page']??1,'pair_page'=>$pages['pair_gl_page']??1],deferBuild:$deferDisplay);
                     $comparison=$bankGlAnalysis['comparison']??null;
-                    $bankBalanceOverview=app(\App\Services\Reconciliation\BankBalanceOverview::class)->read($r->user(),$snapshot->id,$cutoff,$comparison['window'][1]??$cutoff,$bankGlAnalysis['statement_id']??null);
-                    $bankGlPending = collect($bankBalanceOverview['groups'])->flatMap(fn($group) => $group['rows'])->contains(fn($row) => $row['pending']);
                 } elseif (config('v2.matching_workbench') && config('v2.matching') && $tab === 'Matching') {
                     $workbench = $workbenchService->data($r->user(), $account, $snapshot->id, $cutoff, $transactions, $selected, $r->boolean('all_candidates'), $glKey);
                     $evidence = $workbench['context'];
@@ -245,7 +275,9 @@ class BankReconciliationController extends Controller
         }
         $page = (int) ($f['candidate_page'] ?? 1);
         $candidates = new LengthAwarePaginator(array_slice($allCandidates, ($page - 1) * 15, 15), count($allCandidates), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'candidate_page']);
-        $cases = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->orderByDesc('created_at')->paginate(10, ['*'], 'cases_page')->withQueryString();
+        $cases = $bankToGl
+            ? new LengthAwarePaginator([], 0, 10)
+            : ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->orderByDesc('created_at')->paginate(10, ['*'], 'cases_page')->withQueryString();
         if (isset($f['case_id'])) {
             $case = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->findOrFail($f['case_id']);
             foreach ($case->payload['company_ids'] ?? [] as $company) {
@@ -266,17 +298,23 @@ class BankReconciliationController extends Controller
         $bankSummary = $summaryService->empty();
         if ($tab === 'Matching') {
             try {
-                $bankSummary = $summaryService->read($r->user(), $account, $snapshot, $cutoff, $f['statement_snapshot_id'] ?? null, deferBuild: $deferDisplay, deferOtherAccounts: true);
+                $bankSummary = $summaryService->read($r->user(), $account, $snapshot, $cutoff, $f['statement_snapshot_id'] ?? null, deferBuild: $deferDisplay, deferOtherAccounts: true, periodStart: $f['period_start'] ?? null);
             } catch (DomainException $ex) {
                 $error ??= OperationMessage::forCode($ex->getMessage());
             }
+            if ($account && $snapshot && $error === null && $cutoff >= $snapshot->period_start && $cutoff <= $snapshot->period_end) {
+                \App\Http\BankMatchingPeriod::remember($r, array_filter([
+                    'account_id' => $account->id, 'snapshot_id' => $snapshot->id, 'cutoff' => $cutoff,
+                    'period_start' => $f['period_start'] ?? null, 'period_end' => isset($f['period_end']) ? $cutoff : null,
+                ]));
+            }
         }
-        app(AuditTrailService::class)->append('bank', 'bank.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $transactions->count(), 'summary_total' => $bankSummary['counts']['total'], 'summary_matched' => $bankSummary['counts']['matched'], 'summary_review' => $bankSummary['counts']['review'], 'summary_unmatched' => $bankSummary['counts']['unmatched'], 'gl_compared' => $bankGlAnalysis['gl_allocation']['total']??0, 'bank_gl_open_bank' => $bankGlAnalysis['bank_allocation']['open_count']??0, 'bank_gl_open_journals' => $bankGlAnalysis['gl_allocation']['open_count']??0, 'balance_overview_accounts' => array_sum(array_column($bankBalanceOverview['groups']??[], 'account_count'))], 'environment' => $environment]);
+        app(AuditTrailService::class)->append('bank', 'bank.workspace_viewed', 'bank_account', $account?->id, $r->user()->id, $account?->company_id, after: ['counts' => ['visible' => $bankToGl ? count($bankGlAnalysis['pairs']['rows'] ?? []) : $transactions->count(), 'summary_total' => $bankSummary['counts']['total'], 'summary_matched' => $bankSummary['counts']['matched'], 'summary_review' => $bankSummary['counts']['review'], 'summary_unmatched' => $bankSummary['counts']['unmatched'], 'gl_compared' => $bankGlAnalysis['gl_allocation']['total']??0, 'bank_gl_open_bank' => $bankGlAnalysis['bank_allocation']['open_count']??0, 'bank_gl_open_journals' => $bankGlAnalysis['gl_allocation']['open_count']??0], 'environment' => $environment]);
         $operational = true;
         $module = 'bank';
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
 
-        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlPending', 'bankGlAnalysis', 'bankBalanceOverview', 'bankPeriodAlternative', 'bankPeriodDefaulted', 'glKey')));
+        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlPending', 'bankGlAnalysis', 'bankPeriodAlternative', 'bankPeriodDefaulted', 'periodCoverageWarning', 'glKey')));
     }
 
     public function handoff(Request $r, \App\Services\Reconciliation\BankDocumentHandoff $handoffs)
@@ -315,7 +353,12 @@ class BankReconciliationController extends Controller
         } catch (DomainException $e) {
             app(AuditTrailService::class)->append('bank', 'bank.operation_rejected', 'bank_reconciliation', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^(RECON|BANK|DECIMAL)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'BANK_POLICY_REJECTED']);
 
-            return back()->with('control_error', OperationMessage::forCode($e->getMessage()));
+            $redirect = back()->with('control_error', OperationMessage::forCode($e->getMessage()));
+            if (($input['kind'] ?? null) === 'transfer') {
+                $redirect->withInput($r->only('kind', 'left', 'right'));
+            }
+
+            return $redirect;
         }
     }
 

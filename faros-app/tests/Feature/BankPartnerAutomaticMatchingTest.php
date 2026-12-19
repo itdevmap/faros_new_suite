@@ -38,11 +38,11 @@ class BankPartnerAutomaticMatchingTest extends TestCase
         $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');$r=$this->runMatching();
         $result=BankMatchResult::where('bank_matching_run_id',$r->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();$this->assertSame('UNIQUE_EXACT_PROVISIONAL',$result->reason_code);$this->assertSame($this->source->id.':2:0',$result->payload['selected_economic_key']);
     }
-    public function test_same_partner_two_equal_payments_stays_ambiguous():void
+    public function test_same_partner_two_equal_payments_reserves_one_candidate():void
     {
         $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=21;$this->objects['JournalEntries'][]=$copy;$doc=$this->objects['IncomingPayments'][0];$doc['DocEntry']=21;$this->objects['IncomingPayments'][]=$doc;
-        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');$r=$this->runMatching();$this->assertSame('AMBIGUOUS',BankMatchResult::where('bank_matching_run_id',$r->id)->where('bank_transaction_id',$this->tx[0]->id)->sole()->matching_status);
-        $this->assertSame(0,BankAllocationReservation::where('bank_transaction_id',$this->tx[0]->id)->where('state','ACTIVE')->count());
+        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');$r=$this->runMatching();$this->assertSame('CAPACITY_EXACT_PROVISIONAL',BankMatchResult::where('bank_matching_run_id',$r->id)->where('bank_transaction_id',$this->tx[0]->id)->sole()->reason_code);
+        $this->assertSame(1,BankAllocationReservation::where('bank_transaction_id',$this->tx[0]->id)->where('state','ACTIVE')->count());
     }
     public function test_same_name_for_different_native_codes_never_automatches():void
     {
@@ -51,8 +51,8 @@ class BankPartnerAutomaticMatchingTest extends TestCase
     }
     public function test_changed_cutoff_replaces_only_own_unclaimed_proposal_with_signed_history_preserved():void
     {
-        $a=$this->runMatching();$old=BankMatchResult::where('bank_matching_run_id',$a->id)->get()->pluck('content_hash','id')->all();$ids=BankAllocationReservation::whereIn('bank_match_result_id',array_keys($old))->pluck('id');$b=$this->runMatching('2026-11-03');
-        $this->assertNotSame($a->id,$b->id);$this->assertSame($old,BankMatchResult::whereIn('id',array_keys($old))->get()->pluck('content_hash','id')->all());$this->assertSame(2,BankAllocationReservation::whereIn('id',$ids)->where('state','RELEASED')->count());$this->assertSame(2,BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count());
+        $a=$this->runMatching();$old=BankMatchResult::where('bank_matching_run_id',$a->id)->orderBy('id')->pluck('content_hash','id')->all();$ids=BankAllocationReservation::whereIn('bank_match_result_id',array_keys($old))->pluck('id');$b=$this->runMatching('2026-11-03');
+        $this->assertNotSame($a->id,$b->id);$this->assertSame($old,BankMatchResult::whereIn('id',array_keys($old))->orderBy('id')->pluck('content_hash','id')->all());$this->assertSame(2,BankAllocationReservation::whereIn('id',$ids)->where('state','RELEASED')->count());$this->assertSame(2,BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count());
         $this->assertSame(2,BankMatchCurrent::where('bank_account_id',$this->account->id)->where('matching_status','MATCHED')->where('workflow_status','READY_FOR_REVIEW')->count());
         foreach(BankAllocationReservation::where('bank_account_id',$this->account->id)->get() as $reservation)app(\App\Services\Reconciliation\BankReservations::class)->verify($reservation);
     }
@@ -94,5 +94,50 @@ class BankPartnerAutomaticMatchingTest extends TestCase
             $doc=$this->objects['IncomingPayments'][0];$doc['DocEntry']=1000+$i;$doc['CardCode']='OTHER_'.$i;$doc['CardName']='Other Merchant '.$i;$this->objects['IncomingPayments'][]=$doc;
         }
         $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');$r=$this->runMatching();$result=BankMatchResult::where('bank_matching_run_id',$r->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();$this->assertSame('UNIQUE_EXACT_PROVISIONAL',$result->reason_code);$this->assertFalse($result->payload['candidate_search_truncated']);
+    }
+
+    public function test_cash_supplier_uses_the_named_invoice_payee_without_exporting_the_invoice_note(): void
+    {
+        // The bank statement identifies a known partner. The payment was posted against Cash.
+        $known=$this->objects['VendorPayments'][0];
+        $known['DocEntry']=31;
+        $known['TransferSum']='1';
+        $this->objects['VendorPayments'][]=$known;
+        $this->objects['VendorPayments'][0]=array_replace($known, [
+            'DocEntry'=>30, 'CardCode'=>'GENERIC_CASH', 'CardName'=>'Cash', 'TransferSum'=>'300000',
+            'PaymentInvoices'=>[['InvoiceType'=>'it_PurchaseInvoice','DocEntry'=>40,'SumApplied'=>'300000']],
+        ]);
+        $this->objects['PurchaseInvoices']=[[
+            'DocEntry'=>40, 'DocNum'=>19001, 'DocDate'=>'2026-11-01', 'DocCurrency'=>'IDR',
+            'DocType'=>'dDocument_Service', 'CardCode'=>'GENERIC_CASH', 'CardName'=>'Cash',
+            'Cancelled'=>'tNO', 'DocTotal'=>'300000',
+            'Comments'=>'Klaim ditransfer ke Rek BCA No Rek 0000000123 an Test Payment.',
+        ]];
+        $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');
+        $run=$this->runMatching();
+        $result=BankMatchResult::where('bank_matching_run_id',$run->id)->where('bank_transaction_id',$this->tx[1]->id)->sole();
+        $payload=BankMatchCandidate::where('bank_match_result_id',$result->id)->where('eligible',true)->sole()->payload;
+        $this->assertSame('MATCHED',$result->matching_status);
+        $this->assertSame('INVOICE_PAYEE_EXACT_PROVISIONAL',$result->reason_code);
+        $this->assertSame('sap_invoice_payee',$payload['business_partner_verification']['method']);
+        $this->assertSame(19001,$payload['invoice_payee']['invoice_number']);
+        $this->assertStringNotContainsString('0000000123',json_encode($payload,JSON_THROW_ON_ERROR));
+        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
+            'tab'=>'Matching', 'account_id'=>$this->account->id, 'snapshot_id'=>$this->sap->id,
+            'cutoff'=>'2026-11-02', 'bank_transaction_id'=>$this->tx[1]->id,
+        ]))->assertOk()->assertSee('Penerima transfer cocok dengan Invoice AP #19001')->assertDontSee('0000000123');
+
+        $graph=app(\App\Services\Reconciliation\BankCandidateGraph::class);
+        $e=app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');
+        $wrongName=clone $this->tx[1];
+        $wrongName->description='Transfer kepada orang lain';
+        $assessment=$graph->evaluate($wrongName,$graph->index($e,$this->account,'2026-11-02')['3:0'],'300000','300000','2026-11-02',true);
+        $this->assertFalse($assessment['hard_constraints']['invoice_payee_consistent']);
+        $this->assertFalse($assessment['eligible']);
+
+        $payee=app(\App\Services\Reconciliation\BankInvoicePayee::class);
+        $invoice=$this->objects['PurchaseInvoices'][0];
+        $this->assertNull($payee->project(array_replace($invoice,['Comments'=>'Perjalanan a.n. Test Payment.'])));
+        $this->assertNull($payee->project(array_replace($invoice,['Comments'=>$invoice['Comments'].' '.$invoice['Comments']])));
     }
 }

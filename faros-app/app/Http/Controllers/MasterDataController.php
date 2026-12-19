@@ -51,10 +51,14 @@ class MasterDataController extends Controller
             'status' => ['nullable', Rule::in(['active', 'inactive'])],
             'bank_id' => ['nullable', 'integer', 'min:1'],
             'edit' => ['nullable', 'integer', 'min:1'],
+            'show_account' => ['nullable', 'integer', 'min:1'],
             'candidate' => ['nullable', 'integer', 'min:0', 'max:24'],
         ]);
         $environment = self::environment();
         $manage = $access->allows($request->user(), 'admin.companies');
+        $showAccountId = isset($filter['show_account']) ? (int) $filter['show_account'] : null;
+        abort_if($showAccountId !== null && ($tab !== 'Rekening Bank' || ! $manage), 403);
+        $revealedAccountNumber = null;
         $manageBank = $access->allows($request->user(), 'master_bank.manage');
         $viewIds = $access->companyIds($request->user(), $tab === 'Kartu Kredit' ? 'credit_card.master.view' : 'bank.statement.view');
         $cardManageIds = $access->companyIds($request->user(), 'credit_card.master.manage');
@@ -98,7 +102,17 @@ class MasterDataController extends Controller
                     ->where('bank_code', 'like', '%'.$term.'%')
                     ->orWhere('last_four', $term)
                     ->orWhereHas('bank', fn ($bank) => $bank->where('name', 'like', '%'.$term.'%'))))
-                ->orderBy('id')->paginate(25)->withQueryString();
+                ->orderBy('id')->paginate(25)->appends($request->except('show_account'));
+            if ($showAccountId !== null) {
+                $visibleAccount = $accountPage->getCollection()->find($showAccountId);
+                abort_unless($visibleAccount, 404);
+
+                $revealedAccountNumber = $visibleAccount->readAccountNumber();
+                if ($revealedAccountNumber !== null) {
+                    app(AuditTrailService::class)->append('master_data', 'bank_account.number_viewed', 'bank_account',
+                        $visibleAccount->id, $request->user()->id, $visibleAccount->company_id);
+                }
+            }
         } else {
             $query = CreditCardAccount::query()->with(['bank', 'company'])->whereIn('company_id', $companies->modelKeys())
                 ->where('environment', $environment)->orderBy('name');
@@ -165,11 +179,15 @@ class MasterDataController extends Controller
             }
         }
 
-        return view('workspace.pages.master-data', compact('definition', 'tab', 'tabs', 'filter', 'environment',
+        $view = compact('definition', 'tab', 'tabs', 'filter', 'environment',
             'manage', 'manageBank', 'cardManageIds', 'companies', 'sources', 'operational', 'banks', 'activeBanks',
-            'workspaceModule', 'preview', 'edit', 'accountPage', 'records', 'bankCodeLocked',
+            'workspaceModule', 'preview', 'edit', 'accountPage', 'records', 'bankCodeLocked', 'showAccountId', 'revealedAccountNumber',
             'discoverySources', 'discoveryResult', 'discoveryCandidate', 'discoveryLatest', 'discoveryCanManage',
-            'discoveryRun', 'discoveryProgress', 'discoverySyncCompanyIds', 'coaDisplayCodes'));
+            'discoveryRun', 'discoveryProgress', 'discoverySyncCompanyIds', 'coaDisplayCodes');
+
+        return $showAccountId === null
+            ? view('workspace.pages.master-data', $view)
+            : response()->view('workspace.pages.master-data', $view)->header('Cache-Control', 'private, no-store');
     }
 
     public function bank(Request $request, ?int $bank = null)

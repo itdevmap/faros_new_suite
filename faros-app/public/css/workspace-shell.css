@@ -20,7 +20,6 @@
 .v3-sidebar { width: var(--shell-sidebar); overscroll-behavior-y: contain; }
 .v3-workspace { margin-inline-start: var(--shell-sidebar); min-width: 0; }
 .v3-sidebar .v3-brand { height: 78px; padding: 10px 12px; align-items: center; gap: 8px; }
-.v3-sidebar .v3-brand-symbol { width: 34px; height: 52px; flex: none; }
 .v3-sidebar .v3-brand strong { font-size: 26px; }
 .v3-sidebar .v3-brand small { font-size: 9px; }
 .v3-sidebar nav { padding-block: 2px 14px; }
@@ -49,7 +48,6 @@
 .v3-sidebar .v3-nav > span { min-width: 0; }
 .v3-sidebar .v3-nav.active { box-shadow: none; }
 .v3-sidebar .v3-reference-link { margin-top: 8px; }
-.v3-sidebar .v3-lighthouse { pointer-events: none; }
 .v3-collapsed .v3-sidebar { width: var(--shell-sidebar-collapsed); }
 .v3-collapsed .v3-workspace { margin-inline-start: var(--shell-sidebar-collapsed); }
 .v3-collapsed .v3-sidebar .v3-nav { justify-content: center; padding-inline: 4px; }
@@ -97,6 +95,68 @@
 }
 .v3-topbar :is(.ar-period-trigger, .v3-dashboard-period-trigger) span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .v3-topbar :is(.ar-period-trigger, .v3-dashboard-period-trigger) svg { flex: none; }
+.v3-dashboard .v3-topbar.v3-topbar-pinned {
+    position: sticky;
+    inset-block-start: 0;
+}
+.v3-workspace-period { position: relative; min-width: 0; }
+.v3-workspace-period > summary {
+    padding-inline: 8px;
+    border: 1px solid var(--v3-border, #cde8d8);
+    border-radius: 8px;
+    background: var(--v3-surface, white);
+    color: var(--v3-text, #153a2a);
+    cursor: pointer;
+    list-style: none;
+}
+.v3-workspace-period > summary::-webkit-details-marker { display: none; }
+.v3-period-popover {
+    position: absolute;
+    inset-block-start: calc(100% + 6px);
+    inset-inline-start: 0;
+    display: grid;
+    gap: 10px;
+    inline-size: min(22rem, calc(100vw - 20px));
+    padding: 12px;
+    border: 1px solid var(--v3-border, #cde8d8);
+    border-radius: 10px;
+    background: var(--v3-surface, white);
+    color: var(--v3-text, #153a2a);
+    box-shadow: 0 8px 24px #153a2a28;
+    font-size: 12px;
+    white-space: normal;
+}
+.v3-period-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.v3-period-modes legend { margin-bottom: 5px; font-weight: 700; }
+.v3-period-modes label, .v3-period-pin { display: flex; align-items: center; gap: 5px; }
+.v3-period-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.v3-period-popover:has([name="period_mode"][value="month"]:checked) .v3-period-range,
+.v3-period-popover:has([name="period_mode"][value="range"]:checked) .v3-period-month { display: none; }
+.v3-period-popover :is(input[type="date"], input[type="month"]) {
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+    margin-block-start: 4px;
+    padding: 6px;
+    border: 1px solid var(--v3-border, #cde8d8);
+    border-radius: 6px;
+    background: var(--v3-surface, white);
+    color: inherit;
+    font: inherit;
+}
+.v3-period-popover .control-actions { margin: 0; }
+@media (max-width: 760px) {
+    .v3-workspace-period { position: static; }
+    .v3-period-popover { inset-inline: auto var(--shell-padding); }
+}
 
 .v3-dashboard .v3-page-header {
     position: relative;
@@ -200,6 +260,21 @@
     .v3-context-panel .v3-global-apply { align-self: flex-end; }
 }
 
+@media screen and (min-width: 1024px) {
+    .v3-dashboard {
+        --shell-sidebar: 192px;
+        --shell-header: 48px;
+        --shell-heading: 54px;
+        --shell-gap: 7px;
+        --shell-padding: 10px;
+    }
+
+    .v3-dashboard .v3-main { padding-inline: var(--shell-padding); }
+    .v3-sidebar .v3-brand { height: 65px; padding: 7px 9px; }
+    .v3-sidebar .v3-nav { min-height: 28px; padding-block: 3px; }
+    .v3-nav-group + .v3-nav-group { margin-top: 7px; }
+}
+
 @media (max-width: 760px) {
     .v3-dashboard { --shell-padding: 8px; --shell-gap: 5px; --shell-heading: 55px; }
     .v3-sidebar, .v3-collapsed .v3-sidebar { width: min(var(--shell-sidebar), 85vw); }
@@ -218,6 +293,7 @@
     .v3-topbar :is(.ar-period-trigger, .v3-dashboard-period-trigger) span,
     .v3-topbar .v3-sap-state > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .v3-topbar :is(.ar-period-trigger, .v3-dashboard-period-trigger) { padding-inline: 6px; }
+    .v3-topbar .v3-workspace-period > summary span { position: static; width: auto; height: auto; clip-path: none; }
 }
 
 @media (max-width: 360px) {

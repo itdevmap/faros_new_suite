@@ -77,10 +77,15 @@ class BankBalanceConsolidationTest extends TestCase
         $r=$this->build();
         $this->mock(DashboardDisplayProjection::class)->shouldReceive('read')->andReturn(['status'=>'READY','data'=>$r,'prepared_at'=>gmdate('c')]);
         $query=['company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-02','currency'=>'IDR'];
-        $this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',$query))->assertOk()
+        $page = $this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',$query))->assertOk()
+            ->assertSee('class="v3-dashboard v3-control v3-operations"', false)
+            ->assertSee('<h1>Konsolidasi Saldo Bank</h1>', false)
+            ->assertSee('Terapkan Global')
+            ->assertDontSee('v3-bank-consolidation', false)
             ->assertSee('Dashboard 2 — Konsolidasi Saldo Bank')
             ->assertSee('Testing · Cut-off 2026-11-02 · IDR')
             ->assertDontSee('class="d2-disclosure"', false)->assertSee('data-d2-company',false)->assertSee('d2-donut',false)->assertSee($this->company->company_code);
+        $this->assertSame(1, substr_count($page->getContent(), 'data-v3-sidebar-toggle'));
         $this->get(route('dashboard.bank-consolidation',$query+['format'=>'csv']))->assertOk()->assertDownload('faros-bank-consolidation-2026-11-02.csv');
         $this->get(route('dashboard.bank-consolidation',$query+['issue'=>'difference']))->assertOk()->assertSee('Tidak ada perusahaan sesuai filter.');
         $this->get(route('dashboard.bank-consolidation',['company_id'=>$this->company->id]))->assertOk()->assertSee('2026-11-02');

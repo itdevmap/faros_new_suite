@@ -44,8 +44,9 @@
     function fit(table) {
         const heading = headerRow(table);
         if (!heading || !table.clientWidth) return;
-        const columnWidth = 64;
-        const compact = table.clientWidth < Math.max(270, columnCount(heading) * columnWidth);
+        const authoredWidth = parseFloat(getComputedStyle(table).getPropertyValue('--responsive-table-min-width'));
+        const minWidth = authoredWidth || Math.max(270, columnCount(heading) * 64);
+        const compact = table.clientWidth < minWidth;
         if (compact && !table.hasAttribute('data-table-stacked')) labelRows(table, heading);
         table.toggleAttribute('data-table-stacked', compact);
     }
@@ -55,7 +56,7 @@
     });
 
     function observe(table) {
-        if (!table.closest('#premium-shell') || observed.has(table)) return;
+        if (!table.closest('#premium-shell') || table.matches('[data-table-scroll], [data-table-single-line]') || observed.has(table)) return;
         observed.add(table);
         fit(table);
         observer.observe(table);

@@ -12,15 +12,18 @@ use Illuminate\Support\Facades\DB;
 /** Read-only, exclusive workbench status totals; never supplies financial approval inputs. */
 class BankWorkspaceSummary
 {
-    public function read(User $actor, ?BankAccount $account, ?SapSnapshot $snapshot, string $cutoff, ?string $statementId = null, bool $deferBuild = false, bool $deferOtherAccounts = false): array
+    public function read(User $actor, ?BankAccount $account, ?SapSnapshot $snapshot, string $cutoff, ?string $statementId = null, bool $deferBuild = false, bool $deferOtherAccounts = false, ?string $periodStart = null): array
     {
         if (! $account) { return $this->empty(true); }
         app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
-        return DB::transaction(function () use ($actor, $account, $snapshot, $cutoff, $statementId, $deferBuild, $deferOtherAccounts) {
+        return DB::transaction(function () use ($actor, $account, $snapshot, $cutoff, $statementId, $deferBuild, $deferOtherAccounts, $periodStart) {
             $context = $snapshot ? app(SnapshotEvidence::class)->publishedContext($snapshot->id, ['JournalEntries', 'ChartOfAccounts'], $cutoff) : null;
             if ($context) { app(BankReconciliation::class)->account($account->id, $context); }
             $reference = app(BankReferenceException::class)->current();
             $transactions = BankTransaction::where('company_id', $account->company_id)->where('bank_account_id', $account->id)->where('environment', $account->environment)->where('transaction_date', '<=', $cutoff)->when($snapshot, fn ($q) => $q->where('transaction_date', '>=', $snapshot->period_start));
+            if ($periodStart !== null) {
+                $transactions->where('transaction_date', '>=', $periodStart);
+            }
             $totals = ['matched' => 0, 'review' => 0, 'unmatched' => 0, 'pending_approval' => 0, 'finalized' => 0, 'total' => (clone $transactions)->count()];
             $known = 0;
             $states = BankMatchCurrent::whereIn('bank_transaction_id', (clone $transactions)->select('id'));
@@ -49,7 +52,7 @@ class BankWorkspaceSummary
                 }
             }
             $totals['unmatched'] += $totals['total'] - $known;
-            $summary = ['verified' => true, 'counts' => $totals, 'difference' => $this->difference($actor, $account, $snapshot, $cutoff, $statementId, $deferBuild, $context ? app(SapActivityWindow::class)->start($context) : null), 'window' => [$snapshot?->period_start, $cutoff]];
+            $summary = ['verified' => true, 'counts' => $totals, 'difference' => $this->difference($actor, $account, $snapshot, $cutoff, $statementId, $deferBuild, $context ? app(SapActivityWindow::class)->start($context) : null), 'window' => [$periodStart ?? $snapshot?->period_start, $cutoff]];
             $summary['movement_overview'] = $snapshot ? $this->movementOverview($actor, $account, $snapshot, $cutoff,
                 $summary['difference'], $context ? app(SapActivityWindow::class)->start($context) : null, $deferOtherAccounts) : null;
             return $summary;
@@ -129,11 +132,14 @@ class BankWorkspaceSummary
             });
         }
         $trend = null;
-        $start = C::parse($statement->period_start); $end = C::parse($statement->period_end);
-        $previousEnd = $start->subDay();
-        $previousStart = $start->day === 1 && $end->isLastOfMonth() && $start->format('Y-m') === $end->format('Y-m') ? $previousEnd->startOfMonth() : $previousEnd->subDays((int) $start->diffInDays($end));
-        $previous = (clone $query)->where('period_start', $previousStart->toDateString())->where('period_end', $previousEnd->toDateString())->orderByDesc('approved_at')->orderBy('id')->first();
-        if ($includeTrend && $previous) {
+        $previous = null;
+        if ($includeTrend) {
+            $start = C::parse($statement->period_start); $end = C::parse($statement->period_end);
+            $previousEnd = $start->subDay();
+            $previousStart = $start->day === 1 && $end->isLastOfMonth() && $start->format('Y-m') === $end->format('Y-m') ? $previousEnd->startOfMonth() : $previousEnd->subDays((int) $start->diffInDays($end));
+            $previous = (clone $query)->where('period_start', $previousStart->toDateString())->where('period_end', $previousEnd->toDateString())->orderByDesc('approved_at')->orderBy('id')->first();
+        }
+        if ($previous) {
             try {
                 $before = $engine->displayComparison($actor, $account->id, $snapshot->id, $previous->id, $previous->period_end, $cutoff, deferBuild: $deferBuild);
                 if (D::cmp(D::abs($before['movement_difference']), '0') !== 0) {

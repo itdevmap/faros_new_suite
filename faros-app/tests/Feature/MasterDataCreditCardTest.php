@@ -78,7 +78,7 @@ class MasterDataCreditCardTest extends TestCase
         $this->get($url.'&q=Pilot&bank_id='.$inactive->id)->assertOk()->assertViewHas('records', fn ($rows) => $rows->isEmpty());
     }
 
-    public function test_statement_navigation_groups_intake_tools_under_inbox_and_preserves_source_switch(): void
+    public function test_statement_top_tabs_stay_and_inbox_tools_use_in_page_actions(): void
     {
         $company = $this->company();
         $maker = $this->actor('finance_staff', $company);
@@ -89,17 +89,19 @@ class MasterDataCreditCardTest extends TestCase
         ]);
         $url = '/workspace/statements';
         $expectedTabs = ['Inbox Masuk', 'Review & Approval', 'Riwayat'];
-        $expectedTools = ['Dokumen Masuk', 'Kartu Kredit', 'Upload Manual', 'PDF OCR Review', 'Spreadsheet Mapping'];
 
         foreach (['preview', 'operational'] as $mode) {
             $home = $this->actingAs($maker)->get($url.'?mode='.$mode)->assertOk();
             $nav = explode('</nav>', explode('class="control-tabs ops-tabs statements-workspace-tabs"', $home->getContent(), 2)[1], 2)[0];
             preg_match_all('/<span>(.*?)<\/span>/', $nav, $labels);
             $this->assertSame($expectedTabs, array_map('html_entity_decode', $labels[1]));
-            $home->assertViewHas('tab', 'Email Inbox');
-            $inboxTools = explode('</nav>', explode('aria-label="Alat Inbox Masuk"', $home->getContent(), 2)[1], 2)[0];
-            preg_match_all('/<span>(.*?)<\/span>/', $inboxTools, $labels);
-            $this->assertSame($expectedTools, array_map('html_entity_decode', $labels[1]));
+            $home->assertViewHas('tab', 'Email Inbox')->assertDontSee('aria-label="Alat Inbox Masuk"', false)
+                ->assertSee('data-control-dialog="inbox-upload"', false)->assertSee('name="jenis_dokumen" data-inbox-kind', false);
+            $this->get($url.'?mode='.$mode.'&tab=Email+Inbox&jenis_dokumen=kartu-kredit')->assertOk()
+                ->assertViewHas('tab', 'Email Inbox')->assertSee('Dokumen Kartu Kredit')->assertViewHas('inboxKind', 'kartu-kredit')
+                ->assertSee('Navigation Test Card')->assertSee('name="card_filters[status]"', false)
+                ->assertDontSee('id="inbox-card-documents"', false)
+                ->assertDontSee('aria-label="Alat Inbox Masuk"', false);
 
             $credit = $this->get($url.'?mode='.$mode.'&tab=Kartu+Kredit')->assertOk()
                 ->assertViewIs('workspace.pages.credit-card-documents')->assertViewHas('tab', 'Kartu Kredit')
@@ -121,15 +123,11 @@ class MasterDataCreditCardTest extends TestCase
         foreach ([
             'PDF OCR Review' => 'Dokumen Sumber & OCR',
             'Spreadsheet Mapping' => 'Mapping & Parsing',
-            'Review & Approval' => 'Dokumen Sumber & OCR',
-            'Riwayat' => 'Riwayat Import & Pemeriksaan Keamanan',
+            'Review & Approval' => 'Antrean Review & Approval',
+            'Riwayat' => 'Riwayat Dokumen Bank',
         ] as $tab => $heading) {
-            $page = $this->get($url.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee($heading);
-            if (in_array($tab, $expectedTabs, true)) {
-                $page->assertDontSee('aria-label="Alat Inbox Masuk"', false);
-            } else {
-                $page->assertSee('aria-label="Alat Inbox Masuk"', false);
-            }
+            $this->get($url.'?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee($heading)
+                ->assertDontSee('aria-label="Alat Inbox Masuk"', false);
         }
 
         $this->get($url.'?tab=Dokumen+Kartu+Kredit')->assertOk()->assertViewHas('tab', 'Kartu Kredit');
@@ -141,6 +139,7 @@ class MasterDataCreditCardTest extends TestCase
         $this->flushSession()->actingAs($this->actor('system_admin'));
         $this->get($url.'?tab=Upload+Manual')->assertOk()->assertDontSee('<span>Kartu Kredit</span>', false);
         $this->get($url.'?tab=Kartu+Kredit')->assertForbidden()->assertDontSee('Navigation Test Card');
+        $this->get($url.'?card_list=1')->assertForbidden()->assertDontSee('Navigation Test Card');
         $this->get($url.'?tab=Upload+Manual&document_type=credit_card_statement')->assertForbidden();
         $this->get($url.'?mode=operational')->assertOk()->assertDontSee('<span>Kartu Kredit</span>', false);
         $this->get($url.'?mode=operational&tab=Kartu+Kredit')->assertForbidden();
@@ -310,6 +309,41 @@ class MasterDataCreditCardTest extends TestCase
         $this->assertDatabaseHas('audit_events', ['action' => 'bank.status_changed', 'entity_id' => (string) $bank->id]);
         $this->assertDatabaseHas('audit_events', ['action' => 'bank_account.bank_linked', 'entity_id' => (string) $account->id]);
         $this->assertTrue(app(AuditTrailService::class)->verify());
+    }
+
+    public function test_only_an_administrator_can_reveal_one_account_number_in_the_current_master_scope(): void
+    {
+        $company = $this->company('BANKREVEAL');
+        $other = $this->company('BANKREVEALPEER');
+        $admin = $this->actor('system_admin', $company);
+        $reader = $this->actor('finance_staff', $company);
+        $bank = Bank::create(['code' => 'REVEALQA', 'name' => 'Synthetic Reveal Bank', 'is_active' => true]);
+        $number = '0000098137';
+        $otherNumber = '0000076621';
+        $fields = ['bank_id' => $bank->id, 'bank_code' => $bank->code, 'environment' => 'Testing', 'currency_code' => 'IDR'];
+        $account = BankAccount::create($fields + ['company_id' => $company->id, 'account_number' => $number,
+            'last_four' => substr($number, -4), 'account_hash' => hash('sha256', $number)]);
+        $peer = BankAccount::create($fields + ['company_id' => $other->id, 'account_number' => $otherNumber,
+            'last_four' => substr($otherNumber, -4), 'account_hash' => hash('sha256', $otherNumber)]);
+        $params = ['module' => 'master-data', 'tab' => 'Rekening Bank'];
+        $page = route('workspace.show', $params);
+        $show = route('workspace.show', $params + ['show_account' => $account->id]);
+        $showPeer = route('workspace.show', $params + ['show_account' => $peer->id]);
+
+        $this->actingAs($admin)->get($page)->assertOk()
+            ->assertSee('Lihat nomor lengkap')->assertDontSee($number)->assertDontSee($otherNumber);
+        $this->get($show)->assertOk()->assertSee($number)->assertDontSee($otherNumber)
+            ->assertSee('Sembunyikan nomor')->assertHeader('Cache-Control', 'no-store, private');
+        $this->get($page)->assertOk()->assertDontSee($number);
+        $event = DB::table('audit_events')->where('action', 'bank_account.number_viewed')
+            ->where('actor_id', $admin->id)->where('entity_id', (string) $account->id)->sole();
+        $this->assertSame($company->id, (int) $event->company_id);
+        $this->assertNull($event->after_data);
+
+        $this->post('/context/source', ['source_choice' => 'faros:Testing', 'context_company_id' => $company->id])->assertRedirect();
+        $this->get($showPeer)->assertNotFound()->assertDontSee($otherNumber);
+        $this->flushSession()->actingAs($reader)->get($page)->assertOk()->assertDontSee('Lihat nomor lengkap')->assertDontSee($number);
+        $this->get($show)->assertForbidden()->assertDontSee($number);
     }
 
     public function test_sensitive_or_unscanned_source_never_creates_document_and_mismatch_blocks_validation(): void

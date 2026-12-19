@@ -10,10 +10,21 @@ export function mountShell(root) {
     const contextPanel = $('#v3-context-panel');
     const profileTrigger = $('[data-v3-profile-toggle]');
     const profileMenu = $('#v3-profile-menu');
+    const periodPicker = $('[data-workspace-period]');
     const mobile = matchMedia('(max-width: 760px)');
     const compact = matchMedia('(max-width: 1200px)');
     const sidebarPreference = 'faros.workspace.sidebarCollapsed';
     root.classList.toggle('v3-collapsed', sessionStorage.getItem(sidebarPreference) === 'true');
+
+    if (periodPicker) {
+        const syncPeriodFields = () => {
+            const range = periodPicker.querySelector('[name="period_mode"]:checked')?.value === 'range';
+            periodPicker.querySelector('[name="month"]').disabled = range;
+            periodPicker.querySelectorAll('.v3-period-range input').forEach(input => input.disabled = !range);
+        };
+        periodPicker.addEventListener('change', syncPeriodFields);
+        syncPeriodFields();
+    }
 
     function setContext(open, focus = false) {
         if (!contextPanel || !contextTrigger) return;
@@ -49,6 +60,7 @@ export function mountShell(root) {
     }
 
     root.addEventListener('click', event => {
+        if (periodPicker?.open && !periodPicker.contains(event.target) && !event.target.closest('[data-page-period]')) periodPicker.open = false;
         if (contextPanel && !event.target.closest('#v3-context-panel, [data-v3-context-toggle]')) setContext(false);
         if (!event.target.closest('#v3-profile-menu, [data-v3-profile-toggle]')) setProfile(false);
         const button = event.target.closest('button,a');
@@ -74,6 +86,10 @@ export function mountShell(root) {
         const headingInfo = root.querySelector('.v3-heading-info[open]');
         if (contextPanel?.classList.contains('is-open')) setContext(false, true);
         else if (!profileMenu.hidden) setProfile(false, true);
+        else if (periodPicker?.open) {
+            periodPicker.open = false;
+            periodPicker.querySelector('summary').focus();
+        }
         else if (headingInfo) {
             headingInfo.open = false;
             headingInfo.querySelector('summary').focus();
@@ -86,6 +102,11 @@ export function mountShell(root) {
         $('[data-menu-empty]').hidden=visible>0;
     });
     $('[data-page-period]')?.addEventListener('click',()=>{
+        if (periodPicker) {
+            periodPicker.open = true;
+            periodPicker.querySelector('input[name="period_mode"]:checked')?.focus();
+            return;
+        }
         const field=root.querySelector('#main-content [data-page-period-field]')
             ?? root.querySelector('#main-content input[name="cutoff"],#main-content input[name="from"]');
         if(field){field.closest('details')?.setAttribute('open','');field.scrollIntoView({block:'center',behavior:'smooth'});field.focus({preventScroll:true});}

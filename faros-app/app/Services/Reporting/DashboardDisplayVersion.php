@@ -4,6 +4,7 @@ namespace App\Services\Reporting;
 
 use App\Models\{ReconciliationCase, SapDataSource, SapSnapshot};
 use App\Services\Reconciliation\BankDisplayReadScope;
+use App\Services\Reconciliation\DocumentAnalysisPeriod;
 use Illuminate\Support\Facades\{Cache, Crypt, DB, File, Schema, Storage};
 
 /** Fresh, complete dependency digests for display only. Never financial evidence. */
@@ -16,6 +17,14 @@ class DashboardDisplayVersion
         $consolidation = $kind === 'bank_consolidation';
         $kind = $consolidation ? 'financial' : $kind;
         $this->columns = [];
+        if (DB::connection()->getDriverName() === 'mysql') {
+            $columns = DB::table('information_schema.columns')->where('table_schema', DB::getDatabaseName())
+                ->orderBy('table_name')->orderBy('ordinal_position')
+                ->get(['table_name as owner_table', 'column_name as field_name']);
+            foreach ($columns as $column) {
+                $this->columns[$column->owner_table][] = $column->field_name;
+            }
+        }
         $this->guards = app(DashboardVersionGuards::class)->read();
         $companies = $input['company_ids'];
         if ($kind === 'financial') {
@@ -62,13 +71,13 @@ class DashboardDisplayVersion
         }
         $entities = $snapshots->all();
         foreach (['ar', 'ap'] as $module) {
-            $runs = DB::table($module.'_analysis_runs')->whereIn('sap_data_source_id', $sources);
+            $runs = DocumentAnalysisPeriod::fullRuns(DB::table($module.'_analysis_runs'), $module)->whereIn('sap_data_source_id', $sources);
             $ids = (clone $runs)->pluck('id');
             $entities = array_merge($entities, $ids->all());
             $parts[$module.'_runs'] = $this->digest($module.'_analysis_runs', $runs);
             $selected = [];
             foreach ($sources as $sourceId) {
-                $snapshot = DB::table('sap_snapshots')->where('sap_data_source_id', $sourceId)->where('period_start', '<=', $input['cutoff'])->where('period_end', '>=', $input['cutoff'])
+                $snapshot = \App\Models\SapSnapshot::query()->where('sap_data_source_id', $sourceId)->where('period_start', '<=', $input['cutoff'])->where('period_end', '>=', $input['cutoff'])->toBase()
                     ->select('id')->selectSub(DB::table('audit_events')->select('sequence')->whereColumn('entity_id', 'sap_snapshots.id')->where('action', 'sync.completed')->orderByDesc('sequence')->limit(1), 'publication_sequence')
                     ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
                 if (!$snapshot) { continue; }

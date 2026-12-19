@@ -1,15 +1,16 @@
 @php
     $sourceStatus = match (true) {
-        $arEnhanced ?? false => 'SAP B1 ? Read Only',
-        (bool) $globalState => $globalState['source_id'] ? 'SAP ? global' : 'FAROS ? global',
-        $isOperational && $isStatements => 'SAP ? pilih sumber',
-        $isSap && isset($selected) && $selected?->last_test_at && $selected->is_active => 'SAP ? metadata terbaca',
+        $arEnhanced ?? false => 'SAP B1 · Read Only',
+        (bool) $globalState => $globalState['source_id'] ? 'SAP · global' : 'FAROS · global',
+        $isOperational && $isStatements => 'SAP · pilih sumber',
+        $isSap && isset($selected) && $selected?->last_test_at && $selected->is_active => 'SAP · metadata terbaca',
         default => 'SAP belum terhubung',
     };
     $user = auth()->user();
     $access = app(\App\Services\AccessControl::class);
+    $workspacePeriod = isset($tab) ? request()->attributes->get('faros.workspace_period') : null;
 @endphp
-<header class="v3-topbar" data-geometry="topbar">
+<header @class(['v3-topbar', 'v3-topbar-pinned' => $workspacePeriod['pinned'] ?? false]) data-geometry="topbar">
     <button class="v3-icon-button v3-sidebar-toggle" type="button" data-v3-sidebar-toggle aria-controls="v3-sidebar" aria-expanded="true" aria-label="Ciutkan navigasi" title="Ciutkan navigasi">
         <x-ui.icon name="menu" :size="20"/>
     </button>
@@ -26,12 +27,8 @@
             @endif
         </div>
 
-        @if($arEnhanced ?? false)
-            <a href="#ar-period-tools" class="ar-period-trigger" data-page-period title="Buka filter periode AR" aria-label="Buka filter periode AR">
-                <x-ui.icon name="calendar" :size="18"/>
-                <span>Periode <strong>{{ \Carbon\CarbonImmutable::parse($cutoff)->locale('id')->translatedFormat('F Y') }}</strong></span>
-                <x-ui.icon name="down" :size="14"/>
-            </a>
+        @if($workspacePeriod !== null)
+            @include('layouts.workspace-period-picker')
         @endif
         @if($isFinanceDashboard && isset($dashboardPage))
             <button type="button" class="v3-dashboard-period-trigger" data-dashboard-period-open aria-controls="dashboard-period-details" aria-label="Buka filter periode Dashboard">
@@ -56,7 +53,7 @@
             </button>
             <div id="v3-profile-menu" class="v3-popover" hidden>
                 <strong>{{ $user->name }}</strong>
-                <p>Akun FAROS ? sesi aktif</p>
+                <p>Akun FAROS · sesi aktif</p>
                 @if($access->companyIds($user, 'reports.view'))
                     <a href="{{ route('dashboard', ['mode' => 'operational']) }}">Laporan Management Operasional</a>
                 @endif
@@ -68,7 +65,7 @@
                 @endif
                 <form method="post" action="{{ route('logout') }}" data-pending-form>
                     @csrf
-                    <button type="submit" data-pending-label="Keluar?">Keluar dari FAROS</button>
+                    <button type="submit" data-pending-label="Keluar…">Keluar dari FAROS</button>
                 </form>
             </div>
         </div>

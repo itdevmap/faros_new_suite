@@ -124,4 +124,20 @@ class StatementUploadPeriodTest extends TestCase
         $this->assertSame('quarantined',$i->status);
         unset($input['period_end']);$this->postJson(route('intake.upload'),$input)->assertUnprocessable()->assertJsonValidationErrors('period_end');
     }
+
+    public function test_upload_from_inbox_links_back_to_the_selected_document(): void
+    {
+        $response = $this->actingAs($this->maker)->postJson(route('intake.document.upload'), [
+            'document_type' => 'bank_statement',
+            'inbox' => '1',
+            'bank_account_id' => $this->account->id,
+            'file' => new \Illuminate\Http\UploadedFile(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'), 'synthetic.csv', null, null, true),
+            'period_start' => '2026-11-01',
+            'period_end' => '2026-11-02',
+        ])->assertCreated();
+
+        $this->get($response->json('url'))->assertOk()
+            ->assertViewHas('tab', 'Email Inbox')
+            ->assertViewHas('selectedImport', fn ($import) => $import->id === $response->json('id'));
+    }
 }

@@ -55,6 +55,12 @@ class BankCandidateGraphV2Test extends TestCase
         $this->assertSame('9:30:0', $candidate['economic_key']);
         $this->assertSame('IncomingPayments', $candidate['document_type']);
         $this->assertSame(0, $candidate['confidence']['components']['business_partner']);
+
+        $this->assertFalse($graph->evaluate($tx, $index['30:0'], '100', '100', '2026-10-31', true, dateTolerance: 6)['eligible']);
+        $tx->transaction_date = '2026-10-08';
+        $sameDay = $graph->evaluate($tx, $index['30:0'], '100', '100', '2026-10-31', true, dateTolerance: 0);
+        $this->assertTrue($sameDay['eligible']);
+        $this->assertSame(10, $sameDay['confidence']['components']['date']);
     }
 
     public function test_cash_labels_are_limited_to_proven_counter_accounts_and_explicit_payment_types(): void
@@ -137,7 +143,8 @@ class BankCandidateGraphV2Test extends TestCase
         $a=$graph->evaluate($tx,$line,'100','40','2026-10-31',true);
         $line['key']='31:0';$line['economic_key']='9:31:0';$line['amount']='60';
         $b=$graph->evaluate($tx,$line,'100','60','2026-10-31',true);
-        $group=$graph->groupProposal($tx,[$a,$b],'100');$this->assertNotNull($group);$this->assertFalse($group['eligible']);$this->assertSame('GROUP_PROPOSAL',$group['document_type']);$this->assertCount(2,$group['group_allocations']);
-        $b['hard_constraints']['verified_relationship']=false;$this->assertNull($graph->groupProposal($tx,[$a,$b],'100'));
+        $group=$graph->groupProposal($tx,[$a,$b],'100',2);$this->assertNotNull($group);$this->assertFalse($group['eligible']);$this->assertSame('GROUP_PROPOSAL',$group['document_type']);$this->assertCount(2,$group['group_allocations']);
+        $this->assertNull($graph->groupProposal($tx, [$a, $b], '100', 1));
+        $b['hard_constraints']['verified_relationship']=false;$this->assertNull($graph->groupProposal($tx,[$a,$b],'100',2));
     }
 }

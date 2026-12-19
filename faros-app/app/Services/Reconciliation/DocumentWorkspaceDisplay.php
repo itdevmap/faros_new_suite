@@ -2,8 +2,11 @@
 namespace App\Services\Reconciliation;
 
 use App\Models\User;
+use App\Http\WorkspacePartnerOptions;
 use App\Services\{AccessControl,AuditTrailService};
 use DomainException;
+use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\{Cache,Crypt,DB,File};
 
 /** Prepared UI only. Every financial command still uses its original verifier. */
@@ -15,23 +18,42 @@ class DocumentWorkspaceDisplay
         foreach(['source_id','company_id','per_page'] as $field)if(isset($filters[$field]))$filters[$field]=(int)$filters[$field];
         if(isset($filters['_pagination'])){$filters['_pagination']=array_map('intval',$filters['_pagination']);ksort($filters['_pagination']);}
         ksort($filters);
-        $scope=$this->scope($module,$actor,$filters,$tab,$search);
+        $fingerprint = $this->fingerprint($module, $actor, $filters);
+        $scope = $this->scope($fingerprint, $filters, $tab, $search);
         if($expected!==null&&!hash_equals($expected,$scope))return ['status'=>'SUPERSEDED','data'=>null];
         $cache=Cache::store('file');$key='faros:document-workspace:'.$scope;
-        if(is_string($raw=$cache->get($key))&&strlen($raw)<=16*1024*1024){
-            try{$decoded=gzdecode(Crypt::decryptString($raw),32*1024*1024);if(!is_string($decoded))throw new DomainException('DOCUMENT_DISPLAY_FORMAT');$value=unserialize($decoded,['allowed_classes'=>$this->cacheClasses()]);
-                $seen=new \SplObjectStorage;$nodes=0;$this->validateCacheGraph($value,$seen,$nodes);
-                if(is_array($value)&&($value['scope']??null)===$scope&&is_int($value['at']??null)&&$value['at']<=time()&&$value['at']>=time()-($value['status']==='READY'?86400:30)&&in_array($value['status']??null,['READY','FAILED'],true)
-                    &&(($value['status']==='READY'&&is_array($value['data']??null))||($value['status']==='FAILED'&&($value['data']??null)===null))){
-                    if($value['status']==='READY')$lastGood=$value;
-                    if($value['status']==='READY'&&$value['at']<time()-900){
-                        if(!$prepare){
-                            if($cache->add($key.':refresh',true,60))$this->enqueue($module,$actor,$filters,$tab,$search,$scope);
-                            return $value+['refreshing'=>true,'refresh_error'=>(bool)$cache->get($key.':refresh-error',false)];
-                        }
-                    }else{return $value;}
+        $reusePage = isset($filters['selected']) && in_array($tab, ['Matching Workspace', 'Daftar Invoice'], true);
+        $pageScope = $reusePage ? $this->scope($fingerprint, array_diff_key($filters, ['selected' => true]), $tab, $search) : $scope;
+        $value = $this->cached($cache, $scope);
+        if ($value !== null) {
+            if ($value['status'] !== 'READY' || $value['at'] >= time() - 900) {
+                return $value;
+            }
+            $lastGood = $value;
+            if (! $prepare) {
+                if ($cache->add($key.':refresh', true, 60)) {
+                    $this->enqueue($module, $actor, $filters, $tab, $search, $scope);
                 }
-            }catch(\Throwable){/* Authenticated cache failure must never become a financial result. */}
+
+                return $value + ['refreshing' => true, 'refresh_error' => (bool) $cache->get($key.':refresh-error', false)];
+            }
+        }
+        if (! $prepare && $reusePage) {
+            $page = $this->cached($cache, $pageScope);
+            if ($page !== null && $page['status'] === 'READY') {
+                $selection = $this->selectFromPage($page['data'], $module, $actor, $filters['selected']);
+                if ($selection !== null) {
+                    if ($page['at'] < time() - 900) {
+                        $pageKey = 'faros:document-workspace:'.$pageScope;
+                        if ($cache->add($pageKey.':refresh', true, 60)) {
+                            $this->enqueue($module, $actor, array_diff_key($filters, ['selected' => true]), $tab, $search, $pageScope);
+                        }
+                        $page += ['refreshing' => true, 'refresh_error' => (bool) $cache->get($pageKey.':refresh-error', false)];
+                    }
+
+                    return array_replace($page, ['data' => $selection, 'scope' => $scope]);
+                }
+            }
         }
         if(!$prepare){
             if(config('queue.default')==='sync')return ['status'=>'WORKER_REQUIRED','data'=>null];
@@ -44,7 +66,12 @@ class DocumentWorkspaceDisplay
             $data=app($module==='ar'?ArWorkspace::class:ApWorkspace::class)->data($actor,$filters,$tab,$search);
             // Build may request an original analysis. Never publish a result
             // under a dependency identity which changed during verification.
-            if(!hash_equals($scope,$this->scope($module,$actor,$filters,$tab,$search)))return ['status'=>'SUPERSEDED','data'=>null];
+            $currentFingerprint = $this->fingerprint($module, $actor, $filters);
+            if (! hash_equals($fingerprint, $currentFingerprint)) return ['status'=>'SUPERSEDED','data'=>null];
+            $partnerKey = $module === 'ar' ? 'customerOptions' : 'supplierOptions';
+            if (isset($data[$partnerKey], $data['runs'])) {
+                $data[$partnerKey] = app(WorkspacePartnerOptions::class)->complete($actor, $module, $data[$partnerKey], $data['runs']);
+            }
             // The original engine verified the full run. The page needs only
             // run identity and GL coverage, not the full invoice manifest and
             // portfolio duplicated inside each encrypted analysis model.
@@ -53,11 +80,20 @@ class DocumentWorkspaceDisplay
                     ['automatic_review'=>$module==='ar'?app(ArMatchedApproval::class)->state($run):[]],
                 ['coverage'=>$run->payload['coverage']??[]]),$data['runs']);
             $value=['scope'=>$scope,'status'=>'READY','data'=>$data,'at'=>time()];
+            // A direct link can warm the page for subsequent invoice changes too.
+            $stored = $value;
+            if ($reusePage && isset($data['rowData'][$filters['selected']])) {
+                $defaultPage = $this->selectFromPage($data, $module, $actor, null);
+                if ($defaultPage !== null) {
+                    $stored = array_replace($value, ['scope' => $pageScope, 'data' => $defaultPage]);
+                }
+            }
             $seen=new \SplObjectStorage;$nodes=0;$this->validateCacheGraph($value,$seen,$nodes);
-            $bytes=serialize($value);if(strlen($bytes)>32*1024*1024)throw new DomainException('DOCUMENT_DISPLAY_SIZE');
+            $bytes=serialize($stored);if(strlen($bytes)>32*1024*1024)throw new DomainException('DOCUMENT_DISPLAY_SIZE');
             $bytes=gzencode($bytes,6);if(strlen($bytes)>8*1024*1024)throw new DomainException('DOCUMENT_DISPLAY_SIZE');
-            $cache->put($key,Crypt::encryptString($bytes),86400);$cache->forget($key.':refresh-error');
-            app(AuditTrailService::class)->append($module,$module.'.workspace_display_prepared','document_workspace',actorId:$actor->id,after:['checksum'=>$scope,'status'=>'READY']);
+            $storedKey = 'faros:document-workspace:'.$stored['scope'];
+            $cache->put($storedKey,Crypt::encryptString($bytes),86400);$cache->forget($storedKey.':refresh-error');
+            app(AuditTrailService::class)->append($module,$module.'.workspace_display_prepared','document_workspace',actorId:$actor->id,after:['checksum'=>$stored['scope'],'status'=>'READY']);
             return $value;
         }catch(\Throwable $e){
             if(isset($lastGood)){$cache->put($key.':refresh-error',true,60);}
@@ -66,7 +102,7 @@ class DocumentWorkspaceDisplay
         }finally{$lock->release();}
     }
 
-    private function scope(string $module,User $actor,array $filters,string $tab,?string $search):string
+    private function fingerprint(string $module, User $actor, array $filters): string
     {
         $access=app(AccessControl::class);$companies=$access->companyIds($actor,$module.'.view');
         if(!$companies)$access->authorize($actor,$module.'.view');
@@ -94,7 +130,70 @@ class DocumentWorkspaceDisplay
             ->where(fn($q)=>$q->where('action','like','recon.%')->orWhere('action','like',$module.'.%')->orWhere('action','like','sync.%')->orWhere('action','like','approval.%')),['sequence','event_hash']);
         $rights=[];foreach(['view','reconcile','submit','review','approve'] as $r)$rights[$r]=$access->companyIds($actor,$module.'.'.$r);
         $files=[];foreach(['Services','Models','Support','Casts'] as $dir)if(is_dir(app_path($dir)))foreach(File::allFiles(app_path($dir)) as $file)$files[$file->getPathname()]=hash_file('sha256',$file->getPathname());ksort($files);
-        return hash('sha256',serialize([app()->environment(),config('database.connections.mysql.host'),config('database.connections.mysql.port'),config('database.connections.mysql.database'),$actor->id,$module,$filters,$tab,$search,$sources->toArray(),$parts,$rights,$files,config('v2'),config('intake'),config('sap.local_currencies')]));
+        return hash('sha256', serialize([app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'), $actor->id, $module, $sources->toArray(), $parts, $rights, $files, config('v2'), config('intake'), config('sap.local_currencies')]));
+    }
+
+    private function scope(string $fingerprint, array $filters, string $tab, ?string $search): string
+    {
+        return hash('sha256', serialize([$fingerprint, $filters, $tab, $search]));
+    }
+
+    private function cached(Repository $cache, string $scope): ?array
+    {
+        $raw = $cache->get('faros:document-workspace:'.$scope);
+        if (! is_string($raw) || strlen($raw) > 16 * 1024 * 1024) {
+            return null;
+        }
+        try {
+            $decoded = gzdecode(Crypt::decryptString($raw), 32 * 1024 * 1024);
+            if (! is_string($decoded)) {
+                return null;
+            }
+            $value = unserialize($decoded, ['allowed_classes' => $this->cacheClasses()]);
+            $seen = new \SplObjectStorage;
+            $nodes = 0;
+            $this->validateCacheGraph($value, $seen, $nodes);
+            if (! is_array($value) || ($value['scope'] ?? null) !== $scope || ! is_int($value['at'] ?? null) || $value['at'] > time()) {
+                return null;
+            }
+
+            return match ($value['status'] ?? null) {
+                'READY' => $value['at'] >= time() - 86400 && is_array($value['data'] ?? null) ? $value : null,
+                'FAILED' => $value['at'] >= time() - 30 && ($value['data'] ?? null) === null ? $value : null,
+                default => null,
+            };
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private function selectFromPage(array $data, string $module, User $actor, ?string $id): ?array
+    {
+        if (! (($data['rows'] ?? null) instanceof LengthAwarePaginator)) {
+            return null;
+        }
+        $selected = $id === null ? $data['rows']->first() : $data['rows']->getCollection()->firstWhere('id', $id);
+        $run = $selected ? collect($data['runs'])->firstWhere('id', $selected->{$module.'_analysis_run_id'}) : null;
+        if ($run === null || ! isset($data['rowData'][$selected->id], $data['workflowByDocument'][$selected->id])) {
+            return null;
+        }
+        $data['selected'] = $selected;
+        $data['selectedData'] = $data['rowData'][$selected->id];
+        if ($id === null) {
+            unset($data['f']['selected']);
+        } else {
+            $data['f']['selected'] = $id;
+        }
+        $access = app(AccessControl::class);
+        foreach (['reconcile', 'submit', 'review', 'approve'] as $action) {
+            $data['capabilities'][$action] = $access->allows($actor, $module.'.'.$action, $run->company_id);
+        }
+        foreach (['rows', 'tasks', 'cases'] as $key) {
+            $data[$key] = clone $data[$key];
+            $data[$key]->appends('selected', $id);
+        }
+
+        return $data;
     }
 
     private function stamp($query,array $fields):array

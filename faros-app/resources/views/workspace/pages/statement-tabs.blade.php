@@ -13,18 +13,3 @@
         </a>
     @endforeach
 </nav>
-@if($activeTab === $inbox && $definition['inbox_tools'])
-    <nav class="statement-inbox-tools" aria-label="Alat Inbox Masuk">
-        @foreach([$inbox, ...$definition['inbox_tools']] as $tool)
-            @php($target = $scope + ['tab' => $tool])
-            @if($tool === 'Upload Manual' && count($definition['tabs']) === 1)
-                @php($target['document_type'] = 'credit_card_statement')
-            @endif
-            <a class="control-button" data-premium-nav href="{{ route('workspace.show', $target) }}"
-                @if($tab === $tool) aria-current="page" @endif>
-                <x-ui.workspace-tab-icon :name="$tool"/>
-                <span>{{ $tool === $inbox ? 'Dokumen Masuk' : $tool }}</span>
-            </a>
-        @endforeach
-    </nav>
-@endif

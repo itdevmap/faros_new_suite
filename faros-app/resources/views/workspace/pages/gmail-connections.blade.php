@@ -3,7 +3,7 @@
     $oauthConfigured = app(\App\Services\Gmail\GmailOAuth::class)->configured();
     $today = now('Asia/Jakarta')->toDateString();
 @endphp
-<details id="mailbox-settings" class="canonical-settings">
+<details id="mailbox-settings" class="canonical-settings" @if(request()->boolean('gmail_settings')) open @endif>
     <summary>Koneksi Gmail</summary>
     <div class="ops-grid">
         <x-ui.card title="Koneksi Gmail" icon="shield">
@@ -26,6 +26,11 @@
                     <div class="control-actions">
                         @if($canSync)
                             @include('workspace.pages.gmail-sync-actions', ['mailbox' => $mailbox])
+                            <form method="post" action="{{ route('gmail.schedule', $mailbox->id) }}" data-pending-form>
+                                <input type="hidden" name="enabled" value="{{ $mailbox->schedule_enabled ? 0 : 1 }}">
+                                @include('workspace.pages.v2.source-fields')
+                                <button type="submit" class="control-button" @disabled(!$mailbox->is_active) data-pending-label="Menyimpan…">{{ $mailbox->schedule_enabled ? 'Nonaktifkan' : 'Aktifkan' }} Jadwal Per Jam</button>
+                            </form>
                         @endif
                         @if($emailAdmin)
                             <form method="post" action="{{ route('gmail.authorize', $mailbox->id) }}" data-pending-form>

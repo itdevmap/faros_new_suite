@@ -1,10 +1,10 @@
 @php($primaryCandidate=($selectedData['recommendations']??[])[0]??null)
 <div class="ar-detail-footer">
 <div class="ar-detail-buttons">
-@if(($selectedData['matching_status']??null)==='EXCLUDED')<span class="ar-status">Cancel · tidak diproses</span>@elseif($selectedData['matching_status']==='MATCHED')<span class="ar-status ar-status-matched">Matched otomatis dari SAP</span>@else
+@if(!in_array($selectedData['matching_status'], ['EXCLUDED', 'MATCHED'], true))
 <button type="submit" form="ar-candidate-0" class="control-button control-primary" @disabled(!$primaryCandidate||(!$primaryCandidate['eligible']&&!($primaryCandidate['proposal_allowed']??false))||!$capabilities['reconcile']) title="{{ $primaryCandidate?'Simpan sesuai bukti dan approval FAROS':'Belum ada kandidat yang memenuhi syarat' }}">{{ ($primaryCandidate['mode']??null)==='UNAPPLIED_PROPOSAL'?'Usulkan & Review':'Cocokkan' }}</button>
 @endif
-<a data-premium-nav class="control-button" href="{{ $link(['tab'=>'Matching Workspace','selected'=>$selected?->id]) }}">Kandidat Lain</a>
+<a data-premium-nav class="control-button" href="{{ $link(['tab'=>'Matching Workspace','selected'=>$selected?->id]) }}">Kandidat SAP</a>
 @if($selectedWorkflow['case_id'])
 <a data-premium-nav class="control-button" href="{{ $link(['tab'=>'Approval','case_id'=>$selectedWorkflow['case_id']]) }}">{{ $selectedWorkflow['status']==='approved'?'Approved FAROS · Lihat bukti':'Lihat proses review' }}</a>
 @elseif($selectedData['matching_status']==='MATCHED'&&in_array($selectedAutoState['status'],['queued','approving'],true))

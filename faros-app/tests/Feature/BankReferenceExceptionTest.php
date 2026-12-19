@@ -115,7 +115,7 @@ class BankReferenceExceptionTest extends TestCase
         $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=21;$copy['Reference']='OTHER_REFERENCE';$this->objects['JournalEntries'][]=$copy;
         $payment=$this->objects['IncomingPayments'][0];$payment['DocEntry']=21;$this->objects['IncomingPayments'][]=$payment;
         $run=$this->runWaived();app(BankMatchingAutomation::class)->finalize($run->id);
-        $this->assertSame('AMBIGUOUS',BankMatchCurrent::findOrFail($this->tx[0]->id)->matching_status);
+        $this->assertSame('READY_FOR_REVIEW',BankMatchCurrent::findOrFail($this->tx[0]->id)->workflow_status);
         $this->assertSame(0,BankAllocation::where('bank_transaction_id',$this->tx[0]->id)->count());
     }
 
@@ -197,7 +197,7 @@ class BankReferenceExceptionTest extends TestCase
         $case=app(\App\Services\Reconciliation\ReconciliationWorkflow::class)->createBank($this->maker,array_replace($this->bankInput([['bank_transaction_id'=>$third->id,'gl_key'=>'4:0','amount'=>'50000']]),['cutoff'=>'2026-11-03']));$this->approvedCase($case);
         app(\App\Services\Reconciliation\BankReferenceException::class)->configure($this->maker,true);app(BankMatchingAutomation::class)->configure($this->maker,true);
         $run=app(BankMatchingAutomation::class)->request($this->maker,$this->account->id,$this->sap->id,'2026-11-03');app(SmartBankMatching::class)->execute($run->id);$this->assertSame('completed',$run->fresh()->status);
-        $state=BankMatchCurrent::findOrFail($this->tx[0]->id);$this->assertSame('AMBIGUOUS',$state->matching_status);
+        $state=BankMatchCurrent::findOrFail($this->tx[0]->id);$this->assertSame('MATCHED',$state->matching_status);
         $candidates=\App\Models\BankMatchCandidate::where('bank_match_result_id',$state->bank_match_result_id)->where('eligible',true)->get();$this->assertCount(2,$candidates);$this->assertContains('4:0',$candidates->map(fn($c)=>$c->payload['key'])->all());
     }
 

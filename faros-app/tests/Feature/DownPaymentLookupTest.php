@@ -36,7 +36,7 @@ class DownPaymentLookupTest extends TestCase
         $this->actingAs($this->maker)->get('/workspace/'.$module.'?'.http_build_query([
             'mode' => 'operational', 'source_id' => $this->source->id, 'cutoff' => '2026-11-02',
             'currency' => 'IDR', 'tab' => 'Matching Workspace', 'selected' => $record->id,
-        ]))->assertOk()->assertSeeInOrder(['Hasil Penelusuran Otomatis SAP', 'data-dp-lookup'], false)
+        ]))->assertOk()->assertSeeInOrder(['Penelusuran Otomatis SAP', 'data-dp-lookup'], false)
             ->assertDontSee('Cari DP di SAP');
         $this->sapLookup($module);
 

@@ -51,7 +51,7 @@ class DocumentEvidenceScope
         return $scoped;
     }
 
-    public function identify(array $document, ?string $family = null): void
+    public function identify(array $document, ?string $family = null, bool $retainReferencedJournals = false): void
     {
         $excludedPayment = in_array($family, ['IncomingPayments','VendorPayments'], true) && in_array($document['DocType'] ?? null, ['rAccount', $this->module === 'ar' ? 'rSupplier' : 'rCustomer'], true);
         // Analysis still retains and counts excluded payments, but their GL accounts
@@ -66,6 +66,11 @@ class DocumentEvidenceScope
             if ($field === 'CardCode' && $excludedPayment) { continue; }
             if (isset($document[$field]) && is_scalar($document[$field]) && (string)$document[$field] !== '') {
                 $this->{$set}[(string)$document[$field]] = true;
+            }
+        }
+        if ($retainReferencedJournals && in_array($family, ['Invoices', 'PurchaseInvoices'], true)) {
+            foreach (app(InvoiceSourceReferences::class)->referencedJournals($document) as $key) {
+                $this->journals[$key] = true;
             }
         }
     }

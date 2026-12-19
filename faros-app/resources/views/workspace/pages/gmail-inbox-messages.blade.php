@@ -41,7 +41,7 @@
                         </td>
                         <td>
                             @if($bank)
-                                <a class="control-link" data-premium-nav href="{{ route('workspace.show', ['module' => 'statements', 'tab' => 'Email Inbox', 'mode' => 'operational', 'import_id' => $bank->id]) }}">Rekening Koran</a>
+                                <a class="control-link" aria-haspopup="dialog" href="{{ \App\Support\StatementPage::documentUrl($bank->id, 'Email Inbox', scope: ['environment' => $bank->environment]) }}">Rekening Koran</a>
                                 <small data-gmail-document-status="{{ route('intake.status', $bank->id) }}">{{ \App\Support\OperationMessage::status($bank->status) }}</small>
                             @elseif($card)
                                 <a class="control-link" data-premium-nav href="{{ route('workspace.show', ['module' => 'statements', 'tab' => config('faros.modules.statements.credit_card_tab'), 'mode' => 'operational', 'document' => $card->id]) }}">Kartu Kredit</a>

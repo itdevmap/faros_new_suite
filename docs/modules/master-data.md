@@ -4,6 +4,8 @@
 
 Bank menyimpan kode, nama dan status. Rekening Bank dan Kartu Kredit menyimpan issuer, company, currency, identitas terproteksi dan kode GL opsional sesuai master. Validasi GL mengikuti jenis akun dan scope. Status aktif dan izin menjadi prasyarat pemakaian pada intake.
 
+Di **Rekening Bank**, pengguna dengan izin `admin.companies` dapat memilih **Lihat nomor lengkap** pada rekening dalam lingkup perusahaan dan sumber aktif. Pilih **Sembunyikan nomor** untuk kembali ke empat digit terakhir. FAROS mencatat pembukaan nomor pada audit tanpa menyertakan nomor rekening.
+
 Di **Rekening Bank** atau **Kartu Kredit**, buka **Sinkronisasi CoA** dan pilih satu sumber SAP dalam scope perusahaan aktif. Pilihan ini tidak mengubah global context. **Ambil CoA terbaru** meminta ChartOfAccounts melalui antrean SAP dan meneruskan hasilnya ke discovery. **Proses snapshot** menerapkan hasil dari snapshot CoA terverifikasi yang sudah terbit. **Pratinjau snapshot** memperlihatkan kandidat dan konflik sebelum penyimpanan. Discovery membuat dan memetakan master lokal secara otomatis bila bukti lengkap. Kandidat yang meragukan ditahan untuk review.
 
 Fingerprint discovery mengikat metadata CoA yang dipakai klasifikasi, Master Bank aktif dan kata kunci kartu. Publikasi dari sync biasa tidak mengulangi discovery jika input dan cakupan izin yang sama sudah terjadwal atau selesai. Refresh CoA yang diminta secara eksplisit mengambil CoA saja dan memprosesnya tanpa memicu matching atau analisis AR/AP.

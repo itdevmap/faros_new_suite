@@ -7,16 +7,36 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class ApExceptions {
+    public static function isClosedUnmatched(string $family, string $sapStatus, string $matchingStatus): bool
+    {
+        return $family === 'PurchaseInvoices' && ClosedInvoiceStatus::matches($sapStatus, $matchingStatus);
+    }
+
     public const FIELDS=['id','company_id','sap_data_source_id','environment','company_db','ap_document_result_id','family','source_key','category','priority','state','assignee_id','version','payload'];
     public function verify(ApExceptionTask $t):void {if(!hash_equals($t->content_hash,app(MatchingEvidence::class)->hash($t->only(self::FIELDS)))){throw new DomainException('AP_TASK_INTEGRITY');}app(MatchingEvidence::class)->event('ap.exception_changed',$t->id,$t->content_hash);}
     private function write(User $actor,array $v,?ApExceptionTask $t=null):ApExceptionTask {
         if($t){$this->verify($t);}$v=array_replace($t?->only(self::FIELDS)??[],$v);$v['version']=($t?->version??0)+1;$v['content_hash']=app(MatchingEvidence::class)->hash(array_intersect_key($v,array_flip(self::FIELDS)));if($t){$t->update($v);}else{$t=ApExceptionTask::create($v);}app(AuditTrailService::class)->append('ap','ap.exception_changed','ap_exception_task',$t->id,$actor->id,$t->company_id,after:['checksum'=>$t->content_hash,'status'=>$t->state,'version'=>$t->version,'reason_code'=>$t->category]);return $t;
     }
     public function open(User $actor,string $documentId,string $category):ApExceptionTask {
-        $allowed=['PAYMENT_NOT_ALLOCATED','PARTIAL_PAYMENT','NO_PAYMENT_FOUND','WRONG_SUPPLIER','WRONG_INVOICE','AMOUNT_DIFFERENCE','CREDIT_MEMO_VERIFICATION','DOWN_PAYMENT_VERIFICATION','DUPLICATE_PAYMENT','MISSING_SAP_DOCUMENT','SAP_DATA_CONFLICT','CURRENCY_DIFFERENCE'];if(!in_array($category,$allowed,true)){throw new DomainException('AP_EXCEPTION_CATEGORY');}
+        $allowed=[ClosedInvoiceStatus::KEY,'PAYMENT_NOT_ALLOCATED','PARTIAL_PAYMENT','NO_PAYMENT_FOUND','WRONG_SUPPLIER','WRONG_INVOICE','AMOUNT_DIFFERENCE','CREDIT_MEMO_VERIFICATION','DOWN_PAYMENT_VERIFICATION','DUPLICATE_PAYMENT','MISSING_SAP_DOCUMENT','SAP_DATA_CONFLICT','CURRENCY_DIFFERENCE'];if(!in_array($category,$allowed,true)){throw new DomainException('AP_EXCEPTION_CATEGORY');}
         $r=ApDocumentResult::findOrFail($documentId);$run=ApAnalysisRun::findOrFail($r->ap_analysis_run_id);app(AccessControl::class)->authorize($actor,'ap.reconcile',$run->company_id);
-        return DB::transaction(function()use($actor,$r,$run,$category){app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();app(ApAnalysis::class)->verify($actor,$run);$document=app(ApAnalysis::class)->document($r);$old=ApExceptionTask::where('sap_data_source_id',$run->sap_data_source_id)->where('family',$r->family)->where('source_key',$r->source_key)->where('category',$category)->lockForUpdate()->first();if($old){$this->verify($old);return $old;}
-            return $this->write($actor,['id'=>(string)Str::uuid(),'company_id'=>$run->company_id,'sap_data_source_id'=>$run->sap_data_source_id,'environment'=>$run->environment,'company_db'=>$run->company_db,'ap_document_result_id'=>$r->id,'family'=>$r->family,'source_key'=>$r->source_key,'category'=>$category,'priority'=>in_array($category,['WRONG_SUPPLIER','DUPLICATE_PAYMENT','SAP_DATA_CONFLICT'],true)?'High':'Normal','state'=>'OPEN','assignee_id'=>null,'payload'=>['source_at_open'=>['cutoff'=>$run->cutoff,'currency'=>$run->currency_code,'amount'=>$r->family==='PurchaseInvoices'?$document['open_amount']:$document['unapplied_amount'],'matching_status'=>$document['matching_status'],'reason_codes'=>$document['reasons']],'recommended_action'=>in_array($category,['WRONG_SUPPLIER','WRONG_INVOICE','DUPLICATE_PAYMENT','SAP_DATA_CONFLICT'],true)?'Periksa relasi dan bukti SAP; eskalasi koreksi bila diperlukan.':'Periksa alokasi, saldo dan bukti sumber sebelum melanjutkan review.','notes'=>[],'attachments'=>[],'resolution'=>null]]);
+        return DB::transaction(function()use($actor,$r,$run,$category){app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();app(ApAnalysis::class)->verify($actor,$run);$document=app(ApAnalysis::class)->document($r);
+            if ($category === ClosedInvoiceStatus::KEY && ! self::isClosedUnmatched($document['family'], $document['sap_status'], $document['matching_status'])) {
+                throw new DomainException('AP_CLOSED_UNMATCHED_REQUIRES_EVIDENCE_GAP');
+            }
+            $old=ApExceptionTask::where('sap_data_source_id',$run->sap_data_source_id)->where('family',$r->family)->where('source_key',$r->source_key)->where('category',$category)->lockForUpdate()->first();if($old){$this->verify($old);return $old;}
+            $sourceAtOpen = ['cutoff' => $run->cutoff, 'currency' => $run->currency_code,
+                'amount' => $r->family === 'PurchaseInvoices' ? $document['open_amount'] : $document['unapplied_amount'],
+                'matching_status' => $document['matching_status'], 'reason_codes' => $document['reasons']];
+            if ($category === ClosedInvoiceStatus::KEY) {
+                $sourceAtOpen += ['sap_status' => $document['sap_status'], 'allocation_gap' => $document['residual_upper_bound'] ?? null];
+            }
+            $recommendedAction = match (true) {
+                $category === ClosedInvoiceStatus::KEY => 'Periksa alokasi OP, DP, memo kredit, atau Internal Reconciliation yang menutup invoice.',
+                in_array($category, ['WRONG_SUPPLIER', 'WRONG_INVOICE', 'DUPLICATE_PAYMENT', 'SAP_DATA_CONFLICT'], true) => 'Periksa relasi dan bukti SAP; eskalasi koreksi bila diperlukan.',
+                default => 'Periksa alokasi, saldo dan bukti sumber sebelum melanjutkan review.',
+            };
+            return $this->write($actor,['id'=>(string)Str::uuid(),'company_id'=>$run->company_id,'sap_data_source_id'=>$run->sap_data_source_id,'environment'=>$run->environment,'company_db'=>$run->company_db,'ap_document_result_id'=>$r->id,'family'=>$r->family,'source_key'=>$r->source_key,'category'=>$category,'priority'=>in_array($category,['WRONG_SUPPLIER','DUPLICATE_PAYMENT','SAP_DATA_CONFLICT'],true)?'High':'Normal','state'=>'OPEN','assignee_id'=>null,'payload'=>['source_at_open'=>$sourceAtOpen,'recommended_action'=>$recommendedAction,'notes'=>[],'attachments'=>[],'resolution'=>null]]);
         },3);
     }
     public function change(User $actor,string $id,int $version,string $action,array $input=[]):ApExceptionTask {

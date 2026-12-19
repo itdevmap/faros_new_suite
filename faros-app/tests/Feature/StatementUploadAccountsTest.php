@@ -73,14 +73,20 @@ class StatementUploadAccountsTest extends TestCase
         $prod = $this->source($this->company, 'Production');
         $prodAccount = $this->account($prod, 'QA55443322');
         $this->choose($this->source);
-        $r=$this->page()->assertOk()->assertViewHas('uploadAvailability','ready')->assertSee('3456')->assertDontSee('QA00123456');
+        $r = $this->page()->assertOk()->assertViewHas('uploadAvailability', 'ready')
+            ->assertSee('QA_BANK · QA00123456 · IDR')->assertDontSee('QA99887766')
+            ->assertHeader('Cache-Control', 'no-store, private');
         $this->assertSame([$this->account->id], $r->viewData('uploadAccounts')->modelKeys());
+        $this->get('/workspace/statements?tab=Email+Inbox')->assertOk()
+            ->assertSee('data-control-dialog="inbox-upload"', false)
+            ->assertSee('QA_BANK · QA00123456 · IDR')->assertDontSee('QA99887766')
+            ->assertHeader('Cache-Control', 'no-store, private');
         $this->choose($other);
-        $r=$this->page()->assertOk()->assertSee('7766')->assertDontSee('3456');
+        $r = $this->page()->assertOk()->assertSee('QA_BANK · QA99887766 · IDR')->assertDontSee('QA00123456');
         $this->assertSame([$otherAccount->id], $r->viewData('uploadAccounts')->modelKeys());
         config(['faros.data_partition' => 'Production']);
         $this->choose($prod);
-        $r=$this->page()->assertOk()->assertSee('3322')->assertDontSee('887766');
+        $r = $this->page()->assertOk()->assertSee('QA_BANK · QA55443322 · IDR')->assertDontSee('QA99887766');
         $this->assertSame([$prodAccount->id], $r->viewData('uploadAccounts')->modelKeys());
         Http::assertNothingSent();
     }
@@ -94,6 +100,7 @@ class StatementUploadAccountsTest extends TestCase
         $this->page()->assertOk()->assertViewHas('uploadAvailability','company_access_missing')
             ->assertViewHas('uploadAccounts',fn($rows)=>$rows->isEmpty())
             ->assertSee('Akses upload untuk UPLOAD_OTHER_QA belum tersedia.')
+            ->assertDontSee('QA11229988')
             ->assertSee('Periksa Company Access')->assertSee('data-upload-account-state="company_access_missing"',false);
         $this->assertSame(1, DB::table('user_company_access')->where('user_id',$this->operator->id)->count());
         $audit=AuditEvent::where('action','upload_accounts.viewed')->latest('sequence')->firstOrFail();
@@ -116,6 +123,7 @@ class StatementUploadAccountsTest extends TestCase
         $this->choose($this->source,$this->admin);
         $this->page()->assertOk()->assertViewHas('uploadAvailability','permission_missing')
             ->assertSee('Role Anda belum memiliki izin upload rekening koran.')
+            ->assertDontSee('QA00123456')
             ->assertSee('Admin konfigurasi tidak otomatis memiliki hak upload.');
         $this->post(route('intake.upload'),['_source_revision'=>session(GlobalSourceContext::KEY)['revision']])->assertForbidden();
     }

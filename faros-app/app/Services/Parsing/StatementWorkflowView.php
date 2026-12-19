@@ -5,23 +5,87 @@ namespace App\Services\Parsing;
 use App\Models\{ApprovedStatementSnapshot, BankStatement, StatementApproval, User};
 use App\Services\{AccessControl, AuditTrailService, WorkflowIndependence};
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /** Read-only workflow receipts. Financial permissions and transitions stay in StatementWorkflow. */
 class StatementWorkflowView
 {
+    public const QUEUES = [
+        'mine' => 'Untuk saya',
+        'review' => 'Menunggu review',
+        'approval' => 'Menunggu approval',
+    ];
+
+    public const HISTORY_STAGES = ['approved', 'all'];
+
+    public static function currentFirst(Builder $statements): Builder
+    {
+        return $statements->orderByRaw("CASE WHEN bank_statements.status = 'superseded' THEN 1 ELSE 0 END")
+            ->latest('bank_statements.created_at')->orderByDesc('bank_statements.id');
+    }
+
+    private function currentForImport(): Builder
+    {
+        $latest = self::currentFirst(BankStatement::query()
+            ->whereColumn('bank_statements.statement_import_id', 'statement_imports.id')
+            ->whereColumn('bank_statements.company_id', 'statement_imports.company_id')
+            ->whereColumn('bank_statements.bank_account_id', 'statement_imports.bank_account_id')
+            ->whereColumn('bank_statements.environment', 'statement_imports.environment'))
+            ->select('bank_statements.id')->limit(1)->toBase();
+        return BankStatement::query()->selectRaw('1')->where('bank_statements.id', '=', $latest);
+    }
+
+    public function filterInbox(Builder $imports): void
+    {
+        $imports->whereNotExists($this->currentForImport()->whereIn('bank_statements.status', ['submitted', 'reviewed', 'approved'])->toBase());
+    }
+
+    public function filterApproved(Builder $imports): void
+    {
+        $imports->whereExists($this->currentForImport()->where('bank_statements.status', 'approved')->toBase());
+    }
+
+    public function filterQueue(Builder $imports, User $actor, string $queue): void
+    {
+        $current = $this->currentForImport();
+        if ($queue === 'mine') {
+            $access = app(AccessControl::class);
+            $review = $access->companyIds($actor, 'bank.statement.review');
+            $approve = $access->companyIds($actor, 'bank.statement.approve');
+            $imports->where('statement_imports.scan_status', 'clean')
+                ->whereNotExists(fn ($runs) => $runs->selectRaw('1')->from('statement_parse_runs')
+                    ->whereColumn('statement_parse_runs.statement_import_id', 'statement_imports.id')
+                    ->whereIn('statement_parse_runs.status', ['queued', 'running']));
+            $current->where('bank_statements.evidence_status', 'validated_source')
+                ->where(function ($actions) use ($actor, $review, $approve) {
+                    $actions->where(fn ($q) => $q->where('bank_statements.status', 'submitted')
+                            ->whereIn('bank_statements.company_id', $review)->where('bank_statements.maker_id', '!=', $actor->id))
+                        ->orWhere(fn ($q) => $q->where('bank_statements.status', 'reviewed')
+                            ->whereIn('bank_statements.company_id', $approve)->where('bank_statements.maker_id', '!=', $actor->id)
+                            ->where('bank_statements.reviewer_id', '!=', $actor->id));
+                });
+        } else {
+            $current->where('bank_statements.status', match ($queue) {
+                'review' => 'submitted',
+                'approval' => 'reviewed',
+            });
+        }
+
+        $imports->whereExists($current->toBase());
+    }
+
     public function forImports(User $actor, Collection $imports, ?BankStatement $selected = null): array
     {
         $access = app(AccessControl::class);
         $allowed = $access->companyIds($actor, 'bank.statement.view');
         $imports = $imports->filter(fn ($i) => in_array($i->company_id, $allowed, true))->keyBy('id');
-        $ranked = DB::table('bank_statements')->whereIn('statement_import_id', $imports->keys())
-            ->selectRaw("id, ROW_NUMBER() OVER (PARTITION BY statement_import_id ORDER BY CASE WHEN status = 'superseded' THEN 1 ELSE 0 END, created_at DESC, id DESC) AS workflow_rank");
+        $ranked = BankStatement::whereIn('statement_import_id', $imports->keys())
+            ->selectRaw("id, ROW_NUMBER() OVER (PARTITION BY statement_import_id ORDER BY CASE WHEN status = 'superseded' THEN 1 ELSE 0 END, created_at DESC, id DESC) AS workflow_rank")->toBase();
         $currentIds = DB::query()->fromSub($ranked, 'workflow_latest')->where('workflow_rank', 1)->select('id');
-        $statements = BankStatement::whereIn('statement_import_id', $imports->keys())
-            ->where(fn ($q) => $q->whereIn('id', $currentIds)->when($selected, fn ($q) => $q->orWhereKey($selected->id)))
-            ->orderByRaw("CASE WHEN status = 'superseded' THEN 1 ELSE 0 END")->orderByDesc('created_at')
+        $statements = self::currentFirst(BankStatement::whereIn('statement_import_id', $imports->keys())
+            ->where(fn ($q) => $q->whereIn('id', $currentIds)->when($selected, fn ($q) => $q->orWhereKey($selected->id))))
             ->get(['id', 'statement_import_id', 'company_id', 'bank_account_id', 'environment', 'status', 'version', 'source_checksum', 'evidence_status', 'maker_id', 'reviewer_id', 'approver_id']);
         $statements = $statements->filter(function ($s) use ($imports) {
             $i = $imports->get($s->statement_import_id);
@@ -36,8 +100,39 @@ class StatementWorkflowView
         $byImport = $statements->groupBy('statement_import_id')->map->first();
         $history = $imports->map(fn ($i) => $render($byImport->get($i->id), $i));
         $selectedRow = $selected ? $statements->firstWhere('id', $selected->id) : null;
+        $selection = $selectedRow ? $render($selectedRow, $imports->get($selectedRow->statement_import_id)) : null;
+        if ($selection && $selection['action'] === null && in_array($selection['state'], ['submitted', 'reviewed'], true)) {
+            $approving = $selection['state'] === 'reviewed';
+            $missingCompanyApproval = $approving
+                && ! app(WorkflowIndependence::class)->overlaps($actor, [$selectedRow->maker_id, $selectedRow->reviewer_id])
+                && in_array('bank.statement.approve', $access->permissionCodes($actor), true)
+                && ! $access->allows($actor, 'bank.statement.approve', $selectedRow->company_id);
+            $selection['blocker'] = $missingCompanyApproval
+                ? 'Izin approval perusahaan ini belum aktif untuk akun Anda.'
+                : $this->missingOperator($selectedRow, $approving);
+        }
 
-        return ['imports' => $history->all(), 'selected' => $selectedRow ? $render($selectedRow, $imports->get($selectedRow->statement_import_id)) : null];
+        return ['imports' => $history->all(), 'selected' => $selection];
+    }
+
+    private function missingOperator(BankStatement $statement, bool $approving): ?string
+    {
+        $company = $statement->company_id;
+        $permission = $approving ? 'bank.statement.approve' : 'bank.statement.review';
+        $exclude = $approving ? [$statement->maker_id, $statement->reviewer_id] : [$statement->maker_id];
+        $grants = DB::table('user_company_access')->where('company_id', $company)->where('can_view', true)
+            ->when($approving, fn ($query) => $query->where('can_approve', true))->select('user_id');
+        $candidates = User::whereIn('id', $grants)->where('is_active', true)
+            ->whereNotIn('id', array_filter($exclude))->get(['id']);
+        $access = app(AccessControl::class);
+        if ($candidates->contains(fn (User $user) => $access->allows($user, 'bank.statement.view', $company)
+            && $access->allows($user, $permission, $company))) {
+            return null;
+        }
+
+        return $approving
+            ? 'Perusahaan ini memerlukan approver aktif yang berbeda dari pengunggah dan reviewer.'
+            : 'Perusahaan ini memerlukan reviewer aktif yang berbeda dari pengunggah.';
     }
 
     private function signed(object $event, string $action, int $actor, int $company, int $version, string $hash): bool
@@ -90,6 +185,7 @@ class StatementWorkflowView
             'draft' => $s->evidence_status === 'validated_source' ? 'Dokumen belum diajukan. Maker dapat mengajukan setelah pemeriksaan sumber lengkap.' : 'Lengkapi validasi sumber sebelum mengajukan review.',
             default => 'Selesaikan pemeriksaan keamanan dan parsing untuk memulai review.',
         };
+        $action = null;
         if (in_array($state, ['submitted', 'reviewed'], true)) {
             $permission = $state === 'submitted' ? 'bank.statement.review' : 'bank.statement.approve';
             $others = $state === 'submitted' ? [$s->maker_id] : [$s->maker_id, $s->reviewer_id];
@@ -97,10 +193,16 @@ class StatementWorkflowView
                 $next .= $state === 'submitted' ? ' Gunakan akun reviewer yang berbeda dari maker.' : ' Gunakan approver yang berbeda dari maker dan reviewer.';
             } elseif (! app(AccessControl::class)->allows($actor, $permission, $s->company_id)) {
                 $next .= ' Akun Anda dapat memantau status; tindakan berikutnya memerlukan hak akses yang sesuai.';
+            } elseif ($import->scan_status === 'clean' && $s->evidence_status === 'validated_source') {
+                $action = $state === 'submitted' ? 'review' : 'approve';
             }
+        } elseif (in_array($state, ['draft', 'changes_requested'], true) && $s->maker_id === $actor->id
+            && $import->scan_status === 'clean' && $s->evidence_status === 'validated_source'
+            && app(AccessControl::class)->allows($actor, 'bank.statement.upload', $s->company_id)) {
+            $action = 'submit';
         }
         return ['state' => $state, 'label' => $label, 'tone' => match ($state) { 'approved' => 'success', 'reviewed' => 'info', 'unverified', 'changes_requested' => 'danger', 'submitted' => 'warning', default => 'neutral' },
-            'steps' => $steps, 'next' => $next, 'statement_id' => $s?->id, 'version' => $s?->version,
+            'steps' => $steps, 'next' => $next, 'action' => $action, 'statement_id' => $s?->id, 'version' => $s?->version,
             'review_label' => $steps[1]['done'] ? 'Sudah direview' : 'Belum direview', 'approval_label' => $steps[2]['done'] ? 'Approval tercatat' : 'Belum disetujui',
             'import_id' => $import->id, 'environment' => $import->environment];
     }

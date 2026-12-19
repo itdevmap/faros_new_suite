@@ -86,6 +86,57 @@ class BankWorkspaceSummaryTest extends TestCase
         $missing=app(BankWorkspaceSummary::class)->empty();$this->assertNull($missing['counts']['matched']);$this->assertFalse($missing['verified']);
     }
 
+    public function test_matching_range_limits_mutations_and_counts_at_both_boundaries(): void
+    {
+        $this->actingAs($this->maker);
+        $this->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $scope = ['tab' => 'Matching', 'account_id' => $this->account->id];
+        foreach (['2026-11-01', '2026-11-02'] as $index => $day) {
+            $url = '/workspace/bank?'.http_build_query($scope + ['period_start' => $day, 'period_end' => $day]);
+            $this->get($url)->assertOk()->assertViewHas('cutoff', $day)->assertViewHas('snapshot', fn ($s) => $s->id === $this->sap->id)
+                ->assertViewHas('transactions', fn ($rows) => $rows->total() === 1 && $rows->first()->id === $this->tx[$index]->id)
+                ->assertViewHas('bankSummary', fn ($summary) => $summary['counts']['total'] === 1 && $summary['window'] === [$day, $day])
+                ->assertSee('name="period_start" value="'.$day.'"', false)->assertSee('name="period_end" value="'.$day.'"', false);
+        }
+        $this->get('/workspace/bank?'.http_build_query($scope + ['period_start' => '2026-11-02', 'period_end' => '2026-11-01']))
+            ->assertSessionHasErrors('period_end');
+        $summary = $this->getJson(route('bank.workspace.summary', [
+            'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
+            'period_start' => '2026-11-02', 'cutoff' => '2026-11-02',
+        ]))->assertOk();
+        $this->assertStringContainsString('data-summary-total="1"', $summary->json('html'));
+    }
+
+    public function test_header_period_can_be_pinned_across_workspaces_and_released(): void
+    {
+        config(['v2.ar_workspace' => true, 'v2.ap_workspace' => true]);
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $form = ['module' => 'bank', 'tab' => 'Matching', 'account_id' => $this->account->id];
+        $this->post(route('context.period'), $form + [
+            'action' => 'apply', 'period_mode' => 'range', 'from' => '2026-11-02', 'to' => '2026-11-02', 'pinned' => '1',
+        ])->assertRedirect(route('workspace.show', $form + ['period_start' => '2026-11-02', 'period_end' => '2026-11-02']))
+            ->assertSessionHas('faros.workspace_period.pinned', true);
+        $this->get('/workspace/bank?tab=Matching')->assertOk()->assertSee('v3-topbar-pinned', false)
+            ->assertViewHas('transactions', fn ($rows) => $rows->total() === 1);
+        foreach (['ar', 'ap'] as $module) {
+            $this->get('/workspace/'.$module.'?tab=Daftar%20Invoice')->assertOk()
+                ->assertViewHas('f', fn ($filters) => $filters['date_from'] === '2026-11-02' && $filters['date_to'] === '2026-11-02');
+        }
+        $this->post(route('context.period'), $form + ['action' => 'release'])->assertRedirect(route('workspace.show', $form))
+            ->assertSessionHas('faros.workspace_period', ['pinned' => false]);
+        $this->get('/workspace/bank?tab=Matching')->assertOk()->assertDontSee('v3-topbar-pinned', false)
+            ->assertViewHas('transactions', fn ($rows) => $rows->total() === 2);
+
+        $this->travelTo(\Carbon\CarbonImmutable::parse('2026-12-17 09:00', 'Asia/Jakarta'));
+        $this->post(route('context.period'), $form + [
+            'action' => 'apply', 'period_mode' => 'month', 'month' => '2026-12',
+        ])->assertRedirect(route('workspace.show', $form + ['period_start' => '2026-12-01', 'period_end' => '2026-12-17']))
+            ->assertSessionHas('faros.workspace_period', ['pinned' => false]);
+        $this->post(route('context.period'), $form + [
+            'action' => 'apply', 'period_mode' => 'range', 'from' => '2026-11-03', 'to' => '2026-11-01', 'pinned' => '1',
+        ])->assertSessionHasErrors('to');
+    }
+
     public function test_display_difference_matches_original_engine_and_warm_switch_reads_no_raw_sap(): void
     {
         $statement=ApprovedStatementSnapshot::where('bank_statement_id',$this->statement->id)->sole();

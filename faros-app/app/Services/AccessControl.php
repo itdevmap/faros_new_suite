@@ -12,25 +12,13 @@ class AccessControl
 {
     public function allows(User $user, string $code, ?int $companyId = null): bool
     {
-        if (! User::whereKey($user->id)->where('is_active', true)->exists()) {
-            return false;
-        }
-        $permission = $this->permissionQuery($user, $code)->first(['permissions.is_global']);
-        if (! $permission) {
-            return false;
-        }
-        if ($permission->is_global) {
-            return true;
-        }
-        if (! $companyId || ! Company::whereKey($companyId)->where('is_active', true)->exists()) {
-            return false;
-        }
-        $access = DB::table('user_company_access')->where('user_id', $user->id)->where('company_id', $companyId)->where('can_view', true);
-        if (str_ends_with($code, '.approve')) {
-            $access->where('can_approve', true);
-        }
-
-        return $access->exists();
+        return $this->permissionQuery($user, $code)->where(function (Builder $allowed) use ($user, $code, $companyId) {
+            $allowed->where('permissions.is_global', true);
+            if ($companyId) {
+                $allowed->orWhereExists($this->companyAccess($user, $code)
+                    ->where('user_company_access.company_id', $companyId));
+            }
+        })->exists();
     }
 
     public function authorize(User $user, string $code, ?int $companyId = null): void
@@ -45,16 +33,28 @@ class AccessControl
 
     public function companyIds(User $user, string $permission): array
     {
-        if (! User::whereKey($user->id)->where('is_active', true)->exists() || ! $this->permissionQuery($user, $permission)->where('permissions.is_global', false)->exists()) {
-            return [];
-        }
-        $query = DB::table('user_company_access')->join('companies', 'companies.id', '=', 'user_company_access.company_id')
-            ->where('user_id', $user->id)->where('companies.is_active', true)->where('can_view', true);
-        if (str_ends_with($permission, '.approve')) {
-            $query->where('can_approve', true);
+        return $this->companyAccess($user, $permission)
+            ->whereExists($this->permissionQuery($user, $permission)->where('permissions.is_global', false))
+            ->pluck('user_company_access.company_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public function companyScopes(User $user, array $permissions): array
+    {
+        $scopes = array_fill_keys($permissions, []);
+        $approval = array_filter($permissions, fn ($permission) => str_ends_with($permission, '.approve'));
+        $rows = $this->activePermissions($user)
+            ->join('user_company_access', 'user_company_access.user_id', '=', 'users.id')
+            ->join('companies', 'companies.id', '=', 'user_company_access.company_id')
+            ->where('permissions.is_global', false)->whereIn('permissions.code', $permissions)
+            ->where('companies.is_active', true)->where('user_company_access.can_view', true)
+            ->where(fn (Builder $scope) => $scope->whereNotIn('permissions.code', $approval)->orWhere('user_company_access.can_approve', true))
+            ->distinct()->orderBy('user_company_access.company_id')
+            ->get(['permissions.code', 'user_company_access.company_id']);
+        foreach ($rows as $row) {
+            $scopes[$row->code][] = (int) $row->company_id;
         }
 
-        return $query->pluck('company_id')->map(fn ($id) => (int) $id)->all();
+        return $scopes;
     }
 
     public function lockForMutation(User $user, string $permission, ?int $companyId = null): void
@@ -77,17 +77,30 @@ class AccessControl
 
     public function permissionCodes(User $user): array
     {
-        if (! User::whereKey($user->id)->where('is_active', true)->exists()) {
-            return [];
-        }
-
-        return DB::table('permissions')->join('role_permissions', 'permissions.id', '=', 'role_permissions.permission_id')->join('roles', 'roles.id', '=', 'role_permissions.role_id')->join('user_roles', 'roles.id', '=', 'user_roles.role_id')->where('user_roles.user_id', $user->id)->where('roles.is_active', true)->distinct()->orderBy('permissions.code')->pluck('permissions.code')->all();
+        return $this->activePermissions($user)->distinct()->orderBy('permissions.code')->pluck('permissions.code')->all();
     }
 
     private function permissionQuery(User $user, string $code): Builder
     {
+        return $this->activePermissions($user)->where('permissions.code', $code);
+    }
+
+    private function activePermissions(User $user): Builder
+    {
         return DB::table('permissions')->join('role_permissions', 'permissions.id', '=', 'role_permissions.permission_id')
             ->join('roles', 'roles.id', '=', 'role_permissions.role_id')->join('user_roles', 'roles.id', '=', 'user_roles.role_id')
-            ->where('user_roles.user_id', $user->id)->where('roles.is_active', true)->where('permissions.code', $code);
+            ->join('users', 'users.id', '=', 'user_roles.user_id')
+            ->where('user_roles.user_id', $user->id)->where('users.is_active', true)->where('roles.is_active', true);
+    }
+
+    private function companyAccess(User $user, string $permission): Builder
+    {
+        $query = DB::table('user_company_access')->join('companies', 'companies.id', '=', 'user_company_access.company_id')
+            ->where('user_company_access.user_id', $user->id)->where('companies.is_active', true)->where('user_company_access.can_view', true);
+        if (str_ends_with($permission, '.approve')) {
+            $query->where('user_company_access.can_approve', true);
+        }
+
+        return $query;
     }
 }

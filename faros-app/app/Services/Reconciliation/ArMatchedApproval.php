@@ -53,7 +53,7 @@ class ArMatchedApproval
     public function request(string $runId):bool
     {
         if(!config('v2.ar_automatic_approval'))return false;$p=$this->policy();if(!$p||!$p['definition']['enabled'])return false;
-        $run=ArAnalysisRun::findOrFail($runId);if($run->status!=='completed')return false;$actor=$this->executor($p,$run);
+        $run=ArAnalysisRun::findOrFail($runId);if($run->status!=='completed'||DocumentAnalysisPeriod::fromRun($run)!==null)return false;$actor=$this->executor($p,$run);
         return DB::transaction(function()use($run,$actor,$p){
             app(AccessControl::class)->lockForMutation($actor,'ar.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();app(ArMatchedReviewEvidence::class)->run($run);
             $link=AuditEvent::where('action','ar.automatic_review_requested')->where('entity_id',$run->id)->where('after_data->entity_ids->policy',$p['event']->id)->first();if($link)return false;

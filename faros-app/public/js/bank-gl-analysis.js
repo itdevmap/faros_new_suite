@@ -27,9 +27,15 @@ export function mountBankGlAnalysis(root) {
         if (!current()) return false;
         const next = page.querySelector('[data-bank-gl-analysis]');
         if (!next || next.dataset.sourceRevision !== revision) throw new Error('context');
+        const scrollPositions = [...box.querySelectorAll('[data-gl-scroll]')]
+            .filter(element => element.scrollTop || element.scrollLeft)
+            .map(element => [element.dataset.glScroll, element.scrollLeft, element.scrollTop]);
         const oldSummary = root.querySelector('.bank-summary-wrap'), nextSummary = page.querySelector('.bank-summary-wrap');
         if (oldSummary && nextSummary) oldSummary.replaceWith(nextSummary);
         box.replaceWith(next); box = next;
+        for (const [key, left, top] of scrollPositions) {
+            box.querySelector(`[data-gl-scroll="${CSS.escape(key)}"]`)?.scrollTo(left, top);
+        }
         mountBankGlOpening(root);
         if (box.hasAttribute('data-bank-gl-pending')) { box.dataset.polling = 'true'; bindRetry(); return true; }
         mountBankSummary(root); return false;

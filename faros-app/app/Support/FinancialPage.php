@@ -25,7 +25,8 @@ class FinancialPage
     {
         $data['financialPage'] = ['schema' => 'faros.financial.v3.1', 'label' => 'DATA OPERASIONAL FAROS', 'note' => 'Bukti dalam scope sumber terpilih; bukan posting SAP'];
         if ($data['module'] === 'bank') {
-            $data['consumedAmounts'] = app(BankReconciliation::class)->bankConsumedBatch($data['transactions']->pluck('id'));
+            $data['consumedAmounts'] = $data['transactions']->isEmpty()
+                ? [] : app(BankReconciliation::class)->bankConsumedBatch($data['transactions']->pluck('id'));
         }
 
         if ($data['module'] === 'working-capital') {

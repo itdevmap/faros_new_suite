@@ -52,7 +52,9 @@ try:
  cdp.js('(()=>{const f=document.querySelector("[data-global-source]");f.elements.source_choice.value='+json.dumps('sap:'+str(fixture['source_ids'][0]))+';f.elements.source_choice.dispatchEvent(new Event("change"));f.requestSubmit();return true})()')
  wait('document.querySelector("[data-global-source]")?.elements.source_choice.value==='+json.dumps('sap:'+str(fixture['source_ids'][0]))+' && !document.querySelector(".premium-shell-loading")')
  path='/workspace/bank?'+urllib.parse.urlencode({'tab':'Matching','account_id':fixture['account_ids'][0],'snapshot_id':fixture['snapshot_id'],'cutoff':'2026-11-02','bank_transaction_id':fixture['transaction_ids'][0]})
- def ready():wait('!!document.querySelector("[data-bank-document-allocation]") && !document.querySelector("[data-bank-document-allocation][aria-busy]") && document.querySelectorAll("[data-ma-rows] [data-ma-check]").length>=2')
+ def ready():
+  cdp.js('document.querySelector("[data-bank-allocation-disclosure]").open=true')
+  wait('!!document.querySelector("[data-bank-document-allocation]") && !document.querySelector("[data-bank-document-allocation][aria-busy]") && document.querySelectorAll("[data-ma-rows] [data-ma-check]").length>=2')
  def select_two():
   for index in [0,1]:cdp.js(f'(()=>{{const rows=[...document.querySelectorAll("[data-ma-rows] tr")].filter(r=>r.children[2].textContent==="AR");rows[{index}].querySelector("input[type=checkbox]").click();return true}})()')
  def snapshot(name):
@@ -60,7 +62,8 @@ try:
   box=cdp.js('(()=>{const b=document.querySelector("[data-multiple-allocation]").getBoundingClientRect();return {x:b.x+scrollX,y:b.y+scrollY,width:b.width,height:b.height,scale:1}})()')
   (OUT/(name+'.png')).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png','captureBeyondViewport':True,'clip':box})['data']));result['screenshots'].append(name+'.png');result.setdefault('capture_boxes',{})[name]=box
   (OUT/(name+'-viewport.png')).write_bytes(base64.b64decode(cdp.call('Page.captureScreenshot',{'format':'png','captureBeyondViewport':False})['data']));result['screenshots'].append(name+'-viewport.png')
- nav(path);ready();check('initial_native_checklist_no_manual_journal_key',cdp.js('!!document.querySelector("[data-ma-check]") && !document.querySelector("[data-multiple-allocation] input[name*=gl_key]")'))
+ nav(path);check('catalog_waits_for_manual_allocation',cdp.js('!document.querySelector("[data-bank-allocation-disclosure]").open') and not any(r['path']=='/bank/allocation-documents' for r in result['requests']))
+ ready();check('initial_native_checklist_no_manual_journal_key',cdp.js('!!document.querySelector("[data-ma-check]") && !document.querySelector("[data-multiple-allocation] input[name*=gl_key]")'))
  select_two();check('two_invoices_total_200000_remaining_zero',cdp.js('document.querySelector("[data-ma-total]").textContent==="Rp 200.000" && document.querySelector("[data-ma-remaining]").textContent==="Rp 0" && !document.querySelector("[data-ma-save]").disabled'))
  check('same_payment_parent_disabled',cdp.js('[...document.querySelectorAll("[data-ma-rows] tr")].find(r=>r.children[2].textContent==="IP").querySelector("input").disabled'))
  check('bigint_exact_beyond_number_precision',cdp.js('(async()=>{const m=await import("/js/bank-multiple-allocation.js");return m.formatMoney(m.rawMoney("9999999999999999.1234"))==="9.999.999.999.999.999,1234" && m.inputMoney("1.200.000,25").toString()==="12000002500" && m.inputMoney("1.2")===null})()'))

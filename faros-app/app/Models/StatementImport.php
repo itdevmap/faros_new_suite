@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class StatementImport extends Model
 {
@@ -13,6 +14,11 @@ class StatementImport extends Model
     protected $guarded = [];
 
     protected $hidden = ['original_filename', 'private_path', 'source_message_hash', 'source_attachment_hash'];
+
+    public function latestParseRun(): HasOne
+    {
+        return $this->hasOne(StatementParseRun::class)->ofMany(['created_at' => 'max', 'id' => 'max']);
+    }
 
     protected function casts(): array
     {

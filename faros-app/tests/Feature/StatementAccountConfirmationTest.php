@@ -36,7 +36,7 @@ class StatementAccountConfirmationTest extends TestCase
         $this->mock(MalwareScanner::class)->shouldReceive('scan')->andReturn('clean');
         $path = tempnam(sys_get_temp_dir(),'identity-qa-');
         try {
-            file_put_contents($path,str_replace('QA00001234','001234567890',file_get_contents(resource_path('fixtures/parsing/statement-valid.csv'))));
+            file_put_contents($path,str_replace('QA00001234','001234567890',file_get_contents(base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'))));
             $i = app(StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic.csv');
         } finally { unlink($path); }
         app(StatementIntake::class)->scan($i->id);

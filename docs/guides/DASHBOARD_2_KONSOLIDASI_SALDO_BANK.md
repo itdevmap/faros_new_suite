@@ -1,5 +1,7 @@
 # Dashboard 2 — Konsolidasi Saldo Bank
 
+Konsolidasi Saldo Bank menggunakan header, sidebar, dan kontrol sumber workspace FAROS V3. Tombol menu di header menciutkan sidebar pada desktop dan membuka panel navigasi pada ponsel. Tanggal cut-off dan mata uang tersedia pada info di sebelah judul serta filter rekening.
+
 Panduan penggunaan, arti saldo/status, filter, ekspor dan tindak lanjut: [UI dan operasional](../faros-v2/dashboard-2/05-ui-implementation.md).
 
 Dasar perhitungan dan batas bukti: [Kontrak saldo konsolidasi](../faros-v2/dashboard-2/04-consolidation-calculation.md). Laporan perubahan, hasil pengujian dan keterbatasan: [Laporan implementasi](../faros-v2/dashboard-2/09-final-implementation-report.md).

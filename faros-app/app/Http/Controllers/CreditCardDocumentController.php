@@ -18,6 +18,7 @@ use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 class CreditCardDocumentController extends Controller
@@ -69,24 +70,32 @@ class CreditCardDocumentController extends Controller
 
     public function page(Request $request, array $definition, string $tab)
     {
+        return view('workspace.pages.credit-card-documents', [
+            'definition' => $definition, 'tab' => $tab, 'operational' => true, 'preview' => [], 'workspaceModule' => 'statements',
+        ] + $this->pageData($request));
+    }
+
+    public function pageData(Request $request, bool $embedCards = false): array
+    {
         $access = app(AccessControl::class);
         $user = $request->user();
         $ids = $access->companyIds($user, Documents::VIEW);
         abort_unless($ids, 403);
         $uploadIds = $access->companyIds($user, Documents::UPLOAD);
         $environment = MasterDataController::environment();
-        $filter = $request->validate([
+        $rules = [
             'q' => ['nullable', 'string', 'max:80'],
             'bank_id' => ['nullable', 'integer', 'min:1'],
             'card_id' => ['nullable', 'integer', 'min:1'],
             'period' => ['nullable', 'date_format:Y-m'],
             'status' => ['nullable', Rule::in(array_keys(self::STATUSES))],
             'document' => ['nullable', 'uuid'],
-        ]);
+        ];
+        $filter = $embedCards
+            ? Validator::make($request->validate(['card_filters' => ['nullable', 'array']])['card_filters'] ?? [], $rules)->validate()
+            : $request->validate($rules);
         $periodStart = isset($filter['period']) ? CarbonImmutable::createFromFormat('!Y-m', $filter['period']) : null;
-        $operational = true;
-        $preview = [];
-        $workspaceModule = 'statements';
+        $rowsPage = $embedCards ? 'card_rows_page' : 'rows_page';
         $selected = $documents = $rows = null;
         $cards = $uploadCards = $mailboxes = collect();
         $actions = [];
@@ -106,14 +115,24 @@ class CreditCardDocumentController extends Controller
             ->when($filter['q'] ?? null, fn ($q, $search) => $q->where(fn ($m) => $m
                 ->where('last_four', $search)->orWhere('issuer_code', 'like', '%'.$search.'%')
                 ->orWhereIn('credit_card_account_id', $cards->filter(fn ($card) => mb_stripos($card->name, $search) !== false)->pluck('id'))))
-            ->latest()->orderBy('id')->paginate(20)->withQueryString();
+            ->latest()->orderBy('id')->paginate(20, ['*'], $embedCards ? 'cards_page' : 'page');
+        if ($embedCards) {
+            $documents->appends($request->only(['tab', 'mode', 'company_id']) + [
+                'jenis_dokumen' => 'kartu-kredit', 'card_filters' => array_diff_key($filter, ['document' => true]),
+            ])->fragment('inbox-documents');
+        } else {
+            $documents->withQueryString();
+        }
         if ($selected?->content_hash) {
             try {
                 $verified = app(Documents::class)->verifiedRows($selected);
-                $page = LengthAwarePaginator::resolveCurrentPage('rows_page');
+                $page = LengthAwarePaginator::resolveCurrentPage($rowsPage);
                 $rows = new LengthAwarePaginator(array_slice($verified, ($page - 1) * 25, 25), count($verified), 25, $page, [
-                    'path' => $request->url(), 'query' => $request->query(), 'pageName' => 'rows_page',
+                    'path' => $request->url(), 'query' => $request->query(), 'pageName' => $rowsPage,
                 ]);
+                if ($embedCards) {
+                    $rows->fragment('card-detail');
+                }
             } catch (DomainException) {
                 $evidenceError = true;
             }
@@ -128,9 +147,8 @@ class CreditCardDocumentController extends Controller
             ->when(! $emailAdmin, fn ($q) => $q->whereNotNull('credit_card_account_id'))
             ->orderBy('created_at')->get();
 
-        return view('workspace.pages.credit-card-documents', compact('definition', 'tab', 'operational', 'preview', 'workspaceModule',
-            'filter', 'cards', 'uploadCards', 'documents', 'selected', 'rows', 'actions', 'evidenceError',
-            'mailboxes', 'emailAdmin', 'uploadIds', 'fetchRuns'));
+        return compact('filter', 'cards', 'uploadCards', 'documents', 'selected', 'rows', 'actions', 'evidenceError',
+            'mailboxes', 'emailAdmin', 'uploadIds', 'fetchRuns', 'embedCards');
     }
 
     public function upload(Request $request, Documents $documents)
@@ -148,7 +166,7 @@ class CreditCardDocumentController extends Controller
             $file = $request->file('file');
             $statement = $documents->receive($request->user(), $card, $file->getPathname(), $file->getClientOriginalName());
 
-            $redirect = $this->redirectTo($statement->id);
+            $redirect = $this->redirectTo($statement->id, $request->boolean('inbox'));
             $message = 'Dokumen diterima. Status parsing tersedia pada detail.';
             if ($request->expectsJson()) {
                 $created = $statement->wasRecentlyCreated;
@@ -190,12 +208,12 @@ class CreditCardDocumentController extends Controller
         try {
             $documents->transition($request->user(), $statement, $action, (int) $data['version'], array_filter($data['card_correction'] ?? []));
 
-            return $this->redirectTo($document)->with('status', 'Tindakan tersimpan.');
+            return $this->redirectTo($document, $request->boolean('inbox'))->with('status', 'Tindakan tersimpan.');
         } catch (DomainException $error) {
             app(AuditTrailService::class)->append('credit_cards', 'card.action_rejected', 'credit_card_statement',
                 $statement->id, $request->user()->id, $statement->company_id, after: ['reason_code' => $this->safeCode($error)]);
 
-            return $this->redirectTo($document)->with('control_error', $this->message($error));
+            return $this->redirectTo($document, $request->boolean('inbox'))->with('control_error', $this->message($error));
         }
     }
 
@@ -220,7 +238,7 @@ class CreditCardDocumentController extends Controller
                 $connection->id, $user->id, $connection->company_id, after: ['entity_ids' => $card ? [$card->id] : [], 'version' => $connection->version]);
         }, 3);
 
-        return $this->redirectTo()->with('status', 'Tujuan lampiran diperbarui.');
+        return $this->redirectTo(inbox: $request->boolean('inbox'))->with('status', 'Tujuan lampiran diperbarui.');
     }
 
     public function status(Request $request, string $document)
@@ -253,8 +271,14 @@ class CreditCardDocumentController extends Controller
         return array_values(array_filter($commands, fn ($action) => $access->allows($user, Documents::transitionPermission($action), $document->company_id)));
     }
 
-    private function redirectTo(?string $document = null)
+    private function redirectTo(?string $document = null, bool $inbox = false)
     {
+        if ($inbox) {
+            $url = route('workspace.show', ['module' => 'statements', 'tab' => 'Email Inbox', 'jenis_dokumen' => 'kartu-kredit']
+                + ($document ? ['card_filters' => ['document' => $document]] : []));
+
+            return redirect()->to($url.($document ? '#card-detail' : '#inbox-documents'));
+        }
         return redirect()->route('workspace.show', array_filter([
             'module' => 'statements', 'tab' => config('faros.modules.statements.credit_card_tab'), 'mode' => 'operational', 'document' => $document,
         ]));

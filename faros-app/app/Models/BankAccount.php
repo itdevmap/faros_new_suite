@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Model;
 
 class BankAccount extends Model
@@ -18,13 +19,20 @@ class BankAccount extends Model
     /** Display suffix only; never alter the stored identity or serialize the full number. */
     public function getLastSixAttribute(): string
     {
+        $number = $this->readAccountNumber();
+
+        return $number === null ? '••••••' : substr($number, -6);
+    }
+
+    public function readAccountNumber(): ?string
+    {
         try {
             $number = $this->account_number;
-        } catch (\Illuminate\Contracts\Encryption\DecryptException) {
-            return '??????';
+        } catch (DecryptException) {
+            return null;
         }
 
-        return is_string($number) && $number !== '' ? substr($number, -6) : '??????';
+        return is_string($number) && $number !== '' ? $number : null;
     }
 
     protected function casts(): array

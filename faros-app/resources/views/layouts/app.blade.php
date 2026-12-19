@@ -6,7 +6,8 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="description" content="FAROS — Finance Reconciliation & Working Capital Suite">
     <title>@yield('title', 'Workspace') · FAROS</title>
-    <link rel="stylesheet" href="{{ asset('css/faros.css') }}">
+    <link rel="icon" href="{{ asset('favicon.ico') }}?v={{ filemtime(public_path('favicon.ico')) }}" type="image/x-icon">
+    <link rel="stylesheet" href="{{ asset('css/faros.css') }}?v={{ filemtime(public_path('css/faros.css')) }}">
     <script src="{{ asset('js/faros.js') }}" defer></script>
 </head>
 <body class="@guest auth-page @endguest">

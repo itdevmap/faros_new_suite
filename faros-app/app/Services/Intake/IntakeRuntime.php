@@ -79,7 +79,9 @@ class IntakeRuntime
     public function presentation(StatementImport $i, bool $withParser = false): array
     {
         $worker = $this->worker();
-        $scanner = $this->scanner();
+        $scanner = in_array($i->scan_status, ['clean', 'infected'], true)
+            ? ['ready' => false, 'reason_code' => null]
+            : $this->scanner();
         $unavailable = $i->scan_status === 'blocked' && preg_match('/^INTAKE_SCANNER_/', $i->error_code ?? '');
         $state = match ($i->scan_status) {
             'scanning' => 'SCANNING','clean' => 'CLEAN','infected' => 'INFECTED','blocked' => $unavailable ? 'SCANNER_UNAVAILABLE' : 'SCAN_FAILED',default => ! $scanner['ready'] ? 'SCANNER_UNAVAILABLE' : 'PENDING_SCAN'

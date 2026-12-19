@@ -29,6 +29,27 @@ class EvidencePayloadStore
     {
         $a=$model->getAttributes();$table=$model->getTable();
         if($table==='sap_snapshot_rows')$namespace=[$a['company_id'],$a['sap_data_source_id'],$a['environment'],$a['company_db'],'sap',$a['object_type'],$a['source_key']];
+        elseif ($table === 'bank_match_candidates') {
+            $resultId = $a['bank_match_result_id'];
+            $key = 'bank:'.$resultId;
+            if (!isset($this->runs[$key])) {
+                if (count($this->runs) > 32) {
+                    $this->runs = [];
+                }
+                $this->runs[$key] = (array) DB::table('bank_match_results as result')
+                    ->join('bank_matching_runs as run', 'run.id', '=', 'result.bank_matching_run_id')
+                    ->where('result.id', $resultId)
+                    ->whereColumn('result.company_id', 'run.company_id')
+                    ->whereColumn('result.sap_data_source_id', 'run.sap_data_source_id')
+                    ->whereColumn('result.environment', 'run.environment')
+                    ->first(['run.company_id', 'run.sap_data_source_id', 'run.environment', 'run.company_db']);
+            }
+            $run = $this->runs[$key];
+            if (!$run) {
+                throw new DomainException('EVIDENCE_PAYLOAD_NAMESPACE');
+            }
+            $namespace = [$run['company_id'], $run['sap_data_source_id'], $run['environment'], $run['company_db'], 'bank', $a['economic_key']];
+        }
         else{
             $module=$table==='ar_document_results'?'ar':'ap';$id=$a[$module.'_analysis_run_id'];$key=$module.':'.$id;
             if(!isset($this->runs[$key])){
@@ -45,10 +66,8 @@ class EvidencePayloadStore
         $plain=json_encode($value,JSON_THROW_ON_ERROR);$scope=$this->scope($model);$hash=hash('sha256',$plain);
         if(strlen($plain)>16*1024*1024)throw new DomainException('EVIDENCE_PAYLOAD_SIZE');
         $id=hash('sha256',$scope.':'.$hash);
-        if(!DB::table('evidence_payload_versions')->where('id',$id)->exists()){
-            $payload=Crypt::encryptString(base64_encode(gzencode($plain,6)));
-            DB::table('evidence_payload_versions')->insertOrIgnore(['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'payload'=>$payload,'created_at'=>now('UTC')]);
-        }
+        $payload=Crypt::encryptString(base64_encode(gzencode($plain,6)));
+        DB::table('evidence_payload_versions')->insertOrIgnore(['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'payload'=>$payload,'created_at'=>now('UTC')]);
         $pointer=self::PREFIX.$id;
         // Validate even on deduplication; a conflicting/missing version fails closed.
         if($this->get($model,$pointer)!==json_decode($plain,true,flags:JSON_THROW_ON_ERROR))throw new DomainException('EVIDENCE_PAYLOAD_CONFLICT');
@@ -85,6 +104,82 @@ class EvidencePayloadStore
             foreach($models as $model){$decoded=$this->get($model,$pointers[(string)$model->getKey()]);if(json_encode($decoded,JSON_THROW_ON_ERROR)!==json_encode($model->payload,JSON_THROW_ON_ERROR))throw new DomainException('EVIDENCE_PAYLOAD_CONFLICT');}
         }
         return $pointers;
+    }
+
+    /** Bulk publication in input order through the existing database transaction. */
+    public function insertRows(Model $model, iterable $rows): void
+    {
+        $shared = config('performance.shared_payloads') && $this->schemaReady();
+        $batch = [];
+        $bytes = 0;
+        foreach ($rows as $row) {
+            $plaintext = json_encode($row['payload'], JSON_THROW_ON_ERROR);
+            unset($row['payload']);
+            if ($batch && (count($batch) >= 100 || $bytes + strlen($plaintext) > 4 * 1024 * 1024)) {
+                $this->insertBatch($model, $batch, $shared);
+                $batch = [];
+                $bytes = 0;
+            }
+            $batch[] = [$model->newInstance($row), $plaintext];
+            $bytes += strlen($plaintext);
+        }
+        if ($batch) {
+            $this->insertBatch($model, $batch, $shared);
+        }
+    }
+
+    private function insertBatch(Model $model, array $batch, bool $shared): void
+    {
+        $rows = $versions = [];
+        foreach ($batch as [$entry, $plaintext]) {
+            if (!$shared) {
+                $rows[] = $entry->getAttributes() + ['payload' => Crypt::encryptString($plaintext)];
+
+                continue;
+            }
+            if (strlen($plaintext) > 16 * 1024 * 1024) {
+                throw new DomainException('EVIDENCE_PAYLOAD_SIZE');
+            }
+            $scope = $this->scope($entry);
+            $hash = hash('sha256', $plaintext);
+            $id = hash('sha256', $scope.':'.$hash);
+            $versions[$id] = ['scope_hash' => $scope, 'payload_hash' => $hash, 'plaintext' => $plaintext];
+            $rows[] = $entry->getAttributes() + ['payload' => self::PREFIX.$id];
+        }
+        if ($versions) {
+            $stored = DB::table('evidence_payload_versions')->whereIn('id', array_keys($versions))->get()->keyBy('id');
+            $missing = [];
+            foreach ($versions as $id => $version) {
+                if (!$stored->has($id)) {
+                    $plain = $version['plaintext'];
+                    $missing[] = [
+                        'id' => $id,
+                        'scope_hash' => $version['scope_hash'],
+                        'payload_hash' => $version['payload_hash'],
+                        'plain_bytes' => strlen($plain),
+                        'payload' => Crypt::encryptString(base64_encode(gzencode($plain, 6))),
+                        'created_at' => now('UTC'),
+                    ];
+                }
+            }
+            if ($missing) {
+                DB::table('evidence_payload_versions')->insertOrIgnore($missing);
+                $stored = $stored->union(DB::table('evidence_payload_versions')
+                    ->whereIn('id', array_column($missing, 'id'))->get()->keyBy('id'));
+            }
+            $previousRecords = $this->records;
+            $this->records = $stored->all();
+            try {
+                foreach ($batch as $index => [$entry, $plaintext]) {
+                    if ($this->get($entry, $rows[$index]['payload']) !== json_decode($plaintext, true, flags: JSON_THROW_ON_ERROR)) {
+                        throw new DomainException('EVIDENCE_PAYLOAD_CONFLICT');
+                    }
+                }
+            } finally {
+                $this->records = $previousRecords;
+            }
+        }
+        DB::table($model->getTable())->insert($rows);
     }
     public function prime(array $models):void
     {

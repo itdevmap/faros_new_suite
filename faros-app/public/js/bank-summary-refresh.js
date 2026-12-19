@@ -21,9 +21,18 @@ export function mountBankSummary(root) {
         const template = document.createElement('template'); template.innerHTML = data.html;
         const next = template.content.querySelector('.bank-summary-wrap');
         if (!next) throw new Error('summary');
+        const details = box.querySelector('[data-bank-summary-details]');
+        const nextDetails = next.querySelector('[data-bank-summary-details]');
+        const accountsScroll = details?.querySelector('.bank-movement-accounts')?.scrollTop ?? 0;
+        const restoreFocus = details?.querySelector('summary') === document.activeElement;
+        if (nextDetails) nextDetails.open = details?.open ?? false;
         // Show each verified account immediately; retain the polling root while others warm.
-        if (data.pending) { box.innerHTML = next.innerHTML; return true; }
-        box.replaceWith(next); return false;
+        if (data.pending) box.replaceChildren(...next.childNodes);
+        else box.replaceWith(next);
+        const accounts = nextDetails?.querySelector('.bank-movement-accounts');
+        if (accounts) accounts.scrollTop = accountsScroll;
+        if (restoreFocus) nextDetails?.querySelector('summary')?.focus({preventScroll: true});
+        return data.pending;
     }});
     box.addEventListener('click', event => {
         const retry = event.target.closest('[data-summary-retry]');

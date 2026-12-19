@@ -55,28 +55,64 @@ class DashboardDocumentPortfolioTest extends TestCase
         $p=$this->read(['company_ids'=>[99999999]])['ap'];$this->assertSame('NOT_AUTHORIZED',$p['status']);$this->assertSame(0,$p['documents']);
     }
     public function test_financial_dashboard_defaults_to_source_date_preserves_drillthrough_and_closing_guard():void{
-        $this->analyze();$this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);$response=$this->get('/dashboard?monitoring=0')->assertOk()->assertSee('data-dashboard-document-portfolios',false)->assertSee('Saldo invoice SAP saat snapshot')->assertSee('name="monitoring" value="0"',false);
-        $page=$response->viewData('dashboardPage');$this->assertSame('2026-11-02',$page['input']['cutoff']);$this->assertSame($this->source->id,$page['input']['source_id']);$this->assertSame('0.0000',$page['metrics']['ap']);$this->assertSame('invoice matched',$page['metrics']['progress'][2]['unit']);$this->assertSame(0,$page['metrics']['ready']);
+        $this->analyze();$this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);$response=$this->get('/dashboard')->assertOk()->assertSee('data-dashboard-document-portfolios',false)->assertSee('Saldo invoice SAP saat snapshot')->assertDontSee('name="monitoring"',false);
+        $page=$response->viewData('dashboardPage');$this->assertSame('2026-11-02',$page['input']['cutoff']);$this->assertSame($this->source->id,$page['input']['source_id']);$this->assertSame('0.0000',$page['metrics']['ap']);$this->assertSame('invoice',$page['metrics']['progress'][2]['unit']);$this->assertSame(0,$page['metrics']['ready']);
         $this->get('/dashboard?monitoring=0&cutoff=2026-11-03')->assertOk()->assertSee('Analisis pada sumber')->assertViewHas('dashboardPage',fn($p)=>$p['metrics']['ap']===null);
         $this->get('/dashboard?monitoring=0&cutoff=2026-11-03&period_start=2026-11-04')->assertSessionHasErrors('cutoff');
         $this->get('/dashboard?monitoring=0&cutoff=2026-02-31')->assertSessionHasErrors('cutoff');
+    }
+
+    public function test_dashboard_progress_counts_closed_invoices_for_review_and_excludes_cancellations_in_both_modules(): void
+    {
+        $objects = $this->objects();
+        foreach (['Invoices', 'PurchaseInvoices'] as $family) {
+            $invoice = $objects[$family][0];
+            $objects[$family][] = array_replace($invoice, ['DocEntry' => 501, 'DocNum' => 1501, 'TransNum' => 501, 'DocumentStatus' => 'bost_Close']);
+            $objects[$family][] = array_replace($invoice, ['DocEntry' => 502, 'DocNum' => 1502, 'TransNum' => 502, 'DocumentStatus' => 'bost_Open']);
+            $objects[$family][] = array_replace($invoice, ['DocEntry' => 503, 'DocNum' => 1503, 'TransNum' => 503, 'Cancelled' => 'tYES']);
+        }
+        $this->analyze($objects);
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+
+        $response = $this->get('/dashboard')->assertOk()
+            ->assertSee('2 / 3 invoice')
+            ->assertSee('1 perlu dicek')
+            ->assertSee('matching_status=CLOSED_UNMATCHED', false)
+            ->assertDontSee('invoice matched');
+        $metrics = $response->viewData('dashboardPage')['metrics'];
+        $progress = collect($metrics['progress'])->keyBy('module');
+        foreach (['ar' => ArWorkspace::class, 'ap' => ApWorkspace::class] as $module => $workspace) {
+            $p = $metrics['document_portfolio'][$module];
+            $this->assertSame(1, $p['closed_unmatched']);
+            $this->assertSame(1, $p['waiting']);
+            $this->assertSame(1, $p['excluded']);
+            $summary = app($workspace)->data($this->maker, [
+                'source_id' => $this->source->id, 'cutoff' => '2026-11-02', 'currency' => 'IDR',
+            ], 'Dashboard '.strtoupper($module))['summary'];
+            $this->assertSame($summary['active_documents'], $progress[$module]['total']);
+            $this->assertSame(2, $progress[$module]['done']);
+            $this->assertSame(1, $progress[$module]['closed_check']);
+        }
     }
     public function test_different_extraction_dates_are_not_summed_as_one_comparable_balance():void{
         $this->analyze();$this->travel(1)->days();
         $this->source=app(\App\Services\Sap\SapRegistry::class)->create($this->admin,['company_id'=>$this->company->id,'environment'=>'Testing','company_db'=>'DASHBOARD_LATER_DATE','base_url'=>'https://erp.example.invalid:50000/b1s/v2'],['username'=>'synthetic-reader','password'=>'synthetic-only']);config(['sap.local_currencies.'.$this->source->id=>'IDR']);$this->analyze();$this->travelBack();
         $p=$this->read(['source_id'=>null])['ap'];$this->assertSame(2,$p['verified_sources']);$this->assertCount(2,$p['as_of']);$this->assertContains('EXTRACTION_DATES_DIFFER',$p['issues']);$this->assertNull($p['amount']);$this->assertNull($p['display_amount']);$this->assertNull($p['display_overdue']);
     }
-    public function test_default_monitoring_keeps_bank_statement_period_and_independent_current_portfolio_date_but_explicit_period_stays():void{
+    public function test_financial_dashboard_keeps_portfolio_cutoff_separate_from_bank_statement_period():void{
         $this->sap=$this->snapshot($this->objects(),'2026-10-31','2026-11-03');foreach([ArAnalysis::class,ApAnalysis::class] as $class){$s=app($class);$run=$s->request($this->maker,['sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-03','currency'=>'IDR','request_key'=>(string)Str::uuid()],false);$s->execute($run->id);}
         config(['v2.command_center'=>true]);$this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);
-        $this->get('/dashboard')->assertOk()->assertViewHas('end','2026-11-02')->assertViewHas('metrics',fn($m)=>$m['total_transactions']===2&&$m['received_documents']===1)->assertViewHas('portfolioInput',fn($p)=>$p['cutoff']==='2026-11-03')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['amount']==='0.0000'&&$p['ar']['amount']==='0.0000');
-        $this->get('/dashboard?period_end=2026-11-02')->assertOk()->assertViewHas('end','2026-11-02')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['amount']===null);
+        $this->get('/dashboard')->assertOk()->assertViewHas('dashboardPage', fn ($page) =>
+            $page['input']['cutoff'] === '2026-11-03' && $page['metrics']['ap'] === '0.0000' && $page['metrics']['ar'] === '0.0000');
+        $this->get('/dashboard?period_end=2026-11-02')->assertOk()->assertViewHas('dashboardPage', fn ($page) =>
+            $page['input']['cutoff'] === '2026-11-02' && $page['metrics']['ap'] === null);
         $this->get('/workspace/bank?tab=Selisih%20%26%20Issue')->assertOk()->assertViewHas('end','2026-11-02')->assertDontSee('data-dashboard-document-portfolios',false);
     }
-    public function test_main_monitoring_dashboard_includes_portfolio_but_bank_workspace_does_not_and_no_finance_is_written():void{
+    public function test_financial_dashboard_includes_portfolio_but_bank_workspace_does_not_and_no_finance_is_written():void{
         $this->analyze();Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();config(['v2.command_center'=>true]);$before=[];foreach(['reconciliation_cases','bank_allocations','ar_allocation_claims','ap_allocation_claims','cash_plan_lines','jobs'] as $table)$before[$table]=DB::table($table)->count();
         $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);$this->get('/dashboard?period_start=2026-11-01&period_end=2026-11-02')->assertOk()->assertSee('data-dashboard-document-portfolios',false)->assertSee('data-document-module="ap"',false);
-        $this->get('/dashboard?cutoff=2026-11-01')->assertOk()->assertViewHas('end','2026-11-01')->assertViewHas('dashboardPortfolios',fn($p)=>$p['ap']['display_amount']===null);
+        $this->get('/dashboard?cutoff=2026-11-01')->assertOk()->assertViewHas('dashboardPage', fn ($page) =>
+            $page['input']['cutoff'] === '2026-11-01' && $page['metrics']['document_portfolio']['ap']['display_amount'] === null);
         $this->get('/workspace/bank?tab=Selisih%20%26%20Issue&period_start=2026-11-01&period_end=2026-11-02')->assertOk()->assertDontSee('data-dashboard-document-portfolios',false);
         foreach($before as $table=>$count)$this->assertSame($count,DB::table($table)->count(),$table);Http::assertNothingSent();
     }

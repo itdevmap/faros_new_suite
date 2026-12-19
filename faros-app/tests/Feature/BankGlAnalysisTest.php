@@ -47,7 +47,7 @@ class BankGlAnalysisTest extends TestCase
     public function test_summary_drillthrough_preserves_snapshot_cutoff_and_names_movement_scope():void{
         $this->sap=$this->snapshot($this->objects,'2026-10-31','2026-11-03');
         $response=$this->actingAs($this->maker)->get($this->url(['tab'=>'Matching','cutoff'=>'2026-11-03']));
-        $response->assertOk()->assertSee('Selisih Mutasi Neto Bank–GL')->assertSee('bukan selisih saldo akhir');
+        $response->assertOk()->assertSee('Selisih Mutasi Neto Bank–GL')->assertSee('saldo akhir diperiksa di Bank-to-GL');
         $html=$response->getContent();preg_match('/class="[^"\r\n]*\bbank-summary-link\b[^"\r\n]*"[^>]*href="([^"]+)"/',$html,$matches);
         $this->assertArrayHasKey(1,$matches);
         parse_str(parse_url(html_entity_decode($matches[1]),PHP_URL_QUERY),$query);
@@ -96,7 +96,7 @@ class BankGlAnalysisTest extends TestCase
     }
     public function test_newer_snapshot_cutoff_automatically_uses_actual_older_statement_period_and_native_ui():void{
         $this->sap=$this->snapshot($this->objects,'2026-10-31','2026-11-03');$r=$this->read(cutoff:'2026-11-03');$this->assertSame('2026-11-03',$r['cutoff']);$this->assertSame(['2026-11-01','2026-11-02'],$r['comparison']['window']);
-        $this->actingAs($this->maker)->get($this->url(['cutoff'=>'2026-11-03']))->assertOk()->assertSee('data-bank-gl-analysis',false)->assertSee('data-gl-window',false)->assertSee('2026-11-01 — 2026-11-02')->assertSee('Analisis harian')->assertSee('sisa alokasi')->assertViewHas('comparison',fn($c)=>$c['bank_closing']==='900000.0000');
+        $this->actingAs($this->maker)->get($this->url(['cutoff'=>'2026-11-03']))->assertOk()->assertSee('data-bank-gl-analysis',false)->assertSee('data-gl-window',false)->assertSee('2026-11-01 — 2026-11-02')->assertSee('Saldo awal dan arus kas')->assertSee('Sisa alokasi')->assertViewHas('comparison',fn($c)=>$c['bank_closing']==='900000.0000');
     }
     public function test_no_covered_statement_and_explicit_foreign_identity_never_falls_back():void{
         $this->assertNull($this->read(cutoff:'2026-11-01'));

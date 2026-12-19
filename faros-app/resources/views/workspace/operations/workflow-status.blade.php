@@ -10,15 +10,15 @@
 </div>
 @else
 <section class="ops-workflow-panel is-{{ $workflow['tone'] }}" data-workflow-status="{{ $workflow['state'] }}" aria-labelledby="workflow-document-heading">
-    <div class="ops-workflow-top"><div><p class="ops-workflow-eyebrow">ALUR PERSETUJUAN DOKUMEN · #{{ substr($workflow['import_id'],0,8) }} · VERSI {{ $workflow['version'] }}</p><h2 id="workflow-document-heading">{{ $workflow['label'] }}</h2></div><button type="button" class="control-button" data-refresh-preview><x-ui.icon name="sync" :size="16"/>Perbarui Status</button></div>
+    <div class="ops-workflow-top"><div><p class="ops-workflow-eyebrow">DOKUMEN #{{ substr($workflow['import_id'],0,8) }} · VERSI {{ $workflow['version'] }}</p><h2 id="workflow-document-heading">{{ $workflow['label'] }}</h2></div>@unless($historyReceipt ?? false)<button type="button" class="control-button" data-refresh-preview><x-ui.icon name="sync" :size="16"/>Perbarui Status</button>@endunless</div>
     <ol class="ops-workflow-steps" aria-label="Tahap review dan approval">
         @foreach($workflow['steps'] as $step)
         <li class="{{ $step['done']?'is-done':'is-pending' }}"><span class="ops-workflow-marker" aria-hidden="true">{{ $step['done']?'✓':$loop->iteration }}</span><div><strong>{{ $step['title'] }}</strong><span class="ops-workflow-step-status">{{ $step['done']?'Selesai':'Belum selesai' }}</span>@if($step['done'])<span>{{ $step['actor'] }}</span><time>{{ $step['time'] }}</time>@else<span>{{ $loop->last?'Menunggu persetujuan untuk rekonsiliasi':($loop->first?'Menunggu pengajuan maker':'Menunggu pemeriksaan reviewer') }}</span>@endif</div></li>
         @endforeach
     </ol>
-    <div class="ops-workflow-next"><x-ui.icon :name="$workflow['state']==='approved'?'shield':'info'" :size="21"/><p role="status">{{ $workflow['next'] }}</p></div>
-    <p class="ops-workflow-footnote">Persetujuan dokumen memberi izin penggunaan pada rekonsiliasi. Hasil pencocokan bank/SAP ditampilkan terpisah di menu Rekonsiliasi Bank.</p>
-    <small class="ops-workflow-asof">Status dimuat {{ now('Asia/Jakarta')->format('d M Y H:i') }} WIB. Gunakan Perbarui Status untuk melihat tindakan dari pengguna lain.</small>
+    @unless($historyReceipt ?? false)
+        <div class="ops-workflow-next"><x-ui.icon :name="$workflow['state']==='approved'?'shield':'info'" :size="21"/><p role="status">{{ $workflow['next'] }}</p></div>
+    @endunless
 </section>
 @endif
 @endif

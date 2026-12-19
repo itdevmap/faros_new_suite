@@ -18,16 +18,28 @@ class WarmBankWorkspaceProjection implements ShouldQueue, ShouldBeUnique
     public ?string $scopeVersion = null;
     public string $projectionKind = 'documents';
     public function __construct(public int $actorId, public int $accountId, public string $snapshotId, public string $cutoff, ?string $scopeVersion = null, string $projectionKind = 'documents') { $this->scopeVersion=$scopeVersion;$this->projectionKind=$projectionKind; }
-    public function uniqueId(): string { return hash('sha256', json_encode(['bank-display',app()->environment(),config('database.connections.mysql.host'),config('database.connections.mysql.port'),config('database.connections.mysql.database'),$this->accountId,$this->snapshotId,$this->cutoff,$this->scopeVersion])); }
+    public function uniqueId(): string
+    {
+        $kind = in_array($this->projectionKind, ['lines', 'daily'], true) ? $this->projectionKind : 'catalog';
+        $accountScope = $kind === 'daily' ? [] : [$this->accountId, $this->scopeVersion];
+
+        return hash('sha256', json_encode(['bank-display', app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'), $this->snapshotId, $this->cutoff, $kind, $accountScope]));
+    }
     public function uniqueVia() { return Cache::store('file'); }
     public function handle(): void
     {
         try {
             if(!in_array($this->projectionKind,['full','documents','lines','partners','daily'],true))throw new \DomainException('BANK_PROJECTION_KIND_INVALID');
-            $p=app(BankWorkspaceProjection::class)->read(User::findOrFail($this->actorId),$this->accountId,$this->snapshotId,$this->cutoff,
-                dailyOnly:$this->projectionKind==='daily',partnerOnly:$this->projectionKind==='partners',documentsOnly:$this->projectionKind==='documents',linesOnly:$this->projectionKind==='lines',expectedScope:$this->scopeVersion);
-            app(\App\Services\ManagedJobLease::class)->counts(count($p['lines']));
-            app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_prepared','bank_account',$this->accountId,$this->actorId,$p['evidence']['snapshot']->company_id,after:['source_id'=>$p['evidence']['snapshot']->sap_data_source_id,'counts'=>['bank_lines'=>count($p['lines'])]]);
+            $projection = app(BankWorkspaceProjection::class);
+            $actor = User::findOrFail($this->actorId);
+            $p = $this->projectionKind === 'daily'
+                ? $projection->warmDaily($actor, $this->accountId, $this->snapshotId, $this->cutoff, $this->scopeVersion)
+                : $projection->read($actor, $this->accountId, $this->snapshotId, $this->cutoff,
+                    partnerOnly: $this->projectionKind === 'partners', documentsOnly: $this->projectionKind === 'documents',
+                    linesOnly: $this->projectionKind === 'lines', expectedScope: $this->scopeVersion);
+            $counts = $p['counts'] ?? ['bank_lines' => count($p['lines'])];
+            app(\App\Services\ManagedJobLease::class)->counts($counts['bank_lines']);
+            app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_prepared','bank_account',$this->accountId,$this->actorId,$p['evidence']['snapshot']->company_id,after:['source_id'=>$p['evidence']['snapshot']->sap_data_source_id,'counts'=>$counts]);
         } catch (\Throwable $e) {
             if ($e instanceof \DomainException && $e->getMessage()==='BANK_DISPLAY_SUPERSEDED') {
                 app(\App\Services\AuditTrailService::class)->append('bank','bank.display_evidence_superseded','bank_account',$this->accountId,

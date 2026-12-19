@@ -78,7 +78,7 @@ class BankProductionAutomaticApprovalTest extends BankProductionCandidateReadTes
         $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=4;$this->objects['JournalEntries'][]=$copy;
         $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');$this->candidates();$run=$this->automatic();app(BankMatchingAutomation::class)->finalize($run->id);
         $this->assertSame(1,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
-        $this->assertSame(1,BankMatchCurrent::where('bank_account_id',$this->account->id)->where('matching_status','AMBIGUOUS')->where('workflow_status','!=','FINALIZED')->count());
+        $this->assertSame(1,BankMatchCurrent::where('bank_account_id',$this->account->id)->where('matching_status','MATCHED')->where('workflow_status','READY_FOR_REVIEW')->count());
     }
 
     public function test_human_hold_prevents_automatic_finalization():void

@@ -18,7 +18,8 @@ class PremiumUiTest extends TestCase
         $this->financeFixture();
         $this->actingAs($this->admin);
         foreach (['/dashboard', '/workspace/statements'] as $path) {
-            $this->get($path)->assertOk()->assertSee('/css/premium.css', false)->assertSee('/js/premium.js', false)->assertDontSee('SIMULASI LOKAL');
+            $this->get($path)->assertOk()->assertSee('/css/premium.css', false)->assertSee('/js/premium.js', false)
+                ->assertDontSee('/css/workspace-spacing.css', false)->assertDontSee('SIMULASI LOKAL');
         }
         $this->actingAs(User::factory()->create());
         $this->get('/workspace/administration')->assertForbidden()->assertSee('data-state-code="403"',false)->assertDontSee('DATA AKSES FAROS');
@@ -46,10 +47,11 @@ class PremiumUiTest extends TestCase
     {
         $this->actingAs(User::factory()->create());
         $response = $this->get('/dashboard')->assertOk();
-        foreach (['Bank Difference', 'Piutang Outstanding', 'Utang Outstanding', 'Projected Cash', 'Budget Mingguan', 'Cash Flow', 'Progress Rekonsiliasi', 'Kesiapan Tutup Buku', 'Alert &amp; Tindak Lanjut', 'Aktivitas Terbaru'] as $label) {
+        foreach (['Bank Difference', 'Piutang Outstanding', 'Utang Outstanding', 'Progres Rekonsiliasi', 'Alert &amp; Tindak Lanjut', 'Aktivitas Terbaru'] as $label) {
             $response->assertSee($label, false);
         }
-        $response->assertSee('Belum ada aktivitas review dalam scope')->assertDontSee('SAP B1 Connected');
+        $response->assertSee('Belum ada aktivitas review')->assertSee('dashboard-dot', false)
+            ->assertDontSee('Projected Cash')->assertDontSee('SAP B1 Connected');
     }
 
     public function test_reading_dashboard_does_not_persist_changes_or_contact_services(): void

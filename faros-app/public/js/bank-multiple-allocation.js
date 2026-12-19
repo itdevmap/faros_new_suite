@@ -22,10 +22,12 @@ export function mountBankDocuments(root) {
     if (!form || form.dataset.mounted) return;
     form.dataset.mounted = 'true';
     const section = form.closest('[data-multiple-allocation]');
+    const disclosure = section.closest('[data-bank-allocation-disclosure]');
     const $ = selector => section.querySelector(selector);
     const catalog = new Map(), selected = new Map(), visible = new Set();
     const picker = $('[data-ma-picker]'), detail = $('[data-ma-detail]');
     let bankRemaining = rawMoney(form.dataset.bankRemaining), page = 1, totalPages = 1, loading = false, loadFailed = false, submitting = false, requestId = 0, controller;
+    let catalogRequested = false;
     const current = () => root.isConnected && document.querySelector('[data-bank-document-allocation]') === form;
     const currency = form.dataset.currency === 'IDR' ? 'Rp ' : form.dataset.currency + ' ';
     function feedback(text = '', error = true) {
@@ -133,8 +135,10 @@ export function mountBankDocuments(root) {
                 if (!current() || own !== requestId) return;
                 if (Date.now() >= preparationDeadline) throw new Error('Persiapan bukti belum selesai. Periksa status worker rekonsiliasi, lalu coba lagi. Pilihan alokasi tetap tersimpan.');
                 response = await fetch(url, {...options, signal:AbortSignal.any([activeController.signal, AbortSignal.timeout(20000)])});
+                if (response.status === 409) throw new Error('Sumber berubah. Muat ulang halaman sebelum memilih dokumen.');
                 data = await response.json();
                 if (!current() || own !== requestId) return;
+                if (!response.ok) throw new Error(data.message || 'Dokumen belum dapat dimuat. Periksa sumber dan hak akses.');
                 if (form.dataset.sourceRevision && data.source_revision !== form.dataset.sourceRevision) throw new Error('Sumber berubah. Muat ulang halaman sebelum memilih dokumen.');
                 if (response.status === 202 && data.pending) {
                     feedback('Bukti sumber sedang disiapkan oleh worker. Dokumen akan muncul otomatis.', false);
@@ -144,8 +148,7 @@ export function mountBankDocuments(root) {
                     if (activeController.signal.aborted) throw new DOMException('Preparation timed out', 'AbortError');
                 }
             } while (response.status === 202 && data.pending);
-            if (!response.ok || !Array.isArray(data.rows)) throw new Error(data.message || 'Dokumen belum dapat dimuat. Periksa sumber dan hak akses.');
-            if (form.dataset.sourceRevision && data.source_revision !== form.dataset.sourceRevision) throw new Error('Sumber berubah. Muat ulang halaman sebelum memilih dokumen.');
+            if (!Array.isArray(data.rows)) throw new Error(data.message || 'Dokumen belum dapat dimuat. Periksa sumber dan hak akses.');
             feedback();
             loadFailed = false;
             bankRemaining = rawMoney(data.bank_remaining);page = data.page;totalPages = Math.max(1, Math.ceil(data.total / data.per_page));
@@ -183,7 +186,14 @@ export function mountBankDocuments(root) {
     });
     $('[data-ma-query]').addEventListener('keydown', event => {if(event.key==='Enter'){event.preventDefault();$('[data-ma-search]').click();}});
     form.addEventListener('reset', () => {selected.clear();feedback();queueMicrotask(render);});
-    form.addEventListener('bank:use-candidate', event => {void load({query:event.detail.glKey,useGl:event.detail.glKey});});
+    form.addEventListener('bank:use-candidate', event => {
+        catalogRequested = true;
+        if (disclosure && !disclosure.open) {
+            disclosure.open = true;
+            disclosure.querySelector('summary').focus();
+        }
+        void load({query:event.detail.glKey,useGl:event.detail.glKey});
+    });
     form.addEventListener('submit', event => {
         const {error}=totals();
         if(error||!selected.size||loading||loadFailed||submitting){event.preventDefault();event.stopImmediatePropagation();feedback(error||'Centang minimal satu dokumen dan tunggu pemeriksaan selesai.');return;}
@@ -191,5 +201,12 @@ export function mountBankDocuments(root) {
         submitting=true;
     });
     window.addEventListener('pagehide',()=>controller?.abort(),{once:true});
-    render();void load({initial:true});
+    function loadInitialCatalog() {
+        if (catalogRequested || (disclosure && !disclosure.open) || !current()) return;
+        catalogRequested = true;
+        void load({initial:true});
+    }
+    disclosure?.addEventListener('toggle', loadInitialCatalog);
+    render();
+    loadInitialCatalog();
 }

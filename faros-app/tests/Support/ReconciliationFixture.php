@@ -52,7 +52,7 @@ trait ReconciliationFixture
 
     protected array $objects;
 
-    protected function financeFixture(bool $browser = false): void
+    protected function financeFixture(bool $browser = false, string $statementFixture = 'statement-valid.csv'): void
     {
         Queue::fake();
         if (! $browser) {
@@ -94,7 +94,7 @@ trait ReconciliationFixture
             ], 'IncomingPayments' => [['DocEntry' => 20, 'DocDate' => '2026-11-01', 'DocCurrency' => 'IDR', 'CardCode' => 'TEST_CUSTOMER', 'Cancelled' => 'tNO', 'JournalRemarks' => 'TEST ONLY', 'PaymentInvoices' => [['DocEntry' => 10, 'InvoiceType' => 'it_Invoice', 'SumApplied' => '200000']]]]];
         $this->sap = $this->snapshot();
         $this->mock(MalwareScanner::class)->shouldReceive('scan')->andReturn('clean');
-        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/statement-valid.csv'), 'synthetic.csv');
+        $i = app(StatementIntake::class)->upload($this->maker, $this->account->id, base_path('tests/Fixtures/bank-documents/parsing/'.$statementFixture), 'synthetic.csv');
         app(StatementIntake::class)->scan($i->id);
         $r = app(StatementParsing::class)->request($this->maker, $i->id, ['request_key' => (string) Str::uuid()]);
         app(StatementParsing::class)->execute($r->id);

@@ -8,6 +8,7 @@ use App\Services\Reconciliation\ArAnalysis;
 use App\Services\Reconciliation\ArReconciliation;
 use App\Services\Reconciliation\SnapshotEvidence;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ApParityFixture;
 use Tests\Support\ReconciliationFixture;
@@ -79,6 +80,48 @@ class DownPaymentSettlementTest extends TestCase
         $this->assertSame('0.0000', $invoice['open_amount']);
         $this->assertSame(['credit', 'down_payment'], array_column($invoice['applications'], 'kind'));
         $this->assertSame(['100000.0000', '55000.0000'], array_column($invoice['applications'], 'amount'));
+    }
+
+    #[DataProvider('modules')]
+    public function test_later_credit_memo_stays_linked_when_the_advance_already_settled_the_invoice(bool $ap): void
+    {
+        $objects = $this->creditAr($this->withDraw('0', 'dptInvoice'));
+        $objects['Invoices'][0]['DocumentStatus'] = 'bost_Close';
+        $objects['IncomingPayments'] = [];
+        $snapshot = $this->snapshot($ap ? $this->mirrorAp($objects) : $objects);
+        $analysis = app($ap ? ApAnalysis::class : ArAnalysis::class);
+        $run = $analysis->request($this->maker, [
+            'sap_snapshot_id' => $snapshot->id,
+            'cutoff' => '2026-11-02',
+            'currency' => 'IDR',
+            'request_key' => (string) Str::uuid(),
+        ], false);
+        $analysis->execute($run->id);
+
+        $response = $this->actingAs($this->maker)->get('/workspace/'.($ap ? 'ap' : 'ar').'?'.http_build_query([
+            'mode' => 'operational', 'source_id' => $this->source->id, 'cutoff' => $run->cutoff,
+            'currency' => 'IDR', 'tab' => 'Daftar Invoice', 'balance_basis' => 'snapshot',
+            'matching_status' => 'MATCHED', 'amount_min' => '55000', 'amount_max' => '55000', 'sort' => 'amount',
+        ]))->assertOk()->assertViewHas('rows', fn ($rows) => $rows->total() === 1)
+            ->assertSee('class="ar-money-cell"><strong title="Rp 55.000">Rp 55.000</strong>', false)
+            ->assertSee('<dt>Nilai Invoice</dt><dd>Rp 55.000</dd>', false)
+            ->assertDontSee('Neto SAP setelah uang muka');
+        $invoice = $response->viewData('selectedData');
+        $this->assertSame('MATCHED', $invoice['matching_status']);
+        $this->assertSame('55000.0000', $invoice['applied_amount']);
+        $this->assertSame('0.0000', $invoice['open_amount']);
+        $this->assertSame('0.0000', $invoice['portfolio']['open']);
+        $this->assertSame(['down_payment'], array_column($invoice['applications'], 'kind'));
+        $credit = collect($invoice['source_links'])->firstWhere('source_key', '30');
+        $this->assertFalse($credit['settlement_verified']);
+        $this->assertNull($credit['applied_amount']);
+
+        $objects['Invoices'][0]['DocTotal'] = $objects['Invoices'][0]['PaidToDate'] = '1';
+        $objects['JournalEntries'][3]['JournalEntryLines'][0]['Debit'] = '1';
+        $objects['JournalEntries'][3]['JournalEntryLines'][3]['Credit'] = '55001';
+        $overapplied = $this->calculate($objects, $ap)[0];
+        $this->assertSame('DISCREPANCY', $overapplied['matching_status']);
+        $this->assertContains('SETTLEMENT_OVERAPPLIED', $overapplied['reasons']);
     }
 
     #[DataProvider('modules')]

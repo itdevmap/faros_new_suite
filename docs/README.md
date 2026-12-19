@@ -13,6 +13,7 @@ Baca [README](../README.md) untuk mulai. Tabel ini menunjuk referensi utama per 
 | Proses lintas modul | [Matching dan rekonsiliasi](business-process/reconciliation-workflow.md), [Pembayaran dan fingerprint](business-process/payment-workflow.md), [Sinkronisasi](business-process/data-synchronization.md) |
 | Teknis | [Database](technical/database.md), [HTTP dan service](technical/api-and-services.md), [Jobs dan scheduler](technical/background-jobs.md), [Keamanan](technical/security.md) |
 | UI/UX | [Navigasi](ui-ux/navigation.md), [Design system dan komponen](ui-ux/design-system.md), [Refactoring layout global](ui-ux/global-layout-refactor.md) |
+| Panduan video | [Dokumen Bank dan Rekonsiliasi Bank, AR, serta AP](guides/panduan-video-faros/README.md) |
 | Operasi | [Instalasi](operations/installation.md), [Konfigurasi](operations/configuration.md), [Deployment dan maintenance](operations/deployment.md), [Troubleshooting](operations/troubleshooting.md) |
 | Pengembangan | [Workflow dan standar](development/development-guide.md), [Tes dan UAT](development/testing.md) |
 | Tata kelola | [Keputusan arsitektur](decisions/index.md), [Roadmap](roadmap/index.md), [Changelog](changelog/index.md) |

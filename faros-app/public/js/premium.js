@@ -67,6 +67,15 @@
         document.querySelectorAll('[data-refresh-preview]').forEach((button) => { button.disabled = true; });
         if(postForm){postForm.querySelector('button').disabled=true;postForm.querySelector('button').textContent='Menerapkan…';$('#main-content').inert=true;}
         requestState('Memuat data FAROS…');
+        const monitoredView = !postForm && /^\/(?:dashboard(?:\/konsolidasi-saldo-bank)?|workspace\/(?:statements|bank|ar|ap))\/?$/.test(destination.pathname);
+        const budget = Number($('meta[name="faros-view-budget-ms"]')?.content);
+        const waitNotice = monitoredView && budget > 0
+            ? window.setTimeout(() => {
+                if (shell.isConnected && !pendingBankSelection) {
+                    requestState('Halaman masih dimuat. Data akan tampil setelah siap.');
+                }
+            }, budget)
+            : undefined;
         try {
             const response = await fetch(destination, { method:postForm?'POST':'GET', body:postForm?new FormData(postForm):undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' });
             if (response.status === 401 || response.headers.get('X-Faros-Session-Expired') === '1') {
@@ -107,6 +116,7 @@
             requestState('Tampilan gagal dimuat. Data sebelumnya tetap ditampilkan; silakan coba lagi.', true);
             $('[data-request-status]').setAttribute('role', 'alert');
         } finally {
+            window.clearTimeout(waitNotice);
             if(postForm && postForm.isConnected){postForm.querySelector('button').disabled=false;postForm.querySelector('button').textContent='Terapkan Global';$('#main-content').inert=false;}
             $('#premium-shell')?.classList.remove('premium-shell-loading', 'premium-bank-selecting');
             $('#premium-shell')?.removeAttribute('aria-busy');

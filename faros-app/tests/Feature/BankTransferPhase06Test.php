@@ -92,14 +92,21 @@ class BankTransferPhase06Test extends TestCase
         $input['left'] = $this->tx[0]->id;
         $input['right'] = $other->id;
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect('/context');
-        $page = $this->get(route('workspace.show', [
+        $url = route('workspace.show', [
             'module' => 'bank', 'tab' => 'Bank-to-GL', 'account_id' => $input['bank_account_id'],
             'snapshot_id' => $input['sap_snapshot_id'], 'cutoff' => $input['cutoff'],
-        ]))->assertOk();
+        ]);
+        $page = $this->get($url)->assertOk();
         $form = \Dom\HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR, 'UTF-8');
         $revision = $form->querySelector('#bank-transfer input[name="_source_revision"]');
         $this->assertNotEmpty($revision?->getAttribute('value'));
         $input['_source_revision'] = $revision->getAttribute('value');
+        $this->from($url)->post(route('bank.create'), array_replace($input, ['right' => $input['left']]))
+            ->assertRedirect($url)->assertSessionHas('control_error')->assertSessionHasInput('left', $input['left']);
+        $failedPage = $this->get($url)->assertOk()->assertSee('data-bank-transfer-retry', false);
+        $failedForm = \Dom\HTMLDocument::createFromString($failedPage->getContent(), LIBXML_NOERROR, 'UTF-8');
+        $this->assertSame($input['left'], $failedForm->querySelector('#bank-transfer input[name="right"]')?->getAttribute('value'));
+        $this->assertFalse(ReconciliationCase::where('request_key', hash('sha256', $input['request_key']))->exists());
         $response = $this->post(route('bank.create'), $input)->assertSessionHas('status');
         $c = ReconciliationCase::where('request_key', hash('sha256', $input['request_key']))->sole();
         $response->assertRedirect(route('workspace.show', ['module' => 'bank', 'mode' => 'operational',

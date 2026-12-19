@@ -89,10 +89,12 @@ class ParsingHttpPhase05Test extends TestCase
 
     public function test_server_ui_source_mapping_pagination_and_real_status_do_not_expose_fixture_or_private_paths(): void
     {
+        config(['parsing.auto_submit_on_valid' => false]);
         $s = $this->parsed();
-        foreach (['PDF OCR Review', 'Spreadsheet Mapping', 'Review & Approval'] as $tab) {
-            $this->actingAs($this->maker)->get($this->page($s, $tab))->assertOk()->assertSee('Validasi struktur &amp; saldo lulus', false)->assertSee('200000.0000')->assertSee('900000.0000')->assertSee('Submit Review')->assertSee('Jalankan Parsing')->assertDontSee('statement-preview-data')->assertDontSee('@include(')->assertDontSee('@endif');
+        foreach (['PDF OCR Review', 'Spreadsheet Mapping'] as $tab) {
+            $this->actingAs($this->maker)->get($this->page($s, $tab))->assertOk()->assertSee('Validasi struktur &amp; saldo lulus', false)->assertSee('200000.0000')->assertSee('900000.0000')->assertSee('Ajukan Review')->assertSee('Jalankan Parsing')->assertDontSee('statement-preview-data')->assertDontSee('@include(')->assertDontSee('@endif');
         }
+        $this->get($this->page($s))->assertOk()->assertSee('data-statement-review-modal', false)->assertDontSee('Jalankan Parsing')->assertDontSee('Ajukan Review');
         $this->get('/parsing/runs/'.$s->statement_parse_run_id)->assertOk()->assertJson(['status' => 'completed', 'pages_done' => 1, 'pages_total' => 1, 'statement_id' => $s->id])->assertJsonMissingPath('result')->assertJsonMissingPath('private_path');
         $this->assertDatabaseHas('audit_events', ['action' => 'statement.viewed', 'entity_id' => $s->id]);
         Http::assertNothingSent();

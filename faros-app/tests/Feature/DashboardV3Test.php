@@ -19,8 +19,11 @@ class DashboardV3Test extends TestCase
         $response = $this->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)
             ->assertSee('data-canonical-page="dashboard"', false)->assertSee('data-v3-sidebar-toggle', false)
             ->assertSee('Bukti belum tersedia')->assertDontSee('SIMULASI LOKAL')->assertDontSee('SIM-BANK-1');
-        foreach (['Bank Difference', 'Piutang Outstanding', 'Utang Outstanding', 'Projected Cash', 'Cash Flow', 'Progress Rekonsiliasi', 'Aktivitas Terbaru'] as $title) {
+        foreach (['Bank Difference', 'Piutang Outstanding', 'Utang Outstanding', 'Progres Rekonsiliasi', 'Aktivitas Terbaru'] as $title) {
             $response->assertSee($title);
+        }
+        foreach (['Projected Cash', 'Tren Arus Kas', 'Weekly Budget', 'Closing Readiness', 'live-dashboard-data', 'v3-skyline'] as $removed) {
+            $response->assertDontSee($removed);
         }
         Http::assertNothingSent();
     }

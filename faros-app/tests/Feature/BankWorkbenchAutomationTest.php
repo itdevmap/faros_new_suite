@@ -158,9 +158,10 @@ class BankWorkbenchAutomationTest extends TestCase
         $copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=4;$copy['Original']=21;$this->objects['JournalEntries'][]=$copy;
         $payment=$this->objects['IncomingPayments'][0];$payment['DocEntry']=21;$this->objects['IncomingPayments'][]=$payment;
         $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');$run=$this->runAutomation();app(BankMatchingAutomation::class)->finalize($run->id);
-        $this->assertSame('AMBIGUOUS',BankMatchCurrent::findOrFail($this->tx[0]->id)->matching_status);
+        $this->assertSame('READY_FOR_REVIEW',BankMatchCurrent::findOrFail($this->tx[0]->id)->workflow_status);
         $this->assertSame(0,BankAllocation::where('bank_transaction_id',$this->tx[0]->id)->count());
-        $this->actingAs($this->maker)->get($this->url(['bank_transaction_id'=>$this->tx[0]->id]))->assertOk()->assertSee('Teratas')->assertDontSee('Pilihan sistem');
+        $this->actingAs($this->maker)->get($this->url(['bank_transaction_id'=>$this->tx[0]->id]))->assertOk()
+            ->assertSee('Pilihan sistem')->assertSee('Seluruh sisa mutasi tertutup.')->assertSee('Terima Saran ke Draft');
     }
 
     public function test_hold_blocks_finalization_without_releasing_or_approving(): void

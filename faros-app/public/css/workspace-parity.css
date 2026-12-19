@@ -55,34 +55,134 @@
     white-space: normal;
     text-align: center;
 }
-.statement-inbox-tools {
+#inbox-documents { scroll-margin-top: 68px; }
+.statement-inbox-dialog.control-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(72rem, calc(100% - 24px));
+    height: fit-content;
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    overflow: hidden;
+}
+.statement-inbox-dialog:is(#inbox-upload, #inbox-document-detail, #statement-review-details, #statement-history-detail) { width: min(52rem, calc(100% - 24px)); }
+.statement-inbox-dialog[open] { display: flex; flex-direction: column; }
+html:has(.statement-inbox-dialog[open]) { overflow: hidden; }
+.statement-inbox-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--v3-border);
+    flex-shrink: 0;
+}
+.statement-inbox-dialog-header h2 { margin: 0; font-size: 1rem; }
+.statement-inbox-dialog-body { overflow: auto; overscroll-behavior: contain; padding: 14px; }
+.statement-inbox-dialog-body > .v3-card:first-child { margin-top: 0; }
+.canonical-inbox-grid { margin: 10px 0; }
+.canonical-inbox-grid > .v3-card { min-width: 0; }
+.statement-inbox-actions, .statement-inbox-filter-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
-    margin-bottom: 12px;
-    padding: 9px 10px;
-    border: 1px solid var(--v3-border);
-    border-radius: 10px;
-    background: var(--v3-surface);
-}
-.v3-operations .statement-inbox-tools > a {
-    display: inline-flex;
     align-items: center;
-    gap: 6px;
-    min-width: 0;
-    max-width: 100%;
+    gap: 8px;
+}
+.v3-control .statement-inbox-actions .control-button {
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: .875rem;
+    font-weight: 650;
+    line-height: 1.3;
     white-space: normal;
 }
-.statement-inbox-tools svg {
-    flex: none;
-    width: 16px;
-    height: 16px;
+.statement-inbox-actions svg { flex: none; }
+.statement-inbox-kind { margin-inline-start: auto; }
+.statement-inbox-kind label { display: flex; align-items: center; gap: 8px; font-size: .8125rem; font-weight: 600; }
+.statement-inbox-kind select {
+    min-height: 36px;
+    padding: 6px 9px;
+    border: 1px solid var(--v3-border);
+    border-radius: 7px;
+    background: #fff;
+    color: var(--v3-text);
+    font: inherit;
 }
-.v3-operations .statement-inbox-tools > [aria-current="page"] {
-    border-color: #78bc97;
-    background: #e3f6e9;
-    color: #07552d;
-    font-weight: 650;
+.statement-inbox-card-filters { margin: 10px 0; color: var(--v3-text); font-size: .8125rem; }
+.statement-inbox-card-filters summary { cursor: pointer; font-weight: 600; }
+.canonical-inbox-filter {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr)) auto;
+    gap: 8px 10px;
+    margin: 10px 0;
+    align-items: end;
+}
+.v3-control .statement-inbox-filter-actions .control-button { min-height: 36px; }
+.canonical-inbox-filter label { display: grid; gap: 4px; min-width: 0; font-size: .8125rem; font-weight: 600; }
+.canonical-inbox-filter input, .canonical-inbox-filter select {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    border: 1px solid var(--v3-border);
+    border-radius: 7px;
+    padding: 6px 9px;
+    background: #fff;
+    color: var(--v3-text);
+    font: inherit;
+    font-weight: 400;
+}
+.canonical-inbox-grid .control-link, #inbox-document-detail .control-link { font-size: .8125rem; }
+.canonical-inbox-grid .control-scroll :is(th, td),
+#inbox-document-detail .control-scroll :is(th, td) { padding: 8px; font-size: .8125rem; }
+.canonical-inbox-grid .control-scroll small { font-size: .75rem; }
+.statement-inbox-list-scroll { max-height: clamp(9rem, calc(100dvh - 495px), 25rem); }
+.statement-inbox-pagination, .statement-inbox-pagination > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+.statement-inbox-pagination { justify-content: space-between; margin-top: 8px; font-size: .8125rem; }
+.statement-inbox-list td { vertical-align: top; }
+.statement-inbox-list thead th { position: sticky; top: 0; z-index: 1; white-space: normal; }
+.statement-inbox-list td:first-child .control-link { font-weight: 650; white-space: normal; overflow-wrap: anywhere; }
+.statement-inbox-list .canonical-selected-row td:first-child { box-shadow: inset 3px 0 0 #158454; }
+.statement-inbox-file { margin: 0 0 12px; }
+.statement-inbox-file h3 {
+    margin: 0;
+    font-size: 1.0625rem;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+.statement-inbox-file p, .statement-inbox-muted { margin: 4px 0 0; color: var(--v3-muted); font-size: .8125rem; }
+.statement-inbox-facts {
+    display: flex;
+    gap: 8px 18px;
+    flex-wrap: wrap;
+    margin: 12px 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--v3-soft);
+    font-size: .8125rem;
+    line-height: 1.45;
+}
+.statement-inbox-facts dt { color: var(--v3-muted); }
+.statement-inbox-facts dd { margin: 2px 0 0; font-weight: 650; }
+.statement-inbox-preview { margin-block: 12px; }
+.statement-inbox-extraction { margin-top: 14px; }
+.statement-inbox-extraction h3 { margin: 0; font-size: .9375rem; }
+.statement-inbox-validation { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; font-size: .8125rem; }
+.statement-inbox-validation .control-pill { font-size: .75rem; }
+.statement-inbox-extraction table { min-width: 27rem; }
+.statement-inbox-extraction :is(th, td):nth-child(n+3) { text-align: right; white-space: nowrap; }
+@media (max-width: 760px) {
+    .statement-inbox-kind { margin-inline-start: 0; }
+    .canonical-inbox-filter { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+    .canonical-inbox-filter .statement-inbox-search { grid-column: 1 / -1; }
+    .statement-inbox-filter-actions { justify-content: flex-end; }
+    .statement-inbox-list-scroll { max-height: clamp(9rem, calc(100dvh - 560px), 20rem); }
+    .v3-control .statement-inbox-actions .control-button { min-height: 40px; font-size: .8125rem; padding-inline: 9px; }
 }
 @media (max-width: 480px) {
     .v3-operations .statements-workspace-tabs > a { gap: 5px; padding-inline: 5px; }

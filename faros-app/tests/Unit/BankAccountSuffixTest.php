@@ -30,9 +30,9 @@ class BankAccountSuffixTest extends TestCase
 
     public function test_missing_or_invalid_ciphertext_never_fabricates_digits_or_exposes_source(): void
     {
-        $a=new BankAccount(['last_four'=>'1234']);$this->assertSame('??????',$a->last_six);
+        $a=new BankAccount(['last_four'=>'1234']);$this->assertSame('••••••',$a->last_six);
         $a->setRawAttributes(['account_number'=>'invalid-ciphertext','last_four'=>'1234']);
-        $this->assertSame('??????',$a->last_six);
+        $this->assertSame('••••••',$a->last_six);
         $this->assertStringNotContainsString('invalid-ciphertext',$a->toJson());
     }
 

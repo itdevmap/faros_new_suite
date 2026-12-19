@@ -22,24 +22,43 @@ class ApAnalysis
         return array_keys($tokens);
     }
     public function hash(array $p):string{return app(MatchingEvidence::class)->hash($p);}
-    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ApAnalysis.php','ArPortfolio.php','ApPortfolio.php','ApReadiness.php','ApRecommendations.php','ArRecommendations.php','ApReconciliation.php','ApSourceSettlement.php','ArApplicationDates.php','ApSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php','DocumentEvidenceScope.php','DocumentSourceFacts.php','DownPaymentEvidence.php','DownPaymentSettlement.php','DocumentExposure.php'])));}
+    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ApAnalysis.php','ArPortfolio.php','ApPortfolio.php','ApReadiness.php','ApRecommendations.php','ArRecommendations.php','ApReconciliation.php','ApSourceSettlement.php','ApPaymentWithholding.php','ArApplicationDates.php','ApSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php','DocumentEvidenceScope.php','DocumentAnalysisPeriod.php','InvoiceSourceReferences.php','DocumentSourceFacts.php','DownPaymentEvidence.php','DownPaymentSettlement.php','DocumentExposure.php'])));}
+    public function inputHash(string $snapshotId, string $cutoff, string $currency, int $sourceVersion, ?DocumentAnalysisPeriod $period = null): string
+    {
+        $scope = [$snapshotId, $cutoff, $currency, $sourceVersion, $this->code()];
+        if ($period !== null) {
+            $scope[] = $period->query();
+        }
+
+        return $this->hash($scope);
+    }
     private function context(ApAnalysisRun $run):array {
         $ctx=app(SnapshotEvidence::class)->publishedContext($run->sap_snapshot_id,app(ApSourceSettlement::class)->requiredObjects(),$run->cutoff);
         foreach(['company_id','sap_data_source_id','environment','company_db'] as $field){if($ctx['snapshot']->$field!==$run->$field){throw new DomainException('AP_SOURCE_CHANGED');}}
-        if($ctx['source']->version!==$run->source_version||$run->input_hash!==$this->hash([$run->sap_snapshot_id,$run->cutoff,$run->currency_code,$run->source_version,$this->code()])){throw new DomainException('AP_ANALYSIS_INTEGRITY');}return $ctx;
+        $period = DocumentAnalysisPeriod::fromRun($run);
+        $period?->assertCoveredBy($ctx['snapshot'], $run->cutoff);
+        if($ctx['source']->version!==$run->source_version||$run->input_hash!==$this->inputHash($run->sap_snapshot_id,$run->cutoff,$run->currency_code,$run->source_version,$period)){throw new DomainException('AP_ANALYSIS_INTEGRITY');}return $ctx;
     }
     public function request(User $actor,array $input,bool $dispatch=true):ApAnalysisRun
     {
-        $d=Validator::make($input,['sap_snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','currency'=>'required|regex:/^[A-Z]{3}$/D','request_key'=>'required|uuid'])->validate();
+        $d=Validator::make($input,['sap_snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','currency'=>'required|regex:/^[A-Z]{3}$/D','request_key'=>'required|uuid'] + DocumentAnalysisPeriod::rules())->validate();
         $s=SapSnapshot::findOrFail($d['sap_snapshot_id']);app(AccessControl::class)->authorize($actor,'ap.reconcile',$s->company_id);
-        return DB::transaction(function()use($actor,$d,$s,$dispatch){
+        $period = DocumentAnalysisPeriod::fromInput($d);
+        $period?->assertCoveredBy($s, $d['cutoff']);
+        return DB::transaction(function()use($actor,$d,$s,$dispatch,$period){
             app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$s->company_id);$source=SapDataSource::whereKey($s->sap_data_source_id)->lockForUpdate()->firstOrFail();
             app(SapLocalCurrency::class)->required($source);
             app(SnapshotEvidence::class)->publishedContext($s->id,app(ApSourceSettlement::class)->requiredObjects(),$d['cutoff']);
-            $key=hash('sha256',$d['request_key']);$h=$this->hash([$s->id,$d['cutoff'],$d['currency'],$source->version,$this->code()]);
+            $key=hash('sha256',$d['request_key']);$h=$this->inputHash($s->id,$d['cutoff'],$d['currency'],$source->version,$period);
             if($old=ApAnalysisRun::where('actor_id',$actor->id)->where('request_key',$key)->first()){if($old->input_hash!==$h){throw new DomainException('AP_IDEMPOTENCY_CONFLICT');}return $old;}
-            $run=ApAnalysisRun::create(['id'=>(string)Str::uuid(),'company_id'=>$s->company_id,'sap_data_source_id'=>$source->id,'sap_snapshot_id'=>$s->id,'environment'=>$s->environment,'company_db'=>$s->company_db,'source_version'=>$source->version,'actor_id'=>$actor->id,'cutoff'=>$d['cutoff'],'currency_code'=>$d['currency'],'status'=>'queued','request_key'=>$key,'input_hash'=>$h,'payload'=>['code'=>$this->code()]]);
-            app(AuditTrailService::class)->append('ap','ap.analysis_queued','ap_analysis_run',$run->id,$actor->id,$s->company_id,after:['checksum'=>$h,'status'=>'queued']);
+            if ($period !== null && ($active = ApAnalysisRun::where('sap_data_source_id', $source->id)
+                ->where('cutoff', $d['cutoff'])->where('currency_code', $d['currency'])
+                ->whereIn('status', ['queued', 'running'])->where('input_hash', $h)->lockForUpdate()->first())) {
+                return $active;
+            }
+            $metadata = $period ? ['analysis_period' => $period->query()] : [];
+            $run=ApAnalysisRun::create(['id'=>(string)Str::uuid(),'company_id'=>$s->company_id,'sap_data_source_id'=>$source->id,'sap_snapshot_id'=>$s->id,'environment'=>$s->environment,'company_db'=>$s->company_db,'source_version'=>$source->version,'actor_id'=>$actor->id,'cutoff'=>$d['cutoff'],'currency_code'=>$d['currency'],'status'=>'queued','request_key'=>$key,'input_hash'=>$h,'payload'=>['code'=>$this->code()]+$metadata]);
+            app(AuditTrailService::class)->append('ap','ap.analysis_queued','ap_analysis_run',$run->id,$actor->id,$s->company_id,after:['checksum'=>$h,'status'=>'queued']+($period ? ['reason_code' => DocumentAnalysisPeriod::MARKER] : []));
             if($dispatch){\App\Jobs\AnalyzePayables::dispatch($run->id)->onQueue(config('v2.batch_queue','reconciliation_batches'))->afterCommit();}return $run;
         },3);
     }
@@ -55,13 +74,14 @@ class ApAnalysis
         try{
             $actor=User::findOrFail($run->actor_id);app(AccessControl::class)->authorize($actor,'ap.reconcile',$run->company_id);
             $queued=app(MatchingEvidence::class)->event('ap.analysis_queued',$run->id,$run->input_hash);
-            if($queued->actor_id!==$run->actor_id||$queued->company_id!==$run->company_id){throw new DomainException('AP_ANALYSIS_INTEGRITY');}
+            $period = DocumentAnalysisPeriod::fromRun($run);
+            if($queued->actor_id!==$run->actor_id||$queued->company_id!==$run->company_id||($queued->after_data['reason_code']??null)!==($period?DocumentAnalysisPeriod::MARKER:null)){throw new DomainException('AP_ANALYSIS_INTEGRITY');}
             if(($run->payload['code']??null)!==$this->code()){throw new DomainException('AP_ANALYSIS_CODE_CHANGED');}
             $this->context($run);
             DB::transaction(function()use($run){$r=ApAnalysisRun::whereKey($run->id)->lockForUpdate()->firstOrFail();if($r->status==='queued'){$r->update(['status'=>'running']);app(AuditTrailService::class)->append('ap','ap.analysis_started','ap_analysis_run',$r->id,$r->actor_id,$r->company_id,after:['checksum'=>$r->input_hash,'status'=>'running']);}});
             $e=app(SnapshotEvidence::class)->readDocuments($run->sap_snapshot_id,'ap',$run->cutoff);
-            $data=$this->calculate($e,$run->cutoff,$run->currency_code);unset($e);
-            DB::transaction(function()use($run,$actor,$data){
+            $data=$this->calculate($e,$run->cutoff,$run->currency_code,$period);unset($e);
+            DB::transaction(function()use($run,$actor,$data,$period){
                 app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();
                 $current=ApAnalysisRun::whereKey($run->id)->lockForUpdate()->firstOrFail();if($current->status==='completed'){return;}
                 if($current->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','actor_id','cutoff','currency_code','input_hash'])!==$run->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','actor_id','cutoff','currency_code','input_hash'])){throw new DomainException('AP_ANALYSIS_INTEGRITY');}
@@ -74,6 +94,9 @@ class ApAnalysis
                     if($p['family']==='PurchaseInvoices'){$portfolio[$index['id']]=$p['portfolio'];$suppliers[$index['card_hash']]=['name'=>$p['card_name'],'sample'=>$index['id']];}
                 }
                 $p=['code'=>$this->code(),'namespace'=>$current->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','cutoff','currency_code','actor_id','input_hash']),'manifest'=>$manifest,'suppliers'=>$suppliers,'summary'=>$data['summary'],'coverage'=>$data['coverage'],'portfolio'=>$portfolio];
+                if ($period !== null) {
+                    $p['analysis_period'] = $period->query();
+                }
                 $h=$this->hash($p);$current->update(['status'=>'completed','payload'=>$p,'content_hash'=>$h]);app(AuditTrailService::class)->append('ap','ap.analysis_completed','ap_analysis_run',$run->id,$actor->id,$run->company_id,after:['checksum'=>$h,'status'=>'completed','counts'=>['documents'=>count($manifest)]]);
             },3);
         }catch(\Throwable $ex){$this->failed($id,$ex instanceof DomainException&&preg_match('/^[A-Z0-9_]+$/D',$ex->getMessage())?$ex->getMessage():'AP_ANALYSIS_FAILED');throw $ex;}
@@ -100,14 +123,14 @@ class ApAnalysis
     {
         $p=$r->payload;if(!hash_equals($r->payload_hash,$this->hash($p))||!hash_equals($r->index_hash,$this->hash($r->only(self::INDEX)))){throw new DomainException('AP_RESULT_INTEGRITY');}return $p;
     }
-    public function calculate(array $e,string $cutoff,string $currency):array
+    public function calculate(array $e,string $cutoff,string $currency,?DocumentAnalysisPeriod $period=null):array
     {
         $localCurrency = app(SapLocalCurrency::class)->required($e['source']);
         $raw=[];$controls=[];$unclassified=['invoices'=>0,'payments'=>0];foreach(['PurchaseInvoices'=>'invoices','VendorPayments'=>'payments'] as $family=>$category){foreach($e['objects'][$family] as $document){if(!app(DocumentSourceFacts::class)->excluded($document)&&substr($document['DocDate']??'',0,10)<=$cutoff&&!preg_match('/^[A-Z]{3}$/D',(string)($document['DocCurrency']??''))){$unclassified[$category]++;}}}
         foreach($e['objects']['PurchaseInvoices'] as $i){if(($i['DocCurrency']??null)===$currency&&substr($i['DocDate']??'',0,10)<=$cutoff){$raw[(string)$i['DocEntry']]=$i;if(!app(DocumentSourceFacts::class)->excluded($i)&&!empty($i['ControlAccount'])){$controls[$i['ControlAccount']]=true;}}}
         $matchingEvidence=$e;foreach(['PurchaseInvoices','VendorPayments'] as $type){$matchingEvidence['objects'][$type]=array_values(array_filter($e['objects'][$type],fn($d)=>!app(DocumentSourceFacts::class)->excluded($d)));}
         $rows=[];$ledger=[];$problems=[];
-        foreach(array_keys($controls) as $control){try{$controlEvidence=$matchingEvidence;$controlEvidence['objects']=(new DocumentEvidenceScope('ap'))->controlObjects($matchingEvidence['objects'],(string)$control,$currency,$cutoff);$a=app(ApSourceSettlement::class)->previewVerified($controlEvidence,$cutoff,$currency,(string)$control,isolatePaymentConflicts:true);$ledger[(string)$control]=$a['gl'];foreach($a['rows'] as $row){$rows[$row['invoice_key']]=$row+['control_account'=>(string)$control];}}catch(DomainException $ex){$problems[(string)$control]=preg_match('/^[A-Z0-9_]+$/D',$ex->getMessage())?$ex->getMessage():'AP_SOURCE_UNVERIFIED';}}
+        foreach(array_keys($controls) as $control){try{$controlEvidence=$matchingEvidence;$controlEvidence['objects']=(new DocumentEvidenceScope('ap'))->controlObjects($matchingEvidence['objects'],(string)$control,$currency,$cutoff);$a=app(ApSourceSettlement::class)->previewVerified($controlEvidence,$cutoff,$currency,(string)$control,isolatePaymentConflicts:true,paymentInvoices:$matchingEvidence['objects']['PurchaseInvoices']);$ledger[(string)$control]=$a['gl'];foreach($a['rows'] as $row){$rows[$row['invoice_key']]=$row+['control_account'=>(string)$control];}}catch(DomainException $ex){$problems[(string)$control]=preg_match('/^[A-Z0-9_]+$/D',$ex->getMessage())?$ex->getMessage():'AP_SOURCE_UNVERIFIED';}}
         $invoices=[];
         $exposure = app(DocumentExposure::class);
         foreach($raw as $key=>$i){
@@ -125,7 +148,8 @@ class ApAnalysis
                 continue;
             }
             $links=$linksByPayment[$key]??[];
-            $total=app(PaymentInstruments::class)->total($p,$currency,$localCurrency);$applied=D::sum(array_column($links,'amount'));$known=($p['Cancelled']??null)==='tNO'&&$total!==null&&array_key_exists('PaymentInvoices',$p)&&is_array($p['PaymentInvoices'])&&isset($p['PaymentAccounts'])&&$p['PaymentAccounts']===[];
+            $total=app(PaymentInstruments::class)->total($p,$currency,$localCurrency);$applied=D::sum(array_map(fn($link)=>$link['cash_amount']??$link['amount'],$links));
+            $settlementApplied=D::sum(array_column($links,'amount'));$known=($p['Cancelled']??null)==='tNO'&&$total!==null&&array_key_exists('PaymentInvoices',$p)&&is_array($p['PaymentInvoices'])&&isset($p['PaymentAccounts'])&&$p['PaymentAccounts']===[];
             // Legacy explicit instrument contracts need not have the modern account collection.
             if(!array_key_exists('PaymentAccounts',$p)&&isset($p['CheckSum'],$p['CreditSum'])){$known=($p['Cancelled']??null)==='tNO'&&$total!==null&&isset($p['PaymentInvoices']);}
             $seen=[];$expectedByTarget=[];
@@ -139,11 +163,18 @@ class ApAnalysis
                     $expectedByTarget[$target]=D::add($expectedByTarget[$target]??'0',$amount);
                 }catch(DomainException){$known=false;}
             }
-            foreach($expectedByTarget as $target=>$expected){$actual=D::sum(array_column(array_filter($links,fn($x)=>$x['invoice_key']===(string)$target),'amount'));if(!isset($invoices[$target])||D::cmp($actual,$expected)!==0){$known=false;}}
+            foreach($expectedByTarget as $target=>$expected){$targetLinks=array_filter($links,fn($x)=>$x['invoice_key']===(string)$target);$actual=D::sum(array_map(fn($link)=>$link['cash_amount']??$link['amount'],$targetLinks));if(!isset($invoices[$target])||D::cmp($actual,$expected)!==0){$known=false;}}
             $journals=array_values(array_filter($e['objects']['JournalEntries'],fn($j)=>($j['OriginalJournal']??null)==='ttVendorPayment'&&(string)($j['Original']??'')===$key));
-            if(count($journals)!==1){$known=false;}else{$j=$journals[0];$credit='0.0000';try{foreach($j['JournalEntryLines']??[] as $line){if(($line['ShortName']??null)===($p['CardCode']??null)){$credit=D::add($credit,app(ApSourceSettlement::class)->lineSigned($line,$currency,$localCurrency));}}if($total===null||D::cmp($credit,$total)!==0||substr($j['ReferenceDate']??'',0,10)!==substr($p['DocDate'],0,10)||($j['UseAutoStorno']??null)!=='tNO'||!array_key_exists('StornoDate',$j)||!empty($j['StornoDate'])){$known=false;}}catch(DomainException){$known=false;}}
+            if(count($journals)!==1){$known=false;}else{$j=$journals[0];$credit='0.0000';try{foreach($j['JournalEntryLines']??[] as $line){if(($line['ShortName']??null)===($p['CardCode']??null)){$credit=D::add($credit,app(ApSourceSettlement::class)->lineSigned($line,$currency,$localCurrency));}}if($total===null||D::cmp($credit,D::add($total,D::sub($settlementApplied,$applied)))!==0||substr($j['ReferenceDate']??'',0,10)!==substr($p['DocDate'],0,10)||($j['UseAutoStorno']??null)!=='tNO'||!array_key_exists('StornoDate',$j)||!empty($j['StornoDate'])){$known=false;}}catch(DomainException){$known=false;}}
             if($total!==null&&D::cmp($applied,$total)>0){throw new DomainException('AP_PAYMENT_OVERAPPLIED');}$available=$known?D::sub($total,$applied):null;
             $payments[$key]=['family'=>'VendorPayments','source_key'=>$key,'doc_num'=>(string)($p['DocNum']??$key),'card_code'=>$p['CardCode']??'','card_name'=>$p['CardName']??($p['CardCode']??''),'posting_date'=>substr($p['DocDate'],0,10),'due_date'=>null,'currency'=>$currency,'control_account'=>null,'document_total'=>$total,'open_amount'=>null,'applied_amount'=>$applied,'unapplied_amount'=>$available,'sap_status'=>($p['Cancelled']??null)==='tYES'?'CANCELED':(($p['Cancelled']??null)==='tNO'?'ACTIVE':'UNKNOWN'),'matching_status'=>$known?(D::cmp($available,'0')===0?'MATCHED':(D::cmp($applied,'0')>0?'PARTIAL_MATCH':'UNMATCHED')):(($p['Cancelled']??null)==='tNO'?'WAITING_SOURCE':'NEEDS_REVIEW'),'evidence_status'=>$known?'source_verified':'unknown','aging_bucket'=>'unknown','score'=>null,'reasons'=>$known?[]:['PAYMENT_TOTAL_COVERAGE_UNPROVEN'],'applications'=>array_values($links),'references'=>array_values(array_filter([$p['Reference1']??null,$p['Reference2']??null,$p['TransferReference']??null,$p['CounterReference']??null]))];
+            if (D::cmp($settlementApplied, $applied) > 0) {
+                $payments[$key]['settlement_applied_amount'] = $settlementApplied;
+            }
+        }
+        // Validate payment capacity against all applications before narrowing the invoices to match.
+        if ($period !== null) {
+            $invoices = array_filter($invoices, fn ($invoice) => $period->includes($invoice['posting_date']));
         }
         $asOf=\Carbon\CarbonImmutable::parse($e['snapshot']->captured_at,'UTC')->setTimezone('Asia/Jakarta')->toDateString();
         $downPayments = app(DownPaymentEvidence::class)->byInvoice($e['objects'], 'PurchaseInvoices', $currency, $localCurrency, $cutoff);
@@ -163,6 +194,9 @@ class ApAnalysis
         $paymentsByPartner=[];foreach($payments as $payment)$paymentsByPartner[$payment['card_code']][$payment['currency']][]=$payment;
         $automatic=0;$automaticAmount='0.0000';
         foreach($invoices as &$invoice){$invoice['recommendations']=app(ApRecommendations::class)->candidates($invoice,$paymentsByPartner[$invoice['card_code']][$invoice['currency']]??[],$cutoff);if(in_array($invoice['matching_status'],['UNMATCHED','PARTIAL_MATCH'],true)&&app(ApRecommendations::class)->ambiguous($invoice['recommendations'])){$invoice['matching_status']='NEEDS_REVIEW';$invoice['reasons'][]='AP_CANDIDATES_AMBIGUOUS';}$invoice['score']=$invoice['recommendations'][0]['score']??null;$invoice['matching_method']=$invoice['matching_status']==='MATCHED'?'automatic_source_verification':'source_analysis';if($invoice['matching_status']==='MATCHED'){$automatic++;$automaticAmount=D::add($automaticAmount,$invoice['applied_amount']);}}unset($invoice);
+        if ($period !== null) {
+            $payments = $period->matchingPayments($invoices, $payments);
+        }
         return ['documents'=>array_values([...array_values($invoices),...array_values($payments)]),'summary'=>['invoices'=>count($invoices),'payments'=>count($payments),'controls'=>array_keys($controls),'control_problems'=>$problems,'excluded_invoices'=>count(array_filter($invoices,fn($i)=>$i['cancelled'])),'excluded_payments'=>count(array_filter($payments,fn($p)=>$p['matching_status']==='EXCLUDED')),'automatic_matches'=>$automatic,'automatic_amount'=>$automaticAmount],'coverage'=>['readiness'=>app(ApReadiness::class)->summarize($invoices,$payments,$e['coverage']),'unclassified_currency'=>$unclassified,'excluded_account_payments'=>$excludedAccountPayments,'excluded_customer_payments'=>$excludedCustomerPayments,'snapshot_start'=>$e['snapshot']->period_start,'cutoff'=>$cutoff,'source_evidence'=>$e['coverage'],'gl'=>$ledger,'internal_reconciliation_exhaustive'=>false,'downpayments_supported'=>true,'downpayment_source_collected'=>array_key_exists('PurchaseDownPayments',$e['objects']),'source_object_counts'=>array_map('count',$e['objects']),'source_graph'=>'Native identity links automatically analyzed; monetary settlement requires independently verified applications','scope'=>'Selected source, currency and snapshot window; no company-wide completeness claim']];
     }
     public function bucket(?string $due,string $cutoff):string

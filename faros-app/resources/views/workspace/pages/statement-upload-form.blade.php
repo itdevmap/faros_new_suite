@@ -22,6 +22,7 @@
         @if($operational)
             @csrf
             <input type="hidden" name="_source_revision" value="{{ request()->attributes->get('faros.context')['revision'] ?? '' }}">
+            @if($returnToInbox ?? false)<input type="hidden" name="inbox" value="1">@endif
         @endif
         <div class="statement-upload-fields">
             <div class="ops-field">
@@ -42,7 +43,7 @@
                 <select id="statement-bank-account" name="bank_account_id" required @disabled($selectingCard || ! $operational || $bankAccounts->isEmpty())>
                     <option value="">Pilih rekening bank</option>
                     @foreach($bankAccounts as $account)
-                        <option value="{{ $account->id }}" @selected(old('bank_account_id') == $account->id)>{{ $companies->firstWhere('id', $account->company_id)?->company_code }} · {{ $account->bank_code }} · ••••{{ $account->last_four }} · {{ $account->currency_code }}</option>
+                        <option value="{{ $account->id }}" @selected(old('bank_account_id') == $account->id)>{{ $companies->firstWhere('id', $account->company_id)?->company_code }} · {{ $account->bank_code }} · {{ $account->readAccountNumber() ?? '••••'.$account->last_four }} · {{ $account->currency_code }}</option>
                     @endforeach
                 </select>
                 @include('workspace.operations.upload-bank-account', ['uploadAccounts' => $bankAccounts, 'companies' => $companies ?? collect()])

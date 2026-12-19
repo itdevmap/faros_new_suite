@@ -11,6 +11,7 @@ use App\Models\SapSyncRun;
 use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
+use App\Services\EvidencePayloadStore;
 use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -158,12 +159,14 @@ class SapSync
                     $coverage['coa_discovery_hash'] = $discovery->publicationFingerprint($coaRows);
                 }
                 $snapshot = SapSnapshot::create(['id' => (string) Str::uuid(), 'sap_sync_run_id' => $r->id, 'sap_data_source_id' => $s->id, 'company_id' => $s->company_id, 'environment' => $s->environment, 'company_db' => $s->company_db, 'period_start' => $r->period_start, 'period_end' => $r->period_end, 'captured_at' => now('UTC'), 'coverage' => $coverage, 'content_hash' => $buffer->digest()]);
-                foreach ($buffer->rows() as $item) {
-                    $object = $item['object'];
-                    $row = $item['row'];
-                    $map = config('sap.objects')[$object];
-                    SapSnapshotRow::create(['sap_snapshot_id' => $snapshot->id, 'sap_data_source_id' => $s->id, 'company_id' => $s->company_id, 'environment' => $s->environment, 'company_db' => $s->company_db, 'object_type' => $object, 'source_key' => (string) $row[$map['key']], 'posting_date' => $map['date'] ? substr($row[$map['date']], 0, 10) : null, 'version_hash' => hash('sha256', json_encode($row, JSON_THROW_ON_ERROR)), 'payload' => $row]);
-                }
+                app(EvidencePayloadStore::class)->insertRows(new SapSnapshotRow, (function () use ($buffer, $snapshot, $s) {
+                    foreach ($buffer->rows() as $item) {
+                        $object = $item['object'];
+                        $row = $item['row'];
+                        $map = config('sap.objects')[$object];
+                        yield ['sap_snapshot_id' => $snapshot->id, 'sap_data_source_id' => $s->id, 'company_id' => $s->company_id, 'environment' => $s->environment, 'company_db' => $s->company_db, 'object_type' => $object, 'source_key' => (string) $row[$map['key']], 'posting_date' => $map['date'] ? substr($row[$map['date']], 0, 10) : null, 'version_hash' => hash('sha256', json_encode($row, JSON_THROW_ON_ERROR)), 'payload' => $row];
+                    }
+                })());
                 $r->update(['status' => 'completed', 'completed_at' => now('UTC'), 'error_code' => null]);
                 app(AuditTrailService::class)->append('sap', 'sync.completed', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => $snapshot->content_hash, 'counts' => ['records' => $r->fetched_count], 'status' => 'completed', 'source_id' => $s->id]);
                 // MySQL JSON normalizes object-key order. Authenticate the persisted representation.
