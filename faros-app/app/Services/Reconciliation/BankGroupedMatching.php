@@ -12,6 +12,9 @@ class BankGroupedMatching
 {
     public function documents(array $objects, array $groupPolicy): array
     {
+        if (isset($groupPolicy['general'])) {
+            return compact('groupPolicy');
+        }
         $journals = array_column($objects['JournalEntries'], null, 'JdtNum');
         $payments = [];
         foreach (['IncomingPayments', 'VendorPayments'] as $family) {
@@ -27,6 +30,9 @@ class BankGroupedMatching
     public function proposals(BankAccount $account, array $documents, array $lines, iterable $transactions, array $feeOwners): array
     {
         $settings = $documents['groupPolicy'];
+        if (isset($settings['general'])) {
+            return app(BankGeneralGrouping::class)->proposals($account, $lines, $transactions, $settings['general'], $documents['competition'] ?? []);
+        }
         $strategies = $settings['strategies'];
         $formats = $settings['formats'];
         $stop = $settings['ignored_party_tokens'];
@@ -57,6 +63,7 @@ class BankGroupedMatching
             }
         }
 
+        $receiptBreakdowns = [];
         $groups = $strategies['card_payment_fee']
             ? $this->cardFeeGroups($lines, $bank, $feeOwners, $formats, ($settings['legacy_pairs_only'] ?? false) ? 2 : $maxComponents) : [];
         foreach ($lines as $key => $line) {
@@ -66,6 +73,9 @@ class BankGroupedMatching
             $journal = $documents['journals'][$line['journal_key']];
             $payment = $documents['payments'][$line['document_type']][$line['doc_entry']] ?? [];
             $parts = $this->components($account, $line, $journal, $payment, $maxComponents);
+            if ($line['document_type'] === 'IncomingPayments' && $parts !== []) {
+                $receiptBreakdowns[$key] = $parts;
+            }
             if ($strategies['affiliate_batch'] && $parts === [] && ($group = $this->affiliateGroup($account, $line, $payment, $documents, $bySender, $transferAmounts))) {
                 $groups[] = $group;
             }
@@ -108,7 +118,17 @@ class BankGroupedMatching
                         continue;
                     }
                     $allocations = [$this->allocation($tx, $key, $line['amount']), $this->allocation($tx, $fee['key'], $fee['amount'])];
-                    $otherIds = array_values(array_diff($feeOwners[$fee['key']] ?? [], [$tx->id]));
+                    // Build the complete plan from source rows, not yesterday's
+                    // reservation owners. A retry starts with clean provisional
+                    // capacity and must prove the same standalone fee allocation.
+                    $alternativeFees = $feeAmounts[$line['date']][$fee['amount']] ?? [];
+                    unset($alternativeFees[$fee['key']]);
+                    $otherIds = array_values(array_map(fn ($other) => $other->id, array_filter(
+                        $byDay[$line['date']][-1][$fee['amount']] ?? [],
+                        fn ($other) => $this->feeText($other->description ?? '', $formats['bank_fee'])
+                            && ! $this->sharedParty($other->description, $fee['description'], $stop)
+                            && count(array_filter($alternativeFees, fn ($candidate) => $this->sharedParty($other->description, $candidate['description'], $stop))) > 0
+                    )));
                     $ambiguous = collect($byDay[$line['date']][-1][$fee['amount']] ?? [])->contains(fn ($other) => $this->feeText($other->description ?? '', $formats['bank_fee']) && $this->sharedParty($other->description, $fee['description'], $stop)
                     );
                     if ($otherIds !== []) {
@@ -130,7 +150,7 @@ class BankGroupedMatching
             }
         }
 
-        return $groups;
+        return [...$groups, ...app(BankSettlementGroups::class)->proposals($account, $documents, $lines, $bank, $byDay, $receiptBreakdowns)];
     }
 
     private function cardFeeGroups(array $lines, array $bank, array $feeOwners, array $formats, int $maxComponents): array
@@ -146,7 +166,8 @@ class BankGroupedMatching
         }
         foreach ($bank as $tx) {
             if (D::cmp($tx->debit_amount, '0') <= 0 || D::cmp($tx->credit_amount, '0') !== 0
-                || ! preg_match($formats['bifast'], $this->normalize($tx->description ?? ''), $transfer, PREG_UNMATCHED_AS_NULL)) {
+                || ! preg_match($formats['bifast'], $this->normalize($tx->description ?? ''), $transfer, PREG_UNMATCHED_AS_NULL)
+                || empty($transfer['destination'])) {
                 continue;
             }
             if (isset($transfer['fee'])) {

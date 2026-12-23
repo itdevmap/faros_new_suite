@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-22",
+  "failure": {
+    "run": "47781674-4fb7-4278-9f66-a2eae748d3c1",
+    "processed": 6,
+    "total": 109,
+    "code": "BANK_MATCH_EVIDENCE_INTEGRITY"
+  },
+  "root_cause": "Release pass loaded sibling states as a batch. Releasing the first member of an obsolete group updated every sibling, leaving stale in-memory states for subsequent verification.",
+  "diagnosis": "Two transaction-rollback probes against the current source reproduced failure at 6/109; no probe writes or approval persisted. Latest event and stored state were authentic and current, while the preloaded sibling state was stale.",
+  "fix": "Read and lock each member immediately before verification/release, retaining every integrity and permission check.",
+  "recovery": {
+    "run": "a8219fc4-cc3d-4222-a352-6ecc9cdf82a0",
+    "status": "completed",
+    "processed": 109,
+    "total": 109,
+    "matched": 106,
+    "needs_review": 3,
+    "review_reasons": {
+      "HARD_CONSTRAINT_REVIEW": 2,
+      "GROUP_EVIDENCE_REVIEW": 1
+    },
+    "worker_running": true,
+    "matching_queue_empty": true,
+    "financial_autoapproval_changed": false,
+    "sap_business_writes": false
+  },
+  "workbench_live_check": {
+    "status": "MATCHED",
+    "stale": false,
+    "processing_label": "Terproses otomatis",
+    "allocation_label": "Perlu review",
+    "allocation_rows": 1,
+    "candidate_retry_required": false,
+    "automatic_retry_required": false
+  },
+  "verification": {
+    "regression_before_fix": "failed with the same BANK_MATCH_EVIDENCE_INTEGRITY",
+    "regression_after_fix": "passed, 10 assertions",
+    "broader_run": {
+      "tests": 46,
+      "assertions": 452,
+      "passed": 45,
+      "failed": 1
+    },
+    "remaining_test": "Workbench UI still expects DocEntry #10 while a concurrently changed bank-matched-relations Blade now renders DocNum. Reproduces separately; that template and assertion were not changed for this fix.",
+    "php_syntax": "passed"
+  },
+  "rollback_source": "faros-matching-recovery-218d139916f94b7cb56b1122d0b87a29; restore only this task patch."
+}

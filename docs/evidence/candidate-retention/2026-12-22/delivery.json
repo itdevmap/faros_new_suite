@@ -1,0 +1,66 @@
+﻿{
+    "verification":  {
+                         "archive_payload_roundtrips_during_apply":  18385,
+                         "post_apply_payload_samples":  40,
+                         "signed_results":  1955,
+                         "original_candidate_identities":  26603
+                     },
+    "preservation":  {
+                         "sap_snapshot_rows":  true,
+                         "reconciliation_cases":  true,
+                         "bank_allocation_reservations":  true,
+                         "bank_match_results":  true,
+                         "bank_match_current":  true,
+                         "ap_document_results":  true,
+                         "ar_document_results":  true,
+                         "bank_allocations":  true
+                     },
+    "tests":  {
+                  "expanded_tests":  19,
+                  "focused_failures":  0,
+                  "focused_tests":  11,
+                  "expanded_failures":  1,
+                  "expanded_assertions":  174,
+                  "focused_assertions":  116,
+                  "expanded_limit":  "Existing retired-label assertion in ManualBankCandidateReviewV2Test; no Bank UI changes in this task."
+              },
+    "ap":  {
+               "historical_candidates_retained":  2449,
+               "active_candidates":  0
+           },
+    "date":  "2026-12-22",
+    "limitations":  [
+                        "AR/AP immutable historical suggestions are retained as original audit evidence, removed from active workspace data.",
+                        "Bank tail candidates are archived with original signed hashes, not irreversibly destroyed.",
+                        "No browser run: active UI presentation structure was not changed.",
+                        "Physical schema measurement excludes global MySQL redo/undo/binlogs and backup files."
+                    ],
+    "bank":  {
+                 "archive_original_payload_bytes":  56634893,
+                 "above_five_remaining":  0,
+                 "archived":  18385,
+                 "protected_skipped":  0,
+                 "after":  8218,
+                 "before":  26603
+             },
+    "runtime":  {
+                    "sap_requests":  0,
+                    "migration_applied":  true,
+                    "restart_signal_sent":  true,
+                    "forced_worker_stop":  false
+                },
+    "status":  "PASS_WITH_DOCUMENTED_RELATED_TEST_LIMIT",
+    "ar":  {
+               "historical_candidates_retained":  4884,
+               "active_candidates":  0
+           },
+    "database":  {
+                     "candidate_file_bytes_after_rebuild":  41943040,
+                     "data_index_bytes":  495501312,
+                     "physical_bytes_reclaimed":  146800640,
+                     "candidate_file_bytes_before_rebuild":  188743680,
+                     "tablespace_file_bytes":  645726208,
+                     "initial_metadata_was_cached":  true,
+                     "final_metadata_stats_expiry":  0
+                 }
+}

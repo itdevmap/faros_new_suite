@@ -61,6 +61,12 @@ class SnapshotEvidence
         return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'coverage' => $coverage];
     }
 
+    /** Mutation fences must query fresh state even inside a memoized display request. */
+    public function freshContext(string $id, array $objects, string $cutoff): array
+    {
+        return $this->publishedContextRead($id, $objects, $cutoff);
+    }
+
     public function readFinancial(string $id, array $objects, string $cutoff, bool $current = true): array
     {
         return $this->read($id, $objects, $cutoff, $current, financial: true);
@@ -130,7 +136,8 @@ class SnapshotEvidence
         // and aggregate memory guards using the original plaintext size plus
         // conservative ciphertext/JSON overhead for compressed versions.
         if (app(\App\Services\EvidencePayloadStore::class)->schemaReady()) {
-            $size="CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(evidence_payload_size.plain_bytes * 2 + 512,2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END";
+            $inlineSize=\App\Services\EvidencePayloadCodec::budgetSql('sap_snapshot_rows.payload');
+            $size="CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(evidence_payload_size.plain_bytes * 2 + 512,2147483647) ELSE ($inlineSize) END";
             $sizes=(clone $rowQuery)->leftJoin('evidence_payload_versions as evidence_payload_size',function($join){
                 $join->on('evidence_payload_size.id','=',\Illuminate\Support\Facades\DB::raw('SUBSTRING(sap_snapshot_rows.payload,12,64)'))
                     ->where('sap_snapshot_rows.payload', 'like', \App\Services\EvidencePayloadStore::PREFIX.'%');
@@ -138,7 +145,8 @@ class SnapshotEvidence
                 ->groupBy('sap_snapshot_rows.object_type')->toBase()->get()->keyBy('object_type');
         } else {
             // A reference cannot be trusted until the storage migrations are complete.
-            $size = "CASE WHEN payload LIKE 'FAROS:EPV1:%' THEN 2147483647 ELSE OCTET_LENGTH(payload) END";
+            $inlineSize = \App\Services\EvidencePayloadCodec::budgetSql('payload');
+            $size = "CASE WHEN payload LIKE 'FAROS:EPV1:%' THEN 2147483647 ELSE ($inlineSize) END";
             $sizes = (clone $rowQuery)->selectRaw("object_type, SUM($size) AS encrypted_bytes, MAX($size) AS largest")
                 ->groupBy('object_type')->toBase()->get()->keyBy('object_type');
         }
@@ -160,8 +168,10 @@ class SnapshotEvidence
             // This is independent of the family's position in the signed publication order.
             foreach (array_diff($documentScope->families(), ['JournalEntries', 'ChartOfAccounts', 'InternalReconciliations']) as $family) {
             $identities = (clone $rowQuery)->where('object_type', $family);
-            if (\Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id')) { $identities->forceIndex('sap_rows_snapshot_object_id'); }
-            foreach ($identities->lazyById(25) as $row) {
+            if (!app(\App\Services\Sap\CurrentSapDocuments::class)->ready() && \Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id')) { $identities->forceIndex('sap_rows_snapshot_object_id'); }
+            $identityRows = app(\App\Services\Sap\CurrentSapDocuments::class)->ready()
+                ? app(\App\Services\Sap\CurrentSapDocuments::class)->orderedRows($s, $family, 25) : $identities->lazyById(25);
+            foreach ($identityRows as $row) {
                 $p = $row->payload;
                 if ($row->company_id !== $s->company_id || $row->sap_data_source_id !== $source->id || $row->environment !== $s->environment || $row->company_db !== $s->company_db || !hash_equals($row->version_hash, $this->hash($p))) {
                     throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
@@ -177,17 +187,19 @@ class SnapshotEvidence
         $projectedBytes = 0;
         $balanceJournals = [];
         $orderedIndex = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'mysql'
+            && !app(\App\Services\Sap\CurrentSapDocuments::class)->ready()
             && \Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id');
         // Bank projections retain only the mapped journal subset. A larger PDO
-        // buffer cuts round trips while staying within the same memory headroom.
+        // batch cuts round trips. The per-family byte limit still applies.
         $bufferBytes = min(($bankAccount ? 24 : 8) * 1024 * 1024, intdiv($available, 8));
+        $batchLimit = $bankAccount ? 256 : 100;
         hash_update($hash, '{');
         $firstObject = true;
         foreach ($run->object_types as $object) {
             $objectLargest = (int) ($sizes->get($object)->largest ?? 0);
             // PDO buffers encrypted rows only; decrypt/JSON-check one row at a time.
             $storedLargest=(int)($sizes->get($object)->stored_largest??$objectLargest);
-            $batch = max(1, min(100, intdiv($bufferBytes, max(1, $storedLargest * 2))));
+            $batch = max(1, min($batchLimit, intdiv($bufferBytes, max(1, $storedLargest * 2))));
             hash_update($hash, ($firstObject ? '' : ',').json_encode($object, JSON_THROW_ON_ERROR).':[');
             $firstObject = false;
             $firstRow = true;
@@ -195,7 +207,9 @@ class SnapshotEvidence
             // MySQL can prefer a PRIMARY scan across earlier snapshots for a small
             // LIMIT. This range index keeps the identical ascending-id hash order.
             if ($orderedIndex) { $objectRows->forceIndex('sap_rows_snapshot_object_id'); }
-            foreach ($objectRows->lazyById($batch) as $row) {
+            $orderedRows = app(\App\Services\Sap\CurrentSapDocuments::class)->ready()
+                ? app(\App\Services\Sap\CurrentSapDocuments::class)->orderedRows($s, $object, $batch) : $objectRows->lazyById($batch);
+            foreach ($orderedRows as $row) {
                 // Reserve decoder headroom for the current family, not a large
                 // invoice row while processing small journal/payment records.
                 if ($limit !== null && memory_get_usage(false) + $objectLargest * 32 + 16 * 1024 * 1024 > $limit) {
@@ -318,9 +332,17 @@ class SnapshotEvidence
             ->where('company_db', $snapshot->company_db)->withRequiredObjects($objects);
 
         // A replacement must cover the same evidence domain and complete period.
-        $superseded = AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $publication->sequence)
+        $superseding = AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $publication->sequence)
             ->whereIn('entity_id', $sameScope->where('period_start', '<=', $snapshot->period_start)
-                ->where('period_end', '>=', $snapshot->period_end))->exists();
+                ->where('period_end', '>=', $snapshot->period_end))->orderByDesc('sequence')->first();
+        $superseded = $superseding !== null;
+        if ($superseding) {
+            $latest = SapSnapshot::findOrFail($superseding->entity_id);
+            if (app(PublicationIdentity::class)->same($snapshot, $latest)) {
+                app(PublicationIdentity::class)->authenticate($latest);
+                $superseded = false;
+            }
+        }
         if ($superseded || $this->pendingPublication($snapshot)) {
             throw new DomainException('RECON_SNAPSHOT_STALE');
         }

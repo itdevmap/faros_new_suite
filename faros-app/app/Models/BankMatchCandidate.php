@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Model;
 
 class BankMatchCandidate extends Model
 {
+    use \App\Models\Concerns\HasLogicalEvidenceContext;
+
+    public function newEloquentBuilder($query): \Illuminate\Database\Eloquent\Builder { return new \App\Models\Builders\DocumentResultBuilder($query); }
     public $incrementing = false;
     public $timestamps = false;
     protected $keyType = 'string';

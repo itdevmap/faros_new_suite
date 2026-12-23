@@ -58,6 +58,7 @@ class DisplayAvailabilityRetentionTest extends TestCase
     }
     public function test_dashboard_keeps_same_scope_last_ready_on_expiry_or_failure_and_rejects_scope_change():void
     {
+        config(['v2.ar_workspace'=>false,'v2.ap_workspace'=>false]);
         $analysis=['access_company_ids'=>[$this->company->id]];
         $this->mock(ManagementReports::class)->makePartial()->shouldReceive('calculate')->andReturn($analysis);
         $data=['bank_difference'=>'-5000.0000','ar'=>'200000.0000','ap'=>'300000.0000','document_portfolio'=>[]];
@@ -67,7 +68,7 @@ class DisplayAvailabilityRetentionTest extends TestCase
         $key='faros:dashboard:display:'.$ready['scope'];$cache=Cache::store('file');$cache->forget($key);$old=$this->age($key.':last-verified',901);
         $refresh=$reader->read('financial',$this->maker,$input);$this->assertSame('REFRESHING',$refresh['status']);
         $this->assertSame($ready['data'],$refresh['data']);$this->assertSame($old['prepared_at'],$refresh['prepared_at']);
-        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($job)=>$job->queue===config('v2.dashboard_queue','reconciliation_dashboard'));
+        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($job)=>$job->queue===config('v2.dashboard_summary_queue','reconciliation_dashboard_summary'));
         $cache->put($key,Crypt::encryptString(json_encode(['scope'=>$ready['scope'],'status'=>'FAILED','verified_at'=>time(),'prepared_at'=>null,'data'=>null])),60);
         $failed=$reader->read('financial',$this->maker,$input);$this->assertTrue($failed['refresh_error']);$this->assertSame($ready['data'],$failed['data']);
         $cache->forget($key);$this->age($key.':last-verified',86401);
@@ -153,12 +154,12 @@ class DisplayAvailabilityRetentionTest extends TestCase
         $retained=$reader->read('financial',$this->maker,$input);
         $this->assertSame('REFRESHING',$retained['status']);$this->assertSame($old['prepared_at'],$retained['prepared_at']);
         $this->assertSame('300000.0000',$retained['data']['dashboard']['ap']);
-        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($j)=>$j->kind==='components'&&$j->queue===config('v2.display_queue','reconciliation_display'));
+        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class,fn($j)=>$j->kind==='components'&&$j->queue===app(\App\Services\Reconciliation\DashboardRuntime::class)->summaryQueue());
         $componentCommitted=false;
         try{$reader->read('financial',$this->maker,$input,true);$this->fail('Failure silently swallowed');}
         catch(\DomainException $e){$this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET',$e->getMessage());}
         $partial=$reader->read('financial',$this->maker,$input);
-        $this->assertSame('READY',$partial['status']);
+        $this->assertSame('REFRESHING',$partial['status']);
         $this->assertTrue($partial['partial']);$this->assertTrue($partial['refresh_error']);
         $this->assertNull($partial['data']['analysis']);$this->assertSame('300000.0000',$partial['data']['dashboard']['ap']);
         DB::table('bank_accounts')->where('id',$this->account->id)->update(['updated_at'=>now()->addSeconds(10)]);

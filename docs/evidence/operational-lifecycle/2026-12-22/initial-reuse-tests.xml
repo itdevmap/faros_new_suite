@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\phpunit.xml" tests="9" assertions="77" errors="0" failures="2" skipped="0" time="15.203154">
+    <testsuite name="Feature" tests="9" assertions="77" errors="0" failures="2" skipped="0" time="15.203154">
+      <testsuite name="Tests\Feature\SharedAnalysisRecordsTest" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedAnalysisRecordsTest.php" tests="4" assertions="42" errors="0" failures="0" skipped="0" time="9.516030">
+        <testsuite name="Tests\Feature\SharedAnalysisRecordsTest::test_automatic_analysis_reuses_unchanged_publications_and_rebuilds_changed_ones" tests="2" assertions="16" errors="0" failures="0" skipped="0" time="7.297347">
+          <testcase name="test_automatic_analysis_reuses_unchanged_publications_and_rebuilds_changed_ones with data set #0" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedAnalysisRecordsTest.php" line="27" class="Tests\Feature\SharedAnalysisRecordsTest" classname="Tests.Feature.SharedAnalysisRecordsTest" assertions="8" time="5.903778"/>
+          <testcase name="test_automatic_analysis_reuses_unchanged_publications_and_rebuilds_changed_ones with data set #1" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedAnalysisRecordsTest.php" line="27" class="Tests\Feature\SharedAnalysisRecordsTest" classname="Tests.Feature.SharedAnalysisRecordsTest" assertions="8" time="1.393569"/>
+        </testsuite>
+        <testsuite name="Tests\Feature\SharedAnalysisRecordsTest::test_identical_results_share_facts_across_runs_and_snapshots" tests="2" assertions="26" errors="0" failures="0" skipped="0" time="2.218683">
+          <testcase name="test_identical_results_share_facts_across_runs_and_snapshots with data set #0" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedAnalysisRecordsTest.php" line="50" class="Tests\Feature\SharedAnalysisRecordsTest" classname="Tests.Feature.SharedAnalysisRecordsTest" assertions="13" time="1.212634"/>
+          <testcase name="test_identical_results_share_facts_across_runs_and_snapshots with data set #1" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedAnalysisRecordsTest.php" line="50" class="Tests\Feature\SharedAnalysisRecordsTest" classname="Tests.Feature.SharedAnalysisRecordsTest" assertions="13" time="1.006049"/>
+        </testsuite>
+      </testsuite>
+      <testsuite name="Tests\Feature\SharedSapDocumentVersionsTest" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedSapDocumentVersionsTest.php" tests="1" assertions="7" errors="0" failures="0" skipped="0" time="0.654337">
+        <testcase name="test_legacy_adoption_keeps_original_rows_and_reuses_them_on_next_sync" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedSapDocumentVersionsTest.php" line="24" class="Tests\Feature\SharedSapDocumentVersionsTest" classname="Tests.Feature.SharedSapDocumentVersionsTest" assertions="7" time="0.654337"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\SmartBankMatchingV2Test" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php" tests="4" assertions="28" errors="0" failures="2" skipped="0" time="5.032786">
+        <testcase name="test_identical_publication_reuses_matching_without_new_results_or_reservations" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php" line="54" class="Tests\Feature\SmartBankMatchingV2Test" classname="Tests.Feature.SmartBankMatchingV2Test" assertions="5" time="1.347078">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\SmartBankMatchingV2Test::test_identical_publication_reuses_matching_without_new_results_or_reservations&#13;
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'5c5587ff-970f-44ed-9fe8-e3b3f0a0ad68'
++'b008a78a-dcb9-42b0-ba69-f26d759ef9e7'
+&#13;
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php:62</failure>
+        </testcase>
+        <testcase name="test_identical_candidates_share_physical_rows_after_explicit_reevaluation" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php" line="71" class="Tests\Feature\SmartBankMatchingV2Test" classname="Tests.Feature.SmartBankMatchingV2Test" assertions="12" time="1.361991"/>
+        <testcase name="test_changed_candidate_source_cannot_reuse_a_previous_match" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php" line="87" class="Tests\Feature\SmartBankMatchingV2Test" classname="Tests.Feature.SmartBankMatchingV2Test" assertions="5" time="1.021732"/>
+        <testcase name="test_unchanged_refresh_keeps_existing_pending_owner_without_double_reserving" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php" line="234" class="Tests\Feature\SmartBankMatchingV2Test" classname="Tests.Feature.SmartBankMatchingV2Test" assertions="6" time="1.301986">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\SmartBankMatchingV2Test::test_unchanged_refresh_keeps_existing_pending_owner_without_double_reserving&#13;
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'72e6d6c6-00ce-4a63-9068-e33b5e2f4655'
++'d2009238-7c20-46b0-9c41-772d9ff0f56c'
+&#13;
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php:241</failure>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

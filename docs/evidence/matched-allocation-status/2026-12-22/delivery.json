@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-22",
+  "rules": {
+    "automatic": "Matching and allocation Matched; no review action",
+    "manual": "Full allocation MATCHED, partial allocation PARTIAL_MATCH; manual review remains separate",
+    "bank_to_gl": "Matched across provisional, case-owned and final allocations; raw financial provenance unchanged"
+  },
+  "verification": {
+    "tests": 62,
+    "assertions": 740,
+    "failures": 0,
+    "errors": 0,
+    "provenance": "57-test run followed by 9 focused rechecks; the sole obsolete Final-label assertion was corrected and rerun; latest result per test is represented in tests.xml",
+    "browser_widths": [
+      1366,
+      1024,
+      390
+    ]
+  },
+  "live": {
+    "engine": "bank-v2.7",
+    "first_run": "0f6e4af2-df87-49f3-a631-93a5bad53310",
+    "retry_run": "5c626182-4088-4d1d-a455-f7d24f63defc",
+    "processed": 109,
+    "matched": 109,
+    "active_legs": 110,
+    "unique_legs": 110,
+    "identical_allocations_on_retry": true,
+    "workbench_allocation_label": "Matched",
+    "retry_required": false
+  },
+  "operational_recovery": "Port 3306 temporarily refused connections. MySQL was started with its existing configuration and data directory, without repair/initialize/reset. Existing data and matching state were verified unchanged. Worker supervisor healthy. Connection-failure test run was repeated successfully.",
+  "financial_autoapproval_enabled": false,
+  "sap_business_writes": false,
+  "schema_changes": false,
+  "rollback_prefix": "faros-matched-labels-before-36c7b505a9934a6e86865a638b9c6b19"
+}

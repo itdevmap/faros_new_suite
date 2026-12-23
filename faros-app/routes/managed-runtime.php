@@ -5,7 +5,7 @@ use App\Services\{ManagedWorkerLauncher,ManagedWorkerSupervisor};
 
 Artisan::command('faros:queue:supervise {--kind=}',function(){
     $kind=(string)$this->option('kind');
-    if(!in_array($kind,['sap','reconciliation','display','dashboard'],true)||config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){$this->error('Fixed managed queue and database retry_after > 600 required.');return 1;}
+    if(!in_array($kind,['sap','reconciliation','matching','display','dashboard'],true)||config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){$this->error('Fixed managed queue and database retry_after > 600 required.');return 1;}
     return app(ManagedWorkerSupervisor::class)->run($kind);
 });
 Artisan::command('faros:queue:ensure {kind}',function(){

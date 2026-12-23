@@ -1,0 +1,251 @@
+﻿{
+    "checked_at": "2026-12-22 17:06:03",
+    "app_environment": "production",
+    "partition": "Production",
+    "queue": "database",
+    "retry_after": 900,
+    "workers": {
+        "sap": {
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            },
+            "worker": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "queues": [
+                    "sap"
+                ]
+            },
+            "heartbeat_age_seconds": 2,
+            "busy_remaining_seconds": 0,
+            "stop_requested": false
+        },
+        "reconciliation": {
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            },
+            "worker": {
+                "running": true,
+                "queues": [
+                    "bank_matching",
+                    "reconciliation_batches"
+                ]
+            },
+            "heartbeat_age_seconds": 1,
+            "busy_remaining_seconds": 0,
+            "stop_requested": false
+        },
+        "matching": {
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "idle",
+                "failures": 0
+            },
+            "worker": {
+                "running": false,
+                "queues": [
+                    "bank_matching"
+                ]
+            },
+            "heartbeat_age_seconds": 2037,
+            "busy_remaining_seconds": 0,
+            "stop_requested": false
+        },
+        "display": {
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "idle",
+                "failures": 0
+            },
+            "worker": {
+                "running": false,
+                "queues": [
+                    "reconciliation_display"
+                ]
+            },
+            "heartbeat_age_seconds": 309,
+            "busy_remaining_seconds": 0,
+            "stop_requested": false
+        },
+        "dashboard": {
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "idle",
+                "failures": 0
+            },
+            "worker": {
+                "running": false,
+                "queues": [
+                    "reconciliation_dashboard_summary",
+                    "reconciliation_bank_findings",
+                    "reconciliation_dashboard"
+                ]
+            },
+            "heartbeat_age_seconds": 9,
+            "busy_remaining_seconds": 0,
+            "stop_requested": false
+        },
+        "intake": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "supervised": true,
+            "queues": [
+                "intake",
+                "parsing",
+                "email"
+            ]
+        }
+    },
+    "jobs": [],
+    "failed_jobs_total": 39,
+    "failed_jobs_last_24h": 4,
+    "recent_failures": [
+        {
+            "queue": "reconciliation_batches",
+            "at": "2026-12-22 08:31:04",
+            "job": "App\\Jobs\\AnalyzeReceivables",
+            "type": "DomainException"
+        },
+        {
+            "queue": "reconciliation_batches",
+            "at": "2026-12-22 08:27:16",
+            "job": "App\\Jobs\\AnalyzePayables",
+            "type": "DomainException"
+        },
+        {
+            "queue": "reconciliation_batches",
+            "at": "2026-12-22 08:27:15",
+            "job": "App\\Jobs\\AnalyzeReceivables",
+            "type": "DomainException"
+        },
+        {
+            "queue": "reconciliation_dashboard",
+            "at": "2026-12-22 04:02:31",
+            "job": "App\\Jobs\\WarmBankWorkspaceProjection",
+            "type": "MaxAttemptsExceededException"
+        },
+        {
+            "queue": "sap",
+            "at": "2026-12-18 01:30:12",
+            "job": "App\\Jobs\\SyncSapPeriod",
+            "type": "MaxAttemptsExceededException"
+        }
+    ],
+    "recent_runs": {
+        "SapSyncRun": [
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T07:38:10.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T07:25:07.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-18T07:11:12.000000Z"
+            }
+        ],
+        "BankMatchingRun": [
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T09:59:33.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T09:54:22.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T09:32:06.000000Z"
+            }
+        ],
+        "ArAnalysisRun": [
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T09:16:04.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T08:53:24.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T08:38:50.000000Z"
+            }
+        ],
+        "ApAnalysisRun": [
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T09:16:36.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T08:53:53.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-22T08:38:19.000000Z"
+            }
+        ],
+        "StatementParseRun": [
+            {
+                "status": "completed",
+                "updated_at": "2026-12-18T09:02:42.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-18T08:49:53.000000Z"
+            },
+            {
+                "status": "completed",
+                "updated_at": "2026-12-18T07:46:03.000000Z"
+            }
+        ]
+    },
+    "job_details": [],
+    "failure_codes": [
+        {
+            "at": "2026-12-22 08:31:04",
+            "codes": [
+                "AR_RUN_FAILED_RETRY_NEW_REQUEST"
+            ]
+        },
+        {
+            "at": "2026-12-22 08:27:16",
+            "codes": [
+                "AP_RUN_FAILED_RETRY_NEW_REQUEST"
+            ]
+        },
+        {
+            "at": "2026-12-22 08:27:15",
+            "codes": [
+                "AR_RUN_FAILED_RETRY_NEW_REQUEST"
+            ]
+        },
+        {
+            "at": "2026-12-22 04:02:31",
+            "codes": []
+        }
+    ],
+    "matching_run": {
+        "id": "fb8b58b7-f971-4dba-b444-ddce5d69fdfc",
+        "status": "completed",
+        "processed": 51,
+        "total": 51,
+        "started_at": "2026-12-22T09:31:13.000000Z",
+        "completed_at": "2026-12-22T09:32:06.000000Z",
+        "error_code": null
+    }
+}

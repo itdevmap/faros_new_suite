@@ -11,6 +11,8 @@ use App\Services\Reconciliation\ArAnalysis;
 use App\Services\Reconciliation\ApWorkspace;
 use App\Services\Reconciliation\ArWorkspace;
 use App\Services\Reconciliation\DocumentAnalysisPeriod;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -26,6 +28,45 @@ class DocumentAnalysisPeriodTest extends TestCase
     public static function modules(): array
     {
         return [['ar'], ['ap']];
+    }
+
+    #[DataProvider('modules')]
+    public function test_document_link_key_is_cleared_when_switching_to_a_different_tab(string $module): void
+    {
+        $this->financeFixture();
+        $isAr = $module === 'ar';
+        $invoiceFamily = $isAr ? 'Invoices' : 'PurchaseInvoices';
+        $paymentFamily = $isAr ? 'IncomingPayments' : 'VendorPayments';
+        $paymentTab = $isAr ? 'Incoming Payments' : 'Outgoing Payments';
+        $objects = $isAr ? $this->arObjects() : $this->apParityObjects();
+        $snapshot = $this->snapshot($objects);
+        $engine = app($isAr ? ArAnalysis::class : ApAnalysis::class);
+        $run = $engine->request($this->maker, [
+            'sap_snapshot_id' => $snapshot->id, 'cutoff' => '2026-11-02', 'currency' => 'IDR',
+            'request_key' => (string) Str::uuid(),
+        ], false);
+        $engine->execute($run->id);
+
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $context = ['module' => $module, 'snapshot_id' => $snapshot->id, 'cutoff' => $run->cutoff, 'tab' => 'Daftar Invoice'];
+        $page = $this->get(route('workspace.show', $context + ['document_key' => $objects[$invoiceFamily][0]['DocEntry']]))
+            ->assertOk()->assertViewHas('rows', fn ($rows) => $rows->total() === 1)
+            ->assertViewHas('selectedData', fn ($doc) => $doc['family'] === $invoiceFamily);
+
+        $html = new DOMDocument;
+        $html->loadHTML($page->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $links = new DOMXPath($html);
+        $paymentUrl = $links->evaluate('string((//details[contains(concat(" ",normalize-space(@class)," ")," ar-journeys ")]//a[normalize-space(.)="'.$paymentTab.'"]/@href)[1])');
+        $this->assertNotSame('', $paymentUrl);
+        parse_str(parse_url($paymentUrl, PHP_URL_QUERY) ?? '', $query);
+        $this->assertArrayNotHasKey('document_key', $query);
+        $this->assertSame($snapshot->id, $query['snapshot_id']);
+        $payments = $this->get($paymentUrl)->assertOk()->assertViewHas('tab', $paymentTab)
+            ->assertViewHas('rows', fn ($rows) => $rows->total() > 0 && $rows->pluck('family')->unique()->values()->all() === [$paymentFamily]);
+        $this->get(route('workspace.show', $context + [
+            'document_key' => '999999999', 'selected' => $payments->viewData('selected')->id,
+        ]))->assertOk()->assertViewHas('rows', fn ($rows) => $rows->total() === 0)
+            ->assertViewHas('selectedData', fn ($doc) => $doc === null);
     }
 
     public function test_snapshot_archive_hides_publications_without_removing_reconciliation_evidence(): void
@@ -73,7 +114,8 @@ class DocumentAnalysisPeriodTest extends TestCase
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
         $context = ['module' => $module, 'snapshot_id' => $snapshot->id, 'cutoff' => $input['cutoff']];
         $this->get(route('workspace.show', $context))
-            ->assertOk()->assertSee('Versi analisis atau sumber telah berubah.')
+            ->assertOk()->assertSee('data-document-analysis-start', false)
+            ->assertViewHas('f', fn ($filters) => $filters['date_from'] === '2026-11-01' && $filters['date_to'] === '2026-11-30')
             ->assertDontSee($versionCode)->assertSee('data-workspace-period', false)->assertDontSee('ar-period-panel', false);
         $url = route('workspace.show', $context + $range + ['tab' => 'Matching Workspace']);
         $this->get($url)->assertOk()->assertSee('Versi analisis atau sumber telah berubah.')
@@ -184,7 +226,7 @@ class DocumentAnalysisPeriodTest extends TestCase
         config(['performance.prepared_workspaces' => false]);
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
         $url = route('workspace.show', ['module' => $module, 'tab' => 'Matching Workspace', 'snapshot_id' => $snapshot->id]);
-        $this->get($url)->assertOk()->assertSee('data-workspace-period', false)->assertDontSee('data-document-analysis-start', false);
+        $this->get($url)->assertOk()->assertSee('data-workspace-period', false)->assertSee('data-document-analysis-start', false);
         Queue::assertNothingPushed();
 
         $endpoint = route($module.'.analysis');

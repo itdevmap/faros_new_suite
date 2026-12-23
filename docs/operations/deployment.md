@@ -10,3 +10,5 @@ Launcher root memenuhi penggunaan lokal pada loopback. Untuk hosting tetap, guna
 | Saat rollback | Gunakan perubahan yang dimiliki dan prosedur teruji. Pertahankan histori approved dan audit. Hindari penghapusan evidence atau reset data |
 
 Gunakan [konfigurasi](configuration.md), [background jobs](../technical/background-jobs.md), [keamanan](../technical/security.md) dan [troubleshooting](troubleshooting.md).
+
+Saat menyalin database dengan nama berbeda, sertakan dokumen privat pada disk `statements`: `storage/app/private/bank-documents/<DB_DATABASE>/`. Nama folder mengikuti database tujuan, sedangkan path relatif setiap import tetap sama. Menyalin SQL saja tidak membawa rekening koran. Verifikasi checksum file terhadap import dan bukti scan aslinya, pertahankan kunci yang diperlukan, dan pastikan berkas dapat dibaca proses web serta worker. Jangan mengaktifkan fallback otomatis ke storage database lain.

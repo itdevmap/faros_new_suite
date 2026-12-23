@@ -40,8 +40,8 @@ class ReconciliationSnapshotSelectionTest extends TestCase
 
             $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
             $this->get('/workspace/'.$module.'?cutoff=2026-11-02')->assertOk()
-                ->assertViewHas('targets', fn (array $targets) => ($targets[0]['snapshot']->id ?? null) === $document->id)
-                ->assertViewHas('currency', 'IDR')->assertSee('Periode, sumber');
+                ->assertViewHas('targets', fn (array $targets) => ($targets[$this->source->id]['snapshot']->id ?? null) === $document->id)
+                ->assertViewHas('currency', 'IDR')->assertViewHas('cutoff', '2026-11-02');
             $this->get('/workspace/'.$module.'?cutoff=2026-11-02&snapshot_id='.$bank->id)->assertOk()
                 ->assertViewHas('snapshots', fn ($snapshots) => $snapshots->sole()->id === $bank->id)
                 ->assertViewHas('targets', [])->assertViewHas('runs', []);

@@ -22,5 +22,5 @@ if (!$globalContext && session('faros.context_invalid')) $globalChoice = '';
         @if($globalOptions['companies']->isNotEmpty())<option value="faros" @selected($globalChoice==='faros')>FAROS · Semua sumber</option>@endif
         @foreach($globalOptions['sources'] as $source)<option value="sap:{{ $source->id }}" data-company="{{ $source->company_id }}" @selected($globalChoice==='sap:'.$source->id)>SAP {{ $source->company_db }}</option>@endforeach
     </select></label>
-    <button class="v3-global-apply" type="submit" data-pending-label="Menerapkan…">Terapkan Global</button>
+    <button class="v3-global-apply" type="submit" data-pending-label="Menerapkan…">Terapkan</button>
 </form>

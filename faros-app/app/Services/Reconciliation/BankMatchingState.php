@@ -4,15 +4,48 @@ namespace App\Services\Reconciliation;
 
 use App\Models\BankAccount;
 use App\Models\BankMatchCurrent;
+use App\Models\BankMatchingRun;
+use App\Models\BankMatchResult;
 use App\Models\BankTransaction;
 use App\Models\User;
 use App\Services\AuditTrailService;
 use DomainException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 class BankMatchingState
 {
     private const FIELDS = ['bank_transaction_id', 'bank_match_result_id', 'company_id', 'sap_data_source_id', 'bank_account_id', 'environment', 'matching_status', 'workflow_status', 'match_origin', 'version', 'reconciliation_case_id', 'reconciliation_snapshot_id'];
+
+    /** The date filter limits displayed rows. The original cut-off belongs to the saved result. */
+    public function usesEvidence(BankMatchingRun $run, ?array $context, ?array $reference): bool
+    {
+        return isset($context['snapshot']) && ($run->sap_snapshot_id === $context['snapshot']->id
+            || app(PublicationIdentity::class)->same(\App\Models\SapSnapshot::findOrFail($run->sap_snapshot_id), $context['snapshot']))
+            && $run->source_version === ($context['source']->version ?? null)
+            && ($run->policy['engine_version'] ?? null) === SmartBankMatching::ENGINE
+            && app(BankReferenceException::class)->same($run->policy['reference_exception'] ?? null, $reference);
+    }
+
+    public function evidenceRuns(BankAccount $account, string $snapshotId, int $sourceVersion, ?array $reference): Builder
+    {
+        $runs = BankMatchingRun::where('bank_account_id', $account->id)
+            ->where('company_id', $account->company_id)->where('sap_data_source_id', $account->sap_data_source_id)
+            ->where('environment', $account->environment)->whereIn('sap_snapshot_id', app(PublicationIdentity::class)->ids(\App\Models\SapSnapshot::findOrFail($snapshotId)))
+            ->where('source_version', $sourceVersion)->where('policy->engine_version', SmartBankMatching::ENGINE);
+        $referenceField = 'policy->reference_exception->event_id';
+
+        return $reference === null
+            ? $runs->whereNull($referenceField)
+            : $runs->where($referenceField, $reference['event_id']);
+    }
+
+    public function evidenceResults(Builder $runs): Builder
+    {
+        return BankMatchResult::select('id')->whereIn('bank_matching_run_id', (clone $runs)->select('id'))
+            ->where(fn ($query) => $query->where('reason_code', '!=', 'GROUP_EXACT_PROVISIONAL')
+                ->orWhereIn('bank_matching_run_id', (clone $runs)->where('status', 'completed')->select('id')));
+    }
 
     public function verify(BankMatchCurrent $state): void
     {

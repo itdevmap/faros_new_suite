@@ -54,7 +54,7 @@ class BankIssueSettlement
             'request_sequence',
         )->where('company_id', $source->company_id)->where('sap_data_source_id', $source->id)
             ->where('environment', $source->environment)->where('company_db', $source->company_db)
-            ->where('sap_snapshot_id', $snapshot->id)->where('currency_code', $currency);
+            ->whereIn('sap_snapshot_id', app(PublicationIdentity::class)->ids($snapshot))->where('currency_code', $currency);
         $analysis = app($engineClass);
         $run = (clone $runs)->where('cutoff', $cutoff)->orderByDesc('request_sequence')->first();
         if ($run?->status !== 'completed') {

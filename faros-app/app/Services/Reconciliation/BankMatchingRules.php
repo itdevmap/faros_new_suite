@@ -12,6 +12,7 @@ class BankMatchingRules {
     public function policy(?BankMatchingRuleVersion $rule = null): array
     {
         $definition = $rule?->definition ?? [];
+        $general = array_replace(config('bank_matching.general_grouping'), $definition['grouping'] ?? []);
 
         return [
             'weights' => $definition['weights'] ?? self::DEFAULT_WEIGHTS,
@@ -21,13 +22,14 @@ class BankMatchingRules {
                 'formats' => config('bank_matching.narrative_formats'),
                 'ignored_party_tokens' => config('bank_matching.ignored_party_tokens'),
                 'max_components' => (int) config('bank_matching.max_group_components'),
-            ],
+            ] + (config('bank_matching.group_engine') === 'general' ? ['general' => $general] : []),
         ];
     }
 
     public function legacyGroupPolicy(string $version): array
     {
         $group = $this->policy()['group_policy'];
+        unset($group['general']);
         $group['strategies'] = [
             'sap_breakdown' => true,
             'bank_fee' => true,
@@ -61,6 +63,14 @@ class BankMatchingRules {
         $rules['date_tolerance_days'] = ['sometimes', 'required', 'integer', 'min:0', 'max:'.config('bank_matching.max_date_tolerance_days')];
         $rules['group_strategies'] = ['sometimes', 'array:'.implode(',', array_keys(config('bank_matching.group_strategies')))];
         $rules['group_strategies.*'] = ['required', 'boolean'];
+        $rules['grouping'] = ['sometimes', 'array:one_to_many,many_to_one,many_to_many,auto_match_evidence,max_components,min_reference_length,date_tolerance_days'];
+        foreach (array_keys(config('bank_matching.general_group_labels')) as $shape) {
+            $rules['grouping.'.$shape] = ['sometimes', 'required', 'boolean'];
+        }
+        $rules['grouping.auto_match_evidence'] = ['sometimes', 'required', 'in:'.implode(',', array_keys(config('bank_matching.general_group_evidence_labels')))];
+        $rules['grouping.max_components'] = ['sometimes', 'required', 'integer', 'between:2,'.config('bank_matching.max_group_components')];
+        $rules['grouping.min_reference_length'] = ['sometimes', 'required', 'integer', 'between:3,64'];
+        $rules['grouping.date_tolerance_days'] = ['sometimes', 'required', 'integer', 'between:0,'.config('bank_matching.max_date_tolerance_days')];
         $validated = Validator::make($input, $rules)->validate();
         $weights = array_map('intval', $validated['weights']);
         ksort($weights);
@@ -85,6 +95,18 @@ class BankMatchingRules {
                 'weights' => $weights,
                 'group_strategies' => $groups,
             ];
+            if (isset($active['group_policy']['general'])) {
+                $general = $active['group_policy']['general'];
+                foreach ($validated['grouping'] ?? [] as $key => $value) {
+                    $general[$key] = in_array($key, array_keys(config('bank_matching.general_group_labels')), true)
+                        ? (bool) $value : ($key === 'auto_match_evidence' ? $value : (int) $value);
+                }
+                // Persist the complete effective profile, including bounded-search settings.
+                $definition['grouping'] = $general;
+                if ($general['date_tolerance_days'] > $definition['date_tolerance_days']) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['grouping.date_tolerance_days' => 'Rentang tanggal grup tidak boleh melebihi rentang pencarian matching.']);
+                }
+            }
             $draft = BankMatchingRuleVersion::create($identity + [
                 'definition' => $definition,
                 'content_hash' => app(MatchingEvidence::class)->hash($definition),

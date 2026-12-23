@@ -4,6 +4,7 @@ namespace App\Services\Sap;
 
 use App\Jobs\SyncSapPeriod;
 use App\Jobs\DiscoverSapAccounts;
+use App\Models\AuditEvent;
 use App\Models\SapDataSource;
 use App\Models\SapSnapshot;
 use App\Models\SapSnapshotRow;
@@ -74,7 +75,9 @@ class SapSync
             }
             $key = hash('sha256', $data['request_key']);
             if ($old = SapSyncRun::where('sap_data_source_id', $s->id)->where('idempotency_key', $key)->first()) {
-                if ($old->coverage_mode!==$data['coverage_mode'] || $old->requested_start!==$data['requested_start'] || $old->period_start !== $data['period_start'] || $old->period_end !== $data['period_end'] || $old->object_types !== $data['objects'] || ($old->reconciliation_ids ?? []) !== $data['reconciliation_ids']) {
+                $originalStart = $old->coverage_mode === 'period' ? ($old->requested_start ?? $old->period_start) : $old->period_start;
+                $originalActivityStart = $old->coverage_mode === 'period' ? null : $old->requested_start;
+                if ($old->coverage_mode!==$data['coverage_mode'] || $originalActivityStart!==$data['requested_start'] || $originalStart !== $data['period_start'] || $old->period_end !== $data['period_end'] || $old->object_types !== $data['objects'] || ($old->reconciliation_ids ?? []) !== $data['reconciliation_ids']) {
                     throw new DomainException('SAP_IDEMPOTENCY_CONFLICT');
                 }
 
@@ -87,9 +90,20 @@ class SapSync
             if (SapSyncRun::where('sap_data_source_id', $s->id)->whereIn('status', ['queued', 'running'])->exists()) {
                 throw new DomainException('SAP_SYNC_ALREADY_PENDING');
             }
+            $window = app(SapSyncWindow::class)->resolve($s, $data);
+            if ($window['start'] !== $data['period_start']) {
+                $data['requested_start'] = $data['period_start'];
+                $data['period_start'] = $window['start'];
+            }
             $run = SapSyncRun::create(['id' => (string) Str::uuid(), 'sap_data_source_id' => $s->id, 'company_id' => $s->company_id, 'environment' => $s->environment, 'company_db' => $s->company_db, 'actor_id' => $actor->id, 'source_version' => $s->version, 'status' => 'queued', 'period_start' => $data['period_start'], 'period_end' => $data['period_end'], 'object_types' => $data['objects'], 'reconciliation_ids' => $data['reconciliation_ids'], 'idempotency_key' => $key]);
             $run->update(['coverage_mode'=>$data['coverage_mode'],'requested_start'=>$data['requested_start']]);
             app(AuditTrailService::class)->append('sap', 'sync.queued', 'sap_sync_run', $run->id, $actor->id, $s->company_id, after: ['source_id' => $s->id, 'status' => 'queued','checksum'=>$this->requestHash($run)]);
+            if ($window['predecessors']) {
+                app(AuditTrailService::class)->append('sap', 'sync.window_expanded', 'sap_sync_run', $run->id, $actor->id, $s->company_id, after: [
+                    'source_id' => $s->id, 'entity_ids' => $window['predecessors'], 'checksum' => $this->requestHash($run),
+                    'description' => 'Periode diminta '.$run->requested_start.'–'.$run->period_end.'; penarikan kumulatif '.$run->period_start.'–'.$run->period_end.'. Semua objek diambil ulang, tanpa menggabungkan saldo ekstraksi lama.',
+                ]);
+            }
             SyncSapPeriod::dispatch($run->id)->onQueue('sap')->afterCommit();
 
             return $run;
@@ -145,6 +159,10 @@ class SapSync
 
                 return [];
             });
+            if ($run->coverage_mode === 'period' && $run->requested_start !== null) {
+                $coverage['period_extension'] = ['strategy' => 'fresh_cumulative_read', 'requested_start' => $run->requested_start,
+                    'effective_start' => $run->period_start, 'period_end' => $run->period_end, 'historical_rows_reused' => false];
+            }
             DB::transaction(function () use ($run, $s, $actor, $buffer, $coverage) {
                 app(AccessControl::class)->lockForMutation($actor, 'sap.sync.execute', $run->company_id);
                 $current = SapDataSource::whereKey($s->id)->lockForUpdate()->firstOrFail();
@@ -158,8 +176,13 @@ class SapSync
                 if (($coaRows = $buffer->coaRowHashes()) !== null) {
                     $coverage['coa_discovery_hash'] = $discovery->publicationFingerprint($coaRows);
                 }
+                $documents = app(CurrentSapDocuments::class);
+                if ($documents->enabled()) {
+                    $coverage['document_storage'] = 'shared-row-sets-v1';
+                }
                 $snapshot = SapSnapshot::create(['id' => (string) Str::uuid(), 'sap_sync_run_id' => $r->id, 'sap_data_source_id' => $s->id, 'company_id' => $s->company_id, 'environment' => $s->environment, 'company_db' => $s->company_db, 'period_start' => $r->period_start, 'period_end' => $r->period_end, 'captured_at' => now('UTC'), 'coverage' => $coverage, 'content_hash' => $buffer->digest()]);
-                app(EvidencePayloadStore::class)->insertRows(new SapSnapshotRow, (function () use ($buffer, $snapshot, $s) {
+                $documentStats = $documents->enabled() ? $documents->publish($snapshot, $r, $s, $buffer->rows()) : null;
+                if ($documentStats === null) app(EvidencePayloadStore::class)->insertRows(new SapSnapshotRow, (function () use ($buffer, $snapshot, $s) {
                     foreach ($buffer->rows() as $item) {
                         $object = $item['object'];
                         $row = $item['row'];
@@ -169,6 +192,10 @@ class SapSync
                 })());
                 $r->update(['status' => 'completed', 'completed_at' => now('UTC'), 'error_code' => null]);
                 app(AuditTrailService::class)->append('sap', 'sync.completed', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => $snapshot->content_hash, 'counts' => ['records' => $r->fetched_count], 'status' => 'completed', 'source_id' => $s->id]);
+                if ($documentStats !== null) {
+                    app(AuditTrailService::class)->append('sap', 'sync.current_documents_published', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id,
+                        after: ['checksum' => $snapshot->content_hash, 'source_id' => $s->id, 'counts' => $documentStats]);
+                }
                 // MySQL JSON normalizes object-key order. Authenticate the persisted representation.
                 app(AuditTrailService::class)->append('sap', 'sync.coverage', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => hash('sha256', json_encode($snapshot->fresh()->coverage, JSON_THROW_ON_ERROR))]);
                 $discoveryKind = self::COA_DISCOVERY[$r->coverage_mode] ?? null;
@@ -234,7 +261,6 @@ class SapSync
 
     private function checkCoverageRequest(SapSyncRun $run,User $actor):void
     {
-        if($run->coverage_mode==='period')return;
         $kind = self::COA_DISCOVERY[$run->coverage_mode] ?? null;
         if ($kind !== null) {
             $access = app(AccessControl::class);
@@ -244,11 +270,11 @@ class SapSync
             if ($run->object_types !== ['ChartOfAccounts']) {
                 throw new DomainException('SAP_COA_SCOPE_INVALID');
             }
-        } else {
+        } elseif ($run->coverage_mode !== 'period') {
             if(!in_array($run->coverage_mode,['ar_open_items','ap_open_items'],true))throw new DomainException('SAP_AR_COVERAGE_INVALID');
             app(AccessControl::class)->authorize($actor,$run->coverage_mode==='ap_open_items'?'ap.reconcile':'ar.reconcile',$run->company_id);
         }
-        $event=\App\Models\AuditEvent::where('action','sync.queued')->where('entity_id',$run->id)->first();
+        $event=AuditEvent::where('action','sync.queued')->where('entity_id',$run->id)->first();
         if(!$event||$event->actor_id!==$run->actor_id||$event->company_id!==$run->company_id||($event->after_data['checksum']??null)!==$this->requestHash($run)||!app(AuditTrailService::class)->authenticate($event->id))throw new DomainException('SAP_AR_COVERAGE_INVALID');
     }
 }

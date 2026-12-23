@@ -20,6 +20,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(SapLocalCurrency::class);
+        $this->app->scoped(\App\Services\Sap\CurrentSapDocuments::class);
+        $this->app->scoped(\App\Services\Reconciliation\AnalysisResultRecords::class);
+        $this->app->scoped(\App\Services\Reconciliation\BankCandidateRecords::class);
         $this->app->scoped(\App\Services\EvidencePayloadStore::class);
         $this->app->scoped(\App\Services\Reconciliation\ArMatchedReviewEvidence::class);
         $this->app->scoped(\App\Services\Reconciliation\BankDisplayReadScope::class);

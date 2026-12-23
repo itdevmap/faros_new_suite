@@ -5,6 +5,7 @@ Baca [README](../README.md) untuk mulai. Tabel ini menunjuk referensi utama per 
 | Domain | Referensi utama |
 |---|---|
 | Arsitektur dan integrasi | [Arsitektur sistem](architecture/system-overview.md) |
+| Data aktif dan histori | [Versi bersama dan lifecycle rekonsiliasi](architecture/operational-data-lifecycle.md) |
 | Dashboard, laporan, Working Capital | [Dashboard](modules/dashboard.md), [Working Capital](modules/working-capital.md) |
 | Rekonsiliasi | [Bank](modules/bank-reconciliation.md), [AR](modules/ar-reconciliation.md), [AP](modules/ap-reconciliation.md) |
 | Dokumen dan inbox | [Rekening koran](modules/bank-statements.md), [Kartu Kredit](modules/credit-cards.md), [Gmail](modules/email.md) |

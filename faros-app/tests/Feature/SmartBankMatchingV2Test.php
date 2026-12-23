@@ -10,9 +10,11 @@ use App\Models\BankMatchResult;
 use App\Models\BankMatchingRun;
 use App\Models\ReconciliationCase;
 use App\Services\EvidencePayloadStore;
+use App\Services\OperationalTelemetry;
 use App\Services\Reconciliation\BankGlAnalysis;
 use App\Services\Reconciliation\SmartBankMatching;
 use App\Services\Reconciliation\ReconciliationWorkflow;
+use App\Services\Reconciliation\SnapshotEvidence;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -47,6 +49,71 @@ class SmartBankMatchingV2Test extends TestCase
         $service->execute($run->id);
         $this->assertSame('completed', $run->fresh()->status, $run->fresh()->error_code ?? '');
         return $run->fresh();
+    }
+
+    public function test_identical_publication_reuses_matching_without_new_results_or_reservations(): void
+    {
+        $engine = app(SmartBankMatching::class);
+        $old = $this->runMatching();
+        $counts = [BankMatchResult::count(), DB::table('bank_match_candidates')->count(), BankAllocationReservation::count()];
+        $next = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
+        $input = ['bank_account_id' => $this->account->id, 'sap_snapshot_id' => $next->id, 'cutoff' => '2026-11-02'];
+        $same = $engine->refresh($this->maker, $input);
+        $this->assertSame($old->id, $same->id);
+        $this->assertSame($counts, [BankMatchResult::count(), DB::table('bank_match_candidates')->count(), BankAllocationReservation::count()]);
+        $context = app(SnapshotEvidence::class)->readBank($next->id, $this->account->id, '2026-11-02');
+        $this->assertTrue(app(\App\Services\Reconciliation\BankMatchingState::class)->usesEvidence($same, $context, null));
+        $this->assertSame(1, app(\App\Services\Reconciliation\BankMatchingState::class)->evidenceRuns($this->account, $next->id, $this->source->version, null)->count());
+        $retry = $engine->refresh($this->maker, $input, true);
+        $this->assertNotSame($old->id, $retry->id);
+    }
+
+    public function test_identical_candidates_share_physical_rows_after_explicit_reevaluation(): void
+    {
+        $first = $this->runMatching();
+        $before = DB::table('bank_match_candidates')->count();
+        $again = $this->runMatching();
+        $this->assertNotSame($first->id, $again->id);
+        $this->assertSame($before, DB::table('bank_match_candidates')->count());
+        foreach (BankMatchResult::where('bank_matching_run_id', $again->id)->get() as $result) {
+            $proof = app(SmartBankMatching::class)->resultIntegrity($result);
+            $candidates = BankMatchCandidate::where('bank_match_result_id', $result->id)->orderBy('rank')->get();
+            $this->assertSame($result->candidate_count, $candidates->count());
+            $this->assertSame($candidates->pluck('id')->all(), $proof['candidate_order']);
+            $this->assertSame($result->candidate_count, $proof['reused_candidate_count']);
+        }
+    }
+
+    public function test_changed_candidate_source_cannot_reuse_a_previous_match(): void
+    {
+        $first = $this->runMatching();
+        $this->objects['IncomingPayments'][0]['DocNum'] = 999200;
+        $next = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
+        $run = app(SmartBankMatching::class)->refresh($this->maker, ['bank_account_id' => $this->account->id,
+            'sap_snapshot_id' => $next->id, 'cutoff' => '2026-11-02']);
+        $this->assertNotSame($first->id, $run->id);
+    }
+
+    public function test_hold_or_policy_change_prevents_noop_reuse(): void
+    {
+        $old = $this->runMatching();
+        DB::transaction(fn () => app(\App\Services\Reconciliation\BankMatchingState::class)->save($this->maker, $this->tx[0], ['workflow_status' => 'ON_HOLD']));
+        $held = app(SmartBankMatching::class)->refresh($this->maker, $this->matchInput());
+        $this->assertNotSame($old->id, $held->id);
+        app(SmartBankMatching::class)->execute($held->id);
+        config(['v2.confidence_match_thresholds' => [$this->source->id => 90]]);
+        $changed = app(SmartBankMatching::class)->refresh($this->maker, $this->matchInput());
+        $this->assertNotSame($held->id, $changed->id);
+    }
+
+    public function test_unsigned_candidate_membership_is_rejected_by_signed_order(): void
+    {
+        $run = $this->runMatching();
+        $results = BankMatchResult::where('bank_matching_run_id', $run->id)->orderBy('id')->get();
+        $candidate = BankMatchCandidate::where('bank_match_result_id', $results[0]->id)->firstOrFail();
+        DB::table('bank_match_candidate_links')->insert(['bank_match_result_id' => $results[1]->id, 'candidate_id' => $candidate->id, 'rank' => 6]);
+        $this->expectExceptionMessage('BANK_MATCH_CANDIDATE_ORDER_INTEGRITY');
+        app(SmartBankMatching::class)->resultIntegrity($results[1]);
     }
 
     public function test_unique_exact_matches_are_provisional_reserved_and_idempotent_not_financially_final(): void
@@ -86,7 +153,7 @@ class SmartBankMatchingV2Test extends TestCase
         $this->assertSame(1, $reservationProofQueries);
         $this->assertSame(0, $candidateQueries);
         $this->assertSame(['provisional', 'provisional'], array_column($analysis['pairs']['rows'], 'status'));
-        $this->assertSame(['2:0', '3:0'], array_column($analysis['pairs']['rows'], 'gl_id'));
+        $this->assertSame(['2:0', '3:0'], array_column(array_column($analysis['pairs']['rows'], 'link'), 'gl_id'));
         $this->assertSame(2, $analysis['bank_allocation']['open_count']);
         $page = $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
             'tab' => 'Bank-to-GL', 'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02',
@@ -120,7 +187,7 @@ class SmartBankMatchingV2Test extends TestCase
         config(['v2.command_center'=>true]);
         $run=$this->runMatching();
         $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Selisih & Issue','account_id'=>$this->account->id,'period_start'=>'2026-11-01','period_end'=>'2026-11-02']))->assertOk()->assertSee('Temuan Rekonsiliasi Bank')->assertDontSee('data-bank-issues-table', false)->assertDontSee('@php');
-        $this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']))->assertOk()->assertSee('Satu kandidat memenuhi syarat exact')->assertSee('Terima Saran ke Draft')->assertSee(route('bank.rules', $this->source->id))->assertDontSee('@include(');
+        $this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']))->assertOk()->assertSee('Satu kandidat memenuhi syarat exact')->assertDontSee('Ajukan review alokasi')->assertSee(route('bank.rules', $this->source->id))->assertDontSee('@include(');
         $this->getJson('/bank/matching-runs/'.$run->id)->assertOk()->assertJsonPath('status','completed')->assertJsonPath('processed',2);
         $this->actingAs($this->admin)->getJson('/bank/matching-runs/'.$run->id)->assertForbidden();
     }
@@ -186,14 +253,14 @@ class SmartBankMatchingV2Test extends TestCase
         app(ReconciliationWorkflow::class)->createBank($this->maker,$this->bankInput());
     }
 
-    public function test_second_run_keeps_existing_pending_owner_without_double_reserving(): void
+    public function test_unchanged_refresh_keeps_existing_pending_owner_without_double_reserving(): void
     {
-        $this->runMatching();
+        $original = $this->runMatching();
         $first = BankMatchCurrent::where('bank_account_id', $this->account->id)->pluck('bank_match_result_id', 'bank_transaction_id')->all();
-        $second = $this->runMatching();
+        $second = app(SmartBankMatching::class)->refresh($this->maker, $this->matchInput());
         $this->assertSame(2, BankAllocationReservation::where('bank_account_id', $this->account->id)->where('state', 'ACTIVE')->count());
         $this->assertSame($first, BankMatchCurrent::where('bank_account_id', $this->account->id)->pluck('bank_match_result_id', 'bank_transaction_id')->all());
-        $this->assertSame(2, BankMatchResult::where('bank_matching_run_id', $second->id)->where('reason_code', 'ACTIVE_ALLOCATION_RESERVATION')->count());
+        $this->assertSame($original->id, $second->id);
     }
 
     public function test_equal_exact_candidates_get_one_provisional_reservation(): void
@@ -231,12 +298,12 @@ class SmartBankMatchingV2Test extends TestCase
         config(['v2.matching_workbench'=>true,'v2.automatic_approval'=>false]);
         $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
         $page=$this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','bank_transaction_id'=>$this->tx[0]->id]))
-            ->assertOk()->assertSee('Matched otomatis: skor tertinggi tunggal')->assertSee('Terima Saran ke Draft')->assertSee('Kandidat dengan skor tertinggi tunggal memenuhi ambang sumber')->assertDontSee('Proses belum berhasil.')->assertDontSee('data-bank-automatic-finalization',false);
+            ->assertOk()->assertSee('Terproses otomatis. Pencocokan selesai.')->assertDontSee('Ajukan review alokasi')->assertSee('Perlu Review')->assertDontSee('Proses belum berhasil.')->assertDontSee('data-bank-automatic-finalization',false);
         if(getenv('FAROS_PMI_SCORE_CAPTURE')==='1')file_put_contents(base_path('../docs/evidence/pmi-score-90/2026-12-13/testing-ranked.html'),$page->getContent());
         config(['v2.matching_workbench'=>false]);
-        $this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','bank_transaction_id'=>$this->tx[0]->id]))->assertOk()->assertSee('Terima Saran ke Draft');
+        $this->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','bank_transaction_id'=>$this->tx[0]->id]))->assertOk()->assertDontSee('Ajukan review alokasi');
         config(['v2.matching_workbench'=>true]);
-        $before=BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count();$this->runMatching();
+        $before=BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count();app(SmartBankMatching::class)->refresh($this->maker, $this->matchInput());
         $this->assertSame($before,BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count());
         config(['v2.confidence_match_thresholds'=>[$this->source->id=>91]]);
         try{app(SmartBankMatching::class)->accept($this->maker,[$result->id],(string)Str::uuid());$this->fail('Changed confidence policy must block acceptance');}
@@ -322,6 +389,30 @@ class SmartBankMatchingV2Test extends TestCase
         $this->assertSame(0, BankAllocationReservation::where('bank_account_id', $this->account->id)->count());
     }
 
+    public function test_unexpected_matching_failure_records_the_phase_without_logging_source_data(): void
+    {
+        $service = app(SmartBankMatching::class);
+        $previous = $this->runMatching();
+        $run = $service->request($this->maker, $this->matchInput());
+        $snapshot = $this->partialMock(SnapshotEvidence::class);
+        $snapshot->shouldReceive('readBank')->once()->andThrow(new \RuntimeException('Private source payload'));
+
+        $this->mock(OperationalTelemetry::class)->shouldReceive('record')->once()->withArgs(fn (array $event) =>
+            $event['event'] === 'bank.matching.execution_failed'
+            && $event['run_id'] === $run->id
+            && $event['processing_type'] === 'snapshot'
+            && str_starts_with($event['reason'], 'RuntimeException:')
+            && ! str_contains(json_encode($event), 'Private source payload')
+        );
+
+        $service->execute($run->id);
+
+        $this->assertSame('failed', $run->fresh()->status);
+        $this->assertSame('BANK_MATCH_EXECUTION_FAILED', $run->fresh()->error_code);
+        $this->assertSame(0, BankMatchResult::where('bank_matching_run_id', $run->id)->count());
+        $this->assertSame('completed', $previous->fresh()->status);
+    }
+
     public function test_rules_are_independently_published_and_pinned_per_run():void
     {
         $rules=app(\App\Services\Reconciliation\BankMatchingRules::class);
@@ -345,6 +436,7 @@ class SmartBankMatchingV2Test extends TestCase
     public function test_newer_snapshot_invalidates_queued_run_before_any_results():void
     {
         $run=app(SmartBankMatching::class)->request($this->maker,$this->matchInput());
+        $this->objects['IncomingPayments'][0]['DocNum'] = 999200;
         $this->snapshot($this->objects,'2026-10-20','2026-11-02');app(SmartBankMatching::class)->execute($run->id);
         $this->assertSame('failed',$run->fresh()->status);$this->assertSame('BANK_MATCH_SOURCE_CHANGED',$run->fresh()->error_code);
         $this->assertSame(0,BankMatchResult::where('bank_matching_run_id',$run->id)->count());
@@ -500,15 +592,54 @@ class SmartBankMatchingV2Test extends TestCase
         $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
     }
 
+    #[\PHPUnit\Framework\Attributes\RunInSeparateProcess]
+    #[\PHPUnit\Framework\Attributes\PreserveGlobalState(false)]
     public function test_common_reference_candidate_explosion_is_bounded_and_never_auto_matched():void
     {
         for($id=100;$id<305;$id++){$copy=$this->objects['JournalEntries'][1];$copy['JdtNum']=$id;$copy['OriginalJournal']='ttJournalEntry';$copy['Original']=$id;$this->objects['JournalEntries'][]=$copy;}
         $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-02');$run=$this->runMatching();
         $result=BankMatchResult::where('bank_matching_run_id',$run->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();
         $this->assertSame('CANDIDATE_LIMIT_REVIEW',$result->reason_code);$this->assertTrue($result->payload['candidate_search_truncated']);
-        $this->assertLessThanOrEqual(20,$result->candidate_count);$this->assertLessThanOrEqual(40,$result->payload['evaluated_candidate_count']);
+        $this->assertSame(5,$result->candidate_count);$this->assertCount(5,$result->payload['candidate_hashes']);$this->assertLessThanOrEqual(40,$result->payload['evaluated_candidate_count']);
         $this->assertSame(0,\App\Models\BankMatchCandidate::where('bank_match_result_id',$result->id)->where('eligible',true)->count());
         $this->assertSame(0,BankAllocationReservation::where('bank_match_result_id',$result->id)->count());
+        if ($directory = getenv('FAROS_CANDIDATE_VISUAL_DIR')) {
+            config(['v2.matching_workbench' => true]);
+            $page = $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
+                'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $this->account->id,
+                'snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02', 'bank_transaction_id' => $this->tx[0]->id,
+            ]))->assertOk();
+            file_put_contents($directory.'/bank.html', $page->getContent());
+        }
+    }
+
+    public function test_five_stored_candidates_keep_full_evaluation_and_selected_evidence(): void
+    {
+        for ($id = 100; $id < 107; $id++) {
+            $copy = $this->objects['JournalEntries'][1];
+            $copy['JdtNum'] = $id;
+            $copy['OriginalJournal'] = 'ttReceipt';
+            $copy['Original'] = 1000 + $id;
+            $this->objects['JournalEntries'][] = $copy;
+            $payment = $this->objects['IncomingPayments'][0];
+            $payment['DocEntry'] = 1000 + $id;
+            $payment['DocNum'] = 12000 + $id;
+            $this->objects['IncomingPayments'][] = $payment;
+        }
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
+        $run = $this->runMatching();
+        $result = BankMatchResult::where('bank_matching_run_id', $run->id)->where('bank_transaction_id', $this->tx[0]->id)->sole();
+        $this->assertSame(5, $result->candidate_count);
+        $this->assertGreaterThan(5, $result->payload['evaluated_candidate_count']);
+        $this->assertTrue($result->payload['candidate_display_truncated']);
+        $this->assertFalse($result->payload['candidate_search_truncated']);
+        $this->assertSame('MATCHED', $result->matching_status);
+        $this->assertSame($result->payload['selected_economic_key'], BankMatchCandidate::where('bank_match_result_id', $result->id)->orderBy('rank')->firstOrFail()->economic_key);
+        $this->assertSame(0, BankAllocation::where('bank_transaction_id', $this->tx[0]->id)->count());
+        $transactions = new \Illuminate\Pagination\LengthAwarePaginator(collect($this->tx), count($this->tx), 15);
+        $workbench = app(\App\Services\Reconciliation\BankMatchingWorkbench::class)->data($this->maker, $this->account, $this->sap->id, '2026-11-02', $transactions, $this->tx[0], true);
+        $this->assertSame(5, $workbench['candidates']->total());
+        $this->assertSame(5, $workbench['candidates']->perPage());
     }
 
     public function test_sql_guards_retain_results_candidates_current_reservations_and_tasks():void

@@ -17,6 +17,9 @@ class BankMatchingPeriodDefaultTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Exercise legacy independent snapshots; cumulative ingestion has its
+        // own fresh-read and monthly-selection coverage in SapCumulativePeriodTest.
+        config(['sap.cumulative_period_enabled' => false]);
         config(['v2.matching'=>true,'v2.matching_workbench'=>true,'v2.command_center'=>true,'v2.automatic_approval'=>false]);
         $this->financeFixture();
     }

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\{ApprovedStatementSnapshot, BankAllocation, BankMatchCurrent, BankStatement, ReconciliationCase};
 use App\Services\Reconciliation\{BankMatchingState, BankReferenceException, BankReconciliation, BankWorkspaceSummary, SmartBankMatching};
+use App\Services\SecurityAdministration;
 use DomainException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -72,10 +73,62 @@ class BankWorkspaceSummaryTest extends TestCase
         $this->state(0,'MATCHED','PENDING_APPROVAL');$this->state(1,'NEEDS_REVIEW');
         $url='/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','matching_status'=>'UNMATCHED','q'=>substr($this->tx[0]->id,0,10),'per_page'=>50]);
         $response=$this->actingAs($this->maker)->get($url);
-        $response->assertOk()->assertSee('data-bank-summary',false)->assertSee('data-summary-total="2"',false)->assertSee('50,0%')->assertSee('belum final; lanjutkan pengajuan/review/approval');
+        $response->assertOk()->assertSee('data-bank-summary',false)->assertSee('data-summary-total="2"',false)
+            ->assertSee('50,0%')->assertDontSee('data-bank-finalized-count', false);
         $this->assertSame(0,$response->viewData('transactions')->total());
         $this->assertSame(1,$response->viewData('bankSummary')['counts']['matched']);
         $this->assertSame(1,$response->viewData('bankSummary')['counts']['review']);
+        $this->assertSame(1,$response->viewData('bankSummary')['counts']['pending_approval']);
+    }
+
+    public function test_mutations_open_their_approved_statement_in_document_history(): void
+    {
+        $this->priorStatement('20000');
+        $this->actingAs($this->maker);
+        $workspace = route('workspace.show', [
+            'module' => 'bank', 'tab' => 'Matching', 'mode' => 'operational', 'account_id' => $this->account->id,
+            'snapshot_id' => $this->sap->id, 'period_start' => '2026-10-31', 'period_end' => '2026-11-02',
+        ]);
+        $page = $this->get($workspace)->assertOk()->assertSee('Bukti Dokumen');
+        $dom = \Dom\HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR, 'UTF-8');
+        $this->assertCount(5, $dom->querySelectorAll('[data-bank-transactions] th'));
+        $this->assertCount(3, $dom->querySelectorAll('[data-bank-statement-evidence]'));
+        $historyByImport = [];
+        foreach ($page->viewData('transactions') as $transaction) {
+            $snapshot = ApprovedStatementSnapshot::findOrFail($transaction->approved_statement_snapshot_id);
+            $statement = BankStatement::findOrFail($snapshot->bank_statement_id);
+            $link = $dom->querySelector('[data-bank-mutation="'.$transaction->id.'"] [data-bank-statement-evidence]')->getAttribute('href');
+            parse_str(parse_url($link, PHP_URL_QUERY), $query);
+            $this->assertSame('Riwayat', $query['tab']);
+            $this->assertSame($statement->statement_import_id, $query['import_id']);
+            $this->assertSame($statement->id, $query['statement_id']);
+            $this->assertSame('statement-history-detail', parse_url($link, PHP_URL_FRAGMENT));
+            if (! isset($historyByImport[$statement->statement_import_id])) {
+                $historyByImport[$statement->statement_import_id] = $link;
+                $history = $this->get($link)->assertOk()->assertSee('Rincian Riwayat Dokumen')
+                    ->assertViewHas('selectedStatement', fn ($selected) => $selected->id === $statement->id);
+                $dialog = \Dom\HTMLDocument::createFromString($history->getContent(), LIBXML_NOERROR, 'UTF-8');
+                $this->assertNotNull($dialog->querySelector('#statement-history-detail[open] details[open] [data-inbox-extraction]'));
+                $this->get(route('intake.download', $statement->statement_import_id))->assertOk()->assertDownload();
+                if ($directory = getenv('FAROS_BANK_STATEMENT_LINK_VISUAL_DIR')) {
+                    file_put_contents($directory.'/'.$statement->statement_import_id.'.html', $history->getContent());
+                }
+            }
+        }
+        $this->assertCount(2, $historyByImport);
+        if ($directory = getenv('FAROS_BANK_STATEMENT_LINK_VISUAL_DIR')) {
+            file_put_contents($directory.'/matching.html', $page->getContent());
+        }
+
+        $viewer = $this->actor('finance_staff');
+        $security = app(SecurityAdministration::class);
+        $role = $security->role($this->admin, ['code' => 'qa_match_view_'.Str::lower(Str::random(8)), 'label' => 'Matching view only', 'permissions' => ['bank.match.view']]);
+        DB::table('user_roles')->where('user_id', $viewer->id)->delete();
+        DB::table('user_roles')->insert(['user_id' => $viewer->id, 'role_id' => $role->id]);
+        $security->grantCompany($this->admin, $viewer->id, $this->company->id, true, false);
+        $this->actingAs($viewer)->get($workspace)->assertOk()->assertDontSee('data-bank-statement-evidence', false)
+            ->assertViewHas('workbench', fn ($workbench) => $workbench['statementDocuments'] === []);
+        $this->get(reset($historyByImport))->assertForbidden();
     }
 
     public function test_unprocessed_and_empty_windows_are_honest_and_do_not_divide_by_zero(): void
@@ -211,7 +264,7 @@ class BankWorkspaceSummaryTest extends TestCase
 
     private function priorStatement(string $movement): void
     {
-        $opening=\App\Support\Decimal::sub('1000000',$movement);$path=storage_path('app/private/runtime/qa-summary-test-'.Str::uuid().'.csv');
+        $opening=\App\Support\Decimal::sub('1000000',$movement);$path=tempnam(sys_get_temp_dir(), 'faros-qa-summary-');
         file_put_contents($path,"#FAROS QA STATEMENT\n#Account: QA00001234\n#Currency: IDR\n#Period Start: 2026-10-30\n#Period End: 2026-10-31\n#Opening Balance: $opening\n#Closing Balance: 1000000\nDate,Reference,Description,Debit,Credit,Balance\n2026-10-31,PRIOR,PRIOR TEST RECEIPT,0,$movement,1000000\n");
         try {
             $i=app(\App\Services\Intake\StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic-prior.csv');app(\App\Services\Intake\StatementIntake::class)->scan($i->id);

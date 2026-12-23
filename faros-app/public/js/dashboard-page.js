@@ -55,15 +55,6 @@ function mountBankDifference(card) {
 }
 
 export function mount(root) {
-    root.querySelector('[data-dashboard-period-open]')?.addEventListener('click', () => {
-        const panel = root.querySelector('#dashboard-period-details');
-        if (!panel) return;
-
-        panel.open = true;
-        panel.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        panel.querySelector('input[name=cutoff]')?.focus({ preventScroll: true });
-    });
-
     const dashboard = root.querySelector('[data-live-dashboard]');
     const bank = dashboard.querySelector('[data-bank-difference-url]');
     if (bank) mountBankDifference(bank);

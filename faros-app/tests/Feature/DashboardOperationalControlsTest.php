@@ -51,6 +51,8 @@ class DashboardOperationalControlsTest extends TestCase
                 'mode' => 'operational', 'period_start' => '2026-10-01', 'cutoff' => '2026-10-31',
             ]))->assertOk()->assertViewIs(DashboardPage::VIEW)
                 ->assertSee('data-dashboard-period-filter', false)->assertSee('data-dashboard-period-open', false)
+                ->assertDontSee('data-page-period', false)->assertDontSee('Filter periode &amp; laporan rinci', false)
+                ->assertSee('Laporan rinci')
                 ->assertDontSee('SIM-BANK-1')->assertDontSee('Riwayat ilustratif');
             $input = $response->viewData('dashboardPage')['input'];
             $this->assertSame('2026-10-01', $input['period_start']);

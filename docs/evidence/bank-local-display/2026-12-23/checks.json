@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-23",
+  "scope": "Local FAROS, currently configured copied LAN database; operational diagnosis in an exact-allowlisted READ ONLY transaction; file-only restoration; isolated QA and synthetic browser geometry.",
+  "diagnosis": {
+    "missing_approved_statement_files": 3,
+    "matching_original_files_in_previous_private_namespace": 3,
+    "statement_error_before": "INTAKE_CHECKSUM_CHANGED",
+    "audit_first_and_latest_authentication": "PASS",
+    "current_states_verified": 257,
+    "current_results_and_top_five_candidate_checks_verified": 254,
+    "latest_matching_run_checks": 3
+  },
+  "restoration": {
+    "copies_created": 3,
+    "existing_files_overwritten": 0,
+    "original_signed_scan_proofs_verified": true,
+    "source_and_destination_match_recorded_checksum": true,
+    "statement_and_canonical_mutation_verification_after": "PASS",
+    "operational_financial_database_writes": 0,
+    "rematch_or_worker_or_approval_executed": false
+  },
+  "source_changes": [
+    "StatementIntake distinguishes missing files from changed checksums without bypassing either guard.",
+    "OperationMessage explains private-storage restoration for a missing original.",
+    "workspace-spacing.css extends matching list flex-fill rules to narrow viewports and explicitly clears the shared logical table cap. Existing desktop panel heights are retained."
+  ],
+  "verification": {
+    "php_syntax": "PASS, three changed PHP files",
+    "qa": "PASS, 3 focused IntakePhase04Test tests / 17 assertions; isolated faros_stabilization_testing only",
+    "pint": "PASS, changed IntakePhase04Test.php after scoped formatting",
+    "local_asset_delivery": "PASS, HTTP 200 for workspace-spacing.css on the existing local server; served bytes match current source",
+    "qa_initial_failure": "New test compared an in-memory newly created model with DB-loaded defaults. Corrected the baseline to a fresh DB record; repeat passed.",
+    "browser": "PASS, 29 checks at widths 1366, 1440, 1920, 1024 and 390; synthetic HTML, real stylesheet order, no application JavaScript or business HTTP requests",
+    "browser_initial_retry": "A Chromium startup exceeded the initial ten-second readiness loop. Increased the bounded readiness wait, added an explicit startup error, and reran successfully.",
+    "geometry": "panel-geometry.json",
+    "geometry_before": "panel-geometry-before.json",
+    "screenshots": ["panel-1366.png", "panel-390.png"]
+  },
+  "limitations": [
+    "No authenticated operational browser journey was executed because opening the workbench can start automatic matching. Financial source/state/result verification was read-only.",
+    "No downgrade, Composer install/update, migration, APP_KEY change, environment switch, rematch, approval, or queue restart.",
+    "No deleted Blade/public files were found and all 41 literal local asset references inspected existed; this does not assert that every screen was visually reviewed."
+  ]
+}

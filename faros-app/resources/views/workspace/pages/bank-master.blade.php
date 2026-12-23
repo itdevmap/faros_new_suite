@@ -71,7 +71,7 @@
                         @endif
                         @unless($account->bank)<small>Belum ditautkan ke Master Bank</small>@endunless
                     </td>
-                    <td>{{ $account->currency_code }}</td><td>{{ $account->gl_account ?? '—' }}
+                    <td>{{ $account->currency_code }}</td><td><x-ui.gl-account :code="$account->gl_account" :source-id="$account->sap_data_source_id" />
                         @if(isset($coaDisplayCodes[$account->id]) && $coaDisplayCodes[$account->id] !== $account->gl_account)
                             <small>{{ $coaDisplayCodes[$account->id] }}</small>
                         @endif

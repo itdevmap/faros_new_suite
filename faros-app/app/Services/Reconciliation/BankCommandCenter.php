@@ -82,7 +82,7 @@ class BankCommandCenter
         if ($periodError) { throw new DomainException('BANK_COMMAND_CENTER_WINDOW'); }
         $txQuery = BankTransaction::whereIn('company_id', $companyIds)->whereIn('bank_account_id', $accountIds)->where('environment', $environment)->whereBetween('transaction_date', [$start, $end]);
         $tasks = ReconciliationTask::whereIn('company_id', $companyIds)->whereIn('bank_account_id', $accountIds)->where('environment', $environment)->whereIn('bank_transaction_id', (clone $txQuery)->select('bank_transactions.id'))->when($f['exception_state'] ?? null, fn ($q, $state) => $q->where('state', $state), fn ($q) => $q->where('state', '!=', 'CLOSED'))->when($f['priority'] ?? null, fn ($q, $priority) => $q->where('priority', $priority))->when($f['assignee_id'] ?? null, fn ($q, $id) => $q->where('assignee_id', $id))->when($f['aging_days'] ?? null, fn ($q, $days) => $q->where('opened_at', '<=', C::now('UTC')->subDays($days)));
-        if (! empty($f['candidate_type'])) { $tasks->whereIn('bank_match_result_id', \App\Models\BankMatchCandidate::select('bank_match_result_id')->where('document_type', $f['candidate_type'])); }
+        if (! empty($f['candidate_type'])) { $tasks->whereIn('bank_match_result_id', app(BankCandidateRecords::class)->query()->select('bank_match_result_id')->where('document_type', $f['candidate_type'])); }
         if (isset($f['amount_min']) || isset($f['amount_max'])) {
             $amounts = (clone $txQuery)->when($f['amount_min'] ?? null, fn ($q, $n) => $q->whereRaw('ABS(credit_amount-debit_amount) >= ?', [$n]))->when($f['amount_max'] ?? null, fn ($q, $n) => $q->whereRaw('ABS(credit_amount-debit_amount) <= ?', [$n]));
             $tasks->whereIn('bank_transaction_id', $amounts->select('bank_transactions.id'));

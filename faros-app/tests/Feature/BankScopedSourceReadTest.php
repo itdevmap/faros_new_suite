@@ -16,6 +16,8 @@ class BankScopedSourceReadTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // This suite exercises legacy full-digest tamper detection before sealed memberships.
+        config(['sap.shared_document_versions' => false]);
         $this->financeFixture();
     }
 

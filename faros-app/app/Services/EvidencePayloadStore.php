@@ -2,7 +2,7 @@
 namespace App\Services;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\{Crypt,DB};
+use Illuminate\Support\Facades\DB;
 
 /** Lossless compressed encrypted immutable content versions, scoped by source. */
 class EvidencePayloadStore
@@ -66,7 +66,7 @@ class EvidencePayloadStore
         $plain=json_encode($value,JSON_THROW_ON_ERROR);$scope=$this->scope($model);$hash=hash('sha256',$plain);
         if(strlen($plain)>16*1024*1024)throw new DomainException('EVIDENCE_PAYLOAD_SIZE');
         $id=hash('sha256',$scope.':'.$hash);
-        $payload=Crypt::encryptString(base64_encode(gzencode($plain,6)));
+        $payload=app(EvidencePayloadCodec::class)->encode($plain, 16 * 1024 * 1024);
         DB::table('evidence_payload_versions')->insertOrIgnore(['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'payload'=>$payload,'created_at'=>now('UTC')]);
         $pointer=self::PREFIX.$id;
         // Validate even on deduplication; a conflicting/missing version fails closed.
@@ -79,7 +79,7 @@ class EvidencePayloadStore
         if(!preg_match('/^[a-f0-9]{64}$/D',$id))throw new DomainException('EVIDENCE_PAYLOAD_REFERENCE');
         $r=$this->records[$id]??DB::table('evidence_payload_versions')->where('id',$id)->first();
         if(!$r||!hash_equals($r->scope_hash,$this->scope($model))||!hash_equals($id,hash('sha256',$r->scope_hash.':'.$r->payload_hash))||$r->plain_bytes>16*1024*1024)throw new DomainException('EVIDENCE_PAYLOAD_NAMESPACE');
-        try{$gzip=base64_decode(Crypt::decryptString($r->payload),true);$plain=$gzip===false?false:@gzdecode($gzip,16*1024*1024+1);}
+        try{$plain=app(EvidencePayloadCodec::class)->decode($r->payload, legacyShared: true, maximum: 16 * 1024 * 1024);}
         catch(\Throwable){throw new DomainException('EVIDENCE_PAYLOAD_INTEGRITY');}
         if(!is_string($plain)||strlen($plain)!==$r->plain_bytes||!hash_equals($r->payload_hash,hash('sha256',$plain)))throw new DomainException('EVIDENCE_PAYLOAD_INTEGRITY');
         $value=json_decode($plain,true,flags:JSON_THROW_ON_ERROR);if(!is_array($value))throw new DomainException('EVIDENCE_PAYLOAD_FORMAT');
@@ -92,7 +92,7 @@ class EvidencePayloadStore
             $plain=json_encode($model->payload,JSON_THROW_ON_ERROR);
             if(strlen($plain)>16*1024*1024)throw new DomainException('EVIDENCE_PAYLOAD_SIZE');
             $scope=$this->scope($model);$hash=hash('sha256',$plain);$id=hash('sha256',$scope.':'.$hash);
-            $records[$id]=['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'payload'=>Crypt::encryptString(base64_encode(gzencode($plain,6))),'created_at'=>now('UTC')];
+            $records[$id]=['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'payload'=>app(EvidencePayloadCodec::class)->encode($plain, 16 * 1024 * 1024),'created_at'=>now('UTC')];
             $pointers[(string)$model->getKey()]=self::PREFIX.$id;
         }
         if($records){
@@ -133,7 +133,7 @@ class EvidencePayloadStore
         $rows = $versions = [];
         foreach ($batch as [$entry, $plaintext]) {
             if (!$shared) {
-                $rows[] = $entry->getAttributes() + ['payload' => Crypt::encryptString($plaintext)];
+                $rows[] = $entry->getAttributes() + ['payload' => app(EvidencePayloadCodec::class)->encode($plaintext)];
 
                 continue;
             }
@@ -157,7 +157,7 @@ class EvidencePayloadStore
                         'scope_hash' => $version['scope_hash'],
                         'payload_hash' => $version['payload_hash'],
                         'plain_bytes' => strlen($plain),
-                        'payload' => Crypt::encryptString(base64_encode(gzencode($plain, 6))),
+                        'payload' => app(EvidencePayloadCodec::class)->encode($plain, 16 * 1024 * 1024),
                         'created_at' => now('UTC'),
                     ];
                 }

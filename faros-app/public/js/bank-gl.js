@@ -13,10 +13,13 @@ export function mount(root) {
         const optional = form.hasAttribute('data-gl-optional');
         let currentScope = null, selected = gl.value;
         let rows = [], request = null, generation = 0;
+        let selectedLabel = gl.selectedOptions[0]?.textContent || '';
+        const retainedLabel = code => selectedLabel && selectedLabel !== code
+            ? selectedLabel : code + ' · Nama akun belum tersedia';
         function reset(message) {
             rows = []; search.value = ''; search.disabled = true;
             gl.replaceChildren(new Option(optional ? 'Tanpa GL' : message, ''));
-            if (optional && source.value && selected) gl.add(new Option(selected, selected, true, true));
+            if (optional && source.value && selected) gl.add(new Option(retainedLabel(selected), selected, true, true));
             gl.disabled = !optional;
             gl.removeAttribute('aria-busy'); gl.required = !optional && !!source.value;
             status.textContent = message;
@@ -29,14 +32,14 @@ export function mount(root) {
                 gl.add(new Option(row.display_code + ' · ' + row.name + ' · ' + (row.currency === '##' ? 'Semua mata uang' : row.currency), row.code));
             });
             if ([...gl.options].some(option => option.value === previous)) gl.value = previous;
-            if (optional && previous && !gl.value) gl.add(new Option(previous, previous, true, true));
+            if (optional && previous && !gl.value) gl.add(new Option(retainedLabel(previous), previous, true, true));
             save.disabled = !optional && !!source.value && !gl.value;
         }
         async function load() {
             const current = ++generation;
             request?.abort();
             const nextScope = [company.value, environment.value, source.value, currency.value].join('|');
-            if (currentScope !== null && currentScope !== nextScope) selected = '';
+            if (currentScope !== null && currentScope !== nextScope) { selected = ''; selectedLabel = ''; }
             currentScope = nextScope;
             if (details && !details.open) {
                 request = null;
@@ -88,7 +91,11 @@ export function mount(root) {
         currency.addEventListener('change', () => { currency.value = currency.value.trim().toUpperCase(); load(); });
         reload.addEventListener('click', load);
         search.addEventListener('input', render);
-        gl.addEventListener('change', () => { selected = gl.value; save.disabled = !optional && !!source.value && !gl.value; });
+        gl.addEventListener('change', () => {
+            selected = gl.value;
+            selectedLabel = gl.selectedOptions[0]?.textContent || '';
+            save.disabled = !optional && !!source.value && !gl.value;
+        });
         details?.addEventListener('toggle', () => { if (details.open && !rows.length && !request) load(); });
         form.addEventListener('submit', event => {
             if (!optional && source.value && (gl.disabled || !gl.value)) { event.preventDefault(); status.textContent = 'Pilih Bank GL dari SAP sebelum menyimpan.'; }

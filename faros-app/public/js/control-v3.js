@@ -1,5 +1,5 @@
 /* Administration UI: all writes are authenticated CSRF forms handled by server policies. */
-import { mountShell } from './v3-shell.js';
+import { mountShell } from './v3-shell.js?v=20261222-shared-period';
 
 function mountCoaControls(root) {
     const form = root.querySelector('[data-coa-source-form]');
@@ -67,15 +67,15 @@ export async function mount(root){
     }
     try{
         // Start recovery before chart/other module setup can fail or delay it.
-        if(root.querySelector('[data-dashboard-display-pending]'))(await import('./dashboard-display.js?v=20261219-bank-live')).mountDashboardDisplay(root);
-        if(root.querySelector('[data-bank-issue-pending]'))(await import('./bank-issue-display.js')).mountBankIssueDisplay(root);
+        if(root.querySelector('[data-dashboard-display-pending]'))(await import('./dashboard-display.js?v=20261222-summary-recovery')).mountDashboardDisplay(root);
+        if(root.querySelector('[data-bank-issue-pending]'))(await import('./bank-issue-display.js?v=20261221-resume')).mountBankIssueDisplay(root);
         if(root.querySelector('[data-bank-summary-pending]') && !root.querySelector('[data-bank-gl-pending]'))
             (await import('./bank-summary-refresh.js?v=20261213-speed')).mountBankSummary(root);
-        if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js?v=4')).mount(root);
+        if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js?v=20261221-invoice-instant')).mount(root);
         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
-        if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js?v=20261219-bank-live')).mount(root);
+        if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js?v=20261221-summary-recovery')).mount(root);
         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
-        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261218-bank-document-tabs')).mount(root);
+        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261222-request-recovery')).mount(root);
         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
         if(root.querySelector('[data-cash-operations]'))(await import('./wc-operations.js')).mount(root);
         root.dataset.ready='true';

@@ -146,11 +146,12 @@ class BankCandidateGraph
         $parts = ['amount' => $exact ? $weights['amount'] : 0, 'reference' => $referenceEffective ? $weights['reference'] : 0, 'relationship' => $candidate['relationship_proven'] ? $weights['relationship'] : 0, 'date' => $dateAllowed ? intdiv($weights['date'] * ($dateTolerance + 1 - $days), $dateTolerance + 1) : 0, 'business_partner' => 0];
         $partnerVerification = app(BankPartnerNameMatcher::class)->verify($partnerResolution, $candidate['business_partner_evidence'] ?? []);
         if (isset($candidate['invoice_payee'])) {
-            $payeeMatched = $exact && app(BankInvoicePayee::class)->matches($tx, $candidate, $partnerResolution);
+            $payeeMethod = $exact ? app(BankInvoicePayee::class)->method($tx, $candidate, $partnerResolution) : null;
+            $payeeMatched = $payeeMethod !== null;
             $constraints['invoice_payee_consistent'] = $payeeMatched;
             if ($payeeMatched) {
                 $partnerVerification = array_replace($partnerVerification, ['matched' => true, 'compatible' => true,
-                    'status' => 'matched', 'method' => 'sap_invoice_payee', 'matched_tokens' => $candidate['invoice_payee']['tokens']]);
+                    'status' => 'matched', 'method' => $payeeMethod, 'matched_tokens' => $candidate['invoice_payee']['tokens']]);
             }
         }
         $narrative = $exact ? app(BankAccountPaymentNarrative::class)->match($tx, $candidate, $partnerResolution) : null;

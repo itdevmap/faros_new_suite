@@ -28,7 +28,17 @@ class BankInvoicePayee
             return null;
         }
 
-        return ['name_hash' => $this->hash($name), 'tokens' => $count];
+        // Some e-banking narratives cut the final one or two letters of the
+        // beneficiary. Keep complete keyed digests of these bounded source
+        // spellings; never export the invoice note, account or plaintext name.
+        $tokens = explode(' ', $name);
+        $last = array_pop($tokens);
+        $truncated = [];
+        for ($missing = 1; $missing <= 2 && strlen($last) - $missing >= 5; $missing++) {
+            $truncated[] = $this->hash(implode(' ', [...$tokens, substr($last, 0, -$missing)]));
+        }
+
+        return ['name_hash' => $this->hash($name), 'tokens' => $count, 'truncated_name_hashes' => $truncated];
     }
 
     public function forPayment(array $line, array $payment, array $invoices, string $bankGl): ?array
@@ -65,15 +75,39 @@ class BankInvoicePayee
 
     public function matches(BankTransaction $transaction, array $line, ?array $resolution): bool
     {
+        return $this->method($transaction, $line, $resolution) !== null;
+    }
+
+    public function method(BankTransaction $transaction, array $line, ?array $resolution): ?string
+    {
         $payee = $line['invoice_payee'] ?? null;
         if (! $payee || $transaction->transaction_date !== $line['date'] || ($resolution['status'] ?? null) === 'ambiguous'
             || ! is_string($transaction->description) || strlen($transaction->description) > 2000) {
-            return false;
+            return null;
         }
         $tokens = explode(' ', $this->normalize($transaction->description));
         $name = implode(' ', array_slice($tokens, -$payee['tokens']));
 
-        return count($tokens) >= $payee['tokens'] && hash_equals($payee['name_hash'], $this->hash($name));
+        if (count($tokens) < $payee['tokens']) {
+            return null;
+        }
+        $hash = $this->hash($name);
+        if (hash_equals($payee['name_hash'], $hash)) {
+            return 'sap_invoice_payee';
+        }
+        // Accept bounded truncation only for this known transfer narrative.
+        // Amount, date, namespace, capacity and candidate uniqueness remain
+        // independent mandatory checks in the graph and assignment engine.
+        if (! preg_match('/^TRSF E BANKING DB\b/', $this->normalize($transaction->description))) {
+            return null;
+        }
+        foreach ($payee['truncated_name_hashes'] ?? [] as $truncated) {
+            if (hash_equals($truncated, $hash)) {
+                return 'sap_invoice_payee_truncated';
+            }
+        }
+
+        return null;
     }
 
     private function cashSupplier(array $document): bool

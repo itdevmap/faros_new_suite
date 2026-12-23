@@ -1,0 +1,61 @@
+{
+  "scope": "Synthetic request recovery; no database or financial operations",
+  "runtime": "browser",
+  "tests": 13,
+  "passed": 13,
+  "results": [
+    {
+      "name": "Status timeout retries the same GET with a fresh signal and refreshes on completion",
+      "passed": true
+    },
+    {
+      "name": "Unconfirmed initial POST retains retry=0 without automatic replay",
+      "passed": true
+    },
+    {
+      "name": "Confirmed failed run permits an explicit retry",
+      "passed": true
+    },
+    {
+      "name": "Initial blocked automation permits an explicit retry",
+      "passed": true
+    },
+    {
+      "name": "Timeout after an explicit retry resumes normally rather than forcing another run",
+      "passed": true
+    },
+    {
+      "name": "Page hide cancels silently and cleans up",
+      "passed": true
+    },
+    {
+      "name": "Page detach cancels silently and cleans up",
+      "passed": true
+    },
+    {
+      "name": "Changed source revision requires reload without replaying a write",
+      "passed": true
+    },
+    {
+      "name": "Expired session HTML requires reload",
+      "passed": true
+    },
+    {
+      "name": "Network failure retries status without exposing browser error",
+      "passed": true
+    },
+    {
+      "name": "Manual search status remains readable without automatic write permission",
+      "passed": true
+    },
+    {
+      "name": "Failed manual read-only search requires reload rather than an unauthorized POST",
+      "passed": true
+    },
+    {
+      "name": "Queued polling continues on one timer and mounting is idempotent",
+      "passed": true
+    }
+  ],
+  "javascript_errors": []
+}

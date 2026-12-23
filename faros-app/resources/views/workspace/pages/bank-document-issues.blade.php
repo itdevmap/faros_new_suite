@@ -7,6 +7,13 @@
         $filterScope = request()->only('company_id', 'source_id');
     @endphp
     @if($issueAccount)
+        @if($documentIssues['selectedTransaction'] ?? null)
+            <div class="control-filter" data-bank-findings-context>
+                <span>Temuan untuk mutasi #{{ substr($documentIssues['selectedTransaction']->id, 0, 8) }}</span>
+                <a class="control-link" data-premium-nav href="{{ route('workspace.show', $filterScope + ['module' => 'bank', 'tab' => 'Matching', 'account_id' => $issueAccount->id, 'snapshot_id' => ($documentIssues['snapshot'] ?? null)?->id, 'cutoff' => $until, 'period_start' => $from, 'period_end' => $until, 'bank_transaction_id' => $documentIssues['selectedTransaction']->id]) }}">Kembali ke Matching</a>
+                <a class="control-link" data-premium-nav href="{{ request()->fullUrlWithQuery(['bank_transaction_id' => null, 'sap_document_page' => null]) }}">Semua temuan</a>
+            </div>
+        @endif
         <form method="get" action="{{ route('workspace.show', ['module' => 'bank']) }}#selisih-bank-sap" class="control-filter bank-document-filters">
             <input type="hidden" name="tab" value="{{ $tab }}">
             @foreach($filterScope as $field => $value)
@@ -19,8 +26,8 @@
                     @endforeach
                 </select>
             </label>
-            <label>Dari<input type="date" name="period_start" value="{{ $from }}" data-page-period-field required></label>
-            <label>Sampai<input type="date" name="period_end" value="{{ $until }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
+            <input type="hidden" name="period_start" value="{{ $from }}">
+            <input type="hidden" name="period_end" value="{{ $until }}">
             <label>Invoice
                 <select name="invoice_module">
                     <option value="">Semua AR/AP</option>
@@ -38,7 +45,7 @@
             <a href="{{ $documentIssues['reloadUrl'] }}" class="control-button">Muat ulang temuan</a>
         </div>
     @elseif(isset($documentIssues['message']))
-        <p class="control-feedback" role="status">{{ $documentIssues['message'] }}</p>
+        <p class="control-feedback" role="status" data-bank-issue-result>{{ $documentIssues['message'] }}</p>
     @else
         @php
             $issueSnapshot = $documentIssues['snapshot'];
@@ -52,10 +59,15 @@
             $money = fn ($amount) => app(\App\Support\OperationalDashboard::class)->money($amount, $issueAccount->currency_code);
             $rows = $documentIssues['rows'];
         @endphp
-        <section class="bank-document-results" id="selisih-sap" aria-labelledby="selisih-sap-title" data-bank-document-observations>
+        <section class="bank-document-results" id="selisih-sap" aria-labelledby="selisih-sap-title" data-bank-document-observations data-bank-issue-result>
             <header class="bank-document-results-heading">
                 <h3 id="selisih-sap-title">Outstanding invoice Open sesuai nominal mutasi</h3>
-                <span class="bank-document-count" role="status">{{ $rows->total() }} temuan</span>
+                <span class="bank-document-count" role="status">
+                    {{ $rows->total() }} temuan
+                    @if(isset($documentIssues['preparedAt']))
+                        &middot; Diperiksa {{ \Carbon\CarbonImmutable::parse($documentIssues['preparedAt'])->timezone('Asia/Jakarta')->format('d/m H:i') }} WIB
+                    @endif
+                </span>
             </header>
             @if($rows->total())
                 <div class="control-scroll bank-document-table-scroll" role="region" aria-labelledby="selisih-sap-title" tabindex="0">
@@ -89,7 +101,7 @@
                     </p>
                 @endif
             @else
-                <p class="bank-document-empty">Tidak ada invoice Open yang memenuhi kriteria pada filter ini.</p>
+                <p class="bank-document-empty">{{ ($documentIssues['selectedTransaction'] ?? null) ? 'Tidak ada temuan invoice Open dengan outstanding sesuai nominal mutasi ini.' : 'Tidak ada invoice Open yang memenuhi kriteria pada filter ini.' }}</p>
             @endif
         </section>
     @endif

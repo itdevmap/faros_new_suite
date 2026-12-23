@@ -33,16 +33,19 @@ Artisan::command('faros:reconciliation:resume-batch {batch}', function () {
     \App\Jobs\ProcessReconciliationBatch::dispatch($id)->onQueue('reconciliation_batches');$this->info('Pending items requeued; completed items are not replayed.');return 0;
 });
 Artisan::command('faros:reconciliation:health', function () {
-    $state=['worker'=>app(\App\Services\Reconciliation\ReconciliationRuntime::class)->worker(),'enabled'=>(bool)config('v2.matching'),'batch_enabled'=>(bool)config('v2.batch_actions'),'connection'=>config('queue.default'),'retry_after'=>config('queue.connections.database.retry_after')];
+    $state=['worker'=>app(\App\Services\Reconciliation\ReconciliationRuntime::class)->worker(),'matching_worker'=>app(\App\Services\Reconciliation\MatchingRuntime::class)->worker(),'matching_supervisor'=>app(\App\Services\ManagedWorkerSupervisor::class)->state('matching'),'enabled'=>(bool)config('v2.matching'),'batch_enabled'=>(bool)config('v2.batch_actions'),'connection'=>config('queue.default'),'retry_after'=>config('queue.connections.database.retry_after')];
     $this->line(json_encode($state));return $state['connection']==='database'&&$state['retry_after']>600?0:1;
 });
-Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--display-only} {--dashboard-only}', function () {
+Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--matching-only} {--display-only} {--dashboard-only} {--dashboard-summary-only}', function () {
     if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600) {
         $this->error('Database queue with retry_after > 600 required.');
 
         return 1;
     }
-    if($this->option('dashboard-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DashboardRuntime::class));
+    $summaryOnly = $this->option('dashboard-summary-only');
+    $dashboardOnly = $summaryOnly || $this->option('dashboard-only');
+    if($this->option('matching-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\MatchingRuntime::class));
+    elseif($dashboardOnly)app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DashboardRuntime::class));
     elseif($this->option('display-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DisplayRuntime::class));
     if(app(\App\Services\Reconciliation\ReconciliationRuntime::class) instanceof \App\Services\Reconciliation\DisplayRuntime)app(\App\Services\Reconciliation\ReconciliationRuntime::class)->prepareCapacity();
     $path = app(\App\Services\Reconciliation\ReconciliationRuntime::class)->path();
@@ -73,7 +76,15 @@ Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--disp
     try {
         $pulse();
 
-        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => $this->option('dashboard-only')?config('v2.dashboard_queue','reconciliation_dashboard'):($this->option('display-only')?config('v2.display_queue','reconciliation_display'):'bank_matching,reconciliation_batches'), '--max-jobs'=>($this->option('display-only')||$this->option('dashboard-only'))?1:0, '--memory' => 384, '--max-time'=>3600, '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
+        $queues = match (true) {
+            $this->option('matching-only') => app(\App\Services\Reconciliation\MatchingRuntime::class)->queues(),
+            $summaryOnly => app(\App\Services\Reconciliation\DashboardRuntime::class)->lightQueues(),
+            $dashboardOnly => app(\App\Services\Reconciliation\DashboardRuntime::class)->queues(),
+            $this->option('display-only') => [config('v2.display_queue', 'reconciliation_display')],
+            default => ['bank_matching', 'reconciliation_batches'],
+        };
+
+        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => implode(',', $queues), '--max-jobs'=>($this->option('matching-only')||$this->option('display-only')||$dashboardOnly)?1:0, '--memory' => $summaryOnly ? \App\Services\Reconciliation\DashboardRuntime::SUMMARY_MEMORY_MIB : 384, '--max-time'=>3600, '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
             '--once' => (bool) $this->option('once'), '--stop-when-empty' => (bool) $this->option('stop-when-empty')], $this->output);
     } finally {
         app()->forgetInstance('faros.reconciliation.pulse');
@@ -83,7 +94,8 @@ Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--disp
     }
 });
 
-Artisan::command('faros:reconciliation:stop', function () {
-    file_put_contents(app(\App\Services\Reconciliation\ReconciliationRuntime::class)->path().'.stop', 'stop', LOCK_EX);
+Artisan::command('faros:reconciliation:stop {--matching-only}', function () {
+    $runtime = $this->option('matching-only') ? app(\App\Services\Reconciliation\MatchingRuntime::class) : app(\App\Services\Reconciliation\ReconciliationRuntime::class);
+    file_put_contents($runtime->path().'.stop', 'stop', LOCK_EX);
     $this->info('Stop requested for this environment/database after the current job.');
 });

@@ -5,6 +5,11 @@
     $defaultDate = \Carbon\CarbonImmutable::parse($cutoff ?? $today->toDateString())->locale('id');
     $from = $periodState['from'] ?? request()->query($periodModule === 'bank' ? 'period_start' : 'date_from');
     $to = $periodState['to'] ?? request()->query($periodModule === 'bank' ? 'period_end' : 'date_to');
+    if ($periodModule === 'bank' && $tab === 'Bank-to-GL' && $from === null && $to === null) {
+        $comparisonWindow = $bankGlAnalysis['comparison']['window'] ?? null;
+        $from = $comparisonWindow[0] ?? (isset($start, $cutoff) && $start <= $cutoff ? $start : null);
+        $to = $comparisonWindow[1] ?? $cutoff ?? null;
+    }
     if (in_array($periodModule, ['ar', 'ap'], true)) {
         $dates = request()->anyFilled(['date_from', 'date_to'])
             ? [$f['date_from'] ?? null, $f['date_to'] ?? null]
@@ -29,7 +34,10 @@
     };
     $mode = old('period_mode', $periodState['mode'] ?? (($from || $to) ? 'range' : 'month'));
     $periodErrors = \Illuminate\Support\Arr::only($errors->getMessages(), ['period_mode', 'month', 'from', 'to']);
-    $scope = $periodModule === 'bank' ? ['account_id' => ($account ?? null)?->id ?? request('account_id')] : [
+    $scope = $periodModule === 'bank' ? [
+        'account_id' => ($account ?? null)?->id ?? request('account_id'),
+        'snapshot_id' => ($snapshot ?? null)?->id,
+    ] : [
         'company_id' => $f['company_id'] ?? request('company_id'),
         'source_id' => $f['source_id'] ?? request('source_id'),
         'snapshot_id' => $f['snapshot_id'] ?? request('snapshot_id'),
@@ -39,10 +47,8 @@
     ];
 @endphp
 <details class="v3-workspace-period" data-workspace-period @if($periodErrors) open @endif>
-    <summary class="ar-period-trigger" aria-label="Periode {{ $periodLabel }}" title="Periode {{ $periodLabel }}">
-        <x-ui.icon name="calendar" :size="18"/>
-        <span>Periode <strong>{{ $periodLabel }}</strong></span>
-        <x-ui.icon name="down" :size="14"/>
+    <summary class="ar-period-trigger v3-period-trigger" aria-label="Periode {{ $periodLabel }}" title="Periode {{ $periodLabel }}">
+        <x-ui.period-trigger-content :label="$periodLabel" />
     </summary>
     <form method="post" action="{{ route('context.period') }}" class="v3-period-popover">
         @csrf
@@ -53,18 +59,11 @@
                 <input type="hidden" name="{{ $name }}" value="{{ $value }}">
             @endif
         @endforeach
-        <fieldset class="v3-period-modes">
-            <legend>Pilih periode</legend>
-            <label><input type="radio" name="period_mode" value="month" @checked($mode !== 'range')> Bulanan</label>
-            <label><input type="radio" name="period_mode" value="range" @checked($mode === 'range')> Rentang tanggal</label>
-        </fieldset>
-        <div class="v3-period-month">
-            <label>Bulan<input type="month" name="month" value="{{ old('month', substr($from ?? $defaultDate->toDateString(), 0, 7)) }}" max="{{ $today->format('Y-m') }}"></label>
-        </div>
-        <div class="v3-period-range">
-            <label>Dari<input type="date" name="from" value="{{ old('from', $from ?? $defaultDate->startOfMonth()->toDateString()) }}" max="{{ $today->toDateString() }}"></label>
-            <label>Sampai<input type="date" name="to" value="{{ old('to', $to ?? $defaultDate->toDateString()) }}" max="{{ $today->toDateString() }}"></label>
-        </div>
+        <x-ui.period-fields :mode="$mode"
+            :month="old('month', substr($from ?? $defaultDate->toDateString(), 0, 7))"
+            :from="old('from', $from ?? $defaultDate->startOfMonth()->toDateString())"
+            :until="old('to', $to ?? $defaultDate->toDateString())"
+            :max="$today->toDateString()"/>
         @foreach($periodErrors as $messages)
             @foreach($messages as $message)
                 <p class="control-feedback error" role="alert">{{ $message }}</p>

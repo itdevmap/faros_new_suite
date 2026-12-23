@@ -1,0 +1,9 @@
+# Scope pemangkasan kandidat
+
+Permintaan pengguna: ukur database dan kandidat, keluarkan kandidat Bank setelah peringkat lima serta hilangkan kandidat AR/AP. Ownership: layanan retensi dan migrasi arsip baru, command maintenance, pembaca dokumen AR/AP, tes dan dokumen terkait. Perubahan lokal sebelumnya dipertahankan.
+
+Acceptance: pencarian matching tetap lengkap sebelum batas simpan lima; kandidat Bank lama rank >5 keluar dari tabel aktif hanya setelah payload asli dikompresi lossless, dideduplikasi per namespace, dan terverifikasi ulang. Hasil/manifest/hash, pilihan matching, reservasi, case, approval, alokasi dan snapshot tidak ditulis ulang. Kandidat terpilih dan rujukan review manusia dipertahankan jika ada rank lama >5. AR/AP tidak menghasilkan rekomendasi baru; hasil lama diverifikasi sebelum saran dan skor dihilangkan dari pembacaan aktif. Aplikasi sumber SAP tidak dipanggil.
+
+Perubahan schema: `bank_candidate_archives` mengikat id dan metadata kandidat asli ke result serta `evidence_payload_versions`. UPDATE/DELETE arsip ditolak. DELETE kandidat aktif hanya diperbolehkan untuk rank >5, lock maintenance koneksi pada schema yang sama, dan arsip exact; top-five, UPDATE kandidat, result serta bukti keuangan tetap immutable. Setiap batch transaksi memiliki audit; kegagalan mengembalikan seluruh batch.
+
+Rollback: sebelum apply, rollback migrasi hanya bila arsip kosong. Setelah apply, pertahankan tabel arsip dan reader/dekoder yang kompatibel; gunakan perbaikan maju. Jangan menghapus shared versions atau menulis ulang signed manifests. Riwayat AR/AP yang sudah ditandatangani tetap disimpan sebagai bukti asli; total penghapusan bukti finansial tidak termasuk pemangkasan rekomendasi aktif. OPTIMIZE/rebuild tabel belum termasuk apply pemangkasan; ukur alokasi data+indeks dan ruang fisik secara terpisah.

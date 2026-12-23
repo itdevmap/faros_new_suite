@@ -1,6 +1,7 @@
 @php
     $extraFilters = ['evidence_type', 'due_state', 'aging_bucket', 'payment_from', 'payment_to', 'amount_min', 'amount_max', 'workflow_status', 'sap_status', 'payment_state'];
     $hasExtraFilters = request()->anyFilled($extraFilters) || request('sort', 'date') !== 'date' || request('direction') === 'asc';
+    $activeStatus = $f['matching_status'] ?? null;
 @endphp
 <aside class="ar-card ar-filters">
     <div class="ar-card-title">
@@ -16,7 +17,7 @@
         @if(!empty($summary['invoice_balance_counts']) && !empty($f['balance_finding']))
             <input type="hidden" name="balance_finding" value="{{ $f['balance_finding'] }}">
         @endif
-        @foreach(['date_from', 'date_to', 'analysis_from', 'analysis_to', 'search'] as $field)
+        @foreach(['date_from', 'date_to', 'analysis_from', 'analysis_to', 'search', 'document_key'] as $field)
             @if(isset($f[$field]))
                 <input type="hidden" name="{{ $field }}" value="{{ $f[$field] }}">
             @endif
@@ -27,7 +28,9 @@
             <select name="matching_status">
                 <option value="">Semua Status</option>
                 @foreach($filterLabels as $status => $label)
-                    <option value="{{ $status }}" @selected(request('matching_status') === $status)>{{ $label }}</option>
+                    @php($count = $statusFilterCounts[$status] ?? 0)
+                    @continue(!$count && $activeStatus !== $status)
+                    <option value="{{ $status }}" @selected($activeStatus === $status)>{{ $label }}{{ !$count ? ' (0 hasil)' : '' }}</option>
                 @endforeach
             </select>
         </label>

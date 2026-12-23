@@ -89,6 +89,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/bank/worker/status', [\App\Http\Controllers\ReconciliationWorkerController::class, 'status'])->name('bank.worker.status');
     Route::post('/bank/worker/start', [\App\Http\Controllers\ReconciliationWorkerController::class, 'start'])->middleware('throttle:6,1')->name('bank.worker.start');
     Route::get('/bank/allocation-documents', [BankReconciliationController::class, 'allocationDocuments'])->name('bank.allocation.documents');
+    Route::post('/bank/allocation-mutations/search', [BankReconciliationController::class, 'allocationMutations'])->name('bank.allocation.mutations');
     Route::post('/bank/gl-opening', [BankReconciliationController::class, 'prepareGlOpening'])->name('bank.gl-opening.prepare');
     Route::get('/bank/gl-opening/{snapshot}', [BankReconciliationController::class, 'glOpeningStatus'])->whereUuid('snapshot')->name('bank.gl-opening.status');
     Route::get('/bank/workspace-summary', [BankReconciliationController::class, 'summary'])->name('bank.workspace.summary');
@@ -163,6 +164,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/control/approval-policies/publish', [ApprovalPolicyController::class, 'publish'])->name('control.approval.publish');
     Route::prefix('control')->name('control.')->group(function () {
         Route::post('/users', [AdministrationController::class, 'createUser'])->name('users.create');
+        Route::post('/users/{user}/nik', [AdministrationController::class, 'userNik'])->whereNumber('user')->name('users.nik');
         Route::post('/users/{user}/roles', [AdministrationController::class, 'assignRole'])->whereNumber('user')->name('users.roles');
         Route::post('/users/{user}/active', [AdministrationController::class, 'active'])->whereNumber('user')->name('users.active');
         Route::post('/roles', [AdministrationController::class, 'createRole'])->name('roles.create');

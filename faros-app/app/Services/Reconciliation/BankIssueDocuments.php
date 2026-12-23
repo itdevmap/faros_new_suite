@@ -134,8 +134,71 @@ class BankIssueDocuments
             }
         }
 
-        return ['module' => $module, 'family' => $family, 'source_key' => $key, 'document' => $known ? self::reference($family, $key, $doc['DocNum'] ?? $key) : null,
+        return ['module' => $module, 'family' => $family, 'source_key' => $key, 'document' => $known ? self::reference($family, $key, $doc['DocNum'] ?? null) : null,
             'partner' => $doc['CardCode'] ?? $line['business_partner'], 'cash_proven' => $cashProven, 'known' => $known, 'advance_keys' => $advances];
+    }
+
+    /** Document identities from SAP links. They do not imply a settlement or another cash movement. */
+    public function journalTrace(string $journalKey, string $cutoff): array
+    {
+        $journal = $this->journals[$journalKey] ?? [];
+        $family = self::ORIGINS[(string) ($journal['OriginalJournal'] ?? '')] ?? null;
+        $key = (string) ($journal['Original'] ?? '');
+        $document = $family !== null ? $this->traceDocument($family, $key, $cutoff) : null;
+        $references = [];
+        if ($document !== null) {
+            $references[$family.':'.$key] = self::reference($family, $key, $document['DocNum'] ?? null);
+            $invoices = [];
+            if (in_array($family, ['Invoices', 'PurchaseInvoices'], true)) {
+                $invoices[] = [$family, $document];
+            }
+            foreach ($document['PaymentInvoices'] ?? [] as $allocation) {
+                $type = self::PAYMENT_TARGETS[(string) ($allocation['InvoiceType'] ?? '')] ?? null;
+                $entry = (string) ($allocation['DocEntry'] ?? '');
+                $target = $type !== null ? $this->traceDocument($type, $entry, $cutoff) : null;
+                if ($target === null) {
+                    continue;
+                }
+                try {
+                    if (app(ArApplicationDates::class)->date($allocation, $document, $target) > $cutoff) {
+                        continue;
+                    }
+                } catch (DomainException) {
+                    continue;
+                }
+                $references[$type.':'.$entry] = self::reference($type, $entry, $target['DocNum'] ?? null);
+                if (in_array($type, ['Invoices', 'PurchaseInvoices'], true)) {
+                    $invoices[] = [$type, $target];
+                }
+            }
+            foreach ($invoices as [$type, $invoice]) {
+                $advance = $type === 'Invoices' ? 'DownPayments' : 'PurchaseDownPayments';
+                foreach ($invoice['DownPaymentsToDraw'] ?? [] as $draw) {
+                    $entry = (string) $draw['DocEntry'];
+                    $target = $this->traceDocument($advance, $entry, $cutoff);
+                    if ($target !== null) {
+                        $references[$advance.':'.$entry] = self::reference($advance, $entry, $target['DocNum'] ?? null);
+                    }
+                }
+            }
+        }
+
+        return [
+            'documents' => array_values(array_column($references, 'label')),
+            'lines' => $this->journalLines($journal),
+        ];
+    }
+
+    private function traceDocument(string $family, string $key, string $cutoff): ?array
+    {
+        $matches = $this->documents[$family][$key] ?? [];
+        if (! $this->visible[self::FAMILIES[$family][0]] || count($matches) !== 1) {
+            return null;
+        }
+        $document = $matches[0];
+        $date = substr($document['DocDate'] ?? '', 0, 10);
+
+        return $date !== '' && $date <= $cutoff ? $document : null;
     }
 
     public function isDirectGl(array $line): bool
@@ -393,8 +456,6 @@ class BankIssueDocuments
         if ($otherPartnerPayment) {
             $document['tab'] = null;
         }
-        $journal = $this->journals[$line['journal_key']]['JournalEntryLines'] ?? [];
-
         return [
             'document' => $document,
             'document_date' => $doc ? substr($doc['DocDate'], 0, 10) : null,
@@ -412,12 +473,19 @@ class BankIssueDocuments
             'counter_account_name' => $this->accountNames[$line['counter_account'] ?? ''] ?? null,
             'journal_side' => D::cmp($line['signed'], '0') > 0 ? 'Debit' : 'Kredit',
             'journal_currency' => $localCurrency,
-            'journal_lines' => array_map(fn ($row) => [
-                'line' => $row['Line_ID'] ?? null, 'account' => $row['AccountCode'] ?? null,
-                'debit' => $this->amount($row['Debit'] ?? null), 'credit' => $this->amount($row['Credit'] ?? null),
-            ], $journal),
+            'journal_lines' => $this->journalLines($this->journals[$line['journal_key']] ?? []),
             'references' => $references,
         ];
+    }
+
+    private function journalLines(array $journal): array
+    {
+        return array_map(fn ($row) => [
+            'line' => $row['Line_ID'] ?? null,
+            'account' => $row['AccountCode'] ?? null,
+            'debit' => $this->amount($row['Debit'] ?? null),
+            'credit' => $this->amount($row['Credit'] ?? null),
+        ], $journal['JournalEntryLines'] ?? []);
     }
 
     private function invoiceStatus(string $family, ?array $document): ?string
@@ -448,7 +516,7 @@ class BankIssueDocuments
         [$module, $label, $tab] = self::FAMILIES[$family];
 
         $number = trim((string) $number);
-        $label .= $number !== '' ? ' #'.$number : ' · DocEntry '.$key;
+        $label .= $number !== '' ? ' #'.$number : ' · DocNum belum tersedia';
 
         return ['family' => $family, 'module' => $module, 'label' => $label, 'tab' => $tab, 'key' => $key];
     }

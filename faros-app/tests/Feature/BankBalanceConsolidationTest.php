@@ -80,7 +80,7 @@ class BankBalanceConsolidationTest extends TestCase
         $page = $this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',$query))->assertOk()
             ->assertSee('class="v3-dashboard v3-control v3-operations"', false)
             ->assertSee('<h1>Konsolidasi Saldo Bank</h1>', false)
-            ->assertSee('Terapkan Global')
+            ->assertSee('Terapkan')
             ->assertDontSee('v3-bank-consolidation', false)
             ->assertSee('Dashboard 2 — Konsolidasi Saldo Bank')
             ->assertSee('Testing · Cut-off 2026-11-02 · IDR')
@@ -142,36 +142,22 @@ class BankBalanceConsolidationTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_memory_wait_displays_proven_bank_balance_without_gl_or_export(): void
+    public function test_pending_consolidation_queues_full_work_before_showing_totals_or_export(): void
     {
         Queue::fake();
         config(['queue.default' => 'database']);
         $this->extra();
-        $supervisor = $this->mock(\App\Services\ManagedWorkerSupervisor::class);
-        $supervisor->shouldReceive('state')->with('dashboard')->andReturn(['state' => 'waiting_memory']);
         $this->mock(\App\Services\Reconciliation\BankBalanceOverview::class)->shouldNotReceive('read');
 
         $query = ['cutoff' => '2026-11-02', 'currency' => 'IDR'];
         $this->actingAs($this->maker);
         $page = $this->get(route('dashboard.bank-consolidation', $query));
-        $page->assertOk()->assertSee('Worker menunggu memori server')->assertDontSee('Unduh CSV');
-        $model = $page->viewData('model');
-        $this->assertTrue($model['bank_only']);
-        $this->assertSame(1, $model['groups']['IDR']['verified_known']);
-        $this->assertNull($model['groups']['IDR']['difference']);
-        $this->assertNull($model['groups']['IDR']['gl']);
-        $this->assertNull($model['rows'][0]['unfinished']);
-        $this->assertSame([], $model['trend']);
+        $page->assertOk()->assertDontSee('Unduh CSV');
+        $this->assertNull($page->viewData('model'));
         $this->getJson(route('dashboard.bank-consolidation', $query + ['refresh' => 1]))
-            ->assertOk()->assertJsonPath('status', 'WAITING_MEMORY')
-            ->assertJsonPath('revision', $page->viewData('revision'));
+            ->assertOk()->assertJsonPath('status', 'PREPARING')
+            ->assertJsonPath('revision', null);
         $this->get(route('dashboard.bank-consolidation', $query + ['format' => 'csv']))->assertConflict();
-
-        $later = $this->get(route('dashboard.bank-consolidation', ['cutoff' => '2026-11-03', 'currency' => 'IDR']));
-        $later->assertOk();
-        $group = $later->viewData('model')['groups']['IDR'];
-        $this->assertNull($group['verified']);
-        $this->assertSame(1, $group['provisional_known']);
         Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class, fn ($job) => $job->kind === 'bank_consolidation');
         Http::assertNothingSent();
     }

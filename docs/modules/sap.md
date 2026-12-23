@@ -19,6 +19,21 @@ Administrator SAP dapat memilih mode **Aktif** atau **Nonaktif** di **Pengaturan
 
 Gunakan Sync Periode atau refresh scoped AR/AP. Lihat [lifecycle data](../business-process/data-synchronization.md) dan [pembayaran](../business-process/payment-workflow.md).
 
+**Sync Periode lanjutan bersifat kumulatif secara default.** Jika data 1–18 sudah tersedia dan pengguna meminta 19–22 pada sumber yang sama, FAROS menarik ulang 1–22 sebagai satu snapshot baru. Rentang yang bersambung atau tumpang tindih dapat diteruskan, termasuk melewati batas bulan, sampai batas jendela 366 hari. Tanggal akhir tetap sesuai permintaan. Company, source, environment, CompanyDB, versi sumber dan cakupan objek harus sesuai; snapshot arsip, gagal atau publikasi yang tidak dapat diverifikasi tidak memperluas cakupan. Riwayat menampilkan periode efektif dengan keterangan tanggal awal yang diminta.
+
+Penarikan kumulatif memperbarui saldo/status dokumen lama. FAROS tidak menjumlahkan snapshot atau menggabungkan saldo native dari waktu ekstraksi berbeda. Dokumen yang sudah tidak dikembalikan sumber tidak disalin kembali dari snapshot lama. Pemilihan IR berdasarkan ID, CoA discovery, serta mode open-items AR/AP mempertahankan kontraknya. Gap tidak diklaim tercakup oleh perluasan otomatis. Batas halaman/record/buffer dan publikasi atomik tetap berlaku; kegagalan tidak menghapus snapshot sebelumnya. Pengaturan `FAROS_SAP_CUMULATIVE_PERIOD_ENABLED=false` mengembalikan sync periode independen.
+
 Verifikasi 11 Desember 2026 pada PTL (#4) membaca IDR melalui Test Koneksi dan menyelesaikan analisis AR/AP dari snapshot 1?11 Desember. Dashboard memperoleh saldo untuk 61 invoice AR dan 121 invoice AP. AR masih parsial sesuai kelengkapan evidence. Suite QA terfokus lulus 71 tes dengan 565 asersi. Tidak ada migrasi schema untuk penyimpanan metadata ini.
 
 Sumber [SAP Controller](../../faros-app/app/Http/Controllers/SapController.php), [SapPolicy](../../faros-app/app/Services/Sap/SapPolicy.php), [SapSync](../../faros-app/app/Services/Sap/SapSync.php), [config](../../faros-app/config/sap.php).
+
+## Snapshot ringkas sejak penarikan (22 Desember 2026)
+
+Client meminta transfer `gzip, deflate` dengan decoding HTTP terkelola. Pengurangan byte jaringan bergantung pada dukungan server SAP; respons biasa tetap didukung. Batas ukuran diperiksa pada transfer dan hasil dekompresi. Buffer per baris memakai DEFLATE level 9 sebelum enkripsi. Saat publikasi, setiap payload langsung dikompresi sebelum enkripsi, termasuk bila shared payload belum aktif atau schema penyimpanan bersama belum tersedia. Tidak perlu menunggu maintenance malam agar snapshot baru menjadi ringkas. Semua field sumber, identitas, nominal, relasi, dan hash logis tetap utuh.
+
+Penyimpanan bersama tetap memakai deduplikasi per namespace sumber. Snapshot lama tidak dihapus atau ditulis ulang oleh perubahan ini dan tetap terbaca. Ukur sampel tanpa menulis database melalui `php scripts/snapshot-ingest-size-profile.php` dari root repositori, dengan PHP x64 deployment. Angka sampel bukan jaminan pengurangan seluruh database atau transfer jaringan.
+
+
+## Versi operasional dan histori
+
+Sejak 22 Desember 2026, publikasi dan hasil identik memakai versi/referensi bersama dengan indeks current terpisah. Refresh otomatis dapat memakai hasil existing bila seluruh input dan guard tetap sesuai. Input, kebijakan, cut-off atau kapasitas berubah tetap memerlukan validasi baru. Histori finansial tidak dihapus. Lihat [lifecycle data aktif](../architecture/operational-data-lifecycle.md) dan [relasi database](../technical/database.md).

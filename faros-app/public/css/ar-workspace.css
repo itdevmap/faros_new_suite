@@ -462,8 +462,8 @@
 
 @container (width >= 1080px) {
     .ar-v2-workspace.ar-panel-layout .ar-summary-row {
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-        align-items: start;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: stretch;
     }
 
     .ar-panel-layout .ar-summary-row .ar-aging-summary span {
@@ -472,19 +472,146 @@
 }
 
 .ar-panel-layout .ar-summary-row .ar-aging-summary {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(90px, 1fr));
+    overflow-x: auto;
     gap: 4px;
     margin-block-start: 6px;
 }
 
 .ar-panel-layout .ar-summary-row .ar-aging-summary > a {
-    flex: 1 0 min-content;
-    min-inline-size: min(100%, 5rem);
+    min-inline-size: 0;
+    display: grid;
+    grid-template-rows: 2.7em auto auto;
+    align-content: start;
 }
 
 @media (min-width: 1061px) {
     .ar-panel-layout .ar-journeys {
         right: 46px;
+    }
+}
+
+/* Invoice list and category navigation share one workspace panel. */
+.invoice-workspace-list { min-width: 0; margin-block-start: 12px; }
+.ar-v2-workspace.ar-panel-layout .invoice-workspace-list > .ar-invoice-list {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin: 0;
+}
+#premium-shell .v3-workspace .v3-main .invoice-workspace-list .ar-invoice-list > .ar-table-scroll {
+    flex: 0 1 auto;
+    max-height: min(62svh, 600px);
+    min-height: 10rem;
+    overflow: auto;
+}
+#premium-shell .v3-main .invoice-workspace-list .invoice-document-table { min-inline-size: 980px; max-inline-size: none; table-layout: auto; }
+#premium-shell .v3-main .invoice-workspace-list .invoice-document-table th { width: auto; }
+#premium-shell .v3-main .invoice-workspace-list .invoice-document-table th:first-child { min-inline-size: 100px; }
+#premium-shell .v3-main .invoice-workspace-list .invoice-document-table :is(th, td) { white-space: nowrap; overflow-wrap: normal; }
+.invoice-workspace-list .ar-invoice-list td:nth-child(2) { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+#premium-shell .v3-main .invoice-workspace-list .invoice-document-table td:nth-child(7) { white-space: normal; min-inline-size: 135px; max-width: 220px; }
+.invoice-related-documents { display: flex; flex-wrap: wrap; gap: 4px 8px; min-inline-size: 100px; max-inline-size: 240px; }
+.invoice-document-dialog {
+    width: min(880px, calc(100vw - 32px));
+    max-width: none;
+    max-height: 88dvh;
+    margin: auto;
+    padding: 18px;
+    border: 1px solid var(--ar-line);
+    border-radius: 12px;
+    background: white;
+    color: #17372d;
+    overflow: auto;
+}
+.invoice-document-dialog::backdrop { background: rgb(0 35 23 / 38%); }
+.invoice-document-dialog > .ar-card-title { position: sticky; top: -18px; padding-block: 8px; background: white; z-index: 1; }
+.invoice-document-dialog .ar-source-analysis { margin: 12px 0; }
+.invoice-document-dialog .ar-native-link { margin-block: 8px; }
+.invoice-document-dialog .ar-detail-facts { grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr); }
+.invoice-document-dialog .ar-detail-facts dd { text-align: left; }
+.invoice-document-dialog table { table-layout: auto; }
+
+.invoice-document-dialog {
+    --ar-font-body: 15px;
+    --ar-font-supporting: 13px;
+    --ar-font-dense: 13px;
+    font-size: 15px;
+    line-height: 1.5;
+}
+.invoice-document-dialog .ar-detail-facts,
+.ar-v2-workspace.ar-panel-layout .invoice-document-dialog .ar-detail-facts {
+    grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr);
+    gap: 7px 14px;
+    line-height: 1.5;
+}
+.invoice-document-dialog .ar-detail-facts :is(dt, dd) {
+    font-size: 15px !important;
+}
+.invoice-document-dialog .ar-detail-facts small {
+    font-size: 13px !important;
+}
+.invoice-document-dialog .ar-status {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.4;
+    padding: 4px 9px;
+    max-width: 100%;
+    white-space: normal;
+}
+.invoice-document-dialog .ar-source-analysis,
+.invoice-document-dialog .ar-native-link summary,
+.invoice-document-dialog .control-button,
+.invoice-document-dialog table,
+.invoice-document-dialog table :is(th, td, strong),
+.invoice-document-dialog p {
+    font-size: 14px;
+    line-height: 1.5;
+}
+.invoice-document-dialog .ar-source-analysis small,
+.invoice-document-dialog .ar-native-link summary span,
+.invoice-document-dialog table small {
+    font-size: 13px;
+    line-height: 1.5;
+}
+.invoice-document-dialog h3 { font-size: 16px; }
+
+/* Contextual six-card overview and table category actions. */
+.ar-panel-layout .ar-kpi-disclosure { min-width: 0; margin-block: 6px 10px; }
+.ar-panel-layout .ar-kpi-disclosure > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 9px;
+    border: 1px solid var(--ar-line);
+    border-radius: 8px;
+    background: #f5fcf8;
+    color: #145d3b;
+    font-size: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    list-style: none;
+}
+.ar-panel-layout .ar-kpi-disclosure > summary::-webkit-details-marker { display: none; }
+.ar-panel-layout .ar-kpi-disclosure > summary small { margin-left: 8px; font-size: 11px; font-weight: 400; }
+.ar-panel-layout .ar-kpi-disclosure > summary > svg { flex-shrink: 0; }
+.ar-panel-layout .ar-kpi-disclosure:not([open]) > summary > svg { transform: rotate(-90deg); }
+.ar-panel-layout .ar-kpi-disclosure .ar-kpis { margin-bottom: 0; }
+.ar-panel-layout .ar-category-toolbar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ar-panel-layout .ar-category-toolbar > .ar-status-tabs { flex: 1; min-width: 0; margin-bottom: 0; }
+.ar-panel-layout .ar-category-toolbar > .ar-table-reset {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding: 5px 10px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+@media (max-width: 480px) {
+    .invoice-document-dialog .ar-detail-facts,
+    .ar-v2-workspace.ar-panel-layout .invoice-document-dialog .ar-detail-facts {
+        grid-template-columns: minmax(85px, 1fr) minmax(0, 1.65fr);
+        column-gap: 10px;
     }
 }

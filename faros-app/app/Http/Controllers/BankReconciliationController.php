@@ -6,10 +6,14 @@ use App\Models\ApprovedStatementSnapshot;
 use App\Models\BankAccount;
 use App\Models\BankTransaction;
 use App\Models\ReconciliationCase;
+use App\Models\SapDataSource;
 use App\Models\SapSnapshot;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
+use App\Services\Reconciliation\BankIssueSettlement;
+use App\Services\Reconciliation\BankMatchingState;
 use App\Services\Reconciliation\BankReconciliation;
+use App\Services\Reconciliation\BankReferenceException;
 use App\Services\Reconciliation\ReconciliationWorkflow;
 use App\Services\Reconciliation\SnapshotEvidence;
 use App\Support\Decimal;
@@ -63,9 +67,13 @@ class BankReconciliationController extends Controller
 
     public function allocationDocuments(Request $r)
     {
-        $f = $r->validate(['account_id' => ['required', 'integer'], 'snapshot_id' => ['required', 'uuid'], 'bank_transaction_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'q' => ['nullable', 'string', 'max:100'], 'type' => ['nullable', Rule::in(['AR', 'AP', 'IP', 'OP', 'JE', 'CM-AR', 'CM-AP'])], 'page' => ['nullable', 'integer', 'min:1', 'max:10000']]);
+        $f = $r->validate(['account_id' => ['required', 'integer'], 'snapshot_id' => ['required', 'uuid'], 'bank_transaction_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'q' => ['nullable', 'string', 'max:100'], 'type' => ['nullable', Rule::in(['AR', 'AP', 'IP', 'OP', 'JE', 'CM-AR', 'CM-AP'])], 'page' => ['nullable', 'integer', 'min:1', 'max:10000'], 'manual' => ['sometimes', 'boolean']]);
+        $manual = $r->boolean('manual');
+        $journalDocument = $r->validate(['journal_document' => ['nullable', 'regex:/^[a-f0-9]{64}$/D']])['journal_document'] ?? null;
         try {
-        $account = BankAccount::where('is_active', true)->findOrFail($f['account_id']);
+        $accounts = BankAccount::where('is_active', true);
+        app(\App\Services\GlobalSourceContext::class)->scope($accounts, 'direct');
+        $account = $accounts->findOrFail($f['account_id']);
         $access = app(AccessControl::class);
         $access->authorize($r->user(), 'bank.match.view', $account->company_id);
         $tx = BankTransaction::where('bank_account_id', $account->id)->where('company_id', $account->company_id)->where('environment', $account->environment)->findOrFail($f['bank_transaction_id']);
@@ -73,43 +81,149 @@ class BankReconciliationController extends Controller
         abort_if($tx->transaction_date < $p['evidence']['snapshot']->period_start, 422);
         $engine = app(BankReconciliation::class);
         $bank = $engine->bank($tx, $f['cutoff']);
-        $catalog = app(\App\Services\Reconciliation\BankAllocationDocuments::class);
-        [$glUsed, $used] = $catalog->capacities($account->sap_data_source_id, $p['lines']);
         $rows = [];
         $canAr = $access->allows($r->user(), 'ar.view', $account->company_id);
         $canAp = $access->allows($r->user(), 'ap.view', $account->company_id);
-        foreach ($p['documents'] as $row) {
+        if ($journalDocument !== null) {
+            $row = collect($p['documents'])->firstWhere('id', $journalDocument);
+            $module = match ($row['partner_type'] ?? null) {
+                'customer' => $canAr && config('v2.ar_workspace') ? 'ar' : null,
+                'vendor' => $canAp && config('v2.ap_workspace') ? 'ap' : null,
+                default => null,
+            };
+            $links = [];
+            if ($module !== null && $row['family'] === 'JournalEntries' && $row['gl_key'] !== '' && $row['partner'] !== '' && ! $row['unavailable']) {
+                $line = $p['lines'][$row['gl_key']];
+                $settlement = app(BankIssueSettlement::class)->read($r->user(), $p['evidence']['source'], $account->currency_code, $f['cutoff'], [
+                    $row['gl_key'] => $line + [
+                        'module' => $module, 'family' => 'JournalEntries', 'source_key' => $row['source_key'],
+                        'known' => true, 'partner' => $row['partner'], 'advance_keys' => [],
+                    ],
+                ], observe: true)[$row['gl_key']] ?? null;
+                foreach ($settlement['invoices'] ?? [] as $invoice) {
+                    $links[] = [
+                        'label' => $invoice['label'],
+                        'url' => $this->invoiceLink($account, $module, $invoice['key'], $settlement['cutoff'], $settlement['snapshot_id']),
+                    ];
+                }
+            }
+            return response()->json([
+                'invoice_links' => $links,
+                'journal_url' => $links ? $this->allocationJournalLink($account, $f, $row['gl_key']) : null,
+                'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null,
+            ])->header('Cache-Control', 'private, no-store');
+        }
+        $catalog = app(\App\Services\Reconciliation\BankAllocationDocuments::class);
+        [$glUsed, $used] = $catalog->capacities($account->sap_data_source_id, $p['lines']);
+        $documents = $manual ? $catalog->manualCatalog($p['documents'], $account, $p['lines']) : $p['documents'];
+        foreach ($documents as $row) {
             if (in_array($row['family'], ['Invoices', 'CreditNotes'], true) && !$canAr || in_array($row['family'], ['PurchaseInvoices', 'PurchaseCreditNotes'], true) && !$canAp) { continue; }
             if (! empty($f['type']) && $row['type'] !== $f['type']) { continue; }
-            if (! empty($f['q']) && ! str_contains(mb_strtolower(implode(' ', [$row['document'], $row['source_key'], $row['partner'], $row['partner_name'] ?? '', $row['partner_type'] ?? '', $row['gl_key'], $row['parent_document']])), mb_strtolower(trim($f['q'])))) { continue; }
+            if (! empty($f['q']) && ! str_contains(mb_strtolower(implode(' ', [$row['document'], $row['source_key'], $row['partner'], $row['partner_name'] ?? '', $row['partner_type'] ?? '', $row['gl_key'], $row['parent_document'], $row['description'] ?? ''])), mb_strtolower(trim($f['q'])))) { continue; }
             $line = $p['lines'][$row['gl_key']] ?? null;
             $glRemaining = $line ? Decimal::sub($line['amount'], $glUsed[$row['gl_key']]) : '0.0000';
             $docRemaining = $row['amount'] === null ? '0.0000' : Decimal::sub($row['amount'], $used[$row['id']] ?? '0');
             $row['remaining'] = Decimal::cmp($glRemaining, $docRemaining) < 0 ? $glRemaining : $docRemaining;
             $row['gl_remaining'] = $glRemaining;
-            if ($line && Decimal::cmp($line['signed'], '0') !== Decimal::cmp($bank['signed'], '0')) { $row['unavailable'] = 'Arah kas berbeda dari mutasi terpilih.'; }
+            if (! $manual && $line && Decimal::cmp($line['signed'], '0') !== Decimal::cmp($bank['signed'], '0')) { $row['unavailable'] = 'Arah kas berbeda dari mutasi terpilih.'; }
+            if ($manual) { $row['support_only_available'] = ($row['support_reference'] ?? false) || ($row['role'] === 'child' && ! $row['unavailable']); }
             if (Decimal::cmp($row['remaining'], '0') <= 0 && ! $row['unavailable']) { $row['unavailable'] = 'Kapasitas sumber sudah digunakan.'; }
             $rows[] = $row;
         }
         usort($rows, fn ($a, $b) => ((bool) $a['unavailable'] <=> (bool) $b['unavailable']) ?: (($a['role'] !== 'child') <=> ($b['role'] !== 'child')) ?: strcmp($a['date'], $b['date']) ?: strcmp($a['document'], $b['document']));
         $page = (int) ($f['page'] ?? 1); $perPage = 15;
         $visibleRows = array_slice($rows, ($page - 1) * $perPage, $perPage);
-        // Generate drill-through URLs only for this page, not thousands of hidden rows.
+        $invoiceModules = array_filter([
+            'Invoices' => $canAr && config('v2.ar_workspace') ? 'ar' : null,
+            'PurchaseInvoices' => $canAp && config('v2.ap_workspace') ? 'ap' : null,
+        ]);
+        $visibleIds = array_fill_keys(array_column($visibleRows, 'id'), true);
+        $invoicesByDocument = [];
+        foreach ($p['documents'] as $invoice) {
+            $module = $invoiceModules[$invoice['family']] ?? null;
+            if ($module === null || $invoice['unavailable'] || $invoice['gl_key'] === '') {
+                continue;
+            }
+            foreach ([$invoice['id'], $invoice['parent_id']] as $id) {
+                if (isset($visibleIds[$id])) {
+                    $invoicesByDocument[$id][$module.':'.$invoice['source_key']] = [
+                        'label' => 'Invoice '.strtoupper($module).' #'.substr($invoice['document'], 3),
+                        'url' => $this->invoiceLink($account, $module, $invoice['source_key'], $f['cutoff']),
+                    ];
+                }
+            }
+        }
         foreach ($visibleRows as &$row) {
-            if(config('v2.ar_workspace')&&$canAr&&in_array($row['family'],['Invoices','IncomingPayments'],true)){
-                $row['ar_url']=route('workspace.show',['module'=>'ar','mode'=>'operational','tab'=>$row['family']==='Invoices'?'Daftar Invoice':'Incoming Payments','source_id'=>$account->sap_data_source_id,'cutoff'=>$f['cutoff'],'currency'=>$account->currency_code,'document_key'=>$row['source_key']]);
+            $row['invoice_links'] = array_values($invoicesByDocument[$row['id']] ?? []);
+            if ($row['invoice_links']) {
+                $row['journal_url'] = $this->allocationJournalLink($account, $f, $row['gl_key']);
             }
-            if(config('v2.ap_workspace')&&$canAp&&in_array($row['family'],['PurchaseInvoices','VendorPayments'],true)){
-                $row['ap_url']=route('workspace.show',['module'=>'ap','mode'=>'operational','tab'=>$row['family']==='PurchaseInvoices'?'Daftar Invoice':'Outgoing Payments','source_id'=>$account->sap_data_source_id,'cutoff'=>$f['cutoff'],'currency'=>$account->currency_code,'document_key'=>$row['source_key']]);
-            }
-        } unset($row);
+        }
+        unset($row);
         app(AuditTrailService::class)->append('bank', 'bank.allocation_documents_viewed', 'bank_account', $account->id, $r->user()->id, $account->company_id, after: ['source_id' => $account->sap_data_source_id, 'environment' => $account->environment, 'counts' => ['visible' => min($perPage, max(0, count($rows) - ($page - 1) * $perPage))]]);
-        return response()->json(['rows' => $visibleRows, 'total' => count($rows), 'page' => $page, 'per_page' => $perPage, 'bank_remaining' => Decimal::sub($bank['amount'], $engine->bankConsumed($tx->id)), 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'private, no-store');
+        return response()->json(['rows' => $visibleRows, 'total' => count($rows), 'page' => $page, 'per_page' => $perPage, 'bank_remaining' => Decimal::sub($bank['amount'], $engine->bankConsumed($tx->id)), 'bank_signed' => $bank['signed'], 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'private, no-store');
         } catch (DomainException $error) {
             if ($error->getMessage()==='BANK_PROJECTION_PENDING') { return response()->json(['pending'=>true,'message'=>'Bukti sumber sedang disiapkan. Menunggu worker rekonsiliasi…','source_revision'=>$r->attributes->get('faros.context')['revision']??null],202)->header('Retry-After','2')->header('Cache-Control','private, no-store'); }
             if ($error->getMessage()==='BANK_PROJECTION_WORKER_REQUIRED') { return response()->json(['message'=>'Worker rekonsiliasi belum dikonfigurasi. Hubungi administrator.'],503)->header('Cache-Control','private, no-store'); }
             return response()->json(['message' => OperationMessage::forCode($error->getMessage())], 422)->header('Cache-Control', 'private, no-store');
         }
+    }
+
+    public function allocationMutations(Request $r)
+    {
+        $f = $r->validate([
+            'account_id' => 'required|integer|min:1', 'snapshot_id' => 'required|uuid', 'cutoff' => 'required|date_format:Y-m-d|before_or_equal:today',
+            'page' => 'nullable|integer|min:1|max:10000', 'q' => 'nullable|string|max:64',
+        ]);
+        $accounts = BankAccount::where('is_active', true);
+        app(\App\Services\GlobalSourceContext::class)->scope($accounts, 'direct');
+        $account = $accounts->findOrFail($f['account_id']);
+        app(AccessControl::class)->authorize($r->user(), 'bank.match.create', $account->company_id);
+        $context = app(SnapshotEvidence::class)->publishedContext($f['snapshot_id'], ['JournalEntries', 'ChartOfAccounts'], $f['cutoff']);
+        $engine = app(BankReconciliation::class);
+        $engine->account($account->id, $context);
+        $rows = BankTransaction::where('bank_account_id', $account->id)->where('company_id', $account->company_id)
+            ->where('environment', $account->environment)
+            ->whereBetween('transaction_date', [app(\App\Services\Reconciliation\SapActivityWindow::class)->start($context), $f['cutoff']])
+            ->when($f['q'] ?? null, function ($q, $search) {
+                $prefix = str_replace(['%', '_'], ['\\%', '\\_'], $search).'%';
+                $reference = hash_hmac('sha256', mb_strtoupper(trim($search)), config('intake.account_hash_key'));
+                $q->where(fn ($matches) => $matches->whereLike('id', $prefix)->orWhere('reference_hash', $reference)
+                    ->orWhereLike('transaction_date', $prefix));
+            })->orderBy('transaction_date', 'desc')->orderBy('id')->simplePaginate(30);
+        $bank = $engine->bankBatch($rows->items(), $f['cutoff']);
+        $used = $engine->bankConsumedBatch(array_keys($bank));
+
+        return response()->json([
+            'rows' => $rows->getCollection()->map(fn (BankTransaction $tx) => [
+                'id' => $tx->id, 'date' => $tx->transaction_date, 'reference' => $tx->reference,
+                'description' => $tx->description, 'signed' => $bank[$tx->id]['signed'],
+                'remaining' => Decimal::sub($bank[$tx->id]['amount'], $used[$tx->id]),
+            ]), 'page' => $rows->currentPage(), 'more' => $rows->hasMorePages(),
+            'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    private function invoiceLink(BankAccount $account, string $module, string $key, string $cutoff, ?string $snapshot = null): string
+    {
+        return route('workspace.show', [
+            'module' => $module, 'mode' => 'operational', 'tab' => 'Daftar Invoice',
+            'source_id' => $account->sap_data_source_id, 'snapshot_id' => $snapshot,
+            'cutoff' => $cutoff, 'currency' => $account->currency_code, 'document_key' => $key,
+        ]);
+    }
+
+    private function allocationJournalLink(BankAccount $account, array $scope, string $glKey): ?string
+    {
+        if (! config('v2.matching') || ! config('v2.matching_workbench')) {
+            return null;
+        }
+
+        return route('workspace.show', [
+            'module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching',
+            'account_id' => $account->id, 'snapshot_id' => $scope['snapshot_id'],
+            'cutoff' => $scope['cutoff'], 'gl_key' => $glKey,
+        ]);
     }
 
     public function page(Request $r, array $definition, string $tab)
@@ -132,7 +246,8 @@ class BankReconciliationController extends Controller
             $access->authorize($r->user(), 'bank.match.view');
         }
         $f = $r->validate(['environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
-        if ($tab === 'Matching') {
+        $bankToGl = $tab === 'Bank-to-GL';
+        if ($tab === 'Matching' || $bankToGl) {
             $f += \App\Http\BankMatchingPeriod::filters($r);
             if (isset($f['period_end'])) {
                 $f['cutoff'] = $f['period_end'];
@@ -149,6 +264,19 @@ class BankReconciliationController extends Controller
         $snapshots = $snapshotScope?->clone()->withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])
             ->inPublicationOrder()->limit(100)->get() ?? collect();
         $snapshot = isset($f['snapshot_id']) ? $snapshotScope?->findOrFail($f['snapshot_id']) : $snapshots->first();
+        $bankGlRange = $bankToGl && isset($f['period_start'], $f['period_end'])
+            ? [$f['period_start'], $f['period_end']] : null;
+        if ($bankToGl && $snapshotScope && ! isset($f['snapshot_id']) && isset($f['cutoff'])) {
+            $covering = $snapshotScope->clone()->withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])
+                ->where('period_start', '<=', $f['cutoff'])
+                ->where('period_end', '>=', $bankGlRange[0] ?? $f['cutoff'])
+                ->inPublicationOrder();
+            $snapshot = (clone $covering)
+                ->where('period_start', '<=', $bankGlRange[0] ?? $f['cutoff'])
+                ->where('period_end', '>=', $f['cutoff'])->first()
+                ?? (clone $covering)->where('period_end', '>=', $f['cutoff'])->first()
+                ?? $covering->first();
+        }
         if ($tab === 'Matching' && ! isset($f['snapshot_id']) && isset($f['period_end'])) {
             $snapshot = $snapshots->first(fn ($s) => $s->period_start <= ($f['period_start'] ?? $f['period_end'])
                 && $s->period_end >= $f['period_end'])
@@ -180,6 +308,11 @@ class BankReconciliationController extends Controller
         }
         $cutoff = $f['cutoff'] ?? $snapshot?->period_end ?? now('Asia/Jakarta')->toDateString();
         $start = $f['period_start'] ?? $snapshot?->period_start ?? min($cutoff, substr($cutoff, 0, 7).'-01');
+        $bankGlCoverageMissing = $bankGlRange !== null && (! $snapshot
+            || $snapshot->period_start > $bankGlRange[1] || $snapshot->period_end < $bankGlRange[0]);
+        if ($bankGlRange !== null && ! $bankGlCoverageMissing) {
+            $cutoff = min($cutoff, $snapshot->period_end);
+        }
         if (isset($f['period_start']) && $start > $cutoff) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'period_start' => 'Tanggal Dari harus sama dengan atau sebelum tanggal Sampai.',
@@ -195,10 +328,21 @@ class BankReconciliationController extends Controller
         if (isset($f['period_start'])) {
             $transactionQuery->where('transaction_date', '>=', $start);
         }
+        $glKey = $r->validate(['gl_key' => ['nullable', 'regex:/^[0-9]{1,20}:[0-9]{1,10}$/D']])['gl_key'] ?? null;
+        $workbenchService = app(\App\Services\Reconciliation\BankMatchingWorkbench::class);
+        $matchingState = app(BankMatchingState::class);
+        $evidenceRuns = ($glKey !== null || ! empty($f['matching_status'])) && $account && $snapshot
+            ? $matchingState->evidenceRuns($account, $snapshot->id, (int) SapDataSource::whereKey($account->sap_data_source_id)->value('version'), app(BankReferenceException::class)->current())
+            : \App\Models\BankMatchingRun::whereRaw('1 = 0');
+        if ($glKey !== null) {
+            abort_unless($tab === 'Matching' && $account && $snapshot && config('v2.matching_workbench') && config('v2.matching'), 404);
+            $transactionQuery->whereIn('id', $workbenchService->bankCandidatesForGl($account, $evidenceRuns, $glKey));
+        }
+        $transactionScope = clone $transactionQuery;
         if (! empty($f['matching_status'])) {
             $status = $f['matching_status'];
             $matching = \App\Models\BankMatchCurrent::select('bank_transaction_id');
-            $freshResults = \App\Models\BankMatchResult::select('id')->whereIn('bank_matching_run_id', \App\Models\BankMatchingRun::select('id')->where('sap_snapshot_id', $snapshot?->id ?? '')->where('cutoff', $cutoff));
+            $freshResults = $matchingState->evidenceResults($evidenceRuns);
             if ($status === 'NEEDS_REVIEW') {
                 $matching->where('workflow_status', '!=', 'ON_HOLD')->where(fn ($q) => $q->whereIn('matching_status', ['NEEDS_REVIEW', 'AMBIGUOUS', 'DISCREPANCY'])->orWhere(fn ($old) => $old->where('workflow_status', '!=', 'FINALIZED')->whereNotNull('bank_match_result_id')->whereNotIn('bank_match_result_id', $freshResults)));
             }
@@ -207,17 +351,19 @@ class BankReconciliationController extends Controller
             if ($status === 'UNMATCHED') { $transactionQuery->where(fn ($q) => $q->whereIn('id', $matching)->orWhereNotIn('id', \App\Models\BankMatchCurrent::select('bank_transaction_id'))); }
             else { $transactionQuery->whereIn('id', $matching); }
         }
-        $glKey = $r->validate(['gl_key' => ['nullable', 'regex:/^[0-9]{1,20}:[0-9]{1,10}$/D']])['gl_key'] ?? null;
-        $workbenchService = app(\App\Services\Reconciliation\BankMatchingWorkbench::class);
-        if ($glKey !== null) {
-            abort_unless($tab === 'Matching' && $account && $snapshot && config('v2.matching_workbench') && config('v2.matching'), 404);
-            $transactionQuery->whereIn('id', $workbenchService->bankCandidatesForGl($account, $snapshot->id, $cutoff, $glKey));
+        $selected = null;
+        if (isset($f['bank_transaction_id'])) {
+            $selected = (clone $transactionQuery)->find($f['bank_transaction_id']);
+            if (! $selected && $tab === 'Matching' && ! empty($f['matching_status'])
+                && $transactionScope->whereKey($f['bank_transaction_id'])->exists()) {
+                return redirect()->to($r->fullUrlWithQuery(['matching_status' => null, 'page' => null, 'candidate_page' => null]));
+            }
+            abort_unless($selected, 404);
         }
-        $bankToGl = $tab === 'Bank-to-GL';
         $transactions = $bankToGl
             ? new LengthAwarePaginator([], 0, 15)
             : (clone $transactionQuery)->orderBy('transaction_date')->orderBy('id')->paginate((int) ($f['per_page'] ?? 15))->withQueryString();
-        $selected = isset($f['bank_transaction_id']) ? (clone $transactionQuery)->findOrFail($f['bank_transaction_id']) : $transactions->first();
+        $selected ??= $transactions->first();
         $engine = app(BankReconciliation::class);
         $evidence = $error = $comparison = $case = $bankGlAnalysis = null;
         $bankGlPending = false;
@@ -225,12 +371,30 @@ class BankReconciliationController extends Controller
         $context = [];
         $workbench = null;
         $deferDisplay = (bool) config('v2.bank_async_display');
-        if ($snapshot && $account) {
+        if ($snapshot && $account && ! $bankGlCoverageMissing) {
             try {
                 if ($tab === 'Bank-to-GL') {
-                    $pages=$r->validate(['bank_gl_page'=>'nullable|integer|min:1|max:2500','gl_gl_page'=>'nullable|integer|min:1|max:2500','day_gl_page'=>'nullable|integer|min:1|max:2500','pair_gl_page'=>'nullable|integer|min:1|max:2500']);
+                    $pages = $r->validate([
+                        'bank_gl_page' => 'nullable|integer|min:1|max:2500',
+                        'gl_gl_page' => 'nullable|integer|min:1|max:2500',
+                        'day_gl_page' => 'nullable|integer|min:1|max:2500',
+                        'pair_gl_page' => 'nullable|integer|min:1|max:2500',
+                        'gl_trace_flow' => 'nullable|in:in,out',
+                        'gl_trace_status' => ['nullable', Rule::in(array_keys(\App\Services\Reconciliation\BankGlTrace::STATUS_LABELS))],
+                        'gl_trace_search' => 'nullable|string|max:100',
+                    ]);
                     $evidence=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$cutoff);
-                    $bankGlAnalysis=app(\App\Services\Reconciliation\BankGlAnalysis::class)->read($r->user(),$account,$snapshot->id,$cutoff,$f['statement_snapshot_id']??null,['bank_page'=>$pages['bank_gl_page']??1,'gl_page'=>$pages['gl_gl_page']??1,'day_page'=>$pages['day_gl_page']??1,'pair_page'=>$pages['pair_gl_page']??1],deferBuild:$deferDisplay);
+                    $bankGlAnalysis = app(\App\Services\Reconciliation\BankGlAnalysis::class)->read(
+                        $r->user(), $account, $snapshot->id, $cutoff, $f['statement_snapshot_id'] ?? null, [
+                            'bank_page' => $pages['bank_gl_page'] ?? 1,
+                            'gl_page' => $pages['gl_gl_page'] ?? 1,
+                            'day_page' => $pages['day_gl_page'] ?? 1,
+                            'pair_page' => $pages['pair_gl_page'] ?? 1,
+                            'trace_flow' => $pages['gl_trace_flow'] ?? null,
+                            'trace_status' => $pages['gl_trace_status'] ?? null,
+                            'trace_search' => $pages['gl_trace_search'] ?? null,
+                        ], deferBuild: $deferDisplay, periodStart: $bankGlRange[0] ?? null,
+                    );
                     $comparison=$bankGlAnalysis['comparison']??null;
                 } elseif (config('v2.matching_workbench') && config('v2.matching') && $tab === 'Matching') {
                     $workbench = $workbenchService->data($r->user(), $account, $snapshot->id, $cutoff, $transactions, $selected, $r->boolean('all_candidates'), $glKey);
@@ -249,7 +413,7 @@ class BankReconciliationController extends Controller
                         $gl['confidence'] = $engine->confidence($selected, $gl);
                         $allCandidates[] = $gl;
                     }usort($allCandidates, fn ($a, $b) => $b['confidence']['score'] <=> $a['confidence']['score'] ?: strcmp($a['key'], $b['key']));
-                }$context = ['payments' => $projection['payments']];
+                }$context = ['payments' => $projection['payments'], 'document_numbers' => \App\Support\SapDocumentNumbers::catalog($projection['documents'])];
                 if (isset($f['statement_snapshot_id'])) {
                     $comparison = $engine->compare($account->id, $snapshot->id, $f['statement_snapshot_id'], $cutoff);
                 }
@@ -266,6 +430,9 @@ class BankReconciliationController extends Controller
                 }
             }
         }
+        if ($bankGlPending && $r->header('X-Faros-Bank-GL') === '1') {
+            return response()->noContent(headers: ['Cache-Control' => 'private, no-store']);
+        }
         $available = null;
         if ($selected && $tab === 'Matching') {
             $available = Decimal::sub(Decimal::abs(Decimal::sub($selected->credit_amount, $selected->debit_amount)), $engine->bankConsumed($selected->id));
@@ -275,9 +442,12 @@ class BankReconciliationController extends Controller
         }
         $page = (int) ($f['candidate_page'] ?? 1);
         $candidates = new LengthAwarePaginator(array_slice($allCandidates, ($page - 1) * 15, 15), count($allCandidates), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'candidate_page']);
-        $cases = $bankToGl
-            ? new LengthAwarePaginator([], 0, 10)
-            : ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->orderByDesc('created_at')->paginate(10, ['*'], 'cases_page')->withQueryString();
+        $caseQuery = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)
+            ->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->orderByDesc('created_at');
+        $cases = $bankToGl ? new LengthAwarePaginator([], 0, 10) : (clone $caseQuery)->paginate(10, ['*'], 'cases_page')->withQueryString();
+        $batchCases = $tab === 'Matching' && $account && config('v2.batch_actions')
+            ? (clone $caseQuery)->whereIn('status', ['draft', 'submitted', 'reviewed', 'changes_requested'])
+                ->paginate(25, ['id', 'status', 'version', 'cutoff'], 'batch_cases_page')->withQueryString() : null;
         if (isset($f['case_id'])) {
             $case = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->findOrFail($f['case_id']);
             foreach ($case->payload['company_ids'] ?? [] as $company) {
@@ -314,7 +484,7 @@ class BankReconciliationController extends Controller
         $module = 'bank';
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
 
-        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlPending', 'bankGlAnalysis', 'bankPeriodAlternative', 'bankPeriodDefaulted', 'periodCoverageWarning', 'glKey')));
+        return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'batchCases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlPending', 'bankGlAnalysis', 'bankGlRange', 'bankGlCoverageMissing', 'bankPeriodAlternative', 'bankPeriodDefaulted', 'periodCoverageWarning', 'glKey')));
     }
 
     public function handoff(Request $r, \App\Services\Reconciliation\BankDocumentHandoff $handoffs)
@@ -332,7 +502,15 @@ class BankReconciliationController extends Controller
 
     public function create(Request $r)
     {
-        $input = $r->only('kind', 'bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key', 'allocations', 'document_allocations', 'allocation_bank_transaction_id', 'left', 'right');
+        $input = $r->only('kind', 'bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key', 'allocations', 'document_allocations', 'allocation_bank_transaction_id', 'manual_allocations', 'manual_evidence', 'left', 'right');
+        $manual = isset($input['manual_allocations']);
+        if ($manual) {
+            abort_unless(config('v2.matching'), 404);
+            $account = $r->validate(['bank_account_id' => 'required|integer|min:1'])['bank_account_id'];
+            $accounts = BankAccount::where('is_active', true);
+            app(\App\Services\GlobalSourceContext::class)->scope($accounts, 'direct');
+            $accounts->findOrFail($account);
+        }
         if (isset($input['allocations'])) {
             $input['allocations'] = array_values(array_filter($input['allocations'], fn ($a) => is_array($a) && ! empty($a['amount'])));
         }
@@ -342,17 +520,39 @@ class BankReconciliationController extends Controller
                 $data = $r->validate(['original_snapshot_id' => 'required|uuid', 'reason' => 'required|string|min:5|max:500', 'request_key' => 'required|uuid']);
                 $case = $workflow->createBankReversal($r->user(), $data['original_snapshot_id'], $data['reason'], $data['request_key']);
             } else {
-                $case = $workflow->createBank($r->user(), $input);
+                $case = $workflow->createBank($r->user(), $input, submitManual: $manual && config('v2.batch_actions'));
             }
 
             $transfer = ($case->payload['kind'] ?? null) === 'transfer';
-            $url = route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => $transfer ? 'Bank-to-GL' : 'Matching', 'case_id' => $case->id, 'account_id' => $case->bank_account_id, 'snapshot_id' => $case->sap_snapshot_id, 'cutoff' => $case->cutoff, 'environment' => $case->environment]);
+            $batchManual = $manual && config('v2.batch_actions');
+            $url = route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => $transfer ? 'Bank-to-GL' : 'Matching', 'case_id' => $batchManual ? null : $case->id, 'account_id' => $case->bank_account_id, 'snapshot_id' => $case->sap_snapshot_id, 'cutoff' => $case->cutoff, 'environment' => $case->environment,
+                'bank_transaction_id' => $manual ? $case->payload['allocations'][0]['bank_transaction_id'] : null]);
 
-            return redirect()->to($url.($transfer ? '#bank-review-approval' : ''))
-                ->with('status', ($case->payload['kind'] ?? null) === 'reversal' ? 'Draft pembalikan tersimpan. Kapasitas dilepas setelah approval independen.' : 'Draft FAROS tersimpan. Belum matched sampai approval independen selesai.');
+            $target = $url.($transfer || ($manual && !$batchManual) ? '#bank-review-approval' : '');
+            $message = ($case->payload['kind'] ?? null) === 'reversal' ? 'Draft pembalikan tersimpan. Kapasitas dilepas setelah approval independen.' : 'Alokasi tersimpan dan perlu review. Status pencocokan mengikuti pasangan dan sisa mutasi.';
+            if ($batchManual) {
+                $message = $case->status === 'submitted' ? 'Alokasi tersimpan dan masuk Batch Approval.' : 'Alokasi tersimpan. Ajukan melalui Batch Approval.';
+            }
+            if ($manual && $r->expectsJson()) {
+                $r->session()->flash('status', $message);
+                return response()->json(['redirect' => $target])->header('Cache-Control', 'private, no-store');
+            }
+            return redirect()->to($target)->with('status', $message);
         } catch (DomainException $e) {
+            if ($manual && $e->getMessage() === 'BANK_ALLOCATION_EVIDENCE_PENDING') {
+                $this->queueAllocationEvidence($r, (int) $input['bank_account_id'], $input['sap_snapshot_id'], $input['cutoff']);
+                $message = 'Bukti SAP sedang disiapkan untuk alokasi.';
+                if ($r->expectsJson()) {
+                    return response()->json(['pending' => true, 'message' => $message], 202)
+                        ->header('Retry-After', '3')->header('Cache-Control', 'private, no-store');
+                }
+                return back()->with('control_error', $message);
+            }
             app(AuditTrailService::class)->append('bank', 'bank.operation_rejected', 'bank_reconciliation', actorId: $r->user()->id, after: ['reason_code' => preg_match('/^(RECON|BANK|DECIMAL)_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'BANK_POLICY_REJECTED']);
 
+            if ($manual && $r->expectsJson()) {
+                return response()->json(['message' => OperationMessage::forCode($e->getMessage())], 422)->header('Cache-Control', 'private, no-store');
+            }
             $redirect = back()->with('control_error', OperationMessage::forCode($e->getMessage()));
             if (($input['kind'] ?? null) === 'transfer') {
                 $redirect->withInput($r->only('kind', 'left', 'right'));
@@ -367,6 +567,11 @@ class BankReconciliationController extends Controller
         $d = $r->validate(['version' => ['required', 'integer', 'min:1']]);
         $ids = app(AccessControl::class)->companyIds($r->user(), 'bank.match.view');
         $c = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->findOrFail($case);
+        if (isset($c->payload['manual_allocations'])) {
+            $scopedCase = ReconciliationCase::query();
+            app(\App\Services\GlobalSourceContext::class)->scope($scopedCase, 'direct');
+            abort_unless($scopedCase->whereKey($case)->exists(), 404);
+        }
         try {
             app(ReconciliationWorkflow::class)->transition($r->user(), $c->id, $action, (int) $d['version']);
 
@@ -374,7 +579,18 @@ class BankReconciliationController extends Controller
                 ? 'Draft dibatalkan dan kapasitas yang dicadangkan dilepas.'
                 : 'Tindakan FAROS tersimpan.');
         } catch (DomainException $e) {
+            if (isset($c->payload['manual_allocations']) && $e->getMessage() === 'BANK_ALLOCATION_EVIDENCE_PENDING') {
+                $this->queueAllocationEvidence($r, $c->bank_account_id, $c->sap_snapshot_id, $c->cutoff);
+                return back()->with('control_error', 'Bukti SAP sedang disiapkan. Ulangi tindakan setelah bukti siap.');
+            }
             return back()->with('control_error', OperationMessage::forCode($e->getMessage()));
         }
+    }
+
+    private function queueAllocationEvidence(Request $r, int $account, string $snapshot, string $cutoff): void
+    {
+        \App\Jobs\WarmBankWorkspaceProjection::dispatch($r->user()->id, $account, $snapshot, $cutoff, projectionKind: 'allocation')
+            ->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
+        app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
     }
 }

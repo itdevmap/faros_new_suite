@@ -1,0 +1,51 @@
+{
+  "date": "2026-12-22",
+  "scope": "GL account name display from authorized local ChartOfAccounts publication",
+  "tests": {
+    "total": 56,
+    "passed": 54,
+    "assertions": 819,
+    "failures": [
+      {
+        "test": "BankDocumentIssuesTest::test_auto_matched_bank_waits_for_same_cutoff_analysis_and_permissions",
+        "reason": "Existing DocEntry expectation differs from current DocNum label"
+      }
+    ],
+    "errors": [
+      {
+        "test": "MasterDataCreditCardTest::test_bank_and_account_management_actions_are_visible_and_audited",
+        "reason": "QA audit_streams lock wait timeout during fixture setup"
+      }
+    ],
+    "new_label_suite": {
+      "passed": 3,
+      "assertions": 18
+    }
+  },
+  "checks": {
+    "php_syntax": "passed",
+    "pint": "passed",
+    "javascript_syntax": "passed",
+    "blade_compilation": 16,
+    "whitespace": "passed"
+  },
+  "production_probe": {
+    "mode": "read-only transaction",
+    "accounts_checked": 62,
+    "names_resolved": 13,
+    "elapsed_ms": 1264,
+    "limitation": "Source publication and permission dependent, no source data printed"
+  },
+  "browser": {
+    "mode": "Synthetic markup with actual application stylesheet, no business requests",
+    "widths": [
+      1366,
+      390
+    ],
+    "account_names_visible": true,
+    "horizontal_overflow": false,
+    "fallback": "Covered by label service behavior; absent from visual fixture"
+  },
+  "database_migration": false,
+  "sap_network_calls": false
+}

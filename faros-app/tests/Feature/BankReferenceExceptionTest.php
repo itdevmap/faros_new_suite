@@ -55,7 +55,9 @@ class BankReferenceExceptionTest extends TestCase
         $case=ReconciliationCase::where('sap_data_source_id',$this->source->id)->sole();$this->assertSame('submitted',$case->status);
         $this->assertSame($before,$this->tx[0]->fresh()->reference);
         $this->assertDatabaseHas('audit_events',['entity_id'=>$case->id,'action'=>'matching.reference_exception_case']);
-        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-03','bank_transaction_id'=>$this->tx[0]->id]))->assertOk()->assertSee('Pengecualian referensi sementara aktif')->assertSee('Rincian skor 90/100')->assertSee('Kecocokan referensi asli belum terbukti');
+        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-03','bank_transaction_id'=>$this->tx[0]->id]))
+            ->assertOk()->assertSee('Pengecualian referensi sementara aktif')
+            ->assertSee('data-bank-allocation-status>Matched', false)->assertDontSee('Rekomendasi Kandidat SAP');
     }
 
     public function test_all_other_candidate_constraints_remain_mandatory(): void

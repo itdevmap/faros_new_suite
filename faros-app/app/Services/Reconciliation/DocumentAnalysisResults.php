@@ -21,8 +21,8 @@ class DocumentAnalysisResults
     public function viewPeriod(array $filters, string $cutoff): ?DocumentAnalysisPeriod
     {
         $period = DocumentAnalysisPeriod::fromInput($filters);
-        $from = $period?->from ?? $filters['date_from'] ?? null;
-        $to = $period?->to ?? $filters['date_to'] ?? null;
+        $from = $filters['date_from'] ?? $period?->from;
+        $to = $filters['date_to'] ?? $period?->to;
         if ($from === null || $to === null) {
             return null;
         }
@@ -42,7 +42,7 @@ class DocumentAnalysisResults
             ->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id', $table.'.id')
                 ->where('action', $module.'.analysis_queued')->orderByDesc('sequence')->limit(1), 'request_sequence')
             ->where('sap_data_source_id', $snapshot->sap_data_source_id)
-            ->where('sap_snapshot_id', $snapshot->id)->where('cutoff', $cutoff)->where('currency_code', $currency)
+            ->whereIn('sap_snapshot_id', app(PublicationIdentity::class)->ids($snapshot))->where('cutoff', $cutoff)->where('currency_code', $currency)
             ->orderByDesc('request_sequence');
     }
 
@@ -121,7 +121,7 @@ class DocumentAnalysisResults
                             })->orWhere(function (Builder $payments) use ($table, $runColumn, $invoiceFamily, $earlierRuns) {
                                 $payments->where('family', '!=', $invoiceFamily);
                                 if ($earlierRuns !== []) {
-                                    $payments->whereNotExists(DB::table($table.' as earlier_payment')->selectRaw('1')
+                                    $payments->whereNotExists(app(AnalysisResultRecords::class)->rows(substr($table, 0, 2), 'earlier_payment')->selectRaw('1')
                                         ->whereIn('earlier_payment.'.$runColumn, $earlierRuns)
                                         ->whereColumn('earlier_payment.family', $table.'.family')
                                         ->whereColumn('earlier_payment.source_key', $table.'.source_key'));

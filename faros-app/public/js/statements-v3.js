@@ -1,4 +1,4 @@
-import { mountShell } from './v3-shell.js';
+import { mountShell } from './v3-shell.js?v=20261222-shared-period';
 
 /* Isolated UI-02 fixture interactions. No email, parser, upload, approval or finance API. */
 export function mount(root, data) {

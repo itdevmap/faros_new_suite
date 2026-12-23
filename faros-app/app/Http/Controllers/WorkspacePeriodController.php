@@ -3,7 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\WorkspacePeriod;
+use App\Models\BankAccount;
+use App\Models\SapSnapshot;
+use App\Services\AccessControl;
+use App\Services\Reconciliation\SnapshotEvidence;
 use Carbon\CarbonImmutable;
+use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -63,6 +68,25 @@ class WorkspacePeriodController extends Controller
             $request->session()->put(WorkspacePeriod::DOCUMENT_SESSION_KEY, $period);
         } elseif ($period['pinned']) {
             $request->session()->forget(WorkspacePeriod::DOCUMENT_SESSION_KEY);
+        }
+
+        if ($module === 'bank' && isset($context['account_id'], $context['snapshot_id'])) {
+            $account = BankAccount::whereKey($context['account_id'])->where('is_active', true)
+                ->where('environment', config('faros.data_partition'))
+                ->whereIn('company_id', app(AccessControl::class)->companyIds($request->user(), 'bank.match.view'))->first();
+            if ($account && SapSnapshot::whereKey($context['snapshot_id'])->where('company_id', $account->company_id)
+                ->where('sap_data_source_id', $account->sap_data_source_id)->where('environment', $account->environment)
+                ->withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])
+                ->where('period_start', '<=', $from)->where('period_end', '>=', $to)->exists()) {
+                try {
+                    app(SnapshotEvidence::class)->publishedContext($context['snapshot_id'], ['JournalEntries', 'ChartOfAccounts'], $to);
+                    $parameters['snapshot_id'] = $context['snapshot_id'];
+                } catch (DomainException $error) {
+                    if (! in_array($error->getMessage(), ['RECON_SNAPSHOT_STALE', 'RECON_SOURCE_OR_CUTOFF'], true)) {
+                        throw $error;
+                    }
+                }
+            }
         }
 
         return redirect()->route('workspace.show', $parameters + WorkspacePeriod::query($module, $period));

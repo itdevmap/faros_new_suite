@@ -3,6 +3,11 @@
 namespace App\Jobs;
 
 use App\Models\User;
+use App\Models\BankAccount;
+use App\Models\SapSnapshot;
+use App\Services\AccessControl;
+use App\Services\Reconciliation\BankIssueSnapshot;
+use App\Services\Reconciliation\BankDisplayReadScope;
 use App\Services\Reconciliation\BankWorkspaceProjection;
 use Illuminate\Contracts\Queue\{ShouldBeUnique, ShouldQueue};
 use Illuminate\Foundation\Queue\Queueable;
@@ -20,7 +25,7 @@ class WarmBankWorkspaceProjection implements ShouldQueue, ShouldBeUnique
     public function __construct(public int $actorId, public int $accountId, public string $snapshotId, public string $cutoff, ?string $scopeVersion = null, string $projectionKind = 'documents') { $this->scopeVersion=$scopeVersion;$this->projectionKind=$projectionKind; }
     public function uniqueId(): string
     {
-        $kind = in_array($this->projectionKind, ['lines', 'daily'], true) ? $this->projectionKind : 'catalog';
+        $kind = in_array($this->projectionKind, ['lines', 'daily', 'allocation'], true) ? $this->projectionKind : 'catalog';
         $accountScope = $kind === 'daily' ? [] : [$this->accountId, $this->scopeVersion];
 
         return hash('sha256', json_encode(['bank-display', app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'), $this->snapshotId, $this->cutoff, $kind, $accountScope]));
@@ -29,9 +34,13 @@ class WarmBankWorkspaceProjection implements ShouldQueue, ShouldBeUnique
     public function handle(): void
     {
         try {
-            if(!in_array($this->projectionKind,['full','documents','lines','partners','daily'],true))throw new \DomainException('BANK_PROJECTION_KIND_INVALID');
+            if(!in_array($this->projectionKind,['full','documents','lines','partners','daily','allocation'],true))throw new \DomainException('BANK_PROJECTION_KIND_INVALID');
             $projection = app(BankWorkspaceProjection::class);
             $actor = User::findOrFail($this->actorId);
+            if ($this->projectionKind === 'allocation') {
+                $this->prepareAllocation($actor);
+                return;
+            }
             $p = $this->projectionKind === 'daily'
                 ? $projection->warmDaily($actor, $this->accountId, $this->snapshotId, $this->cutoff, $this->scopeVersion)
                 : $projection->read($actor, $this->accountId, $this->snapshotId, $this->cutoff,
@@ -49,5 +58,13 @@ class WarmBankWorkspaceProjection implements ShouldQueue, ShouldBeUnique
             $code=$e instanceof \DomainException && preg_match('/^[A-Z_]+$/D',$e->getMessage())?$e->getMessage():'BANK_DISPLAY_PREPARATION_FAILED';
             throw new \RuntimeException($code); // No raw SQL/provider payload in failed job details.
         }
+    }
+
+    private function prepareAllocation(User $actor): void
+    {
+        $account = BankAccount::where('is_active', true)->findOrFail($this->accountId);
+        app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
+        app(BankDisplayReadScope::class)->run(fn () => app(BankIssueSnapshot::class)
+            ->read($account, SapSnapshot::findOrFail($this->snapshotId), $this->cutoff));
     }
 }

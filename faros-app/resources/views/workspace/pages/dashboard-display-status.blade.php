@@ -1,20 +1,18 @@
-@if(in_array($dashboardDisplay['status'] ?? null, ['PREPARING','REFRESHING'], true))
-<div role="status" class="live-feedback" data-dashboard-display-pending data-dashboard-document-revision="{{ $dashboardDisplay['document_revision'] ?? '' }}">
-    @if(($dashboardDisplay['status'] ?? null)==='REFRESHING')
-    <strong data-dashboard-last-verified>Hasil terakhir terverifikasi {{ \Carbon\CarbonImmutable::parse($dashboardDisplay['prepared_at'])->timezone('Asia/Jakarta')->format('d M Y H:i:s') }} WIB tetap ditampilkan untuk sumber dan periode yang sama. {{ !empty($dashboardDisplay['refresh_error'])?'Pemeriksaan ulang belum berhasil; sistem akan mencoba kembali.':'Pemeriksaan ulang berjalan.' }}</strong>
+@if(in_array($dashboardDisplay['status'] ?? null, ['PREPARING','REFRESHING','FAILED','WAITING_MEMORY'], true))
+<p role="status" class="live-feedback" data-dashboard-display-pending data-dashboard-display-state="{{ $dashboardDisplay['status'] }}" data-dashboard-document-revision="{{ $dashboardDisplay['document_revision'] ?? '' }}">
+    <span data-dashboard-display-message>{{ match (true) {
+        ($dashboardDisplay['status'] ?? null) === 'WAITING_MEMORY' => 'FAROS akan memeriksa kembali ringkasan secara otomatis.',
+        ($dashboardDisplay['status'] ?? null) === 'FAILED', !empty($dashboardDisplay['refresh_error']) => 'Pembaruan tertunda. FAROS akan memeriksa kembali.',
+        !empty($dashboardDisplay['partial']) => 'Sebagian ringkasan sudah tersedia. Rincian lainnya sedang disiapkan.',
+        ($dashboardDisplay['status'] ?? null) === 'REFRESHING' => 'Sedang memperbarui ringkasan.',
+        default => 'Sedang menyiapkan ringkasan.',
+    } }}</span>
+    @if(($dashboardDisplay['status'] ?? null) === 'WAITING_MEMORY' && !empty($dashboardDisplay['data']))
+        <span>Angka yang sudah diperiksa tetap ditampilkan.</span>
     @endif
-    <span data-dashboard-display-message>@if(($dashboardDisplay['status']??null)==='REFRESHING')Memperbarui ringkasan secara otomatis. Hasil terakhir tetap terlihat sampai pemeriksaan selesai.@else Menyiapkan ringkasan dari bukti tersimpan. Halaman akan diperbarui otomatis. Angka yang belum terverifikasi tetap belum tersedia.@endif</span>
-    <button type="button" class="control-button" data-dashboard-display-retry>Coba periksa kembali</button>
-</div>
+</p>
 @elseif(($dashboardDisplay['status'] ?? null) === 'WORKER_REQUIRED')
-<p role="status" class="live-feedback">Ringkasan memerlukan worker tampilan. Periksa status worker pada menu SAP / Riwayat.</p>
-@elseif(($dashboardDisplay['status'] ?? null) === 'FAILED')
-<p role="alert" class="live-feedback">Ringkasan belum dapat disiapkan. Periksa status worker pada menu SAP / Riwayat, lalu muat ulang untuk mencoba kembali.</p>
-@elseif(!empty($dashboardDisplay['prepared_at']))
-<p class="control-caption" data-dashboard-display-prepared>Ringkasan disiapkan {{ \Carbon\CarbonImmutable::parse($dashboardDisplay['prepared_at'])->timezone('Asia/Jakarta')->format('d M Y H:i:s') }} WIB. Hak akses dan perubahan bukti diperiksa setiap halaman dibuka.</p>
-@endif
-@if(!empty($dashboardDisplay['partial']))
-<p role="status" class="live-feedback" data-dashboard-partial>@if(!empty($dashboardDisplay['refresh_error']))Pemeriksaan ringkasan lengkap belum berhasil; komponen valid tetap ditampilkan. @endif Ringkasan parsial: saldo AR/AP yang sudah terverifikasi ditampilkan secara mandiri. Arus kas, budget, aktivitas dan alert belum merupakan ringkasan lengkap. Angka kosong tidak dianggap nol.</p>
+<p role="status" class="live-feedback">Persiapan ringkasan sedang tidak aktif.</p>
 @endif
 @foreach(($dashboard['document_portfolio']??[]) as $module=>$portfolio)
     @if(in_array('ANALYSIS_CAPACITY_LIMIT',$portfolio['issues']??[],true))
@@ -23,6 +21,6 @@
     @if(in_array('ANALYSIS_QUEUE_RETRY_EXHAUSTED',$portfolio['issues']??[],true))
     <p role="alert" class="live-feedback">Analisis {{ strtoupper((string)$module) }} belum berhasil setelah pemulihan antrean. Periksa riwayat analisis pada menu Rekonsiliasi {{ strtoupper((string)$module) }}; angka yang belum terbukti tidak dianggap nol.</p>
     @elseif(in_array('ANALYSIS_MISSING',$portfolio['issues']??[],true))
-    <p role="status" class="live-feedback">Analisis {{ strtoupper((string)$module) }} untuk sumber dan periode ini belum tersedia. Finance yang memiliki izin analisis perlu memeriksa sumbernya pada menu Rekonsiliasi {{ strtoupper((string)$module) }}.</p>
+    <p role="status" class="live-feedback">Analisis {{ strtoupper((string)$module) }} belum tersedia. Buka menu Rekonsiliasi {{ strtoupper((string)$module) }} untuk melihat rinciannya.</p>
     @endif
 @endforeach

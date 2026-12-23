@@ -71,21 +71,28 @@ class DashboardDisplayVersion
         }
         $entities = $snapshots->all();
         foreach (['ar', 'ap'] as $module) {
-            $runs = DocumentAnalysisPeriod::fullRuns(DB::table($module.'_analysis_runs'), $module)->whereIn('sap_data_source_id', $sources);
+            $runs = DB::table($module.'_analysis_runs')->whereIn('sap_data_source_id', $sources);
+            if (empty($input['period_start'])) { DocumentAnalysisPeriod::fullRuns($runs, $module); }
             $ids = (clone $runs)->pluck('id');
             $entities = array_merge($entities, $ids->all());
-            $parts[$module.'_runs'] = $this->digest($module.'_analysis_runs', $runs);
+            $parts[$module.'_runs'] = $this->digest($module.'_analysis_runs', clone $runs);
             $selected = [];
             foreach ($sources as $sourceId) {
                 $snapshot = \App\Models\SapSnapshot::query()->where('sap_data_source_id', $sourceId)->where('period_start', '<=', $input['cutoff'])->where('period_end', '>=', $input['cutoff'])->toBase()
                     ->select('id')->selectSub(DB::table('audit_events')->select('sequence')->whereColumn('entity_id', 'sap_snapshots.id')->where('action', 'sync.completed')->orderByDesc('sequence')->limit(1), 'publication_sequence')
                     ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
                 if (!$snapshot) { continue; }
+                if (!empty($input['period_start'])) {
+                    $selected = array_merge($selected, (clone $runs)->where('sap_data_source_id', $sourceId)
+                        ->where('sap_snapshot_id', $snapshot->id)->where('cutoff', $input['cutoff'])
+                        ->where('currency_code', $input['currency'])->where('status', 'completed')->pluck('id')->all());
+                    continue;
+                }
                 $run = (clone $runs)->where('sap_data_source_id', $sourceId)->where('sap_snapshot_id', $snapshot->id)->where('cutoff', $input['cutoff'])->where('currency_code', $input['currency'])
                     ->select('id')->selectSub(DB::table('audit_events')->select('sequence')->whereColumn('entity_id', $module.'_analysis_runs.id')->where('action', $module.'.analysis_queued')->orderByDesc('sequence')->limit(1), 'request_sequence')->orderByDesc('request_sequence')->first();
                 if ($run) { $selected[] = $run->id; }
             }
-            $parts[$module.'_results'] = $this->digest($module.'_document_results', DB::table($module.'_document_results')->whereIn($module.'_analysis_run_id', $selected));
+            $parts[$module.'_results'] = $this->digest($module.'_document_results', app(\App\Services\Reconciliation\AnalysisResultRecords::class)->rows($module)->whereIn($module.'_analysis_run_id', $selected));
         }
         $parts['publication_proofs'] = $this->digest('audit_events', DB::table('audit_events')->whereIn('entity_id', $entities)
             ->whereIn('action', ['sync.completed', 'sync.coverage', 'ar.analysis_queued', 'ar.analysis_completed', 'ap.analysis_queued', 'ap.analysis_completed']));
@@ -110,12 +117,15 @@ class DashboardDisplayVersion
             // DISTINCT prevents derived merging: materialize this identity set
             // once, rather than executing an IN/UNION per unrelated audit row.
             $entitySet=DB::query()->fromSub($auditEntities,'audit_candidates')->select('evidence_entity')->distinct();
-            $proofs=DB::table('audit_events')->leftJoinSub($entitySet,'display_entities',fn($join)=>$join->on('audit_events.entity_id','=','display_entities.evidence_entity'));
+            $proofs = DB::table('audit_events');
             $parts['workflow_proofs'] = $this->digest('audit_events', $proofs->where(function ($q) {
                 foreach (['recon.', 'cash.', 'statement.', 'parse.', 'scan.', 'import.', 'intake.', 'matching.', 'ar.', 'ap.', 'bank.gl_opening_', 'approval.', 'testing.workflow_exception_used'] as $prefix) {
                     $q->orWhere('action', 'like', $prefix.'%');
                 }
-            })->where('action', 'not like', '%viewed')->whereNotIn('action',['ar.analysis_started','ap.analysis_started'])->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereNotNull('display_entities.evidence_entity')->orWhereIn('entity_id',$entities)));
+            })->where('action', 'not like', '%viewed')->whereNotIn('action',['ar.analysis_started','ap.analysis_started'])
+                ->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereIn('entity_id', $entities)
+                    ->orWhereExists(DB::query()->fromSub($entitySet, 'display_entities')->selectRaw('1')
+                        ->whereColumn('display_entities.evidence_entity', 'audit_events.entity_id'))));
             // File-backed opening evidence and original uploads must invalidate a
             // display when removed/changed, even without a business DB mutation.
             foreach (DB::table('statement_imports')->whereIn('company_id', $companies)->pluck('private_path') as $path) {
@@ -164,9 +174,16 @@ class DashboardDisplayVersion
         // digest above. Inserted/removed rows force canonical revalidation.
         // All selected fields are covered by the existing unique identity index.
         if (in_array($table, ['ar_document_results', 'ap_document_results'], true)) { $columns = ['id',substr($table,0,2).'_analysis_run_id','family','source_key']; }
-        // Immutable audit identities bind the signed original event. All events
-        // in the query remain included; this is not a max/count approximation.
-        if ($table === 'audit_events' && ($this->guards['audit'] ?? false)) { $columns = ['id','sequence','event_hash']; }
+        // The installed UPDATE/DELETE guards make the audit set append-only.
+        // Every added matching row changes its exact count, even an invalid
+        // lower sequence. Parent membership/filter changes are independently
+        // bound by the complete table digests above. Financial readers continue
+        // authenticating the original proofs; this stamp only invalidates UI.
+        if ($table === 'audit_events' && ($this->guards['audit'] ?? false)) {
+            $stamp = $query->reorder()->selectRaw('COUNT(*) AS total, MAX(sequence) AS last_sequence')->first();
+
+            return hash('sha256', json_encode(['append-only-audit-v1', $stamp], JSON_THROW_ON_ERROR));
+        }
         $quoted = array_map(function ($c) {
             $name = '`'.str_replace('`', '``', $c).'`';
             // Hash the complete stored bytes before JSON framing. Large encrypted
@@ -180,7 +197,10 @@ class DashboardDisplayVersion
             $module=substr($table,0,2);
             // The existing unique identity index gives a complete deterministic
             // order without sorting large document indexes on each navigation.
-            $query->forceIndex($module.'_doc_identity')->orderBy($module.'_analysis_run_id')->orderBy('family')->orderBy('source_key');
+            if (!app(\App\Services\Reconciliation\AnalysisResultRecords::class)->ready()) {
+                $query->forceIndex($module.'_doc_identity');
+            }
+            $query->orderBy($module.'_analysis_run_id')->orderBy('family')->orderBy('source_key');
             foreach ($query->select($columns)->cursor() as $row) { hash_update($hash, json_encode((array) $row, JSON_THROW_ON_ERROR)); }
             return hash_final($hash);
         }

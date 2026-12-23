@@ -1,0 +1,352 @@
+/* Shared content insets across FAROS workspaces. */
+@media screen {
+    #premium-shell {
+        --faros-panel-padding: 12px;
+        --faros-section-gap: 12px;
+        --faros-content-gap: 8px;
+        --faros-work-panel-height: clamp(28rem, 64svh, 42rem);
+        --shell-padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main {
+        padding-inline: var(--faros-panel-padding);
+        padding-bottom: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .v3-card, .control-card, .ar-card, .wcw-panel, .cc-panel,
+        .ops-workflow-panel, .bank-balance-overview, .bank-worker-panel,
+        .sap-worker-panel, .management-note, .bank-issue-detail
+    ) {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .v3-kpi, .v2-kpi, .ar-kpi, .d2-kpi, .management-kpis article,
+        .bank-balance-totals > div, .sap-policy-panels > section,
+        .ar-portfolio-metrics > a, .ar-aging-summary > a, .v3-budget-stats,
+        .bank-gl-metric, .bank-document-rollup-grid > div
+    ) {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .control-filter, .canonical-source-filters, .canonical-settings,
+        .wcw-filters, .cc-filters, .d2-filters, .rc-filters,
+        .ar-source-analysis, .ar-automation-status, .ar-portfolio-summary,
+        .wcw-formula, .wcw-total, .management-note, .ar-task-detail,
+        .wb-remaining, .wb-impact, .wb-progress, .wb-reference-notice, .cc-scope
+    ) {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .wb-grid, .wb-operations, .bank-gl-workspace, .bank-gl-analysis,
+        .bank-gl-filter-grid, .ar-work-grid, .ar-summary-row, .ar-bottom-grid,
+        .canonical-bank-grid, .canonical-documents-grid, .canonical-detail-stack,
+        .canonical-wc-primary, .canonical-wc-lower, .d2-main-grid, .d2-right,
+        .d2-bottom-grid, .v2-matching-grid, .v2-insight-grid, .v3-kpis,
+        .v2-kpis, .ar-kpis, .d2-kpis, .ops-grid, .rc-workspace
+    ) {
+        gap: var(--faros-section-gap);
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(.v3-card-heading, .ar-card-title) {
+        margin-top: 0;
+        margin-bottom: var(--faros-content-gap);
+    }
+
+    /* These cards use separate header and body containers. */
+    #premium-shell .v3-workspace .v3-main :is(.wb-card:has(> .wb-card-header), .d2-card) {
+        padding: 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .wb-card-header, .wb-search, .wb-list-footer, .d2-card > header,
+        .bank-document-results-heading, .bank-document-rollup, .bank-document-empty
+    ) {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(.wb-detail-hero, .wb-box) {
+        padding: var(--faros-panel-padding);
+        margin: var(--faros-section-gap);
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-recommendation-evidence {
+        display: grid;
+        gap: var(--faros-section-gap);
+        padding: 0 var(--faros-panel-padding) var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-recommendation-evidence .wb-box {
+        margin: 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .wb-facts, .wb-reason, .wb-decision-actions, .wb-allocation-disclosure,
+        .wb-list > .canonical-source-filters
+    ) {
+        margin-inline: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-facts > div {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .d2-donut-panel, .d2-followups, .d2-history, .d2-bars
+    ) {
+        padding: 0 var(--faros-panel-padding) var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main .d2-filter-drawer {
+        margin-inline: var(--faros-panel-padding);
+        padding-inline: 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main .d2-filter-drawer .d2-filters {
+        margin-inline: 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .control-dialog, .ma-dialog, .wcw dialog, .bank-movement-detail
+    ) {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(.bank-document-modal, .statement-inbox-dialog) {
+        padding: 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .bank-document-modal > header, .bank-document-modal-body,
+        .statement-inbox-dialog-header, .statement-inbox-dialog-body
+    ) {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main .bank-monitoring-kpis .v2-kpi {
+        padding: 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main .bank-monitoring-kpis .v2-kpi > a {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell :is(.v3-popover, .v3-heading-info-panel, .canonical-menu-panel, .v3-context-panel.is-open) {
+        padding: var(--faros-panel-padding);
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list > .wb-card-header {
+        padding-block: 8px;
+    }
+
+    #premium-shell .wb-detail[aria-busy="true"] > :not(.wb-card-header):not(.wb-detail-loading),
+    #premium-shell .wb-detail[aria-busy="true"] .wb-detail-nav {
+        visibility: hidden;
+    }
+
+    #premium-shell .wb-detail-loading {
+        position: sticky;
+        top: 50%;
+        z-index: 3;
+        height: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        color: var(--v3-muted);
+        font-size: 12px;
+        pointer-events: none;
+    }
+
+    #premium-shell .wb-detail-loading > * {
+        flex: none;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-search {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(90px, .75fr) auto;
+        gap: 6px;
+        padding-block: 6px;
+        align-items: center;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-search > label {
+        min-width: 0;
+        margin: 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-search :is(input, select, button) {
+        min-height: 30px;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list > .wb-list-tools {
+        display: block;
+        margin: 0 var(--faros-panel-padding) 6px;
+        padding: 5px 8px;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list-tools > summary {
+        cursor: pointer;
+        font-size: 11px;
+        line-height: 1.5;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list-tools > summary span {
+        color: var(--v3-muted);
+        font-weight: 400;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list-tools > .control-filter {
+        padding: 8px 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list-tools > form:not(.control-filter) {
+        display: inline-block;
+        margin: 6px 0;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list-footer {
+        padding-block: 6px;
+        gap: 4px 8px;
+    }
+
+    #premium-shell .v3-workspace .v3-main .ar-invoice-list-controls {
+        min-width: 0;
+        margin-bottom: 6px;
+    }
+
+    #premium-shell .v3-workspace .v3-main .ar-invoice-list-controls .ar-status-tabs {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        gap: 6px;
+        padding-block: 4px;
+        margin: 0;
+        scrollbar-width: thin;
+    }
+
+    #premium-shell .v3-workspace .v3-main .ar-status-tabs > :is(a, span) {
+        flex: none;
+        white-space: nowrap;
+    }
+
+    #premium-shell .v3-workspace .v3-main .ar-filters form:first-of-type {
+        margin-block: 6px;
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(
+        .ar-summary-row, .ar-bottom-grid, .wb-operations,
+        .canonical-bank-grid, .canonical-documents-grid, .v2-insight-grid
+    ) {
+        align-items: stretch;
+        height: auto;
+    }
+
+    #premium-shell .v3-workspace .v3-main :is(.ar-summary-row, .ar-bottom-grid) > .ar-card {
+        align-self: stretch;
+        height: auto;
+        max-height: none;
+    }
+
+    @container (min-width: 766px) {
+        #premium-shell .v3-workspace .v3-main .ar-work-grid {
+            align-items: stretch;
+        }
+
+        #premium-shell .v3-workspace .v3-main .ar-work-grid > :is(.ar-invoice-list, .ar-detail) {
+            display: flex;
+            flex-direction: column;
+            height: var(--faros-work-panel-height);
+            max-height: var(--faros-work-panel-height);
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        #premium-shell .v3-workspace .v3-main .ar-invoice-list > :is(.ar-card-title, .ar-invoice-list-controls, .ar-pagination),
+        #premium-shell .v3-workspace .v3-main .ar-detail > :is(h2, .ar-detail-footer) {
+            flex: none;
+        }
+
+        #premium-shell .v3-workspace .v3-main .ar-invoice-list > .ar-table-scroll,
+        #premium-shell .v3-workspace .v3-main .ar-detail > .ar-detail-content {
+            flex: 1 1 0;
+            min-height: 0;
+            max-height: none;
+            overflow: auto;
+        }
+    }
+
+    @container (min-width: 1040px) {
+        #premium-shell .v3-workspace .v3-main .ar-work-grid > .ar-filters {
+            height: var(--faros-work-panel-height);
+            max-height: var(--faros-work-panel-height);
+            overflow: auto;
+        }
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-grid {
+        --faros-bank-panel-height: clamp(34rem, 84svh, 58rem);
+    }
+
+    /* The list owns the available height at every breakpoint. Only its rows
+       scroll; shared compact-table limits must not shorten this work panel. */
+    #premium-shell .v3-workspace .v3-main .wb-grid > .wb-list {
+        display: flex;
+        flex-direction: column;
+        height: var(--faros-bank-panel-height);
+        min-height: 0;
+        max-height: var(--faros-bank-panel-height);
+        overflow: auto;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list > :not(.wb-table-wrap) {
+        flex: none;
+    }
+
+    #premium-shell .v3-workspace .v3-main .wb-list > .wb-table-wrap {
+        --workspace-scroll-height: none;
+        flex: 1 1 0;
+        min-height: 8rem;
+        max-height: none;
+        max-block-size: none;
+        overflow: auto;
+    }
+
+    @media (min-width: 1101px) {
+        #premium-shell .v3-workspace .v3-main .wb-grid {
+            align-items: stretch;
+        }
+
+        #premium-shell .v3-workspace .v3-main .wb-grid > .wb-detail {
+            height: var(--faros-bank-panel-height);
+            min-height: 0;
+            max-height: var(--faros-bank-panel-height);
+        }
+
+        #premium-shell .v3-workspace .v3-main .wb-detail {
+            overflow: auto;
+            scrollbar-gutter: stable;
+        }
+
+        #premium-shell .v3-workspace .v3-main .wb-detail > .wb-card-header {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+    }
+
+    @media (max-width: 760px) {
+        #premium-shell {
+            --faros-panel-padding: 10px;
+            --faros-section-gap: 10px;
+        }
+
+        #premium-shell .v3-workspace .v3-main .d2-kpi > .d2-icon {
+            top: var(--faros-panel-padding);
+            left: var(--faros-panel-padding);
+        }
+    }
+}

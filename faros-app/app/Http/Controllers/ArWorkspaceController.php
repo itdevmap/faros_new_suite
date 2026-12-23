@@ -23,6 +23,7 @@ class ArWorkspaceController extends Controller {
 
     public function page(Request $r,array $definition,string $tab){
         $this->enabled();$f=$this->filters($r);$f['balance_basis']??='snapshot';
+        $f = \App\Http\WorkspacePeriod::documentFilters($r, 'ar', $f);
         \App\Http\WorkspacePeriod::rememberAnalysis($r, $f);
         $search = app(\App\Http\WorkspaceDocumentSearch::class)->query($r, 'ar', $f['search'] ?? null);
         $handoff = null;
@@ -37,13 +38,18 @@ class ArWorkspaceController extends Controller {
             }
         }
         try{
-            if(config('performance.prepared_workspaces') && app(\App\Services\EvidencePayloadStore::class)->schemaReady()){
+            if(app(\App\Services\EvidencePayloadStore::class)->schemaReady()){
                 $f['_pagination']=$r->validate(['page'=>'nullable|integer|min:1|max:100000','tasks_page'=>'nullable|integer|min:1|max:100000','cases_page'=>'nullable|integer|min:1|max:100000']);
-                $display=app(\App\Services\Reconciliation\DocumentWorkspaceDisplay::class)->read('ar',$r->user(),$f,$tab,$search);
-                if($r->boolean('display_status'))return response(json_encode(['status'=>!empty($display['refreshing'])?'PREPARING':$display['status']],JSON_THROW_ON_ERROR),200,['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
-                if($display['status']!=='READY')return response()->view('workspace.pages.document-workspace-preparing',['definition'=>$definition,'module'=>'ar','operational'=>true,'preview'=>[],'display'=>$display,'tab'=>$tab])->header('Cache-Control','private, no-store');
-                $data=$display['data'];$data['documentDisplay']=array_intersect_key($display,array_flip(['status','at','refreshing','refresh_error']));
-                app(\App\Services\Reconciliation\DocumentWorkspaceAccessAudit::class)->record('ar',$r->user(),count($data['sources'])===1?$data['sources']->first()->company_id:null,$display['scope']);
+                $synchronous = ! config('performance.prepared_workspaces');
+                $display=app(\App\Services\Reconciliation\DocumentWorkspaceDisplay::class)->read('ar',$r->user(),$f,$tab,$search,synchronous:$synchronous);
+                if ($synchronous && $display['status'] === 'SUPERSEDED') {
+                    $data = app(ArWorkspace::class)->data($r->user(), $f, $tab, $search);
+                } else {
+                    if($r->boolean('display_status'))return response(json_encode(['status'=>!empty($display['refreshing'])?'PREPARING':$display['status']],JSON_THROW_ON_ERROR),200,['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
+                    if($display['status']!=='READY')return response()->view('workspace.pages.document-workspace-preparing',['definition'=>$definition,'module'=>'ar','operational'=>true,'preview'=>[],'display'=>$display,'tab'=>$tab])->header('Cache-Control','private, no-store');
+                    $data=$display['data'];$data['documentDisplay']=array_intersect_key($display,array_flip(['status','at','refreshing','refresh_error']));
+                    app(\App\Services\Reconciliation\DocumentWorkspaceAccessAudit::class)->record('ar',$r->user(),count($data['sources'])===1?$data['sources']->first()->company_id:null,$display['scope']);
+                }
             }else{$data=app(ArWorkspace::class)->data($r->user(),$f,$tab,$search);}
         }catch(DomainException $e){app(AuditTrailService::class)->append('ar','ar.operation_rejected','ar_workspace',actorId:$r->user()->id,after:['reason_code'=>'AR_READ_REFUSED']);abort(409,OperationMessage::forCode('AR_ANALYSIS_INTEGRITY'));}
         $data['sourceRefreshes']=\App\Models\SapSyncRun::whereIn('sap_data_source_id',$data['sources']->pluck('id'))->where('coverage_mode','ar_open_items')->whereIn('status',['queued','running'])->get(['id','sap_data_source_id','status','fetched_count']);
@@ -59,21 +65,12 @@ class ArWorkspaceController extends Controller {
         $data['companiesById'] = Company::whereIn('id', $data['runsById']->pluck('company_id')->unique())
             ->get(['id', 'company_code', 'company_name'])->keyBy('id');
         $selectedRun = $data['runsById']->get($data['selected']?->ar_analysis_run_id);
-        $bankLinks=[];$selected=$data['selectedData'];
-        $paymentKeys = $selected === null ? [] : ($selected['family'] === 'IncomingPayments'
-            ? [$selected['source_key']]
-            : array_values(array_unique(array_column(array_filter($selected['applications'], fn ($a) => $a['kind'] === 'payment'), 'source_key'))));
-        if ($paymentKeys && $selectedRun && app(AccessControl::class)->allows($r->user(), 'bank.match.view', $selectedRun->company_id)) {
-            foreach(\App\Models\ReconciliationSnapshot::where('module','bank')->where('sap_data_source_id',$selectedRun->sap_data_source_id)->where('cutoff','<=',$data['cutoff'])->orderByDesc('approved_at')->limit(100)->get() as $s){
-                $bankCase=ReconciliationCase::findOrFail($s->reconciliation_case_id);app(ReconciliationWorkflow::class)->integrity($bankCase);
-                if($bankCase->status!=='approved'||!hash_equals($s->content_hash,app(\App\Services\Reconciliation\SnapshotEvidence::class)->hash($s->payload))||$bankCase->content_hash!==$s->content_hash){throw new DomainException('AR_BANK_TRACE_INTEGRITY');}
-                foreach(['company_id','sap_data_source_id','environment','company_db','sap_snapshot_id','cutoff','currency_code'] as $field){if($s->$field!==$bankCase->$field){throw new DomainException('AR_BANK_TRACE_INTEGRITY');}}
-                app(\App\Services\Reconciliation\MatchingEvidence::class)->event('recon.snapshot_completed',$s->id,$s->content_hash);
-                foreach($s->payload['document_evidence']??[] as $d){if(($d['family']??null)==='IncomingPayments'&&in_array((string)($d['source_key']??''),$paymentKeys,true)){$bankLinks[]=['snapshot_id'=>$s->id,'case_id'=>$s->reconciliation_case_id,'account_id'=>$s->payload['account_id'],'cutoff'=>$s->cutoff];}}
-            }
-        }
+        $bankLinksByDocument = app(\App\Services\Reconciliation\InvoiceBankTrace::class)->forPage('ar', $r->user(), $data);
+        $bankLinks = $bankLinksByDocument[$data['selected']?->id] ?? [];
         $assignees=[];if($task&&app(AccessControl::class)->allows($r->user(),'ar.review',$task->company_id)){foreach(User::where('is_active',true)->limit(200)->get() as $u){if(app(AccessControl::class)->allows($u,'ar.reconcile',$task->company_id)&&app(AccessControl::class)->allows($u,'ar.view',$task->company_id)){$assignees[]=$u;}}}
-        return view('workspace.pages.ar-workspace',$data+['searchQuery'=>$search,'handoff'=>$handoff,'arEnhanced'=>true,'definition'=>$definition,'module'=>'ar','operational'=>true,'preview'=>['company'=>'Sesuai hak akses','as_of'=>$data['cutoff']],'case'=>$case,'task'=>$task,'resolutionResultId'=>$resolutionResultId,'assignees'=>$assignees,'bankLinks'=>$bankLinks,'selectedRun'=>$selectedRun,'error'=>null]);
+        $data = app(\App\Services\Reconciliation\DocumentDisplayNumbers::class)->page('ar', $r->user(), $data);
+        $data['taskDocNums'] = app(\App\Services\Reconciliation\DocumentDisplayNumbers::class)->tasks('ar', $r->user(), [...$data['tasks']->items(), $task], $data['runsById']);
+        return view('workspace.pages.ar-workspace',$data+['searchQuery'=>$search,'handoff'=>$handoff,'arEnhanced'=>true,'definition'=>$definition,'module'=>'ar','operational'=>true,'preview'=>['company'=>'Sesuai hak akses','as_of'=>$data['cutoff']],'case'=>$case,'task'=>$task,'resolutionResultId'=>$resolutionResultId,'assignees'=>$assignees,'bankLinks'=>$bankLinks,'bankLinksByDocument'=>$bankLinksByDocument,'selectedRun'=>$selectedRun,'error'=>null]);
     }
     private function refused(DomainException $e){$code=preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'AR_OPERATION_REFUSED';app(AuditTrailService::class)->append('ar','ar.operation_rejected','ar_workspace',actorId:auth()->id(),after:['reason_code'=>$code]);return back()->with('control_error',OperationMessage::forCode($code));}
     public function analyze(Request $r)
@@ -93,7 +90,7 @@ class ArWorkspaceController extends Controller {
                 'module' => 'ar', 'mode' => 'operational', 'tab' => 'Matching Workspace',
                 'source_id' => $run->sap_data_source_id, 'snapshot_id' => $run->sap_snapshot_id,
                 'cutoff' => $run->cutoff, 'currency' => $run->currency_code,
-            ] + $period)->with($run->status === 'failed' ? 'control_error' : 'status', $message);
+            ] + \App\Http\WorkspacePeriod::documentQuery($r) + $period)->with($run->status === 'failed' ? 'control_error' : 'status', $message);
         } catch (DomainException $e) {
             return $this->refused($e);
         }

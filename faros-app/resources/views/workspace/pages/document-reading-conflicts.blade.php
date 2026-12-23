@@ -3,7 +3,7 @@
 @foreach($selectedData['reading_conflicts'] as $conflict)
 <dl class="ar-detail-facts">
 @if($conflict['kind']==='PAYMENT_CAPACITY')
-<dt>DocEntry pembayaran</dt><dd>#{{ $conflict['source_key'] }}</dd>
+<dt>DocNum pembayaran</dt><dd>{{ \App\Support\SapDocumentNumbers::related($selectedData, $module === 'ar' ? 'IncomingPayments' : 'VendorPayments', $conflict['source_key']) }}</dd>
 <dt>Aplikasi pada akun kontrol</dt><dd><span class="faros-amount">{{ $money($conflict['allocated_in_control']) }}</span></dd><dt>Kapasitas jurnal kontrol</dt><dd><span class="faros-amount">{{ $money($conflict['journal_capacity']) }}</span></dd>
 <dt>Jumlah aplikasi native</dt><dd><span class="faros-amount">{{ $money($conflict['native_applied']) }}</span></dd><dt>Kas / instrumen pembayaran</dt><dd><span class="faros-amount">{{ $money($conflict['native_total']) }}</span></dd>
 <dt>Selisih aplikasi − jurnal</dt><dd><span class="faros-amount">{{ $money($conflict['journal_capacity']!==null?\App\Support\Decimal::sub($conflict['allocated_in_control'],$conflict['journal_capacity']):null) }}</span></dd>

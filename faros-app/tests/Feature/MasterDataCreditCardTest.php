@@ -160,7 +160,9 @@ class MasterDataCreditCardTest extends TestCase
         $admin = $this->actor('system_admin', $company);
         $this->actingAs($admin)->get('/workspace/master-data')->assertOk()
             ->assertSeeInOrder(['title="Dashboard"', 'title="Dokumen Bank"',
-                'title="Otorisasi &amp; Audit"', 'title="Master Data"', 'title="Gambar Referensi"'], false)
+                'title="Otorisasi &amp; Audit"', 'title="Master Data"'], false)
+            ->assertDontSee('title="Gambar Referensi"', false)
+            ->assertSee('id="v3-reference-info"', false)
             ->assertDontSee('data-nav-item="bank"', false)
             ->assertDontSee('data-nav-item="email-inbox"', false)
             ->assertDontSee('data-nav-item="credit-cards"', false)

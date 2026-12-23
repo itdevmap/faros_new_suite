@@ -1,9 +1,9 @@
 <div class="bank-gl-controls">
-    <details class="bank-gl-disclosure bank-gl-filters" @if($errors->hasAny(['account_id', 'snapshot_id', 'cutoff', 'statement_snapshot_id'])) open @endif>
+    <details class="bank-gl-disclosure bank-gl-filters" @if($errors->hasAny(['account_id', 'snapshot_id', 'statement_snapshot_id'])) open @endif>
         <summary>
             <span>Rekening &amp; periode</span>
             @if($account)
-                <small>{{ $account->bank_code }} · ••••{{ $account->last_six }} · {{ $account->currency_code }} · Cut-off {{ $cutoff }}</small>
+                <small>{{ $account->bank_code }} · ••••{{ $account->last_six }} · {{ $account->currency_code }}</small>
             @endif
         </summary>
         <div class="bank-gl-filter-grid">
@@ -18,6 +18,10 @@
                         @foreach(['mode'=>'operational', 'tab'=>'Bank-to-GL', 'environment'=>$environment, 'account_id'=>$account->id, 'snapshot_id'=>$snapshot->id, 'cutoff'=>$cutoff] as $name => $value)
                             <input type="hidden" name="{{ $name }}" value="{{ $value }}">
                         @endforeach
+                        @if($bankGlRange ?? null)
+                            <input type="hidden" name="period_start" value="{{ $bankGlRange[0] }}">
+                            <input type="hidden" name="period_end" value="{{ $bankGlRange[1] }}">
+                        @endif
                         <label>Periode rekening koran
                             <select name="statement_snapshot_id">
                                 <option value="">Otomatis · periode terbaru yang tercakup</option>

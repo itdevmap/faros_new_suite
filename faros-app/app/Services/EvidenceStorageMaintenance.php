@@ -42,7 +42,7 @@ class EvidenceStorageMaintenance
             DB::table('evidence_payload_transitions')->insert($transitions);
             $ids=array_keys($pointers);$placeholders=implode(',',array_fill(0,count($ids),'?'));
             DB::update('UPDATE `'.$table.'` SET payload=CASE id '.implode(' ',$when).' END WHERE id IN ('.$placeholders.')',array_merge($params,$ids));
-            foreach($class::whereIn('id',$ids)->get() as $fresh){
+            foreach($class::withoutGlobalScopes()->whereIn('id',$ids)->get() as $fresh){
                 $hash=$kind==='sap'?hash('sha256',json_encode($fresh->payload,JSON_THROW_ON_ERROR)):app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($fresh->payload);
                 if(!hash_equals($kind==='sap'?$fresh->version_hash:$fresh->payload_hash,$hash))throw new DomainException('STORAGE_ROUNDTRIP_INTEGRITY');
                 $out['converted']++;

@@ -10,7 +10,7 @@ final class ViewLoadBudget
 {
     public const MILLISECONDS = 1000;
 
-    public const MODULES = ['statements', 'bank', 'ar', 'ap'];
+    public const MODULES = ['statements', 'bank', 'ar', 'ap', 'sap', 'master-data', 'administration', 'working-capital'];
 
     private const PENDING = [
         'data-dashboard-display-pending', 'data-bank-difference-pending="1"',

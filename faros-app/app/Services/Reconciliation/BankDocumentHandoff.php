@@ -142,7 +142,7 @@ class BankDocumentHandoff
         $engine->account($account->id, $evidence);
         $bank = $engine->bank($transaction, $cutoff);
         $direction = Decimal::cmp($bank['signed'], '0');
-        if ($run->status !== 'completed' || $run->cutoff !== $cutoff || $run->sap_snapshot_id !== $snapshotId
+        if ($run->status !== 'completed' || $run->cutoff !== $cutoff || !app(PublicationIdentity::class)->same(\App\Models\SapSnapshot::findOrFail($run->sap_snapshot_id), $evidence['snapshot'])
             || $run->source_version !== $evidence['source']->version || $run->bank_account_id !== $account->id
             || $result->bank_transaction_id !== $transaction->id || $result->reason_code !== 'NO_RELIABLE_CANDIDATE'
             || $result->candidate_count !== 0 || $direction !== ($module === 'ar' ? 1 : -1)

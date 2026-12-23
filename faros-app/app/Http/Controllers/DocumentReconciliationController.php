@@ -142,6 +142,7 @@ class DocumentReconciliationController extends Controller
                 if (! $analysis && $currency && $control) {
                     $analysis = $engine->previewVerified($e, $cutoff, $currency, $control, $bp);
                 }
+                if ($analysis) { $analysis['document_numbers'] = \App\Support\SapDocumentNumbers::objects($e['objects']); }
                 unset($e);
             } catch (DomainException $ex) {
                 $error = OperationMessage::forCode($ex->getMessage());

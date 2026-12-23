@@ -1,0 +1,50 @@
+{
+  "provenance": "Isolated synthetic HTML, actual premium.js, native Chrome full-page pagination and refresh. No database, login, financial actions or SAP access.",
+  "checks": [
+    {
+      "case": "next_page_resets_table_preserves_window_and_other_panel",
+      "before": {
+        "page": 460,
+        "top": 550,
+        "left": 100,
+        "other": 70
+      },
+      "after": {
+        "page": 460,
+        "top": 0,
+        "left": 100,
+        "other": 70
+      }
+    },
+    {
+      "case": "same_page_refresh_preserves_positions",
+      "before": {
+        "page": 460,
+        "top": 320,
+        "left": 100,
+        "other": 70
+      },
+      "after": {
+        "page": 460,
+        "top": 320,
+        "left": 100,
+        "other": 70
+      }
+    },
+    {
+      "case": "changed_filter_resets_only_table_vertical_scroll",
+      "before": {
+        "page": 460,
+        "top": 600,
+        "left": 100,
+        "other": 70
+      },
+      "after": {
+        "page": 460,
+        "top": 0,
+        "left": 100,
+        "other": 70
+      }
+    }
+  ]
+}

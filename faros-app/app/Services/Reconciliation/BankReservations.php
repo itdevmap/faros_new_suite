@@ -74,7 +74,28 @@ class BankReservations
     {
         if (($prepared['kind'] ?? null) !== 'matching' || $case->module !== 'bank') { return; }
         $items = $prepared['allocations'];
-        $rows = $this->active($case->sap_data_source_id, array_column($items, 'bank_transaction_id'), array_column($items, 'gl_key'));
+        $transactionIds = array_unique(array_column($items, 'bank_transaction_id'));
+        $rows = $this->active($case->sap_data_source_id, $transactionIds, array_column($items, 'gl_key'));
+        if (isset($prepared['manual_allocations'])) {
+            foreach ($transactionIds as $id) {
+                $state = BankMatchCurrent::whereKey($id)->lockForUpdate()->first();
+                if ($state) { app(BankMatchingState::class)->verify($state); }
+                if ($state?->reconciliation_case_id && $state->reconciliation_case_id !== $case->id
+                    && ! in_array($state->workflow_status, ['FINALIZED', 'REJECTED'], true)) {
+                    throw new DomainException('BANK_MANUAL_ACTIVE_CASE');
+                }
+            }
+        }
+        if (($prepared['result'] ?? null) === 'bank_manual_difference') {
+            if ($rows->whereIn('bank_transaction_id', $transactionIds)->isNotEmpty()) {
+                throw new DomainException('BANK_RESERVATION_CAPACITY');
+            }
+            foreach ($transactionIds as $id) {
+                $this->linkManualDifference($actor, $case, $id);
+            }
+
+            return;
+        }
         $claim = $rows->whereIn('id', $claimIds);
         if ($claim->count() !== count(array_unique($claimIds))) { throw new DomainException('BANK_RESERVATION_CLAIM_INVALID'); }
         $pairs = collect($items)->keyBy(fn ($i) => $i['bank_transaction_id'].'|'.$i['gl_key']);
@@ -108,7 +129,19 @@ class BankReservations
         foreach (array_unique(array_column($items, 'bank_transaction_id')) as $txId) {
             $current = BankMatchCurrent::whereKey($txId)->first();
             if ($current?->reconciliation_case_id === $case->id) { continue; }
-            app(BankMatchingState::class)->save($actor, BankTransaction::findOrFail($txId), ['reconciliation_case_id' => $case->id, 'workflow_status' => 'DRAFT', 'match_origin' => $claimIds ? 'AUTO' : 'MANUAL', 'matching_status' => D::cmp($prepared['remaining'][$txId], '0') === 0 ? 'MATCHED' : 'PARTIAL_MATCH']);
+            $status = D::cmp($prepared['remaining'][$txId], '0') === 0 ? 'MATCHED' : 'PARTIAL_MATCH';
+            app(BankMatchingState::class)->save($actor, BankTransaction::findOrFail($txId), ['reconciliation_case_id' => $case->id, 'workflow_status' => 'DRAFT', 'match_origin' => $claimIds ? 'AUTO' : 'MANUAL', 'matching_status' => $status]);
+        }
+    }
+
+    private function linkManualDifference(User $actor, ReconciliationCase $case, string $id): void
+    {
+        $state = BankMatchCurrent::find($id);
+        if ($state?->reconciliation_case_id !== $case->id) {
+            app(BankMatchingState::class)->save($actor, BankTransaction::findOrFail($id), [
+                'reconciliation_case_id' => $case->id, 'workflow_status' => 'DRAFT',
+                'match_origin' => 'MANUAL', 'matching_status' => 'NEEDS_REVIEW',
+            ]);
         }
     }
 
@@ -133,6 +166,11 @@ class BankReservations
         $fullyFinalized = [];
         foreach (array_unique(array_column($snapshot->payload['allocations'] ?? [], 'bank_transaction_id')) as $id) {
             $tx = BankTransaction::findOrFail($id);
+            if (($snapshot->payload['result'] ?? null) === 'bank_manual_difference') {
+                app(BankMatchingState::class)->save($actor, $tx, ['matching_status' => 'DISCREPANCY', 'workflow_status' => 'FINALIZED',
+                    'reconciliation_case_id' => $case->id, 'reconciliation_snapshot_id' => $snapshot->id]);
+                continue;
+            }
             $used = app(BankReconciliation::class)->bankConsumed($id);
             $amount = D::abs(D::sub($tx->credit_amount, $tx->debit_amount));
             $pending = BankAllocationReservation::where('bank_transaction_id', $id)->where('state', 'ACTIVE')->exists();
@@ -147,9 +185,22 @@ class BankReservations
     {
         foreach (BankMatchCurrent::where('reconciliation_case_id', $case->id)->lockForUpdate()->get() as $current) {
             app(BankMatchingState::class)->verify($current);
-            app(BankMatchingState::class)->save($actor, BankTransaction::findOrFail($current->bank_transaction_id), ['workflow_status' => $current->workflow_status === 'ON_HOLD' ? 'ON_HOLD' : match ($case->status) {
+            if ($case->status === 'rejected' && isset($case->payload['manual_allocations'])) {
+                app(BankMatchingState::class)->save($actor, BankTransaction::findOrFail($current->bank_transaction_id), [
+                    'reconciliation_case_id' => null, 'reconciliation_snapshot_id' => null, 'workflow_status' => 'DRAFT', 'matching_status' => 'NEEDS_REVIEW',
+                ]);
+                continue;
+            }
+            $change = ['workflow_status' => $current->workflow_status === 'ON_HOLD' ? 'ON_HOLD' : match ($case->status) {
                 'submitted' => 'IN_REVIEW', 'reviewed' => 'PENDING_APPROVAL', 'changes_requested' => 'RETURNED', 'rejected'=>'REJECTED', default => 'DRAFT',
-            }, 'matching_status' => in_array($case->status,['changes_requested','rejected'],true) ? 'NEEDS_REVIEW' : $current->matching_status]);
+            }, 'matching_status' => in_array($case->status,['changes_requested','rejected'],true) ? 'NEEDS_REVIEW' : $current->matching_status];
+            if ($case->status === 'submitted' && isset($case->payload['manual_allocations']) && $change['workflow_status'] !== 'ON_HOLD') {
+                // The submitted allocation is the source of status, independent of earlier recommendations.
+                $change['bank_match_result_id'] = null;
+                $change['matching_status'] = $case->payload['result'] === 'bank_manual_difference' ? 'NEEDS_REVIEW'
+                    : (D::cmp($case->payload['remaining'][$current->bank_transaction_id], '0') === 0 ? 'MATCHED' : 'PARTIAL_MATCH');
+            }
+            app(BankMatchingState::class)->save($actor, BankTransaction::findOrFail($current->bank_transaction_id), $change);
         }
     }
 }

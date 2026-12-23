@@ -17,14 +17,14 @@ class ArAutomation
         $current=SapDataSource::findOrFail($snapshot->sap_data_source_id);
         app(SapLocalCurrency::class)->required($current);
         $engine=app(ArAnalysis::class);
-        $hash=$engine->hash([$snapshot->id,$cutoff,$currency,$current->version,$engine->code()]);
-        $existing=ArAnalysisRun::where('sap_data_source_id',$current->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$cutoff)->where('currency_code',$currency)->where('input_hash',$hash)->orderByDesc('created_at')->first();
+        $hash=$engine->inputHash($snapshot->id,$cutoff,$currency,$current->version);
+        $existing=ArAnalysisRun::where('sap_data_source_id',$current->id)->whereIn('sap_snapshot_id',app(PublicationIdentity::class)->ids($snapshot))->where('cutoff',$cutoff)->where('currency_code',$currency)->where('input_hash',$hash)->orderByDesc('created_at')->first();
         if($existing)return $existing;
         return DB::transaction(function()use($actor,$snapshot,$cutoff,$currency){
             app(AccessControl::class)->lockForMutation($actor,'ar.reconcile',$snapshot->company_id);
             $source=SapDataSource::whereKey($snapshot->sap_data_source_id)->lockForUpdate()->firstOrFail();
-            $engine=app(ArAnalysis::class);$hash=$engine->hash([$snapshot->id,$cutoff,$currency,$source->version,$engine->code()]);
-            $old=ArAnalysisRun::where('sap_data_source_id',$source->id)->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$cutoff)->where('currency_code',$currency)->where('input_hash',$hash)->orderByDesc('created_at')->first();
+            $engine=app(ArAnalysis::class);$hash=$engine->inputHash($snapshot->id,$cutoff,$currency,$source->version);
+            $old=ArAnalysisRun::where('sap_data_source_id',$source->id)->whereIn('sap_snapshot_id',app(PublicationIdentity::class)->ids($snapshot))->where('cutoff',$cutoff)->where('currency_code',$currency)->where('input_hash',$hash)->orderByDesc('created_at')->first();
             if($old)return $old;
             return $engine->request($actor,['sap_snapshot_id'=>$snapshot->id,'cutoff'=>$cutoff,'currency'=>$currency,'request_key'=>(string)Str::uuid()]);
         },3);

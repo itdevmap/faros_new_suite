@@ -23,13 +23,10 @@ Artisan::command('faros:evidence:compact {--kind=sap} {--limit=100} {--after=0} 
     $deadline = microtime(true) + 60;
     try {
         for ($batch = 0; $batch < $batches; $batch++) {
-            if ($apply) {
-                $memory = app(\App\Services\HostCapacity::class)->memory();
-                if (!$memory || $memory['free'] < 512 * 1024 * 1024 || disk_free_space(base_path()) < 2 * 1024 * 1024 * 1024) {
-                    $this->line(json_encode(['status' => 'DEFERRED_RESOURCE_HEADROOM', 'next' => $after]));
+            if ($apply && disk_free_space(base_path()) < 2 * 1024 * 1024 * 1024) {
+                $this->line(json_encode(['status' => 'DEFERRED_RESOURCE_HEADROOM', 'next' => $after]));
 
-                    return;
-                }
+                return;
             }
             $result = app(\App\Services\EvidenceStorageMaintenance::class)->compact($kind, $limit, $after, $apply, $days);
             $this->line(json_encode($result, JSON_THROW_ON_ERROR));
@@ -48,6 +45,18 @@ Artisan::command('faros:cache:prune-expired {--limit=250} {--apply}', function (
     $stats = app(\App\Services\ExpiredFileCache::class)->prune((bool) $this->option('apply'), max(1, min(1000, (int) $this->option('limit'))));
     $this->line(json_encode($stats + ['applied' => (bool) $this->option('apply')], JSON_THROW_ON_ERROR));
 })->purpose('Dry-run/apply removal of large cache entries expired for at least a day');
+Artisan::command('faros:evidence:prune-candidates {--limit=100} {--after=} {--batches=1} {--apply}', function () {
+    $after = (string) $this->option('after');
+    $batches = max(1, min(1000, (int) $this->option('batches')));
+    for ($batch = 0; $batch < $batches; $batch++) {
+        $stats = app(\App\Services\BankCandidateRetention::class)->archive((int) $this->option('limit'), $after, (bool) $this->option('apply'));
+        $this->line(json_encode($stats, JSON_THROW_ON_ERROR));
+        if (! $stats['selected'] || $stats['next'] === $after) {
+            break;
+        }
+        $after = $stats['next'];
+    }
+})->purpose('Dry-run/apply top-five candidate retention; preserve selected matches and compressed immutable evidence');
 \Illuminate\Support\Facades\Schedule::command('faros:cache:prune-expired --apply')->timezone('Asia/Jakarta')->dailyAt('01:55')->withoutOverlapping();
 \Illuminate\Support\Facades\Schedule::command('faros:evidence:compact --kind=sap --limit=250 --batches=20 --apply')->timezone('Asia/Jakarta')->dailyAt('02:00')->withoutOverlapping();
 \Illuminate\Support\Facades\Schedule::command('faros:evidence:compact --kind=ar --limit=100 --apply')->timezone('Asia/Jakarta')->dailyAt('02:10')->withoutOverlapping();

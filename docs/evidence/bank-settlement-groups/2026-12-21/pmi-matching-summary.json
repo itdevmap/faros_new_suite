@@ -1,0 +1,124 @@
+﻿{
+    "input":  {
+                  "before":  {
+                                 "financial":  {
+                                                   "allocations":  0,
+                                                   "cases":  0,
+                                                   "snapshots":  0
+                                               },
+                                 "matching":  [
+                                                  {
+                                                      "matching_status":  "MATCHED",
+                                                      "workflow_status":  "READY_FOR_REVIEW",
+                                                      "n":  91
+                                                  },
+                                                  {
+                                                      "matching_status":  "NEEDS_REVIEW",
+                                                      "workflow_status":  "DRAFT",
+                                                      "n":  6
+                                                  }
+                                              ]
+                             },
+                  "previous":  [
+                                   "0140d78c-3833-4309-b153-260a53e81d7a",
+                                   "failed",
+                                   "bank-group-v7"
+                               ],
+                  "new_config":  [
+                                     "sap_breakdown",
+                                     "bank_fee",
+                                     "affiliate_batch",
+                                     "card_payment_fee",
+                                     "reference_group_review",
+                                     "split_receipt",
+                                     "combined_receipt",
+                                     "card_net_review"
+                                 ]
+              },
+    "result":  {
+                   "run":  "c54b6d00-ee7c-4d1e-ab70-20753e7e849c",
+                   "policy":  "bank-group-v7",
+                   "status":  "completed",
+                   "processed":  97,
+                   "after":  {
+                                 "financial":  {
+                                                   "allocations":  0,
+                                                   "cases":  0,
+                                                   "snapshots":  0
+                                               },
+                                 "matching":  [
+                                                  {
+                                                      "matching_status":  "MATCHED",
+                                                      "workflow_status":  "READY_FOR_REVIEW",
+                                                      "n":  91
+                                                  },
+                                                  {
+                                                      "matching_status":  "NEEDS_REVIEW",
+                                                      "workflow_status":  "DRAFT",
+                                                      "n":  6
+                                                  }
+                                              ]
+                             },
+                   "reason_counts":  [
+                                         {
+                                             "matching_status":  "MATCHED",
+                                             "reason_code":  "UNIQUE_EXACT_PROVISIONAL",
+                                             "n":  83
+                                         },
+                                         {
+                                             "matching_status":  "MATCHED",
+                                             "reason_code":  "GROUP_EXACT_PROVISIONAL",
+                                             "n":  2
+                                         },
+                                         {
+                                             "matching_status":  "MATCHED",
+                                             "reason_code":  "CAPACITY_EXACT_PROVISIONAL",
+                                             "n":  6
+                                         },
+                                         {
+                                             "matching_status":  "NEEDS_REVIEW",
+                                             "reason_code":  "GROUP_EVIDENCE_REVIEW",
+                                             "n":  6
+                                         }
+                                     ],
+                   "advisory_candidates":  6,
+                   "advisory_groups":  [
+                                           {
+                                               "basis":  "receipt_components",
+                                               "review_reason":  "group_reference_unproven",
+                                               "bank_count":  2,
+                                               "journals":  [
+                                                                "368275:0"
+                                                            ]
+                                           },
+                                           {
+                                               "basis":  "combined_receipt",
+                                               "review_reason":  "group_reference_unproven",
+                                               "bank_count":  1,
+                                               "journals":  [
+                                                                "367573:0",
+                                                                "367575:0"
+                                                            ]
+                                           },
+                                           {
+                                               "basis":  "split_receipt",
+                                               "review_reason":  "group_reference_unproven",
+                                               "bank_count":  2,
+                                               "journals":  [
+                                                                "368112:0"
+                                                            ]
+                                           },
+                                           {
+                                               "basis":  "card_net_review",
+                                               "review_reason":  "card_settlement_unproven",
+                                               "bank_count":  1,
+                                               "journals":  [
+                                                                "368351:0",
+                                                                "368413:0",
+                                                                "368415:0"
+                                                            ]
+                                           }
+                                       ],
+                   "automation_request":  false
+               }
+}

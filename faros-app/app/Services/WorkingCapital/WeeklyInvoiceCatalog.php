@@ -33,7 +33,7 @@ class WeeklyInvoiceCatalog
         $class=$module==='ar'?ArAnalysisRun::class:ApAnalysisRun::class;$table=$module.'_analysis_runs';
         $run=DocumentAnalysisPeriod::fullRuns($class::query(), $module)->select($table.'.*')->selectSub(AuditEvent::select('sequence')->whereColumn('entity_id',$table.'.id')->where('action',$module.'.analysis_queued')->orderByDesc('sequence')->limit(1),'request_sequence')
             ->where('company_id',$a->company_id)->where('sap_data_source_id',$source->id)->where('environment',$a->environment)->where('company_db',$source->company_db)
-            ->where('sap_snapshot_id',$snapshot->id)->where('cutoff',$snapshot->period_end)->where('currency_code',$a->currency_code)->orderByDesc('request_sequence')->first();
+            ->whereIn('sap_snapshot_id',app(\App\Services\Reconciliation\PublicationIdentity::class)->ids($snapshot))->where('cutoff',$snapshot->period_end)->where('currency_code',$a->currency_code)->orderByDesc('request_sequence')->first();
         if(!$run||$run->status!=='completed'||!$run->request_sequence)throw new DomainException('WEEKLY_ANALYSIS_NOT_READY');
         $engine=app($module==='ar'?ArAnalysis::class:ApAnalysis::class);$payload=$engine->verify($actor,$run);
         return $this->contexts[$key]=compact('run','source','snapshot','payload','engine');

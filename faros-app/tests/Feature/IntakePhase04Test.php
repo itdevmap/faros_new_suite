@@ -13,6 +13,7 @@ use App\Services\Intake\ScannerHealth;
 use App\Services\Intake\StatementIntake;
 use App\Services\SecurityAdministration;
 use App\Services\SecurityCatalog;
+use App\Support\OperationMessage;
 use DomainException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -71,7 +73,7 @@ class IntakePhase04Test extends TestCase
         } catch (DomainException $e) {
             $this->assertSame('INTAKE_ACCOUNT_EXISTS', $e->getMessage());
         }
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(StatementIntake::class)->account($this->admin, ['company_id' => $this->account->company_id, 'environment' => 'Production', 'bank_code' => 'QA_BANK', 'account_number' => '987654321012', 'currency_code' => 'IDR']);
     }
 
@@ -87,6 +89,37 @@ class IntakePhase04Test extends TestCase
         $this->assertStringNotContainsString('synthetic.csv', DB::table('statement_imports')->where('id', $i->id)->value('original_filename'));
         $this->assertSame(hash_file('sha256', base_path('tests/Fixtures/bank-documents/statements/statement-synthetic.csv')), $i->checksum);
         $this->assertTrue(app(AuditTrailService::class)->verify());
+    }
+
+    public function test_missing_original_remains_blocked_until_exact_file_is_restored(): void
+    {
+        $import = $this->upload();
+        $attributes = $import->fresh()->getRawOriginal();
+        $disk = Storage::disk('statements');
+        $original = $disk->get($import->private_path);
+        $auditCount = DB::table('audit_events')->count();
+        $disk->delete($import->private_path);
+
+        try {
+            app(StatementIntake::class)->privatePath($import);
+            $this->fail('Missing original must block source evidence.');
+        } catch (DomainException $e) {
+            $this->assertSame('INTAKE_SOURCE_MISSING', $e->getMessage());
+            $this->assertStringContainsString('storage privat', OperationMessage::forCode($e->getMessage()));
+        }
+
+        $disk->put($import->private_path, 'different bytes');
+        try {
+            app(StatementIntake::class)->privatePath($import);
+            $this->fail('A replacement with different contents must remain blocked.');
+        } catch (DomainException $e) {
+            $this->assertSame('INTAKE_CHECKSUM_CHANGED', $e->getMessage());
+        }
+
+        $disk->put($import->private_path, $original);
+        $this->assertSame($disk->path($import->private_path), app(StatementIntake::class)->privatePath($import));
+        $this->assertSame($attributes, $import->fresh()->getRawOriginal());
+        $this->assertSame($auditCount, DB::table('audit_events')->count());
     }
 
     public function test_scanner_missing_remains_quarantined_then_retry_can_be_clean_once(): void

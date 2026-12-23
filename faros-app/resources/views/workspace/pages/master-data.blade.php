@@ -53,7 +53,7 @@
                 <tr>
                     @if($isCard)
                         <td>{{ $record->name }}<small>{{ $record->discovered_from_sap ? 'SAP Auto' : 'Manual' }}</small></td><td>{{ $record->bank->name }}</td><td>•••• {{ $record->last_four }}</td><td>{{ $record->company->company_code }}</td><td>{{ $record->currency_code }}</td>
-                        <td>{{ $record->gl_account ?? '—' }}@if(isset($coaDisplayCodes[$record->id]) && $coaDisplayCodes[$record->id] !== $record->gl_account)<small>{{ $coaDisplayCodes[$record->id] }}</small>@endif</td>
+                        <td><x-ui.gl-account :code="$record->gl_account" :source-id="$record->sap_data_source_id" />@if(isset($coaDisplayCodes[$record->id]) && $coaDisplayCodes[$record->id] !== $record->gl_account)<small>{{ $coaDisplayCodes[$record->id] }}</small>@endif</td>
                     @else
                         <td>{{ $record->code }}</td><td>{{ $record->name }}</td>
                     @endif
@@ -111,7 +111,7 @@
                         @if($useGlLookup)
                             <label>Cari GL SAP<input type="search" data-gl-search disabled></label>
                             @php($prefilledGl = $edit?->gl_account ?? $candidate['coa_code'] ?? null)
-                            <label>GL SAP (opsional)<select name="gl_account" data-bank-gl aria-describedby="card-gl-status"><option value="">Tanpa GL</option>@if($prefilledGl)<option selected value="{{ $prefilledGl }}">{{ $prefilledGl }}</option>@endif</select></label>
+                            <label>GL SAP (opsional)<select name="gl_account" data-bank-gl aria-describedby="card-gl-status"><option value="">Tanpa GL</option>@if($prefilledGl)<option selected value="{{ $prefilledGl }}">{{ app(\App\Support\GlAccountLabel::class)->label(auth()->user(), $prefilledGl, $edit?->sap_data_source_id ?? $candidate['source_id'] ?? null) }}</option>@endif</select></label>
                             <button class="control-button" type="button" data-gl-reload disabled>Ambil Ulang GL SAP</button>
                             <p id="card-gl-status" data-gl-status role="status">Pilih sumber SAP untuk mencari GL.</p>
                         @elseif($edit?->gl_account)<input type="hidden" name="gl_account" value="{{ $edit->gl_account }}">@endif

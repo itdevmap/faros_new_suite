@@ -60,7 +60,9 @@ class BankDisplayReadScopeTest extends TestCase
         $scope->fingerprint($this->sap->id);$this->assertCount(2,$this->fullScans($queries));
         $row=SapSnapshotRow::where('sap_snapshot_id',$this->sap->id)->firstOrFail();
         try{DB::table('sap_snapshot_rows')->where('id',$row->id)->update(['version_hash'=>str_repeat('0',64)]);$this->fail('Immutable update accepted');}
-        catch(\Illuminate\Database\QueryException $e){$this->assertStringContainsString('immutable',$e->getMessage());}
+        catch (\Illuminate\Database\QueryException $e) {
+            $this->assertStringContainsStringIgnoringCase('immutable', $e->getMessage());
+        }
     }
 
     public function test_ready_page_hashes_metadata_once_and_keeps_financial_state(): void

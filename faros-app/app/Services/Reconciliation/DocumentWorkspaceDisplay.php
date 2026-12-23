@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\{Cache,Crypt,DB,File};
 /** Prepared UI only. Every financial command still uses its original verifier. */
 class DocumentWorkspaceDisplay
 {
-    public function read(string $module,User $actor,array $filters,string $tab,?string $search=null,bool $prepare=false,?string $expected=null):array
+    public function read(string $module,User $actor,array $filters,string $tab,?string $search=null,bool $prepare=false,?string $expected=null,bool $synchronous=false):array
     {
         if(!in_array($module,['ar','ap'],true))throw new DomainException('DOCUMENT_DISPLAY_MODULE');
         foreach(['source_id','company_id','per_page'] as $field)if(isset($filters[$field]))$filters[$field]=(int)$filters[$field];
@@ -25,7 +25,15 @@ class DocumentWorkspaceDisplay
         $reusePage = isset($filters['selected']) && in_array($tab, ['Matching Workspace', 'Daftar Invoice'], true);
         $pageScope = $reusePage ? $this->scope($fingerprint, array_diff_key($filters, ['selected' => true]), $tab, $search) : $scope;
         $value = $this->cached($cache, $scope);
-        if ($value !== null) {
+        if ($value !== null && (! $synchronous || $value['status'] === 'READY')) {
+            foreach (['rows', 'tasks', 'cases'] as $keyWithPages) {
+                if (($value['data'][$keyWithPages] ?? null) instanceof LengthAwarePaginator) {
+                    $value['data'][$keyWithPages]->withPath(request()->url());
+                }
+            }
+            if ($synchronous) {
+                return $value;
+            }
             if ($value['status'] !== 'READY' || $value['at'] >= time() - 900) {
                 return $value;
             }
@@ -45,23 +53,25 @@ class DocumentWorkspaceDisplay
                 if ($selection !== null) {
                     if ($page['at'] < time() - 900) {
                         $pageKey = 'faros:document-workspace:'.$pageScope;
-                        if ($cache->add($pageKey.':refresh', true, 60)) {
+                        if (! $synchronous && $cache->add($pageKey.':refresh', true, 60)) {
                             $this->enqueue($module, $actor, array_diff_key($filters, ['selected' => true]), $tab, $search, $pageScope);
                         }
-                        $page += ['refreshing' => true, 'refresh_error' => (bool) $cache->get($pageKey.':refresh-error', false)];
+                        if (! $synchronous) {
+                            $page += ['refreshing' => true, 'refresh_error' => (bool) $cache->get($pageKey.':refresh-error', false)];
+                        }
                     }
 
                     return array_replace($page, ['data' => $selection, 'scope' => $scope]);
                 }
             }
         }
-        if(!$prepare){
+        if(!$prepare && !$synchronous){
             if(config('queue.default')==='sync')return ['status'=>'WORKER_REQUIRED','data'=>null];
             $this->enqueue($module,$actor,$filters,$tab,$search,$scope);
             return ['status'=>'PREPARING','data'=>null];
         }
         $lock=$cache->lock($key.':build',420);
-        if(!$lock->get())return ['status'=>'PREPARING','data'=>null];
+        if(!$lock->get())return ['status'=>$synchronous?'SUPERSEDED':'PREPARING','data'=>null];
         try{
             $data=app($module==='ar'?ArWorkspace::class:ApWorkspace::class)->data($actor,$filters,$tab,$search);
             // Build may request an original analysis. Never publish a result
@@ -96,6 +106,11 @@ class DocumentWorkspaceDisplay
             app(AuditTrailService::class)->append($module,$module.'.workspace_display_prepared','document_workspace',actorId:$actor->id,after:['checksum'=>$stored['scope'],'status'=>'READY']);
             return $value;
         }catch(\Throwable $e){
+            if ($synchronous && isset($value) && $e instanceof DomainException
+                && in_array($e->getMessage(), ['DOCUMENT_DISPLAY_STRUCTURE', 'DOCUMENT_DISPLAY_CLASS', 'DOCUMENT_DISPLAY_SIZE'], true)) {
+                // Keep a verified live read usable even when its presentation is too large to retain.
+                return $value;
+            }
             if(isset($lastGood)){$cache->put($key.':refresh-error',true,60);}
             else{$cache->put($key,Crypt::encryptString(gzencode(serialize(['scope'=>$scope,'status'=>'FAILED','data'=>null,'at'=>time()]))),30);}
             throw $e;
@@ -115,8 +130,14 @@ class DocumentWorkspaceDisplay
         $ids=$sources->pluck('id');$parts=[];
         // Immutable indices are checked in full by the worker. These cheap
         // fingerprints detect new/deleted/swapped rows without loading payloads.
-        foreach(['sap_snapshots','sap_sync_runs',$module.'_analysis_runs','reconciliation_cases',$module.'_exception_tasks',$module.'_allocation_claims'] as $table){
-            $columns=\Illuminate\Support\Facades\Schema::getColumnListing($table);
+        $tables = ['sap_snapshots','sap_sync_runs',$module.'_analysis_runs','reconciliation_cases',$module.'_exception_tasks',$module.'_allocation_claims'];
+        $schema = DB::connection()->getDriverName() === 'mysql'
+            ? DB::table('information_schema.columns')->where('table_schema', DB::getDatabaseName())
+                ->whereIn('table_name', $tables)->get(['table_name as owner_table', 'column_name as field_name'])->groupBy('owner_table')
+            : null;
+        foreach($tables as $table){
+            $columns = $schema === null ? \Illuminate\Support\Facades\Schema::getColumnListing($table)
+                : $schema->get($table, collect())->pluck('field_name')->all();
             $fields=array_values(array_intersect(['id','status','state','content_hash','input_hash','source_version','version','updated_at','completed_at'],$columns));
             $query=DB::table($table)->whereIn('sap_data_source_id',$ids);
             $parts[$table]=$this->stamp($query,$fields);
@@ -125,9 +146,15 @@ class DocumentWorkspaceDisplay
         // DB trigger generation catches every insertion, including malformed
         // child namespaces, without rescanning the entire source on every GET.
         $parts['immutable_generations']=DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$ids)->whereIn('module',['sap',$module])->max('id');
-        $parts['proofs']=$this->stamp(DB::table('audit_events')->where(fn($q)=>$q->whereIn('company_id',$companies)->orWhereNull('company_id'))
+        $proofs = DB::table('audit_events')->where(fn($q)=>$q->whereIn('company_id',$companies)->orWhereNull('company_id'))
             ->where('action','not like','%viewed')->where('action','not like','%display%')
-            ->where(fn($q)=>$q->where('action','like','recon.%')->orWhere('action','like',$module.'.%')->orWhere('action','like','sync.%')->orWhere('action','like','approval.%')),['sequence','event_hash']);
+            ->where(fn($q)=>$q->where('action','like','recon.%')->orWhere('action','like',$module.'.%')->orWhere('action','like','sync.%')->orWhere('action','like','approval.%'));
+        // On the guarded append-only audit table every additional relevant
+        // proof changes this stamp. Mutable parent/run state stays fully bound.
+        $auditGuarded = app(\App\Services\Reporting\DashboardVersionGuards::class)->read()['audit'];
+        $parts['proofs'] = $auditGuarded
+            ? ['append-only-audit-v1', (array) $proofs->selectRaw('COUNT(*) AS total, MAX(sequence) AS last_sequence')->first()]
+            : $this->stamp($proofs, ['sequence', 'event_hash']);
         $rights=[];foreach(['view','reconcile','submit','review','approve'] as $r)$rights[$r]=$access->companyIds($actor,$module.'.'.$r);
         $files=[];foreach(['Services','Models','Support','Casts'] as $dir)if(is_dir(app_path($dir)))foreach(File::allFiles(app_path($dir)) as $file)$files[$file->getPathname()]=hash_file('sha256',$file->getPathname());ksort($files);
         return hash('sha256', serialize([app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'), $actor->id, $module, $sources->toArray(), $parts, $rights, $files, config('v2'), config('intake'), config('sap.local_currencies')]));

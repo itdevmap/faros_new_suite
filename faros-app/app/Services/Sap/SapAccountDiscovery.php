@@ -127,7 +127,9 @@ final class SapAccountDiscovery
             $rows = SapSnapshotRow::where('sap_snapshot_id', $snapshot->id)->where('object_type', self::COA)
                 ->where('sap_data_source_id', $source->id)->where('company_id', $source->company_id)
                 ->where('company_db', $source->company_db)->where('environment', $source->environment)
-                ->whereIn('source_key', $group->pluck('gl_account'))->get(['source_key', 'payload'])->keyBy('source_key');
+                ->whereIn('source_key', $group->pluck('gl_account'))
+                ->get(['source_key', 'payload', 'company_id', 'sap_data_source_id', 'environment', 'company_db', 'object_type'])
+                ->keyBy('source_key');
             foreach ($group as $account) {
                 if ($account->company_id !== $source->company_id || $account->environment !== $source->environment) {
                     continue;

@@ -41,7 +41,7 @@ class CanonicalConfigurationTest extends TestCase
     {
         $this->actingAs(\App\Models\User::factory()->create());
         $this->get('/workspace/administration')->assertForbidden()->assertSee('data-state-code="403"',false)->assertSee('data-control-v3',false)->assertDontSee('Rp 12.500.000');
-        $this->get('/workspace/not-a-module')->assertNotFound()->assertSee('data-state-code="404"',false)->assertSee('Terapkan Global');
+        $this->get('/workspace/not-a-module')->assertNotFound()->assertSee('data-state-code="404"',false)->assertSee('Terapkan');
         $this->getJson('/workspace/administration')->assertForbidden()->assertDontSee('premium-shell');
     }
 }

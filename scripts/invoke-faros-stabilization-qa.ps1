@@ -68,7 +68,12 @@ try {
         $original[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
         [Environment]::SetEnvironmentVariable($name, $overrides[$name], 'Process')
     }
-    & $PhpPath @PhpArguments
+    if ($PhpArguments[0] -match '(^|[\\/])phpunit(?:\.php)?$') {
+        # Long suites retain framework/test objects; production limits are unchanged.
+        & $PhpPath -d memory_limit=512M @PhpArguments
+    } else {
+        & $PhpPath @PhpArguments
+    }
     $exitCode = $LASTEXITCODE
 } finally {
     foreach ($name in $original.Keys) {

@@ -4,10 +4,12 @@ namespace App\Services\Reconciliation;
 
 use App\Models\BankAccount;
 use App\Models\SapSnapshot;
+use App\Services\EvidencePayloadStore;
 use DomainException;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use JsonException;
 use ReflectionClass;
 
@@ -15,6 +17,32 @@ use ReflectionClass;
 class BankIssueSnapshot
 {
     private const MAX_PROJECTION_BYTES = 8 * 1024 * 1024;
+
+    public function storageGeneration(int $sourceId): ?int
+    {
+        if (! app(EvidencePayloadStore::class)->schemaReady()) {
+            return null;
+        }
+
+        // The storage migrations guard immutable payloads and record every row
+        // insert and approved storage transition, including same-hash changes.
+        return (int) DB::table('evidence_read_generations')->where('sap_data_source_id', $sourceId)->where('module', 'sap')->max('id');
+    }
+
+    public function forAllocation(BankAccount $account, SapSnapshot $snapshot, string $cutoff, bool $defer = true): array
+    {
+        if ($this->storageGeneration($snapshot->sap_data_source_id) === null) {
+            return app(SnapshotEvidence::class)->readBank($snapshot->id, $account->id, $cutoff);
+        }
+        try {
+            return $this->read($account, $snapshot, $cutoff, defer: $defer);
+        } catch (DomainException $error) {
+            if ($error->getMessage() === BankDocumentIssues::EVIDENCE_PENDING) {
+                throw new DomainException('BANK_ALLOCATION_EVIDENCE_PENDING');
+            }
+            throw $error;
+        }
+    }
 
     public function read(BankAccount $account, SapSnapshot $snapshot, string $cutoff, bool $defer = false): array
     {
@@ -44,6 +72,7 @@ class BankIssueSnapshot
         $scope = $hash->hash([
             'publication' => $publication,
             'rows' => app(BankDisplayReadScope::class)->fingerprint($snapshot->id),
+            'storage_generation' => $this->storageGeneration($mapped->sap_data_source_id),
         ]);
         if (is_string($encrypted)) {
             try {

@@ -6,6 +6,8 @@ use App\Models\BankAccount;
 use App\Models\SapSnapshot;
 use App\Models\User;
 use App\Services\Reconciliation\BankDocumentIssues;
+use App\Services\Reconciliation\DashboardRuntime;
+use App\Services\Reconciliation\DisplayRuntime;
 use DomainException;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -25,6 +27,8 @@ class WarmBankIssueEvidence implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 900;
 
+    public bool $fullCapacity = false;
+
     public function __construct(
         public int $actorId,
         public int $accountId,
@@ -35,6 +39,11 @@ class WarmBankIssueEvidence implements ShouldBeUnique, ShouldQueue
     ) {}
 
     public function uniqueId(): string
+    {
+        return $this->scopeKey().($this->fullCapacity ? ':full-capacity' : '');
+    }
+
+    private function scopeKey(): string
     {
         return hash('sha256', json_encode([
             app()->environment(), config('database.connections.mysql.host'),
@@ -72,8 +81,9 @@ class WarmBankIssueEvidence implements ShouldBeUnique, ShouldQueue
     {
         $cache = $this->uniqueVia();
         $cache->put($this->preparingKey(), 'running', $this->timeout);
+        $handedOff = false;
         try {
-            $issues->invoiceLinks(
+            $issues->displayInvoiceLinks(
                 User::findOrFail($this->actorId),
                 BankAccount::findOrFail($this->accountId),
                 SapSnapshot::findOrFail($this->snapshotId),
@@ -83,13 +93,27 @@ class WarmBankIssueEvidence implements ShouldBeUnique, ShouldQueue
             );
             $cache->forget($this->errorKey());
         } catch (Throwable $error) {
+            if ($error instanceof DomainException && $error->getMessage() === 'RECON_SNAPSHOT_MEMORY_BUDGET'
+                && $this->queue === app(DashboardRuntime::class)->findingsQueue()
+                && config('sap.snapshot_financial_max_bytes') === null) {
+                $larger = new self($this->actorId, $this->accountId, $this->snapshotId, $this->from, $this->until, $this->invoiceModule);
+                $larger->fullCapacity = true;
+                $cache->put($this->preparingKey(), 'queued_full_capacity', $this->uniqueFor);
+                dispatch($larger)->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
+                $handedOff = true;
+                app(DisplayRuntime::class)->ensure();
+
+                return;
+            }
             $code = $error instanceof DomainException && preg_match('/^[A-Z_]+$/D', $error->getMessage())
                 ? $error->getMessage()
                 : 'BANK_ISSUE_PREPARATION_FAILED';
 
             throw new RuntimeException($code);
         } finally {
-            $this->clearPreparation();
+            if (! $handedOff) {
+                $this->clearPreparation();
+            }
         }
     }
 
@@ -105,11 +129,11 @@ class WarmBankIssueEvidence implements ShouldBeUnique, ShouldQueue
 
     private function errorKey(): string
     {
-        return 'faros:bank:issue-preparation-error:'.$this->uniqueId();
+        return 'faros:bank:issue-preparation-error:'.$this->scopeKey();
     }
 
     private function preparingKey(): string
     {
-        return 'faros:bank:issue-preparing:'.$this->uniqueId();
+        return 'faros:bank:issue-preparing:'.$this->scopeKey();
     }
 }

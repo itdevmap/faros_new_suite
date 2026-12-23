@@ -1,7 +1,9 @@
 /* Reusable presentation shell for newly authorized V3 pages. Existing Dashboard behavior retained. */
 import {mount as mountGlobalSource} from './global-source.js';
+import {mountDateFilters} from './period-filters.js?v=20261222-shared-period';
 export function mountShell(root) {
     mountGlobalSource(root);
+    mountDateFilters(root);
     const $ = selector => root.querySelector(selector);
     const sidebar = $('#v3-sidebar');
     const trigger = $('[data-v3-sidebar-toggle]');
@@ -14,7 +16,11 @@ export function mountShell(root) {
     const mobile = matchMedia('(max-width: 760px)');
     const compact = matchMedia('(max-width: 1200px)');
     const sidebarPreference = 'faros.workspace.sidebarCollapsed';
-    root.classList.toggle('v3-collapsed', sessionStorage.getItem(sidebarPreference) === 'true');
+    try {
+        root.classList.toggle('v3-collapsed', sessionStorage.getItem(sidebarPreference) === 'true');
+    } catch {
+        // Keep the pre-paint state when browser storage is unavailable.
+    }
 
     if (periodPicker) {
         const syncPeriodFields = () => {
@@ -73,7 +79,10 @@ export function mountShell(root) {
                 sync();
                 if (!sidebar.inert) (sidebar.querySelector('[aria-current="page"]') || sidebar.querySelector('.v3-nav'))?.focus();
             } else {
-                sessionStorage.setItem(sidebarPreference, String(root.classList.toggle('v3-collapsed')));
+                const collapsed = root.classList.toggle('v3-collapsed');
+                try { sessionStorage.setItem(sidebarPreference, String(collapsed)); } catch {
+                    // The toggle remains usable even without persistence.
+                }
                 sync();
             }
         }
@@ -107,8 +116,12 @@ export function mountShell(root) {
             periodPicker.querySelector('input[name="period_mode"]:checked')?.focus();
             return;
         }
+        const headerDatePicker = root.querySelector('header [data-date-filter]');
+        if (headerDatePicker) { headerDatePicker.open = true; headerDatePicker.querySelector('summary').focus(); return; }
         const field=root.querySelector('#main-content [data-page-period-field]')
             ?? root.querySelector('#main-content input[name="cutoff"],#main-content input[name="from"]');
+        const localPicker = field?.closest('[data-date-filter]') ?? root.querySelector('#main-content [data-date-filter]');
+        if (localPicker) { localPicker.open = true; localPicker.querySelector('summary').focus(); return; }
         if(field){field.closest('details')?.setAttribute('open','');field.scrollIntoView({block:'center',behavior:'smooth'});field.focus({preventScroll:true});}
         else {const details=root.querySelector('.live-dashboard-details');if(details){details.open=true;details.scrollIntoView({block:'center'});}else $('[data-period-note]').hidden=!$('[data-period-note]').hidden;}
     });

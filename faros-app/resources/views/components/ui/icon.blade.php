@@ -14,6 +14,7 @@ $paths = [
  'shield'=>'m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6z m-5 10 3 3 6-6',
  'picture'=>'M3 4h18v16H3z M3 17l6-6 5 4 3-3 4 5 M16 8h1',
  'clipboard'=>'M8 4H4v18h16V4h-4 M8 2h8v5H8z m0 11 3 3 5-6',
+ 'logout'=>'M10 4H4v16h6 M9 12h12 m-4-4 4 4-4 4',
 ];
 @endphp
 @if(isset($paths[$name]))

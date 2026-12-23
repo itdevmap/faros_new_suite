@@ -2,7 +2,9 @@
 @section('title', 'Aturan Smart Matching')
 @section('content')
 @php
-    $groupLabels = config('bank_matching.group_strategies');
+    $general = $settings['group_policy']['general'] ?? null;
+    $evidenceLabels = config('bank_matching.general_group_evidence_labels');
+    $groupLabels = config($general ? 'bank_matching.general_group_labels' : 'bank_matching.group_strategies');
     $weightLabels = [
         'amount' => 'Nominal', 'reference' => 'Referensi', 'relationship' => 'Relasi dokumen',
         'date' => 'Tanggal', 'business_partner' => 'Identitas pihak',
@@ -27,9 +29,14 @@
             <dt>Bobot</dt>
             <dd>{{ collect($weightLabels)->map(fn ($label, $key) => $label.' '.$settings['weights'][$key])->implode(' · ') }}</dd>
             <dt>Pencocokan grup</dt>
-            <dd>{{ collect($groupLabels)->only(array_keys(array_filter($settings['group_policy']['strategies'])))->implode(' · ') ?: 'Nonaktif' }}</dd>
+            <dd>{{ collect($groupLabels)->only(array_keys(array_filter($general ?? $settings['group_policy']['strategies'])))->implode(' · ') ?: 'Nonaktif' }}</dd>
+            @if($general)
+                <dt>Bukti auto-match grup</dt><dd>{{ $evidenceLabels[$general['auto_match_evidence']] ?? $general['auto_match_evidence'] }}</dd>
+                <dt>Batas anggota per sisi</dt><dd>{{ $general['max_components'] }}</dd>
+                <dt>Rentang tanggal grup</dt><dd>±{{ $general['date_tolerance_days'] }} hari</dd>
+            @endif
         </dl>
-        <p class="control-caption">Pencocokan memakai rekening, referensi, mata uang, dan identitas pihak dari bukti sumber. Cadangan dan approval tetap mengikuti pemeriksaan kapasitas dan kewenangan.</p>
+        <p class="control-caption">Aturan berlaku untuk seluruh bank dan jenis dokumen pada sumber yang dipilih. Sumber tanpa profil khusus mengikuti profil global. Mode grup unik langsung mencocokkan dan mengalokasikan total seimbang setelah pencarian lengkap serta pemeriksaan konflik, scope, dan kapasitas. Approval akhir mengikuti kewenangan existing.</p>
         @if($canDraft)
             <details class="ops-details" @if($errors->any()) open @endif>
                 <summary>Buat draft aturan</summary>
@@ -46,6 +53,31 @@
                             @endforeach
                         </div>
                     </fieldset>
+                    @if($general)
+                    <fieldset class="bank-rule-options bank-rule-strategies ops-wide">
+                        <legend>Bentuk grouping</legend>
+                        @foreach($groupLabels as $key => $label)
+                            <input type="hidden" name="grouping[{{ $key }}]" value="0">
+                            <label><input type="checkbox" name="grouping[{{ $key }}]" value="1" @checked((bool) old('grouping.'.$key, $general[$key]))>{{ $label }}</label>
+                        @endforeach
+                    </fieldset>
+                    <label>Bukti auto-match grup
+                        <select name="grouping[auto_match_evidence]">
+                            @foreach($evidenceLabels as $value => $label)
+                                <option value="{{ $value }}" @selected(old('grouping.auto_match_evidence', $general['auto_match_evidence']) === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Maksimum anggota per sisi
+                        <input type="number" name="grouping[max_components]" min="2" max="{{ config('bank_matching.max_group_components') }}" value="{{ old('grouping.max_components', $general['max_components']) }}" required>
+                    </label>
+                    <label>Rentang tanggal anggota grup (hari)
+                        <input type="number" name="grouping[date_tolerance_days]" min="0" max="{{ config('bank_matching.max_date_tolerance_days') }}" value="{{ old('grouping.date_tolerance_days', $general['date_tolerance_days']) }}" required>
+                    </label>
+                    <label>Minimum panjang referensi bersama
+                        <input type="number" name="grouping[min_reference_length]" min="3" max="64" value="{{ old('grouping.min_reference_length', $general['min_reference_length']) }}" required>
+                    </label>
+                    @else
                     <fieldset class="bank-rule-options bank-rule-strategies ops-wide">
                         <legend>Strategi pencocokan grup</legend>
                         @foreach($groupLabels as $key => $label)
@@ -56,6 +88,7 @@
                             </label>
                         @endforeach
                     </fieldset>
+                    @endif
                     <button type="submit" class="control-button control-primary" data-pending-label="Menyimpan…">Simpan Draft</button>
                 </form>
             </details>
@@ -64,8 +97,9 @@
     <x-ui.card title="Versi Aturan" icon="clock">
         @forelse($rules as $rule)
             @php
-                $versionGroups = $rule->definition['group_strategies'] ?? config('bank_matching.group_defaults');
-                $enabled = collect($groupLabels)->only(array_keys(array_filter($versionGroups)))->implode(' · ');
+                $versionGroups = $rule->definition['grouping'] ?? $rule->definition['group_strategies'] ?? [];
+                $versionLabels = config(isset($rule->definition['grouping']) ? 'bank_matching.general_group_labels' : 'bank_matching.group_strategies');
+                $enabled = collect($versionLabels)->only(array_keys(array_filter($versionGroups)))->implode(' · ');
             @endphp
             <article class="v2-candidate">
                 <strong>Versi {{ $rule->version }} · {{ $rule->status === 'published' ? 'Dipublikasikan' : 'Draf' }}</strong>

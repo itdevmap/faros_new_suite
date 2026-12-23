@@ -21,7 +21,7 @@
     @if($document)
         <dt>Dokumen SAP</dt>
         <dd class="bank-document-detail-values">
-            @if($document['tab'] && $detail['document_date'])
+            @if($document['tab'] === 'Daftar Invoice' && $detail['document_date'])
                 <a class="control-link" data-premium-nav href="{{ $documentUrl($document) }}">{{ $document['label'] }}</a>
             @else
                 <strong>{{ $document['label'] }}</strong>
@@ -34,12 +34,15 @@
             @if($detail['total'] !== null)
                 <span>{{ $detail['total_label'] }} <strong><span class="faros-amount">{{ $money($detail['total']) }}</span></strong></span>
             @endif
-            <span class="bank-document-meta">DocEntry {{ $document['key'] }}</span>
         </dd>
     @endif
     <dt>Jurnal GL</dt>
     <dd class="bank-document-detail-values">
-        <a class="control-link" data-premium-nav href="{{ $journalUrl }}">JE {{ $issue['line'] }}</a>
+        @if($journalUrl)
+            <a class="control-link" data-premium-nav href="{{ $journalUrl }}">JE {{ $issue['line'] }}</a>
+        @else
+            <strong>JE {{ $issue['line'] }}</strong>
+        @endif
         <time datetime="{{ $issue['date'] }}">{{ $issue['date'] }}</time>
         <span>{{ $detail['journal_side'] }} <strong><span class="faros-amount">{{ $money($issue['amount']) }}</span></strong></span>
     </dd>
@@ -49,7 +52,7 @@
     @endif
     @if($detail['counter_account'])
         <dt>Akun lawan</dt>
-        <dd>{{ $detail['counter_account'] }}@if($detail['counter_account_name']) · {{ $detail['counter_account_name'] }}@endif</dd>
+        <dd><x-ui.gl-account :code="$detail['counter_account']" :source-id="$issueAccount->sap_data_source_id" :snapshot-id="$issueSnapshot->id" /></dd>
     @endif
     @if($detail['journal_note'] !== '')
         <dt>Catatan GL</dt>
@@ -67,7 +70,7 @@
             <tbody>
                 @foreach($detail['journal_lines'] as $line)
                     <tr>
-                        <td>{{ $line['line'] ?? '—' }}</td><td>{{ $line['account'] ?? '—' }}</td>
+                        <td>{{ $line['line'] ?? '—' }}</td><td><x-ui.gl-account :code="$line['account'] ?? null" :source-id="$issueAccount->sap_data_source_id" :snapshot-id="$issueSnapshot->id" /></td>
                         <td><span class="faros-amount">{{ $glMoney($line['debit']) }}</span></td><td><span class="faros-amount">{{ $glMoney($line['credit']) }}</span></td>
                     </tr>
                 @endforeach
@@ -82,7 +85,7 @@
             @foreach($detail['references'] as $reference)
                 <li>
                     <div class="bank-document-detail-values">
-                        @if($reference['tab'] && ($reference['verified'] || $reference['date']))
+                        @if($reference['tab'] === 'Daftar Invoice' && ($reference['verified'] || in_array($reference['key'], array_column($issue['invoice_observations'], 'key'), true)))
                             <a class="control-link" data-premium-nav href="{{ $documentUrl($reference) }}">{{ $reference['label'] }}</a>
                         @else
                             <strong>{{ $reference['label'] }}</strong>

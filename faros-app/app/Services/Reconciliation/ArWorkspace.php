@@ -155,29 +155,43 @@ class ArWorkspace {
             $summary=['documents'=>$invoiceCount,'active_documents'=>$invoiceCount-$counts['EXCLUDED'],'payments'=>$paymentCount,'counts'=>$counts,'sap_status_counts'=>$sapStatusCounts,'invoice_status_counts'=>$invoiceStatusCounts,'known_open'=>$knownOpen,'open'=>($currentBasis&&count($portfolioStats['as_of'])>1)||$unclassifiedInvoices||$unknownOpen||$pending||$verifiedSourceCount!==$sources->count()||!$runIds?null:$knownOpen,'unknown_open'=>$unknownOpen,'strict_unknown_open'=>$strictUnknown,'known_unapplied'=>$unapplied,'unapplied'=>$unclassifiedPayments||$unknownPayment||$pending||$verifiedSourceCount!==$sources->count()||!$runIds?null:$unapplied,'unknown_payments'=>$unknownPayment,'payment_categories'=>$paymentCategories,'payment_counts'=>$paymentCounts,'overdue'=>($currentBasis&&count($portfolioStats['as_of'])>1)||$unclassifiedInvoices||$unknownOpen||$portfolioStats['unknown_due']||!$runIds||$verifiedSourceCount!==$sources->count()?null:$overdue,'known_overdue'=>$overdue,'overdue_count'=>$overdueCount,'due_soon_count'=>$dueSoonCount,'known_due_soon'=>$dueSoon,'aging'=>$aging,'aging_counts'=>$agingCounts,'review_exposure'=>$reviewExposure,'unmatched_exposure'=>$unmatchedExposure,'automatic_matches'=>$counts['MATCHED'],'automatic_amount'=>$automaticAmount,'coverage_complete'=>!$unclassifiedInvoices&&!$unclassifiedPayments&&!$pending&&$verifiedSourceCount===$sources->count()&&$sources->count()>0];
             $isPaymentTab = $tab === 'Incoming Payments';
             $list = clone ($isPaymentTab ? $payments : $invoices);
-            if ($currentBasis && ! $isPaymentTab && ! empty($f['due_state'])) {
+            $filterDue = $currentBasis && ! $isPaymentTab && ! empty($f['due_state']);
+            if ($filterDue) {
                 $column = ['OVERDUE'=>'portfolio_overdue','DUE_SOON'=>'portfolio_soon','DUE_TODAY'=>'portfolio_today','NOT_YET_DUE'=>'portfolio_future'][$f['due_state']] ?? null;
                 $column ? $list->where($column, '>', '0') : $list->where('portfolio_state', $f['due_state']);
             }
             if (! empty($f['document_key'])) {
                 $list->where('source_key', $f['document_key']);
             }
+            $isOutstanding = $tab === 'Outstanding AR';
+            if ($isOutstanding) {
+                $openColumn = $currentBasis ? 'portfolio_open' : 'open_amount';
+                $list->where(fn ($query) => $query->where($openColumn, '>', '0')->orWhereNull($openColumn));
+            }
+            if(!empty($f['payment_state'])){match($f['payment_state']){'UNAPPLIED'=>$list->where('unapplied_amount','>','0')->where('applied_amount','0'),'PARTIALLY_APPLIED'=>$list->where('unapplied_amount','>','0')->where('applied_amount','>','0'),'APPLIED'=>$list->where('unapplied_amount','0'),default=>$list->whereNull('unapplied_amount')};}
+            $showBalanceCategories = in_array($tab, ['Dashboard AR', 'Daftar Invoice', 'Matching Workspace'], true);
+            $balanceCategory = $showBalanceCategories ? ($f['balance_finding'] ?? null) : null;
+            $summary['list_status_counts'] = $isPaymentTab ? $paymentCounts : $invoiceStatusCounts;
+            if ($filterDue || $isOutstanding || !empty($f['document_key']) || !empty($f['payment_state']) || $balanceCategory !== null) {
+                $statusRows = clone $list;
+                if ($balanceCategory !== null) {
+                    InvoiceBalanceFinding::filter($statusRows, $currentBasis, $balanceCategory);
+                }
+                $summary['list_status_counts'] = InvoiceMatchingStatus::counts($statusRows, $isPaymentTab);
+            }
+
             $matchingFilter = $f['matching_status'] ?? null;
             $closedFilter = $matchingFilter === ArExceptions::CLOSED_UNMATCHED;
-            $incompleteInvoiceFilter = $tab !== 'Incoming Payments'
-                && in_array($matchingFilter, ArExceptions::INCOMPLETE_MATCHING_STATUSES, true);
+            $incompleteInvoiceFilter = !$isPaymentTab && in_array($matchingFilter, ArExceptions::INCOMPLETE_MATCHING_STATUSES, true);
             if ($matchingFilter !== null && $matchingFilter !== '') {
                 InvoiceMatchingStatus::filter($list, $matchingFilter, $isPaymentTab);
             }
-            if($tab==='Outstanding AR'){$list->where(fn($q)=>$q->where($currentBasis?'portfolio_open':'open_amount','>','0')->orWhereNull($currentBasis?'portfolio_open':'open_amount'));}if(!empty($f['payment_state'])){match($f['payment_state']){'UNAPPLIED'=>$list->where('unapplied_amount','>','0')->where('applied_amount','0'),'PARTIALLY_APPLIED'=>$list->where('unapplied_amount','>','0')->where('applied_amount','>','0'),'APPLIED'=>$list->where('unapplied_amount','0'),default=>$list->whereNull('unapplied_amount')};}
-            $showBalanceCategories = in_array($tab, ['Dashboard AR', 'Daftar Invoice', 'Matching Workspace'], true);
             $summary['invoice_balance_counts'] = $showBalanceCategories ? InvoiceBalanceFinding::counts($list, $currentBasis) : [];
-            $balanceCategory = $showBalanceCategories ? ($f['balance_finding'] ?? null) : null;
             if ($balanceCategory !== null) {
                 InvoiceBalanceFinding::filter($list, $currentBasis, $balanceCategory);
             }
             $sort=['invoice'=>'document_order','date'=>'posting_date','due'=>'due_date','amount'=>'document_total','open'=>'open_amount','score'=>'score'][$f['sort']??'date']??'posting_date';$sort=$currentBasis&&$tab!=='Incoming Payments'?(['due'=>'portfolio_due','open'=>'portfolio_open','amount'=>'portfolio_total'][$f['sort']??'date']??$sort):$sort;
-            $filteredSelection = ($balanceCategory !== null || $closedFilter || (! $isPaymentTab && (isset(InvoiceMatchingStatus::LABELS[$matchingFilter])
+            $filteredSelection = (isset($f['document_key']) || $balanceCategory !== null || $closedFilter || (! $isPaymentTab && (isset(InvoiceMatchingStatus::LABELS[$matchingFilter])
                 || $matchingFilter === 'WAITING_SOURCE'))) ? clone $list : null;
             $orderBy = $sort === 'portfolio_total' ? DB::raw(InvoiceDisplayAmount::SNAPSHOT_EXPRESSION) : $sort;
             $rows=$list->orderBy($orderBy,$f['direction']??'desc')->orderBy('ar_analysis_run_id')->orderBy('source_key')->paginate((int)($f['per_page']??($tab==='Dashboard AR'?8:15)))->withQueryString();
@@ -196,10 +210,10 @@ class ArWorkspace {
             $analysis = app(ArAnalysis::class);
             $rowData = [];
             foreach ($rows as $row) {
-                $rowData[$row->id] = $analysis->document($row);
+                $rowData[$row->id] = app(DocumentCandidateVisibility::class)->document($analysis, $row);
                 $workflowByDocument[$row->id] = $workflowFor($row);
             }
-            $selectedData = $selected ? ($rowData[$selected->id] ?? $analysis->document($selected)) : null;
+            $selectedData = $selected ? ($rowData[$selected->id] ?? app(DocumentCandidateVisibility::class)->document($analysis, $selected)) : null;
             if ($selected) {
                 $workflowByDocument[$selected->id] ??= $workflowFor($selected);
             }

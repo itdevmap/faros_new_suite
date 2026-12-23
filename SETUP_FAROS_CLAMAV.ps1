@@ -1,7 +1,20 @@
-param([switch]$ForTesting)
+[CmdletBinding(DefaultParameterSetName = 'Environment')]
+param(
+    [Parameter(ParameterSetName = 'Environment')]
+    [ValidateSet('Local', 'Testing')]
+    [string]$Environment = 'Local',
+    [Parameter(ParameterSetName = 'Legacy')]
+    [switch]$ForTesting
+)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $taskRoot = [IO.Path]::GetFullPath($PSScriptRoot)
+$taskApp = Join-Path $taskRoot 'faros-app'
+$taskTesting = $ForTesting -or $Environment -eq 'Testing'
+$taskEnvironment = if ($taskTesting) { 'testing' } else { 'production' }
+$environmentFile = Join-Path $taskApp $(if ($taskTesting) { '.env.testing' } else { '.env' })
+if (!(Test-Path -LiteralPath $environmentFile -PathType Leaf)) { throw 'Existing private environment file required; setup does not bootstrap credentials.' }
+$taskPhp = & (Join-Path $taskRoot 'scripts/find-faros-php.ps1')
 $taskRuntime = Join-Path $taskRoot '.runtime\clamav'
 New-Item -ItemType Directory -Path $taskRuntime -Force | Out-Null
 # Official Cisco-Talos release metadata, HTTPS and GitHub SHA256; never trust an unverified archive.
@@ -31,27 +44,27 @@ $dbConfigPath = $database.Replace('\','/')
 Write-Host 'Updating official virus definitions (FreshClam verifies database signatures)...'
 & $updater[0].FullName "--config-file=$freshConfig" "--datadir=$database"
 if ($LASTEXITCODE -ne 0) { throw 'Official definitions update failed. No ready/clean status is assumed; resolve FreshClam error and retry.' }
-$environmentFile = Join-Path $taskRoot ('faros-app\' + $(if($ForTesting){'.env.testing'}else{'.env'}))
-if (!(Test-Path -LiteralPath $environmentFile)) { throw 'Existing private environment file required; setup does not bootstrap credentials.' }
 $settings = @{
     FAROS_CLAMSCAN_BINARY = $scanner[0].FullName.Replace('\','/')
     FAROS_CLAMAV_DATABASE = $dbConfigPath
 }
-$content = [IO.File]::ReadAllText($environmentFile)
+$originalContent = [IO.File]::ReadAllText($environmentFile)
+$content = $originalContent
 foreach ($key in $settings.Keys) {
     $line = $key + '="' + $settings[$key] + '"'
     if ($content -match ('(?m)^' + $key + '=')) { $content = [regex]::Replace($content, '(?m)^' + $key + '=.*$', [System.Text.RegularExpressions.MatchEvaluator]{ param($m) $line }) }
     else { $content += "`n$line`n" }
 }
-[IO.File]::WriteAllText($environmentFile, $content, [Text.UTF8Encoding]::new($false))
-$taskEnvironment = if ($ForTesting) { 'testing' } else { 'production' }
+if ($content -cne $originalContent) {
+    [IO.File]::WriteAllText($environmentFile, $content, [Text.UTF8Encoding]::new($false))
+}
 $previousAppEnv = [Environment]::GetEnvironmentVariable('APP_ENV', 'Process')
 $previousAppDebug = [Environment]::GetEnvironmentVariable('APP_DEBUG', 'Process')
-Push-Location (Join-Path $taskRoot 'faros-app')
+Push-Location $taskApp
 try {
     [Environment]::SetEnvironmentVariable('APP_ENV', $taskEnvironment, 'Process')
     [Environment]::SetEnvironmentVariable('APP_DEBUG', 'false', 'Process')
-    & php artisan faros:intake:health --scanner-check --env=$taskEnvironment
+    & $taskPhp artisan faros:intake:health --scanner-check --env=$taskEnvironment
     if ($LASTEXITCODE -ne 0) { throw 'Scanner health not ready; check health result. No quarantine bypass.' }
 } finally {
     [Environment]::SetEnvironmentVariable('APP_ENV', $previousAppEnv, 'Process')

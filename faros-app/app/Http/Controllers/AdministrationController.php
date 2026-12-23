@@ -86,7 +86,17 @@ class AdministrationController extends Controller
             $activeAdmins = DB::table('user_roles')->join('roles', 'roles.id', '=', 'user_roles.role_id')->join('users', 'users.id', '=', 'user_roles.user_id')->where('roles.code', 'system_admin')->where('users.is_active', true)->limit(2)->pluck('users.id');
             $protectedAdminUserId = $activeAdmins->count() === 1 ? (int) $activeAdmins->first() : null;
         }
-        $users = $abilities['admin.users'] && $tab === 'Pengguna' ? User::select('id', 'name', 'email', 'is_active')->with('roles')->when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q->where('name', 'like', '%'.$term.'%')->orWhere('email', 'like', '%'.$term.'%')))->orderBy('id')->paginate(10)->withQueryString() : null;
+        $nikReady = $abilities['admin.users'] && $tab === 'Pengguna' && app(\App\Services\UserNik::class)->ready();
+        $userColumns = ['id', 'name', 'email', 'is_active'];
+        if ($nikReady) {
+            $userColumns[] = 'nik';
+        }
+        $users = $abilities['admin.users'] && $tab === 'Pengguna' ? User::select($userColumns)->with('roles')->when($filters['q'] ?? null, fn ($q, $term) => $q->where(function ($q) use ($term, $nikReady) {
+            $q->where('name', 'like', '%'.$term.'%')->orWhere('email', 'like', '%'.$term.'%');
+            if ($nikReady) {
+                $q->orWhere('nik', 'like', '%'.$term.'%');
+            }
+        }))->orderBy('id')->paginate(10)->withQueryString() : null;
         $companies = $abilities['admin.companies'] || $abilities['admin.access'] || $abilities['admin.audit'] ? Company::orderBy('company_code')->limit(100)->get() : Company::whereIn('id', $auditIds)->orderBy('company_code')->get();
         $holdingCompanies = $abilities['admin.companies'] && $tab === 'Company Access' ? Company::when($filters['q'] ?? null, fn ($q, $term) => $q->where(fn ($q) => $q->where('company_code', 'like', '%'.$term.'%')->orWhere('company_name', 'like', '%'.$term.'%')))->orderBy('company_code')->paginate(10, ['*'], 'holding_page')->withQueryString() : null;
         $holdingCompanyIds = $holdingCompanies ? app(HoldingConfiguration::class)->ids() : [];
@@ -128,12 +138,17 @@ class AdministrationController extends Controller
             app(AuditTrailService::class)->append('security', 'audit.viewed', 'audit_events', actorId: $user->id, companyId: ! empty($filters['company_id']) ? (int) $filters['company_id'] : null, after: ['entity_ids' => $abilities['admin.audit'] ? [] : $auditIds, 'counts' => ['visible' => $audit->count()]]);
         }
 
-        return view('workspace.pages.administration', compact('preview', 'definition', 'module', 'tab', 'abilities', 'stats', 'roles', 'matrixRoles', 'selectedRole', 'users', 'companies', 'accessCompanies', 'choices', 'grants', 'audit', 'recentAudit', 'permissions', 'filters', 'roleChoices', 'protectedAdminUserId', 'inspectedUser', 'policyWorkflows', 'policyRoles', 'policyEditing', 'policyDrafts', 'holdingCompanies', 'holdingCompanyIds'));
+        return view('workspace.pages.administration', compact('preview', 'definition', 'module', 'tab', 'abilities', 'stats', 'roles', 'matrixRoles', 'selectedRole', 'users', 'companies', 'accessCompanies', 'choices', 'grants', 'audit', 'recentAudit', 'permissions', 'filters', 'roleChoices', 'protectedAdminUserId', 'inspectedUser', 'policyWorkflows', 'policyRoles', 'policyEditing', 'policyDrafts', 'holdingCompanies', 'holdingCompanyIds', 'nikReady'));
     }
 
     public function createUser(Request $request): RedirectResponse
     {
         return $this->change($request, 'Pengguna', 'user_create', fn () => app(SecurityAdministration::class)->user($request->user(), $request->only('name', 'email', 'password')));
+    }
+
+    public function userNik(Request $request, int $user): RedirectResponse
+    {
+        return $this->change($request, 'Pengguna', 'user_nik', fn () => app(\App\Services\UserNik::class)->assign($request->user(), $user, $request->only('nik')));
     }
 
     public function createRole(Request $request): RedirectResponse

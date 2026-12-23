@@ -12,7 +12,7 @@
         'JournalEntries' => 'Journal Entry', 'InternalReconciliations' => 'Internal Reconciliation',
     ];
 @endphp
-<details class="ar-source-analysis ar-detail-disclosure" aria-label="Analisis otomatis SAP" @if($showRecordedLinks) open @endif>
+<details class="ar-source-analysis ar-detail-disclosure" aria-label="Analisis otomatis SAP" @if($showRecordedLinks || ($invoiceReadOnly ?? false)) open @endif>
     <summary>Penelusuran Otomatis SAP <small>{{ count($links) }} relasi</small></summary>
     @foreach($links as $edge)
         @php
@@ -21,7 +21,7 @@
             $keyLabel = match ($edge['family']) {
                 'JournalEntries' => 'No. jurnal',
                 'InternalReconciliations' => 'No. rekonsiliasi',
-                default => 'DocEntry',
+                default => 'DocNum',
             };
             $recorded = $edge['recorded_on_invoice'] ?? false;
             $missing = ($edge['target_available'] ?? true) === false;
@@ -29,7 +29,7 @@
         <details class="ar-native-link" @if($recorded) data-invoice-source-reference @endif>
             <summary>
                 {{ $labelFor[$edge['family']] ?? $edge['family'] }}
-                @if($number) #{{ $number }} @elseif($key) · {{ $keyLabel }} {{ $key }} @endif
+                @if($number) #{{ $number }} @elseif($key && in_array($edge['family'], ['JournalEntries', 'InternalReconciliations'], true)) · {{ $keyLabel }} {{ $key }} @else · DocNum belum tersedia @endif
                 <span>
                     @if($edge['settlement_verified'])
                         Alokasi terbukti
@@ -46,7 +46,7 @@
                 'DocumentReferences' => 'Referensi dokumen pada invoice SAP',
                 'Invoice.TransNum', 'Invoice.TransNum = JournalEntries.JdtNum' => 'Jurnal posting invoice SAP',
                 'DownPaymentsToDraw.DocEntry' => 'Uang muka yang dirujuk invoice SAP',
-                default => $edge['basis'],
+                default => str_replace(['PaymentInvoices.DocEntry', 'DocumentLines.BaseEntry', 'InternalReconciliationRows.SrcObjAbs'], ['Relasi invoice pembayaran', 'Relasi invoice asal', 'Relasi rekonsiliasi internal'], $edge['basis']),
             } }}</small>
             @if($edge['date'] || $edge['applied_amount'] !== null)
                 <p>{{ $edge['date'] ?? 'Tanggal belum terbukti' }} @if($edge['applied_amount'] !== null) · <span class="faros-amount">{{ $money($edge['applied_amount']) }}</span> @endif</p>

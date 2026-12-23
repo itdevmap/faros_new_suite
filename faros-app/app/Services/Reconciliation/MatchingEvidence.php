@@ -11,8 +11,24 @@ class MatchingEvidence
     /** Latest immutable proof per entity; preserve replay detection without loading its whole history. */
     public function latestRecords(string $action, iterable $ids): \Illuminate\Support\Collection
     {
-        $latest=\Illuminate\Support\Facades\DB::table('audit_events')->selectRaw('entity_id,MAX(sequence) AS latest_sequence')->where('action',$action)->whereIn('entity_id',$ids)->groupBy('entity_id');
-        return \Illuminate\Support\Facades\DB::table('audit_events as proof')->joinSub($latest,'latest_proof',fn($join)=>$join->on('proof.sequence','=','latest_proof.latest_sequence'))->get(['proof.*'])->keyBy('entity_id');
+        $ids = collect($ids)->unique()->values();
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+        // The scope exists only inside one consistent display transaction and
+        // is discarded on any local write/rollback. Every caller still verifies
+        // the returned signature; nothing is trusted across requests or jobs.
+        $records = app(BankDisplayReadScope::class)->remember('latest-audit-records:'.$action, fn () => collect());
+        $missing = $ids->reject(fn ($id) => $records->has($id))->values();
+        if ($missing->isNotEmpty()) {
+            $latest=\Illuminate\Support\Facades\DB::table('audit_events')->selectRaw('entity_id,MAX(sequence) AS latest_sequence')->where('action',$action)->whereIn('entity_id',$missing)->groupBy('entity_id');
+            $loaded=\Illuminate\Support\Facades\DB::table('audit_events as proof')->joinSub($latest,'latest_proof',fn($join)=>$join->on('proof.sequence','=','latest_proof.latest_sequence'))->get(['proof.*'])->keyBy('entity_id');
+            foreach ($missing as $id) {
+                $records->put($id, $loaded->get($id));
+            }
+        }
+
+        return $records->only($ids->all())->filter(fn ($record) => $record !== null);
     }
 
     public function hash(array $value): string

@@ -1,19 +1,40 @@
 <link rel="stylesheet" href="{{ asset('css/bank-multiple-allocation.css') }}?v={{ filemtime(public_path('css/bank-multiple-allocation.css')) }}">
-<section class="wb-box wb-allocation ma-allocation" aria-labelledby="wb-allocation-title" data-multiple-allocation>
-<h3 id="wb-allocation-title"><x-ui.icon name="layers" :size="20"/> Alokasi Mutasi ke Beberapa Dokumen <small>(Multiple Allocation)</small></h3>
-<p class="wb-footnote">Centang dokumen, lalu sesuaikan nominal bila pembayaran hanya sebagian. Invoice dan payment yang mewakili kas yang sama tidak dijumlahkan dua kali.</p>
-<form method="post" action="{{ route('bank.create') }}" data-pending-form data-bank-document-allocation data-catalog-url="{{ route('bank.allocation.documents') }}" data-search-url="{{ route('bank.allocation.documents.search') }}" data-account="{{ $account->id }}" data-snapshot="{{ $snapshot->id }}" data-bank="{{ $selected->id }}" data-cutoff="{{ $cutoff }}" data-currency="{{ $account->currency_code }}" data-bank-remaining="{{ $available }}" data-source-revision="{{ request()->attributes->get('faros.context')['revision']??'' }}">
-@include('workspace.pages.v2.source-fields')
-<input type="hidden" name="kind" value="matching"><input type="hidden" name="bank_account_id" value="{{ $account->id }}"><input type="hidden" name="sap_snapshot_id" value="{{ $snapshot->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="allocation_bank_transaction_id" value="{{ $selected->id }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><div data-ma-inputs></div>
-<div class="ma-load" data-ma-loading role="status"><span class="premium-spinner" aria-hidden="true"></span> Memuat dokumen SAP sesuai rekening dan cut-off…</div>
-<div class="ma-feedback" data-ma-error role="alert" hidden></div><button type="button" class="control-button" data-ma-retry hidden>Coba lagi</button>
-<p class="ma-mobile-hint">Geser tabel ke samping untuk melihat dan mengubah nominal alokasi.</p><div class="ma-scroll" tabindex="0" role="region" aria-label="Tabel alokasi, dapat digeser mendatar"><table class="ma-table"><caption class="sr-only">Pilih dokumen untuk mutasi bank terpilih</caption><thead><tr><th><input type="checkbox" data-ma-all aria-label="Pilih dokumen yang dapat dialokasikan" disabled></th><th>Dokumen SAP</th><th>Tipe</th><th>Partner</th><th>Nominal ({{ $account->currency_code }})</th><th>Alokasi ({{ $account->currency_code }})</th><th><span class="sr-only">Hapus</span></th></tr></thead><tbody data-ma-rows></tbody></table></div>
-<div class="ma-table-footer"><button type="button" class="control-button" data-ma-add>+ Tambah Alokasi</button><span>Total Alokasi <strong class="faros-amount" data-ma-total>0</strong></span></div>
-<div class="ma-remaining" aria-live="polite"><div><x-ui.icon name="layers" :size="22"/><span>Sisa Selisih (Remaining Difference)<strong class="faros-amount" data-ma-remaining>Belum tersedia</strong></span></div><p data-ma-note>Centang dokumen untuk mengalokasikan mutasi. Sisa nol tetap memerlukan pemeriksaan dan approval FAROS.</p></div>
-<p class="wb-footnote">Nominal adalah nilai sumber/aplikasi pada snapshot, bukan outstanding AR/AP final. Alokasi disimpan pada baris GL bank yang terhubung; tidak membuat dokumen atau posting SAP.</p>
-<div class="wb-actions"><button type="reset" class="control-button">Reset Draft</button><button type="submit" class="control-button control-primary" data-ma-save disabled data-pending-label="Memeriksa bukti…">Simpan Draft</button></div>
-<noscript><p>Aktifkan JavaScript untuk memilih dokumen dan menghitung alokasi. Tidak ada draft yang dikirim otomatis.</p></noscript>
+@php($bankLabel = $selected->transaction_date.' · '.(\Illuminate\Support\Str::limit($selected->reference ?: '#'.substr($selected->id, 0, 8), 24)))
+<section class="wb-box wb-allocation ma-allocation" aria-label="Alokasi Manual" data-multiple-allocation>
+<form method="post" action="{{ route('bank.create') }}" data-pending-form data-bank-document-allocation data-catalog-url="{{ route('bank.allocation.documents') }}" data-search-url="{{ route('bank.allocation.documents.search') }}" data-mutations-url="{{ route('bank.allocation.mutations') }}" data-account="{{ $account->id }}" data-snapshot="{{ $snapshot->id }}" data-bank="{{ $selected->id }}" data-bank-label="{{ $bankLabel }}" data-bank-signed="{{ \App\Support\Decimal::sub($selected->credit_amount,$selected->debit_amount) }}" data-cutoff="{{ $cutoff }}" data-currency="{{ $account->currency_code }}" data-bank-remaining="{{ $available }}" data-source-revision="{{ request()->attributes->get('faros.context')['revision']??'' }}">
+    @include('workspace.pages.v2.source-fields')
+    <input type="hidden" name="kind" value="matching">
+    <input type="hidden" name="bank_account_id" value="{{ $account->id }}">
+    <input type="hidden" name="sap_snapshot_id" value="{{ $snapshot->id }}">
+    <input type="hidden" name="cutoff" value="{{ $cutoff }}">
+    <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
+    <div data-ma-inputs></div>
+    <div class="ma-bank-target">
+        <strong data-ma-bank-label>{{ $bankLabel }}</strong>
+        <div class="ma-allocation-buttons">
+            <button type="button" class="control-button" data-ma-choose-bank disabled>Pilih Mutasi</button>
+            <button type="button" class="control-button" data-ma-add disabled>+ Tambah Alokasi</button>
+        </div>
+    </div>
+    <div class="ma-feedback" data-ma-error role="alert" hidden></div>
+    <div class="ma-scroll" tabindex="0" role="region" aria-label="Daftar alokasi">
+        <table class="ma-table ma-selected-allocations" data-table-single-line>
+            <thead><tr><th>Mutasi</th><th>Dokumen SAP</th><th>Alokasi ({{ $account->currency_code }})</th><th><span class="sr-only">Hapus</span></th></tr></thead>
+            <tbody data-ma-rows></tbody>
+        </table>
+    </div>
+    <div class="ma-allocation-footer">
+        <div aria-live="polite"><strong>Sisa</strong><span class="faros-amount" data-ma-remaining></span></div>
+        <button type="submit" class="control-button control-primary" data-ma-save disabled data-pending-label="Menyimpan…">Simpan Alokasi</button>
+    </div>
+    <p class="ma-allocation-note" data-ma-note role="status" hidden></p>
 </form>
-<dialog class="ma-dialog" data-ma-picker aria-labelledby="ma-picker-title"><header><h3 id="ma-picker-title">Pilih Dokumen SAP</h3><button type="button" class="control-button" data-ma-close aria-label="Tutup pemilih dokumen">Tutup</button></header><div class="ma-filters"><label>Cari dokumen / partner<input data-ma-query maxlength="100" placeholder="Nomor dokumen atau kode partner"></label><label>Tipe<select data-ma-type><option value="">Semua tipe</option>@foreach(['AR','AP','IP','OP','JE','CM-AR','CM-AP'] as $type)<option value="{{ $type }}">{{ $type }}</option>@endforeach</select></label><button type="button" class="control-button" data-ma-search>Cari</button></div><p class="wb-footnote">AR/AP = invoice/tagihan, IP/OP = incoming/outgoing payment, JE = jurnal, CM = credit memo. Dokumen tanpa baris bank yang terbukti ditampilkan dengan alasan dan tidak dapat dipilih.</p><div class="ma-scroll"><table class="ma-table"><thead><tr><th>Pilih</th><th>Dokumen SAP</th><th>Tipe / Partner</th><th>Nominal</th><th>Ketersediaan</th></tr></thead><tbody data-ma-picker-rows></tbody></table></div><footer><button type="button" class="control-button" data-ma-prev>Sebelumnya</button><span data-ma-page role="status"></span><button type="button" class="control-button" data-ma-next>Berikutnya</button><button type="button" class="control-button control-primary" data-ma-close>Gunakan Pilihan</button></footer></dialog>
-<dialog class="ma-dialog ma-document-detail" data-ma-detail aria-labelledby="ma-detail-title"><header><h3 id="ma-detail-title">Bukti Dokumen SAP</h3><button type="button" class="control-button" data-ma-detail-close aria-label="Tutup detail dokumen">Tutup</button></header><dl data-ma-facts></dl><p class="wb-footnote">Bukti dari snapshot FAROS terpilih. Hubungan invoice/payment bukan tambahan kas atau perintah pelunasan SAP.</p></dialog>
+<dialog class="ma-dialog" data-ma-bank-picker aria-labelledby="ma-bank-title">
+    <header><h3 id="ma-bank-title">Pilih Mutasi Bank</h3><button type="button" class="control-button" data-ma-bank-close>Tutup</button></header>
+    <div class="ma-filters"><label>Cari mutasi<input data-ma-bank-query maxlength="64" placeholder="Referensi lengkap, tanggal, atau ID"></label><button type="button" class="control-button" data-ma-bank-search>Cari</button></div>
+    <div class="ma-bank-list" data-ma-bank-rows aria-live="polite"></div>
+    <footer><button type="button" class="control-button" data-ma-bank-prev>Sebelumnya</button><span data-ma-bank-page></span><button type="button" class="control-button" data-ma-bank-next>Berikutnya</button></footer>
+</dialog>
+<dialog class="ma-dialog" data-ma-picker aria-labelledby="ma-picker-title"><header><h3 id="ma-picker-title">Pilih Dokumen SAP</h3><button type="button" class="control-button" data-ma-close aria-label="Tutup pemilih dokumen">Tutup</button></header><div class="ma-filters"><label>Cari dokumen / partner<input data-ma-query maxlength="100" placeholder="Nomor dokumen atau kode partner"></label><label>Tipe<select data-ma-type><option value="">Semua tipe</option>@foreach(['AR','AP','IP','OP','JE','CM-AR','CM-AP'] as $type)<option value="{{ $type }}">{{ $type }}</option>@endforeach</select></label><button type="button" class="control-button" data-ma-search>Cari</button></div><div class="ma-feedback" data-ma-picker-error role="alert" hidden></div><p data-ma-loading role="status" hidden>Memuat dokumen SAP…</p><div class="ma-scroll"><table class="ma-table"><thead><tr><th>Pilih</th><th>Dokumen SAP</th><th>Tipe / Partner</th><th>Nominal</th><th>Ketersediaan</th></tr></thead><tbody data-ma-picker-rows></tbody></table></div><footer><button type="button" class="control-button" data-ma-prev>Sebelumnya</button><span data-ma-page role="status"></span><button type="button" class="control-button" data-ma-next>Berikutnya</button><button type="button" class="control-button control-primary" data-ma-close>Gunakan Pilihan</button></footer></dialog>
+<dialog class="ma-dialog ma-document-detail" data-ma-detail aria-labelledby="ma-detail-title"><header><h3 id="ma-detail-title">Bukti Dokumen SAP</h3><button type="button" class="control-button" data-ma-detail-close aria-label="Tutup detail dokumen">Tutup</button></header><dl data-ma-facts></dl></dialog>
 </section>

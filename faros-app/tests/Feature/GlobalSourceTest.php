@@ -86,7 +86,7 @@ class GlobalSourceTest extends TestCase
 
     public function test_global_picker_and_same_source_persist_across_modules_and_setup_navigation(): void
     {
-        $this->actingAs($this->maker)->get('/dashboard')->assertOk()->assertSee('Sumber global')->assertSee('Terapkan Global');
+        $this->actingAs($this->maker)->get('/dashboard')->assertOk()->assertSee('Sumber global')->assertSee('Terapkan');
         $context = $this->choose();
         $this->get('/context')->assertOk()->assertSee('Sumber aktif')->assertSee($this->source->company_db);
         foreach (['statements', 'bank', 'ar', 'ap', 'working-capital'] as $module) {
@@ -132,7 +132,7 @@ class GlobalSourceTest extends TestCase
         $this->get('/dashboard')->assertOk()->assertSee('Bukti belum tersedia');
         $this->get('/context')->assertOk()->assertSee('Hak konfigurasi tidak otomatis');
         $this->get('/workspace/statements?tab=Upload%20Manual')->assertOk();
-        $this->get('/workspace/ar')->assertForbidden()->assertSee('Hak akses modul diperlukan')->assertSee('Terapkan Global')->assertDontSee('ar-preview-data');
+        $this->get('/workspace/ar')->assertForbidden()->assertSee('Hak akses modul diperlukan')->assertSee('Terapkan')->assertDontSee('ar-preview-data');
         $this->assertSame($this->source->id, session(GlobalSourceContext::KEY)['source_id']);
     }
 

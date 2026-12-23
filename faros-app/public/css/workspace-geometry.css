@@ -1,0 +1,27 @@
+/* Sidebar geometry is ready before the workspace paints or modules initialize. */
+.v3-dashboard {
+    --shell-sidebar: 240px;
+    --shell-sidebar-collapsed: 64px;
+}
+
+.v3-sidebar { width: var(--shell-sidebar); }
+.v3-workspace { margin-inline-start: var(--shell-sidebar); }
+.v3-collapsed .v3-sidebar { width: var(--shell-sidebar-collapsed); }
+.v3-collapsed .v3-workspace { margin-inline-start: var(--shell-sidebar-collapsed); }
+
+@media (max-width: 1200px) {
+    .v3-dashboard { --shell-sidebar: 220px; }
+}
+
+@media screen and (min-width: 1024px) {
+    .v3-dashboard { --shell-sidebar: 192px; }
+}
+
+@media (max-width: 760px) {
+    .v3-sidebar, .v3-collapsed .v3-sidebar { width: min(var(--shell-sidebar), 85vw); }
+    .v3-workspace, .v3-collapsed .v3-workspace { margin-inline-start: 0; }
+}
+
+@media print {
+    .v3-workspace, .v3-collapsed .v3-workspace { margin-inline-start: 0; }
+}

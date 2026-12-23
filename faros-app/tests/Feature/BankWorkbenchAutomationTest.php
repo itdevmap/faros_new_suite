@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\{BankAllocation, BankMatchCurrent, BankMatchResult, ReconciliationCase, ReconciliationSnapshot, ReconciliationTask};
+use App\Models\{BankAllocation, BankMatchCurrent, BankMatchResult, BankMatchingRun, ReconciliationCase, ReconciliationSnapshot, ReconciliationTask};
 use App\Services\Reconciliation\{BankMatchingAutomation, ReconciliationTasks, SmartBankMatching};
 use App\Services\SecurityAdministration;
 use DomainException;
@@ -19,7 +19,8 @@ class BankWorkbenchAutomationTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        config(['v2.matching'=>true,'v2.matching_workbench'=>true,'v2.command_center'=>true,'v2.automatic_matching'=>false]);
+        // These contracts exercise deliberately independent, non-covering publication windows.
+        config(['sap.cumulative_period_enabled'=>false,'v2.matching'=>true,'v2.matching_workbench'=>true,'v2.command_center'=>true,'v2.automatic_matching'=>false]);
         $this->financeFixture();
         foreach ([1,2] as $i) { $this->objects['JournalEntries'][$i] += ['OriginalJournal'=>$i===1?'ttReceipt':'ttVendorPayment','Original'=>$i===1?20:30,'UseAutoStorno'=>'tNO','StornoDate'=>null]; }
         $this->objects['IncomingPayments'][0] += ['TransferAccount'=>'BANK_GL','TransferSum'=>'200000','DocNum'=>200];
@@ -70,12 +71,12 @@ class BankWorkbenchAutomationTest extends TestCase
         $this->assertSame('completed', $run->fresh()->status);
         $this->get($this->url())->assertOk()
             ->assertSee('Cari Ulang Kandidat SAP')
-            ->assertSee('Terima Saran ke Draft');
+            ->assertDontSee('Ajukan review alokasi');
         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
         $this->assertSame(0, ReconciliationCase::where('company_id', $this->company->id)->count());
     }
 
-    public function test_returning_to_completed_context_refreshes_review_candidates_once(): void
+    public function test_widening_the_view_keeps_the_saved_review_candidate_without_requesting_another_run(): void
     {
         foreach ([1, 2] as $i) { $this->objects['JournalEntries'][$i]['Reference'] = 'NO_BANK_REFERENCE'; }
         $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
@@ -86,25 +87,110 @@ class BankWorkbenchAutomationTest extends TestCase
         app(SmartBankMatching::class)->execute($other->id);
         $automation->finalize($other->id);
         $tx = \App\Models\BankTransaction::where('bank_account_id', $this->account->id)->where('credit_amount', '>', '0')->sole();
-        $staleResponse = $this->actingAs($this->maker)->get($this->url(['bank_transaction_id' => $tx->id]))
-            ->assertOk()->assertSee('data-auto-need-request="1"', false)
-            ->assertSee('Gunakan di draft manual')->assertSee('Draft menunggu bukti')
-            ->assertSee('disabled>Simpan Draft', false)->assertDontSee('data-bank-document-allocation');
-        $this->assertMatchesRegularExpression('/data-use-bank-candidate[^>]*disabled/s', $staleResponse->getContent());
-        $next = $automation->request($this->maker, $this->account->id, $this->sap->id, '2026-11-02');
-        $this->assertNotSame($first->id, $next->id);
-        $this->assertSame($next->id, $automation->request($this->maker, $this->account->id, $this->sap->id, '2026-11-02')->id);
-        app(SmartBankMatching::class)->execute($next->id);
-        $automation->finalize($next->id);
-        $response = $this->get($this->url(['bank_transaction_id' => $tx->id]))->assertOk()
-            ->assertSee('data-auto-need-request="0"', false)->assertDontSee('Rekomendasi tersimpan memakai konteks');
-        $response->assertSee('data-bank-document-allocation', false)->assertSee('Simpan Draft')->assertDontSee('Draft menunggu bukti');
-        $this->assertSame($next->id, $automation->request($this->maker, $this->account->id, $this->sap->id, '2026-11-02')->id);
-        $this->assertSame(3, \App\Models\BankMatchingRun::where('bank_account_id', $this->account->id)->count());
+        $saved = BankMatchCurrent::findOrFail($tx->id);
+        $response = $this->actingAs($this->maker)->get($this->url([
+            'bank_transaction_id' => $tx->id, 'period_start' => '2026-11-01', 'period_end' => '2026-11-02',
+        ]))->assertOk()->assertSee('data-auto-need-request="0"', false)
+            ->assertDontSee('Rekomendasi tersimpan perlu diperbarui')
+            ->assertSee('data-bank-document-allocation', false)->assertSee('Simpan Alokasi');
+        $this->assertFalse($response->viewData('workbench')['labels'][$tx->id]['stale']);
+        $this->assertSame($saved->bank_match_result_id, $response->viewData('workbench')['result']->id);
+        $this->assertSame('2026-11-01', $response->viewData('workbench')['evidenceCutoff']);
+        $this->assertSame(2, BankMatchingRun::where('bank_account_id', $this->account->id)->count());
         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
         $this->assertSame(0, ReconciliationCase::where('company_id', $this->company->id)->count());
         $candidate = $response->viewData('workbench')['candidates']->first();
         $this->assertTrue($candidate->payload['hard_constraints']['search_coverage_complete']);
+    }
+
+    public function test_narrowing_the_header_range_preserves_matched_status_and_bank_gl_pairs(): void
+    {
+        $run = $this->runAutomation();
+        $tx = $this->tx[0];
+        $saved = BankMatchCurrent::findOrFail($tx->id);
+        $this->assertSame('MATCHED', $saved->matching_status);
+        $coveringSnapshot = $this->snapshot($this->objects, '2026-10-29', '2026-11-03');
+        $this->actingAs($this->maker);
+
+        foreach (['Matching', 'Bank-to-GL'] as $tab) {
+            $before = $this->get($this->url(['tab' => $tab]))->assertOk();
+            $dom = \Dom\HTMLDocument::createFromString($before->getContent(), LIBXML_NOERROR, 'UTF-8');
+            $this->assertSame($run->sap_snapshot_id, $dom->querySelector('[data-workspace-period] input[name="snapshot_id"]')?->getAttribute('value'));
+            $period = $this->post(route('context.period'), [
+                'module' => 'bank', 'tab' => $tab, 'account_id' => $this->account->id,
+                'snapshot_id' => $run->sap_snapshot_id, 'period_mode' => 'range', 'action' => 'apply',
+                'from' => '2026-11-01', 'to' => '2026-11-01',
+            ])->assertRedirect();
+            $page = $this->get($period->headers->get('Location'))->assertOk()
+                ->assertViewHas('snapshot', fn ($snapshot) => $snapshot->id === $run->sap_snapshot_id);
+            if ($tab === 'Matching') {
+                $counts = $page->viewData('bankSummary')['counts'];
+                $this->assertSame(1, $counts['matched']);
+                $this->assertSame(0, $counts['review']);
+                $page->assertSee('data-auto-need-request="0"', false)
+                    ->assertDontSee('Rekomendasi tersimpan perlu diperbarui');
+                $this->assertSame('MATCHED', $page->viewData('workbench')['labels'][$tx->id]['code']);
+            } else {
+                $this->assertNull($page->viewData('error'));
+                $trace = $page->viewData('bankGlAnalysis')['trace']['rows'];
+                $this->assertSame(['provisional'], array_column($trace, 'status'));
+                $this->assertSame(['2:0'], array_column(array_column($trace, 'gl'), 'key'));
+            }
+            if ($tab === 'Bank-to-GL' && ($directory = getenv('FAROS_BANK_PERIOD_VISUAL_DIR'))) {
+                file_put_contents($directory.'/bank-to-gl.html', $page->getContent());
+            }
+        }
+
+        $period = ['period_start' => '2026-11-01', 'period_end' => '2026-11-01'];
+        $this->get($this->url($period + ['matching_status' => 'MATCHED']))->assertOk()
+            ->assertViewHas('transactions', fn ($rows) => $rows->pluck('id')->all() === [$tx->id]);
+        $this->get($this->url($period + ['matching_status' => 'NEEDS_REVIEW']))->assertOk()
+            ->assertViewHas('transactions', fn ($rows) => $rows->total() === 0);
+        $this->get($this->url($period + ['gl_key' => '2:0']))->assertOk()
+            ->assertViewHas('transactions', fn ($rows) => $rows->pluck('id')->all() === [$tx->id]);
+        $this->get($this->url($period + ['snapshot_id' => $coveringSnapshot->id]))->assertOk()
+            ->assertSee('data-auto-need-request="1"', false)->assertSee('Rekomendasi tersimpan perlu diperbarui')
+            ->assertViewHas('bankSummary', fn ($summary) => $summary['counts']['review'] === 1);
+        $this->assertSame($saved->content_hash, $saved->fresh()->content_hash);
+        $this->assertSame(1, BankMatchingRun::where('bank_account_id', $this->account->id)->count());
+
+        app(BankMatchingAutomation::class)->finalize($run->id);
+        $this->get($this->url($period + ['tab' => 'Bank-to-GL']))->assertOk()
+            ->assertViewHas('bankGlAnalysis', fn ($analysis) => array_column($analysis['trace']['rows'], 'status') === ['allocated']);
+        if ($directory = getenv('FAROS_BANK_PERIOD_VISUAL_DIR')) {
+            $completed = $this->get($this->url($period))->assertOk();
+            file_put_contents($directory.'/matching.html', $completed->getContent());
+        }
+    }
+
+    public function test_bank_gl_pairs_only_journals_inside_the_displayed_period(): void
+    {
+        $this->objects['JournalEntries'][1]['ReferenceDate'] = '2026-11-02';
+        $this->objects['IncomingPayments'][0]['DocDate'] = '2026-11-02';
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
+        $this->runAutomation();
+        $period = ['period_start' => '2026-11-01', 'period_end' => '2026-11-01'];
+        $this->actingAs($this->maker)->get($this->url($period))->assertOk()
+            ->assertViewHas('workbench', fn ($workbench) => $workbench['labels'][$this->tx[0]->id]['code'] === 'MATCHED')
+            ->assertSee('data-auto-need-request="0"', false);
+        $this->get($this->url($period + ['tab' => 'Bank-to-GL']))->assertOk()
+            ->assertViewHas('bankGlAnalysis', fn ($analysis) => $analysis['paired_bank_count'] === 0
+                && array_column($analysis['trace']['rows'], 'status') === ['bank_only']);
+        $this->get($this->url(['tab' => 'Bank-to-GL']))->assertOk()
+            ->assertViewHas('bankGlAnalysis', fn ($analysis) => $analysis['paired_bank_count'] === 2);
+    }
+
+    public function test_bank_gl_rechecks_matching_policy_when_returning_to_the_same_period(): void
+    {
+        $this->runAutomation();
+        $url = $this->url(['tab' => 'Bank-to-GL', 'period_start' => '2026-11-01', 'period_end' => '2026-11-02']);
+        $this->actingAs($this->maker)->get($url)->assertOk()
+            ->assertViewHas('bankGlAnalysis', fn ($analysis) => $analysis['paired_bank_count'] === 2);
+
+        app(\App\Services\Reconciliation\BankReferenceException::class)->configure($this->maker, true);
+
+        $this->get($url)->assertOk()->assertViewHas('bankGlAnalysis', fn ($analysis) =>
+            $analysis['paired_bank_count'] === 0 && $analysis['matching_reasons'] === ['STALE_ANALYSIS' => 2]);
     }
 
     public function test_returning_context_does_not_refresh_finalized_financial_decisions(): void
@@ -161,7 +247,7 @@ class BankWorkbenchAutomationTest extends TestCase
         $this->assertSame('READY_FOR_REVIEW',BankMatchCurrent::findOrFail($this->tx[0]->id)->workflow_status);
         $this->assertSame(0,BankAllocation::where('bank_transaction_id',$this->tx[0]->id)->count());
         $this->actingAs($this->maker)->get($this->url(['bank_transaction_id'=>$this->tx[0]->id]))->assertOk()
-            ->assertSee('Pilihan sistem')->assertSee('Seluruh sisa mutasi tertutup.')->assertSee('Terima Saran ke Draft');
+            ->assertDontSee('Rekomendasi Kandidat SAP')->assertSee('Hasil Alokasi SAP')->assertSee('Seluruh sisa mutasi tertutup.')->assertDontSee('Ajukan review alokasi');
     }
 
     public function test_hold_blocks_finalization_without_releasing_or_approving(): void
@@ -207,7 +293,11 @@ class BankWorkbenchAutomationTest extends TestCase
 
     public function test_workbench_renders_statuses_detail_recommendations_and_filters_with_no_get_writes(): void
     {
-        $run=$this->runAutomation();$this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-bank-workbench',false)->assertSee('Detail Mutasi Bank')->assertSee('Matched')->assertSee('Rekomendasi Kandidat SAP')->assertSee('Alokasi Sistem')->assertDontSee('@include(');
+        $this->objects['Invoices'] = [['DocEntry'=>10,'DocNum'=>92600010,'DocDate'=>'2026-10-31','DocCurrency'=>'IDR','CardCode'=>'TEST_CUSTOMER','Cancelled'=>'tNO']];
+        $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
+        $run=$this->runAutomation();$this->actingAs($this->maker)->get($this->url())->assertOk()->assertSee('data-bank-workbench',false)->assertSee('Detail Mutasi Bank')->assertSee('Matched')->assertDontSee('Rekomendasi Kandidat SAP')->assertSee('Hasil Alokasi SAP')->assertSee('Relasi Dokumen SAP')->assertSee('Total alokasi')->assertSee('Sisa mutasi')->assertDontSee('@include(');
+        $this->get($this->url(['bank_transaction_id'=>$this->tx[0]->id]))->assertOk()->assertSee('Invoice AR #92600010')->assertDontSee('DocEntry #10')->assertDontSee('Rekomendasi Kandidat SAP');
+        $this->get($this->url(['bank_transaction_id'=>$this->tx[0]->id,'candidate_page'=>2,'all_candidates'=>1]))->assertOk()->assertSee('Invoice AR #92600010');
         $this->get($this->url(['matching_status'=>'UNMATCHED']))->assertOk()->assertSee('Tidak ada mutasi dalam filter ini.');
         $this->get($this->url(['matching_status'=>'MATCHED','per_page'=>25]))->assertOk()->assertSee('data-transaction-status="MATCHED"',false);
         $this->assertSame(0,ReconciliationCase::where('company_id',$this->company->id)->count());

@@ -28,6 +28,10 @@ class BankFinancialProjection
             if (in_array($object, ['Invoices', 'PurchaseInvoices'], true)
                 && app(DocumentExposure::class)->hasDrawnAdvance($row)) {
                 $projected['bank_invoice_drawn_advance'] = true;
+                $projected['DownPaymentsToDraw'] = array_map(
+                    fn ($draw) => ['DocEntry' => $draw['DocEntry']],
+                    array_values(array_filter((array) ($row['DownPaymentsToDraw'] ?? []), fn ($draw) => is_array($draw) && isset($draw['DocEntry'])))
+                );
             }
             if ($object === 'PurchaseInvoices' && ($payee = app(BankInvoicePayee::class)->project($row))) {
                 $projected['bank_payee'] = $payee;

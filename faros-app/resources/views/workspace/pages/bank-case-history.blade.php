@@ -8,7 +8,7 @@
                         <td>#{{ substr($item->id, 0, 8) }} · v{{ $item->version }}</td>
                         <td>{{ $item->cutoff }} · {{ $item->currency_code }}</td>
                         <td>{{ \App\Support\OperationMessage::status($item->status) }}</td>
-                        <td><a data-premium-nav class="control-link" href="{{ request()->fullUrlWithQuery(['case_id'=>$item->id]) }}">Buka Bukti</a></td>
+                        <td><a data-premium-nav class="control-link" href="{{ request()->fullUrlWithQuery(['case_id'=>$item->id, 'case_evidence'=>1]) }}">Buka Bukti</a></td>
                     </tr>
                 @empty
                     <tr><td colspan="4" class="ops-empty">Belum ada kasus rekonsiliasi.</td></tr>

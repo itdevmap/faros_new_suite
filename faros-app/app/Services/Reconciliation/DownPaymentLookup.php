@@ -96,7 +96,7 @@ class DownPaymentLookup
                 && substr($journal['ReferenceDate'] ?? '', 0, 10) === $day
                 ? (string) $journal['JdtNum'] : null;
             $rows[] = [
-                'number' => (string) ($advance['DocNum'] ?? $advance['DocEntry']),
+                'number' => \App\Support\SapDocumentNumbers::label($advance['DocNum'] ?? null),
                 'type' => match ($advance['DownPaymentType'] ?? null) {
                     'dptRequest', 0, '0' => 'DP Request',
                     'dptInvoice', 1, '1' => 'DP Invoice',

@@ -80,15 +80,15 @@ class ManualBankCandidateReviewV2Test extends TestCase
     {
         [$r,$c,$s,$snapshot]=$this->proposal();$this->actingAs($this->maker)->post('/context/source',['source_choice'=>'faros:Testing'])->assertRedirect();
         $url='/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$snapshot->id,'cutoff'=>'2026-11-02','bank_transaction_id'=>$r->bank_transaction_id]);
-        $page=$this->get($url)->assertOk()->assertSee('Buat draft review');
+        $page=$this->get($url)->assertOk()->assertSee('Ajukan review alokasi');
         $this->assertSame(1, preg_match('/<form[^>]*data-manual-candidate-review[^>]*>(.*?)<\/form>/s', $page->getContent(), $form));
         $this->assertSame(1, preg_match('/name="_source_revision" value="([^"]+)"/', $form[1], $revision));
         $path='/bank/matching-results/'.$r->id.'/manual';$input=['candidate_id'=>$c->id,'state_version'=>$s->version,'request_key'=>(string)Str::uuid(),'_source_revision'=>$revision[1]];
         $this->post($path,array_replace($input,['_source_revision'=>'old','evidence_reviewed'=>1]))->assertStatus(409);
         $this->post($path,$input)->assertSessionHasErrors('evidence_reviewed');$this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
         $this->post($path,$input+['evidence_reviewed'=>1,'amount'=>'999999999','bank_account_id'=>999999])->assertRedirect()->assertSessionHas('status');
-        $case=ReconciliationCase::where('sap_data_source_id',$this->source->id)->sole();$this->assertSame('200000.0000',$case->payload['allocations'][0]['amount']);$this->assertSame('draft',$case->status);
-        $this->get($url.'&case_id='.$case->id)->assertOk()->assertSee('Referensi belum cocok');
+        $case=ReconciliationCase::where('sap_data_source_id',$this->source->id)->sole();$this->assertSame('200000.0000',$case->payload['allocations'][0]['amount']);$this->assertSame('submitted',$case->status);
+        $this->get($url.'&case_id='.$case->id)->assertOk()->assertSee('Alokasi manual memerlukan pemeriksaan bukti pembayaran dan referensi.')->assertSee('Perlu review');
     }
 
     public function test_read_only_viewer_cannot_create_a_manual_draft_through_the_route(): void

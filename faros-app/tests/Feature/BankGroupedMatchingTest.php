@@ -4,11 +4,18 @@ namespace Tests\Feature;
 
 use App\Models\BankAllocation;
 use App\Models\BankAllocationReservation;
+use App\Models\BankMatchCandidate;
 use App\Models\BankMatchCurrent;
 use App\Models\BankTransaction;
+use App\Services\Reconciliation\BankAllocationDocuments;
+use App\Services\Reconciliation\BankGlAnalysis;
 use App\Services\Reconciliation\BankGroupedMatching;
 use App\Services\Reconciliation\BankMatchingRules;
+use App\Services\Reconciliation\BankMatchingGroupLabels;
+use App\Services\Reconciliation\BankReconciliation;
+use App\Services\Reconciliation\ReconciliationWorkflow;
 use App\Services\Reconciliation\SmartBankMatching;
+use App\Services\Reconciliation\SnapshotEvidence;
 use App\Services\Sap\SapRegistry;
 use App\Support\Decimal;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -23,6 +30,9 @@ class BankGroupedMatchingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Compatibility contracts for recorded narrative policies. General profiles
+        // are exercised independently by BankGeneralMatchingRulesTest.
+        config(['bank_matching.group_engine' => 'legacy']);
         config(['v2.matching' => true, 'v2.matching_workbench' => true, 'v2.automatic_approval' => false]);
         $this->financeFixture(statementFixture: 'statement-matching-groups.csv');
     }
@@ -37,16 +47,181 @@ class BankGroupedMatchingTest extends TestCase
         $this->assertSame('MATCHED', $second->matching_status);
         $this->assertSame(['80000.0000', '120000.0000'], $this->reservations()->where('gl_key', '2:0')->orderBy('amount')->pluck('amount')->all());
 
-        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
+        $view = $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
             'tab' => 'Matching', 'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
             'cutoff' => '2026-11-02', 'bank_transaction_id' => $this->tx[0]->id,
         ]))->assertOk()->assertSee('2 mutasi → 1 baris GL')->assertSee('data-bank-matching-group', false);
+        $dom = \Dom\HTMLDocument::createFromString($view->getContent(), LIBXML_NOERROR, 'UTF-8');
+        $firstRow = $dom->querySelector('[data-bank-mutation="'.$this->tx[0]->id.'"]');
+        $secondRow = $dom->querySelector('[data-bank-mutation="'.$this->tx[1]->id.'"]');
+        $this->assertStringContainsString($this->tx[0]->description, $firstRow->textContent);
+        $this->assertStringContainsString($this->tx[1]->description, $secondRow->textContent);
+        $this->assertSame('true', $firstRow->getAttribute('aria-selected'));
+        $this->assertFalse($secondRow->hasAttribute('aria-selected'));
+        foreach ([$firstRow, $secondRow] as $row) {
+            $this->assertStringContainsString('Group Match', $row->textContent);
+            $this->assertStringContainsString('2 mutasi → 1 GL', $row->textContent);
+        }
+        $this->assertSame('2 mutasi → 1 GL', app(BankMatchingGroupLabels::class)->read($this->account, [$this->tx[0]->id])[$this->tx[0]->id]['detail']);
+        $shared = $dom->querySelector('[data-bank-shared-journal="2:0"]');
+        $this->assertNotNull($shared);
+        $this->assertCount(2, $shared->querySelectorAll('a'));
+        $sharedLinks = implode(' ', array_map(fn ($link) => $link->getAttribute('href'), iterator_to_array($shared->querySelectorAll('a'))));
+        $this->assertStringContainsString($this->tx[0]->id, $sharedLinks);
+        $this->assertStringContainsString($this->tx[1]->id, $sharedLinks);
+        $gl = app(BankGlAnalysis::class)->read($this->maker, $this->account, $this->sap->id, '2026-11-02');
+        $group = collect($gl['pair_groups']['rows'])->firstWhere('journal', '2');
+        $this->assertCount(2, $group['members']);
+        $this->assertSame('200000.0000', $group['bank_amount']);
+        $this->assertSame('200000.0000', $group['allocated_amount']);
         $key = (string) Str::uuid();
         $case = app(SmartBankMatching::class)->accept($this->maker, [$first->bank_match_result_id], $key);
         $this->assertSame($case->id, app(SmartBankMatching::class)->accept($this->maker, [$second->bank_match_result_id], $key)->id);
         $this->assertCount(2, $case->payload['allocations']);
         $this->assertSame('draft', $case->status);
         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
+    }
+
+    public function test_receipt_components_without_bank_reference_remain_one_advisory_group(): void
+    {
+        $this->objects['JournalEntries'][1] = array_replace(
+            $this->journal(2, '2026-11-01', 'Penerimaan customer SAP', 'SAP200', ['80000', '120000'], true),
+            ['OriginalJournal' => 'ttReceipt', 'Original' => 20],
+        );
+        $this->objects['IncomingPayments'][0] = $this->incomingPayment(20, '200000', 'SAP200');
+        $this->runMatching();
+
+        $first = BankMatchCurrent::findOrFail($this->tx[0]->id);
+        $second = BankMatchCurrent::findOrFail($this->tx[1]->id);
+        $this->assertSame('NEEDS_REVIEW', $first->matching_status);
+        $this->assertSame('NEEDS_REVIEW', $second->matching_status);
+        $one = BankMatchCandidate::where('bank_match_result_id', $first->bank_match_result_id)->where('rank', 1)->sole();
+        $two = BankMatchCandidate::where('bank_match_result_id', $second->bank_match_result_id)->where('rank', 1)->sole();
+        $this->assertFalse($one->eligible);
+        $this->assertSame('receipt_components', $one->payload['group']['basis']);
+        $this->assertSame($one->payload['group'], $two->payload['group']);
+        $this->assertSame(0, $this->reservations()->where('gl_key', '2:0')->count());
+
+        $this->assertSame([], app(BankMatchingGroupLabels::class)->read($this->account, [$first->bank_transaction_id, $second->bank_transaction_id]));
+
+        $glView = app(BankGlAnalysis::class)->read($this->maker, $this->account, $this->sap->id, '2026-11-02');
+        $mutations = collect($glView['pairs']['rows'])->keyBy('id');
+        foreach ([$this->tx[0], $this->tx[1]] as $transaction) {
+            $row = $mutations[$transaction->id];
+            $this->assertSame('candidate', $row['status']);
+            $this->assertSame('group_reference_unproven', $row['recommendation_reason']);
+            $this->assertSame(['2:0'], [$row['link']['gl_id']]);
+            $this->assertSame([$transaction->credit_amount], [$row['link']['amount']]);
+        }
+
+        $engine = app(BankReconciliation::class);
+        $evidence = app(SnapshotEvidence::class)->readBank($this->sap->id, $this->account->id, '2026-11-02');
+        $lines = $engine->lines($evidence, $this->account, '2026-11-02');
+        $catalog = app(BankAllocationDocuments::class);
+        $documents = $catalog->manualCatalog($catalog->index($evidence, $this->account, $lines, '2026-11-02'), $this->account, $lines);
+        $gl = collect($documents)->first(fn ($row) => $row['type'] === 'JE' && $row['gl_key'] === '2:0');
+        $this->assertNotNull($gl);
+        $case = app(ReconciliationWorkflow::class)->createBank($this->maker, [
+            'kind' => 'matching', 'bank_account_id' => $this->account->id, 'sap_snapshot_id' => $this->sap->id,
+            'cutoff' => '2026-11-02', 'request_key' => (string) Str::uuid(),
+            'manual_allocations' => array_map(fn ($tx) => [
+                'bank_transaction_id' => $tx->id, 'document_id' => $gl['id'], 'amount' => $tx->credit_amount,
+            ], [$this->tx[0], $this->tx[1]]),
+            'manual_evidence' => ['note' => 'Bukti setor sintetis menghubungkan dua mutasi dengan satu jurnal.'],
+        ]);
+        $this->assertSame('MATCHED', $first->fresh()->matching_status);
+        $snapshot = $this->approvedCase($case);
+        $this->assertCount(2, $snapshot->payload['allocations']);
+        $this->assertSame('200000.0000', $engine->glConsumed($this->source->id, $lines['2:0']));
+        $this->assertSame('MATCHED', $first->fresh()->matching_status);
+        $this->assertSame('MATCHED', $second->fresh()->matching_status);
+
+        $receipt = collect($this->tx)->firstWhere('reference', 'REF100');
+        $detail = $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
+            'tab' => 'Matching', 'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
+            'cutoff' => '2026-11-02', 'bank_transaction_id' => $receipt->id,
+        ]))->assertOk();
+        $this->assertSame(1, preg_match('/<section[^>]+data-bank-allocation-breakdown[^>]*>(.*?)<\/section>/s', $detail->getContent(), $block));
+        $this->assertStringContainsString('JE 2:0', $block[1]);
+        $this->assertStringContainsString('Matched', $block[1]);
+        $this->assertStringContainsString('80.000', $block[1]);
+        $this->assertStringNotContainsString('120.000', $block[1]);
+        $this->assertStringContainsString('Group Match', $detail->getContent());
+        $this->assertSame('2 mutasi → 1 GL', app(BankMatchingGroupLabels::class)->read($this->account, [$receipt->id])[$receipt->id]['detail']);
+    }
+
+    public function test_one_receipt_can_reserve_two_journals_with_a_proven_shared_reference(): void
+    {
+        foreach ([2 => 20, 6 => 21] as $journalId => $paymentId) {
+            $journal = array_replace($this->journal($journalId, '2026-11-01', 'Penerimaan customer SAP', 'REF100', ['40000'], true),
+                ['OriginalJournal' => 'ttReceipt', 'Original' => $paymentId]);
+            if ($journalId === 2) {
+                $this->objects['JournalEntries'][1] = $journal;
+            } else {
+                $this->objects['JournalEntries'][] = $journal;
+            }
+        }
+        $this->objects['IncomingPayments'] = [$this->incomingPayment(20, '40000', 'REF100'), $this->incomingPayment(21, '40000', 'REF100')];
+        $this->runMatching();
+
+        $deposit = collect($this->tx)->firstWhere('reference', 'REF100');
+        $first = BankMatchCurrent::findOrFail($deposit->id);
+        $this->assertSame('MATCHED', $first->matching_status);
+        $this->assertSame(['2:0', '6:0'], $this->reservations()->where('bank_transaction_id', $deposit->id)->orderBy('gl_key')->pluck('gl_key')->all());
+        $matched = BankMatchCandidate::where('bank_match_result_id', $first->bank_match_result_id)->where('rank', 1)->sole();
+        $this->assertSame('combined_receipt', $matched->payload['group']['basis']);
+        $this->assertSame('1 mutasi → 2 GL', app(BankMatchingGroupLabels::class)->read($this->account, [$deposit->id])[$deposit->id]['detail']);
+        $glView = app(BankGlAnalysis::class)->read($this->maker, $this->account, $this->sap->id, '2026-11-02');
+        $mutations = collect($glView['pairs']['rows']);
+        $this->assertSame(2, $mutations->where('id', $deposit->id)->count());
+        $row = $mutations->firstWhere('id', $deposit->id);
+        $this->assertSame($deposit->credit_amount, $row['signed']);
+        $links = $mutations->where('id', $deposit->id)->pluck('link')->all();
+        $this->assertSame(['2:0', '6:0'], array_column($links, 'gl_id'));
+        $this->assertSame([$deposit->credit_amount, $deposit->credit_amount], $mutations->where('id', $deposit->id)->pluck('signed')->all());
+        $case = app(SmartBankMatching::class)->accept($this->maker, [$first->bank_match_result_id], (string) Str::uuid());
+        $this->assertSame('draft', $case->status);
+        $this->assertCount(2, $case->payload['allocations']);
+        $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
+    }
+
+    public function test_card_credit_and_admin_reconcile_to_the_net_only_as_a_review_suggestion(): void
+    {
+        $date = '2026-11-02';
+        $journals = [
+            $this->journal(30, $date, 'Bayar KK Bankdemo 1042', '30', ['450000']),
+            $this->journal(31, $date, 'Admin Bayar KK Bankdemo 1042', '31', ['7500']),
+            $this->journal(32, $date, 'Kredit KK Bankdemo 1042', '32', ['125000'], true),
+        ];
+        $lines = [];
+        foreach ($journals as $journal) {
+            $key = $journal['JdtNum'].':0';
+            $bankLine = $journal['JournalEntryLines'][0];
+            $signed = Decimal::sub($bankLine['Debit'], $bankLine['Credit']);
+            $lines[$key] = ['key' => $key, 'journal_key' => $journal['JdtNum'], 'doc_entry' => $journal['JdtNum'],
+                'document_type' => 'JournalEntries', 'date' => $date, 'amount_basis' => 'local',
+                'signed' => $signed, 'amount' => Decimal::abs($signed), 'currency' => 'IDR',
+                'description' => $journal['Memo'], 'relationship_proven' => true];
+        }
+        $bank = new BankTransaction(['id' => 'card-net', 'transaction_date' => $date, 'currency_code' => 'IDR',
+            'description' => 'BAYAR VIA E-BANKING BANKDEMO', 'debit_amount' => '332500', 'credit_amount' => '0']);
+        $matcher = app(BankGroupedMatching::class);
+        $policy = app(BankMatchingRules::class)->policy()['group_policy'];
+        $documents = $matcher->documents(['JournalEntries' => $journals], $policy);
+        $group = $matcher->proposals($this->account, $documents, $lines, [$bank], []);
+        $this->assertCount(1, $group);
+        $this->assertTrue($group[0]['advisory']);
+        $this->assertSame('-332500.0000', $group[0]['bank_net']);
+        $this->assertSame('card_net_review', $group[0]['basis']);
+        $lines['32:0']['description'] = 'Kredit KK Bankdemo 1043';
+        $this->assertSame([], $matcher->proposals($this->account, $documents, $lines, [$bank], []));
+    }
+
+    private function incomingPayment(int $id, string $amount, string $reference): array
+    {
+        return ['DocEntry' => $id, 'DocNum' => $id, 'DocDate' => '2026-11-01', 'DocCurrency' => 'IDR',
+            'DocType' => 'rCustomer', 'CardCode' => 'TEST_CUSTOMER', 'Cancelled' => 'tNO', 'TransferAccount' => 'BANK_GL',
+            'TransferSum' => $amount, 'TransferReference' => $reference, 'PaymentInvoices' => []];
     }
 
     public function test_fee_group_moves_an_existing_wrong_provisional_reservation_and_only_uses_each_line_once(): void
@@ -91,6 +266,7 @@ class BankGroupedMatchingTest extends TestCase
         $this->assertSame(0, $this->reservations()->where('gl_key', '2:0')->count());
         $this->assertSame('UNMATCHED', BankMatchCurrent::findOrFail($this->tx[0]->id)->matching_status);
         $this->assertSame('UNMATCHED', BankMatchCurrent::findOrFail($this->tx[1]->id)->matching_status);
+        $this->assertSame([], app(BankMatchingGroupLabels::class)->read($this->account, [$this->tx[0]->id, $this->tx[1]->id]));
     }
 
     public function test_affiliate_payment_groups_two_consecutive_debits_with_documented_payee(): void
@@ -276,6 +452,27 @@ class BankGroupedMatchingTest extends TestCase
         $this->assertSame($case->id, $currentFee->reconciliation_case_id);
         $this->assertSame('NEEDS_REVIEW', BankMatchCurrent::findOrFail($bill->id)->matching_status);
         $this->assertSame(0, $this->reservations()->where('bank_transaction_id', $bill->id)->count());
+    }
+
+    public function test_refresh_reloads_members_after_releasing_an_obsolete_group(): void
+    {
+        $this->objects['JournalEntries'][1] = $this->journal(2, '2026-11-01', 'Terima transfer RSUD Dolopo', 'RECEIPT', ['80000', '120000'], true);
+        $this->runMatching();
+        $members = [$this->tx[0]->id, $this->tx[1]->id];
+        $oldResults = BankMatchCurrent::whereKey($members)->pluck('bank_match_result_id')->all();
+        $this->assertSame(2, $this->reservations()->whereIn('bank_transaction_id', $members)->count());
+
+        // The new source no longer proves the old group. Releasing the first
+        // member also updates its siblings, which must be read at their new version.
+        $this->objects['JournalEntries'] = array_values(array_filter($this->objects['JournalEntries'], fn ($journal) => $journal['JdtNum'] !== 2));
+        $this->runMatching();
+
+        $this->assertSame(0, $this->reservations()->whereIn('bank_match_result_id', $oldResults)->count());
+        foreach (BankMatchCurrent::whereKey($members)->get() as $state) {
+            $this->assertNotContains($state->bank_match_result_id, $oldResults);
+            app(\App\Services\Reconciliation\BankMatchingState::class)->verify($state);
+        }
+        $this->assertSame(0, BankAllocation::whereIn('bank_transaction_id', $members)->count());
     }
 
     private function runMatching(): void

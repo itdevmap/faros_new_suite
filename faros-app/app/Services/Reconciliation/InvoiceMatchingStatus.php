@@ -26,6 +26,22 @@ class InvoiceMatchingStatus
         };
     }
 
+    public static function counts(Builder $rows, bool $payments): array
+    {
+        $columns = $payments ? ['matching_status'] : ['sap_status', 'matching_status'];
+        $groups = $rows->toBase()->select($columns)
+            ->selectRaw('COUNT(*) AS row_count')->groupBy($columns)->get();
+        $counts = [];
+        foreach ($groups as $group) {
+            $status = $payments
+                ? $group->matching_status
+                : self::forInvoice($group->sap_status, $group->matching_status);
+            $counts[$status] = ($counts[$status] ?? 0) + (int) $group->row_count;
+        }
+
+        return $counts;
+    }
+
     public static function filter(Builder $rows, string $status, bool $payments): void
     {
         if ($payments) {

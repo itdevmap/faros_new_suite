@@ -22,10 +22,10 @@ class ApAnalysis
         return array_keys($tokens);
     }
     public function hash(array $p):string{return app(MatchingEvidence::class)->hash($p);}
-    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ApAnalysis.php','ArPortfolio.php','ApPortfolio.php','ApReadiness.php','ApRecommendations.php','ArRecommendations.php','ApReconciliation.php','ApSourceSettlement.php','ApPaymentWithholding.php','ArApplicationDates.php','ApSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php','DocumentEvidenceScope.php','DocumentAnalysisPeriod.php','InvoiceSourceReferences.php','DocumentSourceFacts.php','DownPaymentEvidence.php','DownPaymentSettlement.php','DocumentExposure.php'])));}
-    public function inputHash(string $snapshotId, string $cutoff, string $currency, int $sourceVersion, ?DocumentAnalysisPeriod $period = null): string
+    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ApAnalysis.php','ArPortfolio.php','ApPortfolio.php','ApReadiness.php','ApRecommendations.php','ArRecommendations.php','ApReconciliation.php','ApSourceSettlement.php','ApPaymentWithholding.php','ArApplicationDates.php','ApSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php','DocumentEvidenceScope.php','DocumentAnalysisPeriod.php','InvoiceSourceReferences.php','DocumentSourceFacts.php','DownPaymentEvidence.php','DownPaymentSettlement.php','DocumentExposure.php','AnalysisResultRecords.php'])));}
+    public function inputHash(string $snapshotId, string $cutoff, string $currency, int $sourceVersion, ?DocumentAnalysisPeriod $period = null, ?string $code = null): string
     {
-        $scope = [$snapshotId, $cutoff, $currency, $sourceVersion, $this->code()];
+        $scope = [app(PublicationIdentity::class)->key(SapSnapshot::findOrFail($snapshotId)), $cutoff, $currency, $sourceVersion, $code ?? $this->code()];
         if ($period !== null) {
             $scope[] = $period->query();
         }
@@ -87,12 +87,14 @@ class ApAnalysis
                 if($current->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','actor_id','cutoff','currency_code','input_hash'])!==$run->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','actor_id','cutoff','currency_code','input_hash'])){throw new DomainException('AP_ANALYSIS_INTEGRITY');}
                 $this->context($current);$manifest=[];$suppliers=[];$portfolio=[];
                 foreach($data['documents'] as $p){
+                    $storedPayload=app(AnalysisResultRecords::class)->facts($p);
                     $index=['id'=>(string)Str::uuid(),'ap_analysis_run_id'=>$run->id,'family'=>$p['family'],'source_key'=>$p['source_key'],'card_hash'=>hash_hmac('sha256',$p['card_code'],config('intake.account_hash_key')),'posting_date'=>$p['posting_date'],'due_date'=>$p['due_date'],'currency_code'=>$run->currency_code,'matching_status'=>$p['matching_status'],'sap_status'=>$p['sap_status'],'evidence_status'=>$p['evidence_status'],'aging_bucket'=>$p['aging_bucket'],'document_total'=>$p['document_total'],'open_amount'=>$p['open_amount'],'applied_amount'=>$p['applied_amount'],'unapplied_amount'=>$p['unapplied_amount'],'score'=>$p['score'],'payload_hash'=>$this->hash($p)];
                     $index['card_hash']=hash_hmac('sha256',$run->sap_data_source_id.':'.$p['card_code'],config('intake.account_hash_key'));
                     $index['search_tokens']=$this->searchTokens($p);$index['document_order']=ctype_digit($p['doc_num'])&&strlen($p['doc_num'])<=15?(int)$p['doc_num']:null;
-                    $index['index_hash']=$this->hash($index);ApDocumentResult::create($index+['payload'=>$p]);$manifest[$index['id']]=$index['index_hash'];
+                    $index['payload_hash']=$this->hash($storedPayload);$index['index_hash']=$this->hash($index);$record=app(AnalysisResultRecords::class)->store('ap',$run,$index,$storedPayload);$index['id']=$record->id;$manifest[$record->id]=$record->index_hash;
                     if($p['family']==='PurchaseInvoices'){$portfolio[$index['id']]=$p['portfolio'];$suppliers[$index['card_hash']]=['name'=>$p['card_name'],'sample'=>$index['id']];}
                 }
+                app(AnalysisResultRecords::class)->publish('ap',$run,array_keys($manifest));
                 $p=['code'=>$this->code(),'namespace'=>$current->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','cutoff','currency_code','actor_id','input_hash']),'manifest'=>$manifest,'suppliers'=>$suppliers,'summary'=>$data['summary'],'coverage'=>$data['coverage'],'portfolio'=>$portfolio];
                 if ($period !== null) {
                     $p['analysis_period'] = $period->query();
@@ -116,12 +118,12 @@ class ApAnalysis
         app(MatchingEvidence::class)->event('ap.analysis_completed',$run->id,$run->content_hash);
         if($fresh){$this->context($run);if(($p['code']??null)!==$this->code()){throw new DomainException('AP_ANALYSIS_CODE_CHANGED');}}
         $n=0;
-        foreach(ApDocumentResult::where('ap_analysis_run_id',$run->id)->select([...self::INDEX,'index_hash'])->lazyById(250) as $row){$n++;$h=$this->hash($row->only(self::INDEX));if(($p['manifest'][$row->id]??null)!==$row->index_hash||!hash_equals($row->index_hash,$h)){throw new DomainException('AP_RESULT_INTEGRITY');}}
+        foreach(ApDocumentResult::where('ap_analysis_run_id',$run->id)->select([...self::INDEX,'index_hash'])->lazyById(250) as $row){$n++;$h=$this->hash(app(AnalysisResultRecords::class)->index($row,self::INDEX,'ap'));if(($p['manifest'][$row->id]??null)!==$row->index_hash||!hash_equals($row->index_hash,$h)){throw new DomainException('AP_RESULT_INTEGRITY');}}
         if($n!==count($p['manifest'])){throw new DomainException('AP_RESULT_INTEGRITY');}return $p;
     }
     public function document(ApDocumentResult $r):array
     {
-        $p=$r->payload;if(!hash_equals($r->payload_hash,$this->hash($p))||!hash_equals($r->index_hash,$this->hash($r->only(self::INDEX)))){throw new DomainException('AP_RESULT_INTEGRITY');}return $p;
+        $p=$r->payload;if(!hash_equals($r->payload_hash,$this->hash($p))||!hash_equals($r->index_hash,$this->hash(app(AnalysisResultRecords::class)->index($r,self::INDEX,'ap')))){throw new DomainException('AP_RESULT_INTEGRITY');}return app(AnalysisResultRecords::class)->present('ap',$r,$p);
     }
     public function calculate(array $e,string $cutoff,string $currency,?DocumentAnalysisPeriod $period=null):array
     {
@@ -191,9 +193,18 @@ class ApAnalysis
         unset($document);
         $graph=app(ApSourceGraph::class)->build($matchingEvidence['objects'],array_filter($invoices,fn($i)=>!$i['cancelled']),$cutoff);
         foreach($invoices as $key=>&$document){$document['source_links']=$graph['links'][$key]??[];$document['source_scan']=$graph['scan'][$key]??[];$document['review_owner']=$document['matching_status']==='NEEDS_REVIEW'&&!$document['cancelled']?'SYSTEM':'USER';if($document['review_owner']==='SYSTEM'&&$document['open_amount']===null){$document['matching_status']='WAITING_SOURCE';}}unset($document);
-        $paymentsByPartner=[];foreach($payments as $payment)$paymentsByPartner[$payment['card_code']][$payment['currency']][]=$payment;
+        // AR/AP follows recorded SAP applications and source relationships, without speculative candidates.
         $automatic=0;$automaticAmount='0.0000';
-        foreach($invoices as &$invoice){$invoice['recommendations']=app(ApRecommendations::class)->candidates($invoice,$paymentsByPartner[$invoice['card_code']][$invoice['currency']]??[],$cutoff);if(in_array($invoice['matching_status'],['UNMATCHED','PARTIAL_MATCH'],true)&&app(ApRecommendations::class)->ambiguous($invoice['recommendations'])){$invoice['matching_status']='NEEDS_REVIEW';$invoice['reasons'][]='AP_CANDIDATES_AMBIGUOUS';}$invoice['score']=$invoice['recommendations'][0]['score']??null;$invoice['matching_method']=$invoice['matching_status']==='MATCHED'?'automatic_source_verification':'source_analysis';if($invoice['matching_status']==='MATCHED'){$automatic++;$automaticAmount=D::add($automaticAmount,$invoice['applied_amount']);}}unset($invoice);
+        foreach ($invoices as &$invoice) {
+            $invoice['recommendations'] = [];
+            $invoice['score'] = null;
+            $invoice['matching_method'] = $invoice['matching_status'] === 'MATCHED' ? 'automatic_source_verification' : 'source_analysis';
+            if ($invoice['matching_status'] === 'MATCHED') {
+                $automatic++;
+                $automaticAmount = D::add($automaticAmount, $invoice['applied_amount']);
+            }
+        }
+        unset($invoice);
         if ($period !== null) {
             $payments = $period->matchingPayments($invoices, $payments);
         }

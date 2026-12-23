@@ -13,6 +13,8 @@ use App\Services\Reconciliation\ReconciliationWorkflow;
 use App\Services\Reconciliation\SmartBankMatching;
 use App\Services\Reconciliation\SnapshotEvidence;
 use App\Services\SecurityAdministration;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Client\Factory;
@@ -135,7 +137,7 @@ class BankDocumentIssuesTest extends TestCase
             } finally {
                 DB::disableQueryLog();
             }
-            Queue::assertPushedOn(config('v2.display_queue', 'reconciliation_display'), WarmBankIssueEvidence::class);
+            Queue::assertPushedOn(app(\App\Services\Reconciliation\DashboardRuntime::class)->findingsQueue(), WarmBankIssueEvidence::class);
             $queued = Queue::pushed(WarmBankIssueEvidence::class)->sole();
             $this->assertSame($this->maker->id, $queued->actorId);
             $this->assertSame($this->sap->id, $queued->snapshotId);
@@ -146,9 +148,20 @@ class BankDocumentIssuesTest extends TestCase
                 ->assertDontSee('Invoice AP #26110001');
             $this->get($url, ['X-Faros-Bank-Issues' => '1'])->assertNoContent();
             $queued->handle(app(BankDocumentIssues::class));
+            $prepared = app(BankDocumentIssues::class)->displayInvoiceLinks(
+                $this->maker, $this->account, $this->sap, $queued->from, $queued->until, 'ap', cacheOnly: true,
+            );
+            $this->assertNotNull($prepared);
+            $this->assertCount(1, $prepared['items']);
+            $this->assertNull(app(BankDocumentIssues::class)->displayInvoiceLinks(
+                $this->maker, $this->account, $this->sap, $queued->from, $queued->until, 'ar', cacheOnly: true,
+            ));
+            $queued->markQueued();
             $this->get($url, ['X-Faros-Bank-Issues' => '1'])->assertOk()
                 ->assertSee('Invoice AP #26110001')->assertDontSee('v3-sidebar')
+                ->assertSee('data-bank-issue-result', false)
                 ->assertDontSee('data-bank-issue-pending', false);
+            $queued->clearPreparation();
         }
         $response = $this->get($url)
             ->assertOk()->assertSee('Temuan Rekonsiliasi Bank')
@@ -162,6 +175,29 @@ class BankDocumentIssuesTest extends TestCase
         $this->assertSame([$this->tx[1]->id], array_column($row['bank_transactions'], 'id'));
         $this->assertSame($row['bank_transactions'][0]['amount'], $row['invoice_observations'][0]['outstanding']);
         $this->assertSame($invoice['portfolio']['as_of'], $row['invoice_observations'][0]['balance_date']);
+        $html = new DOMDocument;
+        $html->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $links = new DOMXPath($html);
+        $invoiceUrl = $links->evaluate('string((//*[@data-bank-open-invoice]/a/@href)[1])');
+        $journalUrl = $links->evaluate('string((//tr[@data-bank-document-module="ap"]//a[normalize-space(.)="JE 3:0"]/@href)[1])');
+        $this->assertNotSame('', $invoiceUrl);
+        $this->assertNotSame('', $journalUrl);
+        $this->assertSame('', $links->evaluate('string((//dialog//a[normalize-space(.)="OP #26120001"]/@href)[1])'));
+        $response->assertSee('OP #26120001');
+        $this->get($invoiceUrl)->assertOk()->assertViewHas('tab', 'Daftar Invoice')
+            ->assertViewHas('selectedData', fn ($doc) => $doc['family'] === 'PurchaseInvoices' && $doc['doc_num'] === '26110001');
+        $matchingResponse = $this->get($journalUrl)->assertOk()->assertViewHas('tab', 'Matching')->assertViewHas('glKey', '3:0');
+        $focusedResponse = $this->get($url.'&bank_transaction_id='.$this->tx[1]->id)->assertOk()
+            ->assertSee('Kembali ke Matching')->assertSee('Semua temuan')
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['selectedTransaction']->id === $this->tx[1]->id && $issues['rows']->total() === 1);
+        $this->get($url.'&bank_transaction_id='.$this->tx[0]->id)->assertOk()
+            ->assertSee('Tidak ada temuan invoice Open dengan outstanding sesuai nominal mutasi ini.')
+            ->assertViewHas('documentIssues', fn ($issues) => $issues['rows']->total() === 0);
+        $this->get($url.'&bank_transaction_id='.Str::uuid())->assertNotFound();
+        if ($directory = getenv('FAROS_BANK_NAV_VISUAL_DIR')) {
+            file_put_contents($directory.'/matching.html', $matchingResponse->getContent());
+            file_put_contents($directory.'/findings.html', $focusedResponse->getContent());
+        }
         $this->get($this->issuesUrl().'&invoice_module=ar')->assertOk()
             ->assertViewHas('documentIssues', fn ($issues) => $issues['rows']->total() === 0);
         $this->assertSame($before, DB::table('bank_allocations')->count());
@@ -187,6 +223,34 @@ class BankDocumentIssuesTest extends TestCase
             ->assertViewHas('documentIssues', fn ($issues) => $issues['matchedTransactions'] === 0 && $issues['rows']->total() === 0)
             ->assertDontSee('data-bank-issue-pending', false);
         Queue::assertNotPushed(WarmBankIssueEvidence::class);
+    }
+
+    public function test_findings_beyond_the_default_memory_budget_are_handed_off_once(): void
+    {
+        config(['sap.snapshot_financial_max_bytes' => null]);
+        Queue::fake();
+        $this->mock(BankDocumentIssues::class)->shouldReceive('displayInvoiceLinks')
+            ->twice()->andThrow(new \DomainException('RECON_SNAPSHOT_MEMORY_BUDGET'));
+        $job = (new WarmBankIssueEvidence($this->maker->id, $this->account->id, $this->sap->id, '2026-11-01', '2026-11-02', null))
+            ->onQueue(app(\App\Services\Reconciliation\DashboardRuntime::class)->findingsQueue());
+
+        $job->handle(app(BankDocumentIssues::class));
+        $larger = Queue::pushed(WarmBankIssueEvidence::class)->sole();
+        $this->assertSame(config('v2.display_queue', 'reconciliation_display'), $larger->queue);
+        $this->assertNotSame($job->uniqueId(), $larger->uniqueId());
+        $this->assertTrue($job->isPreparing());
+        $this->assertNull($job->preparationError());
+
+        try {
+            $larger->handle(app(BankDocumentIssues::class));
+            $this->fail('The larger worker must surface an exhausted memory budget.');
+        } catch (\RuntimeException $error) {
+            $larger->failed($error);
+        }
+
+        Queue::assertPushedTimes(WarmBankIssueEvidence::class, 1);
+        $this->assertFalse($job->isPreparing());
+        $this->assertSame('RECON_SNAPSHOT_MEMORY_BUDGET', $job->preparationError());
     }
 
     #[TestWith([null, 1])]
@@ -283,7 +347,7 @@ class BankDocumentIssuesTest extends TestCase
         $this->assertSame('Bank · Auto Matched', $bank['2:0']['bank_status']);
         $this->assertSame('Menunggu bukti AR', $bank['2:0']['document_status']);
         $this->assertSame('Menunggu bukti AP', $bank['3:0']['document_status']);
-        $this->assertSame('Invoice AP · DocEntry 100', $bank['3:0']['sap_detail']['references'][0]['label']);
+        $this->assertSame('Invoice AP · DocNum belum tersedia', $bank['3:0']['sap_detail']['references'][0]['label']);
         $this->assertFalse($bank['3:0']['sap_detail']['references'][0]['verified']);
         $this->assertNull($bank['3:0']['sap_detail']['references'][0]['reference_issue']);
         $this->assertSame('300000.0000', $bank['3:0']['sap_detail']['references'][0]['allocations'][0]['amount']);
@@ -349,7 +413,7 @@ class BankDocumentIssuesTest extends TestCase
     public function test_bank_workspace_prepares_snapshot_once_for_findings_across_dates_and_rechecks_changed_rows(): void
     {
         $this->prepareEvidence();
-        $this->partialMock(SnapshotEvidence::class)->shouldReceive('readBank')->twice()->passthru();
+        $this->partialMock(SnapshotEvidence::class)->shouldReceive('readBank')->once()->passthru();
         $reader = app(BankIssueSnapshot::class);
         app(BankWorkspaceProjection::class)->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', linesOnly: true);
         $first = $reader->read($this->account, $this->sap, '2026-11-02', defer: true);
@@ -370,11 +434,13 @@ class BankDocumentIssuesTest extends TestCase
         $row = \App\Models\SapSnapshotRow::where('sap_snapshot_id', $this->sap->id)->firstOrFail();
         $extra = $row->replicate();
         $extra->object_type = 'UnknownEvidenceFamily';
-        $extra->save();
-
-        $this->expectException(\DomainException::class);
-        $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
-        $reader->read($this->account, $this->sap, '2026-11-03');
+        try {
+            $extra->save();
+            $this->fail('Published source membership accepted an extra row');
+        } catch (\Illuminate\Database\QueryException $error) {
+            $this->assertSame('45000', $error->errorInfo[0]);
+        }
+        $this->assertSame($first['objects'], $reader->read($this->account, $this->sap, '2026-11-03')['objects']);
     }
 
     public function test_verified_ap_manifest_cannot_be_reused_after_an_extra_result_row(): void
@@ -389,9 +455,13 @@ class BankDocumentIssuesTest extends TestCase
         $extra = $row->replicate();
         $extra->id = (string) Str::uuid();
         $extra->source_key = 'EXTRA-AP-ROW';
-        $extra->save();
-
-        $this->assertArrayNotHasKey('3:0', array_column($this->issues()['sap'], null, 'line'));
+        try {
+            $extra->save();
+            $this->fail('Published analysis membership accepted an extra row');
+        } catch (\Illuminate\Database\QueryException $error) {
+            $this->assertSame('45000', $error->errorInfo[0]);
+        }
+        $this->assertArrayHasKey('3:0', array_column($this->issues()['sap'], null, 'line'));
     }
 
     public function test_explicit_issue_period_is_kept_with_multiple_accounts_without_building_monitoring(): void
@@ -418,14 +488,17 @@ class BankDocumentIssuesTest extends TestCase
         $this->get($url.'&invoice_module=ap&sap_document_page=2')
             ->assertOk()
             ->assertViewHas('start', '2026-11-02')->assertViewHas('end', '2026-11-02')
-            ->assertViewHas('documentIssues', fn ($issues) => $issues['account']->id === $this->account->id
-                && $issues['rows']->total() > 0
-                && $issues['rows']->getCollection()->every(fn ($row) => $row['date'] === '2026-11-02'))
+            ->assertViewHas('documentIssues', function ($issues) {
+                $this->assertSame($this->account->id, $issues['account']->id);
+                $this->assertGreaterThan(0, $issues['rows']->total(), json_encode(['from' => $issues['from'], 'until' => $issues['until'], 'keys' => array_keys($issues)]));
+                $this->assertSame(['2026-11-02'], $issues['rows']->getCollection()->pluck('date')->unique()->values()->all());
+                return true;
+            })
             ->assertSee('data-bank-document-observations', false)
             ->assertDontSee('data-bank-issues-table', false);
         $this->get($url.'&document_period=latest')->assertOk()
             ->assertViewHas('documentIssues', fn ($issues) => $issues['until'] === $this->statement->period_end);
-        $this->get('/workspace/bank?'.http_build_query(['tab' => 'Selisih & Issue']))
+        $this->get('/workspace/bank?'.http_build_query(['tab' => 'Selisih & Issue', 'document_period' => 'latest']))
             ->assertOk()->assertViewHas('documentIssues', fn ($issues) => $issues['account']->id === $this->account->id
                 && $issues['from'] === $this->statement->period_start && $issues['until'] === $this->statement->period_end);
         $this->get('/workspace/bank?'.http_build_query([
@@ -462,6 +535,18 @@ class BankDocumentIssuesTest extends TestCase
         $this->assertSame('AP · Matched', $right['3:0']['document_status']);
         $this->assertSame(['Invoice AP #100'], array_column($right['3:0']['links'], 'label'));
         $this->assertSame('300000.0000', $right['3:0']['sap_detail']['references'][0]['related_amount']);
+        $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
+        $catalog = '/bank/allocation-documents?'.http_build_query([
+            'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
+            'bank_transaction_id' => $this->tx[1]->id, 'cutoff' => '2026-11-03',
+        ]);
+        $journals = $this->getJson($catalog.'&type=JE')->assertOk()->json('rows');
+        $journal = collect($journals)->firstWhere('gl_key', '3:0');
+        $this->assertNotNull($journal);
+        $related = $this->getJson($catalog.'&journal_document='.$journal['id'])
+            ->assertOk()->assertJsonCount(1, 'invoice_links')->assertJsonPath('invoice_links.0.label', 'Invoice AP #100')
+            ->json('invoice_links.0.url');
+        $this->get($related)->assertOk()->assertViewHas('selectedData', fn ($doc) => $doc['family'] === 'PurchaseInvoices');
         $this->autoMatch();
         $this->assertArrayNotHasKey('3:0', array_column($this->issues()['sap'], null, 'line'));
         $this->assertSame([], $this->issues()['direct_gl']);

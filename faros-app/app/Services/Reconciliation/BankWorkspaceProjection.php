@@ -18,6 +18,8 @@ class BankWorkspaceProjection
     private const MAX_AGE = 900;
     private const LAST_VERIFIED_RETENTION = 86400;
 
+    private const MAX_WARM_LINE_BYTES = 512 * 1024;
+
     public function read(User $actor, int $accountId, string $snapshotId, string $cutoff, bool $dailyOnly = false, bool $deferBuild = false, bool $partnerOnly = false, bool $documentsOnly = false, bool $linesOnly = false, ?string $expectedScope = null): array
     {
         $account = BankAccount::whereKey($accountId)->where('is_active', true)->firstOrFail();
@@ -31,6 +33,14 @@ class BankWorkspaceProjection
         $key = 'faros:bank:workspace:'.$scope;
         $suffix = $linesOnly ? ':lines' : ($documentsOnly ? ':documents' : ($partnerOnly ? ':partners' : ($dailyOnly ? ':daily' : '')));
         $payload = $this->cached($key.$suffix, $scope);
+        $snapshotEnd = $context['snapshot']->period_end;
+        if (! $payload && $suffix === ':lines' && $expectedScope === null && $cutoff < $snapshotEnd) {
+            // A verified wider publication already covers this cut-off. Slice its GL rows before comparing.
+            $fullScope = $this->projectionScope($account, $context, $snapshotEnd);
+            if ($payload = $this->cached('faros:bank:workspace:'.$fullScope.':lines', $fullScope)) {
+                $payload['lines'] = array_filter($payload['lines'], fn ($line) => $line['date'] <= $cutoff);
+            }
+        }
         if (! $payload && $suffix === ':daily' && ($linePayload = $this->cached($key.':lines', $scope))) {
             $payload = $this->daily($linePayload);
             $cache->put($key.$suffix, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), self::LAST_VERIFIED_RETENTION);
@@ -139,15 +149,25 @@ class BankWorkspaceProjection
                 ->where('environment', $account->environment)->where('is_active', true)->whereNotNull('gl_account')->orderBy('id')->get();
             $cache = Cache::store('file');
             $targets = [];
-            foreach ($accounts as $mapped) {
-                $scope = $this->projectionScope($mapped, $context, $cutoff);
-                $key = 'faros:bank:workspace:'.$scope.':daily';
-                if (! $this->cached($key, $scope)) {
-                    $targets[] = [$mapped, $scope, $key];
-                }
-            }
             $prepared = 0;
             $lineCount = 0;
+            foreach ($accounts as $mapped) {
+                $scope = $this->projectionScope($mapped, $context, $cutoff);
+                $key = 'faros:bank:workspace:'.$scope;
+                if ($this->cached($key.':daily', $scope)) {
+                    continue;
+                }
+                $lines = $this->cached($key.':lines', $scope);
+                if ($lines !== null && ! isset($lines['unavailable'])) {
+                    $daily = $this->daily($lines);
+                    $cache->put($key.':daily', Crypt::encryptString(json_encode($daily, JSON_THROW_ON_ERROR)), self::LAST_VERIFIED_RETENTION);
+                    $prepared++;
+                    $lineCount += count($lines['lines']);
+
+                    continue;
+                }
+                $targets[] = [$mapped, $scope, $key];
+            }
             if ($targets) {
                 $glAccounts = array_values(array_unique(array_map(fn ($target) => $target[0]->gl_account, $targets)));
                 $balances = null;
@@ -171,9 +191,17 @@ class BankWorkspaceProjection
                         if (! in_array($error->getMessage(), ['BANK_GL_CURRENCY_UNPROVEN', 'BANK_JOURNAL_AMBIGUOUS', 'BANK_JOURNAL_DUPLICATE', 'BANK_JOURNAL_INCOMPLETE', 'BANK_JOURNAL_LINE_LIMIT', 'RECON_SNAPSHOT_MEMORY_BUDGET'], true)) { throw $error; }
                         $unavailable = $error->getMessage();
                     }
-                    $payload = $this->daily(['scope' => $scope, 'verified_at' => time(), 'lines' => $rows]);
+                    $verified = ['scope' => $scope, 'verified_at' => time(), 'lines' => $rows];
+                    $payload = $this->daily($verified);
                     if ($unavailable !== null) { $payload['unavailable'] = $unavailable; }
-                    $cache->put($key, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), $unavailable === null ? self::LAST_VERIFIED_RETENTION : 300);
+                    $cache->put($key.':daily', Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), $unavailable === null ? self::LAST_VERIFIED_RETENTION : 300);
+                    if ($unavailable === null) {
+                        // Bank-to-GL can use these authenticated journal rows without a second source scan.
+                        $lineJson = json_encode($this->linePayload($verified), JSON_THROW_ON_ERROR);
+                        if (strlen($lineJson) <= self::MAX_WARM_LINE_BYTES) {
+                            $cache->put($key.':lines', Crypt::encryptString($lineJson), self::LAST_VERIFIED_RETENTION);
+                        }
+                    }
                 }
             }
 
@@ -185,11 +213,12 @@ class BankWorkspaceProjection
     {
         $snapshot = $context['snapshot'];
         $publication = app(BankDisplayReadScope::class)->remember('bank-projection-publication:'.$snapshot->id.':'.$cutoff, fn () => [
-            'schema' => 'bank-workspace-projection-v2-documents',
+            'schema' => 'bank-workspace-projection-v3-docnums',
             'runtime' => [app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database')],
             'snapshot' => $snapshot->getAttributes(), 'run' => $context['run']->getAttributes(),
             'source_version' => $context['source']->version, 'cutoff' => $cutoff,
             'rows' => app(BankDisplayReadScope::class)->fingerprint($snapshot->id),
+            'storage_generation' => app(BankIssueSnapshot::class)->storageGeneration($snapshot->sap_data_source_id),
             'local_currency' => app(SapLocalCurrency::class)->resolve($context['source']),
             'code' => array_map(fn ($class) => hash_file('sha256', (new \ReflectionClass($class))->getFileName()), [self::class, BankDisplayReadScope::class, SnapshotEvidence::class, FinancialEvidenceProjection::class, BankFinancialProjection::class, BankReconciliation::class, BankAllocationDocuments::class, BankBusinessPartnerEvidence::class]),
         ]);

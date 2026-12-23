@@ -9,10 +9,10 @@
     $documentUrl = fn ($reference) => route('workspace.show', $analysisContext + [
         'module' => $reference['module'], 'tab' => $reference['tab'], 'document_key' => $reference['key'],
     ]);
-    $journalUrl = route('workspace.show', $glContext + [
-        'gl_key' => $glContext['tab'] === 'Matching' ? $issue['line'] : null,
-    ]);
     $transaction = $issue['bank_transactions'][0];
+    $journalUrl = $glContext['tab'] === 'Matching'
+        ? route('workspace.show', $glContext + ['bank_transaction_id' => $transaction['id'], 'gl_key' => $issue['line']])
+        : null;
     $mutationContext = $transaction['date'] < $issueSnapshot->period_start
         ? array_replace($bankContext, ['snapshot_id' => null, 'period_start' => $transaction['date'], 'period_end' => $transaction['date'], 'cutoff' => $transaction['date']])
         : $bankContext;
@@ -27,7 +27,11 @@
     </td>
     <td>
         <div class="bank-document-cell">
-            <a class="control-link" data-premium-nav href="{{ $journalUrl }}">JE {{ $issue['line'] }}</a>
+            @if($journalUrl)
+                <a class="control-link" data-premium-nav href="{{ $journalUrl }}">JE {{ $issue['line'] }}</a>
+            @else
+                <strong>JE {{ $issue['line'] }}</strong>
+            @endif
             <small class="bank-document-meta">{{ $issue['bank_status'] === 'Bank · Auto Matched' ? 'Cocok otomatis' : 'Cocok' }} · <span class="faros-amount">{{ $money($issue['amount']) }}</span></small>
         </div>
     </td>

@@ -63,7 +63,8 @@ class ManagementReportController extends Controller
                         'Cache-Control' => 'private, no-store',
                     ]);
                 }
-                if ($tab === 'Ringkasan' && !$r->boolean('details') && config('v2.dashboard_async_display')) {
+                if ($tab === 'Ringkasan' && !$r->boolean('details')
+                    && (config('v2.dashboard_async_display') || config('v2.financial_dashboard_async_display'))) {
                     $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('financial', $r->user(), $input);
                     $analysis = $dashboardDisplay['data']['analysis'] ?? null;
                     $displayStatus = $r->boolean('display_status');
@@ -110,7 +111,7 @@ class ManagementReportController extends Controller
                 $dashboard['bank_difference_evidence']=$dashboardDisplay['bank_evidence'];
                 $dashboard['bank_difference']=$dashboardDisplay['bank_evidence']['value'];
             }
-            if (!empty($dashboardDisplay['data']) && config('v2.matching')) {
+            if (!empty($dashboardDisplay['partial']) && config('v2.matching')) {
                 try { $dashboard['progress'][0]=app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($r->user(),$input); }
                 catch (DomainException) {
                     $dashboard['progress'][0]=app(OperationalDashboard::class)->present(null,$input)['progress'][0];

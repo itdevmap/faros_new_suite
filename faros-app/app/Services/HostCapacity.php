@@ -17,8 +17,4 @@ class HostCapacity
         }
         return $this->last=null;
     }
-    public function mayStartReadWorker():bool
-    {
-        $memory=$this->memory();return $memory===null||$memory['free']>=512*1024*1024;
-    }
 }

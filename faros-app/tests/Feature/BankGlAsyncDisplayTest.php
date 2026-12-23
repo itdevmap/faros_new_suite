@@ -61,7 +61,21 @@ class BankGlAsyncDisplayTest extends TestCase
         $otherJob = new WarmBankWorkspaceProjection($this->maker->id, $second->id, $this->sap->id, '2026-11-02', 'second-account-scope', 'daily');
         $this->assertSame($job->uniqueId(), $otherJob->uniqueId());
 
-        $snapshots = $this->partialMock(\App\Services\Reconciliation\SnapshotEvidence::class);
+        $snapshotClass = \App\Services\Reconciliation\SnapshotEvidence::class;
+        $cutoff = '2026-11-02';
+        $engine = app(\App\Services\Reconciliation\BankReconciliation::class);
+        $expectedLines = [];
+        foreach ([$this->account, $second] as $account) {
+            $evidence = app($snapshotClass)->readBank($this->sap->id, $account->id, $cutoff);
+            $expectedLines[$account->id] = $engine->lines($evidence, $account, $cutoff);
+        }
+        $writtenDaily = [];
+        Event::listen(\Illuminate\Cache\Events\KeyWritten::class, function ($event) use (&$writtenDaily) {
+            if (str_starts_with($event->key, 'faros:bank:workspace:') && str_ends_with($event->key, ':daily')) {
+                $writtenDaily[] = $event->key;
+            }
+        });
+        $snapshots = $this->partialMock($snapshotClass);
         $snapshots->shouldReceive('readBankBalances')->once()->passthru();
         $snapshots->shouldNotReceive('readBank');
         $projection = app(BankWorkspaceProjection::class);
@@ -71,6 +85,17 @@ class BankGlAsyncDisplayTest extends TestCase
         $other = $projection->read($this->maker, $second->id, $this->sap->id, '2026-11-02', dailyOnly: true, deferBuild: true);
         $this->assertSame('200000.0000', $first['lines']['2026-11-01']['signed']);
         $this->assertSame('-200000.0000', $other['lines']['2026-11-01']['signed']);
+        foreach ([$this->account, $second] as $account) {
+            $lines = $projection->read($this->maker, $account->id, $this->sap->id, $cutoff, deferBuild: true, linesOnly: true);
+            $this->assertSame($expectedLines[$account->id], $lines['lines']);
+            $this->assertSame([], $lines['documents']);
+            $this->assertSame([], $lines['payments']);
+        }
+        $this->assertCount(3, $writtenDaily);
+        Cache::store('file')->forget($writtenDaily[0]);
+        $rebuilt = $projection->warmDaily($this->maker, $this->account->id, $this->sap->id, $cutoff, null);
+        $this->assertSame(1, $rebuilt['counts']['accounts_prepared']);
+        $this->assertSame($first['lines'], $projection->read($this->maker, $this->account->id, $this->sap->id, $cutoff, dailyOnly: true, deferBuild: true)['lines']);
         Queue::assertNothingPushed();
         $this->expectExceptionMessage('BANK_GL_CURRENCY_UNPROVEN');
         $projection->read($this->maker, $missing->id, $this->sap->id, '2026-11-02', dailyOnly: true, deferBuild: true);
@@ -85,6 +110,7 @@ class BankGlAsyncDisplayTest extends TestCase
         $this->assertCount(0,array_filter($queries,fn($q)=>str_contains($q,'sap_snapshot_rows')&&(str_contains($q,'payload')||str_contains($q,'select *'))));
         $jobs = Queue::pushed(WarmBankWorkspaceProjection::class, fn ($job) => $job->projectionKind === 'lines');
         $this->assertCount(1, $jobs);
+        $this->get($this->url(), ['X-Faros-Bank-GL' => '1'])->assertNoContent();
         $this->mock(\App\Services\Reconciliation\BankBusinessPartnerEvidence::class)->shouldNotReceive('forLines');
         $this->mock(\App\Services\Reconciliation\BankAllocationDocuments::class)->shouldNotReceive('index');
         $jobs->first()->handle();
@@ -94,9 +120,62 @@ class BankGlAsyncDisplayTest extends TestCase
         $this->assertCount(1, array_filter($readyQueries, fn ($query) => in_array('parse.completed', $query->bindings, true)));
         $this->assertCount(0, array_filter($readyQueries, fn ($query) => str_contains($query->sql, 'count(*)')
             && (str_contains($query->sql, '`bank_transactions`') || str_contains($query->sql, '`reconciliation_cases`'))));
+        $readyQueries = [];
+        $this->get($this->url())->assertOk()->assertSee('data-gl-metric=', false)->assertDontSee('data-bank-gl-pending', false);
+        $this->assertCount(1, array_filter($readyQueries, fn ($query) => in_array('parse.completed', $query->bindings, true)));
+        $this->assertCount(0, array_filter($readyQueries, fn ($query) => str_contains($query->sql, 'sap_snapshot_rows')
+            && ! in_array('ChartOfAccounts', $query->bindings, true)
+            && (str_contains($query->sql, 'payload') || str_contains($query->sql, 'select *'))));
         $this->assertSame(0,DB::table('bank_allocations')->where('sap_data_source_id',$this->source->id)->count());
         $this->assertSame(0,DB::table('reconciliation_cases')->where('company_id',$this->company->id)->count());
         Http::assertNothingSent();
+    }
+
+    public function test_narrow_period_uses_verified_wider_lines_without_queuing_a_new_projection(): void
+    {
+        app(BankWorkspaceProjection::class)->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', linesOnly: true);
+        Queue::fake();
+
+        $response = $this->actingAs($this->maker)->get($this->url().'&period_start=2026-11-01&period_end=2026-11-01')
+            ->assertOk()->assertDontSee('data-bank-gl-pending', false)->assertSee('data-gl-line="2:0"', false)
+            ->assertDontSee('data-gl-line="3:0"', false);
+        $this->assertSame(['2026-11-01', '2026-11-01'], $response->viewData('comparison')['window']);
+        $this->assertSame('1200000.0000', $response->viewData('comparison')['gl_closing']);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_standalone_cold_read_commits_the_database_queue_warmup(): void
+    {
+        Queue::except(WarmBankWorkspaceProjection::class);
+        $queue = config('v2.display_queue', 'reconciliation_display');
+        $count = DB::table('jobs')->where('queue', $queue)->count();
+
+        try {
+            app(BankGlAnalysis::class)->read($this->maker, $this->account, $this->sap->id, '2026-11-02', deferBuild: true);
+            $this->fail('A cold read should report a pending projection.');
+        } catch (\DomainException $error) {
+            $this->assertSame('BANK_PROJECTION_PENDING', $error->getMessage());
+        }
+
+        $this->assertSame($count + 1, DB::table('jobs')->where('queue', $queue)->count());
+    }
+
+    public function test_trace_filters_apply_to_current_authorized_rows_before_pagination(): void
+    {
+        app(BankWorkspaceProjection::class)->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', linesOnly: true);
+        $url = $this->url().'&period_start=2026-11-01&period_end=2026-11-01';
+        $baseline = $this->actingAs($this->maker)->get($url)->assertOk();
+        $line = collect($baseline->viewData('bankGlAnalysis')['trace']['rows'])->first(fn ($row) => ($row['gl']['key'] ?? null) === '2:0');
+        $this->assertNotNull($line);
+        $filtered = $this->get($url.'&gl_trace_status='.$line['status_group'].'&gl_trace_search=je%202')
+            ->assertOk()->assertSee('data-gl-line="2:0"', false)
+            ->assertDontSee('data-gl-pair-status="bank_only"', false)
+            ->assertSee('name="period_end" value="2026-11-01"', false);
+        $this->assertSame(1, $filtered->viewData('bankGlAnalysis')['trace']['total']);
+        $this->assertSame($baseline->viewData('comparison'), $filtered->viewData('comparison'));
+        $this->get($url.'&gl_trace_status=bank_only&gl_trace_search=je%202')
+            ->assertOk()->assertSee('Tidak ada baris yang sesuai dengan filter.');
+        $this->getJson($url.'&gl_trace_status=invalid')->assertUnprocessable();
     }
 
     public function test_sidebar_and_reports_open_while_bank_projection_is_cold(): void

@@ -383,6 +383,22 @@ CSV;
         return ['source_id' => $this->source->id, 'operation' => $operation, 'tab' => 'Rekening Bank'];
     }
 
+    public function test_display_codes_can_read_shared_payloads_with_the_complete_source_namespace(): void
+    {
+        config(['performance.shared_payloads' => true]);
+        $snapshot = $this->publish([
+            $this->row('_SYS_SHARED_BANK', 'QABANK 0123456789', ['FormatCode' => '110101']),
+        ]);
+        (new DiscoverSapAccounts($snapshot->id))->handle(app(SapAccountDiscovery::class));
+        $account = BankAccount::where('company_id', $this->company->id)->sole();
+        $row = \App\Models\SapSnapshotRow::where('sap_snapshot_id', $snapshot->id)->sole();
+        $this->assertStringStartsWith(\App\Services\EvidencePayloadStore::PREFIX, $row->getRawOriginal('payload'));
+        $this->assertSame([$account->id => '110101'], app(SapAccountDiscovery::class)
+            ->displayCodes(new \Illuminate\Database\Eloquent\Collection([$account]),
+                new \Illuminate\Database\Eloquent\Collection([$this->source])));
+        $this->actingAs($this->admin)->get('/workspace/master-data?tab=Rekening%20Bank')->assertOk();
+    }
+
     public function test_coa_refresh_from_all_sources_queues_only_coa_and_publishes_both_masters(): void
     {
         config(['v2.automatic_matching' => true]);

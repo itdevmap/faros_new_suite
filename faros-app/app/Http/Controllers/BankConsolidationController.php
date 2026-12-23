@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\{BankAccount, Company, SapDataSource};
-use App\Services\{AccessControl, AuditTrailService, ManagedWorkerSupervisor};
+use App\Services\{AccessControl, AuditTrailService};
 use App\Services\Reporting\{BankBalanceConsolidation, DashboardDisplayProjection};
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -55,8 +55,6 @@ class BankConsolidationController extends Controller
         $model = $display['data'];
         $status = match (true) {
             !empty($display['refresh_error']) => 'FAILED',
-            !empty($model['pending']) && in_array($display['status'], ['READY','PREPARING','REFRESHING'], true)
-                && app(ManagedWorkerSupervisor::class)->state('dashboard')['state'] === 'waiting_memory' => 'WAITING_MEMORY',
             $display['status'] === 'READY' && !empty($model['pending']) => 'PREPARING',
             default => $display['status'],
         };

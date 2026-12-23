@@ -16,12 +16,15 @@ class StatementPage
 
     private const DIALOG_TABS = ['Email Inbox', 'Riwayat'];
 
-    public static function documentUrl(string $import, string $tab, bool $inspect = false, array $scope = [], ?string $anchor = null): string
+    public static function documentUrl(string $import, string $tab, bool $inspect = false, array $scope = [], ?string $anchor = null, ?string $statementId = null): string
     {
         $tab = in_array($tab, self::DIALOG_TABS, true) ? $tab : 'Email Inbox';
         $parameters = ['module' => 'statements', 'tab' => $tab, 'import_id' => $import]
             + ($inspect ? ['inspect' => 1] + Arr::only($scope, ['document_detail']) : ['document_detail' => 1])
             + Arr::only($scope, ['environment', 'company_id', 'account_id', 'status', 'origin', 'q', 'page']);
+        if ($statementId !== null) {
+            $parameters += ['statement_id' => $statementId, 'rows_page' => 1];
+        }
 
         return route('workspace.show', $parameters)
             .'#'.($anchor ?? ($tab === 'Riwayat' ? 'statement-history-detail' : ($inspect ? 'inbox-document-inspection' : 'inbox-document-detail')));

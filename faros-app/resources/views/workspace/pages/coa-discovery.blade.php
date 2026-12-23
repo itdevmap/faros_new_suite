@@ -89,7 +89,7 @@
             @forelse($result['review'] as $candidateIndex => $candidate)
                 @php($candidateTab = $candidate['kind'] === 'card' ? 'Kartu Kredit' : 'Rekening Bank')
                 <tr>
-                    <td>{{ $candidateTab }}</td><td>{{ $candidate['bank_code'] ?? '—' }}</td><td>{{ $candidate['coa_code'] ?? '—' }}</td>
+                    <td>{{ $candidateTab }}</td><td>{{ $candidate['bank_code'] ?? '—' }}</td><td><x-ui.gl-account :code="$candidate['coa_code'] ?? null" :source-id="$candidate['source_id'] ?? $summarySource" /></td>
                     <td>{{ $candidate['last_four'] ? '••••'.$candidate['last_four'] : '—' }} {{ $candidate['currency'] }}</td>
                     <td>{{ $messages[$candidate['reason']] }}</td>
                     <td>

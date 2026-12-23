@@ -89,6 +89,10 @@ class BankAllocationDocuments
                     $row['amount'] = D::of($doc[$field] ?? null, 'sap', false);
                 } catch (DomainException) { $row['amount'] = null; }
                 $row['unavailable'] = 'Belum ada baris GL rekening bank yang menghubungkan dokumen ini. Tidak dapat dijadikan alokasi kas.';
+                if (in_array($family, ['Invoices', 'PurchaseInvoices'], true) && ($doc['Cancelled'] ?? null) === 'tNO'
+                    && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $line['date'])) {
+                    $row['support_reference'] = true;
+                }
                 $out[] = $row;
             }
         }
@@ -100,12 +104,24 @@ class BankAllocationDocuments
         // Stable across snapshots for capacity, isolated across source/company/environment/account.
         $namespace = implode('|', [$account->company_id, $account->sap_data_source_id, $account->environment, $account->id]);
         return ['id' => hash('sha256', $namespace.'|'.$family.'|'.$id.'|'.$line['key'].'|'.$role), 'family' => $family, 'type' => $type,
-            'document' => $type.'-'.($doc['DocNum'] ?? $id), 'source_key' => $id, 'partner' => $partner['code'] ?? '',
+            'document' => $type.'-'.($family === 'JournalEntries' ? $id : \App\Support\SapDocumentNumbers::label($doc['DocNum'] ?? null)),
+            'doc_num' => \App\Support\SapDocumentNumbers::value($doc['DocNum'] ?? null), 'source_key' => $id, 'partner' => $partner['code'] ?? '',
             'partner_name' => $partner['name'] ?? null, 'partner_type' => $partner['type'] ?? 'unknown',
             'partner_label' => app(BankBusinessPartnerEvidence::class)->label($partner),
             'date' => $line['date'], 'currency' => $line['currency'], 'amount' => $line['amount'], 'gl_key' => $line['key'],
             'signed' => $line['signed'], 'role' => str_starts_with($role, 'child:') ? 'child' : $role,
-            'parent_id' => null, 'parent_document' => null, 'unavailable' => null];
+            'parent_id' => null, 'parent_document' => null, 'unavailable' => null, 'support_reference' => false];
+    }
+
+    public function manualCatalog(array $catalog, BankAccount $account, array $lines): array
+    {
+        $existing = array_fill_keys(array_column(array_filter($catalog, fn ($row) => $row['type'] === 'JE'), 'gl_key'), true);
+        foreach (array_diff_key($lines, $existing) as $line) {
+            $catalog[] = $this->row('JournalEntries', 'JE', (string) $line['journal_key'], [], $line, 'parent', $account)
+                + ['description' => $line['description']];
+        }
+
+        return $catalog;
     }
 
     public function permission(User $actor, BankAccount $account, array $row): bool
@@ -127,31 +143,73 @@ class BankAllocationDocuments
         return [$glUsed, $used];
     }
 
-    public function resolve(array $e, BankAccount $account, string $cutoff, string $bankId, array $selections, ?array $lines = null): array
+    public function resolve(array $e, BankAccount $account, string $cutoff, ?string $bankId, array $selections, ?array $lines = null): array
     {
         if (! $selections || count($selections) > 100) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
         $lines ??= app(BankReconciliation::class)->lines($e, $account, $cutoff);
-        $catalog = collect($this->index($e, $account, $lines, $cutoff))->keyBy('id');
-        [, $used] = $this->capacities($account->sap_data_source_id, $lines);
-        $selected = $roles = $amounts = $input = [];
+        $index = $this->index($e, $account, $lines, $cutoff);
+        $manual = $bankId === null;
+        $catalog = collect($manual ? $this->manualCatalog($index, $account, $lines) : $index)->keyBy('id');
+        $usedLines = [];
         foreach ($selections as $item) {
-            if (! is_array($item) || array_diff(array_keys($item), ['document_id', 'amount']) || ! is_string($item['document_id'] ?? null) || isset($selected[$item['document_id']])) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
-            $row = $catalog->get($item['document_id']);
-            if (! $row || $row['unavailable'] || ! isset($lines[$row['gl_key']])) { throw new DomainException('BANK_DOCUMENT_LINK_REQUIRED'); }
-            $amount = D::of($item['amount'] ?? null, 'plain', false);
-            $cap = D::sub($row['amount'], $used[$row['id']] ?? '0');
-            if (D::cmp($amount, '0') <= 0 || D::cmp($amount, $cap) > 0) { throw new DomainException('BANK_DOCUMENT_CAPACITY_EXCEEDED'); }
-            $key = $row['gl_key'];
-            $roles[$key][$row['role']] = true;
-            if (count($roles[$key]) > 1) { throw new DomainException('BANK_DOCUMENT_DUPLICATE_CASH_LEG'); }
-            $amounts[$key] = D::add($amounts[$key] ?? '0', $amount);
-            $selected[$row['id']] = $row + ['allocation' => $amount];
-            $input[] = ['document_id' => $row['id'], 'amount' => $amount];
+            $documentId = is_array($item) && is_string($item['document_id'] ?? null) ? $item['document_id'] : '';
+            $key = $catalog->get($documentId)['gl_key'] ?? null;
+            if ($key !== null && isset($lines[$key])) { $usedLines[$key] = $lines[$key]; }
         }
-        ksort($amounts); ksort($selected);
-        usort($input, fn ($a, $b) => strcmp($a['document_id'], $b['document_id']));
+        [, $used] = $this->capacities($account->sap_data_source_id, $usedLines);
+        $selected = $roles = $amounts = $input = $documentTotals = $cashBanks = [];
+        $fields = $manual ? ['bank_transaction_id', 'document_id', 'amount'] : ['document_id', 'amount'];
+        foreach ($selections as $item) {
+            if (! is_array($item) || array_diff(array_keys($item), $fields) || ! is_string($item['document_id'] ?? null)) {
+                throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID');
+            }
+            $transaction = $bankId ?? ($item['bank_transaction_id'] ?? null);
+            if (! is_string($transaction) || ! \Illuminate\Support\Str::isUuid($transaction)) {
+                throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID');
+            }
+            $row = $catalog->get($item['document_id']);
+            if (! $row) { throw new DomainException('BANK_DOCUMENT_LINK_REQUIRED'); }
+            $selection = $transaction.'|'.$row['id'];
+            if (isset($selected[$selection])) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
+            $amount = D::of($item['amount'] ?? null, 'plain', false);
+            $key = $transaction.'|'.$row['gl_key'];
+            $linked = ! $row['unavailable'] && isset($lines[$row['gl_key']]);
+            $support = $manual && D::cmp($amount, '0') === 0
+                && (($row['role'] === 'child' && $linked) || ($row['support_reference'] ?? false));
+            if (! $linked && ! $support) { throw new DomainException('BANK_DOCUMENT_LINK_REQUIRED'); }
+            $documentTotals[$row['id']] = D::add($documentTotals[$row['id']] ?? '0', $amount);
+            $roles[$key][$row['role']] = true;
+            if (! $manual && count($roles[$key]) > 1) { throw new DomainException('BANK_DOCUMENT_DUPLICATE_CASH_LEG'); }
+            if (! $support) {
+                $cap = D::sub($row['amount'], $used[$row['id']] ?? '0');
+                if (D::cmp($amount, '0') <= 0 || D::cmp($documentTotals[$row['id']], $cap) > 0) {
+                    throw new DomainException('BANK_DOCUMENT_CAPACITY_EXCEEDED');
+                }
+                $amounts[$key] = D::add($amounts[$key] ?? '0', $amount);
+                $cashBanks[$transaction] = true;
+            }
+            if (! $manual) { unset($row['support_reference']); }
+            $selected[$selection] = $row + ['allocation' => $amount] + ($manual ? ['bank_transaction_id' => $transaction] : []);
+            $input[$selection] = ['document_id' => $row['id'], 'amount' => $amount] + ($manual ? ['bank_transaction_id' => $transaction] : []);
+        }
+        foreach ($selected as $row) {
+            if (D::cmp($row['allocation'], '0') !== 0) { continue; }
+            $hasCash = ($row['support_reference'] ?? false)
+                ? isset($cashBanks[$row['bank_transaction_id']])
+                : isset($amounts[$row['bank_transaction_id'].'|'.$row['gl_key']]);
+            if (! $hasCash) {
+                throw new DomainException('BANK_DOCUMENT_SUPPORT_REQUIRES_GL');
+            }
+        }
+        ksort($amounts); ksort($selected); ksort($input);
         $allocations = [];
-        foreach ($amounts as $key => $amount) { $allocations[] = ['bank_transaction_id' => $bankId, 'gl_key' => $key, 'amount' => $amount]; }
-        return ['allocations' => $allocations, 'document_evidence' => array_values($selected), 'document_allocations' => $input, 'allocation_bank_transaction_id' => $bankId];
+        foreach ($amounts as $key => $amount) {
+            [$transaction, $gl] = explode('|', $key, 2);
+            $allocations[] = ['bank_transaction_id' => $transaction, 'gl_key' => $gl, 'amount' => $amount];
+        }
+
+        return ['allocations' => $allocations, 'document_evidence' => array_values($selected)] + ($manual
+            ? ['manual_allocations' => array_values($input)]
+            : ['document_allocations' => array_values($input), 'allocation_bank_transaction_id' => $bankId]);
     }
 }

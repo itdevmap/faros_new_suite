@@ -58,7 +58,7 @@ class SapWorkerLauncher
                 .' -WindowStyle Hidden -RedirectStandardOutput '.$quote($log.'.out.log')
                 .' -RedirectStandardError '.$quote($log.'.err.log').' | Out-Null';
 
-            return ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', base64_encode(mb_convert_encoding($script, 'UTF-16LE', 'UTF-8'))];
+            return \App\Support\WindowsDetachedProcess::command($script);
         }
 
         // Positional arguments are passed separately; no request value is shell code.

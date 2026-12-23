@@ -1,0 +1,341 @@
+{
+  "scope": "Batch GL names, latest relevant display revision, native journal relations in Matching, scoped bidirectional Matching/findings navigation. Concurrent period-reuse changes preserved.",
+  "tests": {
+    "tests": 55,
+    "assertions": 735,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0
+  },
+  "test_execution": "Separate per-file runs, aggregated once per test. Earlier failure results retained in tests-initial.xml.",
+  "browser": [
+    {
+      "width": 1366,
+      "matchingOverflow": false,
+      "detail": {
+        "open": true,
+        "lines": 2,
+        "invoice": true,
+        "payment": true,
+        "overflow": false
+      },
+      "detailExtraRequests": 0,
+      "escapeCloses": true,
+      "findingContext": true,
+      "findingsOverflow": false,
+      "backToSameMutation": true
+    },
+    {
+      "width": 1024,
+      "matchingOverflow": false,
+      "detail": {
+        "open": true,
+        "lines": 2,
+        "invoice": true,
+        "payment": true,
+        "overflow": false
+      },
+      "detailExtraRequests": 0,
+      "escapeCloses": true,
+      "findingContext": true,
+      "findingsOverflow": false,
+      "backToSameMutation": true
+    },
+    {
+      "width": 390,
+      "matchingOverflow": false,
+      "detail": {
+        "open": true,
+        "lines": 2,
+        "invoice": true,
+        "payment": true,
+        "overflow": false
+      },
+      "detailExtraRequests": 0,
+      "escapeCloses": true,
+      "findingContext": true,
+      "findingsOverflow": false,
+      "backToSameMutation": true
+    }
+  ],
+  "profile": [
+    {
+      "tab": "Bank-to-GL",
+      "controller_s": 0.543,
+      "total_s": 0.754,
+      "queries": 92,
+      "render_queries": 59,
+      "sql_ms": 285.77,
+      "tables": {
+        "user_company_access": {
+          "count": 13,
+          "ms": 10.270000000000001
+        },
+        "bank_accounts": {
+          "count": 2,
+          "ms": 7.16
+        },
+        "audit_events": {
+          "count": 13,
+          "ms": 169.25000000000003
+        },
+        "sap_snapshots": {
+          "count": 4,
+          "ms": 3.11
+        },
+        "sap_data_sources": {
+          "count": 5,
+          "ms": 2.35
+        },
+        "sap_sync_runs": {
+          "count": 4,
+          "ms": 1.56
+        },
+        "permissions": {
+          "count": 33,
+          "ms": 27.16
+        },
+        "approved_statement_snapshots": {
+          "count": 2,
+          "ms": 21.720000000000002
+        },
+        "migrations": {
+          "count": 1,
+          "ms": 4.14
+        },
+        "evidence_read_generations": {
+          "count": 1,
+          "ms": 2.75
+        },
+        "users": {
+          "count": 2,
+          "ms": 1.01
+        },
+        "companies": {
+          "count": 3,
+          "ms": 3.9099999999999997
+        },
+        "audit_streams": {
+          "count": 1,
+          "ms": 7.45
+        },
+        "other": {
+          "count": 2,
+          "ms": 6.93
+        },
+        "sap_snapshot_rows": {
+          "count": 2,
+          "ms": 6.94
+        },
+        "evidence_payload_versions": {
+          "count": 4,
+          "ms": 10.06
+        }
+      },
+      "bytes": 157062,
+      "ready": true,
+      "error": false,
+      "trace_rows": 20
+    },
+    {
+      "tab": "Matching",
+      "controller_s": 2.019,
+      "total_s": 2.371,
+      "queries": 224,
+      "render_queries": 63,
+      "sql_ms": 1319.1,
+      "tables": {
+        "user_company_access": {
+          "count": 13,
+          "ms": 22.279999999999998
+        },
+        "bank_accounts": {
+          "count": 16,
+          "ms": 19.039999999999996
+        },
+        "audit_events": {
+          "count": 63,
+          "ms": 511.27
+        },
+        "sap_snapshots": {
+          "count": 5,
+          "ms": 6.05
+        },
+        "bank_transactions": {
+          "count": 4,
+          "ms": 39.27
+        },
+        "permissions": {
+          "count": 49,
+          "ms": 80.13
+        },
+        "sap_data_sources": {
+          "count": 7,
+          "ms": 11.129999999999999
+        },
+        "sap_sync_runs": {
+          "count": 6,
+          "ms": 8.33
+        },
+        "approved_statement_snapshots": {
+          "count": 11,
+          "ms": 19.909999999999997
+        },
+        "bank_statements": {
+          "count": 3,
+          "ms": 26.88
+        },
+        "statement_imports": {
+          "count": 2,
+          "ms": 8.18
+        },
+        "statement_parse_runs": {
+          "count": 2,
+          "ms": 22.529999999999998
+        },
+        "statement_corrections": {
+          "count": 2,
+          "ms": 10.01
+        },
+        "statement_transaction_links": {
+          "count": 1,
+          "ms": 15.07
+        },
+        "bank_match_current": {
+          "count": 2,
+          "ms": 22.35
+        },
+        "bank_match_results": {
+          "count": 3,
+          "ms": 179.95
+        },
+        "bank_matching_runs": {
+          "count": 4,
+          "ms": 36.07
+        },
+        "reconciliation_cases": {
+          "count": 3,
+          "ms": 17.740000000000002
+        },
+        "bank_allocation_reservations": {
+          "count": 3,
+          "ms": 50.03000000000001
+        },
+        "bank_allocations": {
+          "count": 5,
+          "ms": 17.7
+        },
+        "bank_match_candidates": {
+          "count": 2,
+          "ms": 41.66
+        },
+        "evidence_payload_versions": {
+          "count": 4,
+          "ms": 25.23
+        },
+        "sap_snapshot_rows": {
+          "count": 2,
+          "ms": 19.37
+        },
+        "evidence_read_generations": {
+          "count": 3,
+          "ms": 3.31
+        },
+        "reconciliation_tasks": {
+          "count": 1,
+          "ms": 77.66
+        },
+        "users": {
+          "count": 2,
+          "ms": 2.19
+        },
+        "companies": {
+          "count": 3,
+          "ms": 5.54
+        },
+        "audit_streams": {
+          "count": 1,
+          "ms": 13.37
+        },
+        "other": {
+          "count": 2,
+          "ms": 6.85
+        }
+      },
+      "bytes": 70462,
+      "ready": false,
+      "error": false,
+      "trace_rows": 0
+    },
+    {
+      "tab": "Selisih & Issue",
+      "controller_s": 0.135,
+      "total_s": 0.27,
+      "queries": 55,
+      "render_queries": 34,
+      "sql_ms": 123.98,
+      "tables": {
+        "user_company_access": {
+          "count": 13,
+          "ms": 27.909999999999997
+        },
+        "bank_accounts": {
+          "count": 3,
+          "ms": 9.879999999999999
+        },
+        "companies": {
+          "count": 3,
+          "ms": 2.23
+        },
+        "audit_events": {
+          "count": 7,
+          "ms": 50.510000000000005
+        },
+        "permissions": {
+          "count": 22,
+          "ms": 25.19
+        },
+        "sap_snapshots": {
+          "count": 1,
+          "ms": 1.22
+        },
+        "sap_data_sources": {
+          "count": 2,
+          "ms": 2.0700000000000003
+        },
+        "sap_sync_runs": {
+          "count": 2,
+          "ms": 1.0499999999999998
+        },
+        "evidence_read_generations": {
+          "count": 1,
+          "ms": 3.27
+        },
+        "users": {
+          "count": 1,
+          "ms": 0.65
+        }
+      },
+      "bytes": 32083,
+      "ready": false,
+      "error": false,
+      "trace_rows": 0
+    }
+  ],
+  "migrations": false,
+  "financial_writes": false,
+  "external_http_sent": false,
+  "file_hashes": {
+    "app/Support/GlAccountLabel.php": "fc6efe3e635910cb90fb0a033d07b992d9fb18805a8a00738bd407b1a861799c",
+    "app/Services/Reconciliation/BankDisplayResultCache.php": "9a2fd9ed50ede21febb2235d16a273808a544a3cb34866a97d4c6d429c408072",
+    "app/Services/Reconciliation/BankMatchingWorkbench.php": "ec8c8dbec0d0fa2ca24390d654d1a41207397758278fc4aceb2dd92e79e138d7",
+    "app/Http/Controllers/BankMatchingController.php": "e16454a7708986f0c49e8337ba6dc5e8b1da9956b3eeca5b61bb2152b9d0dec4",
+    "resources/views/workspace/pages/bank-gl-trace.blade.php": "14981e2b0752acbdfe9fdb91e41774276001696086e23a7511cef9cd7c6b1912",
+    "resources/views/workspace/pages/bank-gl-trace-dialog.blade.php": "357b0bd56166bc7b142af1e6a3c0e515535e43b80c71d089f39069b8ab6b6361",
+    "resources/views/workspace/pages/bank-matched-relations.blade.php": "4ebd31e383591b47285afdf0c24c097b5cb688473e5a673970b1a8eac4d28b29",
+    "resources/views/workspace/pages/bank-workbench.blade.php": "1b502972ae3f9a396d5df52c8a62f8197a658e8974b6aeeaefe15b831702e79e",
+    "resources/views/workspace/pages/bank-document-issues.blade.php": "70ff4261a531ca2e9f84bd43e112d95f6eaa03d799e62c952388bff64b91517e",
+    "resources/views/workspace/pages/bank-document-issue-row.blade.php": "7b9d8a5e2171eeb0f11c4ec37e7411db4e47a699a50c113e82d6ac09d34d0de9",
+    "public/css/bank-workbench.css": "652c01c2823f97fc9f4415d22ca44cec4f642a8972fb337861a9cf2d2cc58fdf"
+  }
+}

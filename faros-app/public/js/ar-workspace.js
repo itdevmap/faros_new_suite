@@ -202,13 +202,56 @@ async function lookupDownPayment(form) {
     }
 }
 
-export function mount(root) {
-    root.querySelectorAll('[data-ar-partner-filter]').forEach(mountPartnerFilter);
+function mountDownPaymentLookups(root) {
     for (const form of root.querySelectorAll('[data-dp-lookup]')) {
+        if (form.closest('dialog') && !form.closest('dialog').open) continue;
         if (mountedLookups.has(form)) continue;
         mountedLookups.add(form);
         setTimeout(() => lookupDownPayment(form), 200);
     }
+}
+
+export function mount(root) {
+    const dialog = root.querySelector('[data-invoice-dialog]');
+    if (dialog && !dialog.dataset.mounted) {
+        dialog.dataset.mounted = 'true';
+        const workspace = dialog.closest('[data-ar-workspace]');
+        const templates = new Map(Array.from(workspace.querySelectorAll('[data-invoice-content]'),
+            template => [template.dataset.invoiceContent, template]));
+        const body = dialog.querySelector('[data-invoice-body]');
+        let trigger = null;
+        workspace.addEventListener('click', event => {
+            const link = event.target.closest('a[data-invoice-open]');
+            if (!link || event.defaultPrevented || event.button !== 0
+                || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            const template = templates.get(link.dataset.invoiceOpen);
+            if (!template) return; // Preserve the ordinary server link as a fallback.
+            event.preventDefault();
+            trigger = link;
+            body.replaceChildren(template.content.cloneNode(true));
+            history.replaceState(history.state, '', link.href);
+            if (!dialog.open) dialog.showModal();
+            dialog.scrollTop = 0;
+            mountDownPaymentLookups(dialog);
+        });
+        dialog.querySelector('[data-invoice-close]').addEventListener('click', () => dialog.close());
+        dialog.addEventListener('close', () => {
+            if (dialog.open || !dialog.isConnected) return;
+            const url = new URL(location.href);
+            const selected = url.searchParams.get('selected');
+            url.searchParams.delete('selected');
+            history.replaceState(history.state, '', url);
+            if (selected) {
+                const source = trigger ?? Array.from(workspace.querySelectorAll('[data-invoice-open]'))
+                    .find(link => link.dataset.invoiceOpen === selected);
+                source?.focus({preventScroll: true});
+            }
+            trigger = null;
+        });
+        if (dialog.hasAttribute('data-invoice-auto-open')) dialog.showModal();
+    }
+    root.querySelectorAll('[data-ar-partner-filter]').forEach(mountPartnerFilter);
+    mountDownPaymentLookups(root);
     const pending = root.querySelector('[data-ar-analysis-pending]');
     if (!pending) return;
     const key = pending.dataset.arAnalysisPending;
@@ -216,7 +259,7 @@ export function mount(root) {
     const started = starts.get(key);
     const timer = setInterval(() => {
         if (!root.isConnected || Date.now() - started > 120000) { clearInterval(timer); return; }
-        if (document.visibilityState !== 'visible' || root.querySelector('input:focus,textarea:focus,select:focus')) return;
+        if (document.visibilityState !== 'visible' || root.querySelector('dialog[open],input:focus,textarea:focus,select:focus')) return;
         clearInterval(timer);
         const refresh = root.querySelector('[data-refresh-preview]');
         if (refresh) refresh.click();

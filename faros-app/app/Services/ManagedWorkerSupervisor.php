@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Services\Reconciliation\DashboardRuntime;
 use App\Services\Reconciliation\ReconciliationRuntime;
 use App\Services\Sap\SapRuntime;
+use Illuminate\Support\Facades\DB;
 use Symfony\Component\Process\Process;
 
 /** Supervises existing commands; no queue/matching implementation of its own. */
@@ -11,18 +13,42 @@ class ManagedWorkerSupervisor
 {
     public function runtime(string $kind): SapRuntime|ReconciliationRuntime
     {
-        return match($kind){'sap'=>app(SapRuntime::class),'reconciliation'=>app(ReconciliationRuntime::class),'display'=>app(\App\Services\Reconciliation\DisplayRuntime::class),'dashboard'=>app(\App\Services\Reconciliation\DashboardRuntime::class),default=>throw new \DomainException('WORKER_KIND_INVALID')};
+        return match($kind){'sap'=>app(SapRuntime::class),'reconciliation'=>app(ReconciliationRuntime::class),'matching'=>app(\App\Services\Reconciliation\MatchingRuntime::class),'display'=>app(\App\Services\Reconciliation\DisplayRuntime::class),'dashboard'=>app(\App\Services\Reconciliation\DashboardRuntime::class),default=>throw new \DomainException('WORKER_KIND_INVALID')};
     }
 
     protected function child(string $kind): Process
     {
-        $command=match($kind){'sap'=>'faros:sap:work','reconciliation','display','dashboard'=>'faros:reconciliation:work',default=>throw new \DomainException('WORKER_KIND_INVALID')};
-        $process=new Process([PHP_BINARY,'-d','memory_limit=512M',base_path('artisan'),$command,...($kind==='display'?['--display-only']:($kind==='dashboard'?['--dashboard-only']:[])),'--env='.app()->environment()],base_path(),timeout:null);
+        $command=match($kind){'sap'=>'faros:sap:work','reconciliation','matching','display','dashboard','dashboard-summary'=>'faros:reconciliation:work',default=>throw new \DomainException('WORKER_KIND_INVALID')};
+        $options = match ($kind) {
+            'matching' => ['--matching-only', '--stop-when-empty'],
+            'display' => ['--display-only', '--stop-when-empty'],
+            'dashboard' => ['--dashboard-only', '--stop-when-empty'],
+            'dashboard-summary' => ['--dashboard-summary-only', '--stop-when-empty'],
+            default => [],
+        };
+        $memory = $kind === 'dashboard-summary' ? DashboardRuntime::SUMMARY_MEMORY_MIB : 512;
+        $process=new Process([PHP_BINARY,'-d',"memory_limit={$memory}M",base_path('artisan'),$command,...$options,'--env='.app()->environment()],base_path(),timeout:null);
         $process->disableOutput();return $process;
     }
 
     protected function pause(int $milliseconds): void { usleep($milliseconds*1000); }
     protected function now(): int { return time(); }
+
+    private function hasReadWork(array $queues): bool
+    {
+        $connection = config('queue.connections.database');
+        $now = $this->now();
+
+        try {
+            return DB::connection($connection['connection'])->table($connection['table'])->whereIn('queue', $queues)
+                ->where(fn ($jobs) => $jobs->where(fn ($ready) => $ready->whereNull('reserved_at')->where('available_at', '<=', $now))
+                    ->orWhere('reserved_at', '<=', $now - $connection['retry_after']))
+                ->exists();
+        } catch (\Illuminate\Database\QueryException) {
+            // Let the queue worker handle database reconnects and normal restart policy.
+            return true;
+        }
+    }
 
     public function state(string $kind): array
     {
@@ -46,11 +72,20 @@ class ManagedWorkerSupervisor
             while(!is_file($path.'.stop')){
                 $workerLock=fopen($path.'.lock','c+');$free=flock($workerLock,LOCK_EX|LOCK_NB);if($free)flock($workerLock,LOCK_UN);fclose($workerLock);
                 if(!$free){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
-                if(in_array($kind,['display','dashboard'],true)&&!app(HostCapacity::class)->mayStartReadWorker()){
-                    $pulse('waiting_memory');$this->pause(5000);continue;
+                $childKind = $kind;
+                if(in_array($kind,['matching','display','dashboard'],true)){
+                    $dashboard = $kind === 'dashboard' ? app(DashboardRuntime::class) : null;
+                    $lightWork = $dashboard && $this->hasReadWork($dashboard->lightQueues());
+                    if ($lightWork) {
+                        $childKind = 'dashboard-summary';
+                    } elseif (! $this->hasReadWork($kind === 'matching' ? app(\App\Services\Reconciliation\MatchingRuntime::class)->queues() : ($dashboard?->queues() ?? [config('v2.display_queue', 'reconciliation_display')]))) {
+                        $pulse('idle');
+                        $this->pause(2000);
+                        continue;
+                    }
                 }
                 try{
-                    $child=$this->child($kind);$child->start();
+                    $child=$this->child($childKind);$child->start();
                     do{$pulse('running');$this->pause(500);}while($child->isRunning());
                     $exit=$child->getExitCode();
                 }catch(\Throwable){$child=null;$exit=1;}

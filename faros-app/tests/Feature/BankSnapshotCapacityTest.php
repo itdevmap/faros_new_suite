@@ -20,6 +20,7 @@ class BankSnapshotCapacityTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['sap.shared_document_versions' => false]);
         // This reader contract needs a signed SAP publication and registered GL,
         // not an unrelated statement's entire submit/review/approve lifecycle.
         Queue::fake();Http::preventStrayRequests();app(SecurityCatalog::class)->install();
@@ -57,7 +58,9 @@ class BankSnapshotCapacityTest extends TestCase
         $this->assertCount(1500,$full['objects']['Invoices'][0]['DocumentLines']);
         $this->assertArrayHasKey('DocumentInstallments',$full['objects']['Invoices'][0]);
         $this->assertArrayHasKey('DownPaymentsToDraw',$full['objects']['Invoices'][0]);
-        foreach(['DocumentLines','DocumentInstallments','DownPaymentsToDraw'] as $unused)$this->assertArrayNotHasKey($unused,$bank['objects']['Invoices'][0]);
+        foreach(['DocumentLines','DocumentInstallments'] as $unused)$this->assertArrayNotHasKey($unused,$bank['objects']['Invoices'][0]);
+        $this->assertSame(array_column($full['objects']['Invoices'][0]['DownPaymentsToDraw'], 'DocEntry'), array_column($bank['objects']['Invoices'][0]['DownPaymentsToDraw'], 'DocEntry'));
+        $this->assertArrayNotHasKey('AmountToDraw', $bank['objects']['Invoices'][0]['DownPaymentsToDraw'][0]);
         $this->assertSame($full['objects']['IncomingPayments'],$bank['objects']['IncomingPayments']);
         $this->assertSame($full['objects']['JournalEntries'],$bank['objects']['JournalEntries']);
         $lines=$engine->lines($full,$this->account,'2026-11-02');

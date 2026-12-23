@@ -4,8 +4,8 @@
         @include('workspace.pages.invoice-company-fact')
         <dt>Sumber</dt>
         <dd>{{ $selectedRun?->company_db }} · {{ $currency }}</dd>
-        <dt>DocEntry</dt>
-        <dd>{{ $selectedData['source_key'] }} <small>{{ $selectedData['family'] }}</small></dd>
+        <dt>DocNum</dt>
+        <dd>{{ \App\Support\SapDocumentNumbers::label($selectedData['doc_num'] ?? null) }} <small>{{ $selectedData['family'] }}</small></dd>
         @if($selectedRun)
             <dt>Snapshot</dt>
             <dd>{{ $selectedRun->sap_snapshot_id }}</dd>

@@ -64,7 +64,7 @@
                     $unmatched = max(0, $total - $counts->sum()) + ($counts['UNMATCHED'] ?? 0);
                 @endphp
                 <tr>
-                    <td>{{ $companies->firstWhere('id', $item->company_id)?->company_code }} · {{ $item->bank_code }} •{{ $item->last_four }}<small>{{ $item->currency_code }} · GL {{ $item->gl_account ?: 'Belum dipetakan' }}</small></td>
+                    <td>{{ $companies->firstWhere('id', $item->company_id)?->company_code }} · {{ $item->bank_code }} •{{ $item->last_four }}<small>{{ $item->currency_code }} · GL <x-ui.gl-account :code="$item->gl_account" :source-id="$item->sap_data_source_id" /></small></td>
                     <td><span class="v2-state">{{ $statement['status'] }}</span><small>{{ $receipts[$item->id] ?? 0 }} dokumen tervalidasi · {{ $statement['expected'] === null ? 'Jadwal belum diatur' : $statement['received'].' / '.$statement['expected'].' kewajiban' }}</small></td>
                     <td>{{ $sap ? 'Snapshot mencakup periode' : 'Cakupan SAP belum tersedia' }}</td>
                     <td>{{ $total }}</td>

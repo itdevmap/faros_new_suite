@@ -1,0 +1,19 @@
+{
+  "scope": "Read-only local database; source 3 / PMI / Production; bank suffix 252525; no provider or financial mutations",
+  "date": "2026-12-08",
+  "bank_debit": "504425.0000",
+  "snapshot_through": "2026-12-18",
+  "run_status": "completed",
+  "matching_status": "NEEDS_REVIEW",
+  "reason": "HARD_CONSTRAINT_REVIEW",
+  "snapshot_integrity": "verified by SnapshotEvidence.readBank",
+  "bank_gl_lines_scanned": 432,
+  "exact_single_amount_lines": 0,
+  "possible_combination": [
+    {"doc_num": 261200068, "je": 368589, "line": 0, "debit": "283420.0000", "final_consumed": "0.0000", "reserved": "0.0000"},
+    {"doc_num": 261200070, "je": 368593, "line": 0, "debit": "221005.0000", "final_consumed": "0.0000", "reserved": "0.0000"}
+  ],
+  "combination_context": "Same date, source, currency and bank GL; SAP memos reference the same credit card suffix 1051. Exact sum is a candidate, not independent proof of the bank beneficiary relationship.",
+  "engine_limits": "Single-candidate matching rejects unequal residuals. Generic groupProposal requires all otherwise eligible parts to sum exactly; it does not search arbitrary subsets. combined_receipt covers IncomingPayments, not outgoing payments. Card-payment grouping requires its dedicated fee/ownership proof.",
+  "recommended_action": "Review and allocate one bank mutation to both OP lines when business evidence confirms the relationship; do not force automatic matching solely from the sum."
+}

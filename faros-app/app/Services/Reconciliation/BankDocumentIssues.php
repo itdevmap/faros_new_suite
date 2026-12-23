@@ -31,6 +31,26 @@ class BankDocumentIssues
         return $this->collect($actor, $account, $snapshot, $start, $end, true, $invoiceModule, $deferEvidence);
     }
 
+    public function displayInvoiceLinks(User $actor, BankAccount $account, SapSnapshot $snapshot, string $start, string $end, ?string $invoiceModule, bool $deferEvidence = false, bool $cacheOnly = false): ?array
+    {
+        app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
+        return app(BankDisplayReadScope::class)->run(function () use ($actor, $account, $snapshot, $start, $end, $invoiceModule, $deferEvidence, $cacheOnly) {
+            $context = app(SnapshotEvidence::class)->publishedContext($snapshot->id, ['JournalEntries', 'ChartOfAccounts'], $end);
+            $account = app(BankReconciliation::class)->account($account->id, $context);
+            $cache = app(BankDisplayResultCache::class);
+            $identity = $cache->identity('findings', $actor, $account, $context, [$start, $end, $invoiceModule]);
+            $prepared = $cache->read($identity);
+            if ($prepared !== null || $cacheOnly) {
+                return $prepared;
+            }
+            $prepared = $this->invoiceLinks($actor, $account, $snapshot, $start, $end, $invoiceModule, $deferEvidence);
+            $prepared['prepared_at'] = now('UTC')->toIso8601String();
+            $cache->put($identity, $prepared);
+
+            return $prepared;
+        }, 3);
+    }
+
     private function collect(User $actor, BankAccount $account, SapSnapshot $snapshot, string $start, string $end, bool $invoiceLinksOnly, ?string $invoiceModule = null, bool $deferEvidence = false): array
     {
         $access = app(AccessControl::class);
@@ -68,8 +88,8 @@ class BankDocumentIssues
         $final = $engine->bankAllocationEvidenceBatch(array_keys($bank));
         $openIds = array_keys(array_filter($bank, fn ($row) => D::cmp($row['amount'], $final['amounts'][$row['id']] ?? '0') > 0));
         $matchingCutoff = $invoiceLinksOnly ? $evidence['snapshot']->period_end : $end;
-        $reservations = app(BankGlAnalysis::class)->matchingReasons($account, $evidence, $matchingCutoff, $openIds,
-            acceptEarlierRun: true, includeConstraints: false)['provisional'];
+        $reservations = app(BankGlAnalysis::class)->matchingReasons($account, $evidence, $openIds,
+            latestEvidenceCutoff: $matchingCutoff, includeConstraints: false)['provisional'];
         if ($invoiceLinksOnly) {
             // Look for fully matched bank transactions before loading the SAP document projection.
             // The actual finding still requires the journal and its documented invoice relationship.

@@ -11,4 +11,3 @@
 </dd>
 @include('workspace.pages.invoice-balance-finding', ['document' => $selectedData, 'findingDetail' => true])
 </dl>
-<div class="ar-status-evidence"><span>SAP Status: <strong>{{ $selectedData['sap_status'] }}</strong></span><span>Workflow FAROS: <strong>{{ $case?($caseStatus[$case->status]??$case->status):($caseStatus[$workflowByDocument[$selected->id]['status']]??'Belum review') }}</strong></span></div>

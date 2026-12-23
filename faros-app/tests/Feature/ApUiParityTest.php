@@ -158,7 +158,7 @@ class ApUiParityTest extends TestCase
         $scope = ['source_id' => $this->source->id, 'cutoff' => $run->cutoff, 'currency' => 'IDR', 'tab' => 'Daftar Invoice'];
         $this->actingAs($this->maker);
         $page = $this->get('/workspace/ap?'.http_build_query($scope));
-        $page->assertOk()->assertSee('data-ar-partner-filter', false)
+        $page->assertOk()->assertDontSee('data-ar-partner-filter', false)
             ->assertViewHas('supplierOptions', fn ($options) => count($options) === 102);
         $preparedRun = new DocumentRunDisplay($run->only(['id']), []);
         $this->assertSame($page->viewData('supplierOptions'), app(\App\Http\WorkspacePartnerOptions::class)->complete(
@@ -167,14 +167,14 @@ class ApUiParityTest extends TestCase
 
         $hash = hash_hmac('sha256', $this->source->id.':VENDOR_102', config('intake.account_hash_key'));
         $this->get('/workspace/ap?'.http_build_query($scope + ['card_hash' => $hash]))->assertOk()
-            ->assertSee('value="'.$hash.'" selected', false)
+            ->assertSee('name="card_hash" value="'.$hash.'"', false)
             ->assertViewHas('rows', fn ($rows) => $rows->total() === 1 && $rows->first()->source_key === '202');
 
         $search = $this->post(route('ap.search'), $scope + [
             'return_tab' => 'Daftar Invoice', 'card_hash' => $hash, 'query' => 'pplier uj',
         ])->assertRedirect();
         $this->get($search->headers->get('Location'))->assertOk()
-            ->assertSee('value="pplier uj"', false)
+            ->assertViewHas('searchQuery', 'pplier uj')
             ->assertViewHas('rows', fn ($rows) => $rows->total() === 1 && $rows->first()->source_key === '202');
     }
 }

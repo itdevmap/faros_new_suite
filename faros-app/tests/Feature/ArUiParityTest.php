@@ -54,7 +54,7 @@ class ArUiParityTest extends TestCase
             $url = $response->headers->get('Location');
             $this->assertStringNotContainsString(urlencode($query), $url);
             $this->assertStringContainsString('date_from=2026-10-01', $url);
-            $page = $this->get($url)->assertOk()->assertSee('value="'.$query.'"', false);
+            $page = $this->get($url)->assertOk()->assertViewHas('searchQuery', $query);
             $rows = $page->viewData('rows');
             $this->assertSame(8, $rows->perPage());
             $this->assertSame($query === 'NO-MATCH' ? [] : ['10'], $rows->pluck('source_key')->all());
@@ -92,7 +92,7 @@ class ArUiParityTest extends TestCase
             ->assertSee('data-ar-closed-unmatched-row', false)->assertSee('data-ar-closed-unmatched-detail', false)
             ->assertSee('Sisa alokasi yang perlu dibuktikan')
             ->assertSee('Sudah terbayar')
-            ->assertSee('value="'.ArExceptions::CLOSED_UNMATCHED.'" selected', false);
+            ->assertSee('matching_status='.ArExceptions::CLOSED_UNMATCHED, false);
         $this->assertSame($docs['10']->id, $page->viewData('selected')->id);
         $this->assertSame('WAITING_SOURCE', $page->viewData('selectedData')['matching_status']);
         $this->assertSame(['10'], $page->viewData('rows')->pluck('source_key')->all());

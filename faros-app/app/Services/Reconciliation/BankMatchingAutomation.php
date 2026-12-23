@@ -96,18 +96,9 @@ class BankMatchingAutomation
             $foreignGeneration = BankMatchingRun::where('bank_account_id', $accountId)
                 ->where(fn ($q) => $q->where('sap_snapshot_id', '!=', $snapshotId)->orWhere('cutoff', '!=', $cutoff))
                 ->max('generation') ?? 0;
-            $key = Uuid::uuid5(Uuid::NAMESPACE_URL, app(MatchingEvidence::class)->hash(['policy' => $policy['event']->id, 'reference_exception' => app(BankReferenceException::class)->current(), 'source_version' => $source->version, 'account' => $accountId, 'snapshot' => $snapshotId, 'cutoff' => $cutoff, 'rows' => $rows->toArray(), 'context_epoch' => (int) $foreignGeneration, 'rule' => $rule?->content_hash, 'settings' => $settingsHash, 'engine' => hash_file('sha256', (new \ReflectionClass(SmartBankMatching::class))->getFileName()), 'retry' => $retry ? (string) \Illuminate\Support\Str::uuid() : null]))->toString();
-            // Bind a current completed candidate-only run instead of reserving its GL twice.
-            $run = null;
-            if ($source->environment === 'Production' && ($policy['definition']['production_exact_approval'] ?? false) && !$retry) {
-                $latest = BankMatchingRun::where('bank_account_id', $accountId)->orderByDesc('generation')->lockForUpdate()->first();
-                $existing = $latest ? AuditEvent::where('action', 'matching.automation_requested')->where('entity_id', $latest->id)->first() : null;
-                if ($latest && $latest->status === 'completed' && $latest->actor_id === $actor->id && $latest->sap_snapshot_id === $snapshotId && $latest->cutoff === $cutoff && $latest->source_version === $source->version && $latest->total === $rows->count() && ($latest->policy['engine_version'] ?? null) === SmartBankMatching::ENGINE && ($latest->policy['rule_id'] ?? null) === $rule?->id && ($latest->policy['settings_hash'] ?? null) === $settingsHash && app(BankReferenceException::class)->same($latest->policy['reference_exception'] ?? null, app(BankReferenceException::class)->current()) && (!$existing || ($existing->after_data['entity_ids']['policy'] ?? null) === $policy['event']->id)) {
-                    app(SmartBankMatching::class)->lockCurrentContext($latest, $actor);
-                    $run = $latest;
-                }
-            }
-            $run ??= app(SmartBankMatching::class)->request($actor, ['bank_account_id' => $accountId, 'sap_snapshot_id' => $snapshotId, 'cutoff' => $cutoff, 'request_key' => $key]);
+            $key = Uuid::uuid5(Uuid::NAMESPACE_URL, app(MatchingEvidence::class)->hash(['policy' => $policy['event']->id, 'reference_exception' => app(BankReferenceException::class)->current(), 'source_version' => $source->version, 'account' => $accountId, 'snapshot' => $snapshotId, 'cutoff' => $cutoff, 'rows' => $rows->toArray(), 'context_epoch' => (int) $foreignGeneration, 'rule' => $rule?->content_hash, 'settings' => $settingsHash, 'engine' => app(BankMatchingReuse::class)->code(), 'retry' => $retry ? (string) \Illuminate\Support\Str::uuid() : null]))->toString();
+            // Matching owns the exact input/state checkpoint; changed automation policy requires a fresh run.
+            $run = app(SmartBankMatching::class)->request($actor, ['bank_account_id' => $accountId, 'sap_snapshot_id' => $snapshotId, 'cutoff' => $cutoff, 'request_key' => $key], !$retry, $policy['event']->id);
             $proof = AuditEvent::where('action', 'matching.automation_requested')->where('entity_id', $run->id)->first();
             if (! $proof) {
                 app(AuditTrailService::class)->append('bank', 'matching.automation_requested', 'bank_matching_run', $run->id, $requester->id, $run->company_id, after: ['checksum' => $run->content_hash, 'entity_ids' => ['policy' => $policy['event']->id], 'version' => $policy['definition']['version']]);
@@ -186,6 +177,7 @@ class BankMatchingAutomation
             $next = $offset + $rows->count();
             $more = BankMatchResult::where('bank_matching_run_id', $runId)->count() > $next;
             app(AuditTrailService::class)->append('bank', $more ? 'matching.automation_progress' : 'matching.automation_completed', 'bank_matching_run', $runId, $actor->id, $run->company_id, after: ['checksum' => $run->content_hash, 'counts' => ['processed' => $next, 'total' => $run->total], 'entity_ids' => ['policy' => $policy['event']->id], 'status' => $more ? 'preparing_review' : 'completed']);
+            if (!$more) app(BankMatchingReuse::class)->checkpoint($run);
             if ($more) { FinalizeBankMatchingRun::dispatch($runId, $next)->onQueue(config('v2.batch_queue', 'reconciliation_batches')); }
             else {
                 $queued=app(MatchingEvidence::class)->event('matching.queued',$runId,$run->content_hash);

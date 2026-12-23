@@ -3,8 +3,8 @@
     @php
         $firstDate = $target['snapshot']->period_start;
         $lastDate = min($target['snapshot']->period_end, $cutoff);
-        $from = $f['analysis_from'] ?? $f['date_from'] ?? null;
-        $to = $f['analysis_to'] ?? $f['date_to'] ?? null;
+        $from = $f['date_from'] ?? $f['analysis_from'] ?? null;
+        $to = $f['date_to'] ?? $f['analysis_to'] ?? null;
         $analysisEnd = $to ? min($to, $lastDate) : null;
         $validRange = $from && $analysisEnd && $from >= $firstDate && $from <= $analysisEnd;
     @endphp

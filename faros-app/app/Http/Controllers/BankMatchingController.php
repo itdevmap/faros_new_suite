@@ -19,7 +19,7 @@ use App\Services\AuditTrailService;
 use App\Services\Reconciliation\BankCommandCenter;
 use App\Services\Reconciliation\BankDocumentIssues;
 use App\Services\Reconciliation\BankMatchingState;
-use App\Services\Reconciliation\DisplayRuntime;
+use App\Services\Reconciliation\DashboardRuntime;
 use App\Services\Reconciliation\MatchingEvidence;
 use App\Services\Reconciliation\ReconciliationTasks;
 use App\Services\Reconciliation\ReconciliationWorkflow;
@@ -29,6 +29,7 @@ use App\Support\OperationMessage;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class BankMatchingController extends Controller
@@ -93,6 +94,7 @@ class BankMatchingController extends Controller
         $filters = $request->validate([
             'invoice_module' => ['nullable', Rule::in(['ar', 'ap'])],
             'sap_document_page' => ['nullable', 'integer', 'between:1,2500'],
+            'bank_transaction_id' => ['nullable', 'uuid'],
         ]);
         $invoiceModule = $filters['invoice_module'] ?? null;
         $selection = compact('invoiceModule');
@@ -151,6 +153,13 @@ class BankMatchingController extends Controller
             return $scope + ['message' => $message];
         }
 
+        $selectedTransaction = null;
+        if ($transactionId = $filters['bank_transaction_id'] ?? null) {
+            $selectedTransaction = \App\Models\BankTransaction::where('bank_account_id', $account->id)
+                ->where('company_id', $account->company_id)->where('environment', $account->environment)
+                ->whereBetween('transaction_date', [$from, $until])->findOrFail($transactionId);
+        }
+        $scope['selectedTransaction'] = $selectedTransaction;
         $query = $request->only('company_id', 'source_id', 'environment', 'bank') + [
             'tab' => $data['tab'],
             'account_id' => $account->id,
@@ -163,14 +172,16 @@ class BankMatchingController extends Controller
             'snapshot' => $snapshot,
             'reloadUrl' => route('workspace.show', ['module' => 'bank'] + $query + $filters).'#selisih-bank-sap',
         ];
-        if (config('v2.bank_async_display') && $job->isPreparing()) {
-            return $pending();
-        }
         try {
-            $findings = app(BankDocumentIssues::class)->invoiceLinks(
+            $preparing = config('v2.bank_async_display') && $job->isPreparing();
+            $findings = app(BankDocumentIssues::class)->displayInvoiceLinks(
                 $request->user(), $account, $snapshot, $from, $until, $invoiceModule,
                 deferEvidence: (bool) config('v2.bank_async_display'),
+                cacheOnly: $preparing,
             );
+            if ($findings === null) {
+                return $pending();
+            }
         } catch (DomainException $error) {
             if ($error->getMessage() !== BankDocumentIssues::EVIDENCE_PENDING) {
                 return $scope + ['message' => OperationMessage::forCode($error->getMessage())];
@@ -183,8 +194,9 @@ class BankMatchingController extends Controller
 
             try {
                 if ($job->markQueued()) {
-                    dispatch($job)->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
-                    app(DisplayRuntime::class)->ensure();
+                    $runtime = app(DashboardRuntime::class);
+                    dispatch($job)->onQueue($runtime->findingsQueue())->afterCommit();
+                    $runtime->ensure();
                 }
             } catch (\Throwable) {
                 $job->clearPreparation();
@@ -196,6 +208,10 @@ class BankMatchingController extends Controller
             return $pending();
         }
         $items = $findings['items'];
+        if ($selectedTransaction) {
+            $items = array_values(array_filter($items, fn ($item) => in_array($transactionId, array_column($item['bank_transactions'], 'id'), true)));
+            $query['bank_transaction_id'] = $transactionId;
+        }
         $perPage = 15;
         $page = min((int) ($filters['sap_document_page'] ?? 1), max(1, (int) ceil(count($items) / $perPage)));
         $rows = new LengthAwarePaginator(
@@ -211,6 +227,7 @@ class BankMatchingController extends Controller
             'missingInvoices' => $findings['missing_invoices'],
             'zeroBalances' => $findings['zero_balances'] ?? 0,
             'unknownBalances' => $findings['unknown_balances'] ?? 0,
+            'preparedAt' => $findings['prepared_at'],
         ];
     }
 
@@ -274,7 +291,7 @@ class BankMatchingController extends Controller
         $canDismiss=$result && $selectedState?->workflow_status!=='ON_HOLD' && !$selectedState?->reconciliation_case_id && ($access->allows($r->user(),'bank.match.review',$result->company_id) || ($access->allows($r->user(),'bank.match.create',$result->company_id) && BankMatchingRun::whereKey($result->bank_matching_run_id)->where('actor_id',$r->user()->id)->exists()));
         $selectedTask=$selected?\App\Models\ReconciliationTask::where('bank_transaction_id',$selected->id)->where('state','!=','CLOSED')->orderByDesc('created_at')->first():null;
         if($selectedTask){app(ReconciliationTasks::class)->verify($selectedTask);}
-        $candidates = BankMatchCandidate::where('bank_match_result_id', $result?->id ?? '')->orderBy('rank')->paginate(15, ['*'], 'candidate_page')->withQueryString();
+        $candidates = BankMatchCandidate::where('bank_match_result_id', $result?->id ?? '')->where('rank', '<=', SmartBankMatching::CANDIDATE_LIMIT)->orderBy('rank')->paginate(SmartBankMatching::CANDIDATE_LIMIT, ['*'], 'candidate_page', 1)->withQueryString();
         foreach ($candidates as $candidate) {
             if (($resultPayload['candidate_hashes'][$candidate->id] ?? null) !== $candidate->content_hash || ! hash_equals($candidate->content_hash, app(MatchingEvidence::class)->hash($candidate->payload))) { throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY'); }
         }
@@ -313,7 +330,8 @@ class BankMatchingController extends Controller
     {
         $this->ids($r, 'bank.match.create');
         $viewPeriod = $r->expectsJson() ? [] : $r->validate([
-            'period_start' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:cutoff'],
+            'period_start' => ['nullable', 'required_with:period_end', 'date_format:Y-m-d', 'before_or_equal:cutoff'],
+            'period_end' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:period_start', 'before_or_equal:cutoff'],
         ]);
         try {
             $run = $r->expectsJson() && $r->boolean('automatic_candidate')
@@ -339,11 +357,19 @@ class BankMatchingController extends Controller
         $ids = $this->ids($r);
         $record = BankMatchingRun::whereIn('company_id', $ids)->findOrFail($run);
         app(SmartBankMatching::class)->runIntegrity($record);
+        $workerState = null;
+        if ($record->status === 'queued' && config('queue.default') === 'database' && ! app()->runningUnitTests()) {
+            try {
+                $workerState = app(\App\Services\ManagedWorkerLauncher::class)->ensure('matching')['state'] ?? 'starting';
+            } catch (DomainException) {
+                $workerState = 'unavailable';
+            }
+        }
         if ($record->status === 'completed') {
             $event=app(MatchingEvidence::class)->event('matching.completed', $record->id, $record->content_hash);
             if(($event->after_data['counts']['processed']??null)!==$record->processed||($event->after_data['counts']['total']??null)!==$record->total){throw new DomainException('BANK_MATCH_RUN_INTEGRITY');}
         }
-        return response()->json(['id' => $record->id, 'status' => $record->status, 'processed' => $record->processed, 'total' => $record->total, 'error_code' => $record->error_code, 'error_message' => OperationMessage::forCode($record->error_code), 'automation' => app(\App\Services\Reconciliation\BankMatchingAutomation::class)->state($record->id), 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'no-store, private');
+        return response()->json(['id' => $record->id, 'status' => $record->status, 'processed' => $record->processed, 'total' => $record->total, 'worker_state' => $workerState, 'error_code' => $record->error_code, 'error_message' => OperationMessage::forCode($record->error_code), 'automation' => app(\App\Services\Reconciliation\BankMatchingAutomation::class)->state($record->id), 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'no-store, private');
     }
 
     public function automatic(Request $r)
@@ -378,21 +404,39 @@ class BankMatchingController extends Controller
     public function accept(Request $r)
     {
         $this->ids($r, 'bank.match.create');
+        $this->ids($r, 'bank.match.submit');
         $d = $r->validate(['result_ids' => ['required', 'array', 'min:1', 'max:100'], 'result_ids.*' => ['required', 'uuid', 'distinct'], 'request_key' => ['required', 'uuid']]);
+        foreach (BankMatchResult::whereIn('id', $d['result_ids'])->pluck('company_id')->unique() as $companyId) {
+            app(AccessControl::class)->authorize($r->user(), 'bank.match.submit', $companyId);
+        }
         try {
-            $case = app(SmartBankMatching::class)->accept($r->user(), $d['result_ids'], $d['request_key']);
-            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $case->bank_account_id, 'case_id' => $case->id, 'snapshot_id' => $case->sap_snapshot_id, 'bank_transaction_id' => $case->payload['allocations'][0]['bank_transaction_id'] ?? null, 'cutoff' => $case->cutoff])->with('status', 'Saran menjadi draft FAROS. Lanjutkan submit, review, dan approval sesuai hak akses.');
+            $case = $this->submitAllocationReview($r->user(), fn () => app(SmartBankMatching::class)->accept($r->user(), $d['result_ids'], $d['request_key']));
+            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $case->bank_account_id, 'case_id' => $case->id, 'snapshot_id' => $case->sap_snapshot_id, 'bank_transaction_id' => $case->payload['allocations'][0]['bank_transaction_id'] ?? null, 'cutoff' => $case->cutoff])->with('status', 'Pencocokan selesai. Alokasi diajukan untuk review.');
         } catch (DomainException $e) { return $this->refused($e); }
     }
 
     public function manualCandidate(Request $r, string $result)
     {
         $this->ids($r,'bank.match.create');
+        $this->ids($r,'bank.match.submit');
         $d=$r->validate(['candidate_id'=>['required','uuid'],'state_version'=>['required','integer','min:1'],'request_key'=>['required','uuid'],'evidence_reviewed'=>['required','accepted']]);
+        app(AccessControl::class)->authorize($r->user(), 'bank.match.submit', BankMatchResult::findOrFail($result)->company_id);
         try{
-            $case=app(\App\Services\Reconciliation\ManualBankCandidateReview::class)->create($r->user(),$result,$d['candidate_id'],(int)$d['state_version'],$d['request_key'],$r->boolean('evidence_reviewed'));
-            return redirect()->route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Matching','account_id'=>$case->bank_account_id,'case_id'=>$case->id,'snapshot_id'=>$case->sap_snapshot_id,'cutoff'=>$case->cutoff])->with('status','Draft manual tersimpan. Referensi belum cocok; lanjutkan pemeriksaan bukti melalui submit, review dan approval FAROS.');
+            $case=$this->submitAllocationReview($r->user(), fn () => app(\App\Services\Reconciliation\ManualBankCandidateReview::class)->create($r->user(),$result,$d['candidate_id'],(int)$d['state_version'],$d['request_key'],$r->boolean('evidence_reviewed')));
+            return redirect()->route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Matching','account_id'=>$case->bank_account_id,'case_id'=>$case->id,'snapshot_id'=>$case->sap_snapshot_id,'cutoff'=>$case->cutoff])->with('status','Alokasi tersimpan dan diajukan untuk review bukti.');
         }catch(DomainException $e){return $this->refused($e);}
+    }
+
+    private function submitAllocationReview(User $actor, callable $create): ReconciliationCase
+    {
+        return DB::transaction(function () use ($actor, $create) {
+            $case = $create();
+            if ($case->status === 'draft') {
+                app(ReconciliationWorkflow::class)->transition($actor, $case->id, 'submit', $case->version);
+            }
+
+            return $case->fresh();
+        }, 3);
     }
 
     public function task(Request $r, string $task, string $action)
@@ -426,6 +470,9 @@ class BankMatchingController extends Controller
             $input = $r->all();
             if (is_array($input['items'] ?? null)) { $input['items'] = array_values(array_filter($input['items'], fn ($i) => is_array($i) && isset($i['id']))); }
             $batch = app(\App\Services\Reconciliation\ReconciliationBatches::class)->request($r->user(), $input);
+            if ($batch->status === 'queued' && config('queue.default') === 'database' && !app()->runningUnitTests()) {
+                app(\App\Services\ManagedWorkerLauncher::class)->ensure('reconciliation');
+            }
             return redirect()->route('bank.batches.show', $batch->id)->with('status', 'Batch mengantre. Hasil setiap kasus dicatat terpisah; kasus yang gagal tidak disetujui.');
         } catch (DomainException $e) { return $this->refused($e); }
     }

@@ -1,0 +1,39 @@
+{
+  "date": "2026-12-22",
+  "scope": "Bank matching completed automatically; allocation review separate; no draft step in the matching interface.",
+  "test_run": {
+    "tests": 100,
+    "assertions": 965,
+    "failures": 0,
+    "errors": 0,
+    "database": "isolated QA guarded by TestDatabaseGuard",
+    "suite": "matching-complete-core"
+  },
+  "browser": {
+    "viewports": [
+      1366,
+      1024,
+      390
+    ],
+    "pass": true,
+    "provenance": "Native Chrome rendering actual Blade from isolated Testing synthetic fixture; real local CSS, business scripts disabled. No operational business data or financial writes."
+  },
+  "checks": {
+    "focused_pint": "passed",
+    "php_syntax": "passed",
+    "javascript_es_module_syntax": "passed",
+    "blade_compilation": "passed",
+    "matching_routes": "five routes registered",
+    "migration_status": "read only; existing migrations ran",
+    "whitespace": "passed"
+  },
+  "operational_data_mutations": false,
+  "migrations_added": false,
+  "financial_autoapproval_policy_changed": false,
+  "sap_business_writes": false,
+  "known_limitations": [
+    "Legacy BankProductionAutomaticApprovalTest is not declared passing. Initial 11 setup errors arise from an obsolete namespace/fixture setup. Temporary fixture diagnostics exposed three further baseline incompatibilities: a removed TestingWorkflowAccess class, an obsolete available() expectation, and an outdated button label. Temporary production fixture edits were reverted.",
+    "Browser rendering uses synthetic isolated Blade and real assets, not live SAP UAT. Business POST paths are exercised by Laravel tests."
+  ],
+  "rollback": "Restore only this task patch, preserving existing dirty worktree. Source snapshot prefix faros-matching-complete-before-t9x1zhq6."
+}

@@ -1,0 +1,39 @@
+﻿{
+    "date":  "2026-12-22",
+    "unit_tests":  {
+                       "assertions":  12,
+                       "status":  "passed",
+                       "tests":  3
+                   },
+    "core_http_and_unit_probe":  {
+                                     "assertions":  59,
+                                     "status":  "passed",
+                                     "scope":  [
+                                                   "Bank Matched DocNum 92600010 from DocEntry 10",
+                                                   "AR invoice dialog DocNum",
+                                                   "AP invoice dialog DocNum",
+                                                   "three pure number resolver tests"
+                                               ],
+                                     "schema":  "faros_stabilization_e2e_testing",
+                                     "tests":  6
+                                 },
+    "blade_syntax":  {
+                         "views":  21,
+                         "status":  "passed"
+                     },
+    "static_component":  {
+                             "status":  "passed",
+                             "checks":  4,
+                             "database_queries":  0
+                         },
+    "browser_end_to_end":  {
+                               "status":  "not_verified",
+                               "reason":  "QA concurrency and HTTP execution timeout during login redirect"
+                           },
+    "broader_initial_run":  {
+                                "assertions":  1148,
+                                "notes":  "Five older display expectations and two AR/AP source-status ambiguity expectations. Display assertions updated; complete suite not rerun.",
+                                "tests":  120,
+                                "failures":  7
+                            }
+}

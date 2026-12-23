@@ -26,14 +26,20 @@ Jika tanggal ambigu, buka **Lihat Hasil / Preview → Spreadsheet Mapping → Ur
 
 # Pemulihan 11 Desember 2026 — scan dan parser adalah tahap berbeda
 
-Jika Riwayat menampilkan `INTAKE_SCANNER_DEFINITIONS_STALE` dan `Worker berhenti`, perbarui definisi resmi lalu jalankan launcher dari root proyek:
+Jika Riwayat menampilkan `INTAKE_SCANNER_DEFINITIONS_STALE` dan `Worker berhenti`, jalankan dua perintah berikut dari folder `faros_new_suite`.
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\SETUP_FAROS_CLAMAV.ps1 -Environment Local
 powershell -NoProfile -ExecutionPolicy Bypass -File .\START_FAROS_APP.ps1
 ```
 
-Gunakan `Local` untuk web lokal yang membaca `.env`, termasuk ketika sumber bisnis yang dipilih adalah Production. `php artisan serve` sendiri tidak menjalankan worker. Jangan menonaktifkan antivirus atau menaikkan batas usia definisi untuk meloloskan dokumen. Pending job yang masih ada akan diproses oleh worker; jangan upload ulang atau retry semua queue. Retry scan hanya untuk attempt gagal melalui aksi berwenang setelah scanner sehat.
+Gunakan `-Environment Local` untuk web yang membaca `.env`, termasuk saat memakai sumber Production. Untuk akses LAN, tambahkan `-BindAddress` dengan alamat IPv4 server dan `-Port` dengan port yang dipakai. Setup ClamAV dan launcher sama-sama mencari PHP 64-bit yang kompatibel, termasuk runtime FAROS. Worker memproses job yang masih mengantre. Jalankan retry per dokumen yang sebelumnya gagal dipindai dari Riwayat setelah scanner sehat.
+
+Pada server FAROS di `192.168.1.180:8001`, jalankan:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\START_FAROS_APP.ps1 -BindAddress 192.168.1.180 -Port 8001
+```
 
 Scan Bersih belum menjamin parsing/validasi berhasil. Parsing 100% dapat berarti seluruh baris sudah diinventarisasi, sementara baris invalid tetap menahan validasi. Periode ambigu, identitas rekening, currency, saldo awal/akhir dan persamaan saldo harus tetap diperiksa. Detail hasil pemulihan dua CSV Production dan kendala format tersisa: [INTAKE_RECOVERY_20261211.md](../reviews/INTAKE_RECOVERY_20261211.md). Tidak ada approval otomatis dari pemulihan ini.
 
@@ -95,5 +101,7 @@ Migrasi additive `2026_11_17_000015_add_import_scan_runtime_fields.php` menambah
 Rollback aplikasi: hentikan worker yang dimiliki, periksa source terkini dan pulihkan delta milik perbaikan ini dari backup/evidence; jangan menimpa pekerjaan sesi lain. Pertahankan uploads, scan telemetry, audit, dan signature proof. Jangan melakukan migration rollback bila attempt sudah tercatat. `FAROS_AUTO_PARSE_AFTER_SCAN=false` dapat menghentikan handoff otomatis saat maintenance, tetapi tidak menonaktifkan scan; dokumen bersih tetap memerlukan parser/review/approval yang sah.
 
 ## Pengujian aman
+
+Launcher `START_FAROS_APP.ps1` juga memuat `config/php-performance/faros-performance.ini` khusus proses FAROS. OPcache CLI aktif dan perubahan file PHP diperiksa setiap request (`validate_timestamps=1`, `revalidate_freq=0`); php.ini mesin tidak diubah. `artisan serve --no-reload` mempertahankan scan directory tambahan pada child. Restart launcher setelah mengubah `.env`; perubahan PHP biasa tetap terdeteksi. Bind address dan port tetap parameter existing. Ini mengurangi kompilasi berulang, bukan meng-cache hasil finansial atau menjamin seluruh pembukaan di bawah satu detik.
 
 EICAR adalah [fixture uji antivirus resmi](https://www.eicar.org/download-anti-malware-testfile/), bukan malware nyata. Pada mesin ini Defender menghapus fixture sebelum ClamAV dapat membacanya; FAROS menganggap kegagalan akses sebagai gagal, tidak bersih. Jangan membuat pengecualian Defender untuk memaksa PASS. Test infeksi kontrak tetap dijalankan; verifikasi exit 1 EICAR nyata memerlukan lingkungan pengujian keamanan yang mengizinkan fixture tanpa mengurangi proteksi mesin pengguna.

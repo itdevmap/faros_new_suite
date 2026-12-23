@@ -200,7 +200,10 @@ class StatementIntake
             throw new DomainException('INTAKE_PATH_INVALID');
         }
         $path = Storage::disk('statements')->path($i->private_path);
-        if (! is_file($path) || ! hash_equals($i->checksum, hash_file('sha256', $path))) {
+        if (! is_file($path)) {
+            throw new DomainException('INTAKE_SOURCE_MISSING');
+        }
+        if (! hash_equals($i->checksum, hash_file('sha256', $path))) {
             throw new DomainException('INTAKE_CHECKSUM_CHANGED');
         }
 

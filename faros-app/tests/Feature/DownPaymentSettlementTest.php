@@ -6,9 +6,11 @@ use App\Services\Reconciliation\ApAnalysis;
 use App\Services\Reconciliation\ApReconciliation;
 use App\Services\Reconciliation\ArAnalysis;
 use App\Services\Reconciliation\ArReconciliation;
+use App\Services\Reconciliation\InvoiceMatchingStatus;
 use App\Services\Reconciliation\SnapshotEvidence;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ApParityFixture;
 use Tests\Support\ReconciliationFixture;
@@ -61,11 +63,16 @@ class DownPaymentSettlementTest extends TestCase
         $objects['IncomingPayments'] = [];
         $objects['Invoices'][0]['DocumentStatus'] = 'bost_Open';
         $objects['Invoices'][0]['PaidToDate'] = '0';
-        $invoice = $this->calculate($objects, $ap)[0];
+        $response = $this->invoiceList($objects, $ap, ['balance_finding' => 'PARTIAL'])->assertOk()
+            ->assertViewHas('rows', fn ($rows) => $rows->total() === 1)
+            ->assertSee('Sudah terbayar sebagian (1)')
+            ->assertSee('Alokasi terbukti');
+        $invoice = $response->viewData('selectedData');
 
         $this->assertSame('WAITING_SOURCE', $invoice['matching_status']);
         $this->assertSame('55000.0000', $invoice['applied_amount']);
         $this->assertNull($invoice['open_amount']);
+        $this->assertSame('0.0000', $invoice['portfolio']['paid']);
         $this->assertSame('100000.0000', $invoice['portfolio']['open']);
     }
 
@@ -88,28 +95,20 @@ class DownPaymentSettlementTest extends TestCase
         $objects = $this->creditAr($this->withDraw('0', 'dptInvoice'));
         $objects['Invoices'][0]['DocumentStatus'] = 'bost_Close';
         $objects['IncomingPayments'] = [];
-        $snapshot = $this->snapshot($ap ? $this->mirrorAp($objects) : $objects);
-        $analysis = app($ap ? ApAnalysis::class : ArAnalysis::class);
-        $run = $analysis->request($this->maker, [
-            'sap_snapshot_id' => $snapshot->id,
-            'cutoff' => '2026-11-02',
-            'currency' => 'IDR',
-            'request_key' => (string) Str::uuid(),
-        ], false);
-        $analysis->execute($run->id);
-
-        $response = $this->actingAs($this->maker)->get('/workspace/'.($ap ? 'ap' : 'ar').'?'.http_build_query([
-            'mode' => 'operational', 'source_id' => $this->source->id, 'cutoff' => $run->cutoff,
-            'currency' => 'IDR', 'tab' => 'Daftar Invoice', 'balance_basis' => 'snapshot',
-            'matching_status' => 'MATCHED', 'amount_min' => '55000', 'amount_max' => '55000', 'sort' => 'amount',
-        ]))->assertOk()->assertViewHas('rows', fn ($rows) => $rows->total() === 1)
-            ->assertSee('class="ar-money-cell"><strong title="Rp 55.000">Rp 55.000</strong>', false)
-            ->assertSee('<dt>Nilai Invoice</dt><dd>Rp 55.000</dd>', false)
+        $response = $this->invoiceList($objects, $ap, [
+            'matching_status' => InvoiceMatchingStatus::CLOSED_MATCHED, 'amount_min' => '55000', 'amount_max' => '55000', 'sort' => 'amount',
+            'balance_finding' => 'PAID',
+        ])->assertOk()->assertViewHas('rows', fn ($rows) => $rows->total() === 1)
+            ->assertSee('class="ar-money-cell"><strong title="Rp 55.000"><span class="faros-amount">Rp 55.000</span></strong>', false)
+            ->assertSee('<dt>Nilai Invoice</dt><dd><span class="faros-amount">Rp 55.000</span></dd>', false)
+            ->assertSee('Sudah terbayar (1)')
+            ->assertSee('Alokasi terbukti')
             ->assertDontSee('Neto SAP setelah uang muka');
         $invoice = $response->viewData('selectedData');
         $this->assertSame('MATCHED', $invoice['matching_status']);
         $this->assertSame('55000.0000', $invoice['applied_amount']);
         $this->assertSame('0.0000', $invoice['open_amount']);
+        $this->assertSame('0.0000', $invoice['portfolio']['paid']);
         $this->assertSame('0.0000', $invoice['portfolio']['open']);
         $this->assertSame(['down_payment'], array_column($invoice['applications'], 'kind'));
         $credit = collect($invoice['source_links'])->firstWhere('source_key', '30');
@@ -122,6 +121,19 @@ class DownPaymentSettlementTest extends TestCase
         $overapplied = $this->calculate($objects, $ap)[0];
         $this->assertSame('DISCREPANCY', $overapplied['matching_status']);
         $this->assertContains('SETTLEMENT_OVERAPPLIED', $overapplied['reasons']);
+    }
+
+    #[DataProvider('modules')]
+    public function test_closed_zero_balance_without_verified_allocation_is_not_listed_as_paid(bool $ap): void
+    {
+        $objects = $this->withDraw('0', 'dptInvoice');
+        $objects['Invoices'][0]['DocumentStatus'] = 'bost_Close';
+        $objects['DownPayments'][0]['Cancelled'] = 'tYES';
+        $objects['IncomingPayments'] = [];
+
+        $this->invoiceList($objects, $ap, ['balance_finding' => 'PAID'])->assertOk()
+            ->assertViewHas('rows', fn ($rows) => $rows->total() === 0)
+            ->assertSee('Sudah terbayar (0)');
     }
 
     #[DataProvider('modules')]
@@ -265,5 +277,23 @@ class DownPaymentSettlementTest extends TestCase
         $evidence = app(SnapshotEvidence::class)->readFinancial($snapshot->id, $service->requiredObjects(), '2026-11-02');
 
         return app($ap ? ApAnalysis::class : ArAnalysis::class)->calculate($evidence, '2026-11-02', 'IDR')['documents'];
+    }
+
+    private function invoiceList(array $objects, bool $ap, array $filters): TestResponse
+    {
+        $snapshot = $this->snapshot($ap ? $this->mirrorAp($objects) : $objects);
+        $analysis = app($ap ? ApAnalysis::class : ArAnalysis::class);
+        $run = $analysis->request($this->maker, [
+            'sap_snapshot_id' => $snapshot->id,
+            'cutoff' => '2026-11-02',
+            'currency' => 'IDR',
+            'request_key' => (string) Str::uuid(),
+        ], false);
+        $analysis->execute($run->id);
+
+        return $this->actingAs($this->maker)->get('/workspace/'.($ap ? 'ap' : 'ar').'?'.http_build_query($filters + [
+            'mode' => 'operational', 'source_id' => $this->source->id, 'cutoff' => $run->cutoff,
+            'currency' => 'IDR', 'tab' => 'Daftar Invoice', 'balance_basis' => 'snapshot',
+        ]));
     }
 }

@@ -7,7 +7,7 @@
         <tbody>
         @foreach($advances as $advance)
             <tr>
-                <td>{{ $advance['document'] ?? $advance['source_key'] ?? 'Belum terbukti' }}</td>
+                <td>{{ $advance['document'] ?? 'DocNum belum tersedia' }}</td>
                 <td>{{ $advance['canceled'] ? 'Dibatalkan' : match($advance['type']) {'request' => 'DP Request', 'invoice' => 'DP Invoice', default => 'Belum terbukti'} }}</td>
                 @foreach(['total', 'paid_at_capture', 'drawn_on_invoice'] as $field)
                 <td><span class="faros-amount">{{ $advance[$field] === null ? 'Belum terbukti' : app(\App\Support\OperationalDashboard::class)->money($advance[$field], $advanceCurrency) }}</span></td>

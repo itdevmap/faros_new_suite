@@ -114,9 +114,29 @@ class ReconciliationWorkflow
         }, 3);
     }
 
-    public function createBank(User $actor, array $input, array $claimReservationIds = []): ReconciliationCase
+    public function createBank(User $actor, array $input, array $claimReservationIds = [], bool $submitManual = false): ReconciliationCase
     {
-        $d = Validator::make($input, ['kind' => ['required', Rule::in(['matching', 'transfer'])], 'bank_account_id' => ['required', 'integer', 'min:1'], 'sap_snapshot_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'request_key' => ['required', 'uuid'], 'allocations' => [Rule::requiredIf(($input['kind'] ?? '') === 'matching' && ! isset($input['document_allocations'])), 'array', 'max:100'], 'document_allocations' => ['sometimes', 'array', 'min:1', 'max:100'], 'allocation_bank_transaction_id' => ['required_with:document_allocations', 'uuid'], 'left' => ['required_if:kind,transfer', 'uuid'], 'right' => ['required_if:kind,transfer', 'uuid']])->validate();
+        $manual = array_key_exists('manual_allocations', $input);
+        $d = Validator::make($input, [
+            'kind' => ['required', Rule::in($manual ? ['matching'] : ['matching', 'transfer'])],
+            'bank_account_id' => ['required', 'integer', 'min:1'],
+            'sap_snapshot_id' => ['required', 'uuid'],
+            'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'request_key' => ['required', 'uuid'],
+            'allocations' => [$manual ? 'prohibited' : Rule::requiredIf(($input['kind'] ?? '') === 'matching' && ! isset($input['document_allocations'])), 'array', 'max:100'],
+            'document_allocations' => [$manual ? 'prohibited' : 'sometimes', 'array', 'min:1', 'max:100'],
+            'allocation_bank_transaction_id' => ['required_with:document_allocations', 'uuid'],
+            'manual_allocations' => ['sometimes', 'required', 'array', 'min:1', 'max:100'],
+            'manual_allocations.*' => ['required', 'array:bank_transaction_id,document_id,amount'],
+            'manual_allocations.*.bank_transaction_id' => ['required', 'uuid'],
+            'manual_allocations.*.document_id' => ['required', 'regex:/^[a-f0-9]{64}$/D'],
+            'manual_allocations.*.amount' => ['required', 'regex:/^\d{1,16}(?:\.\d{1,4})?$/D'],
+            'manual_evidence' => [$manual ? 'sometimes' : 'prohibited', 'array:reference,note'],
+            'manual_evidence.reference' => ['nullable', 'string', 'max:120'],
+            'manual_evidence.note' => [$manual ? 'nullable' : 'prohibited', 'string', 'max:800'],
+            'left' => ['required_if:kind,transfer', 'uuid'],
+            'right' => ['required_if:kind,transfer', 'uuid'],
+        ])->validate();
         $account = BankAccount::findOrFail($d['bank_account_id']);
         $companies = [$account->company_id];
         if ($d['kind'] === 'transfer') {
@@ -129,12 +149,16 @@ class ReconciliationWorkflow
         foreach ($companies as $company) {
             app(AccessControl::class)->authorize($actor, 'bank.match.create', $company);
         }
+        $submitManual = $manual && $submitManual && app(AccessControl::class)->allows($actor, 'bank.match.submit', $account->company_id);
         $request = $d;
         unset($request['request_key']);
         $requestHash = app(SnapshotEvidence::class)->hash($request);
 
-        return $this->creation($actor, function () use ($actor, $d, $account, $companies, $requestHash, $claimReservationIds) {
+        return $this->creation($actor, function () use ($actor, $d, $account, $companies, $requestHash, $claimReservationIds, $submitManual) {
             $this->locks($actor, 'bank.match.create', $companies);
+            if ($submitManual) {
+                $this->locks($actor, 'bank.match.submit', $companies);
+            }
             if ($account->sap_data_source_id && app(BankReservations::class)->required($account->sap_data_source_id)) {
                 if ($account->sap_data_source_id) { SapDataSource::whereKey($account->sap_data_source_id)->lockForUpdate()->firstOrFail(); }
                 BankAccount::whereKey($account->id)->lockForUpdate()->firstOrFail();
@@ -177,6 +201,14 @@ class ReconciliationWorkflow
             app(ApprovalPolicy::class)->bind($case, $actor);
             if ($account->sap_data_source_id && app(BankReservations::class)->required($account->sap_data_source_id)) {
                 app(BankReservations::class)->case($actor, $case, $p, $claimReservationIds);
+            }
+            if ($submitManual) {
+                // Policy binding and the capacity checks above run in this same transaction.
+                $case->update(['status' => 'submitted', 'version' => $case->version + 1]);
+                $this->event($case, $actor, 'submitted');
+                if (app(BankReservations::class)->required($case->sap_data_source_id)) {
+                    app(BankReservations::class)->workflow($actor, $case);
+                }
             }
 
             return $case;
@@ -408,6 +440,9 @@ class ReconciliationWorkflow
         try {
             return DB::transaction($callback, $attempts);
         } catch (DomainException|AuthorizationException $e) {
+            if ($e instanceof DomainException && $e->getMessage() === 'BANK_ALLOCATION_EVIDENCE_PENDING') {
+                throw $e;
+            }
             app(AuditTrailService::class)->append('security', 'approval.creation_refused', 'policy_checkpoint', actorId: $actor->id, after: ['reason_code' => 'CREATION_POLICY_OR_EVIDENCE_REFUSED']);
             throw $e;
         }
@@ -442,6 +477,11 @@ class ReconciliationWorkflow
         }
         if($c->module==='ap'&&($p['kind']??null)==='ap_allocation'){
             $fresh=app(ApProposals::class)->revalidate($c);$fresh['request_hash']=$p['request_hash'];$fresh['namespace']=$p['namespace'];return $fresh;
+        }
+        if ($c->module === 'bank' && isset($p['manual_allocations'])) {
+            return app(BankReconciliation::class)->prepare($c->bank_account_id, $c->sap_snapshot_id, $c->cutoff,
+                array_intersect_key($p, array_flip(['manual_allocations', 'manual_evidence'])),
+            ) + ['request_hash' => $p['request_hash'], 'namespace' => $p['namespace']];
         }
         $fresh = $c->module === 'ap_hold' ? app(HoldingReconciliation::class)->prepare($p['ap_snapshot_id'], $p['bank_transaction_id'], $p['invoice_key'], $p['application_key'], $p['amount']) : ($c->module !== 'bank' ? $this->documentEngine($c->module)->prepare($c->sap_snapshot_id, $c->cutoff, $c->currency_code, $p['control_account'], $p['card_code']) : ($p['kind'] === 'transfer' ? app(BankReconciliation::class)->transfer($p['legs'][0]['id'], $p['legs'][1]['id'], $c->cutoff) : app(BankReconciliation::class)->prepare($c->bank_account_id, $c->sap_snapshot_id, $c->cutoff, (isset($p['document_allocations']) ? ['document_allocations' => $p['document_allocations'], 'allocation_bank_transaction_id' => $p['allocation_bank_transaction_id']] : ['allocations' => array_map(fn ($a) => array_intersect_key($a, array_flip(['bank_transaction_id', 'gl_key', 'amount'])), $p['allocations'])]))));
         $fresh['request_hash'] = $p['request_hash'];

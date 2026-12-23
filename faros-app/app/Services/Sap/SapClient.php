@@ -156,7 +156,7 @@ class SapClient
                 throw new DomainException('SAP_CA_FILE_INVALID');
             }
         }
-        $options = ['verify' => $verify, 'allow_redirects' => false, 'proxy' => ''];
+        $options = ['verify' => $verify, 'allow_redirects' => false, 'proxy' => '', 'decode_content' => true];
         $options['on_headers'] = static function ($response): void {
             if ((int) $response->getHeaderLine('Content-Length') > 20 * 1024 * 1024) {
                 throw new DomainException('SAP_RESPONSE_LIMIT');
@@ -177,7 +177,7 @@ class SapClient
             $requestStarted=microtime(true);
             try {
                 $timeout = $this->lookupTimeout($resource);
-                $request = Http::acceptJson()->connectTimeout(min(5, $timeout))->timeout($timeout)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20), $pageSize ?? 100))]);
+                $request = Http::acceptJson()->connectTimeout(min(5, $timeout))->timeout($timeout)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Accept-Encoding' => 'gzip, deflate', 'Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20), $pageSize ?? 100))]);
                 $response = $method === 'GET' ? $request->get($source->base_url.'/'.$resource, $data) : $request->post($source->base_url.'/'.$resource, $data);
                 if ($response->successful()) {
                     return $response;

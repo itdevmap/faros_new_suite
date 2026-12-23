@@ -67,7 +67,7 @@ class SapSnapshotBuffer
         }
         // Compress before encryption; ciphertext itself cannot be compressed. Only
         // this ephemeral spool changes; canonical hashes and published rows do not.
-        $compressed = gzdeflate($payload, 3);
+        $compressed = gzdeflate($payload, 9);
         if ($compressed === false) {
             throw new DomainException('SAP_BUFFER_UNAVAILABLE');
         }

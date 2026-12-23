@@ -1,10 +1,10 @@
-import {mountBankGlAnalysis} from './bank-gl-analysis.js';
+import {mountBankGlAnalysis} from './bank-gl-analysis.js?v=20261222-current-data';
 import {mountBankGlOpening} from './bank-gl-opening.js';
 import {mountWeeklyWorkspace} from './weekly-workspace.js';
-import {mount as mountBankGl} from './bank-gl.js';
+import {mount as mountBankGl} from './bank-gl.js?v=20261222-account-names';
 import {mountAllocationEditor} from './allocation-editor.js';
-import {mountBankDocuments} from './bank-multiple-allocation.js?v=20261217-matching';
-import {mountBankWorkbench} from './bank-workbench.js';
+import {mountBankDocuments} from './bank-multiple-allocation.js?v=20261222-matching-review';
+import {mountBankWorkbench} from './bank-workbench.js?v=20261222-request-recovery';
 import {mountBankWorker} from './bank-worker.js';
 import {mountBankSummary} from './bank-summary-refresh.js';
 import {mountReportDisplay} from './report-display.js';
@@ -123,6 +123,45 @@ function mountStatementDialogs(root) {
     }
 }
 
+function mountBankPanels(root) {
+    const editor = root.querySelector('[data-bank-allocation-form]');
+    if (editor && !editor.dataset.bankEditorMounted) {
+        mountAllocationEditor(root);
+        editor.dataset.bankEditorMounted = 'true';
+    }
+    mountBankDocuments(root);
+    mountBankWorker(root);
+    mountBankWorkbench(root);
+    root.querySelectorAll('[data-use-bank-candidate]').forEach(button => {
+        if (button.dataset.candidateMounted) return;
+        button.dataset.candidateMounted = 'true';
+        button.addEventListener('click', () => {
+            const documents = root.querySelector('[data-bank-document-allocation]');
+            if (documents) { documents.dispatchEvent(new CustomEvent('bank:use-candidate', {detail: {glKey: button.dataset.glKey}})); return; }
+            const rows = root.querySelector('[data-allocation-rows]');
+            let row = [...rows.children].find(r => !r.querySelector('input[name$="[amount]"]').value);
+            if (!row) { root.querySelector('[data-add-allocation]').click(); row = rows.lastElementChild; }
+            row.querySelector('select').value = button.dataset.bankId;
+            row.querySelector('input[name$="[gl_key]"]').value = button.dataset.glKey;
+            row.querySelector('input[name$="[amount]"]').value = button.dataset.amount;
+            row.querySelector('input[name$="[amount]"]').focus();
+            rows.closest('form').dispatchEvent(new Event('allocation:changed'));
+        });
+    });
+    const add = root.querySelector('[data-add-allocation]');
+    if (add && !add.dataset.allocationMounted) {
+        add.dataset.allocationMounted = 'true';
+        add.addEventListener('click', () => {
+            const rows = root.querySelector('[data-allocation-rows]'), count = rows.children.length;
+            if (count >= 100) return;
+            const row = rows.firstElementChild.cloneNode(true);
+            row.querySelectorAll('[name]').forEach(input => { input.name = input.name.replace(/allocations\[\d+\]/, 'allocations[' + count + ']'); input.value = ''; });
+            rows.append(row); row.querySelector('select')?.focus();
+            rows.closest('form').dispatchEvent(new Event('allocation:changed'));
+        });
+    }
+}
+
 export function mount(root){
     mountStatementDialogs(root);
     mountDocumentWorkspace(root);
@@ -138,23 +177,15 @@ export function mount(root){
     mountBankGlAnalysis(root);
     if (!root.querySelector('[data-bank-gl-pending]')) mountBankSummary(root);
     mountBankGl(root);
-    mountAllocationEditor(root);
-    mountBankDocuments(root);
-    mountBankWorker(root);
-    mountBankWorkbench(root);
-    root.querySelectorAll('[data-use-bank-candidate]').forEach(button=>button.addEventListener('click',()=>{
-        const documents=root.querySelector('[data-bank-document-allocation]');
-        if(documents){documents.dispatchEvent(new CustomEvent('bank:use-candidate',{detail:{glKey:button.dataset.glKey}}));return;}
-        const rows=root.querySelector('[data-allocation-rows]');let row=[...rows.children].find(r=>!r.querySelector('input[name$="[amount]"]').value);
-        if(!row){root.querySelector('[data-add-allocation]').click();row=rows.lastElementChild;}
-        row.querySelector('select').value=button.dataset.bankId;row.querySelector('input[name$="[gl_key]"]').value=button.dataset.glKey;row.querySelector('input[name$="[amount]"]').value=button.dataset.amount;row.querySelector('input[name$="[amount]"]').focus();
-        rows.closest('form').dispatchEvent(new Event('allocation:changed'));
-    }));
-    root.querySelector('[data-add-allocation]')?.addEventListener('click',()=>{
-        const rows=root.querySelector('[data-allocation-rows]');const count=rows.children.length;if(count>=100)return;
-        const row=rows.firstElementChild.cloneNode(true);row.querySelectorAll('[name]').forEach(input=>{input.name=input.name.replace(/allocations\[\d+\]/,'allocations['+count+']');input.value='';});rows.append(row);row.querySelector('select')?.focus();
-        rows.closest('form').dispatchEvent(new Event('allocation:changed'));
-    });
+    mountBankPanels(root);
+    root.addEventListener('faros:bank-panels-updated', () => mountBankPanels(root));
+    const batchApproval = root.querySelector('#bank-batch-approval');
+    if (batchApproval) {
+        if (location.hash === '#bank-batch-approval') batchApproval.open = true;
+        root.querySelectorAll('a[href="#bank-batch-approval"]').forEach(link => {
+            link.addEventListener('click', () => { batchApproval.open = true; });
+        });
+    }
     const controller=new AbortController();let timer;
     root.querySelectorAll('[data-private-pdf-image]').forEach(img=>{
         const box=img.closest('[data-private-preview]');

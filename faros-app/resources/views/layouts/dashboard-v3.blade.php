@@ -29,11 +29,14 @@ $opsAllowed = app(\App\Services\AccessControl::class)->allows(auth()->user(),'ad
 <link rel="stylesheet" href="{{ asset('css/faros.css') }}?v={{ filemtime(public_path('css/faros.css')) }}"><link rel="stylesheet" href="{{ asset('css/premium.css') }}">
 <link rel="stylesheet" href="{{ asset('css/responsive-workspace.css') }}?v={{ filemtime(public_path('css/responsive-workspace.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/dashboard-v3.css') }}?v={{ filemtime(public_path('css/dashboard-v3.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/workspace-geometry.css') }}?v={{ filemtime(public_path('css/workspace-geometry.css')) }}">
+<link rel="stylesheet" href="{{ asset('css/workspace-spacing.css') }}?v={{ filemtime(public_path('css/workspace-spacing.css')) }}">
 <script src="{{ asset('js/faros.js') }}" defer></script><script src="{{ asset('js/premium.js') }}?v={{ filemtime(public_path('js/premium.js')) }}" defer></script>
 <script src="{{ asset('js/responsive-tables.js') }}?v={{ filemtime(public_path('js/responsive-tables.js')) }}" defer></script>
 </head><body class="premium-page">
 <a class="skip-link" href="#main-content">Lewati ke konten</a>
 <div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ filemtime(public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
+@include('layouts.workspace-sidebar-state')
 @if($isStatements)<link rel="stylesheet" href="{{ asset('css/statements-v3.css') }}">@endif
 @if($isBank)<link rel="stylesheet" href="{{ asset('css/bank-v3.css') }}">@endif
 @if($isAr && !($arEnhanced??false))<link rel="stylesheet" href="{{ asset('css/ar-v3.css') }}">@endif
@@ -60,5 +63,6 @@ $opsAllowed = app(\App\Services\AccessControl::class)->allows(auth()->user(),'ad
     @yield('content')@include('workspace.pages.toolbar')</main>
     <div id="v3-reference-info" class="v3-reference-info" hidden><strong>{{ $isStatements ? 'UI-03' : ($isBank ? 'UI-02' : ($isAr ? 'UI-04' : ($isAp ? 'UI-05' : ($isWc ? 'UI-06' : ($isControl ? 'UI-08' : ($isSap ? 'UI-07' : 'UI-01')))))) }} · Referensi V3</strong><p>docs/ui-reference/{{ $isStatements ? '03-bank-statement-ocr-premium.png' : ($isBank ? '02-bank-reconciliation-premium.png' : ($isAr ? '04-ar-reconciliation-premium.png' : ($isAp ? '05-ap-reconciliation-premium.png' : ($isWc ? '06-working-capital-premium.png' : ($isControl ? '08-authorization-premium.png' : ($isSap ? '07-sap-sync-premium.png' : '01-dashboard-premium.png')))))) }} · implementasi lokal berbasis Blade/CSS/SVG. Angka, status koneksi, actual dan approval mengikuti sumber yang tersedia, bukan isi ilustratif gambar.</p><button type="button" data-v3-reference-toggle>Tutup keterangan</button></div>
 </div>@yield('extra-data')
+@include('layouts.workspace-date-filter-template')
 </div><div class="premium-toast" role="status" aria-live="polite" data-preview-toast hidden></div>
 </body></html>

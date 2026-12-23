@@ -130,11 +130,20 @@ class BankReconciliation
 
     public function prepare(int $accountId, string $snapshotId, string $cutoff, array $input): array
     {
-        $e = app(SnapshotEvidence::class)->readBank($snapshotId, $accountId, $cutoff);
+        $manual = isset($input['manual_allocations']);
+        $usePreparedEvidence = $manual && config('v2.bank_async_display') && config('queue.default') === 'database';
+        $e = $usePreparedEvidence
+            ? app(BankIssueSnapshot::class)->forAllocation(BankAccount::findOrFail($accountId), \App\Models\SapSnapshot::findOrFail($snapshotId), $cutoff,
+                defer: !app()->runningInConsole() || app()->runningUnitTests())
+            : app(SnapshotEvidence::class)->readBank($snapshotId, $accountId, $cutoff);
         $a = $this->account($accountId, $e);
         $lines = $this->lines($e, $a, $cutoff);
         $documents = [];
-        if (isset($input['document_allocations'])) {
+        if ($manual) {
+            if (isset($input['allocations']) || isset($input['document_allocations'])) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
+            $documents = app(BankAllocationDocuments::class)->resolve($e, $a, $cutoff, null, $input['manual_allocations'], $lines);
+            $input['allocations'] = $documents['allocations'];
+        } elseif (isset($input['document_allocations'])) {
             if (! is_string($input['allocation_bank_transaction_id'] ?? null) || isset($input['allocations'])) { throw new DomainException('BANK_DOCUMENT_SELECTION_INVALID'); }
             $documents = app(BankAllocationDocuments::class)->resolve($e, $a, $cutoff, $input['allocation_bank_transaction_id'], $input['document_allocations'], $lines);
             $input['allocations'] = $documents['allocations'];
@@ -143,18 +152,28 @@ class BankReconciliation
             throw new DomainException('BANK_ALLOCATIONS_REQUIRED');
         }
         $out = $bankUsed = $glUsed = $bankInfo = $glInfo = [];
+        if ($manual) {
+            // Prove each statement once for all selected mutations in this request.
+            $ids = array_unique(array_column($input['allocations'], 'bank_transaction_id'));
+            $transactions = BankTransaction::where('bank_account_id', $a->id)->whereIn('id', $ids)->get()->keyBy('id');
+            if ($transactions->count() !== count($ids)) { throw new DomainException('BANK_TRANSACTION_NAMESPACE'); }
+            $bankInfo = $this->bankBatch($transactions, $cutoff);
+        }
+        $activityStart = app(SapActivityWindow::class)->start($e);
         $pairs = [];
         foreach ($input['allocations'] as $item) {
             if (! is_array($item) || array_diff(array_keys($item), ['bank_transaction_id', 'gl_key', 'amount']) || ! is_string($item['bank_transaction_id'] ?? null) || ! is_string($item['gl_key'] ?? null)) {
                 throw new DomainException('BANK_ALLOCATION_INVALID');
             }
-            $tx = BankTransaction::where('bank_account_id', $a->id)->whereKey($item['bank_transaction_id'])->firstOrFail();
+            $tx = $manual ? $transactions->get($item['bank_transaction_id'])
+                : BankTransaction::where('bank_account_id', $a->id)->whereKey($item['bank_transaction_id'])->firstOrFail();
             $b = $bankInfo[$tx->id] ??= $this->bank($tx, $cutoff);
-            if ($tx->transaction_date < app(SapActivityWindow::class)->start($e)) {
+            if ($tx->transaction_date < $activityStart) {
                 throw new DomainException('BANK_TRANSACTION_WINDOW');
             }
             $gl = $lines[$item['gl_key']] ?? throw new DomainException('BANK_GL_LINE_NOT_FOUND');
-            if (D::cmp($b['signed'], '0') !== D::cmp($gl['signed'], '0')) {
+            $sameDirection = D::cmp($b['signed'], '0') === D::cmp($gl['signed'], '0');
+            if (! $manual && ! $sameDirection) {
                 throw new DomainException('BANK_DIRECTION_MISMATCH');
             }
             $amount = D::of($item['amount'] ?? null, 'plain', false);
@@ -165,31 +184,51 @@ class BankReconciliation
             if (isset($pairs[$pair])) {
                 throw new DomainException('BANK_DUPLICATE_ALLOCATION');
             }$pairs[$pair] = true;
-            $bankUsed[$tx->id] = D::add($bankUsed[$tx->id] ?? '0', $amount);
+            $bankAmount = $sameDirection ? $amount : D::sub('0', $amount);
+            $bankUsed[$tx->id] = D::add($bankUsed[$tx->id] ?? '0', $bankAmount);
             $glUsed[$gl['key']] = D::add($glUsed[$gl['key']] ?? '0', $amount);
             $glInfo[$gl['key']] = $gl;
             $out[] = ['bank_transaction_id' => $tx->id, 'gl_key' => $gl['key'], 'journal_key' => $gl['journal_key'], 'line_id' => $gl['line_id'], 'amount' => $amount];
+            if ($manual) {
+                $out[array_key_last($out)]['bank_amount'] = $bankAmount;
+            }
         }
         usort($out, fn ($x, $y) => strcmp($x['bank_transaction_id'].'|'.$x['gl_key'], $y['bank_transaction_id'].'|'.$y['gl_key']));
+        $remaining = [];
+        $reviewDifference = false;
         foreach ($bankUsed as $id => $amount) {
-            if (D::cmp(D::add($this->bankConsumed($id), $amount), $bankInfo[$id]['amount']) > 0) {
+            $consumed = $this->bankConsumed($id);
+            $remaining[$id] = D::sub($bankInfo[$id]['amount'], D::add($consumed, $amount));
+            if ($manual) {
+                $reviewDifference = $reviewDifference || D::cmp($remaining[$id], '0') < 0 || D::cmp($amount, '0') <= 0;
+            } elseif (D::cmp($remaining[$id], '0') < 0) {
                 throw new DomainException('BANK_CAPACITY_EXCEEDED');
             }
         }
         foreach ($glUsed as $key => $amount) {
-            if (D::cmp(D::add($this->glConsumed($a->sap_data_source_id, $glInfo[$key]), $amount), $glInfo[$key]['amount']) > 0) {
+            $consumed = $this->glConsumed($a->sap_data_source_id, $glInfo[$key]);
+            if (D::cmp(D::add($consumed, $amount), $glInfo[$key]['amount']) > 0) {
                 throw new DomainException('BANK_GL_CAPACITY_EXCEEDED');
             }
-        }
-        $remaining = [];
-        foreach ($bankUsed as $id => $amount) {
-            $remaining[$id] = D::sub($bankInfo[$id]['amount'], D::add($this->bankConsumed($id), $amount));
         }
         ksort($remaining);
         ksort($bankInfo);
         ksort($glInfo);
 
-        return ['kind' => 'matching', 'company_ids' => [$a->company_id], 'account_id' => $a->id, 'snapshot_id' => $snapshotId, 'cutoff' => $cutoff, 'currency' => $a->currency_code, 'bank_evidence' => $bankInfo, 'gl_evidence' => $glInfo, 'allocations' => $out, 'remaining' => $remaining, 'result' => count(array_filter($remaining, fn ($v) => D::cmp($v, '0') !== 0)) ? 'partial' : 'bank_matched', 'evidence_scope' => 'FAROS only; no SAP posting; no AR/AP settlement'] + array_diff_key($documents, ['allocations' => true]);
+        $payload = ['kind' => 'matching', 'company_ids' => [$a->company_id], 'account_id' => $a->id, 'snapshot_id' => $snapshotId, 'cutoff' => $cutoff, 'currency' => $a->currency_code, 'bank_evidence' => $bankInfo, 'gl_evidence' => $glInfo, 'allocations' => $out, 'remaining' => $remaining, 'result' => count(array_filter($remaining, fn ($v) => D::cmp($v, '0') !== 0)) ? 'partial' : 'bank_matched', 'evidence_scope' => 'FAROS only; no SAP posting; no AR/AP settlement'] + array_diff_key($documents, ['allocations' => true]);
+
+        if ($manual) {
+            $signedRemaining = [];
+            foreach ($remaining as $id => $amount) {
+                $signedRemaining[$id] = D::cmp($bankInfo[$id]['signed'], '0') < 0 ? D::sub('0', $amount) : $amount;
+            }
+            $payload += array_intersect_key($input, ['manual_evidence' => true]) + ['signed_remaining' => $signedRemaining];
+            if ($reviewDifference) {
+                $payload['result'] = 'bank_manual_difference';
+            }
+        }
+
+        return $payload;
     }
 
     /** One bounded analysis batch; no cross-request cache and no authority to publish allocations. */
@@ -260,7 +299,7 @@ class BankReconciliation
 
     public function bankConsumed(string $id): string
     {
-        return $this->consumed(app(BankAllocationReversal::class)->active(BankAllocation::where('bank_transaction_id', $id)->get()));
+        return $this->consumed(app(BankAllocationReversal::class)->active(BankAllocation::where('bank_transaction_id', $id)->get()), bankSide: true);
     }
 
     public function glConsumed(int $source, array $gl): string
@@ -286,17 +325,19 @@ class BankReconciliation
     }
 
     /** Authenticate final allocation rows before using them for totals or exposing counterparties. */
-    public function bankAllocationEvidenceBatch(iterable $ids): array
+    public function bankAllocationEvidenceBatch(iterable $ids, bool $includePayloads = false): array
     {
         $ids = collect($ids)->unique()->values();
         $rows = app(BankAllocationReversal::class)->active(BankAllocation::whereIn('bank_transaction_id', $ids)->get());
         $groups = $rows->groupBy('bank_transaction_id');
         $amounts = $proofs = [];
-        foreach ($ids as $id) { $amounts[$id] = $this->consumed($groups->get($id, collect()), $proofs); }
-        return ['amounts' => $amounts, 'rows' => $rows];
+        foreach ($ids as $id) {
+            $amounts[$id] = $this->consumed($groups->get($id, collect()), $proofs, bankSide: true, includePayloads: $includePayloads);
+        }
+        return ['amounts' => $amounts, 'rows' => $rows] + ($includePayloads ? ['proofs' => $proofs] : []);
     }
 
-    private function consumed($rows, array &$snapshots = []): string
+    private function consumed($rows, array &$snapshots = [], bool $bankSide = false, bool $includePayloads = false): string
     {
         $sum = '0.0000';
         foreach ($rows as $row) {
@@ -317,7 +358,7 @@ class BankReconciliation
                     $key = json_encode([$allocation['bank_transaction_id'], $allocation['journal_key'], $allocation['line_id']], JSON_THROW_ON_ERROR);
                     $allocations[$key] ??= $allocation;
                 }
-                $snapshots[$s->id] = ['snapshot' => $s, 'allocations' => $allocations];
+                $snapshots[$s->id] = ['snapshot' => $s, 'allocations' => $allocations] + ($includePayloads ? ['payload' => $payload] : []);
             }
             $proof = $snapshots[$row->reconciliation_snapshot_id];
             $s = $proof['snapshot'];
@@ -325,7 +366,8 @@ class BankReconciliation
             $found = $proof['allocations'][$key] ?? null;
             if (! $found || $found['amount'] !== $row->amount || $row->sap_data_source_id !== $s->sap_data_source_id || $row->currency_code !== $s->currency_code) {
                 throw new DomainException('BANK_ALLOCATION_INTEGRITY');
-            }$sum = D::add($sum, $row->amount);
+            }
+            $sum = D::add($sum, $bankSide ? ($found['bank_amount'] ?? $row->amount) : $row->amount);
         }
 
         return $sum;
@@ -339,6 +381,9 @@ class BankReconciliation
                 DB::table('bank_transfer_legs')->insert(['bank_transaction_id' => $leg['id'], 'reconciliation_snapshot_id' => $s->id, 'amount' => $leg['amount'], 'currency_code' => $leg['currency']]);
             }
 
+            return;
+        }
+        if (($p['result'] ?? null) === 'bank_manual_difference') {
             return;
         }
         foreach ($p['allocations'] as $i) {
@@ -363,19 +408,23 @@ class BankReconciliation
     }
 
     /** Compare an approved statement against an authenticated display projection for the same request. */
-    public function comparisonFromProjection(int $accountId, array $projection, string $statementSnapshotId, string $cutoff): array
+    public function comparisonFromProjection(int $accountId, array $projection, string $statementSnapshotId, string $cutoff, ?string $periodStart = null): array
     {
         $a = $this->account($accountId, $projection['evidence']);
         $lines = array_filter($projection['lines'], fn ($line) => $line['date'] <= $cutoff);
-        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff, useDisplayProof: true)
+        return $this->comparison($a, $projection['evidence'], $lines, $statementSnapshotId, $cutoff, useDisplayProof: true, periodStart: $periodStart)
             + ['refreshing' => $projection['refreshing'] ?? false, 'prepared_at' => $projection['prepared_at'] ?? null];
     }
 
-    private function comparison(BankAccount $a, array $e, array $lines, string $statementSnapshotId, string $cutoff, bool $useDisplayProof = false): array
+    private function comparison(BankAccount $a, array $e, array $lines, string $statementSnapshotId, string $cutoff, bool $useDisplayProof = false, ?string $periodStart = null): array
     {
         $s = ApprovedStatementSnapshot::findOrFail($statementSnapshotId);
         $p = $s->payload;
-        if ($s->bank_account_id !== $a->id || $s->company_id !== $a->company_id || $s->environment !== $a->environment || $s->currency_code !== $a->currency_code || $s->period_end !== $cutoff || $s->period_start < app(SapActivityWindow::class)->start($e) || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
+        $start = $periodStart ?? $s->period_start;
+        if ($s->bank_account_id !== $a->id || $s->company_id !== $a->company_id || $s->environment !== $a->environment
+            || $s->currency_code !== $a->currency_code || ($periodStart === null && $s->period_end !== $cutoff)
+            || $start < $s->period_start || $start < app(SapActivityWindow::class)->start($e)
+            || $start > $cutoff || $cutoff > $s->period_end || ! hash_equals($s->content_hash, app(SnapshotEvidence::class)->hash($p))) {
             throw new DomainException('BANK_COMPARISON_WINDOW');
         }
         $statement = BankStatement::findOrFail($s->bank_statement_id);
@@ -388,14 +437,29 @@ class BankReconciliation
         if (! $proof['validation']['validated']) {
             throw new DomainException('BANK_STATEMENT_EVIDENCE');
         }
-        $movement = D::sum(array_column(array_filter($lines, fn ($l) => $l['date'] >= $s->period_start), 'signed'));
+        $movement = D::sum(array_column(array_filter($lines, fn ($l) => $l['date'] >= $start && $l['date'] <= $cutoff), 'signed'));
+        $bankClosing = $p['closing_balance'];
         $bankMovement = D::sub($p['closing_balance'], $p['opening_balance']);
-        $coverage = $e['coverage'];
-        $full = ($coverage['journal_collection_checked'] ?? false) === true && (($coverage['first_journal_date'] ?? null) === null || $e['snapshot']->period_start <= $coverage['first_journal_date']);
+        if ($start !== $s->period_start || $cutoff !== $s->period_end) {
+            $bankOpening = $p['opening_balance'];
+            $bankMovement = '0.0000';
+            foreach ($proof['rows'] as $row) {
+                if ($row['date'] > $cutoff) {
+                    continue;
+                }
+                $signed = D::sub($row['credit'], $row['debit']);
+                if ($row['date'] < $start) {
+                    $bankOpening = D::add($bankOpening, $signed);
+                } else {
+                    $bankMovement = D::add($bankMovement, $signed);
+                }
+            }
+            $bankClosing = D::add($bankOpening, $bankMovement);
+        }
         $closing = app(BankGlOpeningEvidence::class)->closing($e, $a, $lines, $cutoff);
         $full = $closing !== null;
 
-        return ['bank_movement' => $bankMovement, 'gl_movement' => $movement, 'movement_difference' => D::sub($bankMovement, $movement), 'bank_closing' => $p['closing_balance'], 'gl_closing' => $closing, 'closing_difference' => $closing === null ? null : D::sub($p['closing_balance'], $closing), 'history_complete' => $full, 'status' => $closing === null ? 'baseline_missing' : (D::cmp(D::sub($p['closing_balance'], $closing), '0') === 0 ? 'balanced' : 'difference'), 'window' => [$s->period_start, $cutoff]];
+        return ['bank_movement' => $bankMovement, 'gl_movement' => $movement, 'movement_difference' => D::sub($bankMovement, $movement), 'bank_closing' => $bankClosing, 'gl_closing' => $closing, 'closing_difference' => $closing === null ? null : D::sub($bankClosing, $closing), 'history_complete' => $full, 'status' => $closing === null ? 'baseline_missing' : (D::cmp(D::sub($bankClosing, $closing), '0') === 0 ? 'balanced' : 'difference'), 'window' => [$start, $cutoff]];
     }
 
     public function confidence(BankTransaction $tx, array $gl): array

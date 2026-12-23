@@ -3,7 +3,7 @@
 namespace App\Services\Reporting;
 
 use App\Models\User;
-use App\Services\{AccessControl, AuditTrailService, ManagedWorkerSupervisor};
+use App\Services\{AccessControl, AuditTrailService};
 use App\Services\Reconciliation\DashboardDocumentPortfolio;
 use App\Support\OperationalDashboard;
 use DomainException;
@@ -27,7 +27,7 @@ class DashboardDisplayProjection
                     app(AuditTrailService::class)->append('reports','reports.dashboard_display_superseded','dashboard',after:['status'=>'financial','reason_code'=>'DASHBOARD_DISPLAY_SUPERSEDED','entity_ids'=>['requested_by'=>$actor->id]]);
                     return ['status'=>'SUPERSEDED','data'=>null,'prepared_at'=>null];
                 }
-                $portfolios=app(DashboardDocumentPortfolio::class)->read($actor,$input,true);
+                $portfolios=app(DashboardDocumentPortfolio::class)->read($actor,$input,(bool) config('v2.dashboard_async_display'));
                 $view=app(OperationalDashboard::class);$pending=false;
                 foreach($portfolios as $p)$pending=$pending||in_array('ANALYSIS_PENDING',$p['issues']??[],true);
                 $partial=['scope'=>$this->scope($kind,$actor,$input),'status'=>'READY',
@@ -59,7 +59,7 @@ class DashboardDisplayProjection
                 }
                 if (!$prepare && $kind === 'financial' && $cached['status'] === 'FAILED'
                     && ($partial = $this->componentDisplay($actor, $input, fullPending:false))) {
-                    return $partial + ['refresh_error' => true];
+                    return array_replace($partial, ['status' => 'REFRESHING', 'refresh_error' => true]);
                 }
                 if ($kind === 'financial' && $cached['status'] === 'READY') { app(ManagementReports::class)->scope($actor, $cached['data']['analysis']['access_company_ids']??$input['company_ids']); }
                 if ($kind === 'financial' && !empty($cached['pending_documents'])) {
@@ -68,21 +68,23 @@ class DashboardDisplayProjection
                 }
                 return $cached;
             }
-            if (!$prepare && ($kind === 'bank_consolidation' || config('v2.dashboard_async_display'))) {
+            if (!$prepare && ($kind === 'bank_consolidation' || config('v2.dashboard_async_display')
+                || (in_array($kind, ['financial', 'components'], true) && config('v2.financial_dashboard_async_display')))) {
                 if (config('queue.default') === 'sync') { return ['status' => 'WORKER_REQUIRED', 'data' => null, 'prepared_at' => null]; }
-                \App\Jobs\WarmDashboardDisplay::dispatch($actor->id, $kind, $input, $scope)->onQueue($kind==='components'?config('v2.display_queue','reconciliation_display'):config('v2.dashboard_queue', 'reconciliation_dashboard'))->afterCommit();
-                app($kind==='components'?\App\Services\Reconciliation\DisplayRuntime::class:\App\Services\Reconciliation\DashboardRuntime::class)->ensure();
+                $this->queue($kind, $actor, $input, $scope);
+                app(\App\Services\Reconciliation\DashboardRuntime::class)->ensure();
                 if ($kind === 'bank_consolidation') {
-                    return $this->pendingConsolidation($actor, $input, $key, $scope);
+                    return $this->lastVerifiedDisplay($actor, $key, $scope, $input['company_ids'], 'bank_consolidation')
+                        ?? ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null];
                 }
                 if ($kind === 'financial' && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids'],$kind))) {
                     return $last;
                 }
-                if ($kind === 'financial' && ($partial = $this->componentDisplay($actor, $input))) { return $partial; }
+                if ($kind === 'financial' && ($partial = $this->componentDisplay($actor, $input, reusePortfolio: true))) {
+                    return $partial;
+                }
                 if($kind==='financial'&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
-                    \App\Jobs\WarmDashboardDisplay::dispatch($actor->id,'components',$input,$this->scope('components',$actor,$input))
-                        ->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
-                    app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
+                    $this->queue('components', $actor, $input, $this->scope('components', $actor, $input));
                 }
                 return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null];
             }
@@ -96,7 +98,8 @@ class DashboardDisplayProjection
                     $data = app(DashboardDocumentPortfolio::class)->read($actor, $input, true);
                 } else {
                     $analysis = app(ManagementReports::class)->calculate($actor, $input);
-                    $data = ['analysis' => $analysis, 'dashboard' => app(OperationalDashboard::class)->build($actor, $analysis, $input, true)];
+                    $data = ['analysis' => $analysis, 'dashboard' => app(OperationalDashboard::class)
+                        ->build($actor, $analysis, $input, (bool) config('v2.dashboard_async_display'))];
                     // AR/AP may still be preparing independently. Do not freeze a
                     // temporary empty panel into the completed financial display.
                     foreach ($data['dashboard']['document_portfolio'] ?? [] as $portfolio) {
@@ -126,47 +129,43 @@ class DashboardDisplayProjection
         });
     }
 
-    private function pendingConsolidation(User $actor, array $input, string $key, string $scope): array
-    {
-        $waitingMemory = app(ManagedWorkerSupervisor::class)->state('dashboard')['state'] === 'waiting_memory';
-        $status = $waitingMemory ? 'WAITING_MEMORY' : 'PREPARING';
-        if ($last = $this->lastVerifiedDisplay($actor, $key, $scope, $input['company_ids'], 'bank_consolidation')) {
-            return $waitingMemory ? array_replace($last, ['status' => $status]) : $last;
-        }
-
-        $previewKey = $key.':bank-only';
-        $cache = Cache::store('file');
-        if ($preview = $this->cached($previewKey, $scope)) {
-            return array_replace($preview, ['status' => $status]);
-        }
-        if ($waitingMemory && ($lock = $cache->lock('faros:consolidation:bank-only:build', 30))->get()) {
-            try {
-                $data = app(BankBalanceConsolidation::class)->build($actor, $input, bankOnly: true);
-                $preview = ['scope' => $scope, 'status' => 'READY', 'data' => $data, 'prepared_at' => gmdate('c'), 'verified_at' => time()];
-                $cache->put($previewKey, Crypt::encryptString(json_encode($preview, JSON_THROW_ON_ERROR)), 300);
-                return array_replace($preview, ['status' => $status]);
-            } catch (DomainException $e) {
-                // A larger or non-verifiable scope stays queued for the full worker.
-                $cache->put($previewKey, Crypt::encryptString(json_encode([
-                    'scope'=>$scope,'status'=>'FAILED','data'=>null,'prepared_at'=>null,'verified_at'=>time(),
-                ], JSON_THROW_ON_ERROR)), 60);
-            } finally {
-                $lock->release();
-            }
-        }
-
-        return ['status' => $status, 'data' => null, 'prepared_at' => null];
-    }
-
     private function scope(string $kind,User $actor,array $input):string
     {
             $rights = app(AccessControl::class)->companyScopes($actor, [
                 'reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view',
                 'working_capital.view', 'testing.workflow.single_actor',
             ]);
-            return app(\App\Services\Reconciliation\MatchingEvidence::class)->hash([$kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
+        $dependencies = ['dashboard-posting-range-v1', $kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
                 $actor->id, $input, $rights, in_array($kind,['portfolio','components'],true)?$input['cutoff']:now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
-                app(DashboardDisplayVersion::class)->read($kind==='components'?'portfolio':$kind, $input)]);
+                app(DashboardDisplayVersion::class)->read($kind==='components'?'portfolio':$kind, $input)];
+        if (($workspace = $this->workspaceScope($kind)) !== null) {
+            $dependencies[] = $workspace;
+        }
+
+        return app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($dependencies);
+    }
+
+    private function workspaceScope(string $kind): ?array
+    {
+        if ($kind === 'bank_consolidation' || !request()->attributes->get('faros.scope_financial')) {
+            return null;
+        }
+
+        // Carry the middleware's effective query scope, independent of the session revision.
+        $context = request()->attributes->get('faros.context') ?? [];
+
+        return array_intersect_key($context, array_flip(['company_id', 'source_id', 'environment']));
+    }
+
+    private function queue(string $kind, User $actor, array $input, string $scope): void
+    {
+        $queue = match ($kind) {
+            'financial', 'components' => app(\App\Services\Reconciliation\DashboardRuntime::class)->summaryQueue(),
+            default => config('v2.dashboard_queue', 'reconciliation_dashboard'),
+        };
+
+        \App\Jobs\WarmDashboardDisplay::dispatch($actor->id, $kind, $input, $scope, $this->workspaceScope($kind))
+            ->onQueue($queue)->afterCommit();
     }
 
     private function storeComponents(User $actor,array $input,array $value):void
@@ -177,16 +176,28 @@ class DashboardDisplayProjection
         Cache::store('file')->put('faros:dashboard:components:'.$value['scope'],Crypt::encryptString($json),86400);
     }
 
-    private function componentDisplay(User $actor,array $input,bool $fullPending=true):?array
+    private function componentDisplay(User $actor,array $input,bool $fullPending=true,bool $reusePortfolio=false):?array
     {
         $scope=$this->scope('portfolio',$actor,$input);
         $value=$this->cached('faros:dashboard:components:'.$scope,$scope,lastVerified:true);
+        if ($value === null && $reusePortfolio) {
+            $portfolio = $this->cached('faros:dashboard:display:'.$scope, $scope, lastVerified: true);
+            if ($portfolio !== null && collect($portfolio['data'])->contains(fn ($module) => ($module['verified_sources'] ?? 0) > 0)) {
+                // The standalone portfolio already verified this exact source and permission scope.
+                $view = app(OperationalDashboard::class);
+
+                return array_replace($portfolio, [
+                    'status' => 'PREPARING',
+                    'partial' => true,
+                    'data' => ['analysis' => null, 'dashboard' => $view->withDocumentPortfolio($view->present(null, $input), $portfolio['data'])],
+                ]);
+            }
+        }
         if(!$value||empty($value['partial'])||($value['data']['analysis']??null)!==null)return null;
         if($value['verified_at']<time()-900){
             if(Cache::store('file')->add('faros:dashboard:component-refresh:'.$scope,true,60)){
-                \App\Jobs\WarmDashboardDisplay::dispatch($actor->id,'components',$input,$this->scope('components',$actor,$input))
-                    ->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
-                app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
+                $this->queue('components', $actor, $input, $this->scope('components', $actor, $input));
+                app(\App\Services\Reconciliation\DashboardRuntime::class)->ensure();
             }
             return array_replace($value,['status'=>'REFRESHING']);
         }

@@ -1,5 +1,5 @@
 /* UI-05: synthetic presentation only, never a settlement/approval service. Integer IDR scenarios. */
-import { mountShell } from './v3-shell.js';
+import { mountShell } from './v3-shell.js?v=20261222-shared-period';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num=v=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:0}).format(v);
 const money=v=>v===null?'Belum tersedia':`Rp ${num(v)}`;

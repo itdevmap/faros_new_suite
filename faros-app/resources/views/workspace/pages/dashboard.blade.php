@@ -6,12 +6,19 @@ $dashboard=$dashboardPage['metrics'];$input=$dashboardPage['input'];$meta=$dashb
 $presenter=app(\App\Support\OperationalDashboard::class);
 $money=fn($value)=>$presenter->money($value,$input['currency']);
 $detailUrl=$meta['details_url'];
+$summaryPending = in_array($dashboardDisplay['status'] ?? null, ['PREPARING', 'REFRESHING', 'FAILED', 'WAITING_MEMORY'], true) && $analysis === null;
 $bankCard=$meta['bank_card'];
 $bankStatusUrl=!empty($input['company_ids']) && ($dashboard['bank_difference_evidence']['status'] ?? null) !== 'NOT_AUTHORIZED'
     ? route('dashboard', \Illuminate\Support\Arr::only($input, ['company_ids','source_id','environment','currency','period_start','cutoff']) + [
         'bank_difference_status'=>1,'source_revision'=>request()->attributes->get('faros.context')['revision'] ?? '',
     ]) : null;
-$workspaceUrl=fn($module)=>route('workspace.show',['module'=>$module,...($detailUrl?['mode'=>'operational','cutoff'=>$input['cutoff'],'currency'=>$input['currency'],'source_id'=>$input['source_id']??null,'environment'=>$input['environment'],'balance_basis'=>in_array($module,['ar','ap'])?'snapshot':null]:[])]);
+$workspaceUrl = fn ($module) => route('workspace.show', ['module' => $module] + ($detailUrl ? [
+    'mode' => 'operational', 'cutoff' => $input['cutoff'], 'currency' => $input['currency'],
+    'source_id' => $input['source_id'] ?? null, 'environment' => $input['environment'],
+    'balance_basis' => in_array($module, ['ar', 'ap']) ? 'snapshot' : null,
+] + (isset($input['period_start']) ? ($module === 'bank'
+    ? ['period_start' => $input['period_start'], 'period_end' => $input['cutoff']]
+    : (in_array($module, ['ar', 'ap']) ? ['date_from' => $input['period_start'], 'date_to' => $input['cutoff']] : [])) : []) : []));
 @endphp
 <div data-canonical-page="dashboard" data-page-contract="faros.dashboard.v3.1" data-live-dashboard data-management-reports>
 <section class="v3-page-header" data-geometry="header">
@@ -55,24 +62,13 @@ $workspaceUrl=fn($module)=>route('workspace.show',['module'=>$module,...($detail
         <p class="v3-progress-note">{{ $meta['progress_note'] }}</p>
     </x-ui.card>
     <x-ui.card title="Alert & Tindak Lanjut" :dot="true" class="v3-alerts" data-geometry="alerts">
-        <x-slot:action><a class="v3-text-button" href="{{ $meta['alerts_url'] }}" data-premium-nav>Lihat Semua ({{ $dashboard['alert_count'] }})</a></x-slot:action>
+        <x-slot:action><a class="v3-text-button" href="{{ $meta['alerts_url'] }}" data-premium-nav>{{ $summaryPending ? 'Lihat Semua' : 'Lihat Semua ('.$dashboard['alert_count'].')' }}</a></x-slot:action>
         <ul class="v3-alert-list">@forelse($dashboard['alerts'] as $alert)<li><x-ui.status-badge tone="amber">Perlu bukti</x-ui.status-badge><a href="{{ $workspaceUrl(in_array($alert['module'],['bank','ar','ap'])?$alert['module']:'working-capital') }}" data-premium-nav><strong>{{ $alert['display_reason']??$alert['reason'] }}</strong><span>{{ strtoupper($alert['module']) }} · perusahaan #{{ $alert['company_id'] }}</span></a></li>@empty<li><x-ui.status-badge tone="amber">Informasi</x-ui.status-badge><div><strong>{{ $analysis ? 'Tidak ada temuan dalam scope terpilih' : 'Bukti belum tersedia' }}</strong></div></li>@endforelse</ul>
     </x-ui.card>
     <x-ui.card title="Aktivitas Terbaru" :dot="true" class="v3-activity" data-geometry="activity">
         <x-slot:action><a class="v3-text-button" href="{{ $meta['activity_url'] ?? route('workspace.show',['module'=>'statements','tab'=>'Riwayat']) }}" data-premium-nav>Lihat Semua</a></x-slot:action>
-        <ol class="v3-activity-list">@forelse($dashboard['activity'] as $activity)<li><div><strong>{{ $activity['title'] }}</strong><p>{{ $activity['detail'] }}</p><time>{{ $activity['time'] }} WIB</time></div></li>@empty<li><div><strong>Belum ada aktivitas review</strong></div></li>@endforelse</ol>
+        <ol class="v3-activity-list">@forelse($dashboard['activity'] as $activity)<li><div><strong>{{ $activity['title'] }}</strong><p>{{ $activity['detail'] }}</p><time>{{ $activity['time'] }} WIB</time></div></li>@empty<li><div><strong>{{ $summaryPending ? 'Aktivitas belum tersedia' : 'Belum ada aktivitas review' }}</strong></div></li>@endforelse</ol>
     </x-ui.card>
 </div>
-<details class="live-dashboard-details" id="dashboard-period-details"><summary>Filter periode &amp; laporan rinci</summary><p>Periode {{ $input['period_start'] }} — {{ $input['cutoff'] }} · {{ $input['currency'] }}</p>
-<form method="get" action="{{ route('dashboard') }}" class="v3-dashboard-period-form" data-dashboard-period-filter>
-<fieldset @disabled(!$detailUrl)><legend class="visually-hidden">Periode Dashboard operasional</legend>
-<input type="hidden" name="mode" value="operational">
-@foreach(($input['company_ids']??[]) as $companyId)<input type="hidden" name="company_ids[]" value="{{ $companyId }}">@endforeach
-@foreach(['environment','currency','sla_hours','ar_control','ap_control'] as $field)@if(isset($input[$field]))<input type="hidden" name="{{ $field }}" value="{{ $input[$field] }}">@endif @endforeach
-<label>Dari tanggal<input type="date" name="period_start" value="{{ $input['period_start'] }}" required></label>
-<label>Cut-off<input type="date" name="cutoff" value="{{ $input['cutoff'] }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
-<button type="submit" class="v3-period-submit">Terapkan Periode</button></fieldset></form>
-@if($detailUrl)<a href="{{ $detailUrl }}" data-premium-nav>Buka filter, laporan rinci, simpan snapshot, dan riwayat</a>@else<p>Periode ilustrasi terkunci. Pilih sumber operasional untuk menghitung data sesuai hak akses.</p>@endif
-</details>
 </div>
 @endsection

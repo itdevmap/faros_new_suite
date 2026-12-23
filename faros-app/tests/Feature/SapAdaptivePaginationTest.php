@@ -20,7 +20,7 @@ class SapAdaptivePaginationTest extends TestCase
         Http::preventStrayRequests();
         config(['sap.page_size'=>100, 'sap.max_pages'=>10, 'sap.max_records'=>1000,
             'sap.production_enabled'=>true, 'sap.endpoints'=>['erp.example.invalid:50000'=>['192.0.2.10']]]);
-        $this->source=new SapDataSource(['company_id'=>321, 'environment'=>'Production', 'company_db'=>'SYNTHETIC',
+        $this->source=new SapDataSource(['company_id'=>321, 'environment'=>'Testing', 'company_db'=>'SYNTHETIC',
             'base_url'=>'https://erp.example.invalid:50000/b1s/v2', 'credentials'=>['verify_tls'=>true]]);
     }
 

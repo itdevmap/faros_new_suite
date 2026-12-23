@@ -8,14 +8,22 @@
                     <th scope="row">Saldo awal</th>
                     <td><span class="faros-amount">{{ $gm($bankOpening) }}</span></td><td><span class="faros-amount">{{ $gm($glOpening) }}</span></td><td data-gl-opening-difference><span class="faros-amount">{{ $gm($openingDifference) }}</span></td>
                 </tr>
-                <tr>
-                    <th scope="row">Masuk</th>
-                    <td><span class="faros-amount">{{ $gm($ga['movement']['bank_in']) }}</span></td><td><span class="faros-amount">{{ $gm($ga['movement']['gl_in']) }}</span></td><td><span class="faros-amount">{{ $gm($ga['movement']['in_difference']) }}</span></td>
-                </tr>
-                <tr>
-                    <th scope="row">Keluar</th>
-                    <td><span class="faros-amount">{{ $gm($ga['movement']['bank_out']) }}</span></td><td><span class="faros-amount">{{ $gm($ga['movement']['gl_out']) }}</span></td><td><span class="faros-amount">{{ $gm($ga['movement']['out_difference']) }}</span></td>
-                </tr>
+                @foreach(['in' => 'Masuk', 'out' => 'Keluar'] as $flow => $label)
+                    @php($gap = $ga['movement'][$flow.'_difference'])
+                    <tr>
+                        <th scope="row">{{ $label }}</th>
+                        <td><span class="faros-amount">{{ $gm($ga['movement']['bank_'.$flow]) }}</span></td>
+                        <td><span class="faros-amount">{{ $gm($ga['movement']['gl_'.$flow]) }}</span></td>
+                        <td>
+                            @if(\App\Support\Decimal::cmp($gap, '0') !== 0)
+                                <a class="control-link faros-amount" href="{{ route('workspace.show', $gbase + ['gl_trace_flow' => $flow]) }}#bank-gl-trace"
+                                    aria-label="Lihat baris selisih {{ strtolower($label) }} {{ $gm($gap) }}">{{ $gm($gap) }}</a>
+                            @else
+                                <span class="faros-amount">{{ $gm($gap) }}</span>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
             </tbody>
         </table>
     </div>

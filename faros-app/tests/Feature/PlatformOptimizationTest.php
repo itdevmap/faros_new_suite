@@ -12,7 +12,7 @@ class PlatformOptimizationTest extends TestCase
     use DatabaseTransactions,ReconciliationFixture,ApParityFixture;
     protected function setUp():void
     {
-        parent::setUp();config(['performance.shared_payloads'=>false]);$this->financeFixture();$this->give($this->maker,'finance_accounting_manager');
+        parent::setUp();config(['performance.shared_payloads'=>false, 'sap.shared_document_versions'=>false]);$this->financeFixture();$this->give($this->maker,'finance_accounting_manager');
         Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
     }
     private function filters():array{return ['source_id'=>$this->source->id,'company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-02','currency'=>'IDR'];}
@@ -46,6 +46,21 @@ class PlatformOptimizationTest extends TestCase
         $this->mock(ArWorkspace::class)->shouldNotReceive('data');$this->mock(ApWorkspace::class)->shouldNotReceive('data');
         foreach(['ar','ap'] as $module)$this->actingAs($this->maker)->getJson('/workspace/'.$module.'?'.http_build_query($this->filters()+['mode'=>'operational','display_status'=>1]))
             ->assertOk()->assertExactJson(['status'=>'PREPARING'])->assertHeader('Cache-Control','no-store, private');
+    }
+
+    public function test_direct_document_mode_reuses_the_completed_read_without_a_worker(): void
+    {
+        Queue::fake();
+        $read = app(DocumentWorkspaceDisplay::class);
+        foreach (['ar' => ArWorkspace::class, 'ap' => ApWorkspace::class] as $module => $workspace) {
+            $this->mock($workspace)->shouldReceive('data')->once()->andReturn(['summary' => ['open' => '123.4500']]);
+            $tab = 'Dashboard '.strtoupper($module);
+            $first = $read->read($module, $this->maker, $this->filters(), $tab, synchronous: true);
+            $next = $read->read($module, $this->maker, $this->filters(), $tab, synchronous: true);
+            $this->assertSame('READY', $first['status']);
+            $this->assertSame($first, $next);
+        }
+        Queue::assertNotPushed(\App\Jobs\WarmDocumentWorkspace::class);
     }
 
     public static function matchingModules(): array
@@ -195,18 +210,22 @@ class PlatformOptimizationTest extends TestCase
         $this->assertSame([], $s->eligibleRuns('ar',90));$this->assertSame([], $s->eligibleRuns('ap',90));
         $this->expectExceptionMessage('RETENTION_MINIMUM_30_DAYS');$s->compact('ar',10,'0',true,1);
     }
-    public function test_read_supervisor_waits_for_memory_without_starting_or_killing_a_job():void
+    public function test_display_supervisor_starts_due_jobs_without_checking_host_ram():void
     {
-        $this->mock(\App\Services\HostCapacity::class)->shouldReceive('mayStartReadWorker')->once()->andReturn(false);
+        $this->mock(\App\Services\HostCapacity::class)->shouldNotReceive('memory');
+        DB::table('jobs')->insert([
+            'queue' => config('v2.display_queue', 'reconciliation_display'), 'payload' => '{}',
+            'attempts' => 0, 'reserved_at' => null, 'available_at' => time(), 'created_at' => time(),
+        ]);
         $path=sys_get_temp_dir().'/faros-memory-fence-'.bin2hex(random_bytes(8));
         $supervisor=new class($path) extends \App\Services\ManagedWorkerSupervisor{
             public int $children=0;
             public function __construct(private string $testPath){}
             public function runtime(string $kind):\App\Services\Sap\SapRuntime|\App\Services\Reconciliation\ReconciliationRuntime{return new class($this->testPath) extends \App\Services\Reconciliation\ReconciliationRuntime{public function __construct(private string $testPath){}public function path():string{return $this->testPath;}};}
-            protected function child(string $kind):\Symfony\Component\Process\Process{$this->children++;throw new \RuntimeException('Low memory must not start a child');}
+            protected function child(string $kind):\Symfony\Component\Process\Process{$this->children++;return new \Symfony\Component\Process\Process([PHP_BINARY,'-r','exit(0);']);}
             protected function pause(int $milliseconds):void{file_put_contents($this->testPath.'.stop','test');}
         };
-        try{$this->assertSame(0,$supervisor->run('display'));$this->assertSame(0,$supervisor->children);}
+        try{$this->assertSame(0,$supervisor->run('display'));$this->assertSame(1,$supervisor->children);}
         finally{foreach(['.stop','.lock','.supervisor.lock','.supervisor.json'] as $suffix)if(is_file($path.$suffix))unlink($path.$suffix);}
     }
     public function test_cached_view_access_is_signed_without_changing_financial_records():void

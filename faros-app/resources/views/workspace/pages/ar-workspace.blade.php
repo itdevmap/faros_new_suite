@@ -14,13 +14,18 @@ $invoiceLabels = array_replace($labels, ['WAITING_SOURCE' => 'Bukti SAP belum le
 $invoiceStatusCode = fn ($document) => $document['family'] === 'Invoices'
     ? \App\Services\Reconciliation\InvoiceMatchingStatus::forInvoice($document['sap_status'], $document['matching_status'])
     : $document['matching_status'];
+$isPaymentTab = $tab === 'Incoming Payments';
 $filterLabels = $tab === 'Incoming Payments' ? $labels : $invoiceLabels;
-$statusFilterCounts = $tab === 'Incoming Payments' ? $summary['payment_counts'] : $summary['invoice_status_counts'];
+$statusFilterCounts = $summary['list_status_counts'];
 $bucketLabels=['not_due'=>'Belum jatuh tempo','0_30'=>'0–30 hari','31_60'=>'31–60 hari','61_90'=>'61–90 hari','90_plus'=>'>90 hari','unknown'=>'Tanggal belum terbukti'];
 $link = function (array $extra) use ($tab) {
-    $page = isset($extra['selected']) && ($extra['tab'] ?? $tab) === $tab ? request()->query('page') : null;
-    $balanceFinding = ($extra['tab'] ?? $tab) === $tab ? request()->query('balance_finding') : null;
-    return request()->fullUrlWithQuery(array_replace(['page'=>$page,'selected'=>null,'task_id'=>null,'case_id'=>null,'balance_finding'=>$balanceFinding], $extra));
+    $sameTab = ($extra['tab'] ?? $tab) === $tab;
+    return request()->fullUrlWithQuery(array_replace([
+        'page' => $sameTab && isset($extra['selected']) ? request()->query('page') : null,
+        'selected' => null, 'task_id' => null, 'case_id' => null,
+        'balance_finding' => $sameTab ? request()->query('balance_finding') : null,
+        'document_key' => $sameTab ? request()->query('document_key') : null,
+    ], $extra));
 };
 $sapInvoiceCount = fn ($status) => $runs ? $summary['sap_status_counts'][$status].' invoice' : 'Belum tersedia';
 $caseStatus=['draft'=>'DRAFT','submitted'=>'IN REVIEW','reviewed'=>'PENDING APPROVAL','approved'=>'FINALIZED','changes_requested'=>'RETURNED','rejected'=>'REJECTED'];
@@ -52,27 +57,30 @@ $overdueNote = trim(($overduePartial ? 'Subtotal diketahui. ' : '')
 @include('workspace.pages.ar-portfolio-basis')
 @if($pending || $issues || !$summary['coverage_complete'])<details class="ar-coverage" @if(!$runs) open @endif><summary>Cakupan analisis @if($summary['unknown_open']) · {{ $summary['unknown_open'] }} saldo belum terbukti @endif</summary>@if(!$summary['coverage_complete'])<p>{{ $runs ? 'Hasil mencakup sumber yang selesai dianalisis.' : 'Belum ada sumber yang selesai dianalisis.' }}</p>@endif @foreach($issues as $issue)<p>Sumber #{{ $issue['source_id'] }}: {{ $issue['reason'] }}</p>@endforeach</details>@endif
 </div>
-@include('workspace.pages.ar-automatic-approval')
+
 <section class="ar-overview" aria-label="Ringkasan AR dan aging">
-<div class="ar-kpis" data-ar-kpis>
-@foreach([
+@include('workspace.pages.invoice-workspace-kpis', ['defaultCards' => [
  [$currentBasis?'Piutang Outstanding (SAP)':'Piutang Terbukti (Cut-off)',$money($kpiOpen),'coins','amber',($openPartial?'Subtotal diketahui. ':'').($summary['unknown_open']?$summary['unknown_open'].' saldo belum terbukti':null)],
  ['Penerimaan belum dialokasikan',$money($kpiUnapplied),'coins','green',$unappliedNote],
  ['Invoice Jatuh Tempo',$money($kpiOverdue),'clock','amber',$overdueNote],
  ['Auto Matched',$money($summary['automatic_amount']),'check','green',$summary['automatic_matches'].' invoice'],
  ['Invoice Open (SAP)', $sapInvoiceCount('OPEN'), 'statement', 'green', null],
  ['Invoice Closed (SAP)', $sapInvoiceCount('CLOSED'), 'check', 'green', null]
-] as [$title,$value,$icon,$tone,$note])<article class="ar-kpi ar-tone-{{ $tone }}"><span class="ar-icon"><x-ui.icon :name="$icon" :size="24"/></span><div><h2>{{ $title }}</h2><strong>{{ $value }}</strong>@if($note !== null && $note !== '')<small>{{ $note }}</small>@endif</div></article>@endforeach
-</div>
+]])
+@unless($isPaymentTab)
 <div class="ar-summary-row">
 @include('workspace.pages.invoice-reconciliation-progress', ['moduleLabel' => 'AR', 'invoiceStatusCounts' => $summary['invoice_status_counts'], 'progressLabels' => $invoiceLabels])
-<section class="ar-card"><div class="ar-card-title"><h2><x-ui.icon name="clock" :size="20"/>Rangkuman Aging Piutang</h2><a data-premium-nav href="{{ $link(['tab'=>'AR Aging']) }}">Lihat Detail</a></div><div class="ar-aging-summary">@foreach(array_slice($bucketLabels,0,5,true) as $b=>$label)<a data-premium-nav href="{{ $link(['tab'=>'AR Aging','aging_bucket'=>$b]) }}"><strong>{{ $label }}</strong><span class="faros-amount">{{ $money($currentBasis&&count($portfolioStats['as_of'])>1?null:$summary['aging'][$b]) }}</span><small>{{ $summary['aging_counts'][$b] }} invoice</small></a>@endforeach</div>@if($currentBasis && count($portfolioStats['as_of']) > 1)
+<section class="ar-card"><div class="ar-card-title"><h2><x-ui.icon name="clock" :size="20"/>Rangkuman Aging Piutang</h2><button type="button" class="control-link" data-control-dialog="invoice-aging-dialog">Lihat Detail</button></div><div class="ar-aging-summary">@foreach(array_slice($bucketLabels,0,5,true) as $b=>$label)<a data-premium-nav href="{{ $link(['tab'=>'AR Aging','aging_bucket'=>$b]) }}"><strong>{{ $label }}</strong><span class="faros-amount">{{ $money($currentBasis&&count($portfolioStats['as_of'])>1?null:$summary['aging'][$b]) }}</span><small>{{ $summary['aging_counts'][$b] }} invoice</small></a>@endforeach</div>@if($currentBasis && count($portfolioStats['as_of']) > 1)
 <small class="ar-muted ar-aging-warning">Pilih satu sumber untuk melihat nominal aging.</small>
 @elseif(!$summary['coverage_complete'] || $summary['unknown_open'] || $summary['aging_counts']['unknown'])
 <small class="ar-muted ar-aging-warning">Aging mencakup saldo dengan tanggal jatuh tempo yang terbukti.</small>
 @endif</section></div>
+@endunless
 </section>
-<details class="ar-journeys"><summary aria-label="Navigasi halaman AR">{{ $tab }} <span aria-hidden="true">⌄</span></summary><nav class="control-tabs ar-tabs" aria-label="Rekonsiliasi AR">@foreach($definition['tabs'] as $name)<a data-premium-nav href="{{ $link(['tab'=>$name,'matching_status'=>null,'aging_bucket'=>null]) }}" @if($tab===$name) aria-current="page" @endif>{{ $name }}</a>@endforeach</nav></details>
+@unless($isPaymentTab)
+@include('workspace.pages.invoice-aging-dialog')
+@endunless
+<details class="ar-journeys"><summary aria-label="Navigasi halaman AR">{{ $tab }} <span aria-hidden="true">⌄</span></summary><nav class="control-tabs ar-tabs" aria-label="Rekonsiliasi AR">@foreach(array_diff($definition['tabs'], ['Matching Workspace', 'Exception & Review', 'Approval']) as $name)<a data-premium-nav href="{{ $link(['tab'=>$name,'matching_status'=>null,'aging_bucket'=>null,'payment_state'=>null,'sap_status'=>null,'evidence_type'=>null,'due_state'=>null]) }}" @if($tab===$name) aria-current="page" @endif>{{ $name }}</a>@endforeach</nav></details>
 @if($tab==='Approval')
 <section class="ar-card"><h2>Approval &amp; Snapshot AR</h2><p>Review sumber dan proposal alokasi memakai kewenangan serta approval existing. Status SAP, matching dan workflow tetap terpisah.</p>@if($case)<h3>Kasus #{{ substr($case->id,0,8) }} · {{ $caseStatus[$case->status]??$case->status }} · v{{ $case->version }}</h3><p>{{ ($case->payload['kind']??'')==='ar_allocation'?'Proposal/atribusi FAROS — tidak mengurangi saldo SAP.':'Review bukti sumber SAP.' }}</p><div class="control-actions">@foreach(['submit'=>'Submit Review','review'=>'Review Bukti','return'=>'Kembalikan','reject'=>'Tolak','approve'=>'Approve FAROS'] as $action=>$label)@php($permission='ar.'.(in_array($action,['return','reject'],true)?'review':$action))<form method="post" action="{{ route('documents.transition',['module'=>'ar','case'=>$case->id,'action'=>$action]) }}" data-pending-form>@include('workspace.pages.v2.source-fields')<input type="hidden" name="version" value="{{ $case->version }}"><button type="submit" class="control-button" @disabled(!app(\App\Services\AccessControl::class)->allows(auth()->user(),$permission,$case->company_id)||in_array($case->status,['approved','rejected'])) data-pending-label="Memvalidasi…">{{ $label }}</button></form>@endforeach</div>@endif
 <div class="ar-table-scroll"><table><thead><tr><th>Kasus</th><th>Cut-off</th><th>Workflow FAROS</th><th>Detail</th></tr></thead><tbody>@forelse($cases as $item)<tr><td>#{{ substr($item->id,0,8) }}</td><td>{{ $item->cutoff }}</td><td>{{ $caseStatus[$item->status]??$item->status }}</td><td><a data-premium-nav href="{{ $link(['tab'=>'Approval','case_id'=>$item->id]) }}">Buka Bukti</a></td></tr>@empty<tr><td colspan="4">Belum ada review dalam scope.</td></tr>@endforelse</tbody></table></div>{{ $cases->links() }}</section>
@@ -82,15 +90,12 @@ $overdueNote = trim(($overduePartial ? 'Subtotal diketahui. ' : '')
 <section class="ar-card"><h2>Laporan AR</h2><p>Outstanding, aging, sumber bukti dan review disajikan melalui Laporan existing. Capture dan ekspor mengikuti hak akses laporan.</p>@if(app(\App\Services\Reporting\ReportRegistry::class)->companyIds(auth()->user(),'ar'))<a class="control-button control-primary" href="{{ route('reports.index',['kind'=>'ar']) }}">Buka Laporan AR</a>@else<p>Hak akses Laporan AR belum tersedia pada akun ini.</p>@endif</section>
 @else
 @if($tab==='AR Aging')<details class="ar-card ar-historical-gl"><summary>AR-to-GL &amp; Bukti Saldo Historis</summary><div class="ar-table-scroll"><table><thead><tr><th>Sumber / Akun Kontrol</th><th>Saldo GL Historis</th><th>Subledger Open</th><th>Selisih</th><th>Kelengkapan</th></tr></thead><tbody>@foreach(collect($runs)->unique('sap_data_source_id') as $run)@foreach($run->payload['coverage']['gl']??[] as $controlCode=>$gl)<tr><td>{{ $run->company_db }}<small>{{ $controlCode }}</small></td><td><span class="faros-amount">{{ $money($gl['gl_balance']) }}</span></td><td><span class="faros-amount">{{ $money($gl['subledger_open']) }}</span></td><td><span class="faros-amount">{{ $money($gl['difference']) }}</span></td><td>{{ $gl['status']==='balanced'?'Seimbang dalam scope':'Perlu bukti / pemeriksaan' }}</td></tr>@endforeach @endforeach</tbody></table></div><p class="ar-muted">Saldo historis memerlukan baseline dan cakupan subledger lengkap. Nilai current SAP atau kesamaan nominal tidak melengkapi bukti historis.</p></details>@endif
-<div class="ar-work-grid">
-@include('workspace.pages.invoice-workspace-filters', [
-    'moduleLabel' => 'AR', 'paymentTab' => 'Incoming Payments',
-    'partnerLabel' => 'Customer', 'partnerOptions' => $customerOptions,
-])
+<div class="invoice-workspace-list">
 <section class="ar-card ar-invoice-list"><div class="ar-card-title"><h2><x-ui.icon name="statement" :size="20"/>{{ $tab==='Incoming Payments'?'Incoming Payments':'Daftar Invoice AR' }} <small>({{ $rows->total() }})</small></h2></div>
-@include('workspace.pages.invoice-workspace-status', ['documentCount' => $tab === 'Incoming Payments' ? $summary['payments'] : $summary['documents']])
+@include('workspace.pages.invoice-category-form')
+@include('workspace.pages.invoice-workspace-status')
 @include('workspace.pages.ar-invoice-table')<div class="ar-pagination"><small>{{ $rows->firstItem()??0 }}–{{ $rows->lastItem()??0 }} dari {{ $rows->total() }}</small><label class="ar-pagesize">Baris per halaman<select name="per_page" form="ar-list-filters" aria-label="Baris per halaman">@foreach([8,10,15,25,50] as $size)<option value="{{ $size }}" @selected((int)request('per_page',$tab==='Dashboard AR'?8:15)===$size)>{{ $size }}</option>@endforeach</select></label><button class="ar-pagesize-apply" type="submit" form="ar-list-filters" aria-label="Terapkan jumlah baris">↵</button>@include('workspace.pages.ar-pagination')</div></section>
-@include('workspace.pages.ar-detail')
+@include('workspace.pages.invoice-document-dialog')
 </div>
 @endif
 @if(in_array($tab, ['AR Aging', 'Outstanding AR'], true))

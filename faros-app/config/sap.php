@@ -11,6 +11,8 @@ return [
     'ca_file' => env('FAROS_SAP_CA_FILE'),
     'local_currencies' => json_decode(env('FAROS_SAP_LOCAL_CURRENCIES_JSON', '{}'), true, flags: JSON_THROW_ON_ERROR),
     'page_size' => max(1, min(100, (int) env('FAROS_SAP_PAGE_SIZE', 20))),
+    'cumulative_period_enabled' => env('FAROS_SAP_CUMULATIVE_PERIOD_ENABLED', true),
+    'shared_document_versions' => env('FAROS_SAP_SHARED_DOCUMENT_VERSIONS', true),
     'discovery_card_keywords' => ['Kartu Kredit', 'Credit Card'],
     // Encrypted temporary disk spool, independent of PHP/response memory limits.
     'max_buffer_bytes' => max(16, min(1024, (int) env('FAROS_SAP_MAX_BUFFER_MIB', 256))) * 1024 * 1024,

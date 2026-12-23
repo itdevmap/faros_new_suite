@@ -9,6 +9,7 @@ return [
     'e2e_uat' => env('FAROS_E2E_UAT', false),
     'phase' => 1,
     'display_timezone' => 'Asia/Jakarta',
+    'sidebar_hidden' => ['dashboard-bank', 'working-capital', 'reports', 'reference'],
     'navigation' => [
         'utama' => ['label' => 'Utama', 'items' => ['dashboard', 'dashboard-bank']],
         'rekonsiliasi' => ['label' => 'Rekonsiliasi', 'items' => ['statements', 'bank', 'ar', 'ap']],

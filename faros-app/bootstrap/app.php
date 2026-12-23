@@ -22,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias(['active' => EnsureActiveUser::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['username', 'password', 'account_number', 'card_name', 'last_four', 'card_correction', 'gl_account', 'mailbox_address', 'allowed_senders', 'subject_filter']);
+        $exceptions->dontFlash(['username', 'nik', 'password', 'account_number', 'card_name', 'last_four', 'card_correction', 'gl_account', 'mailbox_address', 'allowed_senders', 'subject_filter']);
         // A disconnected session/cache DB can fail before auth is available.
         // Keep SQL/bindings/connection credentials out of the outage log/response.
         $exceptions->dontReportWhen(fn (\Throwable $error) => \App\Support\DatabaseUnavailableResponse::matches($error));
