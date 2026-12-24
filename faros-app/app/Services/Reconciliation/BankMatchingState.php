@@ -15,6 +15,9 @@ use Illuminate\Support\Facades\DB;
 
 class BankMatchingState
 {
+    // Both versions store the same signed result/state/allocation structure.
+    // New matching rules apply to future searches, not to labels of recorded pairs.
+    private const RECORDED_ENGINES = ['bank-v2.9', 'bank-v2.10'];
     private const FIELDS = ['bank_transaction_id', 'bank_match_result_id', 'company_id', 'sap_data_source_id', 'bank_account_id', 'environment', 'matching_status', 'workflow_status', 'match_origin', 'version', 'reconciliation_case_id', 'reconciliation_snapshot_id'];
 
     /** The date filter limits displayed rows. The original cut-off belongs to the saved result. */
@@ -23,7 +26,7 @@ class BankMatchingState
         return isset($context['snapshot']) && ($run->sap_snapshot_id === $context['snapshot']->id
             || app(PublicationIdentity::class)->same(\App\Models\SapSnapshot::findOrFail($run->sap_snapshot_id), $context['snapshot']))
             && $run->source_version === ($context['source']->version ?? null)
-            && ($run->policy['engine_version'] ?? null) === SmartBankMatching::ENGINE
+            && in_array($run->policy['engine_version'] ?? null, self::RECORDED_ENGINES, true)
             && app(BankReferenceException::class)->same($run->policy['reference_exception'] ?? null, $reference);
     }
 
@@ -32,7 +35,7 @@ class BankMatchingState
         $runs = BankMatchingRun::where('bank_account_id', $account->id)
             ->where('company_id', $account->company_id)->where('sap_data_source_id', $account->sap_data_source_id)
             ->where('environment', $account->environment)->whereIn('sap_snapshot_id', app(PublicationIdentity::class)->ids(\App\Models\SapSnapshot::findOrFail($snapshotId)))
-            ->where('source_version', $sourceVersion)->where('policy->engine_version', SmartBankMatching::ENGINE);
+            ->where('source_version', $sourceVersion)->whereIn('policy->engine_version', self::RECORDED_ENGINES);
         $referenceField = 'policy->reference_exception->event_id';
 
         return $reference === null
