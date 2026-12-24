@@ -22,7 +22,7 @@ class DashboardBankMonitoringTest extends TestCase
         $this->assertNull($m['missing_statements']);$this->assertNull($m['expected_statements']);
         $this->assertSame(0,$m['receipt_errors']);$this->assertSame(1,$data['receipts'][$this->account->id]);
         $this->actingAs($this->maker)->get('/workspace/bank?tab=Selisih%20%26%20Issue&period_start=2026-11-01&period_end=2026-11-02')
-            ->assertOk()->assertSee('Periode mutasi')->assertViewHas('end', '2026-11-02');
+            ->assertOk()->assertSee('Tampilkan temuan')->assertSee('value="2026-11-01"', false)->assertSee('value="2026-11-02"', false);
     }
     public function test_explicit_empty_period_never_reuses_older_transactions_and_offers_available_period():void
     {

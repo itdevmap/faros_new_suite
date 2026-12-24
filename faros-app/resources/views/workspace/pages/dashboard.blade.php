@@ -62,7 +62,7 @@ $workspaceUrl = fn ($module) => route('workspace.show', ['module' => $module] + 
         <p class="v3-progress-note">{{ $meta['progress_note'] }}</p>
     </x-ui.card>
     <x-ui.card title="Alert & Tindak Lanjut" :dot="true" class="v3-alerts" data-geometry="alerts">
-        <x-slot:action><a class="v3-text-button" href="{{ $meta['alerts_url'] }}" data-premium-nav>{{ $summaryPending ? 'Lihat Semua' : 'Lihat Semua ('.$dashboard['alert_count'].')' }}</a></x-slot:action>
+        <x-slot:action>@if($summaryPending || $dashboard['alert_count'] > 0)<a class="v3-text-button" href="{{ $meta['alerts_url'] }}" data-premium-nav>{{ $summaryPending ? 'Lihat Semua' : 'Lihat Semua ('.$dashboard['alert_count'].')' }}</a>@endif</x-slot:action>
         <ul class="v3-alert-list">@forelse($dashboard['alerts'] as $alert)<li><x-ui.status-badge tone="amber">Perlu bukti</x-ui.status-badge><a href="{{ $workspaceUrl(in_array($alert['module'],['bank','ar','ap'])?$alert['module']:'working-capital') }}" data-premium-nav><strong>{{ $alert['display_reason']??$alert['reason'] }}</strong><span>{{ strtoupper($alert['module']) }} · perusahaan #{{ $alert['company_id'] }}</span></a></li>@empty<li><x-ui.status-badge tone="amber">Informasi</x-ui.status-badge><div><strong>{{ $analysis ? 'Tidak ada temuan dalam scope terpilih' : 'Bukti belum tersedia' }}</strong></div></li>@endforelse</ul>
     </x-ui.card>
     <x-ui.card title="Aktivitas Terbaru" :dot="true" class="v3-activity" data-geometry="activity">

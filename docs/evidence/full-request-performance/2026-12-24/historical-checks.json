@@ -1,0 +1,381 @@
+{
+  "privacy": "Raw failure HTML/SQL/fixture CSRF retained only in private task directory; names, statuses and SHA256 retained here.",
+  "checks": [
+    {
+      "artifact": "dashboard-tests.xml",
+      "sha256": "e4059601f07e75ee52dd2729441f081ed10cfdd6637f796036fac56d3224cfd1",
+      "suite": {
+        "name": "CLI Arguments",
+        "tests": "42",
+        "assertions": "309",
+        "errors": "0",
+        "failures": "2",
+        "skipped": "0",
+        "time": "35.838174"
+      },
+      "unsuccessful": [
+        {
+          "class": "Tests\\Feature\\DashboardDisplayPerformanceTest",
+          "test": "test_financial_dashboard_get_builds_a_cold_display_without_worker_jobs",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\DashboardBankMonitoringTest",
+          "test": "test_actual_receipts_and_transactions_survive_absent_calendar_without_inventing_obligations",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        }
+      ]
+    },
+    {
+      "artifact": "focused-tests.txt",
+      "sha256": "5ffb70d28fa626390ba2d789fd6b23a8eb624cce9739d3c7799871e75daf11bf"
+    },
+    {
+      "artifact": "focused-tests.xml",
+      "sha256": "69d94d55ee3c90709c946c71438b38353cc171756545d8509e632fecfe5bca5f",
+      "suite": {
+        "name": "CLI Arguments",
+        "tests": "11",
+        "assertions": "81",
+        "errors": "0",
+        "failures": "1",
+        "skipped": "0",
+        "time": "7.789124"
+      },
+      "unsuccessful": [
+        {
+          "class": "Tests\\Feature\\WorkspaceReadSessionTest",
+          "test": "test_period_is_saved_before_unlock_and_a_late_response_cannot_restore_a_stale_session",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        }
+      ]
+    },
+    {
+      "artifact": "request-tests.xml",
+      "sha256": "bbc530147920be0545fb3e34bdca4bcaa8786d3c05bd12896cdcd47d34c6deb5",
+      "suite": {
+        "name": "CLI Arguments",
+        "tests": "76",
+        "assertions": "864",
+        "errors": "0",
+        "failures": "1",
+        "skipped": "0",
+        "time": "66.325597"
+      },
+      "unsuccessful": [
+        {
+          "class": "Tests\\Feature\\WorkspaceReadSessionTest",
+          "test": "test_period_is_saved_before_unlock_and_a_late_response_cannot_restore_a_stale_session",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        }
+      ]
+    },
+    {
+      "artifact": "regression-tests.txt",
+      "sha256": "873fcad6bc6af3f783f5dcd72983e694b3fcb906ce9d43027af21cdf22d10133"
+    },
+    {
+      "artifact": "regression-tests.xml",
+      "sha256": "196eaf9f6217c2895e85dc15839e5856b99d0a3f8217e3876ff30474101f5db5",
+      "suite": {
+        "name": "CLI Arguments",
+        "tests": "283",
+        "assertions": "2915",
+        "errors": "3",
+        "failures": "15",
+        "skipped": "0",
+        "time": "247.966489"
+      },
+      "unsuccessful": [
+        {
+          "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+          "test": "test_dashboard_posting_range_reuses_bounded_analyses_and_matches_ar_ap_workspace with data set \"overlapping\"",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+          "test": "test_closed_dp_zero_is_included_while_unsupported_open_dp_retains_labeled_subtotal",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+          "test": "test_financial_dashboard_defaults_to_source_date_preserves_drillthrough_and_closing_guard",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+          "test": "test_financial_dashboard_keeps_portfolio_cutoff_separate_from_bank_statement_period",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\ArWorkspaceV2Test",
+          "test": "test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\ArWorkspaceV2Test",
+          "test": "test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\ApWorkspaceV2Test",
+          "test": "test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\ApWorkspaceV2Test",
+          "test": "test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankGroupedMatchingTest",
+          "test": "test_fee_group_moves_an_existing_wrong_provisional_reservation_and_only_uses_each_line_once",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankGroupedMatchingTest",
+          "test": "test_refresh_reloads_members_after_releasing_an_obsolete_group",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDocumentIssuesTest",
+          "test": "test_opposite_matches_come_from_signed_analysis_and_either_side_can_match_first",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+          "test": "test_unexpected_matching_failure_records_the_phase_without_logging_source_data",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+          "test": "test_unclaimed_human_hold_survives_rerun_and_cannot_be_dismissed_by_maker",
+          "status": "error",
+          "type": "Illuminate\\Database\\Eloquent\\ModelNotFoundException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_one_full_hash_is_shared_only_within_one_consistent_read",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_foreign_namespace_insert_cannot_hide_behind_a_shared_fingerprint",
+          "status": "error",
+          "type": "Illuminate\\Database\\QueryException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_failure_discards_scope_and_immutable_update_guard_remains",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_ready_page_hashes_metadata_once_and_keeps_financial_state",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_savepoint_rollback_cannot_keep_a_rolled_back_row_fingerprint",
+          "status": "error",
+          "type": "Illuminate\\Database\\QueryException"
+        }
+      ]
+    },
+    {
+      "artifact": "baseline-regressions.txt",
+      "sha256": "9e67c3039c7ec78011b3e12856294a07e46a39a4275ec955c6e83782dbb8cb9c"
+    },
+    {
+      "artifact": "baseline-regressions.xml",
+      "sha256": "ca8e1824d75299a076b78583cbbf12fb76c557b18c0a960d86ad6a54a0becacc",
+      "suite": {
+        "name": "CLI Arguments",
+        "tests": "20",
+        "assertions": "304",
+        "errors": "4",
+        "failures": "12",
+        "skipped": "0",
+        "time": "23.788654"
+      },
+      "unsuccessful": [
+        {
+          "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+          "test": "test_dashboard_posting_range_reuses_bounded_analyses_and_matches_ar_ap_workspace with data set \"overlapping\"",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+          "test": "test_closed_dp_zero_is_included_while_unsupported_open_dp_retains_labeled_subtotal",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+          "test": "test_financial_dashboard_keeps_portfolio_cutoff_separate_from_bank_statement_period",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\ArWorkspaceV2Test",
+          "test": "test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\ArWorkspaceV2Test",
+          "test": "test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\ApWorkspaceV2Test",
+          "test": "test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\ApWorkspaceV2Test",
+          "test": "test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankGroupedMatchingTest",
+          "test": "test_fee_group_moves_an_existing_wrong_provisional_reservation_and_only_uses_each_line_once",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankGroupedMatchingTest",
+          "test": "test_refresh_reloads_members_after_releasing_an_obsolete_group",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+          "test": "test_unexpected_matching_failure_records_the_phase_without_logging_source_data",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+          "test": "test_unclaimed_human_hold_survives_rerun_and_cannot_be_dismissed_by_maker",
+          "status": "error",
+          "type": "Illuminate\\Database\\Eloquent\\ModelNotFoundException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_one_full_hash_is_shared_only_within_one_consistent_read",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_foreign_namespace_insert_cannot_hide_behind_a_shared_fingerprint",
+          "status": "error",
+          "type": "Illuminate\\Database\\QueryException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_failure_discards_scope_and_immutable_update_guard_remains",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_ready_page_hashes_metadata_once_and_keeps_financial_state",
+          "status": "error",
+          "type": "Error"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_savepoint_rollback_cannot_keep_a_rolled_back_row_fingerprint",
+          "status": "error",
+          "type": "Illuminate\\Database\\QueryException"
+        }
+      ]
+    },
+    {
+      "artifact": "baseline-regressions-followup.txt",
+      "sha256": "b0b81bb05fe1f5305a11bbe8c4f0c4c0d82b8c553f38a11f52aada43d6c7c17a"
+    },
+    {
+      "artifact": "baseline-regressions-followup.xml",
+      "sha256": "6776a0f073d46d31b6c532b01be188f630008b4e2b88b480f000db142c97c3a5",
+      "suite": {
+        "name": "CLI Arguments",
+        "tests": "8",
+        "assertions": "69",
+        "errors": "3",
+        "failures": "4",
+        "skipped": "0",
+        "time": "7.888903"
+      },
+      "unsuccessful": [
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_one_full_hash_is_shared_only_within_one_consistent_read",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_foreign_namespace_insert_cannot_hide_behind_a_shared_fingerprint",
+          "status": "error",
+          "type": "Illuminate\\Database\\QueryException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_failure_discards_scope_and_immutable_update_guard_remains",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_ready_page_hashes_metadata_once_and_keeps_financial_state",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+          "test": "test_savepoint_rollback_cannot_keep_a_rolled_back_row_fingerprint",
+          "status": "error",
+          "type": "Illuminate\\Database\\QueryException"
+        },
+        {
+          "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+          "test": "test_unexpected_matching_failure_records_the_phase_without_logging_source_data",
+          "status": "failure",
+          "type": "PHPUnit\\Framework\\ExpectationFailedException"
+        },
+        {
+          "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+          "test": "test_unclaimed_human_hold_survives_rerun_and_cannot_be_dismissed_by_maker",
+          "status": "error",
+          "type": "Illuminate\\Database\\Eloquent\\ModelNotFoundException"
+        }
+      ]
+    }
+  ]
+}

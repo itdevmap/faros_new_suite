@@ -1,0 +1,62 @@
+[
+    {
+        "read": "history",
+        "kind": "original",
+        "ms": 306.02,
+        "same_result": true,
+        "plan": [
+            {
+                "table": "audit_events",
+                "type": "ALL",
+                "key": null,
+                "rows": "30567",
+                "Extra": "Using where"
+            }
+        ]
+    },
+    {
+        "read": "history",
+        "kind": "indexed",
+        "ms": 19.3,
+        "same_result": true,
+        "plan": [
+            {
+                "table": "audit_events",
+                "type": "ALL",
+                "key": null,
+                "rows": "30567",
+                "Extra": "Using where"
+            }
+        ]
+    },
+    {
+        "read": "ar_stamp",
+        "kind": "original",
+        "ms": 93.44,
+        "same_result": true,
+        "plan": [
+            {
+                "table": "audit_events",
+                "type": "range",
+                "key": "v2_audit_action_sequence_company",
+                "rows": "3743",
+                "Extra": "Using where; Using index"
+            }
+        ]
+    },
+    {
+        "read": "ar_stamp",
+        "kind": "indexed",
+        "ms": 2.01,
+        "same_result": true,
+        "plan": [
+            {
+                "table": "audit_events",
+                "type": "range",
+                "key": "v2_audit_action_sequence_company",
+                "rows": "3743",
+                "Extra": "Using where; Using index"
+            }
+        ]
+    }
+]

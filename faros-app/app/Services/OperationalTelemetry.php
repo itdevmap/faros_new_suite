@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\{Cache, DB, Log};
 /** Operational metadata only. No URLs, SQL, binds, provider bodies or financial amounts. */
 class OperationalTelemetry
 {
-    private const KEYS = ['event','request_id','job_id','run_id','company_id','source_id','account_id','environment','company_db_hash','period_start','period_end','processing_type','route','method','status','started_at','completed_at','duration_ms','query_count','query_ms','sap_ms','queue_wait_ms','processed','matched','review','failed','reason','attempt','view','view_phase','view_over_budget'];
+    private const KEYS = ['event','request_id','job_id','run_id','company_id','source_id','account_id','environment','company_db_hash','period_start','period_end','processing_type','route','method','status','started_at','completed_at','duration_ms','query_count','query_ms','slow_query_ms','slow_query_table','slow_query_shape','sap_ms','queue_wait_ms','processed','matched','review','failed','reason','attempt','view','view_phase','view_over_budget'];
 
     private function key(): string
     {

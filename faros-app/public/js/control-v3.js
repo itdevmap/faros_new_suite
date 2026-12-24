@@ -75,7 +75,7 @@ export async function mount(root){
         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js?v=20261221-summary-recovery')).mount(root);
         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
-        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261224-explicit-single')).mount(root);
+        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261224-bank-flow-audit')).mount(root);
         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
         if(root.querySelector('[data-cash-operations]'))(await import('./wc-operations.js')).mount(root);
         root.dataset.ready='true';

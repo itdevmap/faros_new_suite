@@ -198,9 +198,7 @@ export function mountBankDocuments(root) {
             options.method='POST';options.headers['Content-Type']='application/x-www-form-urlencoded';options.body=parameters;
         } else url.search=parameters.toString();
         const activeController = controller;
-        const preparationDeadline = Date.now() + 600000;
-        // A worker may legitimately spend several minutes authenticating a large source.
-        // Bound each HTTP request separately; do not abort healthy 202 preparation at 60s.
+        // The catalogue is read directly; do not poll the display worker.
         const waitForVisible = () => new Promise((resolve, reject) => {
             if (!document.hidden) { resolve(); return; }
             const clean = () => { document.removeEventListener('visibilitychange', visible); activeController.signal.removeEventListener('abort', aborted); };
@@ -211,25 +209,14 @@ export function mountBankDocuments(root) {
             activeController.signal.addEventListener('abort', aborted, {once:true});
         });
         try {
-            let response, data, attempts = 0;
-            do {
-                await waitForVisible();
-                if (!current() || own !== requestId) return;
-                if (Date.now() >= preparationDeadline) throw new Error('Persiapan bukti belum selesai. Periksa status worker rekonsiliasi, lalu coba lagi. Pilihan alokasi tetap tersimpan.');
-                response = await fetch(url, {...options, signal:AbortSignal.any([activeController.signal, AbortSignal.timeout(20000)])});
-                if (response.status === 409) throw new Error('Sumber berubah. Muat ulang halaman sebelum memilih dokumen.');
-                data = await response.json();
-                if (!current() || own !== requestId) return;
-                if (!response.ok) throw new Error(data.message || 'Dokumen belum dapat dimuat. Periksa sumber dan hak akses.');
-                if (form.dataset.sourceRevision && data.source_revision !== form.dataset.sourceRevision) throw new Error('Sumber berubah. Muat ulang halaman sebelum memilih dokumen.');
-                if (response.status === 202 && data.pending) {
-                    feedback('Bukti sumber sedang disiapkan oleh worker. Dokumen akan muncul otomatis.', false);
-                    if (++attempts > 240) throw new Error('Bukti belum siap. Pastikan worker rekonsiliasi aktif, lalu coba lagi. Pilihan alokasi tetap tersimpan.');
-                    await new Promise(resolve => setTimeout(resolve, 2000));
-                    if (!current() || own !== requestId) return;
-                    if (activeController.signal.aborted) throw new DOMException('Preparation timed out', 'AbortError');
-                }
-            } while (response.status === 202 && data.pending);
+            await waitForVisible();
+            if (!current() || own !== requestId) return;
+            const response = await fetch(url, {...options, signal:AbortSignal.any([activeController.signal, AbortSignal.timeout(60000)])});
+            if (response.status === 409) throw new Error('Sumber berubah. Muat ulang halaman sebelum memilih dokumen.');
+            const data = await response.json();
+            if (!current() || own !== requestId) return;
+            if (!response.ok || response.status === 202) throw new Error(data.message || 'Bukti dokumen belum dapat dibaca. Coba lagi; pilihan alokasi tetap tersimpan.');
+            if (form.dataset.sourceRevision && data.source_revision !== form.dataset.sourceRevision) throw new Error('Sumber berubah. Muat ulang halaman sebelum memilih dokumen.');
             if (!Array.isArray(data.rows)) throw new Error(data.message || 'Dokumen belum dapat dimuat. Periksa sumber dan hak akses.');
             if (groupCandidate) applyGroupSelection(data);
             feedback();

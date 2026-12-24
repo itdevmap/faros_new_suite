@@ -2,6 +2,8 @@
 
 **IMPLEMENTED** untuk upload, parsing dan approval. Cakupan OCR setiap penerbit **NOT VERIFIED**.
 
+Pembaca status dokumen membatasi audit pada ID receipt/snapshot yang diperlukan, mengurutkan sequence secara eksplisit, dan memakai indeks entity-first bila tersedia. Verifikasi checksum, signature serta pemisahan tugas tetap berlaku. [Hasil HTTP Inbox, Review & Approval, Riwayat dan persiapan indeks server](../reviews/full-request-performance-2026-12-24.md).
+
 **Inbox Masuk** menampilkan dokumen bank yang masih dipindai, perlu diproses, siap diajukan, atau dikembalikan untuk diperbaiki. Pilihan **Jenis dokumen** menyediakan Bank dan Kartu Kredit sesuai izin. **Upload Dokumen**, **Email Gmail**, dan pemeriksaan dokumen dibuka sebagai modal.
 
 1. Di dialog **Upload Dokumen** atau halaman **Upload Manual**, cocokkan nomor lengkap pada pilihan **Master Rekening Bank** dengan rekening koran. Pilihan hanya memuat rekening aktif yang dapat diunggah pada perusahaan dan sumber terpilih. Unggah PDF, CSV atau XLSX sesuai batas intake. Attachment juga dapat berasal dari [Email Inbox](email.md).

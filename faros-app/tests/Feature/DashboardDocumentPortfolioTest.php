@@ -135,7 +135,7 @@ class DashboardDocumentPortfolioTest extends TestCase
     }
     public function test_financial_dashboard_defaults_to_source_date_preserves_drillthrough_and_closing_guard():void{
         $this->analyze();$this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);$response=$this->get('/dashboard')->assertOk()->assertSee('data-dashboard-document-portfolios',false)->assertSee('Saldo invoice SAP saat snapshot')->assertDontSee('name="monitoring"',false);
-        $page=$response->viewData('dashboardPage');$this->assertSame('2026-11-02',$page['input']['cutoff']);$this->assertSame($this->source->id,$page['input']['source_id']);$this->assertSame('0.0000',$page['metrics']['ap']);$this->assertSame('invoice',$page['metrics']['progress'][2]['unit']);$this->assertSame(0,$page['metrics']['ready']);
+        $page=$response->viewData('dashboardPage');$this->assertSame('2026-11-02',$page['input']['cutoff']);$this->assertSame($this->source->id,$page['input']['source_id']);$this->assertSame('0.0000',$page['metrics']['ap']);$this->assertSame('invoice',$page['metrics']['progress'][2]['unit']);$this->assertNull($page['metrics']['ready']);$this->assertTrue($response->viewData('dashboardDisplay')['summary']);
         $this->get('/dashboard?monitoring=0&cutoff=2026-11-03')->assertOk()->assertSee('Analisis pada sumber')->assertViewHas('dashboardPage',fn($p)=>$p['metrics']['ap']===null);
         $this->get('/dashboard?monitoring=0&cutoff=2026-11-03&period_start=2026-11-04')->assertSessionHasErrors('cutoff');
         $this->get('/dashboard?monitoring=0&cutoff=2026-02-31')->assertSessionHasErrors('cutoff');

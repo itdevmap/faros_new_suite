@@ -11,12 +11,12 @@ use DomainException;
 /** Presents already authorized evidence; never substitutes preview data. */
 class OperationalDashboard
 {
-    public function build(User $actor, ?array $analysis, array $input, bool $prepareDocuments = false): array
+    public function build(User $actor, ?array $analysis, array $input, bool $prepareDocuments = false, bool $includeCash = true): array
     {
         $cash = null;
         $cashStatus = 'Bukti Working Capital belum tersedia';
         $ids = $input['company_ids'] ?? [];
-        if ($analysis && $ids && collect($ids)->every(fn ($id) => app(AccessControl::class)->allows($actor, 'working_capital.view', (int) $id))) {
+        if ($includeCash && $analysis && $ids && collect($ids)->every(fn ($id) => app(AccessControl::class)->allows($actor, 'working_capital.view', (int) $id))) {
             $asOf = C::parse($input['cutoff'], 'Asia/Jakarta');
             $cutoff = $asOf->dayOfWeekIso === 7 ? $asOf : $asOf->startOfWeek()->subDay();
             try {
@@ -44,7 +44,7 @@ class OperationalDashboard
         // Finish the expensive manifest verification before the first signed
         // component-view audit takes the shared audit-stream lock.
         if ($analysis && $ids) {
-            $difference = app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($actor, array_replace($input,['balance_date_mode'=>'latest_available']));
+            $difference = InlineDisplayRead::defer(fn () => app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($actor, array_replace($input,['balance_date_mode'=>'latest_available'])));
             $dashboard['bank_difference_evidence'] = $difference;
             $dashboard['bank_difference'] = $difference['value'];
         }

@@ -66,9 +66,20 @@ export function mountBankWorkbench(root) {
             if (!current()) return;
             const automation = data.automation?.status || 'disabled';
             if (data.status === 'failed') { retryMode = automatic || candidateOnly ? 'start' : 'reload'; retryExplicit = true; show(data.error_message || 'Pencarian gagal. Periksa bukti sebelum mencoba lagi.', true); return; }
+            if (data.status === 'queued' && ['paused', 'stopping', 'unresponsive', 'unavailable'].includes(data.worker_state)) {
+                retryMode = 'status';
+                const messages = {
+                    paused: 'Worker matching dinonaktifkan. Aktifkan melalui Koneksi SAP & Sync, lalu periksa lagi. Permintaan tetap tersimpan.',
+                    stopping: 'Worker sedang dihentikan. Tunggu sampai selesai, aktifkan kembali, lalu periksa lagi. Permintaan tetap tersimpan.',
+                    unresponsive: 'Worker tidak merespons. Minta administrator memeriksa proses, lalu periksa lagi. Permintaan tetap tersimpan.',
+                    unavailable: 'Worker matching belum siap. Periksa konfigurasi antrean, lalu periksa lagi. Permintaan tetap tersimpan.',
+                };
+                show(messages[data.worker_state], true);
+                return;
+            }
             if (data.status === 'completed' && waitOnly && !['queued', 'preparing_review', 'approving'].includes(automation)) { dispose(); root.querySelector('[data-refresh-preview]')?.click(); return; }
             if (automation === 'blocked') { retryMode = 'start'; retryExplicit = true; show('Persiapan review otomatis tertahan. Bukti, izin, hold, atau kebijakan perlu diperiksa.', true); return; }
-            if (data.status === 'completed' && automation === 'completed') {
+            if (data.status === 'completed' && ['completed', 'not_requested', 'disabled'].includes(automation)) {
                 show('Pemeriksaan sistem selesai. Memuat status terbaru…');
                 dispose();
                 root.querySelector('[data-refresh-preview]')?.click();

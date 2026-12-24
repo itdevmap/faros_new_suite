@@ -56,7 +56,7 @@ class DashboardDocumentPortfolio
                 foreach($f['company_ids'] as $id){if(!app(AccessControl::class)->allows($actor,$module.'.view',$id)){$out[$module]['status']='NOT_AUTHORIZED';continue 2;}}
                 $out[$module]=$this->module($actor,$f,$module,prepare:$prepare);
             }
-            app(AuditTrailService::class)->append('reports','reports.document_portfolio_viewed','dashboard',actorId:$actor->id,after:['environment'=>$f['environment'],'counts'=>['ar_sources'=>$out['ar']['verified_sources'],'ap_sources'=>$out['ap']['verified_sources']]]);
+            DB::afterCommit(fn () => app(AuditTrailService::class)->append('reports','reports.document_portfolio_viewed','dashboard',actorId:$actor->id,after:['environment'=>$f['environment'],'counts'=>['ar_sources'=>$out['ar']['verified_sources'],'ap_sources'=>$out['ap']['verified_sources']]]));
             return $out;
         },3);
     }

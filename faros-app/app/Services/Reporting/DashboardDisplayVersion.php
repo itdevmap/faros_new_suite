@@ -119,11 +119,20 @@ class DashboardDisplayVersion
             // once, rather than executing an IN/UNION per unrelated audit row.
             $entitySet=DB::query()->fromSub($auditEntities,'audit_candidates')->select('evidence_entity')->distinct();
             $proofs = app(DisplayAuditQuery::class);
-            $workflow = ($this->guards['audit'] ?? false)
-                ? $proofs->sequences($companies, $entities, clone $entitySet)
-                : $proofs->actions()->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereIn('entity_id', $entities)
+            if ($this->guards['audit'] ?? false) {
+                // A conservative superset invalidates on every relevant action,
+                // including cross-company evidence, without the correlated entity UNION.
+                // Counts still detect lower-sequence inserts; financial proofs and ACLs
+                // are verified by their original readers, independently of this UI stamp.
+                $workflow = $proofs->actions();
+                if (DB::getDriverName() === 'mysql' && Schema::hasIndex('audit_events', 'v2_audit_action_sequence_company')) {
+                    $workflow->useIndex('v2_audit_action_sequence_company');
+                }
+            } else {
+                $workflow = $proofs->actions()->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereIn('entity_id', $entities)
                     ->orWhereExists(DB::query()->fromSub($entitySet, 'display_entities')->selectRaw('1')
                         ->whereColumn('display_entities.evidence_entity', 'audit_events.entity_id')));
+            }
             $parts['workflow_proofs'] = $this->digest('audit_events', $workflow);
             // File-backed opening evidence and original uploads must invalidate a
             // display when removed/changed, even without a business DB mutation.
@@ -152,7 +161,7 @@ class DashboardDisplayVersion
             }
         }
         foreach (['Services', 'Models', 'Support'] as $directory) {
-            foreach (File::allFiles(app_path($directory)) as $file) { $parts['code'][$file->getRelativePathname().'|'.$directory] = hash_file('sha256', $file->getPathname()); }
+            foreach (app(\App\Support\DisplayCodeDependencies::class)->directory($directory) as $file) { $parts['code'][$file['relative'].'|'.$directory] = $file['hash']; }
         }
         if ($consolidation) {
             return app(\App\Services\Reconciliation\MatchingEvidence::class)->hash($parts);

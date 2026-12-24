@@ -21,7 +21,7 @@ class MatchingEvidence
         $records = app(BankDisplayReadScope::class)->remember('latest-audit-records:'.$action, fn () => collect());
         $missing = $ids->reject(fn ($id) => $records->has($id))->values();
         if ($missing->isNotEmpty()) {
-            $latest=\Illuminate\Support\Facades\DB::table('audit_events')->selectRaw('entity_id,MAX(sequence) AS latest_sequence')->where('action',$action)->whereIn('entity_id',$missing)->groupBy('entity_id');
+            $latest=app(\App\Services\AuditReadIndex::class)->prefer(\Illuminate\Support\Facades\DB::table('audit_events'), 'audit_entity_action_sequence')->selectRaw('entity_id,MAX(sequence) AS latest_sequence')->where('action',$action)->whereIn('entity_id',$missing)->groupBy('entity_id');
             $loaded=\Illuminate\Support\Facades\DB::table('audit_events as proof')->joinSub($latest,'latest_proof',fn($join)=>$join->on('proof.sequence','=','latest_proof.latest_sequence'))->get(['proof.*'])->keyBy('entity_id');
             foreach ($missing as $id) {
                 $records->put($id, $loaded->get($id));
@@ -45,7 +45,7 @@ class MatchingEvidence
     {
         // Optional raw record comes from latestRecords in this same read transaction.
         // Authenticate every signature; this is batching, never a persisted trust cache.
-        $event = $record ? (new AuditEvent)->newFromBuilder((array) $record) : AuditEvent::where('action', $action)->where('entity_id', $id)->orderByDesc('sequence')->first();
+        $event = $record ? (new AuditEvent)->newFromBuilder((array) $record) : app(\App\Services\AuditReadIndex::class)->prefer(AuditEvent::query(), 'audit_entity_action_sequence')->where('action', $action)->where('entity_id', $id)->orderByDesc('sequence')->first();
         if (! $event || $event->action !== $action || $event->entity_id !== $id
             || ! hash_equals($event->after_data['checksum'] ?? '', $hash)
             || ! app(AuditTrailService::class)->authenticateRecord($event->getRawOriginal())) {

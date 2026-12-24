@@ -20,6 +20,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(SapLocalCurrency::class);
+        $this->app->scoped(\App\Support\DisplayCodeDependencies::class);
+        $this->app->scoped(\App\Services\AuditReadIndex::class);
         $this->app->scoped(\App\Services\Sap\CurrentSapDocuments::class);
         $this->app->scoped(\App\Services\Reconciliation\AnalysisResultRecords::class);
         $this->app->scoped(\App\Services\Reconciliation\BankCandidateRecords::class);
@@ -41,6 +43,10 @@ class AppServiceProvider extends ServiceProvider
         \Illuminate\Support\Facades\DB::connection()->beforeExecuting(fn()=>app(\App\Services\ManagedJobLease::class)->pulse());
         \Illuminate\Support\Facades\DB::listen(function ($event) {
             if (preg_match('/^\s*(ALTER|CREATE|DROP|RENAME|TRUNCATE)\b/i', $event->sql)
+                && app()->resolved(\App\Services\AuditReadIndex::class)) {
+                app(\App\Services\AuditReadIndex::class)->forget();
+            }
+            if (preg_match('/^\s*(ALTER|CREATE|DROP|RENAME|TRUNCATE)\b/i', $event->sql)
                 && app()->resolved(\App\Services\Reconciliation\BoundedEvidenceQuery::class)) {
                 app(\App\Services\Reconciliation\BoundedEvidenceQuery::class)->forgetSchema();
             }
@@ -48,6 +54,12 @@ class AppServiceProvider extends ServiceProvider
             app(\App\Services\ManagedJobLease::class)->query((float)$event->time);
             if (app()->bound('faros.request.timing')) {
                 $timing=app('faros.request.timing'); $timing->queries++; $timing->queryMs+=(float)$event->time;
+                if ((float) $event->time > ($timing->slowQueryMs ?? 0)) {
+                    $timing->slowQueryMs = (float) $event->time;
+                    preg_match('/\b(?:from|into|update)\s+[`"]?([a-z_]+)/i', $event->sql, $queryTable);
+                    $timing->slowQueryTable = $queryTable[1] ?? 'other';
+                    $timing->slowQueryShape = hash('sha256', $event->sql);
+                }
             }
         });
         foreach([\Illuminate\Database\Events\TransactionRolledBack::class] as $transactionEvent){

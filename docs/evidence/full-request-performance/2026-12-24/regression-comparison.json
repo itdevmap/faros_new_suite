@@ -1,0 +1,113 @@
+{
+  "provenance": "Baseline loads pre-edit class backups without replacing the active web checkout. BankWorkspaceProjection reconstructed by removing only the three owned cache-only lines, retaining preexisting lock change. Remaining concurrent source retained.",
+  "cases": [
+    {
+      "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+      "test": "test_dashboard_posting_range_reuses_bounded_analyses_and_matches_ar_ap_workspace with data set \"overlapping\"",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+      "test": "test_closed_dp_zero_is_included_while_unsupported_open_dp_retains_labeled_subtotal",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+      "test": "test_financial_dashboard_defaults_to_source_date_preserves_drillthrough_and_closing_guard",
+      "result": "failure",
+      "baseline": "native_summary_contract_updated_and_rerun_passed"
+    },
+    {
+      "class": "Tests\\Feature\\DashboardDocumentPortfolioTest",
+      "test": "test_financial_dashboard_keeps_portfolio_cutoff_separate_from_bank_statement_period",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "test": "test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\ArWorkspaceV2Test",
+      "test": "test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\ApWorkspaceV2Test",
+      "test": "test_native_canonical_dashboard_has_scoped_cards_table_candidates_and_separated_statuses",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\ApWorkspaceV2Test",
+      "test": "test_ambiguous_unapplied_group_requires_review_keeps_source_open_and_blocks_duplicate_future_receipt",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\BankGroupedMatchingTest",
+      "test": "test_fee_group_moves_an_existing_wrong_provisional_reservation_and_only_uses_each_line_once",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\BankGroupedMatchingTest",
+      "test": "test_refresh_reloads_members_after_releasing_an_obsolete_group",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\BankDocumentIssuesTest",
+      "test": "test_opposite_matches_come_from_signed_analysis_and_either_side_can_match_first",
+      "result": "failure",
+      "baseline": "session_extension_removed_and_validation_regression_rerun_passed"
+    },
+    {
+      "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+      "test": "test_unexpected_matching_failure_records_the_phase_without_logging_source_data",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\SmartBankMatchingV2Test",
+      "test": "test_unclaimed_human_hold_survives_rerun_and_cannot_be_dismissed_by_maker",
+      "result": "error",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "test": "test_one_full_hash_is_shared_only_within_one_consistent_read",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "test": "test_foreign_namespace_insert_cannot_hide_behind_a_shared_fingerprint",
+      "result": "error",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "test": "test_failure_discards_scope_and_immutable_update_guard_remains",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "test": "test_ready_page_hashes_metadata_once_and_keeps_financial_state",
+      "result": "failure",
+      "baseline": "reproduced_with_prechange_classes"
+    },
+    {
+      "class": "Tests\\Feature\\BankDisplayReadScopeTest",
+      "test": "test_savepoint_rollback_cannot_keep_a_rolled_back_row_fingerprint",
+      "result": "error",
+      "baseline": "reproduced_with_prechange_classes"
+    }
+  ]
+}

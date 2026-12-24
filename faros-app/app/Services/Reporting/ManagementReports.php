@@ -268,36 +268,9 @@ class ManagementReports
                 }$documents[] = $d;
             }
         }
-        $cases = ReconciliationCase::whereIn('company_id', $p['company_ids'])->where('environment', $p['environment'])->where('currency_code', $p['currency'])->whereIn('module', $modules)->when($p['source_id'] ?? null, fn ($q, $id) => $q->where('sap_data_source_id', $id))->when($p['bank_account_id'] ?? null, fn ($q, $id) => $q->where('bank_account_id', $id))->where('cutoff', '<=', $p['cutoff'])->where(fn ($q) => $q->where('status', '!=', 'approved')->orWhere('cutoff', '>=', $p['period_start']))->orderBy('id')->limit(1001)->get();
-        if ($cases->count() > 1000) {
-            throw new DomainException('REPORT_WORKFLOW_LIMIT');
-        }
-        foreach ($cases as $case) {
-            $this->caseProof($case);
-            $payload = $case->payload;
-            foreach ($payload['company_ids'] ?? [$case->company_id] as $member) {
-                if ($kind === null) {
-                    $this->scope($u, [(int) $member]);
-                } else {
-                    app(ReportRegistry::class)->authorize($u, $kind, [(int) $member]);
-                }
-                $accessMembers[] = (int) $member;
-            }
-            $events = AuditEvent::where('entity_id', $case->id)->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.approved', 'recon.returned'])->orderBy('sequence')->get();
-            $timestamps = [];
-            foreach ($events as $e) {
-                if (! app(AuditTrailService::class)->authenticate($e->id)) {
-                    throw new DomainException('REPORT_WORKFLOW_INTEGRITY');
-                }$timestamps[substr($e->action, 6)] = $e->occurred_at;
-            }
-            $start = C::parse($timestamps['created'], 'UTC');
-            $end = isset($timestamps['approved']) ? C::parse($timestamps['approved'], 'UTC') : $captured;
-            $hours = round(max(0, $start->diffInSeconds($end, false)) / 3600, 2);
-            $sla[] = ['case_id' => $case->id, 'company_id' => $case->company_id, 'module' => $case->module, 'status' => $case->status, 'cutoff' => $case->cutoff, 'elapsed_hours' => $hours, 'threshold_hours' => $p['sla_hours'], 'breached' => $hours > $p['sla_hours'], 'timestamps' => $timestamps];
-            if ($case->status !== 'approved') {
-                $exceptions[] = ['company_id' => $case->company_id, 'module' => $case->module, 'entity_id' => $case->id, 'reason' => 'WORKFLOW_'.strtoupper($case->status)];
-            }
-        }
+        [$sla, $workflowExceptions, $workflowAccess] = $this->workflows($u, $p, $kind, $modules, $captured);
+        $exceptions = array_merge($exceptions, $workflowExceptions);
+        $accessMembers = array_merge($accessMembers, $workflowAccess);
         foreach ($p['company_ids'] as $id) {
             $bs = array_values(array_filter($banks, fn ($b) => $b['company_id'] === $id));
             $ds = array_values(array_filter($documents, fn ($d) => $d['company_id'] === $id));
@@ -331,6 +304,56 @@ class ManagementReports
         sort($accessMembers);
 
         return ['access_company_ids' => $accessMembers, 'version' => 'MGMT10.1', 'parameters' => $p, 'captured_at' => $captured->format('Y-m-d H:i:s.u'), 'scope_note' => 'Active same-currency bank accounts and selected AR/AP control per active source only; no statutory/global closing certification. Workflow/capture state is current, financial cutoff is explicit.', 'companies' => $companies, 'banks' => $banks, 'documents' => $documents, 'exceptions' => $exceptions, 'sla' => $sla, 'totals' => $totals, 'ready_companies' => count(array_filter($companies, fn ($c) => $c['status'] === 'READY_IN_SELECTED_SCOPE'))];
+    }
+
+    /** Signed local workflow activity; no SAP payload scan or full report calculation. */
+    public function dashboardActivity(User $actor, array $input): array
+    {
+        $p = $this->parameters($actor, $input);
+        if (isset($input['source_id'])) { $p['source_id'] = (int) $input['source_id']; }
+        return DB::transaction(function () use ($actor, $p) {
+            [$sla, $exceptions, $access] = $this->workflows($actor, $p, null, ['bank', 'ar', 'ap'], C::now('UTC'));
+            return ['version' => 'DASHBOARD_NATIVE_SUMMARY1', 'parameters' => $p,
+                'access_company_ids' => array_values(array_unique($access)), 'banks' => [], 'documents' => [],
+                'companies' => [], 'totals' => [], 'ready_companies' => null, 'sla' => $sla, 'exceptions' => $exceptions];
+        });
+    }
+
+    private function workflows(User $u, array $p, ?string $kind, array $modules, C $captured): array
+    {
+        $sla = $exceptions = [];
+        $accessMembers = $p['company_ids'];
+        $cases = ReconciliationCase::whereIn('company_id', $p['company_ids'])->where('environment', $p['environment'])->where('currency_code', $p['currency'])->whereIn('module', $modules)->when($p['source_id'] ?? null, fn ($q, $id) => $q->where('sap_data_source_id', $id))->when($p['bank_account_id'] ?? null, fn ($q, $id) => $q->where('bank_account_id', $id))->where('cutoff', '<=', $p['cutoff'])->where(fn ($q) => $q->where('status', '!=', 'approved')->orWhere('cutoff', '>=', $p['period_start']))->orderBy('id')->limit(1001)->get();
+        if ($cases->count() > 1000) {
+            throw new DomainException('REPORT_WORKFLOW_LIMIT');
+        }
+        foreach ($cases as $case) {
+            $this->caseProof($case);
+            $payload = $case->payload;
+            foreach ($payload['company_ids'] ?? [$case->company_id] as $member) {
+                if ($kind === null) {
+                    $this->scope($u, [(int) $member]);
+                } else {
+                    app(ReportRegistry::class)->authorize($u, $kind, [(int) $member]);
+                }
+                $accessMembers[] = (int) $member;
+            }
+            $events = AuditEvent::where('entity_id', $case->id)->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.approved', 'recon.returned'])->orderBy('sequence')->get();
+            $timestamps = [];
+            foreach ($events as $e) {
+                if (! app(AuditTrailService::class)->authenticate($e->id)) {
+                    throw new DomainException('REPORT_WORKFLOW_INTEGRITY');
+                }$timestamps[substr($e->action, 6)] = $e->occurred_at;
+            }
+            $start = C::parse($timestamps['created'], 'UTC');
+            $end = isset($timestamps['approved']) ? C::parse($timestamps['approved'], 'UTC') : $captured;
+            $hours = round(max(0, $start->diffInSeconds($end, false)) / 3600, 2);
+            $sla[] = ['case_id' => $case->id, 'company_id' => $case->company_id, 'module' => $case->module, 'status' => $case->status, 'cutoff' => $case->cutoff, 'elapsed_hours' => $hours, 'threshold_hours' => $p['sla_hours'], 'breached' => $hours > $p['sla_hours'], 'timestamps' => $timestamps];
+            if ($case->status !== 'approved') {
+                $exceptions[] = ['company_id' => $case->company_id, 'module' => $case->module, 'entity_id' => $case->id, 'reason' => 'WORKFLOW_'.strtoupper($case->status)];
+            }
+        }
+        return [$sla, $exceptions, $accessMembers];
     }
 
     private function caseProof(ReconciliationCase $c): void

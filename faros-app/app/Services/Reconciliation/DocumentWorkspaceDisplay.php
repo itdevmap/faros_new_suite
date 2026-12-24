@@ -152,11 +152,14 @@ class DocumentWorkspaceDisplay
         // On the guarded append-only audit table every additional relevant
         // proof changes this stamp. Mutable parent/run state stays fully bound.
         $auditGuarded = app(\App\Services\Reporting\DashboardVersionGuards::class)->read()['audit'];
+        if ($auditGuarded) {
+            app(\App\Services\AuditReadIndex::class)->prefer($proofs, 'v2_audit_action_sequence_company');
+        }
         $parts['proofs'] = $auditGuarded
             ? ['append-only-audit-v1', (array) $proofs->selectRaw('COUNT(*) AS total, MAX(sequence) AS last_sequence')->first()]
             : $this->stamp($proofs, ['sequence', 'event_hash']);
         $rights=[];foreach(['view','reconcile','submit','review','approve'] as $r)$rights[$r]=$access->companyIds($actor,$module.'.'.$r);
-        $files=[];foreach(['Services','Models','Support','Casts'] as $dir)if(is_dir(app_path($dir)))foreach(File::allFiles(app_path($dir)) as $file)$files[$file->getPathname()]=hash_file('sha256',$file->getPathname());ksort($files);
+        $files=[];foreach(['Services','Models','Support','Casts'] as $dir)if(is_dir(app_path($dir)))foreach(app(\App\Support\DisplayCodeDependencies::class)->directory($dir) as $path=>$file)$files[$path]=$file['hash'];ksort($files);
         return hash('sha256', serialize([app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'), $actor->id, $module, $sources->toArray(), $parts, $rights, $files, config('v2'), config('intake'), config('sap.local_currencies')]));
     }
 

@@ -24,6 +24,8 @@ class ManagementReportController extends Controller
     {
         if ($report === null && ($r->boolean('bank_difference_status')
             || ($r->query('tab', 'Ringkasan') === 'Ringkasan' && ! $r->boolean('details')))) {
+            $limit = (int) ini_get('max_execution_time');
+            if (!app()->runningInConsole() && $limit > 0 && $limit < 90) { set_time_limit(90); }
             return \App\Support\InlineDisplayRead::run(fn () => $this->renderPage($r, $report));
         }
 
@@ -58,6 +60,9 @@ class ManagementReportController extends Controller
                 $input = $svc->parameters($r->user(), $input);
                 $source=$r->validate(['source_id'=>'nullable|integer|min:1'])['source_id']??null;
                 if($source)$input['source_id']=(int)$source;
+                if ($tab === 'Ringkasan' && !$r->boolean('details')) {
+                    \App\Http\Middleware\RecoverableStartSession::releaseForDisplayRead($r);
+                }
                 if(!$r->filled('cutoff')&&!$r->filled('period_start')&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
                     $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),$input);
                     if($default){$input['cutoff']=$default;$input['period_start']=CarbonImmutable::parse($default)->startOfMonth()->toDateString();}
@@ -65,8 +70,8 @@ class ManagementReportController extends Controller
                 if ($bankStatus) {
                     $revision = $r->attributes->get('faros.context')['revision'] ?? '';
                     abort_unless(($r->query('source_revision') ?? '') === $revision, 409);
-                    $bank = app(BankDisplayReadScope::class)->run(fn () => app(DashboardBankDifference::class)
-                        ->read($r->user(), array_replace($input, ['balance_date_mode' => 'latest_available']), auditView: false));
+                    $bank = app(BankDisplayReadScope::class)->run(fn () => \App\Support\InlineDisplayRead::defer(fn () => app(DashboardBankDifference::class)
+                        ->read($r->user(), array_replace($input, ['balance_date_mode' => 'latest_available']), auditView: false)));
                     abort_if($bank['status'] === 'NOT_AUTHORIZED', 403);
 
                     return response()->json(app(DashboardPage::class)->bankCard($bank, $bank['value'], $input), 200, [
@@ -74,15 +79,15 @@ class ManagementReportController extends Controller
                     ]);
                 }
                 if ($tab === 'Ringkasan' && !$r->boolean('details')) {
-                    $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('financial', $r->user(), $input);
+                    $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('summary', $r->user(), $input);
                     $analysis = $dashboardDisplay['data']['analysis'] ?? null;
                     $displayStatus = $r->boolean('display_status');
                     // A ready report may still contain a deferred Bank-to-GL component.
                     // Refresh that cheap, authorized component on status GETs as well
                     // as page reads; never repeat the complete report calculation.
-                    if (!($displayStatus && $r->boolean('summary_only'))
+                    if (empty($dashboardDisplay['summary']) && !($displayStatus && $r->boolean('summary_only'))
                         && (empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']) || !empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']['pending']))) {
-                        $difference = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($r->user(),array_replace($input,['balance_date_mode'=>'latest_available'])));
+                        $difference = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>\App\Support\InlineDisplayRead::defer(fn()=>app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($r->user(),array_replace($input,['balance_date_mode'=>'latest_available']))));
                         $dashboardDisplay['bank_evidence']=$difference;
                         if (!empty($dashboardDisplay['data'])) {
                             $dashboardDisplay['data']['dashboard']['bank_difference_evidence']=$difference;
@@ -115,12 +120,12 @@ class ManagementReportController extends Controller
 
         if (! $report && $tab === 'Ringkasan' && ! $r->boolean('details')) {
             $dashboardWorkspace = true;
-            $dashboard = $dashboardDisplay['data']['dashboard'] ?? app(OperationalDashboard::class)->build($r->user(), $analysis, $input);
+            $dashboard = $dashboardDisplay['data']['dashboard'] ?? app(OperationalDashboard::class)->build($r->user(), $analysis, $input, includeCash: false);
             if (isset($dashboardDisplay['bank_evidence'])) {
                 $dashboard['bank_difference_evidence']=$dashboardDisplay['bank_evidence'];
                 $dashboard['bank_difference']=$dashboardDisplay['bank_evidence']['value'];
             }
-            if (!empty($dashboardDisplay['partial']) && config('v2.matching')) {
+            if (!empty($dashboardDisplay['partial']) && empty($dashboardDisplay['summary']) && config('v2.matching')) {
                 try { $dashboard['progress'][0]=app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($r->user(),$input); }
                 catch (DomainException) {
                     $dashboard['progress'][0]=app(OperationalDashboard::class)->present(null,$input)['progress'][0];

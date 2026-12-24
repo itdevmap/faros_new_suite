@@ -1,5 +1,7 @@
 # Database dan evidence
 
+Optimasi request lengkap menambah indeks aditif `audit_entity_action_sequence` pada `audit_events(entity_id, action, sequence)` melalui migrasi `2026_12_24_000001_index_audit_entity_reads`. Ini berbeda dari indeks existing berawalan `action`. Tidak ada kolom, FK, isi evidence atau relasi ERD yang berubah. Statement workflow dan matching memakai indeks bila tersedia dengan predicate serta verifier yang sama. Migrasi baru diuji pada QA; database operasional belum diubah oleh pekerjaan ini. [Deployment, hasil EXPLAIN dan batasan](../reviews/full-request-performance-2026-12-24.md).
+
 Optimasi pembacaan DB server 24 Desember memakai filter run/result di dalam UNION logical records, proyeksi identitas tanpa payload, serta pembacaan audit melalui indeks existing. Tidak ada perubahan schema atau histori. Batas kompatibilitas, pengukuran dingin/hangat dan bukti kesetaraan tersedia pada [audit query dan render](../reviews/db-server-query-performance-2026-12-24.md).
 
 **IMPLEMENTED** dengan MySQL 8, Eloquent dan migrasi. Versi yang sudah terpasang harus diperiksa per deployment.

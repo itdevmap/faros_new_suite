@@ -83,9 +83,9 @@ class DashboardBankDifference
             $out['status'] = $out['complete'] ? 'COMPLETE' : ($out['partial'] ? 'PARTIAL' : ($out['pending'] ? 'PREPARING' : 'UNAVAILABLE'));
             if($out['historical'] && $out['value']!==null)$out['status']='HISTORICAL_'.$out['status'];
             if ($auditView) {
-                app(AuditTrailService::class)->append('reports', 'reports.bank_difference_viewed', 'dashboard', actorId: $actor->id,
+                DB::afterCommit(fn () => app(AuditTrailService::class)->append('reports', 'reports.bank_difference_viewed', 'dashboard', actorId: $actor->id,
                     after: ['environment' => $f['environment'], 'status' => $out['status'],
-                        'counts' => ['paired' => $out['paired'], 'accounts' => $out['accounts']], 'description' => 'Bank/GL balance date '.$balanceDate.'; requested cutoff '.$f['cutoff']]);
+                        'counts' => ['paired' => $out['paired'], 'accounts' => $out['accounts']], 'description' => 'Bank/GL balance date '.$balanceDate.'; requested cutoff '.$f['cutoff']]));
             }
             return $out;
         }, 3);

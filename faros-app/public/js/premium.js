@@ -146,6 +146,9 @@
         location.assign($('meta[name="faros-login-url"]').content);
     }
 
+    let navigationController = null;
+    let navigationWrites = false;
+
     async function navigate(url, push = true, refreshed = false, postForm = null, historyScroll = null) {
         const destination = new URL(url, location.href);
         if (destination.origin !== location.origin) return;
@@ -153,11 +156,18 @@
         const submitLabel = postForm?.querySelector('button')?.textContent;
         const bankSelection = !postForm && destination.pathname === '/workspace/bank' && destination.searchParams.get('tab') === 'Matching' && destination.searchParams.has('bank_transaction_id');
         if (navigating) {
-            if (!postForm) pendingNavigation = {url: destination.href, push, refreshed, historyScroll: historyScroll || navigationScroll};
+            if (!postForm) {
+                pendingNavigation = {url: destination.href, push, refreshed, historyScroll: historyScroll || navigationScroll};
+                // Superseded display GETs do not hold the next navigation hostage.
+                // A POST is always allowed to finish and is never replayed here.
+                if (!navigationWrites) navigationController?.abort();
+            }
             if (postForm) toast('Tunggu sampai halaman selesai dimuat.');
             return;
         }
         navigating = true;
+        navigationWrites = Boolean(postForm);
+        navigationController = new AbortController();
         // Capture before the loading notice changes page height or browser scroll anchoring.
         const previousPosition = captureScroll();
         navigationScroll = historyScroll || previousPosition;
@@ -185,7 +195,7 @@
             }, budget)
             : undefined;
         try {
-            const response = await fetch(destination, { method:postForm?'POST':'GET', body:postForm?new FormData(postForm):undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' });
+            const response = await fetch(destination, { signal: navigationController.signal, method:postForm?'POST':'GET', body:postForm?new FormData(postForm):undefined, headers: { 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', cache: 'no-store' });
             if (response.status === 401 || response.headers.get('X-Faros-Session-Expired') === '1') {
                 pendingNavigation = null;
                 openLogin();
@@ -256,6 +266,8 @@
             $('#premium-shell')?.removeAttribute('aria-busy');
             document.querySelectorAll('[data-refresh-preview]').forEach((button) => { button.disabled = false; });
             navigating = false;
+            navigationController = null;
+            navigationWrites = false;
             navigationScroll = null;
             if (pendingNavigation) {
                 const next = pendingNavigation;

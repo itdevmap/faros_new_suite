@@ -46,6 +46,7 @@ class BankDisplayResultCache
         // Stop at the newest relevant event using the ordered sequence index;
         // MAX with these action predicates aggregates the entire company history.
         $ledger = DB::table('audit_events')->where('company_id', $account->company_id)
+            ->whereNotIn('action', ['matching.workspace_viewed', 'statement.viewed', 'statement.page_viewed'])
             ->where(function ($query) use ($prefixes) {
                 foreach ($prefixes as $prefix) {
                     $query->orWhere('action', 'like', $prefix.'%');

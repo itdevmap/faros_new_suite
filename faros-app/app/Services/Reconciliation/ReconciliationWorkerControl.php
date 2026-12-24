@@ -27,6 +27,17 @@ class ReconciliationWorkerControl
         $runtime = app(ReconciliationRuntime::class);
         $worker = $runtime->worker();
         $supervisor = app(ManagedWorkerSupervisor::class)->state('reconciliation');
+        // Matching has its own on-demand worker; report it even while the batch worker is off.
+        if (! $worker['running']) {
+            $matching = app(MatchingRuntime::class);
+            $matchingWorker = $matching->worker();
+            $matchingSupervisor = app(ManagedWorkerSupervisor::class)->state('matching');
+            if ($matchingWorker['running'] || ($matchingSupervisor['locked'] ?? false)) {
+                $runtime = $matching;
+                $worker = $matchingWorker;
+                $supervisor = $matchingSupervisor;
+            }
+        }
         $path = $runtime->path();
         $state = 'stopped';
         if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600) {
@@ -39,19 +50,23 @@ class ReconciliationWorkerControl
             $state = 'unresponsive';
         } elseif ($worker['running']) {
             $state = $supervisor['running'] ? 'running' : 'unmanaged';
+        } elseif ($supervisor['running'] && ($supervisor['state'] ?? null) === 'idle') {
+            $state = 'idle';
         } elseif ($supervisor['running'] || (is_file($path.'.supervisor.launch') && time() - filemtime($path.'.supervisor.launch') < 10)) {
             $state = 'starting';
         }
         $canManage = app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
         return [
-            'state' => $state, 'running' => in_array($state, ['running', 'unmanaged'], true),
+            'state' => $state, 'running' => in_array($state, ['running', 'unmanaged', 'idle'], true),
+            'worker_kind' => $runtime instanceof MatchingRuntime ? 'matching' : 'reconciliation',
             'can_manage' => $canManage, 'can_start' => $canManage && in_array($state, ['stopped', 'unmanaged'], true),
             'label' => match ($state) {
-                'running' => 'Aktif', 'unmanaged' => 'Aktif tanpa penjaga', 'starting' => 'Sedang diaktifkan',
+                'running' => 'Aktif', 'idle' => 'Siaga', 'unmanaged' => 'Aktif tanpa penjaga', 'starting' => 'Sedang diaktifkan',
                 'stopping' => 'Sedang dihentikan', 'unresponsive' => 'Perlu pemeriksaan', 'unavailable' => 'Belum siap', default => 'Tidak aktif',
             },
             'message' => match ($state) {
                 'running' => 'Proses rekonsiliasi aktif. Antrean diproses sesuai urutan dan pemeriksaan sistem.',
+                'idle' => 'Worker matching siap. Pencarian dimulai hanya setelah Anda menjalankannya.',
                 'unmanaged' => 'Proses masih aktif. Aktifkan penjaga agar proses dapat berjalan kembali setelah berhenti.',
                 'starting' => 'Menunggu proses terhubung. Status aktif tampil setelah proses benar-benar berjalan.',
                 'stopping' => 'Pekerjaan aktif sedang diselesaikan sebelum proses berhenti. Periksa kembali setelah selesai.',
@@ -100,7 +115,7 @@ class ReconciliationWorkerControl
             }, 3);
             try {
                 // Fixed supervisor/queues, with original exclusive locks and cooperative-stop handling.
-                app(ManagedWorkerLauncher::class)->ensure('reconciliation');
+                app(ManagedWorkerLauncher::class)->ensure($state['worker_kind']);
             } catch (Throwable) {
                 $this->audit($actor, $account, 'failed', 'stopped');
                 throw new DomainException('RECONCILIATION_WORKER_START_FAILED');

@@ -78,7 +78,10 @@ class BankReconciliationController extends Controller
         $access = app(AccessControl::class);
         $access->authorize($r->user(), 'bank.match.view', $account->company_id);
         $tx = BankTransaction::where('bank_account_id', $account->id)->where('company_id', $account->company_id)->where('environment', $account->environment)->findOrFail($f['bank_transaction_id']);
-        $p = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($r->user(), $account->id, $f['snapshot_id'], $f['cutoff'], deferBuild:(bool)config('v2.bank_async_display'), documentsOnly:true);
+        \App\Http\Middleware\RecoverableStartSession::releaseForAllocationRead($r);
+        $p = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn () =>
+            \App\Support\InlineDisplayRead::run(fn () => app(\App\Services\Reconciliation\BankWorkspaceProjection::class)
+                ->read($r->user(), $account->id, $f['snapshot_id'], $f['cutoff'], documentsOnly: true)));
         abort_if($tx->transaction_date < $p['evidence']['snapshot']->period_start, 422);
         $engine = app(BankReconciliation::class);
         $bank = $engine->bank($tx, $f['cutoff']);

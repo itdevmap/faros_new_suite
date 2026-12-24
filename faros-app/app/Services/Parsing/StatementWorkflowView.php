@@ -94,7 +94,9 @@ class StatementWorkflowView
         $receipts = StatementApproval::whereIn('bank_statement_id', $statements->pluck('id'))->get()->groupBy('bank_statement_id');
         $snapshots = ApprovedStatementSnapshot::whereIn('bank_statement_id', $statements->pluck('id'))
             ->get(['id', 'bank_statement_id', 'company_id', 'bank_account_id', 'environment', 'version', 'source_checksum', 'content_hash', 'maker_id', 'reviewer_id', 'approver_id'])->keyBy('bank_statement_id');
-        $auditRows = DB::table('audit_events')->whereIn('entity_id', $receipts->flatten()->pluck('id')->merge($snapshots->pluck('id')))->get()->keyBy('entity_id');
+        $auditRows = app(\App\Services\AuditReadIndex::class)->prefer(DB::table('audit_events'), 'audit_entity_action_sequence')
+            ->whereIn('entity_id', $receipts->flatten()->pluck('id')->merge($snapshots->pluck('id')))
+            ->orderBy('sequence')->get()->keyBy('entity_id');
         $names = User::whereIn('id', $statements->pluck('maker_id')->merge($receipts->flatten()->pluck('actor_id')))->pluck('name', 'id');
         $render = fn ($s, $i) => $this->summary($actor, $s, $i, $receipts->get($s?->id, collect()), $snapshots->get($s?->id), $auditRows, $names);
         $byImport = $statements->groupBy('statement_import_id')->map->first();

@@ -14,6 +14,10 @@ class DashboardDisplayProjection
 {
     public function read(string $kind, User $actor, array $input, bool $prepare = false, ?string $expectedScope = null): array
     {
+        if ($kind === 'summary') {
+            app(ManagementReports::class)->scope($actor, $input['company_ids']);
+            return app(DashboardSummary::class)->read($actor, $input);
+        }
         if (!in_array($kind, ['portfolio', 'financial', 'bank_consolidation','components'], true)) { throw new DomainException('DASHBOARD_DISPLAY_KIND'); }
         $input['company_ids']=array_map('intval',$input['company_ids']);sort($input['company_ids']);
         foreach(['source_id','sla_hours'] as $field){if(isset($input[$field]))$input[$field]=(int)$input[$field];}
@@ -100,7 +104,7 @@ class DashboardDisplayProjection
                 } else {
                     $analysis = app(ManagementReports::class)->calculate($actor, $input);
                     $data = ['analysis' => $analysis, 'dashboard' => app(OperationalDashboard::class)
-                        ->build($actor, $analysis, $input, ! $inline && (bool) config('v2.dashboard_async_display'))];
+                        ->build($actor, $analysis, $input, ! $inline && (bool) config('v2.dashboard_async_display'), includeCash: false)];
                     // AR/AP may still be preparing independently. Do not freeze a
                     // temporary empty panel into the completed financial display.
                     foreach ($data['dashboard']['document_portfolio'] ?? [] as $portfolio) {
@@ -118,8 +122,8 @@ class DashboardDisplayProjection
                 if (($kind === 'financial' && !$pendingDocuments) || $kind === 'bank_consolidation') {
                     $cache->put($key.':last-verified', Crypt::encryptString($json), 86400);
                 }
-                app(AuditTrailService::class)->append('reports', 'reports.dashboard_display_prepared', 'dashboard', actorId: $actor->id,
-                    after: ['environment' => $input['environment'], 'checksum' => $scope, 'status' => $kind]);
+                DB::afterCommit(fn () => app(AuditTrailService::class)->append('reports', 'reports.dashboard_display_prepared', 'dashboard', actorId: $actor->id,
+                    after: ['environment' => $input['environment'], 'checksum' => $scope, 'status' => $kind]));
                 return $value;
             } catch (\Throwable $e) {
                 if (!($e instanceof DomainException && $e->getMessage() === 'QUEUE_LEASE_LOST')) {

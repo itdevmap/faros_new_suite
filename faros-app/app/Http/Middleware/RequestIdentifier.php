@@ -35,7 +35,8 @@ final class RequestIdentifier
             $cutoff=$request->input('cutoff');$cutoff=is_string($cutoff)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$cutoff)?$cutoff:null;
             app(\App\Services\OperationalTelemetry::class)->record(['event'=>$event,'request_id'=>$id,'route'=>$request->route()?->getName()??'unrouted','method'=>$request->method(),
                 'company_id'=>$context['company_id']??null,'source_id'=>$context['source_id']??null,'environment'=>$context['environment']??null,'status'=>$status,'processing_type'=>$module,'period_end'=>$cutoff,
-                'query_count'=>$timing->queries,'query_ms'=>round($timing->queryMs,2),'reason'=>$reason]
+                'query_count'=>$timing->queries,'query_ms'=>round($timing->queryMs,2),
+                'slow_query_ms'=>round($timing->slowQueryMs??0,2),'slow_query_table'=>$timing->slowQueryTable??null,'slow_query_shape'=>$timing->slowQueryShape??null,'reason'=>$reason]
                 + $viewTiming + ['duration_ms'=>round((microtime(true)-$timing->started)*1000,2)]);
         };
         self::$emergencyMemory=str_repeat(' ',262144);
@@ -69,6 +70,7 @@ final class RequestIdentifier
                 'duration_ms' => round($duration, 2),
             ];
             $response->headers->set('Server-Timing', 'faros;dur='.number_format($duration, 2, '.', ''), false);
+            $response->headers->set('Server-Timing', 'db;dur='.number_format($timing->queryMs, 2, '.', ''), false);
             $response->headers->set('X-Faros-View-Budget-Ms', (string) ViewLoadBudget::MILLISECONDS);
         }
         $record('request.completed', $response->getStatusCode(), viewTiming: $viewTiming);

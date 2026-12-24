@@ -194,6 +194,7 @@ class SmartBankMatching
         if ($oldRun->id === $run->id) {
             return;
         }
+        if (!BankAllocationReservation::where('bank_match_result_id', $result->id)->where('state', 'ACTIVE')->exists()) { return; }
 
         $owners = $this->groupResults($result, $payload);
         if (isset($payload['group'])) {
@@ -241,11 +242,11 @@ class SmartBankMatching
                     }
                 }
                 $preservedMatched = $matched->count();
-                $targetIds = $this->unmatchedQuery($scope)->orderBy('transaction_date')->orderBy('id')->limit(100001)->pluck('id')->all();
+                $targetIds = $scope->orderBy('transaction_date')->orderBy('id')->limit(100001)->pluck('id')->all();
                 if (count($targetIds) > 100000) { throw new DomainException('BANK_MATCH_TRANSACTION_LIMIT'); }
                 $run->update(['status' => 'running', 'started_at' => now('UTC'), 'total' => count($targetIds)]);
                 if ($targetIds === []) {
-                    // A second run on a completed account must not reread the SAP payload.
+                    // No bank movements in the explicitly requested scope.
                     $this->completeRun($run, $actor, $preservedMatched);
                     return null;
                 }
@@ -254,7 +255,8 @@ class SmartBankMatching
             if (! $run) { return; }
             $phase = 'snapshot';
             $actor = User::findOrFail($run->actor_id);
-            $e = app(SnapshotEvidence::class)->readBank($run->sap_snapshot_id, $run->bank_account_id, $run->cutoff);
+            // Retain the authenticated publication for subsequent allocation catalogue reads.
+            $e = app(BankIssueSnapshot::class)->read(BankAccount::findOrFail($run->bank_account_id), SapSnapshot::findOrFail($run->sap_snapshot_id), $run->cutoff);
             if (! hash_equals($run->policy['source_snapshot_hash'], $e['snapshot']->content_hash)) { throw new DomainException('BANK_MATCH_SOURCE_CHANGED'); }
             $engine = app(BankReconciliation::class);
             $account = $engine->account($run->bank_account_id, $e);
@@ -365,9 +367,39 @@ class SmartBankMatching
                     $previous = BankMatchCurrent::whereKey($tx->id)->lockForUpdate()->first();
                     if ($previous) { app(BankMatchingState::class)->verify($previous); }
                     if ($previous?->matching_status === 'MATCHED') {
-                        // A user may have paired this mutation after this run was queued.
-                        // Preserve it and remove it from this run's remaining work count.
-                        $currentRun->decrement('total');
+                        // Check the recorded pairing against fresh bank/source/capacity evidence.
+                        // A valid pair keeps its original result, candidates and allocation owner.
+                        if ($previous->bank_match_result_id) {
+                            $recorded = BankMatchResult::findOrFail($previous->bank_match_result_id);
+                            $this->runIntegrity(BankMatchingRun::findOrFail($recorded->bank_matching_run_id));
+                            $this->resultIntegrity($recorded);
+                        }
+                        $manual = false;
+                        if ($previous->reconciliation_case_id) {
+                            $case = ReconciliationCase::findOrFail($previous->reconciliation_case_id);
+                            app(ReconciliationWorkflow::class)->integrity($case);
+                            if ($case->company_id !== $run->company_id || $case->sap_data_source_id !== $run->sap_data_source_id
+                                || $case->bank_account_id !== $account->id || $case->environment !== $run->environment) {
+                                throw new DomainException('BANK_MATCH_STATE_INTEGRITY');
+                            }
+                            $manual = isset($case->payload['manual_allocations']);
+                        }
+                        $reservations = app(BankReservations::class);
+                        $claims = $reservations->active($run->sap_data_source_id, [$tx->id]);
+                        foreach ($claims as $claim) {
+                            if ($claim->bank_account_id !== $account->id || $claim->company_id !== $account->company_id
+                                || $claim->environment !== $account->environment || $claim->currency_code !== $account->currency_code
+                                || $claim->reconciliation_case_id !== $previous->reconciliation_case_id
+                                || (!$previous->reconciliation_case_id && $claim->bank_match_result_id !== $previous->bank_match_result_id)) {
+                                throw new DomainException('BANK_MATCH_STATE_INTEGRITY');
+                            }
+                        }
+                        $keys = $claims->pluck('gl_key')->unique()->all();
+                        $shared = $keys ? $reservations->active($run->sap_data_source_id, [], $keys) : collect();
+                        $reservedGl = $shared->groupBy('gl_key')->map(fn ($rows) => D::sum($rows->pluck('amount')->all()))->all();
+                        $finalGl = $keys ? $engine->glConsumedBatch($run->sap_data_source_id, array_intersect_key($index, array_flip($keys))) : [];
+                        app(BankRecordedMatchCapacity::class)->assert($bank, $used, $claims->map(fn ($claim) => $claim->only(['gl_key', 'amount']))->all(), $index, $finalGl, $reservedGl, $manual);
+                        $currentRun->increment('processed');
                         return;
                     }
                     if ($previous?->workflow_status === 'ALLOCATED') {
@@ -845,6 +877,7 @@ class SmartBankMatching
         $candidateRows = [];
         $hashes = [];
         $evaluated=count($candidates);$candidates=array_slice($candidates,0,self::CANDIDATE_LIMIT);
+        if (!$provisional && $this->retainIdenticalResult($actor, $run, $previous, $candidates, $status, $reason, $evaluated, $searchTruncated)) { return; }
         foreach ($candidates as $rank => $candidate) {
             $id = (string) Str::uuid();
             $hash = app(MatchingEvidence::class)->hash($candidate);
@@ -885,6 +918,38 @@ class SmartBankMatching
         if (config('v2.command_center') && $reason !== 'FINAL_ALLOCATION_ALREADY_COMPLETE') {
             app(ReconciliationTasks::class)->open($actor, $result, $account->id);
         }
+    }
+
+    /** Keep the current immutable result when a fresh evaluation has the same business output. */
+    private function retainIdenticalResult(User $actor, BankMatchingRun $run, ?BankMatchCurrent $previous, array $candidates, string $status, string $reason, int $evaluated, bool $truncated): bool
+    {
+        if (!$previous?->bank_match_result_id || $previous->reconciliation_case_id || $previous->workflow_status !== 'DRAFT'
+            || $previous->matching_status !== $status) { return false; }
+        $old = BankMatchResult::findOrFail($previous->bank_match_result_id);
+        $origin = BankMatchingRun::findOrFail($old->bank_matching_run_id);
+        $this->runIntegrity($origin);
+        $payload = $this->resultIntegrity($old);
+        foreach (['company_id', 'sap_data_source_id', 'bank_account_id', 'environment', 'company_db'] as $field) {
+            if ($origin->$field !== $run->$field) { return false; }
+        }
+        if ($origin->sap_snapshot_id !== $run->sap_snapshot_id || $origin->cutoff !== $run->cutoff
+            || $origin->source_version !== $run->source_version || $origin->policy_version !== $run->policy_version
+            || ($origin->policy['account_version'] ?? null) !== ($run->policy['account_version'] ?? null)
+            || $old->reason_code !== $reason || ($payload['evaluated_candidate_count'] ?? $old->candidate_count) !== $evaluated
+            || ($payload['candidate_search_truncated'] ?? false) !== $truncated) { return false; }
+        $order = $payload['candidate_order'] ?? array_keys($payload['candidate_hashes']);
+        $hashes = array_map(fn ($id) => $payload['candidate_hashes'][$id], $order);
+        $evidence = app(MatchingEvidence::class);
+        if ($hashes !== array_map(fn ($candidate) => $evidence->hash($candidate), $candidates)) { return false; }
+        $rows = BankMatchCandidate::where('bank_match_result_id', $old->id)->get();
+        if ($rows->count() !== count($order)) { throw new DomainException('BANK_MATCH_CANDIDATE_ORDER_INTEGRITY'); }
+        foreach ($rows as $row) {
+            if (($payload['candidate_hashes'][$row->id] ?? null) !== $row->content_hash
+                || !hash_equals($row->content_hash, $evidence->hash($row->payload))) { throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY'); }
+        }
+        app(AuditTrailService::class)->append('bank', 'matching.result_reused', 'bank_matching_run', $run->id, $actor->id, $run->company_id,
+            after: ['checksum' => $run->content_hash, 'status' => 'unchanged', 'entity_ids' => ['result' => $old->id], 'counts' => ['candidates_reused' => count($rows)]]);
+        return true;
     }
 
     public function accept(User $actor, array $resultIds, string $requestKey): ReconciliationCase

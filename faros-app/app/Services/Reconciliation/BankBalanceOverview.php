@@ -13,7 +13,7 @@ class BankBalanceOverview
 {
     public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate, ?string $statementId = null, bool $pairedOnly = false, bool $prepareBalances = false): array
     {
-        $prepareBalances = $prepareBalances || \App\Support\InlineDisplayRead::active();
+        $prepareBalances = ($prepareBalances || \App\Support\InlineDisplayRead::active()) && ! \App\Support\InlineDisplayRead::cacheOnly();
         return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate, $statementId, $pairedOnly, $prepareBalances) {
             $reader = app(SnapshotEvidence::class);
             $context = $reader->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);

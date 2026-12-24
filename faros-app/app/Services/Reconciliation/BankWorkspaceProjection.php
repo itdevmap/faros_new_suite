@@ -46,6 +46,9 @@ class BankWorkspaceProjection
             $payload = $this->daily($linePayload);
             $cache->put($key.$suffix, Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)), self::LAST_VERIFIED_RETENTION);
         }
+        if (! $payload && \App\Support\InlineDisplayRead::cacheOnly()) {
+            throw new DomainException('BANK_PROJECTION_PENDING');
+        }
         $refreshing = false;
         if (! $payload) {
             if ($deferBuild) {
@@ -75,7 +78,7 @@ class BankWorkspaceProjection
             }
         }
         if (! $payload) {
-            $payload = $cache->lock($key.':build', 600)->block(30, function () use ($key, $scope, $context, $snapshotId, $cutoff, $account, $cache, $partnerOnly, $documentsOnly, $linesOnly, $suffix) {
+            $payload = $cache->lock($key.':build'.$suffix, 600)->block(30, function () use ($key, $scope, $context, $snapshotId, $cutoff, $account, $cache, $partnerOnly, $documentsOnly, $linesOnly, $suffix) {
                 if ($old = $this->cached($key.$suffix, $scope)) { return $old; }
                 if ($suffix !== '' && ($full = $this->cached($key, $scope))) {
                     $companion = $linesOnly ? $this->linePayload($full) : ($documentsOnly ? $this->documentPayload($full) : ($partnerOnly ? $this->partnerPayload($full) : $this->daily($full)));
