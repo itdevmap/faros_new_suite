@@ -16,6 +16,12 @@ class ApplyGlobalSource
         if (! $request->user() || $request->is('context', 'context/source', 'logout')) {
             return $next($request);
         }
+        if ($request->is('closing', 'closing/*')) {
+            // Reject malformed Closing scope before existing scalar context comparisons.
+            $request->validate(['environment' => 'nullable|string|in:Testing,Production', 'source_id' => 'nullable|integer|min:1',
+                'sap_data_source_id' => 'nullable|integer|min:1', 'company_id' => 'nullable|integer|min:1', 'company' => 'nullable|integer|min:1',
+                'company_ids' => 'nullable|array|max:100', 'company_ids.*' => 'integer|min:1|distinct']);
+        }
         try {
             $context = app(GlobalSourceContext::class)->resolve($request);
         } catch (DomainException) {
@@ -35,7 +41,7 @@ class ApplyGlobalSource
             return $next($request);
         }
         $module = $request->route('module');
-        $financialPage = $request->is('dashboard', 'dashboard/konsolidasi-saldo-bank', 'reports', 'reports/*', 'management/*') || in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true);
+        $financialPage = $request->is('dashboard', 'dashboard/konsolidasi-saldo-bank', 'reports', 'reports/*', 'management/*', 'closing', 'closing/*') || in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true);
         $financial = $financialPage || $request->is('intake/*', 'parsing/*', 'statements/*', 'bank/*', 'documents/*', 'reconciliation/*', 'working-capital/*', 'capital/*', 'cash/*', 'gmail/*', 'sap/runs/*', 'sap/sources/*/sync');
         $request->attributes->set('faros.scope_financial', $financial && $context['mode'] === 'operational');
         if ($financial && $context['mode'] === 'preview' && ! $request->isMethod('GET')) {

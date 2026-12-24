@@ -92,7 +92,11 @@ class CashConsolidation
                     $budgetReason = $reserve === null ? 'Minimum cash belum ditetapkan pada budget approved.' : null;
                 } catch (DomainException) { $ap = null; $budgetReason = 'Bukti atau versi budget/rencana perlu review.'; }
             }
-            $details[] = $base + $current + ['previous_balance' => $previous['balance'], 'reserve' => $reserve,
+            // Separate management cash from credit utilization; bankPosition remains original evidence.
+            $split=app(AccountLiquidity::class)->split($current['balance'],app(AccountLiquidity::class)->designation($a));
+            $current['balance']=$split['cash_balance'];
+            $previousCash=app(AccountLiquidity::class)->split($previous['balance'],$split['liquidity_type'])['cash_balance'];
+            $details[] = $base + $current + $split + ['previous_balance' => $previousCash, 'reserve' => $reserve,
                 'free_cash' => $current['balance'] !== null && $reserve !== null ? D::sub($current['balance'], $reserve) : null,
                 'planned_ap' => $ap, 'budget_snapshot_id' => $budgetId, 'budget_reason' => $budgetReason];
         }
@@ -208,7 +212,7 @@ class CashConsolidation
         $review = count(array_filter($rows, fn ($r) => $r['status'] === 'REVIEW_REQUIRED'));
         return ['accounts' => count($rows), 'active_accounts' => count(array_filter($rows, fn ($r) => $r['master_valid'])),
             'valid_accounts' => $valid, 'status' => $review ? 'REVIEW_REQUIRED' : ($valid && $valid === count($rows) ? 'VALID' : ($valid ? 'PARTIAL' : 'MISSING')),
-            'balance' => $this->knownSum($rows, 'balance'), 'reserve' => $this->knownSum($rows, 'reserve'), 'free_cash' => $this->knownSum($rows, 'free_cash'),
+            'balance' => $this->knownSum($rows, 'balance'), 'signed_balance'=>$this->knownSum($rows,'signed_balance'), 'kmk_used'=>app(AccountLiquidity::class)->sum(array_column($rows,'kmk_used')), 'kmk_accounts'=>count(array_filter($rows,fn($r)=>($r['liquidity_type']??'operating')==='kmk')), 'reserve' => $this->knownSum($rows, 'reserve'), 'free_cash' => $this->knownSum($rows, 'free_cash'),
             'reserve_accounts' => count(array_filter($rows, fn ($r) => $r['reserve'] !== null)),
             'free_accounts' => count(array_filter($rows, fn ($r) => $r['free_cash'] !== null))];
     }

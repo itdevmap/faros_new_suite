@@ -1,0 +1,44 @@
+<?php
+
+return [
+    // Deployment settings. Source profiles override defaults; no sample Production COA.
+    // See docs/guides/CLOSING.md for revision, evidence and safe change procedure.
+    'defaults' => [
+        'revision' => '2026-12-17-provisional-2',
+        'status' => 'provisional',
+        'evidence_reference' => 'USER_CLOSING_RULES_20261217',
+        'pl_reference' => 'USER_CLOSING_RULES_20261217',
+        'pl_rules' => [
+            'pl_profit' => ['group' => 'revenue', 'sign' => -1],
+            'pl_cost' => ['group' => 'cogs', 'sign' => -1],
+        ],
+        // User-confirmed SAP P&L basis; never apply this exclusion to GL trends or cash balances.
+        'pl_journals' => [
+            'excluded_original_types' => ['ttClosingBalance'],
+            'evidence_reference' => 'USER_CLOSING_FILTER_20261217',
+        ],
+        'cash_flow' => [
+            'method' => 'direct',
+            'allocation' => 'native_assignments',
+            'method_reference' => 'USER_CLOSING_RULES_20261217',
+            // Direct method alone does not establish assignment IDs/amounts/accounts.
+            'evidence_reference' => null,
+            'cash_accounts' => [],
+            'items' => [],
+        ],
+    ],
+    'profiles' => [],
+    // Alias identity provided by user 17 Dec 2026; properties independently found in retained COA.
+    // AACT/OACT are SAP table identities, not invented Service Layer resource paths.
+    'udf_origins' => ['AACT', 'OACT'],
+    'udf_fields' => [
+        'cash_operating' => 'U_AA_CF_OPERASIONAL',
+        'cash_investing' => 'U_AA_CF_INVESTASI',
+        'cash_financing' => 'U_AA_CF_PENDANAAN',
+        'pl_profit' => 'U_AA_LB_PROFIT',
+        'pl_cost' => 'U_AA_LB_COST',
+    ],
+    'max_months' => 24,
+    'detail_page_size' => 20,
+    'async_display' => env('FAROS_CLOSING_ASYNC_DISPLAY', true),
+];

@@ -59,3 +59,23 @@ Record each budget create/edit/version, allocation add/remove, basis change, app
 
 ## UAT / negative cases
 Budget vs Actual positive/negative variances, week in progress, actual unavailable, approval and revision, maker-checker, incomplete cutoff, company bank missing, multi-currency, overlap, duplicate AR invoice plan, withholding overdue AP, Holding funding draft vs approved, consolidation elimination, first week without prior closing, 13-company account coverage, midweek resync versioning. Report expected/actual/blocked outcomes with evidence; do not claim integration completed from UI fixtures alone.
+
+
+<!-- WEEKLY_BUDGET_MASTER_20261217 -->
+17 December 2026: user-authorized Working Capital weekly workspace core verified. Six main tabs; all-company/account consolidation, six clickable KPIs/right drawer, unified receipt/payment editor, non-AR receipt draft, exact daily cash/shortfall, disclosed restricted portion of reserve, conservative two-leg Holding capacity, approved actual/report integration and actor-scoped prepared worker display. No migration/SAP write/real finance approval/deployment/phase or UAT advance. See docs/faros-v2/working-capital-budget/15-implementation-report.md. Central recurring installment master remains BLOCKED pending explicit financial approval-amount basis (contract 16); existing weekly manual installment/leasing costs available. Preserve concurrent Closing work.
+<!-- /WEEKLY_BUDGET_MASTER_20261217 -->
+
+
+<!-- WEEKLY_INSTALLMENT_REMAINING_20261217 -->
+17 December2026: explicit user decision "Total sisa jadwal kontrak" implemented for the controlled installment/leasing register. Authority amount is the entire declared remaining principal+interest+fees schedule, not one week. Reuses loan_schedule in original signed cash_workflows/cash_snapshots and existing budget policy bands; no migration/new table, grants, SAP write, bank execution, deployment, actual finance approval or phase/UAT advance. Native weekly selection/partial capacity/daily/actual/export paths preserved. AP aliases cannot become non-AP; removal needs authenticated compatible closed/zero source, and source as-of is extraction date. Only verified matched native actual supports non-AP roll-forward.
+
+Latest 38 unique engineering tests/355 assertions PASS; 27 native Testing Chrome checks PASS at1672/768/390, financial browser POST mocked. Read-only managed-queue benchmark (empty actual register) READY3.260s, initial0.834s, warm0.262-0.382s; not browser SLA. Five actual finance fingerprints unchanged. Manual/ERD/dictionary docs/faros-v2/working-capital-budget/18-installment-master-guide.md; current report19 supersedes prior BLOCKED authority gate. Exact ownership, preimages, reverse-checked continuation patch, failures/rechecks, screenshots and authenticated engineering completion in docs/evidence/weekly-installment-master/2026-12-17. Preserve original budget master and concurrent Closing work; rollback only continuation hunks/new paths, retain finance/audit data. No authority decision remains pending.
+<!-- /WEEKLY_INSTALLMENT_REMAINING_20261217 -->
+
+<!-- KMK_LIQUIDITY_20261218 -->
+18Dec2026 user-authorized correction: explicitly designated KMK accounts split operating cash and utilized credit per account/currency/cutoff. Source signed evidence and approved snapshots stay immutable. Ordinary negative accounts remain negative; missing remains unknown. AccountLiquidity is the management adapter. No invented drawable limit; additional utilization blocks submit until supported, not an automatic Holding obligation. Current source/actual validation and SAP read-only remain. Contract, additive metadata, ERD and guide: ../faros-v2/working-capital-budget/20-kmk-liquidity.md; delivery21 and evidence/kmk-liquidity/2026-12-18. No phase advancement.
+<!-- /KMK_LIQUIDITY_20261218 -->
+
+
+## WEEKLY_INLINE_AR_AP_20261218
+Explicit user change supersedes report25 entry buttons: AR and AP invoice panels now inline together before company budget table; one editor/draft, no duplicated drawer form. Sole scoped account auto-disclosed; multiple accounts require one account choice, both panels visible with prompts meanwhile. Dual authorized native mirror catalogs prepared by existing worker; pagination/search target one module, select-all scoped per panel, mixed partial selection persists.18 unique focused tests/277assertions and30 full-bootstrap Chrome checks PASS; source/approval/snapshot integrity retained. No migration, financial source/SAP write, resource changes or phase advancement. Manual/ownership/screenshots/audit/rollback: docs/faros-v2/working-capital-budget/26-weekly-inline-ar-ap.md. Preserve Closing/KMK/cache/bootstrap work.

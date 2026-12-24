@@ -1,0 +1,538 @@
+[
+    {
+        "source": {
+            "id": 1,
+            "company_id": 1,
+            "environment": "Testing",
+            "company_db": "SMA",
+            "version": 3
+        },
+        "facts_id": "8001f0d7-eadd-4e2c-a392-65d2a8a78dd4",
+        "matching_entities": {
+            "U_GROUP_CASHFLOW": "SAPB1.U_GROUP_CASHFLOW",
+            "ProfitCenters": "SAPB1.ProfitCenter",
+            "ReportFilter": "SAPB1.TaxReportFilter",
+            "ReportTypes": "SAPB1.ReportType",
+            "InventoryOpeningBalances": "SAPB1.InventoryOpeningBalance",
+            "TaxInvoiceReport": "SAPB1.TaxInvoiceReport",
+            "CashFlowLineItems": "SAPB1.CashFlowLineItem"
+        },
+        "matching_operations": {
+            "InventoryOpeningBalancesService_GetList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.InventoryOpeningBalanceParams)"
+            },
+            "MobileAppService_GetServiceAppReportContent": {
+                "method": "POST",
+                "return_type": "SAPB1.ServiceAppReportContent"
+            },
+            "CashFlowLineItemsService_GetCashFlowLineItemList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.CashFlowLineItemParams)"
+            },
+            "MobileAppService_UpdateServiceAppReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_DeleteReportLayoutAndMenu": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_AddReportLayoutToMenu": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayoutParams"
+            },
+            "ReportLayoutsService_GetReportLayoutList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ReportLayoutParams)"
+            },
+            "ReportLayoutsService_GetDefaultReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayout"
+            },
+            "ReportLayoutsService_UpdatePrinterSettings": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_GetDefaultReport": {
+                "method": "POST",
+                "return_type": "SAPB1.DefaultReportParams"
+            },
+            "ReportLayoutsService_GetReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayout"
+            },
+            "MobileAppService_GetServiceAppReport": {
+                "method": "POST",
+                "return_type": "SAPB1.ServiceAppReport"
+            },
+            "BusinessPartnersService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "CancelTaxInvoiceReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_AddReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayoutParams"
+            },
+            "ReportLayoutsService_UpdateLanguageReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "AccountsService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportTypesService_GetReportTypeList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ReportTypeParams)"
+            },
+            "BPOpeningBalanceService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ElectronicCommunicationActionService_ReportErrorAndContinue": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ElectronicCommunicationActionService_ReportErrorAndStop": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "FixedAssetItemsService_GetAssetEndBalance": {
+                "method": "POST",
+                "return_type": "SAPB1.FixedAssetEndBalance"
+            },
+            "FixedAssetItemsService_UpdateAssetEndBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "MobileAppService_UpdateServiceAppReportContent": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_DeleteReportLayout": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportFilterService_GetTaxReportFilterList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.TaxReportFilterParams)"
+            },
+            "ReportLayoutsService_SetDefaultReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ProfitCentersService_GetProfitCenterList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ProfitCenterParams)"
+            }
+        },
+        "executed_additional_sap_operations": false
+    },
+    {
+        "source": {
+            "id": 2,
+            "company_id": 1,
+            "environment": "Production",
+            "company_db": "SMA",
+            "version": 4
+        },
+        "facts_id": "66a6ceb5-d488-415d-b894-150e9354c802",
+        "matching_entities": {
+            "U_GROUP_CASHFLOW": "SAPB1.U_GROUP_CASHFLOW",
+            "ProfitCenters": "SAPB1.ProfitCenter",
+            "ReportFilter": "SAPB1.TaxReportFilter",
+            "ReportTypes": "SAPB1.ReportType",
+            "InventoryOpeningBalances": "SAPB1.InventoryOpeningBalance",
+            "TaxInvoiceReport": "SAPB1.TaxInvoiceReport",
+            "CashFlowLineItems": "SAPB1.CashFlowLineItem"
+        },
+        "matching_operations": {
+            "InventoryOpeningBalancesService_GetList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.InventoryOpeningBalanceParams)"
+            },
+            "MobileAppService_GetServiceAppReportContent": {
+                "method": "POST",
+                "return_type": "SAPB1.ServiceAppReportContent"
+            },
+            "CashFlowLineItemsService_GetCashFlowLineItemList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.CashFlowLineItemParams)"
+            },
+            "MobileAppService_UpdateServiceAppReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_DeleteReportLayoutAndMenu": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_AddReportLayoutToMenu": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayoutParams"
+            },
+            "ReportLayoutsService_GetReportLayoutList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ReportLayoutParams)"
+            },
+            "ReportLayoutsService_GetDefaultReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayout"
+            },
+            "ReportLayoutsService_UpdatePrinterSettings": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_GetDefaultReport": {
+                "method": "POST",
+                "return_type": "SAPB1.DefaultReportParams"
+            },
+            "ReportLayoutsService_GetReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayout"
+            },
+            "MobileAppService_GetServiceAppReport": {
+                "method": "POST",
+                "return_type": "SAPB1.ServiceAppReport"
+            },
+            "BusinessPartnersService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "CancelTaxInvoiceReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_AddReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayoutParams"
+            },
+            "ReportLayoutsService_UpdateLanguageReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "AccountsService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportTypesService_GetReportTypeList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ReportTypeParams)"
+            },
+            "BPOpeningBalanceService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ElectronicCommunicationActionService_ReportErrorAndContinue": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ElectronicCommunicationActionService_ReportErrorAndStop": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "FixedAssetItemsService_GetAssetEndBalance": {
+                "method": "POST",
+                "return_type": "SAPB1.FixedAssetEndBalance"
+            },
+            "FixedAssetItemsService_UpdateAssetEndBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "MobileAppService_UpdateServiceAppReportContent": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_DeleteReportLayout": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportFilterService_GetTaxReportFilterList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.TaxReportFilterParams)"
+            },
+            "ReportLayoutsService_SetDefaultReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ProfitCentersService_GetProfitCenterList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ProfitCenterParams)"
+            }
+        },
+        "executed_additional_sap_operations": false
+    },
+    {
+        "source": {
+            "id": 3,
+            "company_id": 3,
+            "environment": "Production",
+            "company_db": "PMI",
+            "version": 4
+        },
+        "facts_id": "9024f6c8-eb34-4a1b-8a74-878ab409fd22",
+        "matching_entities": {
+            "U_GROUP_CASHFLOW": "SAPB1.U_GROUP_CASHFLOW",
+            "ProfitCenters": "SAPB1.ProfitCenter",
+            "ReportFilter": "SAPB1.TaxReportFilter",
+            "ReportTypes": "SAPB1.ReportType",
+            "InventoryOpeningBalances": "SAPB1.InventoryOpeningBalance",
+            "TaxInvoiceReport": "SAPB1.TaxInvoiceReport",
+            "CashFlowLineItems": "SAPB1.CashFlowLineItem"
+        },
+        "matching_operations": {
+            "ProfitCentersService_GetProfitCenterList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ProfitCenterParams)"
+            },
+            "ReportLayoutsService_SetDefaultReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportFilterService_GetTaxReportFilterList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.TaxReportFilterParams)"
+            },
+            "ReportLayoutsService_DeleteReportLayout": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "MobileAppService_UpdateServiceAppReportContent": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "FixedAssetItemsService_UpdateAssetEndBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "FixedAssetItemsService_GetAssetEndBalance": {
+                "method": "POST",
+                "return_type": "SAPB1.FixedAssetEndBalance"
+            },
+            "ElectronicCommunicationActionService_ReportErrorAndStop": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "BPOpeningBalanceService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportTypesService_GetReportTypeList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ReportTypeParams)"
+            },
+            "ReportLayoutsService_UpdateLanguageReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_AddReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayoutParams"
+            },
+            "CancelTaxInvoiceReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "AccountsService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "BusinessPartnersService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_GetReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayout"
+            },
+            "ReportLayoutsService_UpdatePrinterSettings": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_GetDefaultReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayout"
+            },
+            "ReportLayoutsService_GetReportLayoutList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ReportLayoutParams)"
+            },
+            "ReportLayoutsService_AddReportLayoutToMenu": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayoutParams"
+            },
+            "ReportLayoutsService_DeleteReportLayoutAndMenu": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "MobileAppService_UpdateServiceAppReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "MobileAppService_GetServiceAppReport": {
+                "method": "POST",
+                "return_type": "SAPB1.ServiceAppReport"
+            },
+            "CashFlowLineItemsService_GetCashFlowLineItemList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.CashFlowLineItemParams)"
+            },
+            "MobileAppService_GetServiceAppReportContent": {
+                "method": "POST",
+                "return_type": "SAPB1.ServiceAppReportContent"
+            },
+            "InventoryOpeningBalancesService_GetList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.InventoryOpeningBalanceParams)"
+            },
+            "ElectronicCommunicationActionService_ReportErrorAndContinue": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_GetDefaultReport": {
+                "method": "POST",
+                "return_type": "SAPB1.DefaultReportParams"
+            }
+        },
+        "executed_additional_sap_operations": false
+    },
+    {
+        "source": {
+            "id": 4,
+            "company_id": 4,
+            "environment": "Production",
+            "company_db": "MAP",
+            "version": 4
+        },
+        "facts_id": "e4b81d5e-c0ff-412a-bdec-f13af53d15e6",
+        "matching_entities": {
+            "U_GROUP_CASHFLOW": "SAPB1.U_GROUP_CASHFLOW",
+            "ProfitCenters": "SAPB1.ProfitCenter",
+            "ReportFilter": "SAPB1.TaxReportFilter",
+            "ReportTypes": "SAPB1.ReportType",
+            "InventoryOpeningBalances": "SAPB1.InventoryOpeningBalance",
+            "TaxInvoiceReport": "SAPB1.TaxInvoiceReport",
+            "CashFlowLineItems": "SAPB1.CashFlowLineItem"
+        },
+        "matching_operations": {
+            "InventoryOpeningBalancesService_GetList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.InventoryOpeningBalanceParams)"
+            },
+            "MobileAppService_GetServiceAppReportContent": {
+                "method": "POST",
+                "return_type": "SAPB1.ServiceAppReportContent"
+            },
+            "CashFlowLineItemsService_GetCashFlowLineItemList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.CashFlowLineItemParams)"
+            },
+            "MobileAppService_UpdateServiceAppReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_DeleteReportLayoutAndMenu": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_AddReportLayoutToMenu": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayoutParams"
+            },
+            "ReportLayoutsService_GetReportLayoutList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ReportLayoutParams)"
+            },
+            "ReportLayoutsService_GetDefaultReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayout"
+            },
+            "ReportLayoutsService_UpdatePrinterSettings": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_GetDefaultReport": {
+                "method": "POST",
+                "return_type": "SAPB1.DefaultReportParams"
+            },
+            "ReportLayoutsService_GetReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayout"
+            },
+            "MobileAppService_GetServiceAppReport": {
+                "method": "POST",
+                "return_type": "SAPB1.ServiceAppReport"
+            },
+            "BusinessPartnersService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "CancelTaxInvoiceReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_AddReportLayout": {
+                "method": "POST",
+                "return_type": "SAPB1.ReportLayoutParams"
+            },
+            "ReportLayoutsService_UpdateLanguageReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "AccountsService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportTypesService_GetReportTypeList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ReportTypeParams)"
+            },
+            "BPOpeningBalanceService_CreateOpenBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ElectronicCommunicationActionService_ReportErrorAndContinue": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ElectronicCommunicationActionService_ReportErrorAndStop": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "FixedAssetItemsService_GetAssetEndBalance": {
+                "method": "POST",
+                "return_type": "SAPB1.FixedAssetEndBalance"
+            },
+            "FixedAssetItemsService_UpdateAssetEndBalance": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "MobileAppService_UpdateServiceAppReportContent": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportLayoutsService_DeleteReportLayout": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ReportFilterService_GetTaxReportFilterList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.TaxReportFilterParams)"
+            },
+            "ReportLayoutsService_SetDefaultReport": {
+                "method": "POST",
+                "return_type": ""
+            },
+            "ProfitCentersService_GetProfitCenterList": {
+                "method": "POST",
+                "return_type": "Collection(SAPB1.ProfitCenterParams)"
+            }
+        },
+        "executed_additional_sap_operations": false
+    }
+]

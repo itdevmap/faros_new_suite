@@ -1,0 +1,94 @@
+{
+    "at": "2026-12-18T02:53:44+00:00",
+    "query": {
+        "mode": "operational",
+        "tab": "Budget Mingguan",
+        "company": "all",
+        "environment": "Production",
+        "currency": "IDR",
+        "cutoff": "2026-12-10",
+        "week_start": "2026-12-14"
+    },
+    "prepare_seconds": 2.7774100303649902,
+    "prepare_sql_ms": 1381.9099999999999,
+    "gl_reads": 0,
+    "gl_seconds": 0,
+    "warm": [
+        {
+            "seconds": 0.3122689723968506,
+            "status": "READY"
+        },
+        {
+            "seconds": 0.3192780017852783,
+            "status": "READY"
+        },
+        {
+            "seconds": 0.3251149654388428,
+            "status": "READY"
+        }
+    ],
+    "sql_queries": 950,
+    "top_queries": [
+        {
+            "query": "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`",
+            "count": 102,
+            "ms": 133.54999999999995
+        },
+        {
+            "query": "select exists(select * from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? and `permissions`.`is_global` = ?) as `exists`",
+            "count": 67,
+            "ms": 125.46
+        },
+        {
+            "query": "select max(`id`) as `aggregate` from `evidence_read_generations` where `sap_data_source_id` in (?, ?, ?) and `module` <> ?",
+            "count": 5,
+            "ms": 111.41
+        },
+        {
+            "query": "select `company_id` from `user_company_access` inner join `companies` on `companies`.`id` = `user_company_access`.`company_id` where `user_id` = ? and `companies`.`is_active` = ? and `can_view` = ?",
+            "count": 52,
+            "ms": 78.38
+        },
+        {
+            "query": "select * from `audit_events` where `entity_id` = ? and `action` = ? limit ?",
+            "count": 39,
+            "ms": 72.81000000000002
+        },
+        {
+            "query": "select exists(select * from `bank_accounts` where `company_id` = ? and `sap_data_source_id` = ? and `environment` = ? and `gl_account` = ? and `is_active` = ? and `bank_accounts`.`id` != ? and `bank_accounts`.`environment` = ?) as `exists`",
+            "count": 39,
+            "ms": 71.02
+        },
+        {
+            "query": "select * from `audit_events` where `id` = ? limit ?",
+            "count": 46,
+            "ms": 62.290000000000006
+        },
+        {
+            "query": "select `permissions`.`is_global` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? limit ?",
+            "count": 35,
+            "ms": 61.69000000000001
+        },
+        {
+            "query": "select * from `bank_accounts` where `bank_accounts`.`id` = ? and `is_active` = ? and `bank_accounts`.`environment` = ? limit ?",
+            "count": 39,
+            "ms": 59.37
+        },
+        {
+            "query": "select * from `sap_data_sources` where `sap_data_sources`.`id` = ? and `sap_data_sources`.`environment` = ? limit ?",
+            "count": 39,
+            "ms": 55.65999999999998
+        },
+        {
+            "query": "select * from `statement_parse_runs` where `statement_parse_runs`.`id` = ? and `statement_import_id` = ? and `status` = ? limit ?",
+            "count": 13,
+            "ms": 48.36
+        },
+        {
+            "query": "select exists(select * from `companies` where `companies`.`id` = ? and `is_active` = ?) as `exists`",
+            "count": 34,
+            "ms": 43.230000000000004
+        }
+    ],
+    "peak_bytes": 33554432
+}

@@ -32,7 +32,9 @@ class DashboardVersionEfficiencyTest extends TestCase
         $queries=[]; DB::listen(function($q)use(&$queries){$queries[]=$q->sql;});
         $before=$this->version(); $this->assertSame($before,$this->version());
         $this->assertFalse(collect($queries)->contains(fn($q)=>str_contains($q,'from `sap_snapshot_rows`')));
-        $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q,'from `evidence_read_generations`')));
+        // The native SAP stream excludes Closing-only publications. It retains
+        // the same SQL guard contract without reading/decrypting raw rows.
+        $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q,'from `closing_operational_generations`')));
         $this->mock(DashboardVersionGuards::class)->shouldReceive('read')->andReturn(['sap'=>false,'audit'=>false,'ar'=>false,'ap'=>false]);
         $queries=[]; $this->version();
         $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q,'from `sap_snapshot_rows`')));

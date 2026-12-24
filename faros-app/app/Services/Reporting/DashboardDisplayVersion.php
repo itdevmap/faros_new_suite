@@ -33,7 +33,7 @@ class DashboardDisplayVersion
         $snapshots = SapSnapshot::whereIn('sap_data_source_id', $sources)->pluck('id');
         $parts = [];
         foreach (['sap_data_sources', 'sap_sync_runs', 'sap_snapshots'] as $table) {
-            $parts[$table] = $this->digest($table, DB::table($table)->whereIn($table === 'sap_data_sources' ? 'id' : 'sap_data_source_id', $sources));
+            $parts[$table] = $this->digest($table, \App\Services\Sap\SapPublicationPurpose::nativeMetadata(DB::table($table)->whereIn($table === 'sap_data_sources' ? 'id' : 'sap_data_source_id', $sources), $table));
         }
         // The management/cash calculation consumes raw snapshot evidence. The
         // native portfolio consumes only the signed analysis + immutable index;
@@ -43,7 +43,7 @@ class DashboardDisplayVersion
                 // The original worker still verifies the complete evidence. SQL
                 // guards prevent logical updates/deletes; every insert/storage
                 // transition advances the authoritative PARENT source generation.
-                $parts['snapshot_generation'] = DB::table('evidence_read_generations')->whereIn('sap_data_source_id', $sources)->where('module', 'sap')->max('id');
+                $parts['snapshot_generation'] = \App\Services\Sap\SapPublicationPurpose::nativeGeneration($sources);
             } else {
                 foreach ($snapshots as $id) { $parts['snapshot_rows'][$id] = app(BankDisplayReadScope::class)->fingerprint($id); }
             }
@@ -56,7 +56,7 @@ class DashboardDisplayVersion
             $parts[$module.'_runs'] = $this->digest($module.'_analysis_runs', $runs);
             $selected = [];
             foreach ($sources as $sourceId) {
-                $snapshot = DB::table('sap_snapshots')->where('sap_data_source_id', $sourceId)->where('period_start', '<=', $input['cutoff'])->where('period_end', '>=', $input['cutoff'])
+                $snapshot = DB::table('sap_snapshots')->whereNotIn('sap_sync_run_id', \App\Services\Sap\SapPublicationPurpose::closingRunIds())->where('sap_data_source_id', $sourceId)->where('period_start', '<=', $input['cutoff'])->where('period_end', '>=', $input['cutoff'])
                     ->select('id')->selectSub(DB::table('audit_events')->select('sequence')->whereColumn('entity_id', 'sap_snapshots.id')->where('action', 'sync.completed')->orderByDesc('sequence')->limit(1), 'publication_sequence')
                     ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
                 if (!$snapshot) { continue; }

@@ -12,6 +12,9 @@ $company = [
     'sap.view', 'sap.sync.execute', 'audit.view', 'reports.view', 'reports.export',
 ];
 $company[] = 'reports.capture';
+foreach (['view', 'cash_flow.view', 'profit_loss.view', 'coa_trend.view', 'detail.view'] as $action) {
+    $company[] = 'closing.'.$action;
+}
 $company[] = 'testing.workflow.single_actor';
 foreach (['bank', 'ar', 'ap', 'working_capital', 'consolidated', 'audit_closing'] as $kind) {
     foreach (['view', 'export'] as $action) {

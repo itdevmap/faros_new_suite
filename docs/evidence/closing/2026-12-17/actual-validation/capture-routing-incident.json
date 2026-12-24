@@ -1,0 +1,21 @@
+{
+  "cause": "Legacy feature capture branches were missed in the initial output-routing update. Full rerun replaced two prior synthetic HTML files. Original bytes are unavailable; original manifests were not changed.",
+  "affected": [
+    {
+      "file": "docs/evidence/closing/2026-12-17/synthetic-coa-trend-sbu.html",
+      "current_sha256": "eb3fae86533176c96cac40526f98e8b4298c359d603d0b05fd3fc3fc40e12df0",
+      "original_seal_references": [
+        "docs\\evidence\\closing\\2026-12-17\\delivery-manifest.json"
+      ]
+    },
+    {
+      "file": "docs/evidence/closing/2026-12-17/readiness/synthetic-incomplete.html",
+      "current_sha256": "02380d89ff34e7bf2503cf67485ccf444830326335813341c664194da0980b2b",
+      "original_seal_references": [
+        "docs\\evidence\\closing\\2026-12-17\\readiness\\delivery-manifest.json"
+      ]
+    }
+  ],
+  "finance_or_sap_mutations": 0,
+  "remediation": "All four capture destinations now support the isolated actual-validation directory. Prior manifests remain historical hashes; do not assert these two historical HTML files still match their seals."
+}

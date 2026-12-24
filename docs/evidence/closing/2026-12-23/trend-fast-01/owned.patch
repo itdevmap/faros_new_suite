@@ -1,0 +1,287 @@
+--- a/faros-app/app/Services/Closing/ClosingReport.php
++++ b/faros-app/app/Services/Closing/ClosingReport.php
+@@ -16,6 +16,7 @@
+ 
+     public function build(array $data, array $input): array
+     {
++        $trend = ($input['tab'] ?? null) === 'coa-trend';
+         $catalog = [];
+         $series = [];
+         $matrix = [];
+@@ -48,7 +49,7 @@
+             if (empty($member['profile']['pl_reference'])) {
+                 $plIssues[] = $company.': definisi P&L belum dikonfigurasi';
+             }
+-            $cashDefinition = $member['profile']['cash_flow'] ?? null;
++            $cashDefinition = $trend ? null : ($member['profile']['cash_flow'] ?? null);
+             $cashBalanceComplete = $cashBalanceComplete && $history;
+             if (! app(ClosingDefinition::class)->cashReady($cashDefinition)) {
+                 $cfIssues[] = $company.': metode langsung; rincian assignment/akun kas belum dikonfigurasi';
+@@ -71,7 +72,8 @@
+                     $monthly[$key][$month] = '0.0000';
+                 }
+             }
+-            $prefix = in_array($input['tab'] ?? null, ['cash-flow', 'coa-trend'], true) ? app(ClosingLedgerHistory::class)->prefix($member, $prevStart) : null;
++            $trendLines = $trend ? app(ClosingTrendSeries::class)->lines($member) : null;
++            $prefix = $trendLines === null && in_array($input['tab'] ?? null, ['cash-flow', 'coa-trend'], true) ? app(ClosingLedgerHistory::class)->prefix($member, $prevStart) : null;
+             if ($prefix !== null) {
+                 foreach ($prefix['accounts'] as $code => $net) {
+                     $a = $member['accounts'][$code];
+@@ -79,7 +81,7 @@
+                     if ($a['sign'] !== null && in_array($a['key'], $input['coa'], true)) { $before[$a['key']] = D::add($before[$a['key']], $a['sign'] === 1 ? $net : D::sub('0', $net)); }
+                 }
+             }
+-            foreach (app(ClosingSource::class)->lines($member, $input['end'], $input['start'], $prefix['scan_start'] ?? null) as $line) {
++            foreach ($trendLines ?? app(ClosingSource::class)->lines($member, $input['end'], $input['start'], $prefix['scan_start'] ?? null) as $line) {
+                 $a = $member['accounts'][$line['code']] ?? null;
+                 if (! $a) {
+                     throw new DomainException('JOURNAL_ACCOUNT_UNMAPPED');
+@@ -97,6 +99,8 @@
+                         $monthly[$key][$month] = D::add($monthly[$key][$month], $value);
+                     }
+                 }
++                // Trends are GL movements/balances, independent of P&L and CF allocation.
++                if ($trend) { continue; }
+                 $inPeriod = $line['date'] >= $input['start'];
+                 $inPrevious = $line['date'] >= $prevStart && $line['date'] <= $prevEnd;
+                 // Authenticated ledger movements remain inspectable when report semantics
+@@ -240,8 +244,8 @@
+             $visit(null);
+             $plAccounts[$group] = $ordered;
+         }
+-        $plReady = ! $issues && ! $plIssues && count($data['members']) > 0;
+-        $cfReady = ! $issues && ! $cfIssues && count($data['members']) > 0;
++        $plReady = ! $trend && ! $issues && ! $plIssues && count($data['members']) > 0;
++        $cfReady = ! $trend && ! $issues && ! $cfIssues && count($data['members']) > 0;
+         $metrics = $plReady ? ClosingMath::pl($pl) : array_fill_keys(['revenue', 'gross', 'operating', 'net', 'gross_margin', 'operating_margin', 'net_margin'], null);
+         $previousMetrics = $plReady && $previousComplete ? ClosingMath::pl($previous) : null;
+         $netCash = $cfReady ? D::sum(array_intersect_key($cf, array_flip(['operating', 'investing', 'financing', 'unallocated']))) : null;
+--- a/faros-app/app/Services/Closing/ClosingDisplay.php
++++ b/faros-app/app/Services/Closing/ClosingDisplay.php
+@@ -47,9 +47,12 @@
+     {
+         $input = $this->canonicalInput($input);
+         app(ClosingAccess::class)->authorize($actor, $input['tab'], $scope['ids'], $kind !== 'report');
+-        $reportVersion = DB::transaction(fn () => $this->versionRead($actor, $input, $scope, 'report', []));
+-
+-        return ['report' => $reportVersion, 'version' => $kind === 'report' ? $reportVersion : hash('sha256', json_encode([$reportVersion, $kind, $filter], JSON_THROW_ON_ERROR))];
++        // One exact actor/source/period series covers every COA choice and chart mode.
++        // Detail retains its selection binding because target validation uses it.
++        $reportInput = $input['tab'] === 'coa-trend' ? array_replace($input, ['coa' => [], 'trend_mode' => 'consolidated']) : $input;
++        $reportVersion = DB::transaction(fn () => $this->versionRead($actor, $reportInput, $scope, 'report', []));
++
++        return ['report' => $reportVersion, 'version' => $kind === 'report' ? $reportVersion : hash('sha256', json_encode([$reportVersion, $kind, $filter, $input['tab'] === 'coa-trend' ? $input['coa'] : null], JSON_THROW_ON_ERROR))];
+     }
+ 
+     private function versionRead(User $actor, array $input, array $scope, string $kind, array $filter): string
+@@ -123,6 +126,7 @@
+         $parts['publication_preparation'] = hash_file('sha256', __DIR__.'/ClosingPublicationPreparation.php');
+         $parts['preparation_job'] = hash_file('sha256', app_path('Jobs/PrepareClosingPublication.php'));
+         $parts['read_generation'] = hash_file('sha256', __DIR__.'/ClosingReadGeneration.php');
++        $parts['trend_series'] = hash_file('sha256', __DIR__.'/ClosingTrendSeries.php');
+         $parts['cash_detail_projection'] = hash_file('sha256', __DIR__.'/ClosingCashDetailProjection.php');
+         $parts['reader'] = hash_file('sha256', app_path('Services/Reconciliation/SnapshotEvidence.php'));
+         $parts['composite_model'] = hash_file('sha256', app_path('Models/ClosingCompositeSnapshot.php'));
+@@ -141,7 +145,7 @@
+         $input = $this->canonicalInput($input);
+         app(ClosingAccess::class)->authorize($actor, $input['tab'], $scope['ids'], $kind !== 'report');
+         if (! config('closing.async_display')) {
+-            return ['status' => 'READY', 'value' => $this->calculate($input, $scope, $kind, $filter)];
++            return $this->present(['status' => 'READY', 'value' => $this->calculate($input, $scope, $kind, $filter)], $input, $kind);
+         }
+         // Only the short metadata read shares this transaction/memo. No source
+         // payload scan, queue preparation or financial calculation is held here.
+@@ -177,7 +181,7 @@
+             try {
+                 $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR);
+                 if (($value['version'] ?? null) === $version && ($value['verified_at'] ?? 0) <= time() && ($value['verified_at'] ?? 0) >= time() - ($kind === 'report' && ($value['status'] ?? null) === 'READY' ? self::REPORT_TTL : 900)) {
+-                    return $value;
++                    return $this->present($value, $input, $kind);
+                 }
+             } catch (DecryptException|\JsonException) {
+             }
+@@ -249,6 +253,21 @@
+             self::$preparation = $previousPreparation;
+             $lock->release();
+         }
++    }
++
++    /** Keep unselected series out of the response; the encrypted cache holds the full catalog. */
++    private function present(array $display, array $input, string $kind): array
++    {
++        if ($input['tab'] !== 'coa-trend' || $kind !== 'report' || ! is_array($display['value'] ?? null)) { return $display; }
++        $report = &$display['value'];
++        foreach ($input['coa'] as $key) {
++            if (! isset($report['catalog'][$key]) && ! $report['issues']) { throw new DomainException('COA_SELECTION_UNAVAILABLE'); }
++        }
++        $keys = array_fill_keys($input['coa'], true);
++        $report['series'] = array_intersect_key($report['series'], $keys);
++        foreach ($report['matrix'] as &$row) { $row = array_intersect_key($row, $keys); }
++        unset($row);
++        return $display;
+     }
+ 
+     private function progress(string $key): array
+@@ -330,7 +349,13 @@
+ 
+             return ['rows' => $rows, 'read_only' => true];
+         }
+-        $report = app(ClosingReport::class)->build($data, $input);
++        $reportInput = $input;
++        if ($kind === 'report' && $input['tab'] === 'coa-trend') {
++            $keys = [];
++            foreach ($data['members'] as $member) { foreach ($member['accounts'] as $account) { $keys[$account['key']] = true; } }
++            $reportInput['coa'] = array_keys($keys);
++        }
++        $report = app(ClosingReport::class)->build($data, $reportInput);
+         if ($reportVersion !== null && $input['tab'] === 'cash-flow') {
+             try { $projection = app(ClosingCashDetailProjection::class)->build($data, $report, $input, $reportVersion); }
+             catch (DomainException $e) {
+--- /dev/null
++++ b/faros-app/app/Services/Closing/ClosingTrendSeries.php
+@@ -0,0 +1,27 @@
++<?php
++
++namespace App\Services\Closing;
++
++/** Read-only consumer of existing authenticated monthly summaries. */
++class ClosingTrendSeries
++{
++    /** Whole-month net movements, only from the caller's authenticated ledger proof.
++     * No journal type/CF assignment is inferred from these sums.
++     */
++    public function lines(array $member): ?array
++    {
++        // Reuse duplicate-journal, full-month and account-identity guards.
++        if (app(ClosingLedgerHistory::class)->prefix($member, '0001-01-01') === null) { return null; }
++        $lines = [];
++        foreach ($member['snapshot']->segments as $segment) {
++            foreach ($member['proof']['ledger'][$segment['snapshot']->id] as $month => $bucket) {
++                if ($month < substr($segment['start'], 0, 7) || $month > substr($segment['end'], 0, 7)) { continue; }
++                foreach ($bucket['accounts'] as $code => $net) {
++                    $lines[] = ['code' => (string) $code, 'date' => $bucket['last'], 'net' => $net];
++                }
++            }
++        }
++        return $lines;
++    }
++
++}
+--- a/faros-app/resources/views/closing/index.blade.php
++++ b/faros-app/resources/views/closing/index.blade.php
+@@ -30,7 +30,7 @@
+ <label>Mata Uang<select name="currency" required>@if(!$currencies)<option value="">Belum dikonfigurasi</option>@endif @foreach($currencies as $cur)<option @selected($cur===$input['currency'])>{{ $cur }}</option>@endforeach</select></label>
+ @if($active==='coa-trend')<label>Interval<select name="interval"><option value="monthly">Bulanan</option></select></label><label>Mode<select name="trend_mode"><option value="consolidated" @selected($input['trend_mode']==='consolidated')>Konsolidasi</option><option value="sbu" @selected($input['trend_mode']==='sbu')>Per SBU</option></select></label>@else<input type="hidden" name="trend_mode" value="{{ $input['trend_mode'] }}">@foreach($input['coa'] as $key)<input type="hidden" name="coa[]" value="{{ $key }}">@endforeach @endif
+ <div class="closing-filter-actions"><button type="submit" class="closing-primary">Terapkan</button><a href="{{ route('closing.index',['tab'=>$active]) }}">Reset</a></div>
+-<div class="closing-selected-tags" data-closing-tags></div><p class="closing-filter-error" role="alert" data-closing-filter-error hidden></p>
++<div class="closing-selected-tags" data-closing-tags aria-label="COA terpilih" aria-live="polite">@if($active==='coa-trend')@foreach($input['coa'] as $key)<span class="closing-tag">{{ isset($report['catalog'][$key])?$report['catalog'][$key]['code'].' · '.$report['catalog'][$key]['name']:$key }}</span>@endforeach @endif</div><p class="closing-filter-error" role="alert" data-closing-filter-error hidden></p>
+ </form>
+ @if($errors->any())<p class="closing-warning" role="alert">{{ $errors->first() }}</p>@endif
+ <div class="closing-provenance"><span><i></i> Sumber: snapshot SAP read-only · {{ $scope['environment'] }}</span><span>Periode {{ $input['start'] }} – {{ $input['end'] }}</span><details><summary>Sumber terverifikasi &amp; kelengkapan ({{ count($report['sources']) }}/{{ count($scope['ids']) }} SBU)</summary><ul>@foreach($report['sources'] as $source)<li>{{ $source['company'] }} · {{ $source['company_db'] }} · Sumber #{{ $source['source_id'] }} · snapshot {{ $source['snapshot_id'] }}<br>Sinkronisasi {{ \Carbon\CarbonImmutable::parse($source['captured_at'],'UTC')->setTimezone('Asia/Jakarta')->format('d M Y H:i') }} WIB · cakupan {{ $source['period_start'] }} – {{ $source['period_end'] }}</li>@endforeach @foreach($report['issues'] as $issue)<li>{{ $issue['company'] }}: {{ ClosingSelection::message($issue['code']) }}</li>@endforeach</ul></details></div>
+@@ -58,7 +58,7 @@
+ @include('closing.pnl-activity')
+ @endif
+ @if($active==='coa-trend')
+-<section class="closing-card closing-chart-card"><header><h3>Tren COA Terpilih</h3><span>{{ $input['trend_mode']==='sbu'?'Per SBU':'Konsolidasi' }} · {{ $input['currency']?:'Mata uang belum tersedia' }}</span></header><p class="closing-caption">Mutasi periode untuk P&amp;L; saldo akhir hanya dengan bukti sejarah lengkap. COA berbeda ditampilkan sebagai seri terpisah.</p><div data-closing-chart class="closing-chart" aria-label="Grafik tren COA"><p class="closing-empty">{{ !$input['coa']?'Pilih satu atau beberapa COA, lalu klik Terapkan.':'Memuat grafik…' }}</p></div><div data-closing-legend class="closing-legend" aria-label="Legenda seri"></div></section>
++<section class="closing-card closing-chart-card"><header><h3>Tren COA Terpilih</h3><span>{{ $input['trend_mode']==='sbu'?'Per SBU':'Konsolidasi' }} · {{ $input['currency']?:'Mata uang belum tersedia' }}</span></header><p class="closing-caption" data-closing-applied-coa><strong>COA ditampilkan:</strong> {{ collect($input['coa'])->map(fn($key)=>isset($report['catalog'][$key])?$report['catalog'][$key]['code'].' · '.$report['catalog'][$key]['name']:$key)->implode('; ') ?: 'Belum ada COA dipilih' }}</p><p class="closing-caption">Mutasi periode untuk P&amp;L; saldo akhir hanya dengan bukti sejarah lengkap. COA berbeda ditampilkan sebagai seri terpisah.</p><div data-closing-chart class="closing-chart" aria-label="Grafik tren COA"><p class="closing-empty">{{ !$input['coa']?'Pilih satu atau beberapa COA, lalu klik Terapkan.':'Memuat grafik…' }}</p></div><div data-closing-legend class="closing-legend" aria-label="Legenda seri"></div></section>
+ <section class="closing-card"><header><h3>Perbandingan Seluruh SBU</h3><span>{{ $month }}</span></header><div class="closing-table-scroll"><table class="closing-matrix"><thead><tr><th>SBU</th>@foreach($input['coa'] as $key)@if(isset($report['catalog'][$key]))<th>{{ $report['catalog'][$key]['code'] }}<small>{{ $report['catalog'][$key]['name'] }}</small><small>{{ $report['catalog'][$key]['basis']==='closing'?'Saldo akhir':'Mutasi periode' }} · {{ $input['currency'] }}</small></th><th>Perubahan<small>vs bulan sebelumnya</small></th>@endif @endforeach</tr></thead><tbody>
+ @foreach($companies as $company)<tr><th>{{ $company->company_code }}<small>{{ $company->company_name }}</small></th>@foreach($input['coa'] as $key)@if(isset($report['catalog'][$key]))@php($cell=$report['matrix'][$company->id][$key]??null)<td>@if(in_array($company->id,$scope['ids'],true))<button type="button" class="closing-amount" data-closing-target="{{ $key }}" data-company="{{ $company->id }}" data-period="{{ $input['end_month'] }}" data-label="{{ $report['catalog'][$key]['code'].' · '.$report['catalog'][$key]['name'] }}" @disabled(!$canDetail||!$canRead||($cell['amount']??null)===null)>{{ M::money($canRead?($cell['amount']??null):null) }}</button>@else<span class="closing-caption">Di luar filter</span>@endif</td><td>{{ M::money($canRead?($cell['change']??null):null) }}</td>@endif @endforeach</tr>@endforeach
+ </tbody><tfoot><tr><th>Total SBU terpilih</th>@foreach($input['coa'] as $key)@if(isset($report['catalog'][$key]))@php($totalSeries=collect($chart)->first(fn($s)=>$s['key']===$key&&$s['company_id']===null))@php($parts=array_map(fn($c)=>$report['matrix'][$c->id][$key]['amount']??null,$scope['companies']->all()))@php($total=$canRead&&$parts&&!in_array(null,$parts,true)?D::sum($parts):null)<td><button type="button" class="closing-amount" data-closing-target="{{ $key }}" data-period="{{ $input['end_month'] }}" data-label="{{ $report['catalog'][$key]['code'].' · '.$report['catalog'][$key]['name'] }}" @disabled(!$canDetail||$total===null)>{{ M::money($total) }}</button></td><td>—</td>@endif @endforeach</tr></tfoot></table></div>@unless($input['coa'])<p class="closing-empty">Kolom COA akan muncul setelah filter diterapkan.</p>@endunless</section>
+--- a/faros-app/resources/views/closing/selection.blade.php
++++ b/faros-app/resources/views/closing/selection.blade.php
+@@ -1 +1,13 @@
++@php
++// Preserve submitted choices while the new source proof/catalog is preparing.
++// These escaped placeholders carry no verified name, balance or authorization.
++if ($kind === 'coa') {
++    $choices = collect($choices);
++    foreach ($selected as $selectedKey) {
++        if (! $choices->contains(fn($choice) => (string)$choice['value'] === (string)$selectedKey)) {
++            $choices->push(['value' => $selectedKey, 'label' => $selectedKey, 'note' => 'Pilihan tersimpan · metadata COA belum tersedia']);
++        }
++    }
++}
++@endphp
+ <details class="closing-multiselect" data-closing-select="{{ $kind }}"><summary><span>{{ $title }}</span><strong data-closing-selected-count>{{ count($selected) }} dipilih</strong><span aria-hidden="true">⌄</span></summary><div class="closing-select-menu"><label>Cari {{ $title }}<input type="search" data-closing-choice-search placeholder="Kode atau nama {{ $title }}" autocomplete="off"></label>@if($kind==='company_ids')<button type="button" data-closing-select-all>Pilih semua SBU</button>@endif<div class="closing-choices">@forelse($choices as $choice)<label data-closing-choice><input type="checkbox" name="{{ $kind }}[]" value="{{ $choice['value'] }}" @checked(in_array((string)$choice['value'],array_map('strval',$selected),true))><span>{{ $choice['label'] }}<small>{{ $choice['note'] }}</small>@if($kind==='coa'&&isset($report['catalog'][$choice['value']]))@foreach(array_unique(array_map(fn($facts)=>app(\App\Services\Closing\ClosingUdf::class)->label($facts),$report['catalog'][$choice['value']]['udf']??[])) as $udfLabel)@if($udfLabel)<small>{{ $udfLabel }}</small>@endif @endforeach @endif</span></label>@empty<p>Master/sumber belum tersedia dalam scope ini.</p>@endforelse</div><p data-closing-choice-empty hidden>Tidak ada hasil pencarian.</p></div></details>
+--- a/faros-app/tests/Unit/ClosingDisplayTest.php
++++ b/faros-app/tests/Unit/ClosingDisplayTest.php
+@@ -156,6 +156,37 @@
+         $this->assertNotSame($methodVersion, $this->version());
+     }
+ 
++    public function test_trend_selection_and_mode_reuse_verified_series_without_reading_source_or_queueing(): void
++    {
++        $this->input = array_replace($this->input, ['tab' => 'coa-trend', 'coa' => ['A'], 'trend_mode' => 'consolidated']);
++        $v = $this->version(); $display = app(ClosingDisplay::class);
++        $other = array_replace($this->input, ['coa' => ['B'], 'trend_mode' => 'sbu']);
++        $this->assertSame($v, $display->version($this->actor, $other, $this->scope, 'report', []));
++        $this->assertNotSame($display->version($this->actor, $this->input, $this->scope, 'detail', ['target' => 'A']), $display->version($this->actor, $other, $this->scope, 'detail', ['target' => 'A']));
++        $this->assertNotSame($v, $display->version($this->actor, array_replace($other, ['currency' => 'USD']), $this->scope, 'report', []));
++        $report = ['catalog' => ['A' => ['name' => 'Synthetic A'], 'B' => ['name' => 'Synthetic B']], 'issues' => [],
++            'series' => ['A' => [1 => ['2026-11' => '12.3456']], 'B' => [1 => ['2026-11' => '-0.000001']]],
++            'matrix' => [1 => ['A' => ['amount' => '12.3456'], 'B' => ['amount' => '-0.000001']]]];
++        $cache = Cache::store('file'); $key = 'faros:closing:display:'.$v;
++        $cache->put($key, Crypt::encryptString(json_encode(['version' => $v, 'status' => 'READY', 'value' => $report, 'verified_at' => time()])), 900);
++        $this->mock(ClosingSource::class)->shouldNotReceive('load');
++        $r = $display->read($this->actor, $other, $this->scope);
++        $this->assertSame('READY', $r['status']);
++        $this->assertSame(['B' => $report['series']['B']], $r['value']['series']);
++        $this->assertSame(['B' => $report['matrix'][1]['B']], $r['value']['matrix'][1]);
++        $this->assertCount(2, $r['value']['catalog']);
++        $this->assertSame($report, json_decode(Crypt::decryptString($cache->get($key)), true)['value']);
++        Queue::assertNothingPushed();
++        try { $display->read($this->actor, array_replace($other, ['coa' => ['FOREIGN']]), $this->scope); $this->fail('Foreign COA accepted'); }
++        catch (\DomainException $e) { $this->assertSame('COA_SELECTION_UNAVAILABLE', $e->getMessage()); }
++        $this->assertSame('READY', $display->read($this->actor, $this->input, $this->scope)['status']);
++        $acl = \Mockery::mock(ClosingAccess::class);
++        $acl->shouldReceive('authorize')->once()->andThrow(new AuthorizationException('Revoked synthetic trend access'));
++        app()->instance(ClosingAccess::class, $acl);
++        $this->expectException(AuthorizationException::class);
++        $display->read($this->actor, $other, $this->scope);
++    }
++
+     public function test_revoked_access_is_checked_before_cached_bytes_are_read(): void
+     {
+         $v = $this->version();
+--- a/faros-app/tests/Unit/ClosingLedgerHistoryTest.php
++++ b/faros-app/tests/Unit/ClosingLedgerHistoryTest.php
+@@ -54,7 +54,18 @@
+         $m['proof']['ledger'] = [$p->id => $months]; $emitted = [];
+         $trendFast = app(ClosingReport::class)->build(['members' => [$m], 'issues' => []], $input);
+         $this->assertSame($trendFull, $trendFast);
+-        $this->assertSame([2, 3], $emitted);
++        $this->assertSame([], $emitted, 'Verified monthly trend must not decode original journals again');
++        // Both balance and movement accounts over multiple months, with a reversal.
++        $input = array_replace($input, ['start' => '2026-10-01', 'coa' => ['source:41:CASH', 'source:41:REV']]);
++        unset($m['proof']['ledger']);
++        $fullSeries = app(ClosingReport::class)->build(['members' => [$m], 'issues' => []], $input);
++        $m['proof']['ledger'] = [$p->id => $months]; $emitted = [];
++        $fastSeries = app(ClosingReport::class)->build(['members' => [$m], 'issues' => []], $input);
++        $this->assertSame($fullSeries, $fastSeries);
++        $this->assertSame([], $emitted);
++        $this->assertSame(['2026-10' => '110.000001', '2026-11' => '105.000001'], $fastSeries['series']['source:41:CASH'][41]);
++        $this->assertSame(['2026-10' => '10.0000', '2026-11' => '-5.0000'], $fastSeries['series']['source:41:REV'][41]);
++        $this->assertSame('-15.0000', $fastSeries['matrix'][41]['source:41:REV']['change']);
+     }
+ 
+     public function test_authenticated_cache_use_renews_ledger_past_initial_expiry(): void
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -587,6 +587,17 @@
+         Http::assertNothingSent();
+     }
+ 
++    public function test_pending_trend_preserves_selected_coa_and_rendered_labels(): void
++    {
++        config(['closing.async_display' => true, 'queue.default' => 'database']);
++        $this->get($this->url('/closing', 'coa-trend', ['coa' => ['mapped:REV']]))->assertOk()
++            ->assertSee('COA ditampilkan:')->assertSee('metadata COA belum tersedia')->assertSee('value="mapped:REV" checked', false);
++        config(['closing.async_display' => false]);
++        $this->get($this->url('/closing', 'coa-trend', ['coa' => ['mapped:REV']]))->assertOk()
++            ->assertSee('data-closing-applied-coa', false)->assertSee('COA ditampilkan:')->assertViewHas('report', fn ($r) => array_keys($r['series']) === ['mapped:REV']);
++        Http::assertNothingSent();
++    }
++
+     public function test_trend_keeps_every_coa_series_matrix_and_clicked_scope_exact(): void
+     {
+         $q = ['coa' => ['mapped:REV', 'mapped:COGS', 'mapped:CASH']];

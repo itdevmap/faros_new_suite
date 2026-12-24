@@ -1,0 +1,251 @@
+--- a/START_FAROS_APP.ps1
++++ b/START_FAROS_APP.ps1
+@@ -44,11 +44,15 @@
+     if ($LASTEXITCODE -ne 0) { throw 'Penjaga worker SAP belum siap.' }
+     Write-Host "FAROS Laravel lokal: http://127.0.0.1:$Port" -ForegroundColor Green
+     Write-Host 'Worker terpisah: intake/parsing, rekonsiliasi V2, dan sinkronisasi SAP read-only.'
+-    if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+-        Write-Host 'Port sudah aktif; server yang ada dipertahankan. Worker dijaga oleh lock per environment/database.'
++    if ($Environment -eq 'Local') {
++        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'scripts\repair-faros-web.ps1') -Port $Port
++        if ($LASTEXITCODE -ne 0) { throw 'Server web belum lolos pemeriksaan HTTP. Port terbuka saja belum berarti aplikasi siap.' }
++        Write-Host 'Server web merespons HTTP; proses detached dan worker existing dipertahankan.'
++    } elseif (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
++        Write-Host 'Port Testing sudah aktif; server yang ada dipertahankan.'
+     } else {
+         & $taskPhp artisan serve --host=127.0.0.1 --port=$Port --tries=1 $taskEnv
+-        if ($LASTEXITCODE -ne 0) { throw 'Server gagal dijalankan.' }
++        if ($LASTEXITCODE -ne 0) { throw 'Server Testing gagal dijalankan.' }
+     }
+ } finally {
+     # Detached supervisors own worker lifetime. Console exit never kills a job.
+--- /dev/null
++++ b/scripts/repair-faros-web.ps1
+@@ -0,0 +1,37 @@
++param([ValidateRange(1024,65535)][int]$Port=8871,[switch]$CheckOnly)
++$ErrorActionPreference='Stop'
++$taskRoot=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
++$taskApp=Join-Path $taskRoot 'faros-app'
++$taskPhp=(Get-Command php -ErrorAction Stop).Source
++$taskPublic=Join-Path $taskApp 'public'
++$taskRouter=Join-Path $taskApp 'vendor\laravel\framework\src\Illuminate\Foundation\resources\server.php'
++$taskEvidence=Join-Path $taskRoot 'docs\evidence\web-access-recovery\2026-12-18'
++$taskLogDir=Join-Path $taskApp 'storage\logs'
++
++function Test-FarosHttp([int]$TargetPort) {
++    $taskResponse=(& curl.exe --silent --max-time 3 --include "http://127.0.0.1:$TargetPort/login") -join "`n"
++    return $LASTEXITCODE -eq 0 -and $taskResponse -match 'HTTP/[0-9.]+\s+200\b' -and $taskResponse -match 'FAROS' -and $taskResponse -match 'name="_token"'
++}
++$taskBefore=Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
++if(Test-FarosHttp $Port){[pscustomobject]@{status='READY';port=$Port;changed=$false;process_id=$taskBefore.OwningProcess}|ConvertTo-Json -Compress;exit 0}
++if($CheckOnly){[pscustomobject]@{status='UNRESPONSIVE';port=$Port;changed=$false;listener=[bool]$taskBefore}|ConvertTo-Json -Compress;exit 1}
++if($taskBefore){throw 'Port FAROS tidak merespons HTTP. Proses dipertahankan untuk melindungi permintaan aktif; periksa layanan web dan worker sebelum pemulihan.'}
++$taskHealth=& $taskPhp (Join-Path $PSScriptRoot 'faros-database-health.php') --environment=local
++if($LASTEXITCODE -ne 0 -or ($taskHealth|ConvertFrom-Json).status -ne 'READY'){throw 'Database lokal belum siap; web tidak diganti.'}
++New-Item -ItemType Directory -Path $taskEvidence -Force|Out-Null
++$taskRecord=[ordered]@{at_wib=[DateTimeOffset]::Now.ToString('o');port=$Port;before_process_id=$null;database='READY';worker_processes_stopped=0;mode='detached_web_only'}
++$taskRecord|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $taskEvidence "web-$Port-recovery-request.json") -Encoding UTF8
++for($taskRelease=0;$taskRelease -lt 10 -and (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue);$taskRelease++){Start-Sleep -Milliseconds 200}
++if(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue){throw 'Port belum bebas; tidak menjalankan server ganda.'}
++$taskScanBefore=$env:PHP_INI_SCAN_DIR
++try{
++    $taskConf=Join-Path $taskRoot 'config\php'
++    $env:PHP_INI_SCAN_DIR=if($taskScanBefore){$taskScanBefore+';'+$taskConf}else{';'+$taskConf}
++    $taskChild=Start-Process -FilePath $taskPhp -ArgumentList @('-d','memory_limit=512M','-S',"127.0.0.1:$Port",'-t',('"'+$taskPublic+'"'),('"'+$taskRouter+'"')) -WorkingDirectory $taskPublic -WindowStyle Hidden -RedirectStandardOutput (Join-Path $taskLogDir "web-$Port.out.log") -RedirectStandardError (Join-Path $taskLogDir "web-$Port.err.log") -PassThru
++}finally{$env:PHP_INI_SCAN_DIR=$taskScanBefore}
++$taskReady=$false
++for($taskAttempt=0;$taskAttempt -lt 10;$taskAttempt++){if(Test-FarosHttp $Port){$taskReady=$true;break};Start-Sleep -Milliseconds 250}
++$taskRecord['after_process_id']=$taskChild.Id;$taskRecord['status']=if($taskReady){'READY'}else{'NOT_READY'}
++$taskRecord|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $taskEvidence "web-$Port-recovery-result.json") -Encoding UTF8
++$taskRecord|ConvertTo-Json -Compress
++if(!$taskReady){exit 1}
+--- /dev/null
++++ b/scripts/web-access-worker-reload.php
+@@ -0,0 +1,30 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++$mode=$argv[1]??'inspect';if(!in_array($mode,['inspect','request','resume'],true))exit(2);
++$dir=__DIR__.'/../docs/evidence/web-access-recovery/2026-12-18';$file=$dir.'/cooperative-reload.json';
++$actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'admin.audit');app(App\Services\AccessControl::class)->authorize($actor,'sap.connection.manage');
++$supervisor=app(App\Services\ManagedWorkerSupervisor::class);
++$state=is_file($file)?json_decode(file_get_contents($file),true,flags:JSON_THROW_ON_ERROR):['nonce'=>'web-access-'.Illuminate\Support\Str::uuid(),'workers'=>[]];
++$out=['at_wib'=>now('Asia/Jakarta')->toIso8601String(),'mode'=>$mode,'workers'=>[]];
++foreach(['dashboard','display','sap'] as $kind){
++ $runtime=$supervisor->runtime($kind);$path=$runtime->path();
++ if(!str_starts_with(strtolower(str_replace('\\','/',realpath(dirname($path)))),strtolower(str_replace('\\','/',realpath(storage_path()))).'/'))throw new RuntimeException('Runtime path outside storage.');
++ $worker=$runtime->worker();$s=$supervisor->state($kind);
++ if($mode==='request'&&!isset($state['workers'][$kind])){
++  if(is_file($path.'.stop')||!($worker['running']??false)&&!($s['locked']??false)){$state['workers'][$kind]=['status'=>'PRESERVED_INACTIVE_OR_OTHER_STOP'];}
++  else{$handle=fopen($path.'.stop','x');if(!$handle)throw new RuntimeException('Stop flag ownership not acquired.');fwrite($handle,$state['nonce']);fclose($handle);$state['workers'][$kind]=['status'=>'DRAINING_CURRENT_JOB'];}
++ }
++ if($mode==='resume'&&($state['workers'][$kind]['status']??null)==='DRAINING_CURRENT_JOB'){
++  $lock=fopen($path.'.lock','c+');$free=flock($lock,LOCK_EX|LOCK_NB);if($free)flock($lock,LOCK_UN);fclose($lock);
++  if($free&&!($s['locked']??false)){
++   if(!is_file($path.'.stop')||file_get_contents($path.'.stop')!==$state['nonce'])$state['workers'][$kind]=['status'=>'OTHER_OWNER_PRESERVED'];
++   else{$state['workers'][$kind]=['status'=>'RESTART_REQUESTED','launcher'=>app(App\Services\ManagedWorkerLauncher::class)->ensure($kind)];}
++  }
++ }
++ $out['workers'][$kind]=['worker'=>$worker,'supervisor'=>$s,'reload'=>$state['workers'][$kind]['status']??'NOT_REQUESTED'];
++}
++if($mode==='request'&&!isset($state['audit_id'])){$state['audit_id']=app(App\Services\AuditTrailService::class)->append('engineering','engineering.web_socket_drain_requested','managed_worker',actorId:$actor->id,after:['reason_code'=>'WEB_ORPHAN_LISTENER_RECOVERY','status'=>'AFTER_CURRENT_JOB','counts'=>['forced_worker_kills'=>0,'jobs_deleted'=>0]]);}
++if($mode!=='inspect')file_put_contents($file,json_encode($state,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
++file_put_contents($dir.'/worker-status.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR).PHP_EOL;
+--- /dev/null
++++ b/scripts/test-faros-web-startup.ps1
+@@ -0,0 +1,47 @@
++# Isolated launcher contract checks: all process launches/content writes are mocked.
++$ErrorActionPreference='Stop'
++$taskRoot=Split-Path -Parent $PSScriptRoot
++$taskHelper=Join-Path $PSScriptRoot 'repair-faros-web.ps1'
++$taskMock=Join-Path $taskRoot 'docs\evidence\web-access-recovery\2026-12-18\mock-web-php.ps1'
++@'
++if($global:farosWebCase -eq 'database-failure'){$global:LASTEXITCODE=1;'{}'}else{$global:LASTEXITCODE=0;'{"status":"READY"}'}
++'@ | Set-Content -LiteralPath $taskMock -Encoding UTF8
++$global:farosWebMockPhp=$taskMock
++$taskText=Get-Content -LiteralPath $taskHelper -Raw
++# Convert script-process exit to local return so each case can share the harness.
++$taskText=$taskText.Replace('$PSScriptRoot',("'"+$PSScriptRoot.Replace("'","''")+"'"))
++$taskBody=[scriptblock]::Create(($taskText -replace '\bexit 0\b','return 0' -replace '\bexit 1\b','return 1'))
++$taskChecks=@()
++function Get-Command {param($Name,$ErrorAction) if($Name -eq 'php'){[pscustomobject]@{Source=$global:farosWebMockPhp}}else{Microsoft.PowerShell.Core\Get-Command $Name}}
++function curl.exe {
++    $global:LASTEXITCODE=0
++    if($global:farosWebCase -eq 'healthy' -or ($global:farosWebStarted -and $global:farosWebCase -ne 'startup-failure')){'HTTP/1.1 200 OK';'<title>FAROS</title><input name="_token" value="SYNTHETIC">'}
++    elseif($global:farosWebCase -eq 'foreign-200'){'HTTP/1.1 200 OK';'<html>Other application</html>'}
++    else{$global:LASTEXITCODE=28;''}
++}
++function Get-NetTCPConnection {param($LocalPort,$State,$ErrorAction) if($global:farosWebCase -in @('healthy','occupied','foreign-200')){[pscustomobject]@{OwningProcess=999999}}}
++function New-Item {param($ItemType,$Path,[switch]$Force)}
++function Set-Content {param($LiteralPath,$Encoding,[Parameter(ValueFromPipeline=$true)]$InputObject) process{}}
++function Start-Sleep {param($Milliseconds)}
++function Start-Process {
++    param($FilePath,$ArgumentList,$WorkingDirectory,$WindowStyle,$RedirectStandardOutput,$RedirectStandardError,[switch]$PassThru)
++    $global:farosWebStarts+=,[pscustomobject]@{FilePath=$FilePath;Args=$ArgumentList;Directory=$WorkingDirectory;Style=$WindowStyle}
++    $global:farosWebStarted=$true
++    [pscustomobject]@{Id=999998}
++}
++function Stop-Process {throw 'Forbidden process termination in startup helper.'}
++foreach($taskCase in @('healthy','check-only','occupied','foreign-200','database-failure','free-port','startup-failure','invalid-port')){
++    $global:farosWebCase=$taskCase;$global:farosWebStarts=@();$global:farosWebStarted=$false;$taskThrew=$false;$taskOutput=$null
++    $taskError=$null
++    try{$taskOutput=& $taskBody -Port $(if($taskCase -eq 'invalid-port'){80}else{8871}) -CheckOnly:($taskCase -eq 'check-only')}catch{$taskThrew=$true;$taskError=$_.Exception.Message}
++    $taskExpectedThrow=$taskCase -in @('occupied','foreign-200','database-failure','invalid-port')
++    $taskExpectedStarts=if($taskCase -in @('free-port','startup-failure')){1}else{0}
++    $taskPassed=$taskThrew -eq $taskExpectedThrow -and $global:farosWebStarts.Count -eq $taskExpectedStarts
++    if($taskExpectedStarts -eq 1 -and $taskPassed){$taskCall=$global:farosWebStarts[0];$taskPassed=$taskCall.Style -eq 'Hidden' -and $taskCall.Args -contains '127.0.0.1:8871' -and $taskCall.Args -contains 'memory_limit=512M' -and $taskCall.Directory -eq (Join-Path $taskRoot 'faros-app\public')}
++    if($taskCase -eq 'check-only'){$taskPassed=$taskPassed -and ($taskOutput -join '') -match 'UNRESPONSIVE'}
++    if($taskCase -eq 'startup-failure'){$taskPassed=$taskPassed -and ($taskOutput -join '') -match 'NOT_READY'}
++    $taskChecks += [pscustomobject]@{case=$taskCase;passed=$taskPassed;mocked_starts=$global:farosWebStarts.Count;error=$taskError}
++}
++$taskChecks|ConvertTo-Json|Microsoft.PowerShell.Management\Set-Content -LiteralPath (Join-Path $taskRoot 'docs\evidence\web-access-recovery\2026-12-18\startup-tests.json') -Encoding UTF8
++if($taskChecks|Where-Object{!$_.passed}){throw 'Startup contract failed; inspect retained evidence.'}
++@{checks=$taskChecks.Count;passed=$taskChecks.Count;real_processes_started=0;real_processes_stopped=0}|ConvertTo-Json -Compress
+--- /dev/null
++++ b/scripts/web-access-verification.py
+@@ -0,0 +1,48 @@
++from pathlib import Path
++import ast,base64,datetime,json,os,shutil,subprocess,tempfile,time,urllib.request,urllib.error
++ROOT=Path(__file__).resolve().parent.parent;OUT=ROOT/'docs/evidence/web-access-recovery/2026-12-18'
++class NoRedirect(urllib.request.HTTPRedirectHandler):
++    def redirect_request(self,*args,**kwargs):return None
++client=urllib.request.build_opener(NoRedirect)
++checks=[]
++for attempt in range(3):
++    for path,expected in [('/login',200),('/up',200),('/css/faros.css',200),('/workspace/working-capital',302),('/closing',302)]:
++        started=time.monotonic();body=b''
++        try:
++            with client.open('http://127.0.0.1:8871'+path,timeout=8) as r:status=r.status;body=r.read()
++        except urllib.error.HTTPError as e:status=e.code
++        passed=status==expected and (path!='/login' or b'FAROS' in body and b'name="_token"' in body)
++        checks.append({'round':attempt+1,'path':path,'status':status,'seconds':round(time.monotonic()-started,3),'passed':passed})
++        if not passed:raise RuntimeError('HTTP verification failed: '+path)
++(OUT/'http-checks.json').write_text(json.dumps({'at_wib':datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=7))).isoformat(),'checks':checks},indent=2),encoding='utf8')
++tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP'],type_ignores=[]),'<cdp>','exec'),globals())
++profile=Path(tempfile.mkdtemp(prefix='faros-web-recovery-'));browser_checks=[]
++browser=subprocess.Popen([str(Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Google/Chrome/Application/chrome.exe'),'--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--remote-debugging-port=0','--user-data-dir='+str(profile),'about:blank'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
++def check(name,value):
++    browser_checks.append({'name':name,'passed':bool(value)})
++    if not value:raise RuntimeError(name)
++try:
++    for _ in range(100):
++        try:port=(profile/'DevToolsActivePort').read_text().splitlines()[0];break
++        except (OSError,IndexError):time.sleep(.1)
++    pages=json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
++    c=CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type']=='page'));c.call('Page.enable');c.call('Runtime.enable')
++    for width in [1440,390]:
++        c.call('Emulation.setDeviceMetricsOverride',{'width':width,'height':1000,'deviceScaleFactor':1,'mobile':False});c.call('Page.navigate',{'url':'http://127.0.0.1:8871/login'})
++        for _ in range(150):
++            if c.js('document.readyState==="complete" && !!document.querySelector("input[type=password]")'):break
++            time.sleep(.05)
++        check(f'{width}_login_rendered',c.js('document.body.textContent.includes("FAROS") && !!document.querySelector("input[type=password]")'))
++        check(f'{width}_not_database_error',c.js('!document.body.textContent.includes("Koneksi data belum siap")'))
++        check(f'{width}_no_overflow',c.js('document.documentElement.scrollWidth<=innerWidth+1'))
++        check(f'{width}_login_form',c.js('!!document.querySelector("form[method=POST],form[method=post]")'))
++        (OUT/f'login-{width}.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot',{'format':'png'})['data']))
++    (OUT/'browser-checks.json').write_text(json.dumps({'provenance':'Actual anonymous local FAROS login in isolated native Chrome. No credentials, finance forms or SAP requests.','checks':browser_checks},indent=2),encoding='utf8')
++finally:
++    browser.terminate()
++    try:browser.wait(timeout=8)
++    except subprocess.TimeoutExpired:browser.kill();browser.wait(timeout=8)
++    resolved=profile.resolve()
++    if resolved.parent==Path(tempfile.gettempdir()).resolve() and resolved.name.startswith('faros-web-recovery-'):shutil.rmtree(resolved,ignore_errors=True)
++print(json.dumps({'http_checks':len(checks),'browser_checks':len(browser_checks),'passed':sum(x['passed'] for x in checks+browser_checks)}))
+--- /dev/null
++++ b/scripts/web-access-delivery.py
+@@ -0,0 +1,14 @@
++from pathlib import Path
++import difflib,hashlib,json,subprocess
++root=Path(__file__).resolve().parent.parent;out=root/'docs/evidence/web-access-recovery/2026-12-18'
++files={};patch=''
++for name in ['START_FAROS_APP.ps1','scripts/repair-faros-web.ps1','scripts/web-access-worker-reload.php','scripts/test-faros-web-startup.ps1','scripts/web-access-verification.py','scripts/web-access-delivery.py','scripts/web-access-completion.php','scripts/web-access-handover.py']:
++    new=name!='START_FAROS_APP.ps1';before=b'' if new else (out/'preimages/START_FAROS_APP.ps1').read_bytes();after=(root/name).read_bytes()
++    files[name]={'before_sha256':hashlib.sha256(before).hexdigest(),'after_sha256':hashlib.sha256(after).hexdigest()}
++    patch+=''.join(difflib.unified_diff(before.decode('utf8-sig').replace('\r\n','\n').splitlines(True),after.decode('utf8-sig').replace('\r\n','\n').splitlines(True),fromfile='/dev/null' if new else 'a/'+name,tofile='b/'+name))
++(out/'owned.patch').write_text(patch,encoding='utf8',newline='\n');subprocess.run(['git','apply','--reverse','--check',str(out/'owned.patch')],cwd=root,check=True)
++startup=json.loads((out/'startup-tests.json').read_text(encoding='utf8-sig'));http=json.loads((out/'http-checks.json').read_text())['checks'];browser=json.loads((out/'browser-checks.json').read_text())['checks']
++assert len(startup)==8 and len(http)==15 and len(browser)==8 and all(x['passed'] for x in startup+http+browser)
++workers=json.loads((out/'worker-status.json').read_text());assert all(x['worker']['running'] and x['supervisor']['running'] and x['supervisor']['failures']==0 for x in workers['workers'].values())
++manifest={'files':files,'startup_contracts':8,'actual_http_checks':15,'browser_checks':8,'total_checks':31,'migration_changes':0,'existing_migrations':41,'provenance':'Existing web listener outage, database READY; workers cooperatively drained/restarted with no forced kill or job deletion. Actual anonymous HTTP/Chrome and mocked startup boundaries. Financial source backfill remains independent.'}
++(out/'delivery-manifest.json').write_text(json.dumps(manifest,indent=2),encoding='utf8');print(json.dumps({'owned_files':len(files),'checks':31,'manifest_checksum':hashlib.sha256((out/'delivery-manifest.json').read_bytes()).hexdigest()}))
+--- /dev/null
++++ b/scripts/web-access-completion.php
+@@ -0,0 +1,15 @@
++<?php
++require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++Illuminate\Support\Facades\DB::connection()->beforeExecuting(function($sql){if(preg_match('/^\s*(insert|update|delete|replace|alter|create|drop)\b/i',$sql)&&!preg_match('/^\s*(?:insert\s+into|update)\s+`?(audit_events|audit_streams)`?\b/i',$sql))throw new RuntimeException('Non-audit mutation refused.');});
++$dir=__DIR__.'/../docs/evidence/web-access-recovery/2026-12-18';$manifest=json_decode(file_get_contents($dir.'/delivery-manifest.json'),true,flags:JSON_THROW_ON_ERROR);
++foreach($manifest['files'] as $name=>$hash)if(!hash_equals($hash['after_sha256'],hash_file('sha256',__DIR__.'/../'.$name)))throw new RuntimeException('Owned source changed.');
++if($manifest['total_checks']!==31)throw new RuntimeException('Evidence incomplete.');
++$actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'admin.audit');$audit=app(App\Services\AuditTrailService::class);
++$request=json_decode(file_get_contents($dir.'/cooperative-reload.json'),true,flags:JSON_THROW_ON_ERROR);if(!$audit->authenticate($request['audit_id']))throw new RuntimeException('Reload request is unauthenticated.');
++$workers=[];$supervisor=app(App\Services\ManagedWorkerSupervisor::class);
++foreach(['dashboard','display','sap'] as $kind){$runtime=$supervisor->runtime($kind);$w=$runtime->worker();$s=$supervisor->state($kind);$workers[$kind]=['worker_running'=>$w['running'],'supervisor_running'=>$s['running'],'failures'=>$s['failures'],'stop_requested'=>is_file($runtime->path().'.stop')];if(!$w['running']||!$s['running']||$s['failures']||$workers[$kind]['stop_requested'])throw new RuntimeException('Worker recovery not complete.');}
++$id=$audit->append('engineering','engineering.web_access_recovered','workspace',actorId:$actor->id,after:['checksum'=>hash_file('sha256',$dir.'/delivery-manifest.json'),'reason_code'=>'ORPHAN_WEB_LISTENER_RECOVERED','counts'=>['checks'=>31,'worker_reloads'=>3,'forced_worker_kills'=>0,'jobs_deleted'=>0],'label'=>'Canonical login restored; actual HTTP health and detached Local startup guard; original finance/backfill retained']);
++$out=['at_wib'=>now('Asia/Jakarta')->toIso8601String(),'audit_id'=>$id,'authenticated'=>$audit->authenticate($id),'manifest_checksum'=>hash_file('sha256',$dir.'/delivery-manifest.json'),'workers'=>$workers,'migrations'=>(int)Illuminate\Support\Facades\DB::table('migrations')->count(),'non_audit_writes_blocked'=>true,'sap_http'=>0];
++file_put_contents($dir.'/completion.json',json_encode($out,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));echo json_encode($out).PHP_EOL;
+--- /dev/null
++++ b/scripts/web-access-handover.py
+@@ -0,0 +1,18 @@
++from pathlib import Path
++import json
++root=Path(__file__).resolve().parent.parent;out=root/'docs/evidence/web-access-recovery/2026-12-18';c=json.loads((out/'completion.json').read_text());assert c['authenticated']
++text=f'''18December2026: user-reported FAROS access outage recovered. Database MySQL8/3307 READY, but8871HTTP login/up each8second0byte timeout. Confirmed nonresponsive web pair18052/23220 replaced during initial diagnosis; Windows retained listener under nonexistent4628. Temporary8872restored access. Existing dashboard/display/SAP workers cooperatively completed jobs and restarted via CLI with owned markers; stale8871listener disappeared. Shared/inherited process-family handle is supported by observed release, exact originating handle/trigger untraced. No forced worker kill, job deletion/retry, finance/source reset, approval, cache/session purge or manual SAP sync request.
++
++Canonical http://127.0.0.1:8871/login READY17:27WIB on detached web25496. Three workers/supervisors healthy0failures/no stop markers; original Closing/SAP history backfill remains independent, not falsely completed. Secondary8872left during user handoff. Local launcher now validates FAROS HTTP200/form marker and starts hidden detached web on free port; healthy PID retained, occupied unresponsive port refused without automatic termination. Testing branch preserved.8mocked startup+15real HTTP+8native Chrome=31focused checks PASS; auth redirects preserved, no financial POST/businessUAT/SAP claim. Actual login screenshot reviewed. Initial harness path binding corrected.
++
++Current41migrations Ran/no schema or ERD relation change. Owned START launcher hunk and7new operations/evidence helper files hashed in docs/evidence/web-access-recovery/2026-12-18/delivery-manifest.json with reverse-checked patch. Audit{c['audit_id']} authenticated, manifest{c['manifest_checksum']}. Guide docs/guides/WEB_ACCESS_RECOVERY.md; review/causal limits/rollback docs/reviews/WEB_ACCESS_RECOVERY_20261218.md. Preserve all other dirty Closing/KMK/Weekly work and user PTI deferral. Rollback only owned source deltas, retain existing financial/queue/audit state. This is authorized access maintenance, no new business phase or repeated implementation approval; local detached development server has no boot-service/SLA claim.
++'''
++marker=b'<!-- WEB_ACCESS_RECOVERY_20261218 -->'
++for name in ['docs/CURRENT_PHASE.md','docs/DECISION_LOG.md','docs/HANDOVER_LOG.md']:
++    p=root/name
++    if marker not in p.read_bytes():
++        with p.open('ab') as f:f.write(b'\n\n'+marker+b'\n'+text.encode('utf8')+b'<!-- /WEB_ACCESS_RECOVERY_20261218 -->\n')
++p=root/'docs/reviews/WEB_ACCESS_RECOVERY_20261218.md'
++if b'## Signed completion' not in p.read_bytes():
++    with p.open('ab') as f:f.write(('\n## Signed completion\n\nEngineering audit '+c['audit_id']+' authenticated; manifest '+c['manifest_checksum']+'. Source ownership and checked reverse patch retained with evidence.\n').encode('utf8'))
++print('Recovery handover appended without overwriting existing work.')

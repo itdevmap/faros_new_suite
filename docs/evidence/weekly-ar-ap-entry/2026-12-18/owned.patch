@@ -1,0 +1,85 @@
+--- a/faros-app/resources/views/workspace/pages/weekly/budget-overview.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly/budget-overview.blade.php
+@@ -1,3 +1,4 @@
++@include('workspace.pages.weekly.planning-entry')
+ @php
+ $dm=\App\Support\Decimal::class;
+ $outflow=$totals['ap']===null||$totals['expense']===null?null:$dm::add($totals['ap'],$totals['expense']);
+--- a/faros-app/public/js/weekly-workspace.js
++++ b/faros-app/public/js/weekly-workspace.js
+@@ -15,7 +15,7 @@
+  box.querySelectorAll('[data-weekly-funding-pick]').forEach(pick=>pick.addEventListener('change',()=>{const funding=box.querySelector('[data-weekly-funding-form]');if(!funding)return;const side=pick.dataset.weeklyFundingPick;box.querySelectorAll('[data-weekly-funding-pick="'+side+'"]').forEach(other=>{if(other!==pick)other.checked=false;});const banks=JSON.parse(funding.dataset.holdingBanks);funding.elements.namedItem(side==='source'?'bank_account_id':'target_account_id').value=pick.checked?pick.dataset.bank:'';if(pick.checked){if(side==='target'&&pick.dataset.earliest)funding.elements.date.value=pick.dataset.earliest;funding.elements.leg.value=side==='source'?'contribution':'distribution';funding.elements.namedItem(side==='source'?'target_account_id':'bank_account_id').value=banks[0]??'';setAmountInput(funding.elements.amount,amountInputValue(pick.closest('tr').querySelector('[data-weekly-funding-proposal]')));}}));
+  box.querySelector('.wcw-filters select[name=company]')?.addEventListener('change',()=>{const bank=box.querySelector('.wcw-filters select[name=bank_account_id]');if(bank)bank.value='';});
+  box.querySelectorAll('[data-cutoff-operation]').forEach(button=>button.addEventListener('click',()=>button.form.elements.operation.value=button.dataset.cutoffOperation));
+- const form=box.querySelector('[data-weekly-editor]');if(!form){box.querySelectorAll('form[method=get]').forEach(filter=>filter.addEventListener('submit',e=>{e.preventDefault();const url=new URL(filter.action||location.href);url.search=new URLSearchParams(new FormData(filter)).toString();navigate(url.href);}));return;}form.querySelectorAll('[data-weekly-save],[data-weekly-submit]').forEach(b=>b.dataset.initialDisabled=b.disabled?'1':'0');box.querySelectorAll('.wcw-invoice-pager a,.wcw-inner-tabs a').forEach(a=>a.dataset.premiumNav='');
++ const form=box.querySelector('[data-weekly-editor]');if(!form){box.querySelectorAll('form[method=get]').forEach(filter=>filter.addEventListener('submit',e=>{e.preventDefault();const url=new URL(filter.action||location.href);url.search=new URLSearchParams(new FormData(filter,e.submitter)).toString();navigate(url.href);}));return;}form.querySelectorAll('[data-weekly-save],[data-weekly-submit]').forEach(b=>b.dataset.initialDisabled=b.disabled?'1':'0');box.querySelectorAll('.wcw-invoice-pager a,.wcw-inner-tabs a').forEach(a=>a.dataset.premiumNav='');
+  const categories=JSON.parse(box.dataset.categories||'{}');
+  const state=JSON.parse(form.querySelector('[data-weekly-state]').textContent),editable=form.dataset.editable==='1';let pending=null,dirty=false,timer=null;
+  state.receipts??=[];
+@@ -71,6 +71,6 @@
+  form.querySelector('[data-weekly-expense-search]')?.addEventListener('input',e=>renderExpenses(e.target.value));renderExpenses();mountLoanSchedules(box,state,editable,()=>{renderExpenses();changed();},message);mountWeeklyReceipts(box,state,editable,changed,money,scaled,plain,message);totals();
+  // Persist before changing page/filter/tab so selections survive server-side pagination.
+  root.addEventListener('click',async e=>{if(!box.isConnected)return;const a=e.target.closest('a[href]');if(!a||a.matches('.wcw-invoice-pager a,[data-weekly-invoice-results] > .wcw-toolbar a')||(!dirty&&!pending)||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();try{await save();navigate(a.href);}catch{}},true);
+- box.querySelectorAll('form[method=get]:not([data-weekly-invoice-filter])').forEach(filter=>filter.addEventListener('submit',async e=>{e.preventDefault();try{if(dirty||pending)await save();const url=new URL(filter.action||location.href);url.search=new URLSearchParams(new FormData(filter)).toString();navigate(url.href);}catch{}}));
++ box.querySelectorAll('form[method=get]:not([data-weekly-invoice-filter])').forEach(filter=>filter.addEventListener('submit',async e=>{e.preventDefault();try{if(dirty||pending)await save();const url=new URL(filter.action||location.href);url.search=new URLSearchParams(new FormData(filter,e.submitter)).toString();navigate(url.href);}catch{}}));
+  window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
+ }
+--- a/faros-app/tests/Feature/WeeklySingleTabTest.php
++++ b/faros-app/tests/Feature/WeeklySingleTabTest.php
+@@ -208,6 +208,45 @@
+         Http::assertNothingSent();
+     }
+ 
++    public function test_budget_landing_exposes_ar_ap_entry_without_eager_invoice_loading():void
++    {
++        $this->mock(WeeklyInvoiceCatalog::class)->shouldNotReceive('page');
++        $r=$this->get($this->url(['bank_account_id'=>null]))->assertOk()->assertViewHas('catalog',null)
++            ->assertSee('data-weekly-planning-entry',false)->assertSee('Rencana AR')->assertSee('Rencana AP')->assertDontSee('QA-AR-001');
++        $dom=new \DOMDocument();@$dom->loadHTML($r->getContent());$xpath=new \DOMXPath($dom);
++        $select=$xpath->query('//*[@data-weekly-planning-form]//select[@name="bank_account_id"]')->item(0);
++        $this->assertNotNull($select);$this->assertTrue($select->hasAttribute('required'));
++        $this->assertSame('', $xpath->query('option',$select)->item(0)->getAttribute('value'));
++        $this->assertSame(0,$xpath->query('option[@selected]',$select)->length);
++        $this->assertSame(2,$xpath->query('//*[@data-weekly-planning-form]//button[@name="invoice_module"]')->length);
++        $this->capturePlanningEntry('landing',$r->getContent());
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_ar_ap_entry_targets_existing_editor_with_selected_account_and_period():void
++    {
++        $landing=$this->get($this->url(['bank_account_id'=>null]))->assertOk();
++        $this->capturePlanningEntry('landing',$landing->getContent());
++        foreach(['ar','ap']as $module){
++            $r=$this->get($this->url(['drawer'=>'edit','invoice_module'=>$module]))->assertOk()->assertViewHas('invoiceModule',$module)
++                ->assertViewHas('account',fn($a)=>$a->id===$this->account->id)->assertViewHas('week','2026-12-14')->assertViewHas('cutoff','2026-12-12')
++                ->assertSee('QA-'.strtoupper($module).'-001')->assertSee('data-weekly-save',false)->assertSee('data-weekly-invoice',false);
++            $dom=new \DOMDocument();@$dom->loadHTML($r->getContent());$xpath=new \DOMXPath($dom);
++            $this->assertSame(1,$xpath->query('//form[not(@data-weekly-planning-form)]//select[@name="bank_account_id"]/option[@selected and @value="'.$this->account->id.'"]')->length);
++            $this->capturePlanningEntry($module,$r->getContent());
++        }
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    private function capturePlanningEntry(string $name,string $html):void
++    {
++        if(getenv('FAROS_WEEKLY_AR_AP_CAPTURE')!=='1')return;
++        $dir=storage_path('app/private/weekly-ar-ap-entry-qa');if(!is_dir($dir))mkdir($dir,0700,true);
++        $html=preg_replace('/(<meta name="csrf-token" content=")[^"]*/','$1REDACTED',$html);
++        $html=preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/','$1REDACTED',$html);
++        file_put_contents($dir.'/'.$name.'.html',$html);
++    }
++
+     public function test_thirteen_authorized_companies_sixty_one_accounts_and_visual_read_fixture():void
+     {
+         $security=app(SecurityAdministration::class);$members=[$this->account->company_id];
+--- a/faros-app/resources/views/workspace/pages/weekly-workspace.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly-workspace.blade.php
+@@ -20,7 +20,7 @@
+ <div class="wcw-feedback" data-weekly-feedback role="status" aria-live="polite"></div>
+ <form method="get" class="wcw-filters"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="{{ $tab }}"><input type="hidden" name="environment" value="{{ $environment }}">
+ <label>Perusahaan<select name="company">@if($selection==='custom')<option value="custom" selected>Pilihan perusahaan ({{ count($selected) }})</option>@endif<option value="all">Semua perusahaan yang diizinkan ({{ $companies->count() }})</option>@foreach($companies as $company)<option value="{{ $company->id }}" @selected((string)$company->id===$selection)>{{ $company->company_code }} — {{ $company->company_name }}</option>@endforeach</select></label>
+-@if($selection==='custom')@foreach($selected as $member)<input type="hidden" name="company_ids[]" value="{{ $member }}">@endforeach @endif<label>Rekening fokus (editor)<select name="bank_account_id"><option value="">Semua rekening dalam scope</option>@foreach($accounts as $a)<option value="{{ $a->id }}" @selected(($f['bank_account_id']??null)===$a->id)>{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} •{{ $a->last_six }} · {{ $a->currency_code }}</option>@endforeach</select></label>
++@if($selection==='custom')@foreach($selected as $member)<input type="hidden" name="company_ids[]" value="{{ $member }}">@endforeach @endif<label>Rekening fokus (editor)<select name="bank_account_id"><option value="">Semua rekening dalam scope</option>@foreach($accounts as $a)<option value="{{ $a->id }}" @selected((string)($f['bank_account_id']??'')===(string)$a->id)>{{ $companies->firstWhere('id',$a->company_id)?->company_code }} · {{ $a->bank_code }} •{{ $a->last_six }} · {{ $a->currency_code }}</option>@endforeach</select></label>
+ <label>Tanggal cut-off<input type="date" name="cutoff" value="{{ $cutoff }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label><label>Minggu rencana (Senin)<input type="date" name="week_start" value="{{ $week }}" required></label><label>Currency<input name="currency" value="{{ $currency }}" pattern="[A-Z]{3}" maxlength="3" size="3" required></label><button class="control-button control-primary">Terapkan</button></form>
+ @if($tab!=='Budget Mingguan')<p class="control-caption">{{ count($selected) }} perusahaan · {{ $accounts->count() }} rekening · W+1 {{ $week }} — {{ $end }} · {{ $totals['valid'] }} saldo dokumen bank valid. Saldo kandidat lama dan rencana belum approved bukan dana yang sudah diterima. Untuk penyimpanan lintas sumber, pilih Semua Sumber pada toolbar global.</p>@endif
+ @if($tab==='Saldo Cut-off')@include('workspace.pages.weekly.cutoff')

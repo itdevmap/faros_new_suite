@@ -39,6 +39,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
     Route::get('/workspace/{module}/inventory/{run}', [ParsingController::class, 'inventory'])->whereIn('module', ['statements'])->whereUuid('run')->name('parsing.inventory');
     Route::post('/capital/ar-plans', [WorkingCapitalController::class, 'submitArPlan'])->name('capital.ar-plan');
+    Route::get('/capital/installments', [\App\Http\Controllers\LoanScheduleController::class, 'index'])->name('capital.installments.index');
+    Route::get('/capital/installments/ap', [\App\Http\Controllers\LoanScheduleController::class, 'invoices'])->name('capital.installments.ap');
+    Route::post('/capital/installments', [\App\Http\Controllers\LoanScheduleController::class, 'store'])->name('capital.installments.store');
+    Route::get('/capital/installments/{weekly}/history', [\App\Http\Controllers\LoanScheduleController::class, 'history'])->whereUuid('weekly')->name('capital.installments.history');
+    Route::post('/capital/installments/{weekly}/{action}', [\App\Http\Controllers\LoanScheduleController::class, 'transition'])->whereUuid('weekly')->whereIn('action', ['submit','review','approve','return','withdraw'])->name('capital.installments.transition');
+    Route::post('/capital/accounts/{account}/liquidity', [\App\Http\Controllers\AccountLiquidityController::class, 'update'])->whereNumber('account')->name('capital.accounts.liquidity');
     Route::post('/capital/weekly/cutoff', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'cutoff'])->name('capital.weekly.cutoff');
     Route::get('/capital/weekly/export', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'exportScope'])->name('capital.weekly.export-scope');
     Route::post('/capital/weekly/save/{kind}', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'save'])->whereIn('kind', ['weekly_plan','cutoff_plan','holding_leg','weekly_actual'])->name('capital.weekly.save');
@@ -72,6 +78,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/documents/{module}/cases/{case}/{action}', [DocumentReconciliationController::class, 'transition'])->whereIn('module', ['ar', 'ap'])->whereUuid('case')->whereIn('action', ['submit', 'review', 'return', 'reject', 'approve'])->name('documents.transition');
     Route::get('/bank/worker/status', [\App\Http\Controllers\ReconciliationWorkerController::class, 'status'])->name('bank.worker.status');
     Route::post('/bank/worker/start', [\App\Http\Controllers\ReconciliationWorkerController::class, 'start'])->middleware('throttle:6,1')->name('bank.worker.start');
+    Route::get('/closing', [\App\Http\Controllers\ClosingController::class, 'index'])->name('closing.index');
+    Route::get('/closing/status', [\App\Http\Controllers\ClosingController::class, 'status'])->name('closing.status');
+    Route::get('/closing/detail', [\App\Http\Controllers\ClosingController::class, 'detail'])->name('closing.detail');
+    Route::get('/closing/journal', [\App\Http\Controllers\ClosingController::class, 'journal'])->name('closing.journal');
     Route::get('/bank/allocation-documents', [BankReconciliationController::class, 'allocationDocuments'])->name('bank.allocation.documents');
     Route::post('/bank/gl-opening', [BankReconciliationController::class, 'prepareGlOpening'])->name('bank.gl-opening.prepare');
     Route::get('/bank/gl-opening/{snapshot}', [BankReconciliationController::class, 'glOpeningStatus'])->whereUuid('snapshot')->name('bank.gl-opening.status');

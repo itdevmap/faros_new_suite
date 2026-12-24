@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="14" assertions="187" errors="0" failures="1" skipped="0" time="44.239438">
+    <testsuite name="Unit" tests="4" assertions="32" errors="0" failures="0" skipped="0" time="0.139163">
+      <testsuite name="Tests\Unit\WeeklyCashProjectionTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\WeeklyCashProjectionTest.php" tests="4" assertions="32" errors="0" failures="0" skipped="0" time="0.139163">
+        <testcase name="test_positive_sunday_preserves_monday_shortfall_and_negative_balance" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\WeeklyCashProjectionTest.php" line="11" class="Tests\Unit\WeeklyCashProjectionTest" classname="Tests.Unit.WeeklyCashProjectionTest" assertions="6" time="0.115769"/>
+        <testcase name="test_missing_opening_plan_and_reserve_remain_unknown" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\WeeklyCashProjectionTest.php" line="16" class="Tests\Unit\WeeklyCashProjectionTest" classname="Tests.Unit.WeeklyCashProjectionTest" assertions="12" time="0.004974"/>
+        <testcase name="test_two_funding_legs_are_consolidated_cash_neutral_and_keep_pre_funding_need" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\WeeklyCashProjectionTest.php" line="21" class="Tests\Unit\WeeklyCashProjectionTest" classname="Tests.Unit.WeeklyCashProjectionTest" assertions="7" time="0.013746"/>
+        <testcase name="test_partial_values_expenses_and_probability_do_not_silently_weight_receipts" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\WeeklyCashProjectionTest.php" line="27" class="Tests\Unit\WeeklyCashProjectionTest" classname="Tests.Unit.WeeklyCashProjectionTest" assertions="7" time="0.004674"/>
+      </testsuite>
+    </testsuite>
+    <testsuite name="Feature" tests="10" assertions="155" errors="0" failures="1" skipped="0" time="44.100274">
+      <testsuite name="Tests\Feature\WeeklySingleTabTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" tests="8" assertions="135" errors="0" failures="0" skipped="0" time="17.356552">
+        <testcase name="test_all_planning_views_use_one_budget_tab_without_financial_mutation" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="50" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="52" time="4.903903"/>
+        <testcase name="test_invoice_type_search_and_related_tabs_keep_correct_scope" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="66" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="23" time="3.768011"/>
+        <testcase name="test_invalid_type_cross_source_and_stale_revision_cannot_bypass_guards" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="74" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="7" time="1.062509"/>
+        <testcase name="test_budget_only_reader_gets_no_invoice_data_or_financial_action" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="84" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="11" time="1.447451"/>
+        <testcase name="test_saved_budget_url_keeps_invoice_type_and_uses_single_canonical_tab" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="94" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="6" time="0.425963"/>
+        <testcase name="test_budget_master_has_clickable_company_scope_without_implicit_account_filter" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="104" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="12" time="0.570948"/>
+        <testcase name="test_prepared_workspace_worker_roundtrip_and_scope_invalidation" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="113" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="15" time="2.074717"/>
+        <testcase name="test_thirteen_authorized_companies_sixty_one_accounts_and_visual_read_fixture" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="127" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="9" time="3.103050"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\WeeklyWorkspaceTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php" tests="2" assertions="20" errors="0" failures="1" skipped="0" time="26.743722">
+        <testcase name="test_manual_non_ar_receipts_use_same_plan_decimal_forecast_and_duplicate_guard" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php" line="29" class="Tests\Feature\WeeklyWorkspaceTest" classname="Tests.Feature.WeeklyWorkspaceTest" assertions="7" time="12.359763">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\WeeklyWorkspaceTest::test_manual_non_ar_receipts_use_same_plan_decimal_forecast_and_duplicate_guard&#13;
+Failed asserting that two strings are identical.
+--- Expected
++++ Actual
+@@ @@
+-'CASH_PLAN_DUPLICATE'
++'CASH_BANK_GL_MAPPING_AMBIGUOUS'
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php:36</failure>
+        </testcase>
+        <testcase name="test_approved_export_actual_print_are_scoped_and_never_use_draft_baseline" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php" line="162" class="Tests\Feature\WeeklyWorkspaceTest" classname="Tests.Feature.WeeklyWorkspaceTest" assertions="13" time="14.383959"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,383 @@
+{
+  "checks": [
+    {
+      "name": "SMA:source-first:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "SMA:source-repeat:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "SMA:detail-200",
+      "passed": true
+    },
+    {
+      "name": "SMA:detail-only-own-source",
+      "passed": true
+    },
+    {
+      "name": "SMA:detail-within-five",
+      "passed": true
+    },
+    {
+      "name": "PMI:source-first:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "PMI:source-repeat:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "PMI:detail-200",
+      "passed": true
+    },
+    {
+      "name": "PMI:detail-only-own-source",
+      "passed": true
+    },
+    {
+      "name": "PMI:detail-within-five",
+      "passed": true
+    },
+    {
+      "name": "MAP:source-first:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "MAP:source-repeat:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "MAP:detail-200",
+      "passed": true
+    },
+    {
+      "name": "MAP:detail-only-own-source",
+      "passed": true
+    },
+    {
+      "name": "MAP:detail-within-five",
+      "passed": true
+    },
+    {
+      "name": "PTI:not-financial-ready",
+      "passed": true
+    },
+    {
+      "name": "PTI:no-infinite-preparing",
+      "passed": true
+    },
+    {
+      "name": "PTI:no-fabricated-balances",
+      "passed": true
+    },
+    {
+      "name": "all-company-preserves-missing-member",
+      "passed": true
+    },
+    {
+      "name": "no-script-errors",
+      "passed": true
+    }
+  ],
+  "timings": [
+    {
+      "company": "SMA",
+      "action": "source-first",
+      "seconds": 2.988,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          1
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "SMA",
+      "action": "source-repeat",
+      "seconds": 2.4,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          1
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "SMA",
+      "action": "source-operating-detail",
+      "seconds": 2.126,
+      "http_status": 200,
+      "rows": 20,
+      "report_total": "162647160.0000"
+    },
+    {
+      "company": "PMI",
+      "action": "source-first",
+      "seconds": 3.333,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          3
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "PMI",
+      "action": "source-repeat",
+      "seconds": 2.698,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          3
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "PMI",
+      "action": "source-operating-detail",
+      "seconds": 2.076,
+      "http_status": 200,
+      "rows": 20,
+      "report_total": "-88029816.0000"
+    },
+    {
+      "company": "MAP",
+      "action": "source-first",
+      "seconds": 2.638,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          4
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "MAP",
+      "action": "source-repeat",
+      "seconds": 2.512,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          4
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "MAP",
+      "action": "source-operating-detail",
+      "seconds": 1.73,
+      "http_status": 200,
+      "rows": 11,
+      "report_total": "-816057375.0000"
+    },
+    {
+      "company": "PTI",
+      "action": "missing-source",
+      "seconds": 1.219
+    }
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "af232554-1248-4dbc-91da-9906c3bea628"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/js/closing.js",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "ff9c16cc-6e21-44ce-b907-a3675d617ad6"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "888d1a03-0578-4e76-aaba-c74d22fb1dd9"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "2dae0763-a95a-4419-ad7d-bd463c70ef0c"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "159410cf-4a27-4ce4-a981-b75ef4da49a1"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/detail",
+      "status": 200,
+      "request_id": "78f99328-b879-4045-ab35-34cca7e67f91"
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "b6ec5cf7-8c85-4037-a76a-14eacd73f6d2"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "8183e6f2-40d5-4fb9-8752-819f1267700a"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "63f12876-a05e-418e-b988-b48c796561c2"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "d11a5fe2-0070-4e30-9d78-099e1bb90ccb"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/detail",
+      "status": 200,
+      "request_id": "0fa13f5b-6813-4800-970e-6b9ed81635f8"
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "c1694ebb-ff55-4bfd-bfb9-ac1c50d828d9"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "14dc173d-b50c-4d77-bcb6-3ce1c29967c1"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "aeedf98e-0e00-4f3c-8859-2b1dd91b7ba2"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "b85ce66a-351d-46b2-9f09-44dfc6b29d68"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/detail",
+      "status": 200,
+      "request_id": "242adbb4-ade9-4e54-bf10-3139274c929d"
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "62c9878c-586d-43fa-89b0-9f8259e8eae6"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "c13ba534-ce86-4fad-9980-c7f5ad062182"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "b5681f64-f974-4bf9-a3b7-d45c6f7c4b44"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "a6583c62-c0a5-4779-976d-5a9c23fc679b"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    }
+  ],
+  "transport": "actual native authenticated HTTP; no replay"
+}

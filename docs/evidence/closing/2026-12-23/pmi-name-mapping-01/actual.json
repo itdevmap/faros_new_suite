@@ -1,0 +1,51 @@
+{
+    "at": "2026-12-23T07:59:36+00:00",
+    "status": "READY",
+    "seconds": 12.771,
+    "peak_php_bytes": 69206016,
+    "source_id": 3,
+    "company_db": "PMI",
+    "source_version": 4,
+    "environment": "Production",
+    "sources": [
+        {
+            "company": "PMI",
+            "source_id": 3,
+            "snapshot_id": "closing:f561d6531f9fbf1b5115a509cd547ffa55c0cf8606b127fcbe63113fc079104b",
+            "environment": "Production",
+            "company_db": "PMI",
+            "captured_at": "2026-12-22 04:46:53.000000",
+            "period_start": "2026-10-01",
+            "period_end": "2026-11-30",
+            "definition_revision": "2026-12-17-provisional-2",
+            "definition_status": "provisional",
+            "definition_checksum": "e417b25279ac82b0469ba99a42629b8babd6c2bb6fef3630f66380a261af1d1f",
+            "definition_rules": [
+                "P&L berdasarkan nama akun dan hierarki sumber; USER_PMI_ACCOUNT_NAMES_VALID_20261223",
+                "Toleransi keseimbangan jurnal maksimum 0.0100 IDR; nominal SAP tetap utuh",
+                "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated"
+            ],
+            "cash_flow_method": "direct"
+        }
+    ],
+    "activity_accounts": 84,
+    "unmapped_activity_accounts": 0,
+    "posted_coa_blockers": 0,
+    "pl_issues": [
+        "PMI: REPORT_PNL_JOURNAL_TYPE_UNPROVEN"
+    ],
+    "pl_ready": false,
+    "classified_master_categories": {
+        "revenue": 33,
+        "nonoperating": 90,
+        "cogs": 22,
+        "operating_expense": 193,
+        "tax": 5
+    },
+    "changed_activity_categories": 80,
+    "private_html": "closing-pmi-name-mapping-20261223/report-ready.html",
+    "html_sha256": "fefdd3c6c2ebd99eea78708349bdec0922bcea64db30a180d0ac11bd269aa963",
+    "financial_approval": false,
+    "sap_http_requests_from_observer": 0,
+    "resident_worker_or_memory_settings_changed": false
+}

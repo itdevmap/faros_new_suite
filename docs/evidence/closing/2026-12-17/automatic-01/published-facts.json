@@ -1,0 +1,942 @@
+[
+    {
+        "source_id": 1,
+        "company_id": 1,
+        "environment": "Testing",
+        "company_db": "SMA",
+        "version": 3,
+        "facts_id": "8001f0d7-eadd-4e2c-a392-65d2a8a78dd4",
+        "sap_version": "1000190",
+        "first_journal_date": "2020-04-29",
+        "last_journal_date": "2026-12-17",
+        "journal_id_watermark": 137474,
+        "reads": {
+            "(service document)": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 370
+            },
+            "CompanyService_GetCompanyInfo": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "POST"
+            },
+            "CompanyService_GetAdminInfo": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "POST"
+            },
+            "FinancialReportTemplates": {
+                "status": "VALIDATION BLOCKED",
+                "reason": "SAP_HTTP_400"
+            },
+            "SQLQueries": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 0
+            },
+            "JournalEntryDocumentTypes": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 0,
+                "rows": []
+            },
+            "U_GROUP_CASHFLOW": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 21,
+                "rows": [
+                    {
+                        "Code": "101",
+                        "Name": "101",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Dagang Lokal dan Impor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Dagang Lokal dan Impor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "102",
+                        "Name": "102",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Lain",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Lain",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "103",
+                        "Name": "103",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Direksi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Direksi",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "104",
+                        "Name": "104",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Pelunasan Piutang Antar Kantor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "105",
+                        "Name": "105",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Aktiva Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Aktiva Lancar Lainnya",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "106",
+                        "Name": "106",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Persediaan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Karena Kenaikan Persediaan",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "107",
+                        "Name": "107",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan UM Pajak",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan UM Pajak",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "108",
+                        "Name": "108",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Kewajiban Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Kewajiban Lancar Lainnya",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "109",
+                        "Name": "109",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Dagang",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Dagang",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "110",
+                        "Name": "110",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penerimaan Hutang Antar Kantor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Antar Kantor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "111",
+                        "Name": "111",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Pajak",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Pajak",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "112",
+                        "Name": "112",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penerimaan Uang Muka Penjualan dan Titipan Costomer",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pengembalian Uang Muka Penjualan dan Titipan Costomer",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "113",
+                        "Name": "113",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Biaya Yang Masih Harus Dibayar",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Biaya Yang Masih Harus Dibayar",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "201",
+                        "Name": "201",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Aktiva Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Aktiva Lancar Lainnya",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "202",
+                        "Name": "202",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penjualan Aset",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pembelian Aset",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "203",
+                        "Name": "203",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Akumulasi Penyusutan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar dari Penurunan Akumulasi Penyusutan",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "204",
+                        "Name": "204",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Pengembalian Investasi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Investasi",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "301",
+                        "Name": "301",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Modal",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pengembalian Modal",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "302",
+                        "Name": "302",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Laba Ditahan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Laba Ditahan",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "303",
+                        "Name": "303",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Penurunan Prive",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Prive",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "304",
+                        "Name": "304",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Opening Balance",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Opening Balance",
+                        "U_AA_CF_GROUP": "P"
+                    }
+                ]
+            }
+        },
+        "currencies": {
+            "ChartofAccountsTemplate": "U",
+            "LocalCurrency": "IDR",
+            "SystemCurrency": "IDR"
+        },
+        "udf_metadata_count": 26,
+        "cash_flow_line_item_count": 176,
+        "cash_flow_item_sample": [
+            {
+                "LineItemID": 1,
+                "LineItemName": "Cash Flow from Operating Activities",
+                "ActiveLineItem": "tNO",
+                "ParentArticle": null,
+                "Level": 1,
+                "Drawer": 1
+            },
+            {
+                "LineItemID": 180,
+                "LineItemName": "A.a5.2_Reimburse Pajak",
+                "ActiveLineItem": "tYES",
+                "ParentArticle": 55,
+                "Level": 3,
+                "Drawer": 1
+            }
+        ]
+    },
+    {
+        "source_id": 2,
+        "company_id": 1,
+        "environment": "Production",
+        "company_db": "SMA",
+        "version": 4,
+        "facts_id": "66a6ceb5-d488-415d-b894-150e9354c802",
+        "sap_version": "1000190",
+        "first_journal_date": "2020-04-29",
+        "last_journal_date": "2026-12-17",
+        "journal_id_watermark": 137474,
+        "reads": {
+            "(service document)": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 370
+            },
+            "CompanyService_GetCompanyInfo": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "POST"
+            },
+            "CompanyService_GetAdminInfo": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "POST"
+            },
+            "FinancialReportTemplates": {
+                "status": "VALIDATION BLOCKED",
+                "reason": "SAP_HTTP_400"
+            },
+            "SQLQueries": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 0
+            },
+            "JournalEntryDocumentTypes": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 0,
+                "rows": []
+            },
+            "U_GROUP_CASHFLOW": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 21,
+                "rows": [
+                    {
+                        "Code": "101",
+                        "Name": "101",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Dagang Lokal dan Impor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Dagang Lokal dan Impor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "102",
+                        "Name": "102",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Lain",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Lain",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "103",
+                        "Name": "103",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Direksi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Direksi",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "104",
+                        "Name": "104",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Pelunasan Piutang Antar Kantor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "105",
+                        "Name": "105",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Aktiva Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Aktiva Lancar Lainnya",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "106",
+                        "Name": "106",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Persediaan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Karena Kenaikan Persediaan",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "107",
+                        "Name": "107",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan UM Pajak",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan UM Pajak",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "108",
+                        "Name": "108",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Kewajiban Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Kewajiban Lancar Lainnya",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "109",
+                        "Name": "109",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Dagang",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Dagang",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "110",
+                        "Name": "110",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penerimaan Hutang Antar Kantor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Antar Kantor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "111",
+                        "Name": "111",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Pajak",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Pajak",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "112",
+                        "Name": "112",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penerimaan Uang Muka Penjualan dan Titipan Costomer",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pengembalian Uang Muka Penjualan dan Titipan Costomer",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "113",
+                        "Name": "113",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Biaya Yang Masih Harus Dibayar",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Biaya Yang Masih Harus Dibayar",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "201",
+                        "Name": "201",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Aktiva Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Aktiva Lancar Lainnya",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "202",
+                        "Name": "202",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penjualan Aset",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pembelian Aset",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "203",
+                        "Name": "203",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Akumulasi Penyusutan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar dari Penurunan Akumulasi Penyusutan",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "204",
+                        "Name": "204",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Pengembalian Investasi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Investasi",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "301",
+                        "Name": "301",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Modal",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pengembalian Modal",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "302",
+                        "Name": "302",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Laba Ditahan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Laba Ditahan",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "303",
+                        "Name": "303",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Penurunan Prive",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Prive",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "304",
+                        "Name": "304",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Opening Balance",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Opening Balance",
+                        "U_AA_CF_GROUP": "P"
+                    }
+                ]
+            }
+        },
+        "currencies": {
+            "ChartofAccountsTemplate": "U",
+            "LocalCurrency": "IDR",
+            "SystemCurrency": "IDR"
+        },
+        "udf_metadata_count": 26,
+        "cash_flow_line_item_count": 176,
+        "cash_flow_item_sample": [
+            {
+                "LineItemID": 1,
+                "LineItemName": "Cash Flow from Operating Activities",
+                "ActiveLineItem": "tNO",
+                "ParentArticle": null,
+                "Level": 1,
+                "Drawer": 1
+            },
+            {
+                "LineItemID": 180,
+                "LineItemName": "A.a5.2_Reimburse Pajak",
+                "ActiveLineItem": "tYES",
+                "ParentArticle": 55,
+                "Level": 3,
+                "Drawer": 1
+            }
+        ]
+    },
+    {
+        "source_id": 3,
+        "company_id": 3,
+        "environment": "Production",
+        "company_db": "PMI",
+        "version": 4,
+        "facts_id": "9024f6c8-eb34-4a1b-8a74-878ab409fd22",
+        "sap_version": "1000190",
+        "first_journal_date": "2018-01-06",
+        "last_journal_date": "2026-12-18",
+        "journal_id_watermark": 369249,
+        "reads": {
+            "(service document)": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 391
+            },
+            "CompanyService_GetCompanyInfo": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "POST"
+            },
+            "CompanyService_GetAdminInfo": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "POST"
+            },
+            "FinancialReportTemplates": {
+                "status": "VALIDATION BLOCKED",
+                "reason": "SAP_HTTP_400"
+            },
+            "SQLQueries": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 0
+            },
+            "JournalEntryDocumentTypes": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 0,
+                "rows": []
+            },
+            "U_GROUP_CASHFLOW": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 26,
+                "rows": [
+                    {
+                        "Code": "101",
+                        "Name": "101",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Dagang Lokal dan Impor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Dagang Lokal dan Impor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "102",
+                        "Name": "102",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Project",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Project",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "103",
+                        "Name": "103",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Lain",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Lain",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "104",
+                        "Name": "104",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Direksi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Direksi",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "105",
+                        "Name": "105",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Pelunasan Antar Kantor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "106",
+                        "Name": "106",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Persediaan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Karena Kenaikan Persediaan",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "107",
+                        "Name": "107",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Aktiva Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Aktiva Lancar Lainnya",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "108",
+                        "Name": "108",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan UM Pajak",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan UM Pajak",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "109",
+                        "Name": "109",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Pinjaman Bank",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Membayar Angsuran Bank",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "110",
+                        "Name": "110",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Dagang",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Dagang",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "111",
+                        "Name": "111",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Project",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Project",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "112",
+                        "Name": "112",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penerimaan Hutang Antar Kantor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Antar Kantor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "113",
+                        "Name": "113",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Biaya Yang Masih Harus Dibayar",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Biaya Yang Masih Harus Dibayar",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "114",
+                        "Name": "114",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Pajak",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pembayaran Pajak",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "115",
+                        "Name": "115",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penerimaan Uang Muka Penjualan dan Titipan Costomer",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pengembalian Uang Muka Penjualan dan Titipan Costomer",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "116",
+                        "Name": "116",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Kewajiban Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Kewajiban Lancar Lainnya",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "117",
+                        "Name": "117",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Direksi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Direksi",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "201",
+                        "Name": "201",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penjualan Aset",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pembelian Aset",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "202",
+                        "Name": "202",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Akumulasi Penyusutan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar dari Penurunan Akumulasi Penyusutan",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "203",
+                        "Name": "203",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Aktiva Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Aktiva Lancar Lainnya",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "204",
+                        "Name": "204",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Pengembalian Investasi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Investasi",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "301",
+                        "Name": "301",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Modal",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pengembalian Modal",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "302",
+                        "Name": "302",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Laba Ditahan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Laba Ditahan",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "303",
+                        "Name": "303",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Peurunan Prive",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Prive",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "304",
+                        "Name": "304",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Revaluasi Aset",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Revaluasi Aset",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "305",
+                        "Name": "305",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Opening Balance",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Opening Balance",
+                        "U_AA_CF_GROUP": "P"
+                    }
+                ]
+            }
+        },
+        "currencies": {
+            "ChartofAccountsTemplate": "U",
+            "LocalCurrency": "IDR",
+            "SystemCurrency": "IDR"
+        },
+        "udf_metadata_count": 26,
+        "cash_flow_line_item_count": 176,
+        "cash_flow_item_sample": [
+            {
+                "LineItemID": 1,
+                "LineItemName": "Cash Flow from Operating Activities",
+                "ActiveLineItem": "tNO",
+                "ParentArticle": null,
+                "Level": 1,
+                "Drawer": 1
+            },
+            {
+                "LineItemID": 44,
+                "LineItemName": "A.a1_Penerimaan dari Customer",
+                "ActiveLineItem": "tNO",
+                "ParentArticle": 1,
+                "Level": 2,
+                "Drawer": 1
+            }
+        ]
+    },
+    {
+        "source_id": 4,
+        "company_id": 4,
+        "environment": "Production",
+        "company_db": "MAP",
+        "version": 4,
+        "facts_id": "e4b81d5e-c0ff-412a-bdec-f13af53d15e6",
+        "sap_version": "1000190",
+        "first_journal_date": "2019-01-12",
+        "last_journal_date": "2026-12-17",
+        "journal_id_watermark": 19200,
+        "reads": {
+            "(service document)": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 364
+            },
+            "CompanyService_GetCompanyInfo": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "POST"
+            },
+            "CompanyService_GetAdminInfo": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "POST"
+            },
+            "FinancialReportTemplates": {
+                "status": "VALIDATION BLOCKED",
+                "reason": "SAP_HTTP_400"
+            },
+            "SQLQueries": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 0
+            },
+            "JournalEntryDocumentTypes": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 0,
+                "rows": []
+            },
+            "U_GROUP_CASHFLOW": {
+                "status": "SOURCE DATA VERIFIED",
+                "method": "GET",
+                "count": 24,
+                "rows": [
+                    {
+                        "Code": "101",
+                        "Name": "101",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Dagang Lokal dan Impor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Dagang Lokal dan Impor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "102",
+                        "Name": "102",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Project",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Project",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "103",
+                        "Name": "103",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Lain",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Lain",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "104",
+                        "Name": "104",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Piutang Direksi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Piutang Lain",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "105",
+                        "Name": "105",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Pelunasan Piutang Antar Kantor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "106",
+                        "Name": "106",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Persediaan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Karena Kenaikan Persediaan",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "107",
+                        "Name": "107",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan Aktiva Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Aktiva Lancar Lainnya",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "108",
+                        "Name": "108",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penjualan Aset",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pembelian Aset",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "109",
+                        "Name": "109",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penurunan UM Pajak",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan UM Pajak",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "110",
+                        "Name": "110",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Dagang",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Dagang",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "111",
+                        "Name": "111",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Project",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Project",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "112",
+                        "Name": "112",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penerimaan Hutang Antar Kantor",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Antar Kantor",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "113",
+                        "Name": "113",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Biaya Yang Masih Harus Dibayar",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Biaya Yang Masih Harus Dibayar",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "114",
+                        "Name": "114",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Pajak",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Pajak",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "115",
+                        "Name": "115",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penerimaan Uang Muka Penjualan dan Titipan Costomer",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pengembalian Uang Muka Penjualan dan Titipan Costomer",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "116",
+                        "Name": "116",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Hutang Direksi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Hutang Direksi",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "117",
+                        "Name": "117",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Kewajiban Lancar Lainnya",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pelunasan Kewajiban Lancar Lainnya",
+                        "U_AA_CF_GROUP": "O"
+                    },
+                    {
+                        "Code": "201",
+                        "Name": "201",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Penjualan Aset",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pembelian Aset",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "202",
+                        "Name": "202",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Kenaikan Akumulasi Penyusutan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar dari Penurunan Akumulasi Penyusutan",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "203",
+                        "Name": "203",
+                        "U_AA_CF_POSITIF": "Dana Masuk dari Pengembalian Investasi",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Investasi",
+                        "U_AA_CF_GROUP": "I"
+                    },
+                    {
+                        "Code": "301",
+                        "Name": "301",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Modal",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Pengembalian Modal",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "302",
+                        "Name": "302",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Laba Ditahan",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Laba Ditahan",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "303",
+                        "Name": "303",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Penurunan Prive",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Kenaikan Prive",
+                        "U_AA_CF_GROUP": "P"
+                    },
+                    {
+                        "Code": "304",
+                        "Name": "304",
+                        "U_AA_CF_POSITIF": "Dana Masuk Dari Kenaikan Opening Balance",
+                        "U_AA_CF_NEGATIF": "Dana Keluar Untuk Penurunan Opening Balance",
+                        "U_AA_CF_GROUP": "P"
+                    }
+                ]
+            }
+        },
+        "currencies": {
+            "ChartofAccountsTemplate": "U",
+            "LocalCurrency": "IDR",
+            "SystemCurrency": "IDR"
+        },
+        "udf_metadata_count": 26,
+        "cash_flow_line_item_count": 176,
+        "cash_flow_item_sample": [
+            {
+                "LineItemID": 1,
+                "LineItemName": "Cash Flow from Operating Activities",
+                "ActiveLineItem": "tNO",
+                "ParentArticle": null,
+                "Level": 1,
+                "Drawer": 1
+            },
+            {
+                "LineItemID": 45,
+                "LineItemName": "A.a1_Penerimaan dari Customer",
+                "ActiveLineItem": "tNO",
+                "ParentArticle": 1,
+                "Level": 2,
+                "Drawer": 1
+            }
+        ]
+    }
+]

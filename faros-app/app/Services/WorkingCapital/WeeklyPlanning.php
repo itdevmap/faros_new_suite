@@ -14,7 +14,7 @@ use Illuminate\Validation\Rule;
 /** Versioned weekly planning only. No posting, reconciliation or source rewriting. */
 class WeeklyPlanning
 {
-    public const KINDS=['weekly_plan','cutoff_plan','holding_leg','weekly_actual'];
+    public const KINDS=['weekly_plan','cutoff_plan','holding_leg','weekly_actual','loan_schedule'];
     public function __construct(private WeeklyInvoiceCatalog $catalog){}
     public function account(User $u,int $id,string $permission='working_capital.view'):BankAccount
     {
@@ -53,12 +53,17 @@ class WeeklyPlanning
     public function save(User $u,string $kind,array $input):CashWorkflow
     {
         if(!in_array($kind,self::KINDS,true))throw new DomainException('WEEKLY_KIND_INVALID');
+        if($kind==='loan_schedule')return app(LoanSchedules::class)->save($u,$input);
         $d=Validator::make($input,[
             'bank_account_id'=>'required|integer|min:1','week_start'=>'required|date_format:Y-m-d','cutoff'=>'required|date_format:Y-m-d|before_or_equal:'.C::now('Asia/Jakarta')->toDateString(),'base_id'=>'nullable|uuid','request_key'=>'required|uuid','reason'=>'required|string|min:3|max:500',
             'revision'=>'sometimes|boolean','confirmed'=>'sometimes|boolean','minimum_cash'=>'nullable|string|max:64','selections'=>'sometimes|array|max:500','selections.*.module'=>['required',Rule::in(['ar','ap'])], 'selections.*.id'=>'required|uuid','selections.*.run_id'=>'required|uuid','selections.*.amount'=>'required|string|max:64','selections.*.date'=>'required|date_format:Y-m-d','selections.*.probability'=>'required|integer|between:0,100','selections.*.priority'=>['required',Rule::in(['High','Normal','Low'])],'selections.*.pic'=>'nullable|string|max:100','selections.*.note'=>'nullable|string|max:500',
-            'expenses'=>'sometimes|array|max:100','expenses.*.id'=>'nullable|uuid|distinct','expenses.*.category'=>['required',Rule::in(array_keys(config('weekly_workspace.categories')))],'expenses.*.description'=>'required|string|max:250','expenses.*.amount'=>'required|string|max:64','expenses.*.date'=>'required|date_format:Y-m-d','expenses.*.priority'=>['required',Rule::in(['High','Normal','Low'])],'expenses.*.payee'=>'nullable|string|max:150','expenses.*.pic'=>'nullable|string|max:100','expenses.*.note'=>'nullable|string|max:500','expenses.*.ap_reference'=>'prohibited','expenses.*.invoice_key'=>'prohibited','expenses.*.module'=>'prohibited','expenses.*.non_ap'=>'required|accepted',
+            'expenses'=>'sometimes|array|max:100','expenses.*.id'=>'nullable|uuid|distinct','expenses.*.category'=>['required',Rule::in(array_keys(config('weekly_workspace.categories')))],'expenses.*.description'=>'required|string|max:250','expenses.*.amount'=>'required|string|max:64','expenses.*.date'=>'required|date_format:Y-m-d','expenses.*.priority'=>['required',Rule::in(['High','Normal','Low'])],'expenses.*.payee'=>'nullable|string|max:150','expenses.*.pic'=>'nullable|string|max:100','expenses.*.note'=>'nullable|string|max:500','expenses.*.schedule_snapshot_id'=>'nullable|uuid','expenses.*.installment_id'=>'nullable|uuid','expenses.*.loan_contract_id'=>'nullable|uuid','expenses.*.ap_reference'=>'prohibited','expenses.*.invoice_key'=>'prohibited','expenses.*.module'=>'prohibited','expenses.*.non_ap'=>'required|accepted',
             'target_account_id'=>'nullable|integer|min:1','pool_id'=>'nullable|uuid','leg'=>['nullable',Rule::in(['contribution','distribution'])],'mechanism'=>['nullable',Rule::in(['intercompany_loan','cash_pooling','capital_contribution'])],'policy_reference'=>'nullable|string|max:100','amount'=>'nullable|string|max:64','date'=>'nullable|date_format:Y-m-d','plan_snapshot_id'=>'nullable|uuid','transaction_id'=>'nullable|uuid','line_key'=>'nullable|string|max:180',
         ])->validate();
+        if($kind==='weekly_plan'){
+            $d['receipts']=app(WeeklyManualReceipts::class)->normalize($input['receipts']??[],$d['week_start'],$d['request_key']);
+            $d+=Validator::make($input,['restricted_cash'=>'nullable|string|max:64'])->validate();
+        }
         $permission=match($kind){'holding_leg'=>'working_capital.request_funding','weekly_actual'=>'working_capital.classify',default=>'working_capital.plan'};$a=$this->account($u,(int)$d['bank_account_id'],$permission);$this->window($d['cutoff'],$d['week_start']);
         return DB::transaction(function()use($u,$kind,$d,$a,$permission){
             $companies=[$a->company_id];$accounts=[$a->id];
@@ -84,8 +89,12 @@ class WeeklyPlanning
                     $amount=D::of($line['amount'],negative:false);$this->date($line['date'],$d['week_start']);if(D::cmp($amount,'0')<=0||D::cmp($amount,$item['outstanding'])>0)throw new DomainException('CASH_PLAN_CAPACITY_EXCEEDED');
                     $data['selections'][]=$item+['amount'=>$amount,'date'=>$line['date'],'probability'=>$line['module']==='ap'?100:(int)$line['probability'],'priority'=>$line['priority'],'pic'=>$line['pic']??'','note'=>$line['note']??''];
                 }
-                $data['expenses']=[];foreach($d['expenses']??[] as $expense){if(isset($expense['ap_reference'])||isset($expense['invoice_key']))throw new DomainException('WEEKLY_AP_EXPENSE_DUPLICATE');$this->date($expense['date'],$d['week_start']);$expense['amount']=D::of($expense['amount'],negative:false);if(D::cmp($expense['amount'],'0')<=0)throw new DomainException('WEEKLY_EXPENSE_INVALID');$expense['id']=$expense['id']??(string)Str::uuid();$data['expenses'][]=array_intersect_key($expense,array_flip(['id','category','description','amount','date','priority','payee','pic','note','non_ap']));}
-                $data['amount']=D::sum([...array_column($data['selections'],'amount'),...array_column($data['expenses'],'amount')]);
+                $data['expenses']=[];foreach($d['expenses']??[] as $expense){if(isset($expense['ap_reference'])||isset($expense['invoice_key']))throw new DomainException('WEEKLY_AP_EXPENSE_DUPLICATE');$this->date($expense['date'],$d['week_start']);$expense['amount']=D::of($expense['amount'],negative:false);if(D::cmp($expense['amount'],'0')<=0)throw new DomainException('WEEKLY_EXPENSE_INVALID');$expense['id']=$expense['id']??(string)Str::uuid();if(!empty($expense['schedule_snapshot_id'])||!empty($expense['installment_id'])||!empty($expense['loan_contract_id'])||in_array($expense['category'],['installment','leasing'],true))$expense=app(LoanSchedules::class)->expense($u,$a,$expense,$d['cutoff']);$data['expenses'][]=array_intersect_key($expense,array_flip(['id','category','description','amount','date','priority','payee','pic','note','non_ap','schedule_snapshot_id','installment_id','loan_contract_id']));}
+                $data['receipts']=$d['receipts']??[];
+                $restricted=array_key_exists('restricted_cash',$d)?$d['restricted_cash']:($old?->payload['data']['restricted_cash']??null);
+                $data['restricted_cash']=$restricted===null?null:D::of($restricted,negative:false);
+                if($data['restricted_cash']!==null&&$data['minimum_cash']!==null&&D::cmp($data['restricted_cash'],$data['minimum_cash'])>0)throw new DomainException('WEEKLY_RESTRICTED_EXCEEDS_RESERVE');
+                $data['amount']=D::sum([...array_column($data['selections'],'amount'),...array_column($data['expenses'],'amount'),...array_column($data['receipts'],'amount')]);
             }elseif($kind==='cutoff_plan'){$data['proof']=$this->balance($u,$a->id,$d['cutoff']);$data['amount']=$data['proof']['balance']===null?null:D::abs($data['proof']['balance']);}
             elseif($kind==='weekly_actual'){
                 if(empty($d['plan_snapshot_id'])||empty($d['transaction_id'])||empty($d['line_key']))throw new DomainException('WEEKLY_ACTUAL_FIELDS_REQUIRED');
@@ -101,12 +110,13 @@ class WeeklyPlanning
             $n=['id'=>(string)Str::uuid(),'kind'=>$kind,'company_id'=>$a->company_id,'counterparty_company_id'=>$kind==='holding_leg'?$data['target_company_id']:null,'bank_account_id'=>$a->id,'sap_data_source_id'=>$a->sap_data_source_id,'environment'=>$a->environment,'company_db'=>$source->company_db,'currency_code'=>$a->currency_code,'week_start'=>$d['week_start'],'cutoff'=>$d['cutoff'],'revision'=>$revision,'revision_of_id'=>$old?->id,'maker_id'=>$u->id,'request_key'=>$key];
             $p=['namespace'=>$n,'data'=>$data,'request_hash'=>$requestHash];$w=CashWorkflow::create($n+['status'=>'draft','version'=>1,'payload'=>$p,'content_hash'=>app(SnapshotEvidence::class)->hash($p)]);
             app(AuditTrailService::class)->append('working_capital','cash.created','cash_workflow',$w->id,$u->id,$a->company_id,after:['checksum'=>$w->content_hash,'version'=>1,'status'=>'draft','reason_code'=>'WEEKLY_WORKSPACE_DRAFT']);app(ApprovalPolicy::class)->bind($w,$u);
-            if($kind==='weekly_plan')$this->capacity($u,$w);if($kind==='weekly_actual')app(WeeklyActualLink::class)->validate($u,$w);return $w;
+            if($kind==='weekly_plan'){$this->capacity($u,$w);app(WeeklyManualReceipts::class)->capacity($u,$a,$w);app(LoanSchedules::class)->capacity($u,$w);}if($kind==='weekly_actual')app(WeeklyActualLink::class)->validate($u,$w);return $w;
         },3);
     }
     private function date(string $date,string $week):void { if($date<$week||$date>C::parse($week)->addDays(6)->toDateString())throw new DomainException('WEEKLY_DATE_OUTSIDE_WEEK'); }
     public function holdingScope(BankAccount $a,BankAccount $b,array $d):void
     {
+        if(app(AccountLiquidity::class)->designation($a)==='kmk'||app(AccountLiquidity::class)->designation($b)==='kmk')throw new DomainException('WEEKLY_KMK_FUNDING_POLICY_REQUIRED');
         // Current reads after company locks also see an Admin designation changed
         // after an earlier REPEATABLE READ snapshot in this approval transaction.
         $companies=Company::whereIn('id',[$a->company_id,$b->company_id])->orderBy('id');
@@ -120,12 +130,13 @@ class WeeklyPlanning
     {
         $this->master($w,$u);$p=$w->payload['data'];$opening=$this->balance($u,$w->bank_account_id,$w->cutoff);$ar=$ap=$expense=$weighted='0.0000';
         foreach($p['selections']??[] as $l){if($l['module']==='ar'){$ar=D::add($ar,$l['amount']);$weighted=D::add($weighted,bcdiv(bcmul($l['amount'],(string)$l['probability'],6),'100',4));}else $ap=D::add($ap,$l['amount']);}
-        $expense=D::sum(array_column($p['expenses']??[],'amount'));$before=$opening['balance']===null?null:D::sub(D::sub(D::add($opening['balance'],$ar),$ap),$expense);$in=$out='0.0000';
+        $otherReceipt=D::sum(array_column($p['receipts']??[],'amount'));$receipts=D::add($ar,$otherReceipt);
+        $expense=D::sum(array_column($p['expenses']??[],'amount'));$before=$opening['balance']===null?null:D::sub(D::sub(D::add($opening['balance'],$receipts),$ap),$expense);$in=$out='0.0000';
         $fundingIds=[];if($approvedFunding){try{foreach($this->funding($u,$w->environment,$w->currency_code,$w->week_start,$w->cutoff) as $s){$d=$s->payload['input']['data'];if($s->bank_account_id===$w->bank_account_id){$out=D::add($out,$d['amount']);$fundingIds[]=$s->id;}if($d['target_account_id']===$w->bank_account_id){$in=D::add($in,$d['amount']);$fundingIds[]=$s->id;}}}catch(DomainException){$in=$out=null;$fundingIds=[];}}
         $legacyFundingIds=[];
         if($approvedFunding&&$in!==null){try{$ids=app(AccessControl::class)->companyIds($u,'working_capital.view');$legacy=CashSnapshot::where('kind','funding')->where('environment',$w->environment)->where('currency_code',$w->currency_code)->where('week_start',$w->week_start)->where('cutoff',$w->cutoff)->where(fn($q)=>$q->whereIn('company_id',$ids)->orWhereIn('counterparty_company_id',$ids))->limit(1001)->get();if($legacy->count()>1000)throw new DomainException('CASH_FUNDING_LIMIT');foreach($legacy as $old){$p0=app(CashEvidence::class)->snapshot($old);$l=$p0['input']['data'];if($old->bank_account_id!==$w->bank_account_id&&$l['target_account_id']!==$w->bank_account_id)continue;$this->permissions($u,$l['company_ids'],'working_capital.view');app(CashEvidence::class)->target($p0['input']['namespace'],$l);$remaining=$l['amount'];foreach(app(CashReportService::class)->closures($w->environment,$w->currency_code,now('Asia/Jakarta')->toDateString(),$ids,$old->bank_account_id) as $closure)if($closure['funding_snapshot_id']===$old->id&&($closure['kind']==='funding_cancel'||$closure['expected_date']<=$w->cutoff))$remaining=D::sub($remaining,$closure['amount']);if(D::cmp($remaining,'0')<0)throw new DomainException('CASH_FUNDING_CLOSURE_CAPACITY');if($old->bank_account_id===$w->bank_account_id)$out=D::add($out,$remaining);else $in=D::add($in,$remaining);$legacyFundingIds[]=$old->id;}}catch(DomainException){$in=$out=null;}}
         $ending=$before===null||$in===null||$out===null?null:D::sub(D::add($before,$in),$out);$reserve=$p['minimum_cash']??null;
-        return ['opening'=>$opening,'ar'=>$ar,'weighted_ar'=>$weighted,'ap'=>$ap,'expense'=>$expense,'before_funding'=>$before,'funding_in'=>$in,'funding_out'=>$out,'legacy_funding_snapshot_ids'=>$legacyFundingIds,'funding_snapshot_ids'=>array_values(array_unique($fundingIds)),'ending'=>$ending,'reserve'=>$reserve,'free_cash'=>$ending!==null&&$reserve!==null?D::sub($ending,$reserve):null];
+        return ['opening'=>$opening,'ar'=>$ar,'other_receipt'=>$otherReceipt,'receipts'=>$receipts,'weighted_ar'=>$weighted,'ap'=>$ap,'expense'=>$expense,'before_funding'=>$before,'funding_in'=>$in,'funding_out'=>$out,'legacy_funding_snapshot_ids'=>$legacyFundingIds,'funding_snapshot_ids'=>array_values(array_unique($fundingIds)),'ending'=>$ending,'reserve'=>$reserve,'restricted_cash'=>$p['restricted_cash']??null,'free_cash'=>$ending!==null&&$reserve!==null?D::sub($ending,$reserve):null];
     }
     public function funding(User $u,string $env,string $currency,?string $week,?string $cutoff):\Illuminate\Support\Collection
     {
@@ -160,15 +171,16 @@ class WeeklyPlanning
         $w=$this->read($u,$id);$fundingAuthority=$w->kind==='holding_leg'||($w->kind==='weekly_actual'&&$w->payload['data']['actual_type']==='funding');$permission=$action==='withdraw'?'working_capital.'.match($w->kind){'holding_leg'=>'request_funding','weekly_actual'=>'classify',default=>'plan'}:'working_capital.'.($action==='approve'&&$fundingAuthority?'funding.approve':($action==='return'?'review':$action));$companies=$w->payload['data']['company_ids'];
         return DB::transaction(function()use($u,$w,$action,$version,$comment,$permission,$companies){
             $this->permissions($u,$companies,$permission,true);SapDataSource::whereIn('company_id',$companies)->orderBy('id')->lockForUpdate()->get();BankAccount::whereIn('company_id',$companies)->orderBy('id')->lockForUpdate()->get();$w=CashWorkflow::whereKey($w->id)->lockForUpdate()->firstOrFail();$this->master($w,$u);
-            if($w->version!==$version)throw new DomainException('CASH_STALE_VERSION');if(in_array($w->kind,['holding_leg','weekly_actual'],true)?CashWorkflow::where('revision_of_id',$w->id)->exists():$this->current($w->bank_account_id,$w->week_start,$w->kind)?->id!==$w->id)throw new DomainException('CASH_REVISION_STALE');
+            if($w->version!==$version)throw new DomainException('CASH_STALE_VERSION');if($w->kind==='loan_schedule')app(LoanSchedules::class)->assertCurrent($w);elseif(in_array($w->kind,['holding_leg','weekly_actual'],true)?CashWorkflow::where('revision_of_id',$w->id)->exists():$this->current($w->bank_account_id,$w->week_start,$w->kind)?->id!==$w->id)throw new DomainException('CASH_REVISION_STALE');
             $expected=['submit'=>['draft'],'review'=>['submitted'],'approve'=>['reviewed'],'return'=>['submitted','reviewed'],'withdraw'=>['draft','changes_requested']];if(!in_array($w->status,$expected[$action],true))throw new DomainException('WEEKLY_STATUS_INVALID');
             if(in_array($action,['submit','withdraw'],true)&&$w->maker_id!==$u->id)throw new DomainException('CASH_MAKER_REQUIRED');
             if(in_array($action,['review','return','approve'],true)&&app(TestingWorkflowAccess::class)->overlaps($u,$w->environment,$w->company_id,$action==='approve'?[$w->maker_id,$w->reviewer_id]:[$w->maker_id],$companies))throw new DomainException('CASH_SEPARATION_REQUIRED');
             if(in_array($action,['return','withdraw'],true)&&mb_strlen(trim($comment))<3)throw new DomainException('WEEKLY_REJECTION_COMMENT_REQUIRED');
             if($action!=='withdraw')app(ApprovalPolicy::class)->enforce($w,$u,$action==='submit'?'preparer':($action==='approve'?'approver':'reviewer'));
             if(!in_array($action,['return','withdraw'],true)){
-                $proof=$this->balance($u,$w->bank_account_id,$w->cutoff);if($proof['balance']===null)throw new DomainException('WEEKLY_CUTOFF_UNPROVEN');
-                if($w->kind==='weekly_plan'){$this->capacity($u,$w);app(WeeklyFunding::class)->validatePlanCommitments($u,$w);if(!($w->payload['data']['confirmed']??false))throw new DomainException('WEEKLY_PLAN_COMPLETENESS_CONFIRMATION_REQUIRED');if(($w->payload['data']['minimum_cash']??null)===null)throw new DomainException('WEEKLY_RESERVE_REQUIRED');}
+                if($w->kind!=='loan_schedule'&&$this->balance($u,$w->bank_account_id,$w->cutoff)['balance']===null)throw new DomainException('WEEKLY_CUTOFF_UNPROVEN');
+                if($w->kind==='weekly_plan'){app(AccountLiquidity::class)->validatePlan($u,$w);$this->capacity($u,$w);app(WeeklyManualReceipts::class)->capacity($u,$this->account($u,$w->bank_account_id),$w);app(WeeklyFunding::class)->validatePlanCommitments($u,$w);app(LoanSchedules::class)->capacity($u,$w);if(!($w->payload['data']['confirmed']??false))throw new DomainException('WEEKLY_PLAN_COMPLETENESS_CONFIRMATION_REQUIRED');if(($w->payload['data']['minimum_cash']??null)===null)throw new DomainException('WEEKLY_RESERVE_REQUIRED');}
+                if($w->kind==='loan_schedule')app(LoanSchedules::class)->validate($u,$w);
                 if($w->kind==='holding_leg')app(WeeklyFunding::class)->validate($u,$w);
                 if($w->kind==='weekly_actual')app(WeeklyActualLink::class)->validate($u,$w);
             }
@@ -181,7 +193,7 @@ class WeeklyPlanning
             app(AuditTrailService::class)->append('working_capital','cash.transitioned','cash_workflow',$w->id,$u->id,$w->company_id,after:['version'=>$w->version,'status'=>$status,'checksum'=>$w->content_hash,'description'=>trim($comment)===''?'Weekly planning '.$action:'Comment stored in signed separate event','reason_code'=>$action==='return'?'WEEKLY_CHANGES_REQUESTED':'WEEKLY_'.$action]);
             if(trim($comment)!=='')app(AuditTrailService::class)->append('working_capital','cash.weekly_comment','cash_workflow',$w->id,$u->id,$w->company_id,after:['checksum'=>hash('sha256',$comment),'version'=>$w->version,'description'=>\Illuminate\Support\Facades\Crypt::encryptString($comment)]);
             if($action==='approve'){
-                $result=match($w->kind){'weekly_plan'=>$this->forecast($u,$w),'weekly_actual'=>app(WeeklyActualLink::class)->validate($u,$w),'holding_leg'=>app(WeeklyFunding::class)->validate($u,$w),default=>['planning_only'=>true]};$p=['input'=>$w->payload,'input_hash'=>$w->content_hash,'result'=>$result];$n=$w->only(['kind','company_id','counterparty_company_id','bank_account_id','sap_data_source_id','environment','company_db','currency_code','week_start','cutoff','revision']);
+                $result=match($w->kind){'loan_schedule'=>app(LoanSchedules::class)->validate($u,$w),'weekly_plan'=>$this->forecast($u,$w),'weekly_actual'=>app(WeeklyActualLink::class)->validate($u,$w),'holding_leg'=>app(WeeklyFunding::class)->validate($u,$w),default=>['planning_only'=>true]};$p=['input'=>$w->payload,'input_hash'=>$w->content_hash,'result'=>$result];$n=$w->only(['kind','company_id','counterparty_company_id','bank_account_id','sap_data_source_id','environment','company_db','currency_code','week_start','cutoff','revision']);
                 $s=CashSnapshot::create($n+['id'=>(string)Str::uuid(),'cash_workflow_id'=>$w->id,'approver_id'=>$u->id,'payload'=>$p,'content_hash'=>app(SnapshotEvidence::class)->hash($p),'approved_at'=>now('UTC')]);app(AuditTrailService::class)->append('working_capital','cash.snapshot_completed','cash_snapshot',$s->id,$u->id,$w->company_id,after:['checksum'=>$s->content_hash,'version'=>$w->revision,'status'=>'approved']);
             }return $w;
         },3);

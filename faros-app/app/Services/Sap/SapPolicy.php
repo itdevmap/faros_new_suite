@@ -95,8 +95,11 @@ class SapPolicy
 
     public function request(string $method, string $resource): void
     {
-        $ok = $method === 'POST' && in_array($resource, ['Login', 'Logout'], true)
-            || $method === 'GET' && ($resource === '$metadata' || ($resource !== 'InternalReconciliations' && array_key_exists($resource, config('sap.objects'))) || $method === 'GET' && preg_match('/^InternalReconciliations\([1-9][0-9]{0,9}\)$/D', $resource));
+        $ok = $method === 'POST' && in_array($resource, ['Login', 'Logout', 'CompanyService_GetAdminInfo', 'CompanyService_GetCompanyInfo'], true)
+            || $method === 'GET' && (in_array($resource, ['', '$metadata', 'UserFieldsMD', 'CashFlowLineItems', 'CompanyService_GetAdminInfo', 'CompanyService_GetCompanyInfo', 'FinancialReportTemplates', 'SQLQueries', 'JournalEntryDocumentTypes', 'U_GROUP_CASHFLOW'], true)
+                || ($resource !== 'InternalReconciliations' && array_key_exists($resource, config('sap.objects')))
+                || preg_match("/^SQLQueries\('[A-Za-z0-9_.-]{1,64}'\)(?:\/List)?$/D", $resource)
+                || preg_match('/^InternalReconciliations\([1-9][0-9]{0,9}\)$/D', $resource));
         if (! $ok) {
             throw new DomainException('SAP_BUSINESS_WRITE_OR_PATH_FORBIDDEN');
         }

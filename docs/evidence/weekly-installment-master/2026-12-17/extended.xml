@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="11" assertions="63" errors="1" failures="0" skipped="0" time="60.907263">
+    <testsuite name="Feature" tests="11" assertions="63" errors="1" failures="0" skipped="0" time="60.907263">
+      <testsuite name="Tests\Feature\LoanScheduleActualTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php" tests="1" assertions="2" errors="1" failures="0" skipped="0" time="25.097117">
+        <testcase name="test_only_verified_actual_supports_remaining_schedule_rollforward_and_does_not_reopen_paid_capacity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php" line="18" class="Tests\Feature\LoanScheduleActualTest" classname="Tests.Feature.LoanScheduleActualTest" assertions="2" time="25.097117">
+          <error type="DomainException">Tests\Feature\LoanScheduleActualTest::test_only_verified_actual_supports_remaining_schedule_rollforward_and_does_not_reopen_paid_capacity&#13;
+DomainException: BANK_CAPACITY_EXCEEDED
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\BankReconciliation.php:176
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:148
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:329
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Reconciliation\ReconciliationWorkflow.php:129
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php:20</error>
+        </testcase>
+      </testsuite>
+      <testsuite name="Tests\Feature\LoanScheduleTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" tests="10" assertions="61" errors="0" failures="0" skipped="0" time="35.810146">
+        <testcase name="test_full_contract_amount_idempotency_and_independent_immutable_approval" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="44" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="9" time="4.078039"/>
+        <testcase name="test_budget_authority_binds_full_remaining_amount_instead_of_one_installment" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="56" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="4" time="0.275663"/>
+        <testcase name="test_partial_weekly_selection_uses_frozen_source_and_cross_account_capacity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="65" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="8" time="4.424175"/>
+        <testcase name="test_approved_commitment_survives_smaller_draft_and_master_reduction_is_refused" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="76" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="4" time="8.115897"/>
+        <testcase name="test_unapproved_sources_duplicate_reference_and_wrong_namespace_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="85" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="6" time="0.385027"/>
+        <testcase name="test_ap_mapped_installments_require_native_ap_and_cannot_become_manual_cost" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="95" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="3" time="4.438966"/>
+        <testcase name="test_http_list_history_stale_source_and_reader_permissions" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="103" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="10" time="0.579528"/>
+        <testcase name="test_new_approval_does_not_allow_self_review_or_stale_approved_source" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="113" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="5" time="9.179632"/>
+        <testcase name="test_duplicate_lines_invalid_amounts_backdating_and_currency_scope_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="124" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="5" time="3.967286"/>
+        <testcase name="test_http_read_only_role_cannot_mutate_and_ap_picker_uses_existing_permission" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="133" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="7" time="0.365934"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

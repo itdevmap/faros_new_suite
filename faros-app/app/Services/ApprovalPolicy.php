@@ -206,7 +206,7 @@ class ApprovalPolicy
             $amount = $subject->kind === 'budget' ? D::add($data['budget_ar'], $data['budget_ap']) : ($data['amount'] ?? null);
 
             // Weekly workspace documents inherit existing budget/funding policy thresholds.
-            $type = match ($subject->kind) { 'weekly_plan', 'cutoff_plan' => 'budget', 'holding_leg' => 'funding', 'weekly_actual' => ($data['actual_type']==='funding'?'funding_realized':'classification'), default => $subject->kind };
+            $type = match ($subject->kind) { 'weekly_plan', 'cutoff_plan', 'loan_schedule' => 'budget', 'holding_leg' => 'funding', 'weekly_actual' => ($data['actual_type']==='funding'?'funding_realized':'classification'), default => $subject->kind };
             return ['field' => 'cash_workflow_id', 'id' => $subject->id, 'type' => $type, 'companies' => $data['company_ids'], 'environment' => $subject->environment, 'currency_code' => $subject->currency_code, 'amount' => $amount, 'maker_id' => $subject->maker_id, 'hash' => $subject->content_hash, 'created_action' => 'cash.created'];
         }
         if (! $subject instanceof ReconciliationCase) {

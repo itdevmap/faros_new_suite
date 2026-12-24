@@ -13,17 +13,17 @@ use DomainException;
 class SnapshotEvidence
 {
     /** Fresh publication context for a display projection; never a substitute for readFinancial(). */
-    public function publishedContext(string $id, array $objects, string $cutoff): array
+    public function publishedContext(string $id, array $objects, string $cutoff, bool $includeClosing = false): array
     {
-        $context=app(BankDisplayReadScope::class)->remember('publication:'.hash('sha256',json_encode([$id,$objects,$cutoff])),fn()=>$this->publishedContextRead($id,$objects,$cutoff));
+        $context=app(BankDisplayReadScope::class)->remember('publication:'.hash('sha256',json_encode([$id,$objects,$cutoff,$includeClosing])),fn()=>$this->publishedContextRead($id,$objects,$cutoff,$includeClosing));
         // Consumers receive independent model values; they cannot mutate the memo.
         foreach(['snapshot','source','run'] as $key)$context[$key]=clone $context[$key];
         return $context;
     }
 
-    private function publishedContextRead(string $id, array $objects, string $cutoff): array
+    private function publishedContextRead(string $id, array $objects, string $cutoff, bool $includeClosing): array
     {
-        $s = SapSnapshot::findOrFail($id);
+        $s = $this->publications($includeClosing)->findOrFail($id);
         $source = SapDataSource::findOrFail($s->sap_data_source_id);
         $run = SapSyncRun::findOrFail($s->sap_sync_run_id);
         if (! $source->is_active || $source->company_id !== $s->company_id || $source->environment !== $s->environment || $source->company_db !== $s->company_db || $run->status !== 'completed' || $run->source_version !== $source->version || $run->sap_data_source_id !== $source->id || $run->company_id !== $s->company_id || $run->environment !== $s->environment || $run->company_db !== $s->company_db || $run->period_start !== $s->period_start || $run->period_end !== $s->period_end || $cutoff < $s->period_start || $cutoff > $s->period_end) {
@@ -34,7 +34,7 @@ class SnapshotEvidence
         if (! $audit || ($audit->after_data['checksum'] ?? null) !== $s->content_hash || ! app(\App\Services\AuditTrailService::class)->authenticate($audit->id)) {
             throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
         }
-        if (SapSyncRun::where('sap_data_source_id', $source->id)->whereIn('status', ['queued', 'running'])->exists() || SapSnapshot::where('sap_data_source_id', $source->id)->where('period_start', $s->period_start)->where('period_end', $s->period_end)->where('captured_at', '>', $s->captured_at)->exists() || AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $audit->sequence)->whereIn('entity_id', SapSnapshot::select('id')->where('sap_data_source_id', $source->id)->where('period_start', '<=', $s->period_start)->where('period_end', '>=', $s->period_end))->exists()) {
+        if ($this->hasPending($source->id, $includeClosing) || $this->publications($includeClosing)->where('sap_data_source_id', $source->id)->where('period_start', $s->period_start)->where('period_end', $s->period_end)->where('captured_at', '>', $s->captured_at)->exists() || AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $audit->sequence)->whereIn('entity_id', $this->publications($includeClosing)->select('id')->where('sap_data_source_id', $source->id)->where('period_start', '<=', $s->period_start)->where('period_end', '>=', $s->period_end))->exists()) {
             throw new DomainException('RECON_SNAPSHOT_STALE');
         }
         $coverage = $s->coverage ?? [];
@@ -73,9 +73,9 @@ class SnapshotEvidence
         return $this->read($id, ['JournalEntries', 'ChartOfAccounts'], $cutoff, $current, financial: true, bankAccount: $account);
     }
 
-    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null, ?DocumentEvidenceScope $documentScope = null, bool $retain = true): array
+    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null, ?DocumentEvidenceScope $documentScope = null, bool $retain = true, bool $includeClosing = false): array
     {
-        $s = SapSnapshot::findOrFail($id);
+        $s = $this->publications($includeClosing)->findOrFail($id);
         $source = SapDataSource::findOrFail($s->sap_data_source_id);
         $run = SapSyncRun::findOrFail($s->sap_sync_run_id);
         if (! $source->is_active || $source->company_id !== $s->company_id || $source->environment !== $s->environment || $source->company_db !== $s->company_db || $run->status !== 'completed' || $run->source_version !== $source->version || $run->sap_data_source_id !== $source->id || $run->company_id !== $s->company_id || $run->environment !== $s->environment || $run->company_db !== $s->company_db || $run->period_start !== $s->period_start || $run->period_end !== $s->period_end || $cutoff < $s->period_start || $cutoff > $s->period_end) {
@@ -85,7 +85,7 @@ class SnapshotEvidence
             if (! $financial) { throw new DomainException('BANK_ACCOUNT_MAPPING_REQUIRED'); }
             $bankAccount = app(BankReconciliation::class)->account($bankAccount->id, ['snapshot' => $s]);
         }
-        if ($current && (SapSyncRun::where('sap_data_source_id', $source->id)->whereIn('status', ['queued', 'running'])->exists() || SapSnapshot::where('sap_data_source_id', $source->id)->where('period_start', $s->period_start)->where('period_end', $s->period_end)->where('captured_at', '>', $s->captured_at)->exists())) {
+        if ($current && ($this->hasPending($source->id, $includeClosing) || $this->publications($includeClosing)->where('sap_data_source_id', $source->id)->where('period_start', $s->period_start)->where('period_end', $s->period_end)->where('captured_at', '>', $s->captured_at)->exists())) {
             throw new DomainException('RECON_SNAPSHOT_STALE');
         }
         $all = array_fill_keys($run->object_types, []);
@@ -125,7 +125,7 @@ class SnapshotEvidence
             $identities = (clone $rowQuery)->where('object_type', $family);
             if (\Illuminate\Support\Facades\Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id')) { $identities->forceIndex('sap_rows_snapshot_object_id'); }
             foreach ($identities->lazyById(25) as $row) {
-                $p = $row->payload;
+                $p = $this->payload($row);
                 if ($row->company_id !== $s->company_id || $row->sap_data_source_id !== $source->id || $row->environment !== $s->environment || $row->company_db !== $s->company_db || !hash_equals($row->version_hash, $this->hash($p))) {
                     throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
                 }
@@ -159,7 +159,7 @@ class SnapshotEvidence
                 if ($limit !== null && memory_get_usage(false) + $objectLargest * 32 + 16 * 1024 * 1024 > $limit) {
                     throw new DomainException('RECON_SNAPSHOT_MEMORY_BUDGET');
                 }
-                $p = $row->payload;
+                $p = $this->payload($row);
                 $json = json_encode($p, JSON_THROW_ON_ERROR);
                 if ($row->company_id !== $s->company_id || $row->sap_data_source_id !== $source->id || $row->environment !== $s->environment || $row->company_db !== $s->company_db || ! hash_equals($row->version_hash, hash('sha256', $json))) {
                     throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
@@ -198,7 +198,7 @@ class SnapshotEvidence
             throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
         }
         // Signed sequence is monotonic even when legacy Eloquent timestamps shared a second.
-        if ($current && AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $audit->sequence)->whereIn('entity_id', SapSnapshot::select('id')->where('sap_data_source_id', $source->id)->where('period_start', '<=', $s->period_start)->where('period_end', '>=', $s->period_end))->exists()) {
+        if ($current && AuditEvent::where('action', 'sync.completed')->where('sequence', '>', $audit->sequence)->whereIn('entity_id', $this->publications($includeClosing)->select('id')->where('sap_data_source_id', $source->id)->where('period_start', '<=', $s->period_start)->where('period_end', '>=', $s->period_end))->exists()) {
             throw new DomainException('RECON_SNAPSHOT_STALE');
         }
         $coverage = $s->coverage ?? [];
@@ -216,6 +216,31 @@ class SnapshotEvidence
         return ['snapshot' => $s, 'source' => $source, 'run' => $run, 'objects' => $all, 'coverage' => $coverage]
             + ($bankAccount ? ['bank_projection' => ['account_id' => $bankAccount->id, 'gl_account' => $bankAccount->gl_account, 'retained_bytes' => $projectedBytes]] : [])
             + ($documentScope ? ['document_projection' => ['module' => $documentScope->module, 'retained_bytes' => $projectedBytes, 'scope' => 'Module documents and complete related journals; not a company-wide ledger']] : []);
+    }
+
+    private function payload(SapSnapshotRow $row): array
+    {
+        try {
+            $value = $row->payload;
+            if (! is_array($value)) { throw new DomainException('RECON_SNAPSHOT_INTEGRITY'); }
+            return $value;
+        } catch (DomainException $e) {
+            if (str_starts_with($e->getMessage(), 'EVIDENCE_PAYLOAD_')) { throw new DomainException('RECON_SNAPSHOT_INTEGRITY', previous: $e); }
+            throw $e;
+        }
+    }
+
+    private function publications(bool $includeClosing): \Illuminate\Database\Eloquent\Builder
+    {
+        $q = SapSnapshot::query();
+        return $includeClosing ? $q->withClosingPublications() : $q;
+    }
+
+    private function hasPending(int $sourceId, bool $includeClosing): bool
+    {
+        $q = SapSyncRun::where('sap_data_source_id', $sourceId)->whereIn('status', ['queued', 'running']);
+        if (! $includeClosing) { $q->whereNotIn('id', \App\Services\Sap\SapPublicationPurpose::closingRunIds()); }
+        return $q->exists();
     }
 
     private function unrelatedJournal(array $journal, string $glAccount): bool

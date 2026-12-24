@@ -1,0 +1,1642 @@
+{
+  "at": "2026-12-17T17:16:59.562512+00:00",
+  "status": "FINANCIAL_ACCEPTANCE_BLOCKED",
+  "official_report_matched": false,
+  "financial_approval": false,
+  "sap_business_or_configuration_writes": 0,
+  "new_role_grants": false,
+  "schema": "Three additive local tables and five parallel SQL triggers; existing publications/integrity triggers retained.",
+  "rollback_constraint": "Retain publication-purpose compatibility while closing_period publications exist; preserve populated facts/state/generations/audit.",
+  "preservation": {
+    "checked": 312,
+    "unchanged": true,
+    "changed": []
+  },
+  "counts": {
+    "closing_tests": 94,
+    "closing_assertions": 835,
+    "closing_failed": 0,
+    "unique_tests": 1604,
+    "unresolved_tests": 9,
+    "assertions": 13749,
+    "browser_checks": 97,
+    "browser_failed": 0,
+    "active_companies": 4,
+    "production_sources": 3,
+    "pnl_candidates": 870,
+    "pnl_unmapped": 536,
+    "official_sap_matches": 0
+  },
+  "files": [
+    {
+      "path": "00_START_HERE/README.md",
+      "sha256": "a0753a619a30bcb4521bf08ab5862eeeabb3e6d48019540efa48fd3f23de8329",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/CODEX_READ_FIRST.md",
+      "sha256": "a340520118ce880a5f053fc301d50fe33022fd3d3a47067eba6abae36cf24aff",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/CURRENT_PHASE.md",
+      "sha256": "96c7c3ddb0ba0efd36bda4161e846c32090c11d62928205d6e699759263f1c32",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/DECISION_LOG.md",
+      "sha256": "d830f9b58909121e636b701e07f72b1753851caf2fec33872bb1a1da5e20f937",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/HANDOVER_LOG.md",
+      "sha256": "0e893145b380c910ab11ea4d44cb279719f218e7a39bac6ea46f156dd80940b3",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/architecture/CLOSING_AUTOMATIC_SYNC.md",
+      "sha256": "ffabac9d850746c460d276a2bbbbed1035a7e61b19ce266ac144429f1b8126d5",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-cash-flow-samples-v2.txt",
+      "sha256": "249c0f29d667f56632fb52b6936fafd6839130fc2a53bdd5f401744226b02ee8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-cash-flow-samples.json",
+      "sha256": "dfe2fbb0a35cc3a055c35d17e983741ad06cf53c76084b09ce06e20fd118cd75",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-cash-flow-samples.txt",
+      "sha256": "9ddf3c2ea8a996658a0ab94550ef03ce01208e14d3dd7652c6deb656a2743e2a",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-display-probe.json",
+      "sha256": "b7475232022b0f092adf55d8dd358e26f3c1b040e55ed543ae6fae1fa5564267",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-display-purpose.json",
+      "sha256": "408993b05a8feeb898de272d66b7c1d19df69857677c5a4a29abde80574e0837",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-purpose-isolation.json",
+      "sha256": "79a490c5b38c36496d1acb2c78a2032e31c9379926b5b22560aed8976720ebfb",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-validation-final-provenance.json",
+      "sha256": "54b38120f1d3a3df3c8152c167fd90e8a6e3545f1ee36e696155107a986cfc2a",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-validation-v2.json",
+      "sha256": "b72761e6e21a5bf026f5667a0ba59d90a24589f69ad5f9b772b285dbcd40c643",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-validation-v3.json",
+      "sha256": "82556ba2b0b046c301dc70d2b4ec44cf2b801fbe026f133779f8979e7a1b1c79",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-validation-v4.json",
+      "sha256": "f7a9d5a2bd0a3c6eb61cd60677fec6ef01df0bc1af90479f227698fc2fb8d79f",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-validation-v5-signed.json",
+      "sha256": "efb954e5c04fc050e08ab7ead54e1fcdbabc828ccaaa831c4114a396c169d771",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/actual-validation.json",
+      "sha256": "701ff2fce768ec8d3a3e318638fc95efefb48f736bbb10dbe3dce060acaa4ff2",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/api-publication-tests.txt",
+      "sha256": "746fbdec43ce3b0a92b8eaa54cda22a7376e815f6ab82752851531e31af9055f",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/automatic-enable.txt",
+      "sha256": "332f3062755627a27409a5573a9129bb9374dbf380caaac34b4fc35c484029a6",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/baseline.json",
+      "sha256": "3de2d90f1a7593d78a0a2c49ff59492f5b6aef65d2e52996b0f7459f75e2ec72",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/broad-testing-load.json",
+      "sha256": "19a9c341caf714f3f347af33da9b2d6344e933c9f0c608055aed9759d5676a82",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-attempt.json",
+      "sha256": "fbead46bb18fe04e638f5d669cb94385919162c8f9aa7e970f1826d86d696e63",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final-run.txt",
+      "sha256": "3690ae0fe5a2860afa46d38aeb9fea967c01d1478a3dc4113fcf996e37d51b03",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/browser-attempt.json",
+      "sha256": "57228cf29d1af888d92cd38ff66d7e1775e5b124b42b3b353b443308f5bcd1ff",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/browser.json",
+      "sha256": "8c768ed1998df92fcecb000e3d1530ec1e95ca781b8b000a4b4d3ca1beec10aa",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/cash-flow-1440-closed.png",
+      "sha256": "f4b1f63162f2ce495e9104b63a58bd705b58df42226f54fa4f438d44254363f5",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/cash-flow-1440-open.png",
+      "sha256": "0919ee1ab14d7fb181c36e6f5c0ebf8226a03453fd87779e2bc9329eb7598bae",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/cash-flow-390-closed.png",
+      "sha256": "15a7d6ea00787ef764078f4712ab031ba7ce2b805d0e551597d90345ce6efa18",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/cash-flow-390-open.png",
+      "sha256": "60596753c9ac4ed10d6f351805aa07b1eeb58923d6d0593042558af318903774",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/cash-flow-unallocated-1440-open.png",
+      "sha256": "b1763636736fdbf3127ae4b6932302cb2c8714891355786db6dbfabe11581fcc",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/cash-flow-unallocated-390-open.png",
+      "sha256": "811e9eade68800010c0a325d3cfb65b3815426978e3fe12a974a64661ee43e66",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/coa-trend-1440-closed.png",
+      "sha256": "97fa2eb41e7d1bffd043a6485079d7b3716da2c809aeaa91f64656f4f19b2acf",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/coa-trend-1440-open.png",
+      "sha256": "147d5566cbfeb0413d8184d7c1ea5c7b04a0a0202e2401316568cc18890f7b63",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/coa-trend-390-closed.png",
+      "sha256": "f51f21e40a403a4b37402a1902049e0ef9511eb9d715646dec73d84a73ad58db",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/coa-trend-390-open.png",
+      "sha256": "39f4c9fd0a07d7ebdecc25256b6cec2ef59a77fe11b807039c4ecadc14cc7e22",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/coa-trend-sbu-1440-open.png",
+      "sha256": "87ea5831a77f9303bf174217dd44a7b918c3ddee3d48eb03af959257936f604b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/profit-loss-1440-closed.png",
+      "sha256": "be349c6d27e487d1fe288de1c8cf6cd455e9190b3b037b6efe5d97771e78f8e3",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/profit-loss-1440-open.png",
+      "sha256": "fe8cefb3a785ef718e1ba195b581f812e91b460ec5f9888aba0750478d7b13cb",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/profit-loss-1440-rules-open.png",
+      "sha256": "36fe28980b80d0aae8aaefd9c3786d74e56d9482e0194203a8dde95837e7ff49",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/profit-loss-1800-closed.png",
+      "sha256": "ded61cacbef93b0f03b99bd59220cf3756f471fdce792b6db64343b481dd9597",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/profit-loss-390-closed.png",
+      "sha256": "b0d47d098d6a1cf60756913bec6333a949ff445b20581715030585d849496b8b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/profit-loss-390-open.png",
+      "sha256": "5473bbb09060b4759a8bd7bfadded88ab9bdfab57a28203fc97dc3912d597c25",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-final/profit-loss-390-rules-open.png",
+      "sha256": "ce5ab8a4bd490c7948e864a076643943af8bfd5deaa78f22c7bdc3661d112a23",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser-run.txt",
+      "sha256": "b1ff304e91398e5a1c0abd153e9f49f0481fdcc24e91501a69facffd09f556fa",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/browser.json",
+      "sha256": "89a5bc8e4ed3b764494a3da95830c173d2d8f1120f20b1a712e5dfca4097a9b3",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/candidate-privacy.json",
+      "sha256": "1dd5040671e72052a8472df242d6019e610a4ceaa46a5857b30be6a0cab2aa8a",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/cash-flow-1440-closed.png",
+      "sha256": "e072e6755fc56153bf85b14cdee395876d713891cd7d5054af059bfbfdf4069d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/cash-flow-1440-open.png",
+      "sha256": "7e377083519b836201983032abd8a3b274fe9fcc97e4d686f1723d37169c27bb",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/cash-flow-390-closed.png",
+      "sha256": "453cfdefbef5bf62e8111f935fccc0450dad6c7d3a6335167916dec5d7a50113",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/cash-flow-390-open.png",
+      "sha256": "432986ec34094367f6554ae9a4f336a634e60aa47b54c48fd30a3280c1aa42fd",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-feature-final-v2.txt",
+      "sha256": "75e1ef83a2a49858cef46171c66d1e48bd93dda086ecc03b67bc92f7fc5522b0",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-feature-final-v2.xml",
+      "sha256": "30378cab6ec10f4ca19f723bfccba5ad5e4736160affac3a65995142672f61bf",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-feature-final.txt",
+      "sha256": "b55d3eb60e5a3bcdbc9cfef6d284389030b5660b6434e502093c9be119318a9f",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-feature-final.xml",
+      "sha256": "7ae07bea890ae3b1848efaa04303b6ae37a6dc78c6d2048261974da0e2abecbd",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-tests.txt",
+      "sha256": "180dcc35d7f9c5f0657ffee3b1882b69f1790b59f91cccd789e16ef693b89eef",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-tests.xml",
+      "sha256": "b7148b99f863df334821ee759576683ab93a9ae0e47b7edc442dbb2c85198fff",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-unit-final-v2.txt",
+      "sha256": "be618d4adae9eddb5acaeb118838dcc2e840df221d25a74985c00bb44e13fb99",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-unit-final-v2.xml",
+      "sha256": "c2ed85bdb217c50bddee5a042183706218bd746e7920bbd10eee4b97d0ef9f65",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-unit-final.txt",
+      "sha256": "8d710202c1398988facf9200b7b0d6d8c99859e4d903712d3cc1bc56b911a130",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/closing-unit-final.xml",
+      "sha256": "ac3ab6d8a62652893d0164b600c45d71f38683380dbe88ce499b031074b5768d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/coa-trend-1440-closed.png",
+      "sha256": "9bd70b47329ca9412cc1c3a99f9e55eb9163101d0f5a063f1599caa0fde90448",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/coa-trend-1440-open.png",
+      "sha256": "4a28344d27c45b08ce674c4a1fc6195fd7dd7da050e343d7f94ca288d8ba0eec",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/coa-trend-390-closed.png",
+      "sha256": "a5bd1ac4e76ad556cf6d3828f09378cd2d863499c16115040448655f3fd9d4d7",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/coa-trend-390-open.png",
+      "sha256": "0f64edd2bb6baf92407f4dcd0b9b23c00be4350c77846aeb8730bf27770360b9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/coa-trend-sbu-1440-open.png",
+      "sha256": "0c6f2b5503db4b466b47cfc33dd787d0e5bf3c4bb0b37d1f042c5b1394fc92b7",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/cooperative-worker-reload.json",
+      "sha256": "bd049af6552910da3587b116cb7d3e13c189b5a7784649a9110bd4935155345e",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/counterpart-readonly-final.txt",
+      "sha256": "e343145f293d12492aad54561b00c8983541f70956487c2f7e5f5404ed7c7d49",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/counterpart-readonly-final.xml",
+      "sha256": "c4708ce8ed8ca0810a7ce9207a93f95db22b3d052d6e8acd3d2bf1756dde0cd2",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/counterpart-tests.txt",
+      "sha256": "e6c3b087d66894248b9e073b820f6e750488f2202cc1865a7376031cd39a77aa",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/counterpart-tests.xml",
+      "sha256": "218b6e809cb86596391292281b9503a75683ea98210d01df718ed46e2b24c7bb",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/dashboard-purpose-final.txt",
+      "sha256": "3239eb2342ba56fa2f6fbf16563b40f4199802d522676b9f3b0c22dc960e4ae6",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/dashboard-purpose-final.xml",
+      "sha256": "4b320f70e2b513b36d1d86c894420feaf4ec20e38dffcd0ef845bcceee2c8af9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-1-v3.txt",
+      "sha256": "e8cda0fc08983f97601ccc39686ae698945ca2cc05f0f289c3f2ea6bc032856d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-1.txt",
+      "sha256": "b13680cde30dd3376ca092f35d76c70a5be7a7809a4fe05631cd4c0792dce0e0",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-2-v2.txt",
+      "sha256": "90a324c6e770e2bbf75991cd45e63f599b4fa4f9d7c2d51fdfee85fdabaebe4b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-2-v3.txt",
+      "sha256": "7af4ee7bcfc738b3c7395230b723a81ad7ab7147202c0908636e39b7de44d310",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-2.txt",
+      "sha256": "0f81ef056c67d95713d4d8ed813f6331cb7bd911997fc0ad4ab6d396ca1b5d9d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-3-v3.txt",
+      "sha256": "e6355ccffd91af37123ac49892e00b7393a447fcd291339774740ec498e9e5de",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-3.txt",
+      "sha256": "62ab8708ca6ef9344cd2ccbdbc7d961fea43aabba0b285f5d8dcbada2013ac70",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-4-v3.txt",
+      "sha256": "3f6af16f14f2b69197163f095f22f282a908a1081bbef772f9409e1914c6f1ce",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-retry-4.txt",
+      "sha256": "f201ef07f1ff697c9ee4852062bea9fc300e2376c31947f56d25737a70a20d23",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-1-retry-1.json",
+      "sha256": "87b35a0726efd38402c046f8cc0d238c2f60c74121e725031bdcce836bcda431",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-1-retry-3.json",
+      "sha256": "152a7b4a049fbfe25feb6c9f2eca5e74caeb00e07a580caa543430b3a056aa73",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-1.json",
+      "sha256": "99fdcac45a641e1893876a9b2b71b7bf6d599f172fdb2414e677372bbec5b579",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-2-retry-1.json",
+      "sha256": "65e23ba7d53e07942d8c1f524cb3fdb40ec38f54c09cfca7157f532fba3ef4d7",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-2-retry-2.json",
+      "sha256": "1e66a6ebba9d2560e91e896f635197c978d1baa9302b98d98286a5c6412258ef",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-2-retry-3.json",
+      "sha256": "0f704f6544cd4c05f7af44f3dcf18d1208e74de79e903525207188e0452ba413",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-2.json",
+      "sha256": "018e357c79872558df2ee4be82220619b9b448967fd6818f04134828f3200165",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-3-retry-1.json",
+      "sha256": "8b30b23d2e8f8380a02b123dbf76c14dd16dca2e05688796cadc8405e3f074c8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-3-retry-3.json",
+      "sha256": "bf41f8b2f3359003b37dee5341a69e32a47bc7e2511af228b202fdb9df8faa54",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-3.json",
+      "sha256": "cd7e637a50d38cb846acc80bff48f9a36746b2938835800bbe0ac4fbf3d5a511",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-4-retry-1.json",
+      "sha256": "069caf370b23478ddc1d493ee86b086a5d676cd1f78f9d873ab9d4970687cc47",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-4-retry-3.json",
+      "sha256": "d012c752742f7171c29f5f8c9e86312210aff4e26322be0d32aeeb630e2f6350",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/discovery-source-4.json",
+      "sha256": "33025c73b5f7163b1f45ba8bde78ed6b79153b3992a753eaa3f46a2592bab093",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/faros-vs-sap-official.csv",
+      "sha256": "9d3430bcc2c17d5133028cbf4cc2dc80ed4f603d3cfe247f56e977fc81a78a7e",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-cash-flow-unallocated.html",
+      "sha256": "d068f4bb7b96320e75dbe62bdaddef814f2a15160e1296b56ded42e64352c674",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-cash-flow.html",
+      "sha256": "07ab920417a7868444d057c2a72f37296766d0d553b4f01ff572a7064fffbb0a",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-coa-trend-sbu.html",
+      "sha256": "52761e4216f9222dcbc0b052e6fdddd73a7ec1b1c9f63d5d5423704404eb99e9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-coa-trend.html",
+      "sha256": "2f05da1e966b437a5910d724ffb821172611f71d0af240d4fd64881e5b2e99cf",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-detail-cash-flow-unallocated.json",
+      "sha256": "10de317efeacf709df39b3981a4104666ae6e24c5b8e66df002311dfa6e3ca2c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-detail-cash-flow.json",
+      "sha256": "2e72c8bc73b9cbe93bafb90115e006de207152b17709c36e0ecf136d4e1cc35b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-detail-coa-trend.json",
+      "sha256": "6cecea79fdcd1011ee155b25b8e9afdbafd90a05f8fd0f2422dfe03e849306c0",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-detail-profit-loss.json",
+      "sha256": "bc8bd252c7267247042ba9b863078d9cc8d7a55a2a8d6246c554e8962b289743",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-fixtures/synthetic-profit-loss.html",
+      "sha256": "7cd0093c0fe5ba58b8b86bea2d23dd3f0250176543606c9dfc87bff130b3c0a2",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-test-runner-attempt-1.json",
+      "sha256": "1d76f1de54372fbcc4c6368a4aeca41e571e20548bb9ff6fc59a47a77a2fb9e6",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-test-runner.json",
+      "sha256": "5990dc3bbf9c75947e44f8a2f823cb4ee7e035ece8aaeed6495f62c75c278c7e",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/final-testing-schema-ready.json",
+      "sha256": "18cd9f53816894f5fede4fcf4c725d949f1b26b9642d075c351786a68ce17cd4",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/full-regression-512m.txt",
+      "sha256": "a3c3cc638803eb7744de9385e4eccac51cb05b85e8bc0cb8a884883864eaa15c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/full-regression-512m.xml",
+      "sha256": "1c18305350c00cf56363668e9dd417d6cbf8afc1b304c7eea4c1001fdd169671",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/full-regression-issues.json",
+      "sha256": "16d6f1872e3703101ab0cb373f0f24471b7cd9023f6308a4bd503b1eeb693f23",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/full-regression.txt",
+      "sha256": "c067546795e6e3b609357614db45723c4d321e15dbb3e3cb183a960d255a15b2",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/full-regression.xml",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/git-status-before.txt",
+      "sha256": "e1a31f87f3d76ce4471583b9e74cf433d2e3d114c573d2297372906d625b5fa5",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/git-status-final.txt",
+      "sha256": "a1a46bb500c44170f737a79b311f180b4edc691e1d0d000fb6b4696fd1558e1c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/grouping-master-schema.json",
+      "sha256": "6188e4ae917c963c9889a5b338308324a6bdbceaf834baa3275db272f457f290",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/host-schedule.json",
+      "sha256": "fe3b6786e31713dfc6f19194d95ad9753f313b12522cd970dbbd1c7c9e9773bb",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/map-precision-probe.json",
+      "sha256": "03570a4c6a556730d2915886a058eed3c426c637f9e00fab82e874268f5d706b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/migration-local-final.txt",
+      "sha256": "08d3669693541e1d6c20197dfe88abcffb256bc22e1973d2810de204fd2db7eb",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/migration-plan.txt",
+      "sha256": "5b867a3019e61dbbc3d815a85a11b177ec5cfa39a14bed9ff52575451f7877f1",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/migration-testing.txt",
+      "sha256": "f7666339ea4543bc9dc24cfd63b8938f871f6e5e6ae3d83e7c2f1864cc12e86d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/origin-api-versions-source-2.json",
+      "sha256": "b25e861b4f0df7b96cca3389112c2933ffc98b00166d9f956062947cea99bd11",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/origin-custom-source-2.json",
+      "sha256": "d8be42ef59b9716b891221d19aab963411b76e4f318cacfab2c503a7ecca71ba",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/origin-custom-source-2.txt",
+      "sha256": "f76462f67c1ea847536cf84316581cc0d28ea49c0b2b203f5d076b2fdfb2a435",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/owned-file-plan.json",
+      "sha256": "e34bf397a5dec8045bfbcf3b910168d739216cad424b8e5c73fdfe2b37a3fcf1",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/owned.patch",
+      "sha256": "754a28fd1117e3737557108055be13a16dd4599a8c9625e98a9ab8b48b1a2dd7",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-cache-progress.txt",
+      "sha256": "fdd83018bb8599e51b01fc4327afbcccf8063944bd9ab1f3501e94ef735742f8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-command-fixed.txt",
+      "sha256": "48130b9ed87c295413cd510a7e1aa9dfae246c85ada21f503de514ffa8fd53bb",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-controller-preimage.txt",
+      "sha256": "e9d6f79de157b815c74d2ca1a40c52bd72e82a3e9f84c4562b4a1ca835c84a8f",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-counterpart.txt",
+      "sha256": "4c32cbeda911ad7fedc0bbadfa8bf0fda34b4cd4d2d59d483f88457dc1c2f72c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-delivery-final-v2.txt",
+      "sha256": "cd1a94fc2cf6a965b86e1a4809d6c7fb9148b1ee374e1010ed2ac96ff4876ec2",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-delivery-final.txt",
+      "sha256": "eacb8b88ba0dce3381d368132ed1ab37b0cf8d02c9cc1d2b7eb676ba1c478b41",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-delivery-format.txt",
+      "sha256": "d260cca77f373abfbb7f1dc6add84ce4f41c9c357bd3836bcf5b2ff88006e036",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-feature-last.txt",
+      "sha256": "080962924856cdebcca34568bde29e205532697908eb34746503b8ac4e3588bf",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-final-check.txt",
+      "sha256": "467dc2d23744928e780792374c28004c90fc442ae4288de3170a6222c60e9ffc",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-final-owned.txt",
+      "sha256": "1709a5986570ea0c2147e842e47352da8cc9c21f1acc046d428e26faf4905ba3",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-fix-owned-last.txt",
+      "sha256": "4a064c8461560afc3e47e57a49947e1e05a792eaa694f1dc3c97d5a91b7f55ef",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-latest.txt",
+      "sha256": "9a69c4ce9ec60be754aa21a23292d6fd4e66dd4ee2de3903473fd3ab5be5c309",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-operational-toggle.txt",
+      "sha256": "169cd610ea3e1b7c2928512ee70b719094ff3888b83b6da0a40cf667d4f7ad9d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-owned-final.txt",
+      "sha256": "fdd83018bb8599e51b01fc4327afbcccf8063944bd9ab1f3501e94ef735742f8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-owned-pass.txt",
+      "sha256": "fdd83018bb8599e51b01fc4327afbcccf8063944bd9ab1f3501e94ef735742f8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-purpose-isolation.txt",
+      "sha256": "f4d80c23871da703f4d68b8943e4577e4a1eef06e83628a5300d6cac78cc38a5",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-shared-preimage-check.txt",
+      "sha256": "b362e5032460ee622ccf5be0691cf0d912bf34f4ee63da563e6269217dcca9a0",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-storage-fixture-fix.txt",
+      "sha256": "8c4f10b4f6f0c88d3f49dc15686b51f87109320c25a6fc3d3af6ceb13eed1bb3",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-storage-reserve.txt",
+      "sha256": "2136b33c3df18280cf76b2f926b015247e80c5eb1077261a53f48114c2228fa0",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint-verification.txt",
+      "sha256": "ad5f4f8e0a41e420fc4c35104514ad956d904ec6c7a5e94db3643a69d1e54eed",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pint.txt",
+      "sha256": "f8781fe68bdacb5e7b20eec425c2cb4658f658ee1c0d1a011ad1dde84860f5a1",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-candidate-tests.txt",
+      "sha256": "0910806934a7e91ea56427dc19b0df8e6d4a5fca32b434fb3cbd0fcd91b2bbbe",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-finance-candidates.csv",
+      "sha256": "e4d92766753d170015b9d2ac1908ea111709c74598e1101786a2a18af5b3b268",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-finance-unmapped-MAP.csv",
+      "sha256": "ef882aef65c4ac3a62fc275a8bec40eff80fdd31cad8ca315c31d641eb78ec65",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-finance-unmapped-PMI.csv",
+      "sha256": "9287565b4c922efe5b4839223c43aff4f6349be9a2d1b70f53aa3eb92b785489",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-finance-unmapped-SMA.csv",
+      "sha256": "bcf543c9cbf8d6a1fbc6571c2189fab25f1df9ef6bec936ad1a4b5033b8970f3",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-mapping-candidates-final.json",
+      "sha256": "85e83b64fca1d1fdfd36339373ac120cb22a5a8b30debcc70a124e1f49a3b85b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-mapping-candidates.json",
+      "sha256": "830171838a4cfd359497c55ed907cb1b35e8e800c0a0309a9b6c71bb96ebafc9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-metadata-inventory.json",
+      "sha256": "180ae0f780bf5066856640a71c561f828c09024da48d0e6059d26c2179633a31",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/pnl-metadata-inventory.txt",
+      "sha256": "932342430cb13040f05446e76d363fa6ecb549c2d5b35d5451307ac9dada1a14",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimage-shared-bootstrap.php",
+      "sha256": "d87244d208d8d6f2dfd8fa22ed8701651edbb44365d67683c0bcd87331ff6908",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/00_START_HERE/README.md",
+      "sha256": "201cae28079d9c577b05eee5942392050c77eb55914a012ea2e7b56970c6d462",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/SapSync.php",
+      "sha256": "57a8a1a0b807f23898342f7b9f1ad6af53e4c7ae4a51b03056b54a60329d8c38",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/docs/CODEX_READ_FIRST.md",
+      "sha256": "e71b529e345114a1416f4d602a76d30570425de674549f984efd6dee20babee5",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/docs/CURRENT_PHASE.md",
+      "sha256": "544e3ab6c96cbde66cf5d7c9040d1911738d83d2caefb44f4323ae898f506f18",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/docs/DECISION_LOG.md",
+      "sha256": "e33b209389274e269da3d958c146c3b21e2fd99f0834e18efd8f34b2c5265335",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/docs/HANDOVER_LOG.md",
+      "sha256": "111ceec3374ed3987137f27ca2c7c5b2174437b5cbef9483b4dd98f3d5595e44",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/docs/architecture/CLOSING_REPORTS.md",
+      "sha256": "ea90d049225b02491c389ff1f5bee32bf2a741b081d9da50e84d252bc2adadfe",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/docs/guides/CLOSING.md",
+      "sha256": "d96e0f70d1a28a68bc5adb9d05e564cc19af13b49337191810c2ccc1608e4718",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Http/Controllers/ClosingController.php",
+      "sha256": "f4876b1106b95cf2bb844ec53a19339c3e09667692057dc71985a92d6552fa8e",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Models/SapSnapshot.php",
+      "sha256": "aa00726d44584d0b1f7f2142f34ae9e6b68fa3e33fa83a427dd9bc629fc281e9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Closing/ClosingActualAudit.php",
+      "sha256": "63d017f898cc407acb5915da9ed3bf2c39937c79ae80b6d01e8aba6bb8b5792b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Closing/ClosingDefinition.php",
+      "sha256": "ce094dc6a4604b96cc6c234c7aa4cb7ef985d30fa7be0324cb0a547bb667e108",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Closing/ClosingDetail.php",
+      "sha256": "2749fe33fc2d2c02622b242e1300fb035fa33472c90c427685d27f64cdba5b71",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Closing/ClosingDisplay.php",
+      "sha256": "aadaf1522ed0ffcf7ffd72bb315aa0f6f7a21f1a6426afa134ee5c7978f07dc2",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Closing/ClosingMetadataAudit.php",
+      "sha256": "76fd3da0432b97dc115115fcb93eebea41e5d3fb601c1c70a244d425363c0a2c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Closing/ClosingReport.php",
+      "sha256": "4f219c96a43171b234a3a9a7957c21826dd6f02a56203ba77567cb178221ba09",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Closing/ClosingSelection.php",
+      "sha256": "decd39f2e27879f9c122843d9c30b5da3bd1f267f5c74f677a27c72558669dd3",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Closing/ClosingSource.php",
+      "sha256": "bcddca108b6de718eba3c1bbac70db0041ea608547b896116ae65ff3f921ffbd",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Reconciliation/DocumentWorkspaceDisplay.php",
+      "sha256": "8d5ca218a6f8707ef00fc8a9e104d786294993e242cc80a3422a082edfc74a3f",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Reconciliation/SmartBankMatching.php",
+      "sha256": "989910c4346ef7861ba1cfe019b5fd6c19227e1c6058fc8310c4368a9e8cf6b8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Reconciliation/SnapshotEvidence.php",
+      "sha256": "1cdbca4c60e9f7713e5a733dda0dbb3b0f8af083d6ac2b6d601dee51d8c3397d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Reporting/DashboardDisplayVersion.php",
+      "sha256": "60746efa9925a7a59be7dd90c916ca554b24aee0b4ea6170c0c4ceb0e33449e9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Sap/SapClient.php",
+      "sha256": "6bccf5d737c7e06392aa1564cf2ba8b25ee2b57f221642043d428bec16c30bbc",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/Sap/SapPolicy.php",
+      "sha256": "4f98edd285ef4015f6ff403a558d0e12ae76fff94ca14f5abbdd1021c573df7e",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php",
+      "sha256": "5ac98bd5ada5150682b3dc9b11d6f1304acb9948a3e2c54c1affb690e3cf4e29",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/config/closing.php",
+      "sha256": "66a41745be93a649a2a514eedcd0f2704f82955deae54a3de02e6004a8e6382d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/resources/views/closing/index.blade.php",
+      "sha256": "15d80967255aa63d11c0673cd1b6b66ec57382e2871fc31d1fa1c462f436f14d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/routes/console.php",
+      "sha256": "ef8ec988d27e8d94f9ef4b6d23914baaae3cfef85d72d62f7bc0d4256db1b1b5",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/tests/Feature/ClosingReportTest.php",
+      "sha256": "3301db20590cbf617ca0470c9c39f694e3a4a431f6085b60efc1345e9260c37e",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/tests/Feature/DashboardVersionEfficiencyTest.php",
+      "sha256": "a4a83f9836c18095f9246738546dbe43a0ca28fd848990d3d6a3d948579e196e",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/faros-app/tests/Unit/ClosingActualValidationTest.php",
+      "sha256": "482d818f9bd1a5c7a5743f844d16a00ddc2d237b9031c2ad2b3f7e3fbb53980d",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preimages/scripts/closing-browser.py",
+      "sha256": "d600b67fe989225724718a62e84c4a8c37645ddd961b446c6388a30c0c07f8cc",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preservation-check.json",
+      "sha256": "3d22e89388e0ecf14ac6f0dc9806d19219c4510655064e71fed6aed15afeb723",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/preservation-final.json",
+      "sha256": "f3072992e7566b4fbe6f5b54c6e322c4d6fe882dba45fa38aac90f55618fdee6",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/profit-loss-1440-closed.png",
+      "sha256": "be349c6d27e487d1fe288de1c8cf6cd455e9190b3b037b6efe5d97771e78f8e3",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/profit-loss-1440-open.png",
+      "sha256": "9abd7de22c5306196ab73c30d2cb7a7efdd298360a7d4c7149929fd78f35d2f5",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/profit-loss-1440-rules-open.png",
+      "sha256": "e93290ddd571d230171894ce082ae007373cb278e8fb456ef7d3420c72ea7e54",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/profit-loss-1800-closed.png",
+      "sha256": "ded61cacbef93b0f03b99bd59220cf3756f471fdce792b6db64343b481dd9597",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/profit-loss-390-closed.png",
+      "sha256": "b0d47d098d6a1cf60756913bec6333a949ff445b20581715030585d849496b8b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/profit-loss-390-open.png",
+      "sha256": "17838056aaa43373f9d005230872c2cd3c8f4aa97ae23d02886649c4aafa5206",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/profit-loss-390-rules-open.png",
+      "sha256": "8d97a33371d5e38f33af0a6485fd53f0669870978bad3dd2a0d9a2a7e07197ec",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/publish-facts.txt",
+      "sha256": "eb991bfc30797d19e572164e3c10c84cabe931e8b7a438b7846d0649c5f874ab",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/published-facts.json",
+      "sha256": "c8c9887748df60cce32d6560b0fe6dff879aeb7e12c30a92a32bb065535e031c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/purpose-migration-local.txt",
+      "sha256": "5dacb4170fc8d0c648cf89ef44004745cc4bec625ae8940bee6ba47c5323fa71",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/purpose-migration-testing.txt",
+      "sha256": "f9351d385ef7be6d4fe0623c3df5324d3d4ff94610111fd51f8e10de8292e3c5",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/purpose-storage-recheck-v2.txt",
+      "sha256": "c7fd8f6387258d2e58e77cf0f50e05fac2e80d9fe1d9aec3ae215dcb9e5217e8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/purpose-storage-recheck-v2.xml",
+      "sha256": "77a32fdb9c293f2dcd734a8632f32eccec1c9665231d451a811416e836187541",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/purpose-storage-recheck.txt",
+      "sha256": "b6d065cd23547318adea052be5a0b95edf43a9841fdf3b5571d3c61bc4b156e6",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/purpose-storage-recheck.xml",
+      "sha256": "5c967632c23d711998ccee8c2e6141c0aa7a9bc415bb63ace1bd20f7d98b32f7",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/regression-baseline-recheck.txt",
+      "sha256": "5332b455bb17f864b17455178f10060c24f2e75443814398594a2315f8384ca3",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/regression-baseline-recheck.xml",
+      "sha256": "13b360e5984628c2967db1336d154beff91d055644a7457ab494861925e02dae",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/regression-failures-recheck.txt",
+      "sha256": "b00d7727ee48ba8a65508148b421f6d839bed56253f06310a3fc5ee46f61bf79",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/regression-failures-recheck.xml",
+      "sha256": "2781c6ba8d90b2e9755f80fa10d6c6953b3b52689e89818b1fc4eddba963ba2c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/related-sap-final.txt",
+      "sha256": "c02d07c971c955dff617084cbdeba3dcffea61ce7296a0c4cd0c2e5a6a973ef6",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/related-sap-final.xml",
+      "sha256": "747dc2c13fc6c92fcde3bda007b88d6c678d12783d2f03eb06d0a6bda21126c6",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/report-capabilities.json",
+      "sha256": "8cb49184ba4499cfb058e882a4ed1cf751904f7a67de44d5552cb40fcf4030d7",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/rollback-check.json",
+      "sha256": "93f89399c0e3ca5a842d33f4a2366267ad78f48ba4af1a907dc4bd19a6b538e8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/runtime-final.json",
+      "sha256": "0dff1e079c0974d5ecbd3e8a572d452698f210bbf7df7021ffc5108032baefbf",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/runtime-scope.json",
+      "sha256": "ba3f26212077f28523809f3e29272d7ecc8e623a8d810fd6b5299d061c7b3eac",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/sap-readonly-proposals.sql",
+      "sha256": "7b69a965b8851d64536bc93c9bf1e1cfae7a0291601fb77cd092b1899c5e402b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/schedule-final.json",
+      "sha256": "3fdfb6ded0ed18071f9f4cbdf484983c0bf04a5a2b5db48eba2eab7036930971",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/schema-facts-summary.json",
+      "sha256": "c79f3f01b9f4812e00f06083ab62bd0b386b36fe9a6f92ead0d3a08e1470067a",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/storage-reserve-unit.txt",
+      "sha256": "bc03ff72817d3e641b475fedbdb6ee8b44fa8538ec20bb6743849fc4411ff0c9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/storage-reserve-unit.xml",
+      "sha256": "4ef720a435e0a809c15eb18478c500a8752642fbd81030842b5b9237047f5cf8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/syntax-checks.json",
+      "sha256": "87c136a4669fa90ffb5a5f5e122671c91649fab99597e251501d7d373307bbf9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/syntax-delivery-final.json",
+      "sha256": "a5ae374bc3a625f812d6ce00d7724248d309b50641e0718b740f599ffa14aaa8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/syntax-final.json",
+      "sha256": "5f9ba9e734d1ab320c6c8080a77b3f5416c57fae18dc7cc12e2f0e446e05dc3b",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/synthetic-cash-flow.html",
+      "sha256": "392fbe7119f83ea56f22361e0ae7a28b81a9025ba7e57461625eb27f58fc8ec8",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/synthetic-coa-trend-sbu.html",
+      "sha256": "c3fbbc6591cea0493e014b14490c65d412a07fd8dbc5d62f677eb65394f9f3c9",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/synthetic-coa-trend.html",
+      "sha256": "4162d231ce97dff284fa8df12c99c8d1ce083bb221e34a0d7b57a7dafc32e5ef",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/synthetic-detail-cash-flow.json",
+      "sha256": "0438694ca25722a8339e79e055c76bf13c4bc9dd433eefaa5cf436939af2f88c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/synthetic-detail-coa-trend.json",
+      "sha256": "dec301dde3bb6e799a66440c60544b29d3f3d3d76829f80ac5b2291e39ce207e",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/synthetic-detail-profit-loss.json",
+      "sha256": "c945120c7e1843403cb140eda0b029b2d7c51ac62399353cc2a97caeacab8710",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/synthetic-profit-loss.html",
+      "sha256": "60045e0ac43a72ce17b3ff00a43f3cd19e825c7a1f566e08d5db6b05bdb34342",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/test-capture-privacy.json",
+      "sha256": "704b68fe805d172f15f0412d110ca7a5e8ad0b23f4794fef41ebcab85c6febb4",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/test-list.txt",
+      "sha256": "6bff8d3751161ea8d790c25050158416037c71295b162fefff030161335e2d1f",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/test-list.xml",
+      "sha256": "9b04bd6933c742a1c066a4bdbb556e6a14b8353d987907df10c0c40d9e79325c",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/test-summary.json",
+      "sha256": "6accbb050bc8c5cd7462d64fb654d7415ccae73ee80aeb0778a4e2a0013102dd",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/trend-validation-unit.txt",
+      "sha256": "31a93412f5864a9a2fe935d9436d3d850079fe490caed3f7f6b8dedcc3fadfee",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/trend-validation-unit.xml",
+      "sha256": "fbeec60637ad7a55ede75ab1845289d99fdf0f1bb475848154732ff5dc61aa9a",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/automatic-01/udf-distribution-final.csv",
+      "sha256": "92fecd5978ac0ce2ec5b8973411a68e3b4bfc509a0a98142f69d1e625a393134",
+      "ownership": "this-run-evidence"
+    },
+    {
+      "path": "docs/guides/CLOSING.md",
+      "sha256": "ac658fc83e4d52eb04b0302c93169701ac3bc5e3f92e6aa8f0608a7634a5461f",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/reviews/CLOSING_AUTOMATIC_20261217.md",
+      "sha256": "e4ca93112958d1b680afbf58255993e1c326baaca709db1153ef213ea42b21da",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/reviews/CLOSING_AUTOMATIC_SCOPE_20261217.md",
+      "sha256": "42485f7fda87c0a86cb763e91ffcd0c46cc9ad94d03a0bd0b9ce3ac78dcc66e0",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/reviews/CLOSING_FINANCE_REVIEW_20261217.md",
+      "sha256": "0e4f72e2649740cc5d59fff7304128394463a08bb5ae81f19ae6db2c1ae942b8",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/reviews/CLOSING_REGRESSION_20261217.md",
+      "sha256": "04daa8db75e5ddb5fe6cc1114678c259432b723dbfc4b2426496aa22cfed9bf4",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "docs/reviews/CLOSING_SAP_READONLY_PROPOSALS_20261217.md",
+      "sha256": "a2175d1f9cc9e7b00db9c54f6f9dc18df167542b4a07b32a3d66f4fc09b71ad8",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Console/Commands/ClosingAutomaticSync.php",
+      "sha256": "22675bc7f2c47b73ca4a5424b5def2eb7524ec0eb753eaf97fd6c85cc988f93b",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Console/Commands/ClosingAutomaticValidate.php",
+      "sha256": "1a84527167e9690c200db648f5c1b454f9e31102be547d9ab9f848a7966ed1dd",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Console/Commands/ClosingMappingCandidates.php",
+      "sha256": "6b7850c5e9b8371dc8f4fb0830a50be9264d745c4fbf77cb4d8ba2692a61abce",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Http/Controllers/ClosingController.php",
+      "sha256": "1bb0e0d6398b311b95588af03160e80a869238a290f49c554c00caa8bee286b5",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Jobs/RefreshClosingSource.php",
+      "sha256": "9caaaf9c5eb7d2ce92cbe23055d4ec255fd0ae2e6bc143d7becf415ddb0f0a0c",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Models/ClosingAutomaticFacts.php",
+      "sha256": "d3e6ecd9a028bdf399a45359066b0ca98f726402fdcf49b64f876cc72754f88f",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Models/ClosingAutomaticSource.php",
+      "sha256": "40b12847321ebb47007f284e1f7fd819651affa3be04ef03512bd57e53834361",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Models/ClosingCompositeSnapshot.php",
+      "sha256": "468d3b2cd593802d34ccd5bfa4f1bdbc177b9712dad1519fca78e9280e869788",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Models/SapSnapshot.php",
+      "sha256": "539b9fdf8ae5ca70a60e9157c2a292629774d6b42204fc780411a0d31aeaaf84",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingActualAudit.php",
+      "sha256": "9cbf2efda572d2ac315e2fdcc73fe0a393535658c23ca1f83c7d88f471ac5336",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingApiComparison.php",
+      "sha256": "faf1a823feb64df8697d773bbdfb2f752678c87b8e524239f217688d6cae324f",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingAutomatic.php",
+      "sha256": "d123d29a61a8ae6faeee821f6bbdf6a8d7e32fae479a5ba4db40c0796a24549e",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingAutomaticValidation.php",
+      "sha256": "63f11ba5c9b51ddf239899d5ba84127ad491c94368739f210805e048af016f5b",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingComposite.php",
+      "sha256": "1b3c06c41fb1e6417fd23d342e362d8ae136a98c62c6d54d12c3f1f30e290fd4",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingCounterpartCashFlow.php",
+      "sha256": "88f4a791d155324def9c3a00bfe73840c4f27878de9924454332df0d046e9f4f",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingDefinition.php",
+      "sha256": "ad721de9a61ec663c2a234127955f91bcf1ba0923d99c5a16c425cafc76cefd0",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingDetail.php",
+      "sha256": "4b838e62dc1cd5f1a303c01e136ebcda6d9acc3915f29b0c4881ae28794d2178",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingDiscovery.php",
+      "sha256": "a03e62ba8ec7d0ecd4a5cad375bdaf4f99a1350ec50d78e1aada8ae0313145a8",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingDisplay.php",
+      "sha256": "66f8df747ddf3fa00e359373dd7c243f5eb3836a5d124fa4c24b5df34c9f483c",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingFactStore.php",
+      "sha256": "80debf6713dfec545039b4b73d1470d4e1080994a14d78b700deb43d107631a2",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingJournalValidation.php",
+      "sha256": "694ef0be700cae37d6564b469a735b4a5534e25692b0755793c0bff350b4e944",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingOfficialReports.php",
+      "sha256": "7aebe2c6b5ff6db29983f86832437a77a7663227570b8a775fd9ce011658ab1a",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingPnlCandidates.php",
+      "sha256": "1f9cbd139af919fd1a258c95535f28cb5986081788ccfb482898247de9f12abb",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingReadApi.php",
+      "sha256": "2b10e01f0515e70e0f329b7d4d884fe07ed62364b2e5bf83dc3744eb2aa03724",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingReport.php",
+      "sha256": "63985990b2711e4e0a4c91f94f93db8856e56cf3a85519b20d7fe9d19d36dfd1",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingSelection.php",
+      "sha256": "a0dbbde452540098467d863781a8d18a4140a8d6b8ea995a1926b817f1439590",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingSource.php",
+      "sha256": "e6778a48939c3e54dbee1e148a2a80a7c7062abd09c89da754c1eeda749cb5ff",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingSqlQuery.php",
+      "sha256": "643d2db15e3a88ace25f2837d0412495f86dc36b000f0304b826c59465571c2d",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingStorageCapacity.php",
+      "sha256": "885f939b8fa28160a11e4d75bae83497fe4d5d8266ea91023f6d6b57f66c1482",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingSyncPlanner.php",
+      "sha256": "e14a620d2b230cceea592b6ed147841d9708bb5c7a65198d745980460933f7cf",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingTrendValidation.php",
+      "sha256": "dadde68bdc57b5a93fd73e5d385d860b1e3e3777be10bdfdd28b402c001f6817",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Reconciliation/DocumentWorkspaceDisplay.php",
+      "sha256": "4cb41ee2c20975fc5d20f978e44968610326584fb26c2e5e8d62c4bd27b0fc75",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Reconciliation/SmartBankMatching.php",
+      "sha256": "e217ea0fb05a1e036bf6979182d5b4c44f601a0f5e387ea477f8a8962ca4534d",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Reconciliation/SnapshotEvidence.php",
+      "sha256": "991f0ed8ec06791838d55758bd9123e1ef0742f7b4d3d69b64cb228a00c06185",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Reporting/DashboardDisplayVersion.php",
+      "sha256": "14c2e8d66bf3a2025602f2cfb2b5ec9e59aa81de11f68908e70f3f0b2e8b77fe",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Sap/SapClient.php",
+      "sha256": "005366b72d8ccd014891b8aa9cd5d0ec14ad3259470f9e9155a3b0b6b7b904ce",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Sap/SapPolicy.php",
+      "sha256": "32daf10d1ef219785b3692ab05d983bc2662167e3ee7aff371773ef3ffda4a5d",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Sap/SapPublicationPurpose.php",
+      "sha256": "9af1a5dbbf51f58f8267774fee93c45c8080f568f50fe6c0d8ef9b05477c4ca9",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/Sap/SapSync.php",
+      "sha256": "9876b179fa9bb4d8fad8f05f53a423c648a871d184aaf39c8d1721424499cdb8",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php",
+      "sha256": "8c8b746573f1442d723601c81d1c4cada23a7d0e3a45f0892763cd05ae95b7e8",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/config/closing.php",
+      "sha256": "5dc05edcc252f014684bed77be495f16a80c41c983809048a52732aa6807235d",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/database/migrations/2026_12_17_000001_create_closing_automatic_sources.php",
+      "sha256": "a7100a9fcf55cf028ae3cb86d784834ea977e17db00fe6187ad246ecda161acc",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/database/migrations/2026_12_17_000002_isolate_closing_publications.php",
+      "sha256": "dc6752b84d98f96ff465fc61f70e7f0f6ac56ec1c181912e6add2564faef0ae2",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/routes/console.php",
+      "sha256": "543ea8a11646b409cfbb3ea1724e09d1a07a8fe6e10284884b37e813af5f1430",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/tests/Feature/ClosingReportTest.php",
+      "sha256": "f5fc7a6a9f2055ab449d789742fb5208c2b7d461343168410d525f12d2a8a370",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/tests/Feature/DashboardVersionEfficiencyTest.php",
+      "sha256": "ddcd9677221ad82803c338fd21a9bb882cccceb1ec1da09ac2bd067e6e5edc09",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingActualValidationTest.php",
+      "sha256": "f009e680ccb04893ba32b4fd50e8faf9a0f80d68dcd9f9b27f66088f48e66d19",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingAutomaticTest.php",
+      "sha256": "a449bc73c9a08adaebc40a9707e79c3c65bd94a1bc51703b6890f7f9da73a8dc",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingCounterpartCashFlowTest.php",
+      "sha256": "33bcfdf5205cec0ee967de3f192a2d7f46d9fd2bd4892fa129af31c4d7b3a2e1",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingPnlCandidatesTest.php",
+      "sha256": "7e94972f216253e50f6cad478ed7dca9518a315ed121f0b1f7fc0771ba0d4911",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingStorageCapacityTest.php",
+      "sha256": "f60b6380b22464c41058033f65acd3225139af9746c95eff1739e64008d02c62",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingTrendValidationTest.php",
+      "sha256": "87332bca3c80856cce49958efb7d5108a9f521868b0672d0dc02f99d6cd24dc8",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-api-version-probe.php",
+      "sha256": "556b17ffb8d3679b22301b8130c980eb9592995a050139150fc31148e82e65d2",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-cash-samples.php",
+      "sha256": "8cbcb3911d2f15ef985c50c8a917c33ba4f2059dac67ce781452572e4d5342e6",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-discover.php",
+      "sha256": "67d726c1c026a9523508629075a6225b8168bf9eb3d807b0d0f685a71d3bdfbe",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-display-probe.php",
+      "sha256": "8aed8b5875a3056f2a345c50f5b31a21f183354075ead4b29d9994155b647228",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-engineering-seal.php",
+      "sha256": "d94fbdb1887613a9903d0ed9ba6237b64ca56ea5e535542f5c397f400ed72539",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-engineering-summary.py",
+      "sha256": "a0f1ff2b38a992d994b45fd9fdebeef23f4f9e5ee033af0cc67aa0481fc0dcfe",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-facts-inspect.php",
+      "sha256": "fe1a59146912b10740c3fd6b16f7f4807b640d749251121c3047130348517497",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-final-health.php",
+      "sha256": "38a25ad4f9da55787e8195759be96cfc4a22fb407247e3e51d94bf413c3893b3",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-final-tests.py",
+      "sha256": "6f0e27d9a7ca0552e864ba3642fd28a090ceb86d2ba6ba6590ec8fba8faacd47",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-group-schema.php",
+      "sha256": "7b76276f146c94582e78ae5bdb489afeb880a5ae1ce19de69aa6643b64c181c0",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-origin-custom.php",
+      "sha256": "4dd07ec61d17d1870640df9519c0f18aa7b2193f2f5a8b6be566130795196770",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-pnl-metadata.php",
+      "sha256": "62900cb2fe6a53af5985de4500bd8651e42d43f3cd63a3f6563c32f65ed72dd7",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-precision-probe.php",
+      "sha256": "7e6b3a3b5b42d8fff605f4588eea52bb0726b6b0dcaa09ffb4fd6b028bdc048c",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-publish-facts.php",
+      "sha256": "dc54b1a333728a6aaa2c40b3175559ef8cd07679d4cd423e00aa9319635a6e7e",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-purpose-probe.php",
+      "sha256": "97c1bf76eeaf6ae236f0c4021c0a65509a5c7c05ca653812984561947fc182af",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-reload-workers.php",
+      "sha256": "b22fb47b8518cfcbdc12d4f0fdeccfc4424cf1d9493a116a4c61373dd44613e7",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-report-capabilities.php",
+      "sha256": "277553375a29e5282abdad21367112e3fe9e84d132a1080d64a99b5f7dc5b9b4",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-review-private.php",
+      "sha256": "0abfcbe724ba61da79620e6cbeb820216aa8475034f63cbb54e56b6b2bc1b491",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-review-summary.py",
+      "sha256": "4454b0c64ed4d0e05e8c58a454b399bfca9a67ae0440cad448a498505d45e6a1",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-runtime.php",
+      "sha256": "3963fbbfffb31e73d3ad55aaa94019bdef544622dd06ee3baee67ec2562710b7",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-state.php",
+      "sha256": "35b3d6a52d1794b1a8b6560c5c1477c3d4a82a8c4037e1b501b2aafbdd54a49c",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-auto-test-privacy.php",
+      "sha256": "89993ae4c32ad24a1d15ccc6fd4cf03fb98bfb97f0e297629ab222f4f679bf2b",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/closing-browser.py",
+      "sha256": "68199e44fec29c9d2c8cab810e153bca26a4f5759e8a275e0aabf5518101ae00",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/install-closing-schedule.ps1",
+      "sha256": "120c27feda5dc5e9b2d3f12cf156129f80a5cce374631e95e5be131da44e6903",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/migrate-closing-automatic.php",
+      "sha256": "dc9aa3782f37ab8b04fc31e3277e5e8560a3490916477b4d421d1d11a362d777",
+      "ownership": "task-owned-change"
+    },
+    {
+      "path": "scripts/run-closing-schedule.ps1",
+      "sha256": "710604359fd69716f06ef739d94e62d50740f285f128ad62151616c0fe931700",
+      "ownership": "task-owned-change"
+    }
+  ]
+}

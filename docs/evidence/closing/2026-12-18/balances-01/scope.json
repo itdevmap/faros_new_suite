@@ -1,0 +1,113 @@
+{
+  "objective": "Resolve Closing opening/ending N/A through exact SAP precision and complete authenticated historical coverage for all active companies; test Oct/Nov2026 and current completed month.",
+  "ownership": [
+    "faros-app/app/Services/Closing/ClosingActualAudit.php",
+    "faros-app/app/Services/Closing/ClosingApiComparison.php",
+    "faros-app/app/Services/Closing/ClosingCashTransfers.php",
+    "faros-app/app/Services/Closing/ClosingCounterpartCashFlow.php",
+    "faros-app/app/Services/Closing/ClosingDefinition.php",
+    "faros-app/app/Services/Closing/ClosingDetail.php",
+    "faros-app/app/Services/Closing/ClosingJournalValidation.php",
+    "faros-app/app/Services/Closing/ClosingMath.php",
+    "faros-app/app/Services/Closing/ClosingOfficialReports.php",
+    "faros-app/app/Services/Closing/ClosingReport.php",
+    "faros-app/app/Services/Closing/ClosingReportComparison.php",
+    "faros-app/app/Services/Closing/ClosingSource.php",
+    "faros-app/app/Services/Closing/ClosingAutomatic.php",
+    "faros-app/app/Services/Closing/ClosingDisplay.php",
+    "faros-app/app/Providers/AppServiceProvider.php",
+    "faros-app/resources/views/closing/index.blade.php",
+    "faros-app/tests/Feature/ClosingReportTest.php",
+    "docs/guides/CLOSING.md",
+    "docs/architecture/CLOSING_AUTOMATIC_SYNC.md",
+    "docs/HANDOVER_LOG.md",
+    "faros-app/app/Services/Sap/SapSync.php",
+    "faros-app/config/closing.php",
+    "faros-app/app/Services/Closing/ClosingComposite.php",
+    "faros-app/app/Http/Controllers/ClosingController.php"
+  ],
+  "new_files": [
+    "ClosingDecimal",
+    "ClosingBackfillContinuation",
+    "focused tests and authorized diagnostic/operations helpers, evidence/review docs",
+    "ClosingSnapshotPublication: bounded local batch publication using existing verified encrypted EvidencePayloadStore.putBatch",
+    "ClosingCashJournalIndex: disposable encrypted account/journal association only, never source evidence"
+  ],
+  "acceptance": [
+    "Closing exact six-decimal monetary arithmetic from journal validation through report/detail/comparison, no binary float or monetary rounding; preserve existing four-decimal representations and global Decimal semantics",
+    "Continue one pending source monthly backfill after completed publication/checkpoint, without five-minute scheduling delay per month; failed/partial/paused/wrong-source/revoked/low-capacity remain blocked",
+    "No infinite incremental continuation; completed full/backfill/resync transitions to normal scheduled incremental collection",
+    "All active companies audited; authenticated complete history required for opening/ending; no fabricated PTI data or official SAP report match",
+    "Actual opening + net cash + adjustment equals closing, detail same totals, no double count; identify all remaining blockers precisely",
+    "Closing-only SAP collection temporarily requests up to100 records per page, with existing adaptive response/memory fallback and finally restoration. Native source page configuration and all publication limits remain unchanged.",
+    "New Closing windows collect only COA and full journals, the sole inputs of report/counterpart allocation. Remove unused payment-document collection from Closing orchestration only; native SAP object groups and all old publications remain unchanged.",
+    "Closing-only local row publication batches up to50 through existing immutable compressed/encrypted payload store. Original source keys, exact payload/version hashes, transaction/audit/namespace and DB triggers remain intact; native publisher and schema unchanged. No old-publication rewrite.",
+    "Publication event hook must suppress native Bank automation dispatch for closing_period or immutable Closing-purpose runs even when existing Bank automatic policy is enabled; native/statement policy remains unchanged. This directly related isolation regression is tested before/after.",
+    "Measured SMA full-history cold display302s (load130/report174s,13521 report queries). Optimize only Closing reads: bounded adaptive batches up to100/4MiB, avoid unused historical counterpart classification and unselected COA series arithmetic. Full original publication/row/journal checks and all balances remain mandatory; compare actual before/after. No memory/pool increases.",
+    "Finance later explicitly approved PMI maximum journal imbalance Rp0.01 ('desimal 2 digit Rp0,01'). Implement source/version/environment/CompanyDB/currency-bound, signed FAROS-only rule; default strict exact6 for all other companies. Persist original SAP amounts, no rounding/adjustment/financial approval. Validate at collection, commit, historical read and allocation; reject above bound, revoked/tampered/foreign policy. No SAP change.",
+    "PMI UI observation606s remained PREPARING as ongoing publications superseded a costly full-history calculation; SMA balance-detail audit also exceeded25min across six scans. Add Closing-only encrypted disposable monthly ledger summaries AFTER full original publication authentication, reauthenticate every original publication on every report before reuse. Source/version/runtime/policy/code-bound, exact6dp, no PII, duplicate/date/account validation; partial-month ambiguity falls back to original stream. Cash Flow report aggregates historical prefix and streams only prior/current month. Balance drill-down avoids unused classification and noncash emission, preserves raw cash rows/totals and independent full journal/group detail. No schema/shared reader/worker/policy/resource-limit increase.",
+    "Keep report versions stable when automatic publications start AFTER the selected cutoff. COA master must cover selected report end; later unrelated monthly snapshots cannot shadow it. Under the installed append-only generation contract, fence mutations by generation-count minus total parent-source row-count, plus count/max-ID of relevant publication rows. Updates/deletions/unsigned inserts into old relevant publications still invalidate. Compute metadata in one existing RR read transaction; native/legacy generations retain their original path. Test future publication stability, relevant publication invalidation, old-row append and storage transition negatives.",
+    "Audit-only CLI may select the already-existing managed financial reader profile512MiB after the initial128MiB CLI correctly refused historical PMI detail. No application/worker/collector/pool limit or guard is increased. Record host headroom, exact profile and original failed transcript. Audit values remain derived from complete original proof, not from cached display output.",
+    "Canonicalize ignored start_month for single-month Cash Flow/P&L only AFTER existing range validation, so equivalent form/global/status inputs reuse the same guarded display job/cache. COA trend ranges and validation/permissions stay intact. Test identical versions/job inputs, distinct-month invalidation and trend preservation.",
+    "Apply single-month hidden-parameter canonicalization in display version/read as well as Controller, so old queued/filter callers cannot retain separate identities. Existing pending stale versions skip naturally under code hash; no queue deletion/worker kill.",
+    "Actual PMI detail observation906s PREPARING plus original historical stream ~7min per balance reveals repeated noncash work. Add Closing-only encrypted disposable account-to-journal index AFTER full original publication + validated ledger authentication. Source/version/policy/runtime/hash/code-bound; no amounts/PII/COA classification hardcode. Cash filter only for balance detail with authenticated ledger proof; miss validates ALL journals and publishes index only after complete consumption. Hits fetch original cash journals in bounded source-key batches<=500 and recheck raw namespace/hash/shape/amount. Preserve ordering, zero-net cash, reversal, exact totals/count/page subtotal. Unverified/native/disabled paths retain full stream. Cached index cannot hide noncash corruption/policy revocation because full original + policy-bound ledger authentication runs first every load. No schema/UI/shared reader/pool/worker-limit change. Test security negatives and compare indexed managed actual detail against completed original-stream baseline."
+  ],
+  "impact": [
+    "Closing Cash Flow/P&L/Tren/detail/KPI/comparison",
+    "SAP closing_period journal validation/publication and async source continuation only",
+    "Native Bank/AR/AP/Weekly purpose/source/financial guards remain unchanged"
+  ],
+  "no_change": [
+    "SAP business/configuration",
+    "global App/Support/Decimal",
+    "Green styles/layout",
+    "permission grants",
+    "unrelated dirty Weekly/KMK/source code",
+    "canonical business UAT/phase gates"
+  ],
+  "schema": "No new DB table or amount column. Existing encrypted raw snapshots preserve source decimals. Local derived cache remains disposable.",
+  "rollback": "Only task hunks/new files, exact preimages captured now. Keep raw SAP publications/audit/checkpoints. Disable only own chaining hook if rollback, preserve publication-purpose compatibility. No DB reset, queued job deletion, busy worker kill or cache flush. Cooperative SAP worker code reload after current job when required.",
+  "user_steering": {
+    "recorded_at": "2026-12-18T07:48:41.391939+00:00",
+    "pti": "PTI nanti akan saya proses",
+    "effect": "Continue MAP/PMI/SMA; retain PTI missing-source transparency, no connection creation or default subtotal claimed as all four.",
+    "storage": "User confirmed 'lanjutkan sudah saya kosongkan' around15:49WIB. Read-only capacity-06 verifies8.71GB free. No file/log deletion or database configuration change by this task.",
+    "finance_tolerance": "PMI: maximum absolute debit-credit difference Rp0.01 per journal, confirmed after observed journal4462 diff-0.000001. Original 6dp values retained. Other companies exact default."
+  },
+  "stale_display_amendment": {
+    "at": "2026-12-18T13:56:00Z",
+    "scope": "Closing-only cooperative checkpoints while preparing display: stop obsolete source/code/period versions and enforce 480s cooperative budget without worker kills or limit raises. Existing source authentication remains mandatory.",
+    "ownership": [
+      "ClosingDisplay",
+      "ClosingSource",
+      "ClosingComposite",
+      "ClosingReportTest"
+    ],
+    "acceptance": [
+      "superseded read publishes no READY/FAILED projection",
+      "budget exhaustion exposes bounded FAILED with safe code",
+      "context clears after success/superseded/failure",
+      "all Closing and related regressions remain green"
+    ],
+    "rollback": "Only these own hunks; retain original publication and queue evidence; no SAP/native module changes."
+  },
+  "integrity_cache_amendment": {
+    "scope": "Closing-only reusable full-authentication verdict, gated by existing installed immutable shared-payload and audit migration contracts. Rehash ALL ordered raw row identities including SHA256 raw payload on every load; namespace/run/source/signed metadata/code/runtime identity retained. Cache miss always original full SnapshotEvidence authentication within same read transaction. Never cache amounts/approval.",
+    "files": [
+      "ClosingPublicationIntegrity new class",
+      "ClosingComposite",
+      "ClosingDisplay",
+      "config/closing.php",
+      "ClosingReportTest: warm integrity negatives",
+      "closing-balances-integrity-warm.php",
+      "Closing-only architecture/manual/evidence"
+    ],
+    "acceptance": [
+      "unsigned noncash append and pointer/storage mutation still fail full original checks",
+      "source/run/proof/coverage/code changes invalidate",
+      "missing immutability contract falls back to full authentication",
+      "exact actual totals/counts remain baseline-matched"
+    ],
+    "rollback": "Disable closing.integrity_cache, retain originals and evidence, revert only owned code."
+  }
+}

@@ -1,0 +1,94 @@
+{
+    "at": "2026-12-18T02:40:05+00:00",
+    "query": {
+        "mode": "operational",
+        "tab": "Budget Mingguan",
+        "company": "all",
+        "environment": "Production",
+        "currency": "IDR",
+        "cutoff": "2026-12-18",
+        "week_start": "2026-12-21"
+    },
+    "prepare_seconds": 3.271048069000244,
+    "prepare_sql_ms": 1868.3900000000021,
+    "gl_reads": 13,
+    "gl_seconds": 0.28167104721069336,
+    "warm": [
+        {
+            "seconds": 0.445493221282959,
+            "status": "READY"
+        },
+        {
+            "seconds": 0.42312002182006836,
+            "status": "READY"
+        },
+        {
+            "seconds": 0.5046489238739014,
+            "status": "READY"
+        }
+    ],
+    "sql_queries": 1069,
+    "top_queries": [
+        {
+            "query": "select max(`id`) as `aggregate` from `evidence_read_generations` where `module` <> ?",
+            "count": 5,
+            "ms": 1027.4
+        },
+        {
+            "query": "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`",
+            "count": 128,
+            "ms": 156.07999999999993
+        },
+        {
+            "query": "select exists(select * from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? and `permissions`.`is_global` = ?) as `exists`",
+            "count": 67,
+            "ms": 113.91999999999996
+        },
+        {
+            "query": "select `permissions`.`is_global` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? limit ?",
+            "count": 61,
+            "ms": 93.01000000000002
+        },
+        {
+            "query": "select `company_id` from `user_company_access` inner join `companies` on `companies`.`id` = `user_company_access`.`company_id` where `user_id` = ? and `companies`.`is_active` = ? and `can_view` = ?",
+            "count": 52,
+            "ms": 72.03000000000002
+        },
+        {
+            "query": "select exists(select * from `companies` where `companies`.`id` = ? and `is_active` = ?) as `exists`",
+            "count": 60,
+            "ms": 65.10000000000001
+        },
+        {
+            "query": "select exists(select * from `user_company_access` where `user_id` = ? and `company_id` = ? and `can_view` = ?) as `exists`",
+            "count": 58,
+            "ms": 63.379999999999995
+        },
+        {
+            "query": "select exists(select * from `bank_accounts` where `company_id` = ? and `sap_data_source_id` = ? and `environment` = ? and `gl_account` = ? and `is_active` = ? and `bank_accounts`.`id` != ? and `bank_accounts`.`environment` = ?) as `exists`",
+            "count": 39,
+            "ms": 60.83
+        },
+        {
+            "query": "select * from `sap_data_sources` where `sap_data_sources`.`id` = ? and `sap_data_sources`.`environment` = ? limit ?",
+            "count": 39,
+            "ms": 57.6
+        },
+        {
+            "query": "select `sap_snapshots`.* from `sap_snapshots` inner join `audit_events` as `cash_sync` on `cash_sync`.`entity_id` = `sap_snapshots`.`id` and `cash_sync`.`action` = ? where `sap_snapshots`.`sap_data_source_id` = ? and `sap_snapshots`.`period_start` <= ? and `sap_snapshots`.`period_end` >= ? and `sap_snapshots`.`environment` = ? and `sap_snapshots`.`sap_sync_run_id` not in (select `id` from `sap_sync_runs` where (`coverage_mode` = ? or exists (select ? from `audit_events` where `entity_id` = `sap_sync_runs`.`id` and `action` = ?))) order by `cash_sync`.`sequence` desc limit ?",
+            "count": 13,
+            "ms": 57.18999999999999
+        },
+        {
+            "query": "select * from `audit_events` where `id` = ? limit ?",
+            "count": 46,
+            "ms": 55.33000000000001
+        },
+        {
+            "query": "select * from `audit_events` where `entity_id` = ? and `action` = ? limit ?",
+            "count": 39,
+            "ms": 53.94000000000001
+        }
+    ],
+    "peak_bytes": 33554432
+}

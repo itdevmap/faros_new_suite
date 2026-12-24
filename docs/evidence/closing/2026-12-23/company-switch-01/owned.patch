@@ -1,0 +1,409 @@
+--- a/faros-app/app/Services/Closing/ClosingPublicationIntegrity.php
++++ b/faros-app/app/Services/Closing/ClosingPublicationIntegrity.php
+@@ -25,7 +25,38 @@
+             DB::table('audit_events')->where('entity_id', $snapshot->id)->whereIn('action', ['sync.completed', 'sync.coverage'])->orderBy('sequence')->get()->all(),
+             $cutoff, app()->environment(), config('database.connections.'.config('database.default').'.host'), config('database.connections.'.config('database.default').'.port'), config('database.connections.'.config('database.default').'.database'),
+             hash('sha256', json_encode([config('app.key'), config('app.previous_keys')], JSON_THROW_ON_ERROR))];
+-        foreach ([__FILE__, app_path('Services/Reconciliation/SnapshotEvidence.php'), app_path('Services/EvidencePayloadStore.php'), app_path('Casts/EvidencePayload.php'), app_path('Services/Reporting/DashboardVersionGuards.php')] as $path) { $identity[] = hash_file('sha256', $path); }
++        foreach ([__FILE__, __DIR__.'/ClosingReadGeneration.php', app_path('Services/Reconciliation/SnapshotEvidence.php'), app_path('Services/EvidencePayloadStore.php'), app_path('Casts/EvidencePayload.php'), app_path('Services/Reporting/DashboardVersionGuards.php')] as $path) { $identity[] = hash_file('sha256', $path); }
++        // A verified publication can be reused only under the same installed
++        // immutable-storage contract. The parent-bound append-only fence sees
++        // EVERY original row, including unsigned noncash appends and storage
++        // transitions. COUNT catches transactions committing below MAX(id).
++        // Older schemas still hash every original storage identity below.
++        $fence = app(ClosingReadGeneration::class)->read([$snapshot->sap_data_source_id], [$snapshot->id]);
++        $identity[] = $fence === null ? ['raw_rows' => $this->rowsDigest($snapshot)] : ['original_rows' => $fence];
++        $digest = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
++        $cache = Cache::store(config('closing.ledger_cache_store', 'file'));
++        $key = 'faros:closing:original-integrity:'.$digest;
++        $raw = $cache->get($key);
++        if (is_string($raw)) {
++            try {
++                $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR);
++                if (($value['digest'] ?? null) === $digest && is_array($value['coverage'] ?? null)) {
++                    $cache->put($key, $raw, 86400);
++                    return ['coverage' => $value['coverage']];
++                }
++            } catch (DecryptException|\JsonException) { /* Full original check below. */ }
++        }
++        // A generation is never proof of content. Only the canonical complete
++        // original reader may establish the first authenticated cache entry.
++        $proof = $full();
++        $json = json_encode(['digest' => $digest, 'coverage' => $proof['coverage']], JSON_THROW_ON_ERROR);
++        if (strlen($json) <= 1024 * 1024) { $cache->put($key, Crypt::encryptString($json), 86400); }
++
++        return $proof;
++    }
++
++    private function rowsDigest(SapSnapshot $snapshot): string
++    {
+         $rows = hash_init('sha256');
+         $query = DB::table('sap_snapshot_rows')->where('sap_snapshot_id', $snapshot->id)->orderBy('id');
+         if (Schema::hasIndex('sap_snapshot_rows', 'sap_rows_display_identity')) { $query->forceIndex('sap_rows_display_identity'); }
+@@ -35,26 +66,6 @@
+             ClosingDisplay::checkpoint();
+             hash_update($rows, json_encode((array) $row, JSON_THROW_ON_ERROR));
+         }
+-        $identity[] = hash_final($rows);
+-        $digest = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
+-        $cache = Cache::store(config('closing.ledger_cache_store', 'file'));
+-        $key = 'faros:closing:original-integrity:'.$digest;
+-        $raw = $cache->get($key);
+-        if (is_string($raw)) {
+-            try {
+-                $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR);
+-                if (($value['digest'] ?? null) === $digest && is_array($value['coverage'] ?? null)) {
+-                    // Successful full-storage revalidation renews the existing
+-                    // lifetime; preparation hints must expire before this proof.
+-                    $cache->put($key, $raw, 86400);
+-                    return ['coverage' => $value['coverage']];
+-                }
+-            } catch (DecryptException|\JsonException) { /* Full original check below. */ }
+-        }
+-        $proof = $full();
+-        $json = json_encode(['digest' => $digest, 'coverage' => $proof['coverage']], JSON_THROW_ON_ERROR);
+-        if (strlen($json) <= 1024 * 1024) { $cache->put($key, Crypt::encryptString($json), 86400); }
+-
+-        return $proof;
++        return hash_final($rows);
+     }
+ }
+--- a/faros-app/app/Services/Closing/ClosingDisplay.php
++++ b/faros-app/app/Services/Closing/ClosingDisplay.php
+@@ -21,6 +21,10 @@
+ /** Disposable encrypted display, never SAP evidence or financial approval. */
+ class ClosingDisplay
+ {
++    // Report lifetime matches the prepared CF projection. This never caches
++    // permissions or source identity: fresh exact versions precede every read.
++    private const REPORT_TTL = 14400;
++
+     private static ?\Closure $preparation = null;
+ 
+     /** Cooperative read boundary; no queue deletion or worker termination. */
+@@ -171,7 +175,7 @@
+         if (is_string($raw)) {
+             try {
+                 $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR);
+-                if (($value['version'] ?? null) === $version && ($value['verified_at'] ?? 0) <= time() && ($value['verified_at'] ?? 0) >= time() - 900) {
++                if (($value['version'] ?? null) === $version && ($value['verified_at'] ?? 0) <= time() && ($value['verified_at'] ?? 0) >= time() - ($kind === 'report' && ($value['status'] ?? null) === 'READY' ? self::REPORT_TTL : 900)) {
+                     return $value;
+                 }
+             } catch (DecryptException|\JsonException) {
+@@ -223,7 +227,7 @@
+             if (strlen($json) > 8 * 1024 * 1024) {
+                 throw new DomainException('CLOSING_DISPLAY_SIZE');
+             }
+-            $cache->put($key, Crypt::encryptString($json), 900);
++            $cache->put($key, Crypt::encryptString($json), $kind === 'report' ? self::REPORT_TTL : 900);
+             app(AuditTrailService::class)->append('closing', 'closing.display_prepared', 'closing_report', actorId: $actor->id, after: ['checksum' => $version, 'status' => $kind]);
+ 
+             return $value;
+--- a/faros-app/app/Http/Controllers/GlobalSourceController.php
++++ b/faros-app/app/Http/Controllers/GlobalSourceController.php
+@@ -38,7 +38,23 @@
+ 
+             return redirect()->route('context.index')->with('control_error', 'Sumber tidak tersedia atau tidak sesuai hak akses/perusahaan. Pilih ulang.');
+         }
+-        app(AuditTrailService::class)->append('workspace', 'source_context.changed', 'workspace', actorId: $request->user()->id, companyId: $context['company_id'], after: ['source_id' => $context['source_id'], 'environment' => $context['environment'], 'status' => $context['mode']]);
++        $metadata = ['source_id' => $context['source_id'], 'environment' => $context['environment'], 'status' => $context['mode']];
++        if (($data['return_page'] ?? null) === 'closing' && $context['mode'] === 'operational'
++            && config('closing.async_display') && config('queue.default') === 'database') {
++            // Persist before applying the session/redirect. A SAP publication
++            // can hold this actor row; its audit FK must not stall company
++            // switching. Other menus and all rejected changes retain their
++            // original synchronous audit behavior.
++            $metadata['checksum'] = hash('sha256', json_encode($context, JSON_THROW_ON_ERROR));
++            $metadata['description'] = 'Context observed at '.now('UTC')->format('Y-m-d\TH:i:s.u\Z');
++            \App\Jobs\RecordClosingSourceAudit::dispatch((string) \Illuminate\Support\Str::uuid(),
++                $request->attributes->get('request_id') ?? (string) \Illuminate\Support\Str::uuid(),
++                $request->user()->id, 'source_context.changed', $metadata, $context['company_id'])
++                ->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
++            app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
++        } else {
++            app(AuditTrailService::class)->append('workspace', 'source_context.changed', 'workspace', actorId: $request->user()->id, companyId: $context['company_id'], after: $metadata);
++        }
+         $request->session()->put(GlobalSourceContext::KEY, $context);
+         $request->session()->forget('faros.context_invalid');
+ 
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -313,6 +313,52 @@
+         return ['obsolete version' => [false, 'SUPERSEDED'], 'bounded budget' => [true, 'FAILED']];
+     }
+ 
++    public function test_original_integrity_generation_reuse_avoids_raw_scans_and_checks_storage_transitions(): void
++    {
++        config(['closing.ledger_cache_store' => 'array']);
++        $m = $this->members[0]; $original = new SnapshotEvidence; $calls = 0;
++        $this->mock(SnapshotEvidence::class)->shouldReceive('read')->andReturnUsing(function (...$args) use ($original, &$calls) { $calls++; return $original->read(...$args); });
++        $checker = app(\App\Services\Closing\ClosingPublicationIntegrity::class);
++        $first = $checker->read($m['snapshot'], '2026-11-30');
++        $queries = []; DB::listen(function ($event) use (&$queries) { $queries[] = $event->sql; });
++        $this->assertSame($first['coverage'], $checker->read($m['snapshot'], '2026-11-30')['coverage']);
++        $this->assertSame(1, $calls);
++        $this->assertFalse((bool) array_filter($queries, fn ($sql) => str_contains($sql, 'sap_snapshot_rows')));
++        $this->assertTrue((bool) array_filter($queries, fn ($sql) => str_contains($sql, 'closing_snapshot_read_generations')));
++        // Legitimate immutable EPV storage transition still requires a new full
++        // authentication, even with identical financial values/version hashes.
++        $row = SapSnapshotRow::where('sap_snapshot_id', $m['snapshot']->id)->firstOrFail();
++        $this->registeredStorageTransition($row);
++        $this->assertSame($first['coverage'], $checker->read($m['snapshot'], '2026-11-30')['coverage']);
++        $this->assertSame(2, $calls);
++        Http::assertNothingSent();
++    }
++
++    public function test_original_integrity_without_generation_contract_hashes_every_storage_identity(): void
++    {
++        config(['closing.ledger_cache_store' => 'array']);
++        $this->mock(\App\Services\Closing\ClosingReadGeneration::class)->shouldReceive('read')->andReturnNull();
++        $m = $this->members[0]; $checker = app(\App\Services\Closing\ClosingPublicationIntegrity::class);
++        $checker->read($m['snapshot'], '2026-11-30');
++        $queries = []; DB::listen(function ($event) use (&$queries) { $queries[] = $event->sql; });
++        $checker->read($m['snapshot'], '2026-11-30');
++        $this->assertTrue((bool) array_filter($queries, fn ($sql) => str_contains($sql, 'SHA2(payload,256)')));
++        Http::assertNothingSent();
++    }
++
++    public function test_original_integrity_generation_is_parent_bound_for_malformed_foreign_child(): void
++    {
++        config(['closing.ledger_cache_store' => 'array']);
++        $m = $this->members[0]; $other = $this->members[1];
++        $checker = app(\App\Services\Closing\ClosingPublicationIntegrity::class);
++        $checker->read($m['snapshot'], '2026-11-30');
++        $row = SapSnapshotRow::where('sap_snapshot_id', $m['snapshot']->id)->firstOrFail()->replicate();
++        $row->source_key = 'SYNTHETIC_FOREIGN_CHILD'; $row->sap_data_source_id = $other['s']->id;
++        $row->company_id = $other['c']->id; $row->company_db = $other['s']->company_db; $row->save();
++        $this->expectExceptionMessage('RECON_SNAPSHOT_INTEGRITY');
++        $checker->read($m['snapshot'], '2026-11-30');
++    }
++
+     public function test_original_integrity_reuse_hashes_all_rows_and_invalidates_source_or_unsigned_non_cash_append(): void
+     {
+         config(['closing.ledger_cache_store' => 'array']);
+@@ -628,6 +674,88 @@
+         foreach ([['environment' => ['Testing']], ['source_id' => [1]], ['company_ids' => 'all'], ['coa' => 'REV'], ['currency' => ['IDR']], ['tab' => ['profit-loss']]] as $q) {
+             $this->getJson($this->url('/closing', 'profit-loss', $q))->assertUnprocessable();
+         }
++        Http::assertNothingSent();
++    }
++
++    private function configuredGlobalPnlNames(): array
++    {
++        $definition = ['algorithm' => \App\Services\Closing\ClosingPnlNamePolicy::ALGORITHM,
++            'scope' => 'all_registered_and_future_companies', 'environments' => ['Testing', 'Production'],
++            'finance_reference' => 'SYNTHETIC GLOBAL USER AUTHORIZATION'];
++        $id = app(AuditTrailService::class)->append('closing', 'closing.pnl_name_default_configured', 'closing_policy', 'pnl_names',
++            $this->actor->id, after: ['checksum' => hash('sha256', json_encode($definition, JSON_THROW_ON_ERROR)), 'status' => 'SYNTHETIC_GLOBAL_DEFAULT']);
++
++        return $definition + ['audit_id' => $id];
++    }
++
++    public function test_global_name_default_covers_existing_and_later_created_companies_without_source_whitelists(): void
++    {
++        config(['closing.pnl_name_default' => $this->configuredGlobalPnlNames(), 'closing.pnl_name_rules' => []]);
++        $future = $this->member('CLOSE_FUTURE'); // Created after the global policy, without registering its ID in that policy.
++        $ids = []; $revenues = [];
++        foreach ([$this->members[0], $this->members[1], $future] as $member) {
++            $s = $member['s']; config(['closing.profiles.'.$s->id => null]);
++            $policy = app(\App\Services\Closing\ClosingPnlNamePolicy::class)->forSource($s);
++            $this->assertSame('global_default', $policy['policy_origin']);
++            foreach (['company_id', 'environment', 'company_db'] as $field) { $this->assertSame($s->$field, $policy[$field]); }
++            $this->assertSame($s->id, $policy['sap_data_source_id']);
++            $this->assertSame($s->version, $policy['source_version']);
++            $r = $this->get($this->url('/closing', 'profit-loss', ['company_ids' => [$s->company_id]]))->assertOk()->viewData('report');
++            $this->assertTrue($r['plReady']);
++            $this->assertSame('cogs', $r['catalog']['source:'.$s->id.':COGS']['group']);
++            $ids[] = $s->company_id; $revenues[] = $r['metrics']['revenue'];
++        }
++        $all = $this->get($this->url('/closing', 'profit-loss', ['company_ids' => $ids]))->assertOk()->viewData('report');
++        $this->assertTrue($all['plReady']);
++        $this->assertSame(\App\Services\Closing\ClosingDecimal::sum($revenues), $all['metrics']['revenue']);
++        Http::assertNothingSent();
++    }
++
++    public function test_global_name_default_does_not_merge_same_coa_hierarchies_and_keeps_explicit_overrides(): void
++    {
++        config(['closing.pnl_name_default' => $this->configuredGlobalPnlNames()]);
++        $resolver = app(\App\Services\Closing\ClosingPnlNamePolicy::class);
++        foreach ([$this->members[0]['s'], $this->members[1]['s']] as $index => $source) {
++            $policy = $resolver->forSource($source);
++            $accounts = ['PARENT' => ['name' => $index ? 'BEBAN USAHA' : 'BEBAN LAIN LAIN', 'parent' => null, 'type' => 'at_Other', 'group' => null],
++                'SAME_CODE' => ['name' => 'Beban Entertainment', 'parent' => 'PARENT', 'type' => 'at_Expenses', 'group' => null]];
++            [$resolved] = $resolver->resolve($accounts, ['accounts' => [], 'pl_name_policy' => $policy]);
++            $this->assertSame($index ? 'operating_expense' : 'nonoperating', $resolved['SAME_CODE']['group']);
++        }
++        $s = $this->members[0]['s'];
++        config(['closing.pnl_name_rules' => [$s->id => $this->configuredPnlNameRule($s)]]);
++        $this->assertArrayNotHasKey('policy_origin', $resolver->forSource($s)); // An explicit source rule wins.
++        $s->version++;
++        $this->expectExceptionMessage('CLOSING_PNL_NAME_POLICY_SOURCE_CHANGED');
++        $resolver->forSource($s); // Global default cannot conceal a stale explicit source rule.
++    }
++
++    public function test_global_name_default_rejects_unsigned_tampered_and_invalid_configuration(): void
++    {
++        $rule = $this->configuredGlobalPnlNames(); $s = $this->members[0]['s'];
++        foreach (['audit_id' => (string)Str::uuid(), 'finance_reference' => 'FORGED', 'scope' => 'all', 'environments' => ['Testing']] as $field => $value) {
++            config(['closing.pnl_name_default' => array_replace($rule, [$field => $value])]);
++            try { app(\App\Services\Closing\ClosingPnlNamePolicy::class)->forSource($s); $this->fail('Unverified global policy accepted'); }
++            catch (\DomainException $e) { $this->assertContains($e->getMessage(), ['CLOSING_PNL_NAME_DEFAULT_INVALID', 'CLOSING_PNL_NAME_DEFAULT_UNVERIFIED']); }
++        }
++        config(['closing.pnl_name_default' => $rule]); $s->is_active = false;
++        $this->expectExceptionMessage('CLOSING_PNL_NAME_POLICY_SOURCE_CHANGED');
++        app(\App\Services\Closing\ClosingPnlNamePolicy::class)->forSource($s);
++    }
++
++    public function test_global_name_default_covers_production_without_granting_report_access(): void
++    {
++        config(['closing.pnl_name_default' => $this->configuredGlobalPnlNames()]);
++        $test = $this->members[0]['s'];
++        $production = SapDataSource::create(['company_id' => $test->company_id, 'environment' => 'Production',
++            'company_db' => 'SYNTHETIC_NEW_PRODUCTION', 'base_url' => $test->base_url,
++            'credential_reference' => (string)Str::uuid(), 'version' => 1, 'is_active' => true]);
++        $p = app(\App\Services\Closing\ClosingPnlNamePolicy::class)->forSource($production);
++        $this->assertSame('Production', $p['environment']);
++        $this->assertSame('SYNTHETIC_NEW_PRODUCTION', $p['company_db']);
++        $this->assertSame($production->id, $p['sap_data_source_id']);
++        $this->revoke('closing.profit_loss.view');
++        $this->get($this->url('/closing', 'profit-loss', ['company_ids' => [$test->company_id]]))->assertForbidden();
+         Http::assertNothingSent();
+     }
+ 
+@@ -1248,6 +1376,62 @@
+         $this->getJson($this->url('/closing/journal', 'cash-flow', $filter + ['currency' => 'IDR']))->assertOk()->assertJsonPath('read_only', true);
+         $this->getJson($this->url('/closing/journal', 'cash-flow', $filter + ['currency' => 'USD']))->assertNotFound()->assertJsonMissingPath('rows');
+         Http::assertNothingSent();
++    }
++
++    public function test_closing_company_apply_queues_source_receipt_before_redirect(): void
++    {
++        config(['closing.async_display' => true, 'queue.default' => 'database']);
++        $m = $this->members[0];
++        $before = AuditEvent::where('action', 'source_context.changed')->count();
++        $this->post(route('context.update'), ['source_choice' => 'faros:Testing', 'context_company_id' => $m['c']->id, 'return_page' => 'closing', 'return_tab' => 'cash-flow'])
++            ->assertRedirect(route('closing.index', ['tab' => 'cash-flow']))->assertSessionHas(GlobalSourceContext::KEY.'.company_id', $m['c']->id);
++        Queue::assertPushed(\App\Jobs\RecordClosingSourceAudit::class, fn ($job) => $job->actorId === $this->actor->id && $job->companyId === $m['c']->id
++            && $job->action === 'source_context.changed' && $job->metadata['environment'] === 'Testing' && $job->queue === config('v2.display_queue', 'reconciliation_display'));
++        $this->assertSame($before, AuditEvent::where('action', 'source_context.changed')->count());
++        Http::assertNothingSent();
++    }
++
++    public function test_other_menu_apply_and_rejected_context_keep_synchronous_audit(): void
++    {
++        config(['closing.async_display' => true, 'queue.default' => 'database']);
++        $before = AuditEvent::where('action', 'source_context.changed')->count();
++        $this->post(route('context.update'), ['source_choice' => 'faros:Testing', 'context_company_id' => $this->members[0]['c']->id, 'return_page' => 'reports'])->assertRedirect(route('reports.index'));
++        $this->assertSame($before + 1, AuditEvent::where('action', 'source_context.changed')->count());
++        Queue::assertNotPushed(\App\Jobs\RecordClosingSourceAudit::class);
++        $rejected = AuditEvent::where('action', 'source_context.rejected')->count();
++        $this->post(route('context.update'), ['source_choice' => 'faros:Testing', 'context_company_id' => 2147483000, 'return_page' => 'closing'])->assertRedirect(route('context.index'));
++        $this->assertSame($rejected + 1, AuditEvent::where('action', 'source_context.rejected')->count());
++        Queue::assertNotPushed(\App\Jobs\RecordClosingSourceAudit::class);
++        Http::assertNothingSent();
++    }
++
++    public function test_source_receipt_is_encrypted_durable_authenticated_and_idempotent_after_revocation(): void
++    {
++        $eventId = (string) Str::uuid(); $requestId = (string) Str::uuid(); $m = $this->members[0];
++        $metadata = ['source_id' => $m['s']->id, 'environment' => 'Testing', 'status' => 'operational', 'checksum' => hash('sha256', 'Synthetic source change'), 'description' => 'Synthetic observed source change'];
++        $job = new \App\Jobs\RecordClosingSourceAudit($eventId, $requestId, $this->actor->id, 'source_context.changed', $metadata, $m['c']->id);
++        $queue = new \Illuminate\Queue\DatabaseQueue(DB::connection(), 'jobs', 'reconciliation_display', 660); $queue->setContainer(app());
++        $id = $queue->push($job); $raw = DB::table('jobs')->where('id', $id)->value('payload');
++        $this->assertStringNotContainsString($metadata['checksum'], $raw); $this->assertStringNotContainsString($metadata['description'], $raw);
++        $p = json_decode($raw, true); $restored = unserialize(app('encrypter')->decrypt($p['data']['command']), ['allowed_classes' => [\App\Jobs\RecordClosingSourceAudit::class]]);
++        $this->revoke('closing.view'); $restored->handle(); $restored->handle();
++        $events = AuditEvent::where('entity_type', 'workspace')->where('entity_id', $eventId)->get();
++        $this->assertCount(1, $events); $this->assertSame('workspace', $events[0]->module); $this->assertSame($m['c']->id, $events[0]->company_id);
++        $this->assertSame($requestId, $events[0]->request_id); $this->assertEquals($metadata, $events[0]->after_data);
++        $this->assertTrue(app(AuditTrailService::class)->authenticate($events[0]->id));
++        $job->metadata['source_id'] = $this->members[1]['s']->id;
++        $this->expectExceptionMessage('CLOSING_SOURCE_AUDIT_CONFLICT'); $job->handle();
++    }
++
++    public function test_source_receipt_cannot_record_another_action_or_unapproved_fields(): void
++    {
++        $metadata = ['source_id' => null, 'environment' => 'Testing', 'status' => 'operational', 'checksum' => hash('sha256', 'Synthetic source change')];
++        foreach (['action', 'fields'] as $case) {
++            $m = $metadata; if ($case === 'fields') { $m['raw_payload'] = 'FORBIDDEN'; }
++            $job = new \App\Jobs\RecordClosingSourceAudit((string) Str::uuid(), (string) Str::uuid(), $this->actor->id, $case === 'action' ? 'finance.approved' : 'source_context.changed', $m, null);
++            try { $job->handle(); $this->fail('Invalid source receipt accepted'); }
++            catch (\DomainException $e) { $this->assertSame('CLOSING_SOURCE_AUDIT_INVALID', $e->getMessage()); }
++        }
+     }
+ 
+     public function test_read_audit_receipt_is_durable_encrypted_authenticated_and_replay_idempotent(): void
+--- a/faros-app/tests/Unit/ClosingDisplayTest.php
++++ b/faros-app/tests/Unit/ClosingDisplayTest.php
+@@ -125,6 +125,19 @@
+         $this->assertSame('PREPARING', app(ClosingDisplay::class)->read($this->actor, $this->input, $this->scope)['status']);
+     }
+ 
++    public function test_company_report_reuse_outlasts_fifteen_minutes_but_expires_at_four_hours(): void
++    {
++        $v = $this->version(); $key = 'faros:closing:display:'.$v;
++        $value = ['version' => $v, 'status' => 'READY', 'value' => ['fixture' => 'Synthetic company report'], 'verified_at' => time() - 3600];
++        Cache::store('file')->put($key, Crypt::encryptString(json_encode($value)), 900);
++        $this->assertSame($value, app(ClosingDisplay::class)->read($this->actor, $this->input, $this->scope));
++        Queue::assertNothingPushed();
++        $value['verified_at'] = time() - 14401;
++        Cache::store('file')->put($key, Crypt::encryptString(json_encode($value)), 900);
++        $this->assertSame('PREPARING', app(ClosingDisplay::class)->read($this->actor, $this->input, $this->scope)['status']);
++        Queue::assertPushed(WarmClosingDisplay::class);
++    }
++
+     public function test_actor_source_currency_and_mapping_bind_separate_versions(): void
+     {
+         $v = $this->version();
+--- a/docs/guides/CLOSING.md
++++ b/docs/guides/CLOSING.md
+@@ -282,6 +282,21 @@
+ 
+ Setting privat FAROS_CLOSING_PNL_NAME_RULES memuat identitas sumber, algoritma, referensi dan audit; tidak memuat salinan dokumen. Perubahan sourceversion/CompanyDB/environment menolak aturan lama. Pengelola berizin perlu reassessment/audit untuk perubahan tersebut. Rollback hanya setting/hunk milik tugas, bukan keseluruhan.env, database, histori approval atau cache bersama. Rincian hasil/tes/known gap: docs/reviews/CLOSING_PMI_NAME_MAPPING_20261223.md.
+ <!-- /CLOSING_PMI_NAME_MAPPING_20261223 -->
++
++
++<!-- CLOSING_COMPANY_SWITCH_20261223 -->
++## Perpindahan perusahaan Closing ? 23 Desember 2026
++Pilih perusahaan pada filter global, pastikan lingkungan/sumber sesuai, lalu Terapkan Global. Closing tetap menggunakan sumber dan hak akses perusahaan yang baru. Perusahaan tanpa koneksi seperti PTI menampilkan kebutuhan sumber; perusahaan itu tidak dihilangkan diam-diam dari konsolidasi.
++
++Laporan yang sudah disiapkan dapat digunakan kembali paling lama empat jam, dengan pemeriksaan ulang hak akses, identitas sumber, publikasi/bukti, konfigurasi dan perubahan seluruh baris asli pada setiap pembukaan. Batas empat jam bukan penundaan pembaruan: publikasi/perubahan yang relevan langsung mengganti versi dan menyiapkan hasil baru. Detail/jurnal tetap memakai batas yang sudah berlaku. Verifikasi pertama atau publikasi baru masih dapat memerlukan persiapan; status PREPARING bukan data selesai. Tidak ada angka simulasi atau pemanggilan sinkronisasi SAP dari halaman ini.
++
++Jika bahkan halaman login atau /up ikut tidak merespons, periksa server lokal dan kesehatan supervisor sebelum mengulang filter. Pemulihan kali ini menunggu pekerjaan worker selesai lalu memuat ulang secara kooperatif; tidak menghapus antrean, mematikan paksa worker, atau mengubah SAP. Bukti dan batas hasil pengukuran: docs/reviews/CLOSING_COMPANY_SWITCH_20261223.md.
++Terapkan Global untuk Closing sekarang menyimpan receipt audit terenkripsi secara durable sebelum pengalihan halaman. Worker yang sama kemudian menambahkan event workspace/source_context.changed yang ditandatangani, lengkap dengan identitas perusahaan dan request asli; kegagalan dipertahankan untuk retry. Ini menghindari tunggu kunci actor selama publikasi SAP. Penolakan akses dan perubahan sumber dari menu lain tetap menggunakan audit sinkron. Tidak ada penghapusan audit atau perubahan izin.
++
++Server lokal8871 kini berjalan melalui PHP server detached seperti launcher FAROS, menggantikan proses artisan serve lama yang melakukan reload otomatis saat konfigurasi berubah. Proses web lama saja diganti setelah seluruh worker drain normal; database, sesi, antrean dan snapshot dipertahankan. Untuk rollback, kembalikan hunk kode milik pekerjaan ini; pertahankan processor RecordClosingSourceAudit sampai seluruh receipt tersimpan selesai diproses, serta seluruh bukti/audit/generation yang ada.
++<!-- /CLOSING_COMPANY_SWITCH_20261223 -->
++
++
+ ## CLOSING_GLOBAL_NAME_POLICY_20261223
+ 
+ P&L name/hierarchy classification now applies to every registered and future company via an authenticated global default. Existing source/per-COA overrides retain precedence; no company-ID whitelist or additional onboarding mapping is needed. Normal source setup, permissions and verified journal evidence remain required. Retained November Production data: SMA 78, PMI 84, MAP 26 activity accounts, each with zero posted-COA mapping blockers. PTI has no source; SMA Testing lacks period coverage. Official P&L remains incomplete pending original SAP journal-type evidence.
+--- a/docs/architecture/CLOSING_REPORTS.md
++++ b/docs/architecture/CLOSING_REPORTS.md
+@@ -199,3 +199,25 @@
+ ```
+ 
+ No additional table or worker/resource ceiling change accompanies this follow-up. Audit entity_type closing_read/entity_id receipt UUID distinguishes queued successful reads. The real controlled actor-row lock test is recorded separately from ordinary native browser timings. Initial5.758second MAP search and11.898second SMA journal failed observations are retained; they are not counted as passes. The application fix addresses actor/audit contention, while an arbitrary single-process development-server traffic queue is not a hard network SLA.
++
++
++<!-- CLOSING_COMPANY_SWITCH_20261223 -->
++## Company switch reuse, 23 December 2026
++Supersedes repeated raw-row SHA scans in original-integrity cache lookup and the900second READY report lifetime above. `ClosingPublicationIntegrity` still authenticates a full original publication through SnapshotEvidence on every first cache miss. Under installed immutable source/audit guards plus the existing Closing generation migration, subsequent reads bind that proof to fresh complete snapshot/run/source/publication-audit metadata, reader/key/runtime identity and parent-bound append-only generation MAX+COUNT for all original rows, plus source storage mutations. No generation alone certifies content. Unsigned noncash rows, wrong child namespaces and legitimate storage transitions invalidate the proof; missing generation contract falls back to full raw storage identities, missing immutable/audit contract to canonical full reading. All reads occur in a consistent transaction; lower-ID late commits change COUNT.
++
++READY report cache lasts at most14400seconds, matching CF projection retention. Nonreport display900seconds/failure60seconds remain unchanged. Exact fresh dependency versions and authorization still precede every read; no source identity/fingerprint is cached by a timer. First/new publications, changes and missing prerequisites retain original preparation/blocking behavior. No new table/column/index/trigger or SAP write; existing42 migrations and generation relationships remain unchanged.
++
++```mermaid
++flowchart LR
++  Apply[Global company apply] --> ACL[Fresh Closing scope and permissions]
++  ACL --> Version[Fresh metadata and exact generation fence]
++  Version --> Report[Encrypted version-bound prepared report]
++  Version -->|missing or changed| Queue[Existing bounded display worker]
++  Queue --> Original[Full original authentication on proof miss]
++  Original --> Fence[Encrypted proof bound to exact original state]
++  Fence --> Report
++```
++
++See company-switch review for actual ready-render timings, first-preparation observations and rollback. Server socket recovery is operational maintenance; it does not certify Finance or SAP official report matching.
++Closing-only operational GlobalSourceController apply now commits an encrypted ShouldBeEncrypted/ShouldBeUnique RecordClosingSourceAudit receipt to the existing database/display queue before the session change/redirect. It retains the original workspace module/source_context.changed action, company and request ID, an observed timestamp and context checksum. A per-receipt lock plus authenticated idempotent replay prevents duplicates; failed jobs/retries retain durable evidence. Permission checks still occur synchronously before queuing, and a later revocation cannot erase a past context event. Other menu apply and all rejections retain synchronous audit. No new relation/schema: existing jobs -> existing actor/company/audit_events only.
++<!-- /CLOSING_COMPANY_SWITCH_20261223 -->

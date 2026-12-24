@@ -1,0 +1,597 @@
+--- a/faros-app/app/Services/Closing/ClosingDisplay.php
++++ b/faros-app/app/Services/Closing/ClosingDisplay.php
+@@ -36,10 +36,16 @@
+ 
+     public function version(User $actor, array $input, array $scope, string $kind, array $filter): string
+     {
++        return $this->versions($actor, $input, $scope, $kind, $filter)['version'];
++    }
++
++    private function versions(User $actor, array $input, array $scope, string $kind, array $filter): array
++    {
+         $input = $this->canonicalInput($input);
+         app(ClosingAccess::class)->authorize($actor, $input['tab'], $scope['ids'], $kind !== 'report');
+-
+-        return DB::transaction(fn () => $this->versionRead($actor, $input, $scope, $kind, $filter));
++        $reportVersion = DB::transaction(fn () => $this->versionRead($actor, $input, $scope, 'report', []));
++
++        return ['report' => $reportVersion, 'version' => $kind === 'report' ? $reportVersion : hash('sha256', json_encode([$reportVersion, $kind, $filter], JSON_THROW_ON_ERROR))];
+     }
+ 
+     private function versionRead(User $actor, array $input, array $scope, string $kind, array $filter): string
+@@ -61,7 +67,7 @@
+         $snapshots = DB::table('sap_snapshots')->whereIn('sap_data_source_id', $ids)->orderBy('id')->get()
+             ->filter(fn ($s) => ! in_array($s->sap_data_source_id, $automaticIds, true) || $s->period_start <= $input['end'] && ($movementFloor === null || $s->period_end >= $movementFloor))->values();
+         $parts = ['runtime' => [app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database')],
+-            'actor' => $actor->id, 'input' => $input, 'scope' => array_intersect_key($scope, array_flip(['ids', 'source_id', 'environment'])), 'kind' => $kind, 'filter' => $filter, 'automatic_facts' => $automaticFacts,
++            'actor' => $actor->id, 'input' => $input, 'scope' => ['ids' => $scope['ids'], 'source_id' => $scope['source_id'], 'environment' => $scope['environment']], 'kind' => $kind, 'filter' => $filter, 'automatic_facts' => $automaticFacts,
+             'rights' => app(AccessControl::class)->permissionCodes($actor), 'profiles' => config('closing'), 'currencies' => config('sap.local_currencies'),
+             'companies' => Company::whereIn('id', $scope['ids'])->orderBy('id')->get(['id', 'company_code', 'company_name', 'is_active'])->toArray(),
+             'sources' => $sources->toArray(), 'snapshots' => $snapshots->toArray(),
+@@ -72,6 +78,10 @@
+             $legacyIds = array_values(array_diff($ids, $automaticIds));
+             $parts['generation'] = DB::table('evidence_read_generations')->whereIn('sap_data_source_id', $legacyIds)->where('module', 'sap')->max('id');
+             if ($automaticIds) {
++                $fence = app(ClosingReadGeneration::class)->read($automaticIds, $snapshots->filter(fn ($s) => in_array($s->sap_data_source_id, $automaticIds, true))->pluck('id')->all());
++                if ($fence !== null) {
++                    $parts['automatic_storage'] = $fence;
++                } else {
+                 // Every normal row INSERT increments both counts; source storage
+                 // UPDATEs increment generations, DELETEs reduce rows. Future
+                 // monthly inserts cannot cancel this monotonic mutation fence.
+@@ -91,6 +101,7 @@
+                     }
+                 }
+                 $parts['automatic_storage'] = ['mutations' => $generations - $rows, 'relevant_rows' => $stats];
++                }
+             }
+         } else {
+             foreach ($snapshots as $s) {
+@@ -105,6 +116,8 @@
+         $parts['publication_integrity'] = hash_file('sha256', __DIR__.'/ClosingPublicationIntegrity.php');
+         $parts['publication_preparation'] = hash_file('sha256', __DIR__.'/ClosingPublicationPreparation.php');
+         $parts['preparation_job'] = hash_file('sha256', app_path('Jobs/PrepareClosingPublication.php'));
++        $parts['read_generation'] = hash_file('sha256', __DIR__.'/ClosingReadGeneration.php');
++        $parts['cash_detail_projection'] = hash_file('sha256', __DIR__.'/ClosingCashDetailProjection.php');
+         $parts['reader'] = hash_file('sha256', app_path('Services/Reconciliation/SnapshotEvidence.php'));
+         $parts['composite_model'] = hash_file('sha256', app_path('Models/ClosingCompositeSnapshot.php'));
+         // Queue/progress checkpoints do not alter already published report data.
+@@ -124,8 +137,16 @@
+         if (! config('closing.async_display')) {
+             return ['status' => 'READY', 'value' => $this->calculate($input, $scope, $kind, $filter)];
+         }
+-        if (! $prepare && $expected === null) {
+-            $selection = app(ClosingSelection::class)->load($scope, $input['start'], $input['end'], $input['currency'], $input['tab']);
++        // Only the short metadata read shares this transaction/memo. No source
++        // payload scan, queue preparation or financial calculation is held here.
++        [$selection, $versions] = app(BankDisplayReadScope::class)->run(function () use ($actor, $input, $scope, $kind, $filter, $prepare, $expected): array {
++            $selection = ! $prepare && $expected === null
++                ? app(ClosingSelection::class)->load($scope, $input['start'], $input['end'], $input['currency'], $input['tab']) : null;
++            $incomplete = $selection !== null && $selection['issues'] && ($input['tab'] !== 'coa-trend' || ! $selection['members']);
++
++            return [$selection, $incomplete ? null : $this->versions($actor, $input, $scope, $kind, $filter)];
++        });
++        if ($selection !== null) {
+             if ($selection['issues'] && ($input['tab'] !== 'coa-trend' || ! $selection['members'])) {
+                 if ($kind !== 'report') {
+                     throw new DomainException('DETAIL_SOURCE_INCOMPLETE');
+@@ -137,10 +158,12 @@
+                 return ['status' => 'READY', 'value' => $report, 'prerequisites_incomplete' => true];
+             }
+         }
+-        $version = $this->version($actor, $input, $scope, $kind, $filter);
++        $version = $versions['version'];
+         if ($expected !== null && ! hash_equals($expected, $version)) {
+             return ['status' => 'SUPERSEDED', 'value' => null];
+         }
++        $detail = app(ClosingCashDetailProjection::class)->read($versions['report'], $input, $kind, $filter);
++        if ($detail !== null) { return ['version' => $version, 'status' => 'READY', 'value' => $detail]; }
+         $cache = Cache::store('file');
+         $key = 'faros:closing:display:'.$version;
+         $raw = $cache->get($key);
+@@ -187,11 +210,13 @@
+                     return ['status' => 'PREPARING', 'value' => null] + $progress;
+                 }
+             }
+-            $result = $this->calculate($input, $scope, $kind, $filter);
++            $projection = null;
++            $result = $this->calculate($input, $scope, $kind, $filter, $versions['report'], $projection);
+             self::checkpoint();
+             if (! hash_equals($version, $this->version($actor, $input, $scope, $kind, $filter))) {
+                 return ['status' => 'SUPERSEDED', 'value' => null];
+             }
++            if ($projection !== null) { app(ClosingCashDetailProjection::class)->publish($projection); }
+             $value = ['version' => $version, 'status' => 'READY', 'value' => $result, 'verified_at' => time()];
+             $json = json_encode($value, JSON_THROW_ON_ERROR);
+             if (strlen($json) > 8 * 1024 * 1024) {
+@@ -275,7 +300,7 @@
+         return $input;
+     }
+ 
+-    private function calculate(array $input, array $scope, string $kind, array $filter): array
++    private function calculate(array $input, array $scope, string $kind, array $filter, ?string $reportVersion = null, ?array &$projection = null): array
+     {
+         $scope['companies'] = Company::whereIn('id', $scope['ids'])->orderBy('company_code')->get(['id', 'company_code', 'company_name']);
+         $data = app(ClosingSource::class)->load($scope, $input['start'], $input['end'], $input['currency'], $input['tab']);
+@@ -300,6 +325,14 @@
+             return ['rows' => $rows, 'read_only' => true];
+         }
+         $report = app(ClosingReport::class)->build($data, $input);
++        if ($reportVersion !== null && $input['tab'] === 'cash-flow') {
++            try { $projection = app(ClosingCashDetailProjection::class)->build($data, $report, $input, $reportVersion); }
++            catch (DomainException $e) {
++                // A bounded display optimisation cannot make a valid report
++                // unavailable. Oversized scopes retain the canonical worker path.
++                if ($e->getMessage() !== 'CLOSING_DETAIL_PROJECTION_SIZE') { throw $e; }
++            }
++        }
+ 
+         return $kind === 'detail' ? app(ClosingDetail::class)->page($data, $report, $input, $filter) : $report;
+     }
+--- a/faros-app/app/Services/Closing/ClosingComposite.php
++++ b/faros-app/app/Services/Closing/ClosingComposite.php
+@@ -24,13 +24,10 @@
+             return null;
+         }
+         $first = $facts->facts['first_journal_date'];
++        $runs = SapSyncRun::where('sap_data_source_id', $source->id)->where('source_version', $source->version)->where('status', 'completed')
++            ->get(['id', 'object_types'])->filter(fn ($run) => ! array_diff(['JournalEntries', 'ChartOfAccounts'], $run->object_types))->pluck('id');
+         $candidates = SapSnapshot::withClosingPublications()->where('sap_data_source_id', $source->id)->where('company_id', $source->company_id)->where('environment', $source->environment)->where('company_db', $source->company_db)
+-            ->whereIn('sap_sync_run_id', SapSyncRun::where('sap_data_source_id', $source->id)->where('source_version', $source->version)->where('status', 'completed')->select('id'))
+-            ->orderByDesc('captured_at')->orderByDesc('id')->get()->filter(function ($s) {
+-                $run = SapSyncRun::findOrFail($s->sap_sync_run_id);
+-
+-                return ! array_diff(['JournalEntries', 'ChartOfAccounts'], $run->object_types);
+-            });
++            ->whereIn('sap_sync_run_id', $runs)->orderByDesc('captured_at')->orderByDesc('id')->get();
+         if ($candidates->isEmpty()) {
+             return null;
+         }
+--- a/faros-app/app/Services/Closing/ClosingDetail.php
++++ b/faros-app/app/Services/Closing/ClosingDetail.php
+@@ -49,7 +49,8 @@
+             }
+             $balanceTarget = $tab === 'cash-flow' && in_array($target, ['balance:opening', 'balance:closing'], true);
+             $allocationStart = $tab === 'cash-flow' ? ($balanceTarget ? Date::parse($end)->addDay()->toDateString() : $start) : null;
+-            foreach (app(ClosingSource::class)->lines($member, $end, $allocationStart, $tab === 'cash-flow' && ! $balanceTarget ? $start : null, $balanceTarget ? $member['profile']['cash_flow']['cash_accounts'] : null) as $line) {
++            $lines = $member['detail_lines'] ?? app(ClosingSource::class)->lines($member, $end, $allocationStart, $tab === 'cash-flow' && ! $balanceTarget ? $start : null, $balanceTarget ? $member['profile']['cash_flow']['cash_accounts'] : null);
++            foreach ($lines as $line) {
+                 $account = $member['accounts'][$line['code']] ?? null;
+                 if (! $account) {
+                     throw new DomainException('JOURNAL_ACCOUNT_UNMAPPED');
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -401,11 +401,14 @@
+         $m = $this->members[0];
+         $input = ['tab' => 'cash-flow', 'start_month' => '2026-11', 'end_month' => '2026-11', 'start' => '2026-11-01', 'end' => '2026-11-30', 'currency' => 'IDR', 'coa' => []];
+         $scope = ['ids' => [$m['c']->id], 'environment' => 'Testing', 'source_id' => $m['s']->id];
++        // The initial read now derives report/detail versions together; the
++        // public version override above injects interruption at the checkpoint.
++        $initialVersion = (new ClosingDisplay)->version($this->actor, $input, $scope, 'report', []);
+         $before = AuditEvent::whereIn('action', ['closing.display_prepared', 'closing.display_failed'])->count();
+         $result = $display->read($this->actor, $input, $scope, 'report', [], true);
+         $this->assertSame($status, $result['status']);
+         $this->assertNull($result['value']);
+-        $key = 'faros:closing:display:'.$token;
++        $key = 'faros:closing:display:'.$initialVersion;
+         if ($timeout) {
+             $this->assertSame('CLOSING_PREPARATION_TIMEOUT', $result['code']);
+             $this->assertTrue(Cache::store('file')->has($key));
+@@ -735,7 +738,9 @@
+         $this->assertCount(2, $response->viewData('report')['issues']);
+         $this->getJson($this->url('/closing/status', 'cash-flow'))->assertOk()->assertJsonPath('status', 'READY');
+         $this->getJson($this->url('/closing/detail', 'cash-flow', ['target' => 'group:operating']))->assertStatus(409)->assertJsonPath('code', 'DETAIL_SOURCE_INCOMPLETE');
+-        Queue::assertNothingPushed();
++        Queue::assertNotPushed(WarmClosingDisplay::class);
++        Queue::assertNotPushed(\App\Jobs\PrepareClosingPublication::class);
++        Queue::assertPushed(\App\Jobs\RecordClosingReadAudit::class);
+         Http::assertNothingSent();
+         if (getenv('FAROS_CLOSING_READINESS_CAPTURE') === '1') {
+             $html = preg_replace('/(<meta name="csrf-token" content=")[^"]*/', '$1REDACTED', $response->getContent());
+@@ -751,7 +756,9 @@
+         $response = $this->get($this->url())->assertOk()->assertDontSee('Menyiapkan laporan Closing');
+         $this->assertSame('REPORT_CURRENCY_UNPROVEN', $response->viewData('report')['issues'][0]['code']);
+         $this->assertFalse($response->viewData('report')['plReady']);
+-        Queue::assertNothingPushed();
++        Queue::assertNotPushed(WarmClosingDisplay::class);
++        Queue::assertNotPushed(\App\Jobs\PrepareClosingPublication::class);
++        Queue::assertPushed(\App\Jobs\RecordClosingReadAudit::class);
+         $this->get($this->url('/closing', 'profit-loss', ['company_ids' => [$this->members[0]['c']->id]]))->assertOk()->assertSee('Menyiapkan laporan Closing');
+         Queue::assertPushed(WarmClosingDisplay::class);
+         Http::assertNothingSent();
+@@ -832,7 +839,8 @@
+             $this->post('/context/source', ['source_choice' => 'sap:'.$first['s']->id, 'return_page' => 'closing', 'return_tab' => 'cash-flow'])->assertRedirect($url);
+             $this->assertNotSame($oldRevision, session(GlobalSourceContext::KEY)['revision']);
+             $this->get($url)->assertOk()->assertViewHas('display', fn ($d) => $d['status'] === 'READY');
+-            Queue::assertNothingPushed();
++            Queue::assertNotPushed(WarmClosingDisplay::class);
++            Queue::assertPushed(\App\Jobs\RecordClosingReadAudit::class);
+             $this->post('/context/source', ['source_choice' => 'sap:'.$this->members[1]['s']->id, 'return_page' => 'closing', 'return_tab' => 'cash-flow'])->assertRedirect($url);
+             $this->get($url)->assertOk()->assertViewHas('display', fn ($d) => $d['status'] === 'PREPARING');
+             Queue::assertPushed(WarmClosingDisplay::class, fn ($j) => $j->scope['ids'] === [$this->members[1]['c']->id]);
+@@ -1084,7 +1092,7 @@
+         Http::assertNothingSent();
+     }
+ 
+-    public function test_automatic_version_reads_parent_bound_storage_counts_once_and_other_company_is_isolated(): void
++    public function test_automatic_version_uses_indexed_generations_without_row_counts_and_other_company_is_isolated(): void
+     {
+         $this->automaticAccess(); $m = $this->members[0];
+         app(ClosingAutomatic::class)->configure($this->actor, $m['s'], 'full', '2026-01-01', '2026-11-30', true);
+@@ -1093,13 +1101,184 @@
+         $queries = [];
+         DB::listen(function ($q) use (&$queries) { if (str_contains($q->sql, 'COUNT(*) AS rows_count')) { $queries[] = $q; } });
+         $version = app(ClosingDisplay::class)->version($this->actor, $input, $scope, 'detail', ['target' => 'group:operating']);
+-        $this->assertCount(1, $queries);
+-        $this->assertStringContainsString('group by `r`.`sap_snapshot_id`', $queries[0]->sql);
+-        $this->assertStringContainsString('`p`.`sap_data_source_id`', $queries[0]->sql);
++        $this->assertCount(0, $queries);
+         $other = $this->members[1];
+         $this->monthlyPublication($other, '2026-11-01', '2026-11-30', $other['objects']);
+         $this->assertSame($version, app(ClosingDisplay::class)->version($this->actor, $input, $scope, 'detail', ['target' => 'group:operating']));
+         Http::assertNothingSent();
++    }
++
++    public function test_generation_fence_uses_parent_namespace_and_is_append_only(): void
++    {
++        $m = $this->members[0]; $other = $this->members[1];
++        $service = app(\App\Services\Closing\ClosingReadGeneration::class);
++        $before = $service->read([$m['s']->id], [$m['snapshot']->id]);
++        $j = $m['objects']['JournalEntries'][0]; $j['JdtNum'] = 987654;
++        $row = SapSnapshotRow::create(['sap_snapshot_id' => $m['snapshot']->id, 'sap_data_source_id' => $other['s']->id,
++            'company_id' => $other['c']->id, 'environment' => 'Production', 'company_db' => $other['s']->company_db,
++            'object_type' => 'JournalEntries', 'source_key' => '987654', 'posting_date' => '2026-01-01', 'version_hash' => app(SnapshotEvidence::class)->hash($j), 'payload' => $j]);
++        $after = $service->read([$m['s']->id], [$m['snapshot']->id]);
++        $this->assertNotSame($before, $after);
++        $event = DB::table('closing_snapshot_read_generations')->where('sap_snapshot_id', $m['snapshot']->id)->orderByDesc('id')->first();
++        $this->assertSame($m['s']->id, $event->sap_data_source_id);
++        $this->assertSame(0, $event->storage_mutation);
++        foreach (['update', 'delete'] as $verb) {
++            try {
++                $q = DB::table('closing_snapshot_read_generations')->where('id', $event->id);
++                $verb === 'delete' ? $q->delete() : $q->update(['storage_mutation' => true]);
++                $this->fail('Append-only generation mutation accepted');
++            } catch (QueryException $e) { $this->assertSame('45000', $e->errorInfo[0]); }
++        }
++        $this->assertSame($after, $service->read([$m['s']->id], [$m['snapshot']->id]));
++    }
++
++    public function test_missing_generation_contract_retains_exact_row_scan_fallback(): void
++    {
++        $this->automaticAccess(); $m = $this->members[0];
++        app(ClosingAutomatic::class)->configure($this->actor, $m['s'], 'full', '2026-01-01', '2026-11-30', true);
++        $this->mock(\App\Services\Closing\ClosingReadGeneration::class)->shouldReceive('read')->once()->andReturnNull();
++        $queries = [];
++        DB::listen(function ($q) use (&$queries) { if (str_contains($q->sql, 'COUNT(*) AS rows_count')) { $queries[] = $q->sql; } });
++        app(ClosingDisplay::class)->version($this->actor, ['tab' => 'cash-flow', 'start' => '2026-11-01', 'end' => '2026-11-30', 'currency' => 'IDR', 'coa' => []],
++            ['ids' => [$m['c']->id], 'source_id' => $m['s']->id, 'environment' => 'Testing'], 'report', []);
++        $this->assertCount(1, $queries);
++        $this->assertStringContainsString('`p`.`sap_data_source_id`', $queries[0]);
++    }
++
++    public function test_generation_fence_detects_a_lower_id_committing_after_the_highest_id(): void
++    {
++        $m = $this->members[0]; $service = app(\App\Services\Closing\ClosingReadGeneration::class);
++        $high = DB::table('closing_snapshot_read_generations')->max('id') + 3;
++        $row = ['sap_snapshot_id' => $m['snapshot']->id, 'sap_data_source_id' => $m['s']->id, 'storage_mutation' => true];
++        DB::table('closing_snapshot_read_generations')->insert($row + ['id' => $high]);
++        $first = $service->read([$m['s']->id], [$m['snapshot']->id]);
++        // Model the visible commit order of two transactions whose auto-IDs
++        // were reserved in the opposite order. Both publication/mutation fences
++        // must change even though MAX(id) stays identical.
++        DB::table('closing_snapshot_read_generations')->insert($row + ['id' => $high - 1]);
++        $second = $service->read([$m['s']->id], [$m['snapshot']->id]);
++        $this->assertSame($first['publications'][0]['generation'], $second['publications'][0]['generation']);
++        $this->assertSame($first['mutations'][$m['s']->id]['generation'], $second['mutations'][$m['s']->id]['generation']);
++        $this->assertSame($first['publications'][0]['events'] + 1, $second['publications'][0]['events']);
++        $this->assertSame($first['mutations'][$m['s']->id]['events'] + 1, $second['mutations'][$m['s']->id]['events']);
++    }
++
++    public function test_facts_memo_is_transaction_bound_and_invalidated_by_writes_or_source_identity(): void
++    {
++        $this->automaticAccess(); $m = $this->members[0]; $first = $this->automaticFacts($m);
++        $store = app(ClosingFactStore::class); $reads = 0;
++        DB::listen(function ($q) use (&$reads) { if (str_starts_with($q->sql, 'select * from `closing_automatic_facts`')) { $reads++; } });
++        app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(function () use ($m, $first, $store, &$reads): void {
++            $this->assertSame($first->id, $store->current($m['s'])->id);
++            $this->assertSame($first->id, $store->current($m['s'])->id);
++            $this->assertSame('USD', $store->currency($m['s']));
++            $this->assertSame(1, $reads);
++            CarbonImmutable::setTestNow(CarbonImmutable::now()->addSeconds(2));
++            $next = $this->automaticFacts($m);
++            $this->assertSame($next->id, $store->current($m['s'])->id);
++            $this->assertSame(2, $reads);
++            $changed = clone $m['s']; $changed->version++;
++            $this->assertNull($store->current($changed));
++            $this->assertSame(3, $reads);
++        });
++        $store->current($m['s']); $store->current($m['s']);
++        $this->assertSame(5, $reads);
++    }
++
++    public function test_successful_async_read_queues_audit_without_taking_actor_or_audit_head_locks(): void
++    {
++        config(['closing.async_display' => true, 'queue.default' => 'database']);
++        $this->mock(ClosingDisplay::class)->shouldReceive('read')->once()->andReturn(['status' => 'READY', 'value' => ['count' => 0, 'rows' => []]]);
++        $queries = []; DB::listen(function ($q) use (&$queries) { $queries[] = $q->sql; });
++        $this->getJson($this->url('/closing/detail', 'cash-flow', ['target' => 'group:operating']))->assertOk()->assertJsonPath('count', 0);
++        $this->assertFalse((bool) array_filter($queries, fn ($q) => str_contains($q, 'audit_streams') || str_contains($q, 'for share') || str_contains($q, 'for update')));
++        Queue::assertPushed(\App\Jobs\RecordClosingReadAudit::class, fn ($job) => $job->actorId === $this->actor->id && $job->action === 'closing.detail_viewed' && $job->metadata['counts']['rows'] === 0);
++        Http::assertNothingSent();
++    }
++
++    public function test_explicit_detail_and_journal_currency_still_reject_another_currency(): void
++    {
++        $this->getJson($this->url('/closing/detail', 'cash-flow', ['target' => 'group:operating', 'currency' => 'IDR']))->assertOk()->assertJsonPath('context.currency', 'IDR');
++        $this->getJson($this->url('/closing/detail', 'cash-flow', ['target' => 'group:operating', 'currency' => 'USD']))->assertStatus(409)->assertJsonMissingPath('rows')->assertJsonMissingPath('report_total');
++        $filter = ['journal' => '7', 'journal_source' => $this->members[0]['s']->id];
++        $this->getJson($this->url('/closing/journal', 'cash-flow', $filter + ['currency' => 'IDR']))->assertOk()->assertJsonPath('read_only', true);
++        $this->getJson($this->url('/closing/journal', 'cash-flow', $filter + ['currency' => 'USD']))->assertNotFound()->assertJsonMissingPath('rows');
++        Http::assertNothingSent();
++    }
++
++    public function test_read_audit_receipt_is_durable_encrypted_authenticated_and_replay_idempotent(): void
++    {
++        $requestId = (string) Str::uuid(); $eventId = (string) Str::uuid();
++        $metadata = ['environment' => 'Testing', 'checksum' => hash('sha256', 'synthetic read only'), 'counts' => ['rows' => 3], 'description' => 'Synthetic read observed at 2026-12-23T00:00:00Z'];
++        $job = new \App\Jobs\RecordClosingReadAudit($eventId, $requestId, $this->actor->id, 'closing.detail_viewed', $metadata);
++        $queue = new \Illuminate\Queue\DatabaseQueue(DB::connection(), 'jobs', 'reconciliation_display', 660);
++        $queue->setContainer(app()); $id = $queue->push($job);
++        $raw = DB::table('jobs')->where('id', $id)->value('payload'); $this->assertIsString($raw);
++        $this->assertStringNotContainsString($metadata['description'], $raw);
++        $this->assertStringNotContainsString($metadata['checksum'], $raw);
++        $payload = json_decode($raw, true);
++        $restored = unserialize(app('encrypter')->decrypt($payload['data']['command']), ['allowed_classes' => [\App\Jobs\RecordClosingReadAudit::class]]);
++        $this->assertInstanceOf(\App\Jobs\RecordClosingReadAudit::class, $restored);
++        $this->revoke('closing.view'); // Preserve evidence of a past permitted read.
++        $restored->handle(); $restored->handle();
++        $events = AuditEvent::where('entity_type', 'closing_read')->where('entity_id', $eventId)->get();
++        $this->assertCount(1, $events); $this->assertSame($requestId, $events[0]->request_id);
++        $this->assertEquals($metadata, $events[0]->after_data);
++        $this->assertTrue(app(AuditTrailService::class)->authenticate($events[0]->id));
++        $invalid = new \App\Jobs\RecordClosingReadAudit((string) Str::uuid(), $requestId, $this->actor->id, 'closing.financial_approval', $metadata);
++        $this->expectExceptionMessage('CLOSING_READ_AUDIT_INVALID'); $invalid->handle();
++    }
++
++    public function test_prepared_cash_detail_search_pages_and_journal_equal_canonical_without_source_rescans(): void
++    {
++        config(['closing.async_display' => true, 'queue.default' => 'database']);
++        $input = $this->closingFilters('cash-flow', ['start_month' => '2026-11']) + ['start' => '2026-11-01', 'end' => '2026-11-30', 'coa' => []];
++        $scope = ['ids' => $input['company_ids'], 'source_id' => null, 'environment' => 'Testing'];
++        $data = app(ClosingSource::class)->load($scope, $input['start'], $input['end'], 'IDR', 'cash-flow');
++        $report = app(ClosingReport::class)->build($data, $input);
++        $filters = [['target' => 'group:operating', 'page' => 1], ['target' => 'group:operating', 'page' => 2],
++            ['target' => 'group:operating', 'q' => 'Synthetic', 'page' => 1], ['target' => 'group:operating', 'q' => 'NoSuchExactJournal', 'page' => 1],
++            ['target' => 'item:'.$this->members[0]['s']->id.':RECEIPTS', 'page' => 1]];
++        $expected = array_map(fn ($f) => app(\App\Services\Closing\ClosingDetail::class)->page($data, $report, $input, $f), $filters);
++        $service = app(ClosingDisplay::class); $version = $service->version($this->actor, $input, $scope, 'report', []);
++        $ready = $service->read($this->actor, $input, $scope, 'report', [], true, $version);
++        $this->assertSame('READY', $ready['status'], $ready['code'] ?? '');
++        $store = app(\App\Services\Closing\ClosingCashDetailProjection::class);
++        $key = 'faros:closing:cash-detail:'.$version;
++        $encrypted = Cache::store('file')->get($key);
++        $this->assertIsString($encrypted); $this->assertStringNotContainsString('Synthetic', $encrypted);
++        $source = \Mockery::mock(ClosingSource::class)->makePartial(); $source->shouldNotReceive('load'); $source->shouldNotReceive('lines'); app()->instance(ClosingSource::class, $source);
++        foreach ($filters as $i => $filter) {
++            $result = $service->read($this->actor, $input, $scope, 'detail', $filter);
++            $this->assertSame('READY', $result['status']); $this->assertSame($expected[$i], $result['value']);
++        }
++        $this->assertSame($version, $service->version($this->actor, $input, ['environment' => 'Testing', 'source_id' => null, 'ids' => $scope['ids']], 'report', []));
++        $row = $expected[0]['rows'][0];
++        $journal = $service->read($this->actor, $input, $scope, 'journal', ['journal' => $row['journal'], 'journal_source' => $row['source_id']]);
++        $this->assertSame('READY', $journal['status']); $this->assertTrue($journal['value']['read_only']); $this->assertCount(2, $journal['value']['rows']);
++        $this->assertSame($row['journal'], $journal['value']['rows'][0]['journal']);
++        $this->assertNull($store->read(str_repeat('0', 64), $input, 'detail', $filters[0]));
++        $m = json_decode(\Illuminate\Support\Facades\Crypt::decryptString($encrypted), true);
++        Cache::store('file')->put($m['members'][0]['chunks'][0]['key'], 'corrupt', 60);
++        $this->assertNull($store->read($version, $input, 'detail', $filters[0]));
++        $this->revoke('closing.detail.view');
++        $this->expectException(AuthorizationException::class);
++        $service->read($this->actor, $input, $scope, 'detail', $filters[0]);
++    }
++
++    public function test_prepared_detail_does_not_survive_relevant_unsigned_row_append(): void
++    {
++        config(['closing.async_display' => true, 'queue.default' => 'database']);
++        $input = $this->closingFilters('cash-flow', ['start_month' => '2026-11']) + ['start' => '2026-11-01', 'end' => '2026-11-30', 'coa' => []];
++        $scope = ['ids' => $input['company_ids'], 'source_id' => null, 'environment' => 'Testing'];
++        $service = app(ClosingDisplay::class); $version = $service->version($this->actor, $input, $scope, 'report', []);
++        $this->assertSame('READY', $service->read($this->actor, $input, $scope, 'report', [], true, $version)['status']);
++        $m = $this->members[0]; $j = $m['objects']['JournalEntries'][6]; $j['JdtNum'] = 987654;
++        SapSnapshotRow::create($m['snapshot']->only(['sap_data_source_id', 'company_id', 'environment', 'company_db']) + ['sap_snapshot_id' => $m['snapshot']->id,
++            'object_type' => 'JournalEntries', 'source_key' => '987654', 'posting_date' => '2026-11-01', 'version_hash' => app(SnapshotEvidence::class)->hash($j), 'payload' => $j]);
++        $result = $service->read($this->actor, $input, $scope, 'detail', ['target' => 'group:operating', 'page' => 1]);
++        $this->assertSame('PREPARING', $result['status']); $this->assertNull($result['value']);
++        Queue::assertPushed(WarmClosingDisplay::class);
+     }
+ 
+     public function test_detail_and_journal_http_numeric_filters_use_canonical_cache_types(): void
+--- a/docs/architecture/CLOSING_REPORTS.md
++++ b/docs/architecture/CLOSING_REPORTS.md
+@@ -152,3 +152,50 @@
+ 
+ Evidence: [detail timeout recovery](../reviews/CLOSING_DETAIL_TIMEOUT_20261222.md). The signed engineering receipt does not certify official SAP report matching or Finance approval.
+ <!-- /CLOSING_DETAIL_TIMEOUT_20261222 -->
++
++
++<!-- CLOSING_DETAIL_FAST_20261223 -->
++## Closing movement detail performance ? 23 December 2026
++
++A local FAROS-only additive migration installs `closing_snapshot_read_generations`. AFTER INSERT/UPDATE/DELETE triggers on existing snapshot rows append the parent snapshot/source identity and a storage-mutation flag. UPDATE/DELETE of the generation log are rejected. Reader installation is gated by the completed migration plus the original immutable/storage schema contract. Relevant publication event COUNT/MAX and all-source storage-mutation COUNT/MAX replace repeated historical row/generation scans. COUNT is deliberate: a lower auto-ID transaction can commit after a higher one. Future-period INSERT events do not invalidate an earlier month; storage transitions still invalidate conservatively. Parent binding catches malformed child namespaces. No historical payload backfill is needed: the new code/version invalidates old displays and the original complete signed verification still runs before publication. A schema without the new contract retains the previous exact row-scan path.
++
++The existing managed report worker prepares an encrypted movement-detail projection with a successful Cash Flow report. The report and projection share the actor, normalized filter, complete current dependency version, namespace, financial rules and implementation hashes. Both are published only after the final fresh version/permission check. A ready item/group click, search, page or current-month original journal reads that projection, avoiding separate full-ledger jobs for every target/filter. Existing ClosingDetail arithmetic checks whole detail against report, filtered totals and page subtotals; internal transfers/Unallocated rules remain canonical. Original journal chunks include all current-month journal lines, including noncash counterparts, under the selected source.
++
++Chunks contain at most2MiB plaintext JSON each, a manifest at most8MiB and the complete projection at most64MiB; all are encrypted/authenticated with per-chunk SHA256 binding. A random build namespace and manifest-last publication prevent partial/chunk substitution reuse. Projection lifetime is4hours with a full fresh dependency/permission read before every request; the existing aggregate display lifetime remains15minutes. No version is cached across requests. Missing, corrupt, expired or superseded pieces return to canonical managed preparation without stale amounts. Oversized scopes retain the canonical path and do not make a valid report unavailable. Historical opening/closing-balance detail, P&L and Trend retain canonical detail preparation; this optimisation covers Cash Flow movement items/groups and their current-month journals.
++
++ClosingFactStore reuses one authenticated fact model only within BankDisplayReadScope's short repeatable-read metadata transaction. Source identity, runtime database and signing keys bind the memo; every write/connection/transaction change invalidates it. The transaction ends before financial scans/worker preparation. There is no cross-request/job facts memo. Composite selection fetches completed eligible runs once rather than finding the same run separately for every snapshot. Current ACL checks remain before any cached amount.
++
++```mermaid
++flowchart LR
++  Rows[Existing immutable snapshot rows] -->|parent-bound local triggers| G[Append-only Closing generations]
++  Actor[Fresh Closing and company rights] --> V[Current metadata and COUNT/MAX generation version]
++  G --> V
++  Original[Full original signed verification] --> Report[Existing managed report calculation]
++  Report --> Build[Encrypted monthly movement and journal chunks]
++  Build --> Final[Fresh final version check]
++  Final --> Manifest[Publish bound manifest and report]
++  V --> Detail[Item / group / search / page / journal GET]
++  Manifest --> Detail
++  Detail --> Math[Canonical exact totals and page arithmetic]
++```
++
++Migration42 affects only local FAROS read invalidation; it never changes SAP or journal values. Existing source/audit/business tables and unrelated display readers remain unchanged. Rollback reader hunks first; retain populated generation guards/history and use forward repair. The migration rejects dropping a populated generation log. Operational cold source authentication is distinct from ready-detail click latency. See `docs/reviews/CLOSING_DETAIL_FAST_20261223.md` and dated evidence for measured results and limits; no network SLA, official SAP matching or Finance approval follows from engineering latency tests.
++<!-- /CLOSING_DETAIL_FAST_20261223 -->
++
++
++### Successful read audit contention follow-up
++
++Native end-to-end retest identified a second independent delay: SMA journal HTTP11.898seconds with database10.503seconds overlapped a SAP publication holding the same actor row. SapSync's required actor lock and AuditTrailService's shared actor lock caused the successful read audit to wait; calculation and source verification were already ready. Neither financial publication locking nor the global signed audit service was changed.
++
++For asynchronous Closing reads with the existing database queue, ClosingController now persists a `RecordClosingReadAudit` job before returning successful view/detail/journal data. The job implements Laravel ShouldBeEncrypted, retains original request UUID/actor, an individual receipt UUID, observation time and the same allowlisted environment/checksum/counts. No transaction rows, partner, amount or credential enter its payload. Existing display worker appends to the same authenticated immutable audit chain. Per-receipt lock and authenticated replay check prevent duplicate append; five bounded attempts/backoff and existing failed_jobs retain failures. A revoked permission after the read does not erase legitimate past access. Event occurred_at remains append time, with original observed time in description. No best-effort afterResponse callback or skipped audit is used. A failed queue insertion prevents successful response. Synchronous mode and negative access/source/financial audits retain their original path.
++
++```mermaid
++flowchart LR
++  Allowed[Freshly authorized successful Closing read] --> Receipt[Encrypted durable existing jobs row]
++  Receipt --> Response[Return verified detail]
++  Receipt --> Worker[Existing display worker / bounded retries]
++  Worker --> Locks[Original actor and audit-head lock order]
++  Locks --> Audit[Original signed AuditEvent / original request UUID]
++```
++
++No additional table or worker/resource ceiling change accompanies this follow-up. Audit entity_type closing_read/entity_id receipt UUID distinguishes queued successful reads. The real controlled actor-row lock test is recorded separately from ordinary native browser timings. Initial5.758second MAP search and11.898second SMA journal failed observations are retained; they are not counted as passes. The application fix addresses actor/audit contention, while an arbitrary single-process development-server traffic queue is not a hard network SLA.
+--- a/docs/architecture/ERD_AND_DATA_DICTIONARY.md
++++ b/docs/architecture/ERD_AND_DATA_DICTIONARY.md
+@@ -316,3 +316,29 @@
+ <!-- KMK_LIQUIDITY_20261218 -->
+ 18Dec2026 additive bank_accounts metadata: liquidity_type varchar(20) default operating (operating/kmk), liquidity_version unsigned integer default1, liquidity_reference nullable varchar(500). No new table/FK/index/money column. Independent presentation version does not replace bank account/source identity version. Existing Company->BankAccount->ApprovedStatementSnapshot and CashWorkflow->CashSnapshot relationships unchanged; signed audit records designation old/new/type/version/rationale. See ../faros-v2/working-capital-budget/20-kmk-liquidity.md for diagram and exact management formulas.
+ <!-- /KMK_LIQUIDITY_20261218 -->
++
++
++<!-- CLOSING_DETAIL_GENERATIONS_20261223 -->
++## Closing detail read generations ? local FAROS, 23 December 2026
++
++Migration `2026_12_23_000001_add_closing_snapshot_read_generations` adds one append-only invalidation log. These are logical parent links derived by database triggers, not new foreign-key constraints or an alternative ledger.
++
++```mermaid
++erDiagram
++  sap_snapshots ||--o{ closing_snapshot_read_generations : logical_parent
++  sap_data_sources ||--o{ closing_snapshot_read_generations : logical_parent_source
++  sap_snapshots ||--o{ sap_snapshot_rows : existing_rows
++```
++
++| Field / index | Definition |
++| --- | --- |
++| id | Unsigned bigint auto-increment primary key; version uses COUNT plus MAX, not commit-order assumptions. |
++| sap_snapshot_id | UUID from the immutable parent snapshot. Indexed with id as closing_generation_snapshot. |
++| sap_data_source_id | Unsigned bigint from the parent snapshot, regardless of the child row's declared namespace. |
++| storage_mutation | Boolean false for row INSERT, true for UPDATE/DELETE. Source/flag/id index closing_generation_mutation. |
++| guards | closing_generation_u/d reject log UPDATE/DELETE; closing_rows_generation_i/u/d append within the originating transaction. Existing row immutability guards remain. |
++
++No historical backfill, business amount, credentials, customer data, finance approval or SAP change is stored here. New displays authenticate complete originals before publishing; the log then fences later changes. Relevant events and source mutation events are read by index. Logical old rows without events establish no independent proof. No new business relationship for the encrypted disposable detail chunks/manifests in existing file cache. Populated log down-migration is refused; forward repair preserves continuity.
++<!-- /CLOSING_DETAIL_GENERATIONS_20261223 -->
++
++Closing successful-read audit uses the existing jobs/failed_jobs and audit_events tables without new columns. RecordClosingReadAudit payload is encrypted; logical receipt UUID becomes audit_events.entity_id with entity_type=closing_read, while request_id preserves the original HTTP UUID. Observation time is sanitized description; append time remains occurred_at. This receipt is access-audit infrastructure and cannot approve or substantiate SAP financial data.
+--- a/docs/guides/CLOSING.md
++++ b/docs/guides/CLOSING.md
+@@ -256,3 +256,16 @@
+ 
+ Hasil, bukti, batas kinerja dan rollback: docs/reviews/CLOSING_PMI_PNL_20261223.md. Tidak ada SAP write-back atau perubahan approval.
+ <!-- /CLOSING_PMI_PNL_20261223 -->
++
++
++<!-- CLOSING_DETAIL_FAST_20261223 -->
++## Detail Cash Flow yang dipercepat ? 23 Desember 2026
++
++Buka Closing > Cash Flow, pilih periode dan SBU, lalu Terapkan. Setelah laporan siap, klik item/kelompok arus kas. Baris bulanan sekarang disiapkan bersama laporan, sehingga klik item lain, Cari, halaman berikutnya, dan Lihat Jurnal memakai hasil terverifikasi yang sama. Total Nilai Laporan tetap terpisah dari total pencarian dan subtotal halaman. Tampilan Green Premium serta klasifikasi Unallocated tidak berubah.
++
++Pemeriksaan source, perusahaan, environment, versi, mapping dan permission tetap dilakukan setiap permintaan. Jika data sumber berubah, izin dicabut, atau bagian data tersimpan rusak/kedaluwarsa, FAROS menyiapkan ulang data dan tidak menampilkan nominal lama. Persiapan sumber pertama kali tetap dapat memerlukan waktu; target lima detik diuji untuk isi detail setelah laporan/periode selesai disiapkan. Detail saldo historis, P&L dan Tren COA masih memakai persiapan kanonis sebelumnya. Scope yang melampaui batas penyimpanan detail juga memakai jalur kanonis; batas tersebut bukan alasan memotong transaksi.
++
++Pengelola lokal menggunakan migrator khusus `php scripts/migrate-closing-read-generations.php` (opsi `--testing` untuk database uji). Migrasi hanya menambah log perubahan lokal FAROS; jangan menambah query/konfigurasi atau menulis data SAP. Worker display existing tetap satu dan memuat kode baru secara kooperatif. PTI masih menunggu sumber SAP yang akan diproses pengguna. Kesiapan data/laporan tetap memerlukan ketentuan validasi Finance yang sudah dicatat; percepatan ini bukan status MATCHED terhadap laporan resmi SAP.
++<!-- /CLOSING_DETAIL_FAST_20261223 -->
++
++Pencatatan akses Closing yang berhasil kini masuk ke antrean database terenkripsi sebelum respons tampil. Worker display existing mencatatkannya ke rantai audit dengan ID permintaan dan waktu akses asli. Karena itu, entri akses dapat muncul sesaat kemudian pada Otorisasi & Audit. Jika terlambat, periksa worker display dan antrean gagal di Sistem; jangan menghapus antrean. Audit penolakan akses dan transaksi finansial tetap mengikuti proses sebelumnya.
+--- a/faros-app/app/Services/Closing/ClosingFactStore.php
++++ b/faros-app/app/Services/Closing/ClosingFactStore.php
+@@ -44,6 +44,14 @@
+ 
+     public function current(SapDataSource $source): ?ClosingAutomaticFacts
+     {
++        $key = hash('sha256', json_encode([$source->only(['id', 'company_id', 'environment', 'company_db', 'version', 'is_active']),
++            config('database.connections.mysql'), config('app.key'), config('app.previous_keys')], JSON_THROW_ON_ERROR));
++
++        return app(\App\Services\Reconciliation\BankDisplayReadScope::class)->remember('closing-facts:'.$key, fn () => $this->currentRead($source));
++    }
++
++    private function currentRead(SapDataSource $source): ?ClosingAutomaticFacts
++    {
+         if (! Schema::hasTable('closing_automatic_facts')) {
+             return null;
+         }
+@@ -51,21 +59,23 @@
+         if (! $f) {
+             return null;
+         }
++        $facts = $f->facts;
+         $event = AuditEvent::where('action', 'closing.automatic_facts_published')->where('entity_id', $f->id)->first();
+         if (! $source->is_active || $f->company_id !== $source->company_id || $f->environment !== $source->environment || $f->company_db !== $source->company_db
+-            || ($f->facts['source'] ?? null) !== $source->only(['id', 'company_id', 'environment', 'company_db', 'version', 'is_active'])
+-            || ! hash_equals($f->content_hash, hash('sha256', json_encode($f->facts, JSON_THROW_ON_ERROR))) || ! $event
++            || ($facts['source'] ?? null) !== $source->only(['id', 'company_id', 'environment', 'company_db', 'version', 'is_active'])
++            || ! hash_equals($f->content_hash, hash('sha256', json_encode($facts, JSON_THROW_ON_ERROR))) || ! $event
+             || $event->company_id !== $source->company_id || ($event->after_data['source_id'] ?? null) !== $source->id || ($event->after_data['version'] ?? null) !== $source->version
+             || ($event->after_data['checksum'] ?? null) !== $f->content_hash || ! app(AuditTrailService::class)->authenticate($event->id)) {
+             throw new DomainException('CLOSING_FACTS_INTEGRITY');
+         }
+ 
+-        return $f;
++        return $f->setRelation('closing_authenticated_facts', $facts);
+     }
+ 
+     public function currency(SapDataSource $source): ?string
+     {
+-        $facts = $this->current($source)?->facts;
++        $f = $this->current($source);
++        $facts = $f?->relationLoaded('closing_authenticated_facts') ? $f->getRelation('closing_authenticated_facts') : $f?->facts;
+         $code = $facts['reads']['CompanyService_GetAdminInfo']['body']['LocalCurrency'] ?? null;
+ 
+         return is_string($code) && preg_match('/^[A-Z]{3}$/D', $code) ? $code : null;
+--- a/faros-app/app/Http/Controllers/ClosingController.php
++++ b/faros-app/app/Http/Controllers/ClosingController.php
+@@ -60,7 +60,13 @@
+         // An incomplete selected month stays incomplete; never shorten a month silently.
+         $currencies = array_values(array_unique(array_filter(array_values(config('sap.local_currencies', [])))));
+         $sourceCurrencies = [];
+-        foreach (SapDataSource::whereIn('company_id', $scope['ids'])->where('environment', $scope['environment'])->where('is_active', true)->get() as $source) {
++        // Detail/journal already supply the report currency. Their source reader
++        // verifies it against authenticated facts before cache access. Building
++        // a second UI dropdown catalog here needlessly decrypted every source's
++        // facts again; only the report/default-currency path needs that catalog.
++        $currencySources = $detail && isset($v['currency']) ? []
++            : SapDataSource::whereIn('company_id', $scope['ids'])->where('environment', $scope['environment'])->where('is_active', true)->get();
++        foreach ($currencySources as $source) {
+             try {
+                 $local = app(ClosingFactStore::class)->currency($source);
+                 if ($local !== null) {
+@@ -172,8 +178,21 @@
+ 
+     private function audit(Request $r, string $action, array $state, array $counts, array $extra = []): void
+     {
++        $metadata = ['environment' => $state['scope']['environment'], 'checksum' => hash('sha256', json_encode([$state['input'], $state['report']['sources'] ?? [], $extra], JSON_THROW_ON_ERROR)), 'counts' => $counts];
++        if (config('closing.async_display') && config('queue.default') === 'database') {
++            // SAP publishes while holding the actor row. A synchronous access
++            // audit then waits for that unrelated publication, even with a ready
++            // detail. Persist an encrypted receipt before returning any data;
++            // the existing worker appends it to the same signed audit stream.
++            $metadata['description'] = 'Read observed at '.now('UTC')->format('Y-m-d\TH:i:s.u\Z');
++            \App\Jobs\RecordClosingReadAudit::dispatch((string) \Illuminate\Support\Str::uuid(), $r->attributes->get('request_id') ?? (string) \Illuminate\Support\Str::uuid(), $r->user()->id, $action, $metadata)
++                ->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
++            app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
++
++            return;
++        }
+         app(AuditTrailService::class)->append('closing', $action, 'closing_report', actorId: $r->user()->id,
+-            after: ['environment' => $state['scope']['environment'], 'checksum' => hash('sha256', json_encode([$state['input'], $state['report']['sources'] ?? [], $extra], JSON_THROW_ON_ERROR)), 'counts' => $counts]);
++            after: $metadata);
+     }
+ 
+     private function safeCode(DomainException $e): string

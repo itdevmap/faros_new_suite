@@ -1,0 +1,196 @@
+--- a/faros-app/app/Services/Closing/ClosingDefinition.php
++++ b/faros-app/app/Services/Closing/ClosingDefinition.php
+@@ -46,6 +46,7 @@
+         }
+         $this->journalRules($profile);
+         $profile['pl_name_policy'] = app(ClosingPnlNamePolicy::class)->forSource($source);
++        $profile['pl_confirmed_closing'] = app(ClosingPnlClosingPolicy::class)->forSource($source);
+         $profile['journal_balance_rule'] = app(ClosingJournalBalancePolicy::class)->forSource($source);
+         $profile['cash_flow']['journal_balance_rule'] = $profile['journal_balance_rule'];
+ 
+@@ -80,6 +81,9 @@
+     public function includePnlLine(array $line, array $profile): bool
+     {
+         $excluded = $this->journalRules($profile);
++        if (app(ClosingPnlClosingPolicy::class)->confirms($line, $profile['pl_confirmed_closing'] ?? null)) {
++            return false;
++        }
+         if (! $excluded) {
+             return true;
+         }
+--- a/faros-app/app/Services/Closing/ClosingSource.php
++++ b/faros-app/app/Services/Closing/ClosingSource.php
+@@ -158,6 +158,8 @@
+                 continue;
+             }
+             $lineIds = [];
++            $journalHash = ! empty($member['profile']['pl_confirmed_closing']['journals'][$key])
++                ? app(SnapshotEvidence::class)->hash($journal) : null;
+             // Historical lines still contribute exact balances and undergo the
+             // same shape/amount/journal checks. Report allocation is period-only.
+             $classify = $cashFlowStart === null || $date >= $cashFlowStart;
+@@ -173,7 +175,7 @@
+                 $debit = D::of($line['Debit'] ?? null, 'sap');
+                 $credit = D::of($line['Credit'] ?? null, 'sap');
+                 if ($accountCodes !== null && ! in_array($line['AccountCode'], $accountCodes, true)) { continue; }
+-                yield ['date' => $date, 'journal' => $key, 'line_id' => (string) $line['Line_ID'], 'code' => $line['AccountCode'],
++                yield ['date' => $date, 'journal' => $key, 'journal_hash' => $journalHash, 'line_id' => (string) $line['Line_ID'], 'code' => $line['AccountCode'],
+                     'debit' => $debit, 'credit' => $credit, 'net' => D::sub($debit, $credit),
+                     'document_type' => (string) ($journal['DocumentType'] ?? ''), 'original_journal' => $journal['OriginalJournal'] ?? null, 'document' => (string) ($journal['BaseReference'] ?? $journal['Number'] ?? ''),
+                     'partner' => (string) ($line['ShortName'] ?? ''), 'reference' => (string) ($line['Reference1'] ?? $journal['Reference'] ?? ''),
+--- a/faros-app/app/Services/Closing/ClosingDisplay.php
++++ b/faros-app/app/Services/Closing/ClosingDisplay.php
+@@ -117,6 +117,7 @@
+         }
+         $parts['ledger_history'] = hash_file('sha256', __DIR__.'/ClosingLedgerHistory.php');
+         $parts['pnl_name_policy'] = hash_file('sha256', __DIR__.'/ClosingPnlNamePolicy.php');
++        $parts['pnl_closing_policy'] = hash_file('sha256', __DIR__.'/ClosingPnlClosingPolicy.php');
+         $parts['cash_journal_index'] = hash_file('sha256', __DIR__.'/ClosingCashJournalIndex.php');
+         $parts['publication_integrity'] = hash_file('sha256', __DIR__.'/ClosingPublicationIntegrity.php');
+         $parts['publication_preparation'] = hash_file('sha256', __DIR__.'/ClosingPublicationPreparation.php');
+--- a/faros-app/app/Services/Closing/ClosingReport.php
++++ b/faros-app/app/Services/Closing/ClosingReport.php
+@@ -109,7 +109,7 @@
+                         'group' => $a['group'], 'type' => $a['type'], 'debit' => '0.0000', 'credit' => '0.0000',
+                         'movement' => '0.0000', 'previous_movement' => '0.0000', 'current_lines' => 0,
+                         'previous_lines' => 0, 'unknown_type_lines' => 0,
+-                        'journals' => ['current' => [], 'previous' => []]];
++                        'journals' => ['current' => [], 'previous' => []], 'confirmed_closing_journals' => []];
+                     $row = &$plActivity[$activityKey];
+                     $row['journals'][$inPeriod ? 'current' : 'previous'][(string) $line['journal']] = $line['date'];
+                     $movement = D::sub($line['credit'], $line['debit']);
+@@ -122,7 +122,9 @@
+                         $row['previous_movement'] = D::add($row['previous_movement'], $movement);
+                         $row['previous_lines']++;
+                     }
+-                    if (! is_string($line['original_journal'] ?? null) || $line['original_journal'] === '') {
++                    $confirmedClosing = app(ClosingPnlClosingPolicy::class)->confirms($line, $member['profile']['pl_confirmed_closing'] ?? null);
++                    if ($confirmedClosing) { $row['confirmed_closing_journals'][(string) $line['journal']] = true; }
++                    if (! $confirmedClosing && (! is_string($line['original_journal'] ?? null) || $line['original_journal'] === '')) {
+                         $row['unknown_type_lines']++;
+                     }
+                     unset($row);
+--- a/faros-app/resources/views/closing/pnl-activity.blade.php
++++ b/faros-app/resources/views/closing/pnl-activity.blade.php
+@@ -12,7 +12,10 @@
+ <p class="closing-caption" data-closing-pnl-categories-complete>Kategori seluruh akun beraktivitas sudah tersedia. P&amp;L final tetap mengikuti pemeriksaan kebutuhan data di atas, termasuk jenis jurnal untuk pengecualian jurnal penutup.</p>
+ @endif
+ <p class="closing-warning">Rincian berikut adalah <strong>mutasi mentah sebelum pengecualian jurnal penutup</strong>, bukan laba bersih atau P&amp;L final. Kredit − debit ditampilkan dengan tanda asli; beban umumnya negatif. Kebutuhan bukti yang masih tercantum harus dilengkapi sebelum KPI resmi dihitung. Akun bulan sebelumnya tetap ditampilkan agar penghambat pembanding dapat ditelusuri.</p>
+-<div class="closing-table-scroll"><table class="closing-matrix">
++@if($activity->contains(fn($a) => !empty($a['confirmed_closing_journals'])))
++<p class="closing-caption">Penutup terkonfirmasi: klasifikasi FAROS berdasarkan konfirmasi pengguna pada jurnal yang ditentukan; dikecualikan dari P&amp;L, tetap tampil dalam mutasi mentah. Jenis jurnal asli SAP tidak diubah.</p>
++@endif
++<div class="closing-table-scroll" style="max-height:520px;overflow:auto"><table class="closing-matrix">
+ <thead><tr><th>SBU / COA</th><th>Nama akun / kategori</th><th>No. Jurnal SAP (JdtNum)</th><th>Debit periode</th><th>Kredit periode</th><th>Kredit − debit periode</th><th>Kredit − debit bulan sebelumnya</th><th>Kesiapan laporan</th></tr></thead>
+ <tbody>
+ @foreach($activity as $a)
+@@ -22,7 +25,7 @@
+ <td data-closing-account-journals><div style="max-height:120px;overflow:auto;min-width:180px;white-space:normal">
+ @foreach(['current'=>'Periode laporan','previous'=>'Bulan pembanding'] as $period=>$label)
+ @if(!empty($a['journals'][$period]))<small>{{ $label }}</small>
+-@foreach($a['journals'][$period] as $journal=>$date)<span title="Tanggal posting {{ \Carbon\CarbonImmutable::parse($date)->format('d/m/Y') }}">{{ $journal }}</span>@unless($loop->last), @endunless @endforeach
++@foreach($a['journals'][$period] as $journal=>$date)<span title="Tanggal posting {{ \Carbon\CarbonImmutable::parse($date)->format('d/m/Y') }}">{{ $journal }}@if(!empty($a['confirmed_closing_journals'][$journal])) (penutup terkonfirmasi)@endif</span>@unless($loop->last), @endunless @endforeach
+ @endif
+ @endforeach
+ </div></td>
+--- a/faros-app/resources/views/closing/index.blade.php
++++ b/faros-app/resources/views/closing/index.blade.php
+@@ -54,7 +54,7 @@
+ @if($active==='profit-loss')
+ @include('closing.pnl-journal-references')
+ @endif
+-@if($active==='profit-loss'&&!$canRead&&!$report['issues']&&!empty($report['plActivity']))
++@if($active==='profit-loss'&&!$report['issues']&&!empty($report['plActivity']))
+ @include('closing.pnl-activity')
+ @endif
+ @if($active==='coa-trend')
+--- a/faros-app/config/closing.php
++++ b/faros-app/config/closing.php
+@@ -32,6 +32,8 @@
+     'pnl_name_default' => json_decode(env('APP_ENV') === 'testing' ? '[]' : env('FAROS_CLOSING_PNL_NAME_DEFAULT', '[]'), true),
+     // Explicit user/Finance authorization, authenticated and bound to one SAP source.
+     'pnl_name_rules' => json_decode(env('APP_ENV') === 'testing' ? '[]' : env('FAROS_CLOSING_PNL_NAME_RULES', '[]'), true),
++    // Signed exact-journal local confirmations; never a blanket unknown-type exclusion.
++    'confirmed_closing_journals' => json_decode(env('APP_ENV') === 'testing' ? '[]' : env('FAROS_CLOSING_CONFIRMED_JOURNALS', '[]'), true),
+     // Private deployment configuration, with signed exact-source Finance evidence.
+     // Empty means exact six-decimal balance for every source.
+     'journal_balance_rules' => json_decode(env('APP_ENV') === 'testing' ? '[]' : env('FAROS_CLOSING_JOURNAL_BALANCE_RULES', '[]'), true),
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -688,6 +688,67 @@
+         return $definition + ['audit_id' => $id];
+     }
+ 
++    private function confirmedClosingRule(SapDataSource $source, array $journals): array
++    {
++        $rule = ['source_id' => $source->id, 'company_id' => $source->company_id, 'source_version' => $source->version,
++            'environment' => $source->environment, 'company_db' => $source->company_db,
++            'finance_reference' => 'SYNTHETIC EXACT JOURNAL CONFIRMATION', 'journals' => []];
++        foreach ($journals as $journal) { $rule['journals'][(string) $journal['JdtNum']] = ['date' => substr($journal['ReferenceDate'], 0, 10), 'hash' => app(SnapshotEvidence::class)->hash($journal)]; }
++        $rule['audit_id'] = app(AuditTrailService::class)->append('closing', 'closing.pnl_closing_journals_confirmed', 'closing_policy', $source->id, $this->actor->id, $source->company_id,
++            after: ['checksum' => hash('sha256', json_encode($rule, JSON_THROW_ON_ERROR))]);
++
++        return $rule;
++    }
++
++    public function test_confirmed_closing_entries_restore_pnl_and_detail_while_raw_activity_remains_visible(): void
++    {
++        $closing = ['JdtNum' => 901, 'ReferenceDate' => '2026-11-30', 'OriginalJournal' => null,
++            'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => 'REV', 'Debit' => '250', 'Credit' => '0'],
++                ['Line_ID' => 1, 'AccountCode' => 'CASH', 'Debit' => '0', 'Credit' => '250']]];
++        $regular = array_replace($closing, ['JdtNum' => 902, 'OriginalJournal' => 'ttJournalEntry', 'ReferenceDate' => '2026-11-05',
++            'JournalEntryLines' => [['Line_ID' => 0, 'AccountCode' => 'REV', 'Debit' => '0', 'Credit' => '250'],
++                ['Line_ID' => 1, 'AccountCode' => 'CASH', 'Debit' => '250', 'Credit' => '0']]]);
++        $member = $this->member('CLOSE_CONFIRM', false, ['JournalEntries' => [$regular, $closing]]);
++        $query = ['company_ids' => [$member['c']->id], 'start_month' => '2026-11', 'end_month' => '2026-11'];
++        $before = $this->get($this->url('/closing', 'profit-loss', $query))->assertOk()->viewData('report');
++        $this->assertFalse($before['plReady']);
++        $rule = $this->confirmedClosingRule($member['s'], [$closing]);
++        config(['closing.confirmed_closing_journals' => [$member['s']->id => $rule]]);
++        $response = $this->get($this->url('/closing', 'profit-loss', $query))->assertOk()
++            ->assertSee('data-closing-pnl-activity', false)->assertSee('penutup terkonfirmasi');
++        $after = $response->viewData('report');
++        $this->assertTrue($after['plReady']);
++        $this->assertSame('250.0000', $after['metrics']['revenue']);
++        $this->assertSame('250.0000', $after['metrics']['net']);
++        $this->assertSame([], $after['plUnprovenJournals']);
++        $key = $member['s']->id.':REV';
++        $this->assertSame($before['plActivity'][$key]['movement'], $after['plActivity'][$key]['movement']);
++        $this->assertSame(0, $after['plActivity'][$key]['unknown_type_lines']);
++        $this->get($this->url('/closing/detail', 'profit-loss', $query + ['target' => 'group:revenue']))
++            ->assertOk()->assertJsonPath('report_total', '250.0000')->assertJsonCount(1, 'rows');
++        $lines = iterator_to_array(app(ClosingSource::class)->lines(app(ClosingSource::class)->load(
++            ['ids' => [$member['c']->id], 'source_id' => $member['s']->id, 'environment' => 'Testing'], '2026-11-01', '2026-11-30', 'IDR', 'profit-loss')['members'][0], '2026-11-30'));
++        $confirmed = array_values(array_filter($lines, fn($l) => $l['journal'] === '901'));
++        $this->assertNull($confirmed[0]['original_journal']);
++        Http::assertNothingSent();
++    }
++
++    public function test_confirmed_closing_policy_rejects_unsigned_tampered_and_stale_source_rules(): void
++    {
++        $source = $this->members[0]['s'];
++        $journal = ['JdtNum' => 901, 'ReferenceDate' => '2026-11-30', 'OriginalJournal' => null];
++        $rule = $this->confirmedClosingRule($source, [$journal]);
++        foreach (['audit_id' => (string) Str::uuid(), 'finance_reference' => 'CHANGED', 'source_version' => $source->version + 1,
++            'company_id' => $this->members[1]['c']->id, 'environment' => 'Production', 'company_db' => 'FOREIGN'] as $key => $value) {
++            config(['closing.confirmed_closing_journals' => [$source->id => array_replace($rule, [$key => $value])]]);
++            try { app(\App\Services\Closing\ClosingPnlClosingPolicy::class)->forSource($source); $this->fail('Invalid confirmation accepted'); }
++            catch (\DomainException $e) { $this->assertContains($e->getMessage(), ['CLOSING_PNL_CONFIRMATION_UNVERIFIED', 'CLOSING_PNL_CONFIRMATION_SOURCE_CHANGED']); }
++        }
++        config(['closing.confirmed_closing_journals' => [$source->id => $rule]]);
++        $this->assertNull(app(\App\Services\Closing\ClosingPnlClosingPolicy::class)->forSource($this->members[1]['s']));
++        Http::assertNothingSent();
++    }
++
+     public function test_global_name_default_covers_existing_and_later_created_companies_without_source_whitelists(): void
+     {
+         config(['closing.pnl_name_default' => $this->configuredGlobalPnlNames(), 'closing.pnl_name_rules' => []]);
+@@ -808,7 +869,7 @@
+         $id = $this->members[0]['c']->id;
+         $source = $this->members[0]['s'];
+         $query = ['company_ids' => [$id]];
+-        $this->get($this->url('/closing', 'profit-loss', $query))->assertOk()->assertDontSee('data-closing-pnl-activity', false);
++        $this->get($this->url('/closing', 'profit-loss', $query))->assertOk()->assertSee('data-closing-pnl-activity', false);
+         config(['closing.profiles.'.$source->id => null]);
+         $response = $this->get($this->url('/closing', 'profit-loss', $query))->assertOk()
+             ->assertSee('data-closing-pnl-activity', false)

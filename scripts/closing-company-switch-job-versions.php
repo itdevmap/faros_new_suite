@@ -1,0 +1,5 @@
+<?php
+require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if(PHP_SAPI!=='cli'||!$app->environment('local'))exit(2);$out=[];
+foreach(Illuminate\Support\Facades\DB::table('jobs')->where('queue',config('v2.display_queue'))->get() as $r){$p=json_decode($r->payload,true);if(($p['displayName']??'')!==App\Jobs\WarmClosingDisplay::class)continue;$j=unserialize($p['data']['command'],['allowed_classes'=>[App\Jobs\WarmClosingDisplay::class]]);$fresh=app(App\Services\Closing\ClosingDisplay::class)->version(App\Models\User::findOrFail($j->actorId),$j->input,$j->scope,$j->kind,$j->filter);$out[]=['id'=>$r->id,'input'=>$j->input,'scope'=>$j->scope,'queued_version'=>$j->version,'fresh_version'=>$fresh,'matches'=>hash_equals($j->version,$fresh)];}
+$dir=__DIR__.'/../docs/evidence/closing/2026-12-23/company-switch-01';file_put_contents($dir.'/job-version-'.gmdate('His').'.json',json_encode($out,JSON_PRETTY_PRINT));echo json_encode($out,JSON_PRETTY_PRINT);

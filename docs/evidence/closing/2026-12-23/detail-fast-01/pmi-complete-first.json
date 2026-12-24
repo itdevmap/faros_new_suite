@@ -1,0 +1,59 @@
+{
+    "at": "2026-12-23T06:29:51+00:00",
+    "company_id": 3,
+    "source_id": 3,
+    "context": "global",
+    "query": {
+        "tab": "cash-flow",
+        "end_month": "2026-11",
+        "company_ids": [
+            3
+        ],
+        "currency": "IDR",
+        "target": "item:3:109:out",
+        "page": 1
+    },
+    "elapsed_seconds": 4.43,
+    "status": 200,
+    "result": {
+        "count": 1,
+        "page": 1,
+        "pages": 1,
+        "report_total": "-93750000.0000",
+        "filtered_total": "-93750000.0000",
+        "page_subtotal": "-93750000.0000"
+    },
+    "database": {
+        "queries": 126,
+        "milliseconds": 590.07,
+        "slowest_query_fingerprints": {
+            "652de0b3cdc7493e60700cc207e19716a7c0e457e2fe47158535c28a7e86b445": {
+                "count": 6,
+                "milliseconds": 208.29999999999998,
+                "shape": "select * from `closing_automatic_facts` where `sap_data_source_id` = ? and `source_version` = ? order by `collected_at` desc, `id` desc limit 1"
+            },
+            "df8a69dd2c69e30a6250ed0e327c2ce6b9ce2a8ef51d537347ec2031897c05b1": {
+                "count": 1,
+                "milliseconds": 55.63,
+                "shape": "select * from `audit_events` where `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `action` in (?, ?) order by `sequence` asc"
+            },
+            "c527cdbe43bd3e247561d5bbfd23b329888c8a1f81f676913fe69bba3ae3ffb5": {
+                "count": 1,
+                "milliseconds": 48.49,
+                "shape": "insert into `audit_events` (`id`, `sequence`, `request_id`, `actor_id`, `company_id`, `module`, `action`, `entity_type`, `entity_id`, `before_data`, `after_data`, `occurred_at`, `prev_hash`, `event_hash`) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            },
+            "8814356ce4cece04103b1a9c286f226f9521bd4de51058595d2e8ebb23bf172f": {
+                "count": 20,
+                "milliseconds": 35.84,
+                "shape": "select exists(select * from `users` where `users`.`id` = ? and `is_active` = ?) as `exists`"
+            },
+            "496c51cb939b62c7e734f4b5fc1409015306bc11b6d9e99a897d595fb98af97b": {
+                "count": 11,
+                "milliseconds": 20.770000000000003,
+                "shape": "select `permissions`.`is_global` from `permissions` inner join `role_permissions` on `permissions`.`id` = `role_permissions`.`permission_id` inner join `roles` on `roles`.`id` = `role_permissions`.`role_id` inner join `user_roles` on `roles`.`id` = `user_roles`.`role_id` where `user_roles`.`user_id` = ? and `roles`.`is_active` = ? and `permissions`.`code` = ? limit 1"
+            }
+        }
+    },
+    "private_body": "closing-detail-fast/pmi-complete-first.json",
+    "sap_http_requests": 0
+}

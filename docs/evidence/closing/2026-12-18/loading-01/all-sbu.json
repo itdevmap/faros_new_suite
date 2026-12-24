@@ -1,0 +1,52 @@
+{
+    "at": "2026-12-18T06:27:20+00:00",
+    "provenance": "Actual local actor-authorized controller + existing managed worker; no HTTP browser SLA or official report match.",
+    "sap_http": 0,
+    "steps": [
+        {
+            "stage": "initial",
+            "status": "READY",
+            "seconds": 2.543701171875
+        },
+        {
+            "stage": "reload",
+            "status": "READY",
+            "seconds": 2.5852391719818115
+        },
+        {
+            "stage": "same_source_new_revision",
+            "status": "READY",
+            "seconds": 1.872406005859375
+        }
+    ],
+    "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+            1,
+            2,
+            3,
+            4
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+    },
+    "report": {
+        "issues": [
+            {
+                "company": "PTI",
+                "code": "SOURCE_MISSING"
+            }
+        ],
+        "cfReady": false,
+        "netCash": null,
+        "opening": null,
+        "closing": null
+    },
+    "private_html": "closing-loading-qa\/all-sbu"
+}

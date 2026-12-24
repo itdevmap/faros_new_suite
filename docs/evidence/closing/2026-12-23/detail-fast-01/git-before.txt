@@ -1,0 +1,292 @@
+ M 00_START_HERE/README.md
+ M START_FAROS_APP.ps1
+ M docs/CODEX_READ_FIRST.md
+ M docs/CURRENT_PHASE.md
+ M docs/DECISION_LOG.md
+ M docs/HANDOVER_LOG.md
+ M docs/architecture/ERD_AND_DATA_DICTIONARY.md
+ M docs/architecture/WEEKLY_BUDGET_DESIGN.md
+ M docs/evidence/excel-auto/2026-12-12/synthetic-mapping.html
+ M docs/guides/INITIAL_ACCESS_RECOVERY.md
+ M docs/ui-reference/verification/budget-mingguan-actual.png
+ M docs/ui-reference/verification/budget-vs-actual-actual.png
+ M docs/ui-reference/verification/funding-holding-actual.png
+ M docs/ui-reference/verification/laporan-actual.png
+ M docs/ui-reference/verification/ringkasan-actual.png
+ M faros-app/app/Http/Controllers/GlobalSourceController.php
+ M faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
+ M faros-app/app/Http/Middleware/ApplyGlobalSource.php
+ M faros-app/app/Models/SapSnapshot.php
+ M faros-app/app/Providers/AppServiceProvider.php
+ M faros-app/app/Services/ApprovalPolicy.php
+ M faros-app/app/Services/GlobalSourceContext.php
+ M faros-app/app/Services/PermissionCatalog.php
+ M faros-app/app/Services/Reconciliation/DocumentWorkspaceDisplay.php
+ M faros-app/app/Services/Reconciliation/SmartBankMatching.php
+ M faros-app/app/Services/Reconciliation/SnapshotEvidence.php
+ M faros-app/app/Services/Reporting/DashboardDisplayVersion.php
+ M faros-app/app/Services/Sap/SapClient.php
+ M faros-app/app/Services/Sap/SapPolicy.php
+ M faros-app/app/Services/Sap/SapSync.php
+ M faros-app/app/Services/WorkingCapital/CashConsolidation.php
+ M faros-app/app/Services/WorkingCapital/CashWorkflowService.php
+ M faros-app/app/Services/WorkingCapital/WeeklyActual.php
+ M faros-app/app/Services/WorkingCapital/WeeklyActualLink.php
+ M faros-app/app/Services/WorkingCapital/WeeklyFunding.php
+ M faros-app/app/Services/WorkingCapital/WeeklyOverview.php
+ M faros-app/app/Services/WorkingCapital/WeeklyPlanning.php
+ M faros-app/app/Services/WorkingCapital/WeeklyScopeReport.php
+ M faros-app/config/security.php
+ M faros-app/config/weekly_workspace.php
+ M faros-app/public/css/weekly-workspace.css
+ M faros-app/public/js/control-v3.js
+ M faros-app/public/js/operations-v3.js
+ M faros-app/public/js/v3-shell.js
+ M faros-app/public/js/weekly-invoice-search.js
+ M faros-app/public/js/weekly-workspace.js
+ M faros-app/resources/views/layouts/dashboard-v3.blade.php
+ M faros-app/resources/views/workspace/global-source-picker.blade.php
+ M faros-app/resources/views/workspace/pages/cash-consolidation.blade.php
+ M faros-app/resources/views/workspace/pages/weekly-workspace.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/actual.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/cutoff.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/editor.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/funding-positions.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/funding.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/invoices.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/overview.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/print.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/reports.blade.php
+ M faros-app/routes/console.php
+ M faros-app/routes/web.php
+ M faros-app/tests/Feature/DashboardVersionEfficiencyTest.php
+ M faros-app/tests/Feature/UserRoleEditingTest.php
+ M faros-app/tests/Feature/WeeklySingleTabTest.php
+ M faros-app/tests/Feature/WeeklyWorkspaceTest.php
+?? docs/architecture/CLOSING_AUTOMATIC_SYNC.md
+?? docs/architecture/CLOSING_REPORTS.md
+?? docs/evidence/closing/
+?? docs/evidence/kmk-liquidity/
+?? docs/evidence/web-access-recovery/
+?? docs/evidence/weekly-ar-ap-entry/
+?? docs/evidence/weekly-budget-latency/
+?? docs/evidence/weekly-budget-master/
+?? docs/evidence/weekly-global-apply/
+?? docs/evidence/weekly-inline-ar-ap/
+?? docs/evidence/weekly-installment-master/
+?? docs/evidence/weekly-pending-bootstrap/
+?? docs/faros-v2/working-capital-budget/
+?? docs/guides/CLOSING.md
+?? docs/guides/WEB_ACCESS_RECOVERY.md
+?? docs/reviews/CLOSING_ACTUAL_SCOPE_20261217.md
+?? docs/reviews/CLOSING_ACTUAL_VALIDATION_20261217.md
+?? docs/reviews/CLOSING_ALL_COMPANIES_20261222.md
+?? docs/reviews/CLOSING_AUTOMATIC_20261217.md
+?? docs/reviews/CLOSING_AUTOMATIC_SCOPE_20261217.md
+?? docs/reviews/CLOSING_BALANCES_20261218.md
+?? docs/reviews/CLOSING_CONNECTIVITY_20261218.md
+?? docs/reviews/CLOSING_DELIVERY_20261217.md
+?? docs/reviews/CLOSING_DETAIL_TIMEOUT_20261222.md
+?? docs/reviews/CLOSING_DISPLAY_RECOVERY_20261221.md
+?? docs/reviews/CLOSING_FINANCE_REVIEW_20261217.md
+?? docs/reviews/CLOSING_GLOBAL_LOADING_20261218.md
+?? docs/reviews/CLOSING_MENU_ACCESS_20261217.md
+?? docs/reviews/CLOSING_PROVISIONAL_20261217.md
+?? docs/reviews/CLOSING_PROVISIONAL_SCOPE_20261217.md
+?? docs/reviews/CLOSING_READINESS_20261217.md
+?? docs/reviews/CLOSING_REGRESSION_20261217.md
+?? docs/reviews/CLOSING_SAP_READONLY_PROPOSALS_20261217.md
+?? docs/reviews/CLOSING_SCOPE_20261217.md
+?? docs/reviews/WEB_ACCESS_RECOVERY_20261218.md
+?? "docs/ui-reference/FAROS Budget Mingguan Dashboard.png"
+?? docs/ui-reference/closing/
+?? docs/ui-reference/verification/kmk-budget-mingguan-actual.png
+?? docs/ui-reference/verification/kmk-cutoff-actual.png
+?? docs/ui-reference/verification/kmk-detail-actual.png
+?? docs/ui-reference/verification/kmk-funding-actual.png
+?? docs/ui-reference/verification/kmk-ringkasan-actual.png
+?? docs/ui-reference/verification/saldo-cut-off-actual.png
+?? faros-app/app/Console/
+?? faros-app/app/Http/Controllers/AccountLiquidityController.php
+?? faros-app/app/Http/Controllers/ClosingController.php
+?? faros-app/app/Http/Controllers/LoanScheduleController.php
+?? faros-app/app/Jobs/PrepareClosingPublication.php
+?? faros-app/app/Jobs/RefreshClosingSource.php
+?? faros-app/app/Jobs/WarmClosingDisplay.php
+?? faros-app/app/Jobs/WarmWeeklyBudget.php
+?? faros-app/app/Models/ClosingAutomaticFacts.php
+?? faros-app/app/Models/ClosingAutomaticSource.php
+?? faros-app/app/Models/ClosingCompositeSnapshot.php
+?? faros-app/app/Services/Closing/
+?? faros-app/app/Services/Sap/SapPublicationPurpose.php
+?? faros-app/app/Services/WorkingCapital/AccountLiquidity.php
+?? faros-app/app/Services/WorkingCapital/LoanSchedules.php
+?? faros-app/app/Services/WorkingCapital/WeeklyBankDetails.php
+?? faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
+?? faros-app/app/Services/WorkingCapital/WeeklyCashProjection.php
+?? faros-app/app/Services/WorkingCapital/WeeklyManualReceipts.php
+?? faros-app/config/closing.php
+?? faros-app/database/migrations/2026_12_17_000001_create_closing_automatic_sources.php
+?? faros-app/database/migrations/2026_12_17_000002_isolate_closing_publications.php
+?? faros-app/database/migrations/2026_12_18_000001_add_bank_account_liquidity_designation.php
+?? faros-app/public/css/closing.css
+?? faros-app/public/js/closing.js
+?? faros-app/public/js/weekly-budget-detail.js
+?? faros-app/public/js/weekly-loan-schedules.js
+?? faros-app/public/js/weekly-manual-receipts.js
+?? faros-app/resources/views/closing/
+?? faros-app/resources/views/workspace/pages/weekly/budget-drawer.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/budget-kpis.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/budget-overview.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/liquidity-settings.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/liquidity-summary.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/loan-schedules.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/manual-receipts.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/pending.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/planning-entry.blade.php
+?? faros-app/tests/Feature/AccountLiquidityTest.php
+?? faros-app/tests/Feature/ClosingReportTest.php
+?? faros-app/tests/Feature/LoanScheduleActualTest.php
+?? faros-app/tests/Feature/LoanScheduleTest.php
+?? faros-app/tests/Unit/AccountLiquidityTest.php
+?? faros-app/tests/Unit/ClosingActualValidationTest.php
+?? faros-app/tests/Unit/ClosingAutomaticTest.php
+?? faros-app/tests/Unit/ClosingCashJournalIndexTest.php
+?? faros-app/tests/Unit/ClosingCounterpartCashFlowTest.php
+?? faros-app/tests/Unit/ClosingDecimalTest.php
+?? faros-app/tests/Unit/ClosingDefinitionTest.php
+?? faros-app/tests/Unit/ClosingDisplayTest.php
+?? faros-app/tests/Unit/ClosingEngineTest.php
+?? faros-app/tests/Unit/ClosingLedgerHistoryTest.php
+?? faros-app/tests/Unit/ClosingMathTest.php
+?? faros-app/tests/Unit/ClosingPnlCandidatesTest.php
+?? faros-app/tests/Unit/ClosingSapMetadataReaderTest.php
+?? faros-app/tests/Unit/ClosingStorageCapacityTest.php
+?? faros-app/tests/Unit/ClosingTrendValidationTest.php
+?? faros-app/tests/Unit/ClosingUdfTest.php
+?? faros-app/tests/Unit/WeeklyCashProjectionTest.php
+?? scripts/closing-actual-preimages.py
+?? scripts/closing-actual-seal.php
+?? scripts/closing-actual-summary.py
+?? scripts/closing-actual-verify.php
+?? scripts/closing-all-company-browser.py
+?? scripts/closing-all-company-delivery.py
+?? scripts/closing-all-company-detail.php
+?? scripts/closing-all-company-final-read.php
+?? scripts/closing-all-company-mapping.php
+?? scripts/closing-all-company-probe.php
+?? scripts/closing-all-company-seal.php
+?? scripts/closing-all-company-state.php
+?? scripts/closing-all-company-validate.php
+?? scripts/closing-audit-actual.php
+?? scripts/closing-auto-api-version-probe.php
+?? scripts/closing-auto-cash-samples.php
+?? scripts/closing-auto-discover.php
+?? scripts/closing-auto-display-probe.php
+?? scripts/closing-auto-engineering-seal.php
+?? scripts/closing-auto-engineering-summary.py
+?? scripts/closing-auto-facts-inspect.php
+?? scripts/closing-auto-final-health.php
+?? scripts/closing-auto-final-tests.py
+?? scripts/closing-auto-group-schema.php
+?? scripts/closing-auto-origin-custom.php
+?? scripts/closing-auto-pnl-metadata.php
+?? scripts/closing-auto-precision-probe.php
+?? scripts/closing-auto-publish-facts.php
+?? scripts/closing-auto-purpose-probe.php
+?? scripts/closing-auto-reload-workers.php
+?? scripts/closing-auto-report-capabilities.php
+?? scripts/closing-auto-review-private.php
+?? scripts/closing-auto-review-summary.py
+?? scripts/closing-auto-runtime.php
+?? scripts/closing-auto-state.php
+?? scripts/closing-auto-test-privacy.php
+?? scripts/closing-balances-actual-audit.php
+?? scripts/closing-balances-browser.py
+?? scripts/closing-balances-cancel-diagnostic.php
+?? scripts/closing-balances-capacity.php
+?? scripts/closing-balances-capture.php
+?? scripts/closing-balances-cash-accounts.php
+?? scripts/closing-balances-existing-proofs.php
+?? scripts/closing-balances-failed-journals.php
+?? scripts/closing-balances-final-docs.py
+?? scripts/closing-balances-http-check.py
+?? scripts/closing-balances-index-audit.php
+?? scripts/closing-balances-integrity-warm.php
+?? scripts/closing-balances-managed-detail.php
+?? scripts/closing-balances-monitor.php
+?? scripts/closing-balances-operations.php
+?? scripts/closing-balances-profile.php
+?? scripts/closing-balances-projection-probe.php
+?? scripts/closing-balances-reload-worker.php
+?? scripts/closing-balances-runtime-health.php
+?? scripts/closing-balances-seal.php
+?? scripts/closing-balances-set-journal-rule.php
+?? scripts/closing-balances-summary.py
+?? scripts/closing-balances-verify-window.php
+?? scripts/closing-browser.py
+?? scripts/closing-connectivity-probe.php
+?? scripts/closing-definition-audit.php
+?? scripts/closing-definition-inspect.php
+?? scripts/closing-delivery-audit.php
+?? scripts/closing-detail-timeout-actual.php
+?? scripts/closing-detail-timeout-browser.py
+?? scripts/closing-detail-timeout-counts.php
+?? scripts/closing-detail-timeout-cursor-audit.php
+?? scripts/closing-detail-timeout-delivery.py
+?? scripts/closing-detail-timeout-probe.php
+?? scripts/closing-detail-timeout-runtime.php
+?? scripts/closing-detail-timeout-seal.php
+?? scripts/closing-detail-timeout-state.php
+?? scripts/closing-display-recovery-browser.py
+?? scripts/closing-display-recovery-detail.php
+?? scripts/closing-display-recovery-probe.php
+?? scripts/closing-display-recovery-related-browser.py
+?? scripts/closing-display-recovery-seal.php
+?? scripts/closing-display-recovery-state.php
+?? scripts/closing-engine-actual.php
+?? scripts/closing-global-loading-browser.py
+?? scripts/closing-live-definitions.php
+?? scripts/closing-live-metadata.php
+?? scripts/closing-loading-browser.py
+?? scripts/closing-loading-runtime.php
+?? scripts/closing-metadata-details.php
+?? scripts/closing-readiness-audit.php
+?? scripts/closing-readiness-browser.py
+?? scripts/closing-readiness-inspect.php
+?? scripts/closing-reconciliation.php
+?? scripts/closing-source-inspect.php
+?? scripts/closing-testing-processes.php
+?? scripts/install-closing-schedule.ps1
+?? scripts/kmk-liquidity-browser.py
+?? scripts/kmk-liquidity-db-state.php
+?? scripts/kmk-liquidity-runtime.php
+?? scripts/migrate-closing-automatic.php
+?? scripts/migrate-kmk-liquidity.php
+?? scripts/repair-faros-web.ps1
+?? scripts/run-closing-schedule.ps1
+?? scripts/test-faros-web-startup.ps1
+?? scripts/web-access-completion.php
+?? scripts/web-access-delivery.py
+?? scripts/web-access-handover.py
+?? scripts/web-access-verification.py
+?? scripts/web-access-worker-reload.php
+?? scripts/weekly-ar-ap-entry-audit.php
+?? scripts/weekly-ar-ap-entry-browser.py
+?? scripts/weekly-budget-latency-browser.py
+?? scripts/weekly-budget-latency-profile.php
+?? scripts/weekly-budget-master-audit.php
+?? scripts/weekly-budget-master-before.py
+?? scripts/weekly-budget-master-browser.py
+?? scripts/weekly-budget-master-evidence.py
+?? scripts/weekly-budget-master-runtime.php
+?? scripts/weekly-global-apply-browser.py
+?? scripts/weekly-global-apply-runtime.php
+?? scripts/weekly-inline-ar-ap-audit.php
+?? scripts/weekly-inline-ar-ap-browser.py
+?? scripts/weekly-installment-audit.php
+?? scripts/weekly-installment-browser.py
+?? scripts/weekly-installment-evidence.py
+?? scripts/weekly-installment-runtime.php
+?? scripts/weekly-pending-bootstrap-browser.py
+?? scripts/weekly-pending-bootstrap-runtime.php

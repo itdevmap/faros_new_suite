@@ -1,0 +1,503 @@
+--- a/docs/HANDOVER_LOG.md
++++ b/docs/HANDOVER_LOG.md
+@@ -1490,3 +1490,10 @@
+ 
+ ## WEEKLY_PENDING_BOOTSTRAP_20261218
+ User repeated spinner complaint traced to missing sidebar toggle on pending Blade: v3-shell NULL setAttribute aborts bootstrap before polling (reproduced 0 status GET). Pending header now includes toggle; shared trigger guarded as optional. Full production premium/control/operations browser bootstrap tested, not direct weekly mount.28 native Chrome checks PASS including PREPARING->READY automatic reload, mobile/sidebar, missing optional control and worker/network failure messages.2 focused feature tests/33assertions PASS. No finance/SAP/schema/cache-policy changes or phase advance. Manual/ownership/evidence/rollback: docs/faros-v2/working-capital-budget/24-weekly-pending-bootstrap.md. Ctrl+F5 once loads repaired markup/assets; preserve KMK/Closing/prior fixes.
++
++
++<!-- CLOSING_GLOBAL_LOADING_20261218 -->
++18 Dec 2026: user-requested Closing Global Apply/loading fix. Picker now sends return_page=closing; GlobalSourceController returns to closing.index with valid tab, preserving source/permission/revision guards and resetting old filters. Closing status uses one bounded fetch, stops on context change/three failures/about120s active wait, and READY navigates to exact prepared filters instead of default reload. Green CSS/calculations/worker policies unchanged; no migration/SAP HTTP or write/permission grant/phase/UAT change. Preserve all concurrent Weekly/KMK/global budget edits.
++
++60 focused unique tests/718 assertions PASS (Closing40/447, shared Global+Weekly14/241, display unit6/30); final Global2/48 is subset. Native Chrome41/41 with actual sanitized Blade/native shell and mocked context/status transport, accelerated timer; no browser-login/live-SAP/UAT claim. Desktop/mobile screenshots reviewed. Actual authorized managed MAP Nov2026 cold READY29.265s, reload READY30.429s, same-source reapply READY1.319s; netcash-1063656406.9100, opening/closing null. All4SBU prerequisites READY2.544s but PTI source missing, so consolidation remains N/A. No forced worker kill/queue purge/global cache flush. User should Ctrl+F5 once for updated JS. Full scope, provenance, failure history, manual, diagram and rollback: docs/reviews/CLOSING_GLOBAL_LOADING_20261218.md; evidence docs/evidence/closing/2026-12-18/loading-01. Rollback only owned hunks/preimages, preserve publications/audit/other work.
++<!-- /CLOSING_GLOBAL_LOADING_20261218 -->
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -17,6 +17,7 @@
+ use App\Models\User;
+ use App\Services\AccessControl;
+ use App\Services\AuditTrailService;
++use App\Services\Closing\ClosingAccess;
+ use App\Services\Closing\ClosingActualAudit;
+ use App\Services\Closing\ClosingApiComparison;
+ use App\Services\Closing\ClosingAutomatic;
+@@ -482,6 +483,59 @@
+             $service->read($this->actor, $input, $scope);
+         } finally {
+             Cache::store('file')->forget($key);
++        }
++    }
++
++    public function test_global_apply_returns_to_each_closing_tab_and_never_forwards_old_filters(): void
++    {
++        foreach (array_keys(ClosingAccess::TABS) as $tab) {
++            $this->post('/context/source', ['source_choice' => 'sap:'.$this->members[0]['s']->id, 'return_page' => 'closing', 'return_tab' => $tab])
++                ->assertRedirect(route('closing.index', ['tab' => $tab]));
++            $page = $this->get(route('closing.index', ['tab' => $tab]))->assertOk();
++            $this->assertSame([$this->members[0]['c']->id], $page->viewData('input')['company_ids']);
++            $page->assertSee('name="return_page" value="closing"', false)->assertSee('data-report-url="'.route('closing.index').'"', false);
++        }
++        $this->post('/context/source', ['source_choice' => 'sap:'.$this->members[1]['s']->id, 'return_page' => 'closing', 'return_tab' => 'invalid-tab'])
++            ->assertRedirect(route('closing.index'));
++        $this->get('/closing')->assertOk()->assertViewHas('input', fn ($i) => $i['company_ids'] === [$this->members[1]['c']->id]);
++        $this->post('/context/source', ['source_choice' => 'preview', 'return_page' => 'closing', 'return_tab' => 'cash-flow'])->assertRedirect(route('dashboard'));
++        Http::assertNothingSent();
++    }
++
++    public function test_global_apply_cold_worker_status_reload_and_same_source_reapply_reuse_exact_ready_result(): void
++    {
++        config(['closing.async_display' => true, 'queue.default' => 'database']);
++        $first = $this->members[0];
++        $this->post('/context/source', ['source_choice' => 'sap:'.$first['s']->id, 'return_page' => 'closing', 'return_tab' => 'cash-flow'])
++            ->assertRedirect(route('closing.index', ['tab' => 'cash-flow']));
++        $url = route('closing.index', ['tab' => 'cash-flow']);
++        $page = $this->get($url)->assertOk()->assertViewHas('display', fn ($d) => $d['status'] === 'PREPARING');
++        $input = $page->viewData('input');
++        $scope = $page->viewData('scope');
++        $service = app(ClosingDisplay::class);
++        $version = $service->version($this->actor, $input, $scope, 'report', []);
++        $key = 'faros:closing:display:'.$version;
++        try {
++            $ready = $service->read($this->actor, $input, $scope, 'report', [], true, $version);
++            $this->assertSame('READY', $ready['status']);
++            $this->getJson('/closing/status?'.http_build_query($input))->assertOk()->assertJsonPath('status', 'READY');
++            $this->get('/closing?'.http_build_query($input))->assertOk()->assertViewHas('display', fn ($d) => $d['status'] === 'READY');
++            $oldRevision = session(GlobalSourceContext::KEY)['revision'];
++            Queue::fake();
++            $this->post('/context/source', ['source_choice' => 'sap:'.$first['s']->id, 'return_page' => 'closing', 'return_tab' => 'cash-flow'])->assertRedirect($url);
++            $this->assertNotSame($oldRevision, session(GlobalSourceContext::KEY)['revision']);
++            $this->get($url)->assertOk()->assertViewHas('display', fn ($d) => $d['status'] === 'READY');
++            Queue::assertNothingPushed();
++            $this->post('/context/source', ['source_choice' => 'sap:'.$this->members[1]['s']->id, 'return_page' => 'closing', 'return_tab' => 'cash-flow'])->assertRedirect($url);
++            $this->get($url)->assertOk()->assertViewHas('display', fn ($d) => $d['status'] === 'PREPARING');
++            Queue::assertPushed(WarmClosingDisplay::class, fn ($j) => $j->scope['ids'] === [$this->members[1]['c']->id]);
++            $this->getJson('/closing/status?'.http_build_query($input))->assertStatus(409);
++            $this->revoke('closing.cash_flow.view');
++            $this->get($url)->assertForbidden();
++            Http::assertNothingSent();
++        } finally {
++            Cache::store('file')->forget($key);
++            Cache::store('file')->forget('laravel_unique_job:'.WarmClosingDisplay::class.':'.$version);
+         }
+     }
+ 
+--- a/faros-app/resources/views/closing/index.blade.php
++++ b/faros-app/resources/views/closing/index.blade.php
+@@ -18,7 +18,7 @@
+ }
+ @endphp
+ <link rel="stylesheet" href="{{ asset('css/closing.css') }}?v={{ filemtime(public_path('css/closing.css')) }}">
+-<section class="closing" data-closing data-status-url="{{ route('closing.status') }}" data-detail-url="{{ route('closing.detail') }}" data-journal-url="{{ route('closing.journal') }}" data-detail-allowed="{{ $canDetail?'1':'0' }}">
++<section class="closing" data-closing data-report-url="{{ route('closing.index') }}" data-status-url="{{ route('closing.status') }}" data-detail-url="{{ route('closing.detail') }}" data-journal-url="{{ route('closing.journal') }}" data-detail-allowed="{{ $canDetail?'1':'0' }}">
+ <header class="closing-heading"><div><p>FAROS V2 <span>Closing</span></p><h1>Laporan Closing</h1><h2>{{ $label }}</h2></div><span class="closing-lock"><x-ui.icon name="shield" :size="15"/> SAP Business One · Read-only</span></header>
+ <nav class="closing-tabs" aria-label="Laporan Closing">@foreach($tabs as $key=>$name)<a href="{{ route('closing.index',array_replace($input,['tab'=>$key])) }}" @if($active===$key) aria-current="page" @endif><x-ui.icon :name="$key==='coa-trend'?'chart':($key==='cash-flow'?'coins':'layers')" :size="20"/>{{ $name }}</a>@endforeach</nav>
+ <form action="{{ route('closing.index') }}" method="get" class="closing-filters" data-closing-filters>
+--- a/faros-app/resources/views/workspace/global-source-picker.blade.php
++++ b/faros-app/resources/views/workspace/global-source-picker.blade.php
+@@ -12,7 +12,7 @@
+ @endphp
+ <form method="post" action="{{ route('context.update') }}" class="v3-global-source" data-global-source data-source-revision="{{ $globalContext['revision'] ?? '' }}" data-source-company="{{ $globalContext['company_id'] ?? '' }}" data-source-id="{{ $globalContext['source_id'] ?? '' }}" data-source-environment="{{ $globalContext['environment'] ?? '' }}" data-source-mode="{{ $globalContext['mode'] ?? '' }}">
+     @csrf
+-    <input type="hidden" name="return_page" value="{{ request()->routeIs('dashboard.bank-consolidation')?'dashboard-bank':(request()->routeIs('dashboard')?'dashboard':(request()->routeIs('workspace.show')?'workspace':(request()->routeIs('reports.index')?'reports':'context'))) }}">
++    <input type="hidden" name="return_page" value="{{ request()->routeIs('closing.*')?'closing':(request()->routeIs('dashboard.bank-consolidation')?'dashboard-bank':(request()->routeIs('dashboard')?'dashboard':(request()->routeIs('workspace.show')?'workspace':(request()->routeIs('reports.index')?'reports':'context')))) }}">
+     @if(request()->route('module'))<input type="hidden" name="return_module" value="{{ request()->route('module') }}">@endif
+     @if(is_string(request('tab')))<input type="hidden" name="return_tab" value="{{ request('tab') }}">@endif
+     <label class="v3-context-select"><x-ui.icon name="bank" :size="18"/><span>Perusahaan</span><select name="context_company_id" aria-label="Perusahaan global"><option value="">{{ ($dashboard2??false)?'Semua ('.$globalOptions['companies']->count().' perusahaan)':'Semua yang diizinkan' }}</option>@foreach($globalOptions['companies'] as $company)<option value="{{ $company->id }}" @selected(($globalContext['company_id']??null)===$company->id)>{{ $company->company_code }}</option>@endforeach</select></label>
+--- a/faros-app/public/js/closing.js
++++ b/faros-app/public/js/closing.js
+@@ -91,20 +91,39 @@
+         preparing.dataset.closingPreparationStopped = status;
+     }
+     if (preparing) {
+-        let polls=0;
++        let polls=0, failures=0, visibleWait=0, lastCheck=Date.now();
+         const poll=async()=>{
+             if(!page.isConnected)return;
+-            if(document.hidden){setTimeout(poll,5000);return;}
+-            if(++polls>120){stopPreparation('Batas waktu pemeriksaan tercapai. Gunakan Periksa kembali untuk melihat status terbaru.','WAIT_EXCEEDED');return;}
++            const now=Date.now();
++            if(document.hidden){lastCheck=now;setTimeout(poll,5000);return;}
++            visibleWait+=now-lastCheck;lastCheck=now;
++            if(++polls>24 || visibleWait>=120000){stopPreparation('Persiapan belum selesai dalam dua menit. Gunakan Periksa kembali untuk melihat status terbaru; pekerjaan worker tetap dilanjutkan.','WAIT_EXCEEDED');return;}
++            const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+             try{
+-                const status=await get(page.dataset.statusUrl,params(),new AbortController());
++                // One bounded status request per poll. Detail's 202 retry loop
++                // must not hide session redirects or retry a status indefinitely.
++                const response=await fetch(page.dataset.statusUrl+'?'+params(),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
++                if(response.redirected || [401,403,409,419,422].includes(response.status)){
++                    stopPreparation('Sesi, pilihan sumber, filter, atau hak akses berubah. Gunakan Periksa kembali dan terapkan ulang sumber yang berwenang.','CONTEXT_CHANGED');return;
++                }
++                if(!response.ok || !response.headers.get('Content-Type')?.includes('application/json'))throw new Error('STATUS_UNAVAILABLE');
++                const status=await response.json();
+                 if(!page.isConnected)return;
+-                if(status.status==='READY'){location.reload();return;}
++                if(status.status==='READY'){
++                    // Reload the exact prepared filters, even when Global Apply
++                    // arrived at /closing without explicit default query values.
++                    const target=new URL(page.dataset.reportUrl||location.pathname,location.href);target.search=params().toString();location.replace(target.href);return;
++                }
+                 if(status.status==='FAILED'||status.status==='WORKER_REQUIRED'){
+                     stopPreparation(status.status==='WORKER_REQUIRED'?'Worker persiapan belum tersedia. Gunakan Periksa kembali setelah layanan siap.':'Persiapan laporan gagal. Gunakan Periksa kembali untuk melihat kebutuhan sumber dan status terbaru.',status.status);
+                     return;
+                 }
+-            }catch{if(!page.isConnected)return;}
++                if(!['PREPARING','SUPERSEDED'].includes(status.status))throw new Error('STATUS_INVALID');
++                failures=0;
++            }catch{
++                if(!page.isConnected)return;
++                if(++failures>=3){stopPreparation('Status laporan tidak dapat diperiksa setelah tiga percobaan. Gunakan Periksa kembali; periksa sesi dan layanan FAROS bila berulang.','STATUS_UNAVAILABLE');return;}
++            }finally{clearTimeout(timer);}
+             setTimeout(poll,5000);
+         };
+         setTimeout(poll,5000);
+--- a/faros-app/app/Http/Controllers/GlobalSourceController.php
++++ b/faros-app/app/Http/Controllers/GlobalSourceController.php
+@@ -30,7 +30,7 @@
+ 
+     public function update(Request $request)
+     {
+-        $data = $request->validate(['source_choice' => ['required', 'string', 'max:80'], 'context_company_id' => ['nullable', 'integer', 'min:1'], 'return_page' => ['nullable', Rule::in(['dashboard', 'dashboard-bank', 'workspace', 'reports', 'context'])], 'return_module' => ['nullable', Rule::in(array_keys(config('faros.modules')))], 'return_tab' => ['nullable', 'string', 'max:80']]);
++        $data = $request->validate(['source_choice' => ['required', 'string', 'max:80'], 'context_company_id' => ['nullable', 'integer', 'min:1'], 'return_page' => ['nullable', Rule::in(['dashboard', 'dashboard-bank', 'workspace', 'reports', 'closing', 'context'])], 'return_module' => ['nullable', Rule::in(array_keys(config('faros.modules')))], 'return_tab' => ['nullable', 'string', 'max:80']]);
+         try {
+             $context = app(GlobalSourceContext::class)->select($request->user(), $data['source_choice'], isset($data['context_company_id']) ? (int) $data['context_company_id'] : null);
+         } catch (DomainException $error) {
+@@ -44,9 +44,15 @@
+ 
+         $page = $data['return_page'] ?? null;
+         $target = match ($page) {
+-            'dashboard-bank' => 'dashboard.bank-consolidation','dashboard' => 'dashboard','reports' => 'reports.index',default => $context['mode'] === 'preview' ? 'dashboard' : 'context.index'
++            'dashboard-bank' => 'dashboard.bank-consolidation','dashboard' => 'dashboard','reports' => 'reports.index',
++            'closing' => $context['mode'] === 'operational' ? 'closing.index' : 'dashboard',
++            default => $context['mode'] === 'preview' ? 'dashboard' : 'context.index'
+         };
+         $parameters = [];
++        if ($page === 'closing' && $context['mode'] === 'operational'
++            && isset(\App\Services\Closing\ClosingAccess::TABS[$data['return_tab'] ?? ''])) {
++            $parameters['tab'] = $data['return_tab'];
++        }
+         if ($page === 'workspace' && isset($data['return_module'])) {
+             $target = 'workspace.show';
+             $parameters['module'] = $data['return_module'];
+--- a/docs/guides/CLOSING.md
++++ b/docs/guides/CLOSING.md
+@@ -170,3 +170,16 @@
+ Penghitung progres backfill tidak lagi membatalkan hasil periode yang sudah diterbitkan. Snapshot selesai baru, perubahan source/mapping/fakta atau hak akses tetap membatalkan cache. Bukti actual lokal MAP Oktober: display READY 3.86 detik, controller/Blade READY HTTP200 4.45 detik, 148 jurnal Unallocated dengan total detail sama; ini benchmark satu pembacaan CLI berwenang, bukan SLA browser, UAT atau kecocokan report resmi SAP. Bukti `automatic-01/actual-display-probe.json`.
+ 
+ Kapasitas host lokal saat audit sekitar 8GB RAM dan 4,47GB disk kosong. `closing.automatic_min_free_bytes` menahan pengambilan histori berikutnya di bawah cadangan default 2GiB; alasan `CLOSING_STORAGE_RESERVE_REQUIRED`/`CLOSING_STORAGE_CAPACITY_UNPROVEN` mempertahankan plan dan retry. Pekerjaan SAP yang sudah mengantre dapat selesai. Tambahkan kapasitas volume penyimpanan/database melalui prosedur administrator bila diperlukan; jangan menghapus audit/snapshot atau menurunkan batas untuk memaksa backfill. Untuk deployment database di volume/server lain, kapasitas database juga wajib dipantau terpisah.
++
++
++<!-- CLOSING_GLOBAL_LOADING_20261218 -->
++## Perbaikan Terapkan Global dan pemeriksaan status (18 Desember)
++
++Muat ulang dengan Ctrl+F5 sekali untuk mengambil JavaScript terbaru. Terapkan Global dari Closing kini kembali ke Closing dan mempertahankan tab yang sah; pilihan rekening/COA/filter sumber lama tetap direset. Sumber sama dapat memakai hasil cache yang masih valid; nonce revisi sesi tetap diperiksa untuk operasi yang memerlukannya.
++
++Ketika hasil READY, halaman membuka filter persis yang disiapkan. Status sesi/sumber/izin berubah menghentikan animasi dengan petunjuk. Tiga kegagalan pemeriksaan berurutan atau sekitar dua menit polling aktif menghentikan animasi; worker tetap dapat menyelesaikan pekerjaan. Gunakan Periksa kembali setelah layanan siap. Jangan menafsirkan berhentinya animasi sebagai bukti laporan finansial lengkap.
++
++Uji lokal MAP November2026: cold READY sekitar29detik termasuk antrean, penerapan ulang sekitar1,3detik; bukan SLA browser. Semua SBU Production selesai memeriksa prasyarat sekitar2,5detik, tetapi PTI/SOURCE_MISSING membuat konsolidasi tetapN/A. Pilih MAP Production dan Oktober/November2026 untuk mutasi kas yang sudah tersedia. Saldo awal/akhir masih memerlukan histori lengkap; mapping dan official SAP reconciliation belum diterima.
++
++Lihat [laporan perbaikan, tes, screenshot dan rollback](../reviews/CLOSING_GLOBAL_LOADING_20261218.md). Tidak ada perubahan desain, schema, permission atau data SAP.
++<!-- /CLOSING_GLOBAL_LOADING_20261218 -->
+--- /dev/null
++++ b/scripts/closing-loading-runtime.php
+@@ -0,0 +1,71 @@
++<?php
++
++/** Authorized local display reproduction; no SAP reads or browser impersonation. */
++require __DIR__.'/../faros-app/vendor/autoload.php';
++$app = require __DIR__.'/../faros-app/bootstrap/app.php';
++$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
++if (PHP_SAPI !== 'cli' || ! $app->environment('local') || count($argv) < 2 || ! preg_match('/^[a-z0-9-]+$/D', $argv[1])) { exit(2); }
++$label = $argv[1];
++$choice = $argv[3] ?? 'sap:4';
++if (! preg_match('/^(?:sap:[1-9][0-9]*|faros:(?:Testing|Production))$/D', $choice)) { exit(2); }
++$query = [];
++if (isset($argv[2])) {
++    if (! preg_match('/^\d{4}-(?:0[1-9]|1[0-2])$/D', $argv[2])) { exit(2); }
++    $query = ['start_month' => $argv[2], 'end_month' => $argv[2]];
++}
++$dir = __DIR__.'/../docs/evidence/closing/2026-12-18/loading-01';
++if (is_file($dir.'/'.$label.'.json')) { exit(3); }
++$actor = App\Models\User::findOrFail(4);
++Illuminate\Support\Facades\Auth::setUser($actor);
++Illuminate\Support\Facades\Http::preventStrayRequests();
++view()->share('errors', new Illuminate\Support\ViewErrorBag);
++$private = 'closing-loading-qa/'.$label;
++$context = app(App\Services\GlobalSourceContext::class)->select($actor, $choice, null);
++$makeRequest = function (string $path, array $query = []) use ($app, $actor, &$context) {
++    $request = Illuminate\Http\Request::create(rtrim(config('app.url'), '/').$path, 'GET', $query);
++    $request->setUserResolver(fn () => $actor);
++    $request->setLaravelSession(app('session.store'));
++    $route = app('router')->getRoutes()->match($request); $route->bind($request); $request->setRouteResolver(fn () => $route);
++    $request->attributes->set('faros.context', $context);
++    $request->attributes->set('faros.scope_financial', true);
++    $app->instance('request', $request);
++    return $request;
++};
++$capture = function ($response, string $name) use ($private) {
++    $html = preg_replace('/(<meta name="csrf-token" content=")[^"]*/', '$1REDACTED', $response->getContent());
++    $html = preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/', '$1REDACTED', $html);
++    Illuminate\Support\Facades\Storage::disk('local')->put($private.'/'.$name.'.html', $html);
++};
++$out = ['at' => gmdate('c'), 'provenance' => 'Actual local actor-authorized controller + existing managed worker; no HTTP browser SLA or official report match.', 'sap_http' => 0, 'steps' => []];
++$started = microtime(true);
++$response = app(App\Http\Controllers\ClosingController::class)->index($makeRequest('/closing', $query));
++$state = $response->getOriginalContent()->getData();
++$input = $state['input'];
++$out['input'] = $input;
++$out['steps'][] = ['stage' => 'initial', 'status' => $state['display']['status'], 'seconds' => microtime(true)-$started];
++$capture($response, 'initial');
++echo json_encode(end($out['steps'])).PHP_EOL;
++for ($n = 0; $n < 80 && $state['display']['status'] === 'PREPARING'; $n++) {
++    usleep(500000);
++    $poll = app(App\Http\Controllers\ClosingController::class)->status($makeRequest('/closing/status', $input));
++    $body = $poll->getData(true);
++    if (($body['status'] ?? null) !== 'PREPARING') {
++        $out['steps'][] = ['stage' => 'status', 'status' => $body['status'], 'seconds' => microtime(true)-$started];
++        echo json_encode(end($out['steps'])).PHP_EOL;
++        $response = app(App\Http\Controllers\ClosingController::class)->index($makeRequest('/closing', $input));
++        $state = $response->getOriginalContent()->getData();
++        break;
++    }
++}
++$out['steps'][] = ['stage' => 'reload', 'status' => $state['display']['status'], 'seconds' => microtime(true)-$started];
++$capture($response, 'reload');
++$out['report'] = array_intersect_key($state['report'], array_flip(['cfReady','netCash','opening','closing','issues']));
++$context = app(App\Services\GlobalSourceContext::class)->select($actor, $choice, null);
++$start = microtime(true);
++$again = app(App\Http\Controllers\ClosingController::class)->index($makeRequest('/closing'));
++$againState = $again->getOriginalContent()->getData();
++$out['steps'][] = ['stage' => 'same_source_new_revision', 'status' => $againState['display']['status'], 'seconds' => microtime(true)-$start];
++$capture($again, 'global-applied');
++$out['private_html'] = $private;
++file_put_contents($dir.'/'.$label.'.json', json_encode($out, JSON_PRETTY_PRINT));
++echo json_encode($out, JSON_PRETTY_PRINT).PHP_EOL;
+--- /dev/null
++++ b/scripts/closing-loading-browser.py
+@@ -0,0 +1,59 @@
++"""Actual sanitized Blade + native shell navigation, mocked source/status transport only."""
++import ast, base64, json, os, re, subprocess, tempfile, time, urllib.request
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++OUT = ROOT / 'docs/evidence/closing/2026-12-18/loading-01'
++PRIVATE = ROOT / 'faros-app/storage/app/private/closing-loading-qa'
++tree = ast.parse((ROOT / 'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom)) or isinstance(n, ast.ClassDef) and n.name == 'CDP'], type_ignores=[]), '<cdp>', 'exec'), globals())
++profile = Path(tempfile.mkdtemp(prefix='faros-closing-loading-'))
++browser = subprocess.Popen([str(Path(os.environ.get('PROGRAMFILES', 'C:/Program Files')) / 'Google/Chrome/Application/chrome.exe'), '--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--remote-debugging-port=0', '--user-data-dir=' + str(profile), 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
++checks = []
++
++def markup(name):
++    html = (PRIVATE / name).read_text(encoding='utf8')
++    return re.sub(r'<script\b(?![^>]*type=["\']application/json["\'])[^>]*>.*?</script>', '', html, flags=re.S | re.I).replace('http://127.0.0.1:8872/', 'http://127.0.0.1:8871/')
++
++def check(name, value):
++    checks.append({'name': name, 'passed': bool(value)})
++
++def wait(expr, seconds=12):
++    end = time.monotonic() + seconds
++    while time.monotonic() < end:
++        if c.js(expr):
++            return True
++        time.sleep(.1)
++    return False
++
++try:
++    for _ in range(100):
++        try:
++            port = (profile / 'DevToolsActivePort').read_text().splitlines()[0]
++            break
++        except (OSError, IndexError):
++            time.sleep(.1)
++    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
++    c = CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type'] == 'page'))
++    raw_js = c.js
++    c.js = lambda expression: raw_js('(()=>eval(' + json.dumps(expression) + '))()')
++    c.call('Page.enable'); c.call('Runtime.enable')
++    c.call('Page.navigate', {'url': 'http://127.0.0.1:8871/login'})
++    time.sleep(.4)
++    c.call('Emulation.setDeviceMetricsOverride', {'width': 1440, 'height': 1000, 'deviceScaleFactor': 1, 'mobile': False})
++    c.call('Page.setDocumentContent', {'frameId': c.call('Page.getFrameTree')['frameTree']['frame']['id'], 'html': markup('before/initial.html')})
++    c.js('history.replaceState({},"","/closing");window.qaRequests=[];window.qaStatus="PREPARING";window.fetch=async(url,options={})=>{qaRequests.push({url:String(url),method:options.method||"GET"});if(String(url).includes("/closing/status?"))return new Response(JSON.stringify({status:qaStatus}),{headers:{"Content-Type":"application/json"}});throw Error("Unexpected network request")};const s=document.createElement("script");s.src="/js/premium.js?closing-loading-before";document.body.append(s);true')
++    wait('document.querySelector("#premium-shell")?.dataset.ready === "true" || document.querySelector("#premium-shell")?.dataset.ready === "error"')
++    time.sleep(6)
++    observed = c.js('({shell:document.querySelector("#premium-shell").dataset.ready,mounted:document.querySelector("[data-closing]").dataset.mounted||null,returnPage:document.querySelector("[name=return_page]").value,requests:qaRequests,stopped:document.querySelector("[data-closing-preparing]").dataset.closingPreparationStopped||null})')
++    check('native_shell_mounted_closing', observed['mounted'] == '1')
++    check('native_shell_started_status_polling', any('/closing/status?' in r['url'] for r in observed['requests']))
++    (OUT / 'browser-before.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': False})['data']))
++    (OUT / 'browser-before.json').write_text(json.dumps({'provenance': 'Actual sanitized Blade; native premium/control module boot; mocked status read, no auth session/financial request', 'observed': observed, 'checks': checks}, indent=2), encoding='utf8')
++    print(json.dumps({'observed': observed, 'checks': checks}))
++finally:
++    try:
++        c.call('Browser.close')
++    except Exception:
++        pass
++    browser.wait(timeout=15)
+--- /dev/null
++++ b/scripts/closing-global-loading-browser.py
+@@ -0,0 +1,105 @@
++"""Native Global Apply -> Closing shell lifecycle with actual sanitized Blade."""
++import ast, base64, json, os, re, subprocess, tempfile, time, urllib.parse, urllib.request
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parent.parent
++OUT = ROOT / 'docs/evidence/closing/2026-12-18/loading-01'
++PRIVATE = ROOT / 'faros-app/storage/app/private/closing-loading-qa/after'
++if (OUT / 'browser-final.json').exists():
++    raise RuntimeError('Preserve existing final browser evidence')
++tree = ast.parse((ROOT / 'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
++exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n, (ast.Import, ast.ImportFrom)) or isinstance(n, ast.ClassDef) and n.name == 'CDP'], type_ignores=[]), '<cdp>', 'exec'), globals())
++profile = Path(tempfile.mkdtemp(prefix='faros-closing-global-'))
++browser = subprocess.Popen([str(Path(os.environ.get('PROGRAMFILES', 'C:/Program Files')) / 'Google/Chrome/Application/chrome.exe'), '--headless=new', '--disable-gpu', '--disable-background-networking', '--no-first-run', '--remote-debugging-port=0', '--user-data-dir=' + str(profile), 'about:blank'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
++checks, REQUESTS, ERRORS = [], [], []
++
++def markup(name):
++    html = (PRIVATE / name).read_text(encoding='utf8')
++    return re.sub(r'<script\b(?![^>]*type=["\']application/json["\'])[^>]*>.*?</script>', '', html, flags=re.S | re.I).replace('http://127.0.0.1:8872/', 'http://127.0.0.1:8871/')
++
++def check(name, value):
++    checks.append({'name': name, 'passed': bool(value)})
++    if not value:
++        raise RuntimeError(name)
++
++def wait(expr, seconds=10):
++    end = time.monotonic() + seconds
++    while time.monotonic() < end:
++        try:
++            if c.js(expr):
++                return True
++        except RuntimeError:
++            pass  # An expected full READY navigation replaces the JS context.
++        time.sleep(.05)
++    return False
++
++def load(mode):
++    c.call('Page.navigate', {'url': 'http://127.0.0.1:8871/login'})
++    wait('document.readyState==="complete"')
++    c.call('Page.setDocumentContent', {'frameId': c.call('Page.getFrameTree')['frameTree']['frame']['id'], 'html': markup('initial.html')})
++    c.js('history.replaceState({},"","/closing");window.qaMode=' + json.dumps(mode) + ';window.qaRequests=[];window.qaReadyHtml=' + json.dumps(markup('global-applied.html')) + ';' + '''
++        const nativeTimer=window.setTimeout.bind(window);window.setTimeout=(fn,ms,...args)=>nativeTimer(fn,ms===5000?15:ms,...args);
++        window.fetch=async(url,options={})=>{
++            qaRequests.push({url:String(url),method:options.method||'GET'});
++            if((options.method||'GET')==='POST' && String(url).endsWith('/context/source')){
++                const r=new Response(qaReadyHtml,{headers:{'Content-Type':'text/html'}});
++                Object.defineProperty(r,'url',{value:location.origin+'/closing?tab=cash-flow'});return r;
++            }
++            if(String(url).includes('/closing/status?')){
++                if(qaMode==='403'||qaMode==='409'||qaMode==='503')return new Response('',{status:Number(qaMode)});
++                if(qaMode==='HTML')return new Response('<p>Session</p>',{headers:{'Content-Type':'text/html'}});
++                if(qaMode==='NETWORK')throw new TypeError('Connection unavailable');
++                return new Response(JSON.stringify({status:qaMode}),{headers:{'Content-Type':'application/json'}});
++            }
++            throw Error('Unexpected request');
++        };
++        const s=document.createElement('script');s.src='/js/premium.js?closing-global-lifecycle';document.body.append(s);true''')
++    return wait('document.querySelector("[data-closing]")?.dataset.mounted==="1"')
++
++try:
++    for _ in range(100):
++        try:
++            port = (profile / 'DevToolsActivePort').read_text().splitlines()[0]
++            break
++        except (OSError, IndexError):
++            time.sleep(.1)
++    pages = json.load(urllib.request.urlopen(f'http://127.0.0.1:{port}/json'))
++    c = CDP(next(p['webSocketDebuggerUrl'] for p in pages if p['type'] == 'page'))
++    raw_js = c.js
++    c.js = lambda expression: raw_js('(()=>eval(' + json.dumps(expression) + '))()')
++    c.call('Page.enable'); c.call('Runtime.enable'); c.call('Network.enable')
++    for width in [1440, 390]:
++        c.call('Emulation.setDeviceMetricsOverride', {'width': width, 'height': 1000, 'deviceScaleFactor': 1, 'mobile': False})
++        check(f'{width}_native_shell_mount', load('PREPARING'))
++        check(f'{width}_closing_return_target', c.js('document.querySelector("[name=return_page]").value==="closing"'))
++        c.js('document.querySelector("[data-global-source]").requestSubmit();true')
++        check(f'{width}_global_apply_displays_ready_result', wait('!document.querySelector("[data-closing-preparing]") && JSON.parse(document.querySelector("[data-closing-state]").textContent).ready'))
++        check(f'{width}_styles_loaded_after_partial_navigation', wait('[...document.querySelectorAll("link[rel=stylesheet]")].every(e=>!!e.sheet)'))
++        time.sleep(.15)
++        check(f'{width}_closing_route_preserved', c.js('location.pathname==="/closing"'))
++        check(f'{width}_one_context_post_only', c.js('qaRequests.filter(r=>r.method==="POST").length===1 && qaRequests.filter(r=>r.method==="POST").every(r=>r.url.endsWith("/context/source"))'))
++        check(f'{width}_no_page_overflow', c.js('document.documentElement.scrollWidth<=innerWidth+1'))
++        c.js('const note=document.createElement("div");note.textContent="ACTUAL BLADE / MOCKED NAVIGATION TRANSPORT / BUKAN BUSINESS UAT";note.style.cssText="position:fixed;bottom:0;right:0;background:#fff8df;padding:5px;font-size:9px;z-index:1000";document.body.append(note);true')
++        (OUT / f'global-closing-ready-{width}.png').write_bytes(base64.b64decode(c.call('Page.captureScreenshot', {'format': 'png', 'captureBeyondViewport': False})['data']))
++    for mode, expected, count in [('403', 'CONTEXT_CHANGED', 1), ('409', 'CONTEXT_CHANGED', 1), ('503', 'STATUS_UNAVAILABLE', 3), ('HTML', 'STATUS_UNAVAILABLE', 3), ('NETWORK', 'STATUS_UNAVAILABLE', 3), ('PREPARING', 'WAIT_EXCEEDED', 24)]:
++        check(mode + '_mounted', load(mode))
++        check(mode + '_loading_stops', wait('document.querySelector("[data-closing-preparing]")?.dataset.closingPreparationStopped===' + json.dumps(expected)))
++        check(mode + '_bounded_status_requests', c.js('qaRequests.filter(r=>r.url.includes("/closing/status?")).length') == count)
++        check(mode + '_animation_hidden', c.js('[...document.querySelectorAll("[data-closing-preparing] .closing-skeleton")].every(e=>e.hidden)'))
++    REQUESTS.clear()
++    load('READY')
++    check('ready_navigation_completed', wait('location.pathname==="/login"', 12))
++    targets = [urllib.parse.urlsplit(u) for u in REQUESTS if urllib.parse.urlsplit(u).path == '/closing' and urllib.parse.urlsplit(u).query]
++    check('ready_navigation_uses_exact_prepared_filters', any(urllib.parse.parse_qs(u.query).get('start_month') == ['2026-11'] and urllib.parse.parse_qs(u.query).get('end_month') == ['2026-11'] and urllib.parse.parse_qs(u.query).get('company_ids[]') == ['4'] for u in targets))
++    check('no_unhandled_javascript_errors', not ERRORS)
++    result = {'provenance': 'Actual authorized sanitized Blade with native premium/control/Closing modules. Context/status transport mocked; 5s polling timers accelerated. Real POST/middleware/worker are separate feature/runtime evidence. No real financial POST/SAP request/auth browser session.', 'checks': checks, 'errors': ERRORS}
++    (OUT / 'browser-final.json').write_text(json.dumps(result, indent=2), encoding='utf8')
++    print(json.dumps({'checks': len(checks), 'passed': sum(x['passed'] for x in checks)}))
++finally:
++    if not (OUT / 'browser-final.json').exists():
++        (OUT / 'browser-attempt.json').write_text(json.dumps({'checks': checks, 'errors': ERRORS}, indent=2), encoding='utf8')
++    try:
++        c.call('Browser.close')
++    except Exception:
++        pass
++    browser.wait(timeout=15)
+--- /dev/null
++++ b/docs/reviews/CLOSING_GLOBAL_LOADING_20261218.md
+@@ -0,0 +1,56 @@
++# Closing: Terapkan Global dan loading berulang
++
++18 Desember 2026. Perbaikan lokal terfokus atas permintaan pengguna; tidak membuka fase/gate atau memberi persetujuan finansial. Scope, ownership, acceptance dan rollback dicatat sebelum coding pada [scope.json](../evidence/closing/2026-12-18/loading-01/scope.json); preimage sembilan file dipertahankan. Pekerjaan Working Capital/KMK/global budget sebelumnya tidak ditimpa.
++
++## Penyebab dan perubahan
++
++Form sumber global pada route `/closing` sebelumnya mengirim `return_page=context`. GlobalSourceController belum mengenali Closing sebagai tujuan kembali. Klik Terapkan Global mengarahkan ke halaman konteks, bukan kembali ke laporan Closing. Bukti browser sebelum perbaikan mencatat returnPage=context, sedangkan worker dapat selesai secara terpisah. Form dan whitelist tujuan sekarang mengenali Closing; tab cash-flow/profit-loss/coa-trend yang sah dipertahankan. Filter sumber lama tidak diteruskan. Preview tetap menuju Dashboard dan otorisasi/perusahaan/environment/revisi sumber tidak dilonggarkan.
++
++Polling lama menelan error request tanpa menjelaskan sesi berubah atau layanan tidak tersedia. Pada READY ia memuat ulang URL asal, yang mungkin masih memakai default tanpa parameter laporan eksplisit. Polling kini membaca satu respons status per percobaan (timeout request15 detik), mendeteksi redirect/401/403/409/419/422 sebagai perubahan konteks, berhenti setelah tiga kegagalan berurutan, dan menghentikan animasi setelah sekitar120 detik waktu halaman terlihat atau24 polling. Batas diperiksa antar-request; request berjalan dapat menambah waktu tunggu sampai15 detik. Tab tersembunyi menunda polling. Pekerjaan worker tetap boleh selesai; tidak dibatalkan atau dihapus.
++
++Saat READY, browser membuka route laporan dengan filter persis dari laporan yang disiapkan. Ini mencegah default periode/filter dipilih ulang ketika membuka hasil. Periksa kembali tetap tersedia. Tidak ada perubahan CSS, tema, rumus finansial, mapping, ledger, worker policy, queue priority atau SAP. Perbaikan fungsional pada hidden return target dan data-report-url tidak mengubah desain Green Premium.
++
++Tidak ada capture transport dari sesi browser pribadi pengguna; penyebab HTTP spesifik pada sesi lama tidak diklaim telah dibuktikan. Dua cacat navigasi/error handling di atas direproduksi dan diuji. Hasil worker READY saja sebelumnya memang belum membuktikan alur browser selesai.
++
++## Pengujian dan hasil aktual
++
++| Pemeriksaan | Hasil | Bukti loading-01 |
++|---|---|---|
++| ClosingReportTest, seluruh tab/detail/izin/source/integrity + dua tes Global Apply baru | 40 PASS /447 assertions | closing-feature.xml |
++| GlobalSourceTest dan dua regresi Weekly Global Apply | 14 PASS /241 assertions | related-global.xml |
++| ClosingDisplayTest: scope, cache, expiry/tamper, permission | 6 PASS /30 assertions | display-unit.xml |
++| Global Apply setelah format final | 2 PASS /48 assertions; subset dari40, tidak dihitung lagi | global-final.xml |
++| Chrome native desktop1440/mobile390 | 41/41 checks PASS | browser-final.json |
++
++Total unik terfokus **60 tes/718 assertions lulus**, bukan pengulangan full application sweep dan bukan business UAT. Real HTTP POST context/redirect/middleware dilakukan pada Feature tests Testing DB, termasuk sumber yang sama dengan revisi baru tetap READY tanpa job baru, source switch mengantrekan scope baru, filter lama ditolak409, dan permission dicabut ditolak403. Preview, unauthorized source/company, stale revision dan modul lain tetap diuji GlobalSourceTest. Seluruh Feature suite DB berurutan.
++
++Chrome memuat Blade aktual tersanitasi dengan boot premium/control/Closing native. Transport POST konteks/status dimock dan timer polling5detik dipercepat; bukan login impersonation atau klaim browser HTTP live. Diuji partial navigation Global Apply menampilkan laporan tanpa spinner, tidak ada financial POST, sumber/route terjaga, status403/409/503/HTML/network failures berhenti, batas polling berhenti, serta READY menavigasi menggunakan filter yang tepat. Nol unhandled JS error. Screenshot [desktop](../evidence/closing/2026-12-18/loading-01/global-closing-ready-1440.png) dan [ponsel](../evidence/closing/2026-12-18/loading-01/global-closing-ready-390.png) telah ditinjau.
++
++Actual runtime berizin melalui controller dan managed worker existing, **nol SAP HTTP**:
++
++- MAP Production November2026: halaman cold PREPARING1,512detik; status READY pada29,265detik termasuk antrean; reload READY30,429detik; penerapan ulang sumber yang sama dengan revisi baru READY1,319detik. Net cash -1063656406.9100; opening/closing tetapnull. Bukti after.json. Ini pengukuran CLI/controller+queue, bukan SLA browser; variasi load lokal nyata. Pengukuran sebelum20detik dan setelah29detik memakai kondisi/filter berbeda dan tidak diklaim sebagai speedup perhitungan.
++- FAROS Production semua empat SBU, November2026: READY2,544detik dan penerapan ulang1,872detik, dengan kebutuhan data **PTI/SOURCE_MISSING**. Tidak mengantrekan penantian hanya untuk kekurangan sumber yang sudah diketahui. Nilai konsolidasi tetap N/A agar subtotal tiga perusahaan tidak diklaim lengkap. Bukti all-sbu.json.
++
++Percobaan pertama tes baru gagal karena import ClosingAccess pada test belum ditambahkan; diperbaiki, seluruh40 lulus. Percobaan browser pertama gagal assertion mobile sebelum stylesheet partial selesai dimuat; runner kemudian menunggu stylesheet terpasang, tanpa perubahan CSS, dan41checks lulus. Percobaan dan hasil akhir disimpan terpisah. PHP syntax lulus pada controller/test/helper; test terformat Pint. Node CLI tidak tersedia; parser/eksekusi JavaScript diverifikasi oleh Chrome native.
++
++## Scope file, relasi dan panduan
++
++Runtime yang berubah: GlobalSourceController.php, workspace/global-source-picker.blade.php, closing/index.blade.php (atribut URL saja), public/js/closing.js. Tes berubah hanya ClosingReportTest.php. Tambahan tiga helper diagnostik/browser, laporan ini, panduan dan append-only handover. ClosingDisplay/ClosingController, perhitungan/model, CSS dan module bisnis lain tidak diubah.
++
++Tidak ada migrasi/tabel/kolom atau relasi baru;37 migrasi existing saat pengecekan. Relasi data tetap menggunakan ERD existing, SAP publications asli dan cache tampilan turunan:
++
++```mermaid
++flowchart LR
++ A[Terapkan Global] --> B[Context berizin dan revisi baru]
++ B --> C[Redirect Closing dan tab sah]
++ C --> D[Scope serta cache diperiksa]
++ D --> E[Worker existing bila cold]
++ E --> F[Cache terenkripsi READY]
++ F --> G[Polling membuka filter yang sama]
++```
++
++Panduan: lakukan Ctrl+F5 sekali untuk memuat JavaScript terbaru. Pilih sumber/perusahaan global yang berwenang lalu Terapkan Global; halaman tetap di Closing. Untuk angka aktual yang tersedia, pilih MAP Production dan Oktober/November2026. Penerapan ulang sumber sama dapat memakai cache; sumber/periode baru perlu persiapan satu kali. Bila layanan/sesi gagal, pesan berhenti menggantikan animasi dan Periksa kembali tetap dapat digunakan.
++
++N/A karena PTI belum mempunyai sumber, mapping P&L/Unallocated, presisi historis atau opening history belum lengkap tetap merupakan kendala data; perbaikan loading tidak menyatakan laporan sudah terrekonsiliasi resmi dengan SAP. Tidak ada klaim SAP OFFICIAL REPORT MATCHED.
++
++Audit existing closing.viewed/display_prepared tetap aktif. Engineering completion bertanda tangan mengikat manifest file/bukti baru, tanpa grant/financial approval/UAT. Rollback hanya owned hunks sesuai preimages/patch setelah reverse-check; pertahankan seluruh audit/publications/jobs dan perubahan pihak lain. Tidak ada kill worker, purge queue, flush cache global, perubahan sumber SAP atau deployment production.

@@ -1,0 +1,16 @@
+{
+  "request": "Repeated long preparing after Terapkan Global on Budget Mingguan",
+  "ownership": [
+    "faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php",
+    "faros-app/tests/Feature/WeeklySingleTabTest.php"
+  ],
+  "impact": "Weekly Budget read cache, global source POST redirect and current form revision; no global source semantics changed",
+  "acceptance": [
+    "Same effective source repeated Apply reuses prepared budget with no extra job",
+    "Current revision remains required for mutations; fresh token rendered after reuse",
+    "Changed source/environment/actor/permissions/financial evidence invalidate or deny",
+    "Implicit/explicit default filters share data key",
+    "Actual local queue/reapply benchmark, focused tests and handover"
+  ],
+  "rollback": "Reverse owned hunks only against exact preimages. No migration/purge/financial or SAP mutation."
+}

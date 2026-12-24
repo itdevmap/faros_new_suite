@@ -5,7 +5,9 @@ export function mountWeeklyInvoiceSearch(box, {beforeRequest, beforeReplace, aft
     const input = filter?.elements.namedItem('search');
     if (!input || !status) return;
     let timer, generation = 0, active = false, queued = null, composing = false;
-    const results = () => box.querySelector('[data-weekly-invoice-results]');
+    const module=filter.elements.namedItem('invoice_module').value;
+    const selector='[data-weekly-invoice-results][data-module="'+module+'"]';
+    const results = () => box.querySelector(selector);
     const report = (text, error = false) => {
         status.textContent = text;
         status.classList.toggle('control-error', error);
@@ -30,12 +32,29 @@ export function mountWeeklyInvoiceSearch(box, {beforeRequest, beforeReplace, aft
             // A search with no edited draft never creates a financial workflow.
             await beforeRequest();
             if (job.id !== generation || !box.isConnected) return;
-            const response = await fetch(job.url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
+            let response = await fetch(job.url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
             if (job.id !== generation || !box.isConnected) return;
             if (!response.ok || response.redirected) throw Error('Pencarian belum berhasil. Periksa sesi/koneksi, lalu tekan Terapkan untuk mencoba kembali.');
-            const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            let page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            if (page.querySelector('[data-weekly-preparing]')) {
+                report('Menyiapkan halaman invoice melalui worker; pilihan draft dipertahankan.');
+                let ready = false;
+                for (let attempt = 0; attempt < 90; attempt++) {
+                    await new Promise(resolve => setTimeout(resolve, 3000));
+                    if (job.id !== generation || !box.isConnected) return;
+                    const progress = await fetch(job.url, {headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store'});
+                    if (!progress.ok || progress.redirected) throw Error('Sesi/sumber berubah. Muat ulang sebelum melanjutkan.');
+                    const state = await progress.json();
+                    if (state.status === 'WORKER_REQUIRED' || state.status === 'FAILED') throw Error('Worker belum menyelesaikan verifikasi. Pilihan draft tetap tersimpan; periksa kesehatan antrean.');
+                    if (state.status === 'READY') { ready = true; break; }
+                }
+                if (!ready) throw Error('Persiapan invoice belum selesai. Coba Terapkan kembali.');
+                response = await fetch(job.url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
+                if (!response.ok || response.redirected) throw Error('Halaman invoice belum tersedia.');
+                page = new DOMParser().parseFromString(await response.text(), 'text/html');
+            }
             if (job.id !== generation || !box.isConnected) return;
-            const next = page.querySelector('[data-weekly-invoice-results]');
+            const next = page.querySelector(selector);
             const previous = results();
             if (!next || !previous || ['account', 'module', 'run'].some(key => next.dataset[key] !== previous.dataset[key])) {
                 throw Error('Sumber invoice berubah. Muat ulang halaman sebelum melanjutkan.');
@@ -79,6 +98,9 @@ export function mountWeeklyInvoiceSearch(box, {beforeRequest, beforeReplace, aft
         if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
         event.preventDefault();
         event.stopImmediatePropagation();
+        if(link.closest('[data-weekly-invoice-results]')?.dataset.module!==module){
+            void beforeRequest().then(()=>{if(!box.isConnected)return;const next=document.createElement('a');next.href=link.href;next.dataset.premiumNav='';next.hidden=true;box.append(next);next.click();next.remove();}).catch(error=>report(error.message,true));return;
+        }
         request(new URL(link.href));
     }, true);
 }

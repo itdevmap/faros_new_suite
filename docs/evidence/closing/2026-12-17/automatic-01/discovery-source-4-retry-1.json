@@ -1,0 +1,59 @@
+{
+    "source": {
+        "id": 4,
+        "company_id": 4,
+        "environment": "Production",
+        "company_db": "MAP",
+        "version": 4,
+        "is_active": true
+    },
+    "at": "2026-12-17T13:44:50+00:00",
+    "private_artifact_id": "9ab6df5e-f1fa-413f-9669-2a7fcd768982",
+    "audit_id": "cf8d029b-37f6-462b-85d5-20213071ffff",
+    "reads": {
+        "(service document)": {
+            "status": "SOURCE DATA VERIFIED",
+            "method": "GET",
+            "fields": [
+                "odata.metadata",
+                "value"
+            ],
+            "row_count": 364,
+            "next_page": false
+        },
+        "CompanyService_GetCompanyInfo": {
+            "status": "VALIDATION BLOCKED",
+            "reason": "SAP_HTTP_400"
+        },
+        "CompanyService_GetAdminInfo": {
+            "status": "VALIDATION BLOCKED",
+            "reason": "SAP_HTTP_400"
+        },
+        "FinancialReportTemplates": {
+            "status": "VALIDATION BLOCKED",
+            "reason": "SAP_HTTP_400"
+        },
+        "SQLQueries": {
+            "status": "SOURCE DATA VERIFIED",
+            "method": "GET",
+            "fields": [
+                "value"
+            ],
+            "row_count": 0,
+            "next_page": false,
+            "queries": []
+        }
+    },
+    "candidate_entities": [
+        "U_GROUP_CASHFLOW",
+        "ReportFilter",
+        "JournalEntries",
+        "JournalEntryDocumentTypes",
+        "ReportTypes",
+        "TaxInvoiceReport",
+        "ChartOfAccounts",
+        "FinancialYears",
+        "CashFlowLineItems",
+        "SQLQueries"
+    ]
+}

@@ -7,9 +7,9 @@ export function mountShell(root) {
         const mobile=matchMedia('(max-width:760px)').matches;
         if(!mobile){root.classList.remove('v3-mobile-open');$('[data-v3-sidebar-scrim]').hidden=true;}
         sidebar.inert=mobile&&!root.classList.contains('v3-mobile-open');
-        trigger.setAttribute('aria-expanded',String(mobile?root.classList.contains('v3-mobile-open'):!root.classList.contains('v3-collapsed')));
+        trigger?.setAttribute('aria-expanded',String(mobile?root.classList.contains('v3-mobile-open'):!root.classList.contains('v3-collapsed')));
     }
-    function closeMobile(){root.classList.remove('v3-mobile-open');$('[data-v3-sidebar-scrim]').hidden=true;sync();trigger.focus();}
+    function closeMobile(){root.classList.remove('v3-mobile-open');$('[data-v3-sidebar-scrim]').hidden=true;sync();trigger?.focus();}
     function closeProfile(focus=false){$('#v3-profile-menu').hidden=true;$('[data-v3-profile-toggle]').setAttribute('aria-expanded','false');if(focus)$('[data-v3-profile-toggle]').focus();}
     root.addEventListener('click',event=>{
         const button=event.target.closest('button,a');if(!button)return;
@@ -17,7 +17,7 @@ export function mountShell(root) {
         else if(!button.closest('#v3-profile-menu'))closeProfile();
         if(button.matches('[data-v3-sidebar-toggle]')){
             if(matchMedia('(max-width:760px)').matches){root.classList.toggle('v3-mobile-open');$('[data-v3-sidebar-scrim]').hidden=!root.classList.contains('v3-mobile-open');sync();if(!sidebar.inert)root.querySelector('.v3-nav').focus();}
-            else{root.classList.toggle('v3-collapsed');sync();trigger.setAttribute('aria-label',root.classList.contains('v3-collapsed')?'Perluas navigasi':'Ciutkan navigasi');}
+            else{root.classList.toggle('v3-collapsed');sync();trigger?.setAttribute('aria-label',root.classList.contains('v3-collapsed')?'Perluas navigasi':'Ciutkan navigasi');}
         }
         if(button.matches('[data-v3-sidebar-scrim]'))closeMobile();
         if(button.matches('[data-v3-reference-toggle]')){event.preventDefault();const info=$('#v3-reference-info');info.hidden=!info.hidden;if(!info.hidden)info.scrollIntoView({block:'nearest'});}

@@ -1,0 +1,117 @@
+{
+    "at": "2026-12-17T12:17:42+00:00",
+    "companies": [
+        {
+            "id": 4,
+            "company": "MAP",
+            "sources": [
+                {
+                    "id": 4,
+                    "environment": "Production",
+                    "company_db": "MAP",
+                    "version": 4
+                }
+            ]
+        },
+        {
+            "id": 3,
+            "company": "PMI",
+            "sources": [
+                {
+                    "id": 3,
+                    "environment": "Production",
+                    "company_db": "PMI",
+                    "version": 4
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "company": "PTI",
+            "sources": []
+        },
+        {
+            "id": 1,
+            "company": "SMA",
+            "sources": [
+                {
+                    "id": 1,
+                    "environment": "Testing",
+                    "company_db": "SMA",
+                    "version": 3
+                },
+                {
+                    "id": 2,
+                    "environment": "Production",
+                    "company_db": "SMA",
+                    "version": 4
+                }
+            ]
+        }
+    ],
+    "permissions": [
+        {
+            "code": "closing.cash_flow.view",
+            "label": "closing.cash_flow.view",
+            "is_global": false
+        },
+        {
+            "code": "closing.coa_trend.view",
+            "label": "closing.coa_trend.view",
+            "is_global": false
+        },
+        {
+            "code": "closing.detail.view",
+            "label": "closing.detail.view",
+            "is_global": false
+        },
+        {
+            "code": "closing.profit_loss.view",
+            "label": "closing.profit_loss.view",
+            "is_global": false
+        },
+        {
+            "code": "closing.view",
+            "label": "closing.view",
+            "is_global": false
+        }
+    ],
+    "role_permissions": [
+        {
+            "role": "super_user",
+            "permission": "closing.cash_flow.view"
+        },
+        {
+            "role": "super_user",
+            "permission": "closing.coa_trend.view"
+        },
+        {
+            "role": "super_user",
+            "permission": "closing.detail.view"
+        },
+        {
+            "role": "super_user",
+            "permission": "closing.profit_loss.view"
+        },
+        {
+            "role": "super_user",
+            "permission": "closing.view"
+        }
+    ],
+    "sbu_limit": "User confirmed SBU per CompanyDB, no CostingCode dimension filter (17 Dec 2026).",
+    "financial_approval": false,
+    "reconciliation": {
+        "rows": 1433,
+        "counts": {
+            "MATCHED": 0,
+            "MISMATCH": 0,
+            "UNMAPPED": 829,
+            "DATA NOT AVAILABLE": 569,
+            "NEED CONFIRMATION": 35
+        },
+        "csv_sha256": "0cc2a7c28f62d5a7c501ff86971d8d3f970f37edbd801cde70dfeb3f8141d603",
+        "official_exports_available": false,
+        "consolidation": "No consolidated financial result accepted; incomplete mappings/source/currency; no intercompany elimination."
+    },
+    "audit_id": "ccededd1-19ad-436a-9e19-75af06b9b2c3"
+}

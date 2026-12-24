@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tests\Feature\GlobalSourceTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\GlobalSourceTest.php" tests="3" assertions="24" errors="1" failures="0" skipped="0" time="31.167130">
+    <testcase name="test_query_scope_excludes_other_source_in_same_company_and_old_mode_query_cannot_bypass" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\GlobalSourceTest.php" line="105" class="Tests\Feature\GlobalSourceTest" classname="Tests.Feature.GlobalSourceTest" assertions="14" time="18.365426"/>
+    <testcase name="test_unauthorized_cross_company_source_and_production_choices_do_not_change_context" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\GlobalSourceTest.php" line="128" class="Tests\Feature\GlobalSourceTest" classname="Tests.Feature.GlobalSourceTest" assertions="10" time="12.801704"/>
+    <testcase name="test_revoked_company_access_never_falls_back_to_simulation" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\GlobalSourceTest.php" line="152" class="Tests\Feature\GlobalSourceTest" classname="Tests.Feature.GlobalSourceTest" assertions="0" time="0.000000">
+      <error type="Illuminate\Database\DeadlockException">Tests\Feature\GlobalSourceTest::test_revoked_company_access_never_falls_back_to_simulation&#13;
+Illuminate\Database\DeadlockException: SQLSTATE[HY000]: General error: 1205 Lock wait timeout exceeded; try restarting transaction (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: insert into `permissions` (`code`, `label`, `is_global`) values (closing.view, closing.view, 0))
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:107
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:42
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\SecurityCatalog.php:15
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\ReconciliationFixture.php:61
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\GlobalSourceTest.php:33</error>
+    </testcase>
+  </testsuite>
+</testsuites>

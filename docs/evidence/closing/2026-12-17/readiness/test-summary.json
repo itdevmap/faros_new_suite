@@ -1,0 +1,283 @@
+{
+  "date": "2026-12-17 Asia/Jakarta",
+  "tests": 45,
+  "assertions": 312,
+  "failed": 0,
+  "browser_checks": 26,
+  "browser_failed": 0,
+  "screenshots": 3,
+  "financial_report_ready": false,
+  "business_uat_changed": false,
+  "cases": [
+    {
+      "id": "Tests\\Unit\\ClosingDefinitionTest::test_user_defaults_classify_revenue_and_cogs_with_exact_statement_signs",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDefinitionTest::test_conflicting_flags_are_rejected_instead_of_double_counted",
+      "assertions": 1,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDefinitionTest::test_later_source_rules_and_account_override_do_not_leak_to_another_source",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDefinitionTest::test_rules_can_be_disabled_without_falling_back_to_the_provisional_meaning",
+      "assertions": 1,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDefinitionTest::test_invalid_rules_and_unsupported_method_fail_closed",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDefinitionTest::test_direct_adapter_preserves_signed_cash_allocations_and_rejects_unproven_totals",
+      "assertions": 3,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingMathTest::test_null_and_zero_denominators_remain_na_and_negative_margins_are_valid",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingMathTest::test_operating_profit_excludes_financing_and_tax_and_consolidated_ratio_is_weighted",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingMathTest::test_cash_assignments_must_reconcile_and_unknown_classification_is_rejected",
+      "assertions": 2,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingEngineTest::test_parent_coa_includes_children_once_and_detail_reconciles_parent_and_group",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingEngineTest::test_balance_basis_requires_history_and_missing_member_prevents_whole_statement_ready",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingEngineTest::test_account_type_and_explicit_mapping_keep_native_identities_separate",
+      "assertions": 3,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingEngineTest::test_inconsistent_consolidation_basis_is_rejected",
+      "assertions": 1,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingEngineTest::test_unmapped_cash_assignment_and_ancestry_cycle_fail_closed",
+      "assertions": 2,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingEngineTest::test_source_reader_preserves_negative_reversal_and_rejects_duplicate_lines",
+      "assertions": 3,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingEngineTest::test_one_month_trend_uses_real_prior_month_and_missing_history_is_not_zero",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingEngineTest::test_source_reader_refuses_outside_snapshot_and_duplicate_journal",
+      "assertions": 2,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDisplayTest::test_cold_read_is_lightweight_and_dispatches_only_exact_scope",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDisplayTest::test_known_missing_prerequisite_returns_incomplete_without_payload_queue_or_worker",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDisplayTest::test_partial_trend_remains_async_while_incomplete_statement_skips_the_queue",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDisplayTest::test_encrypted_cache_requires_exact_version_and_fresh_clock",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDisplayTest::test_actor_source_currency_and_mapping_bind_separate_versions",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingDisplayTest::test_revoked_access_is_checked_before_cached_bytes_are_read",
+      "assertions": 2,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingUdfTest::test_confirmed_aliases_preserve_flags_without_inventing_a_cash_flow_formula",
+      "assertions": 8,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Unit\\ClosingUdfTest::test_unknown_flag_is_rejected_instead_of_becoming_false",
+      "assertions": 1,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_provisional_udf_rules_feed_report_and_drilldown_and_can_be_overridden_later",
+      "assertions": 24,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_statements_margins_and_cash_reconcile_with_exact_signed_details",
+      "assertions": 24,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_trend_keeps_every_coa_series_matrix_and_clicked_scope_exact",
+      "assertions": 14,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_detail_search_pages_totals_and_journal_are_read_only",
+      "assertions": 16,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_single_coa_per_sbu_mode_renders_distinct_company_series_and_confirmed_udf_facts",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_route_tab_detail_company_and_journal_permissions_are_enforced",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_revoked_sbu_inactive_user_and_cross_source_context_are_denied",
+      "assertions": 5,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_dates_interval_unknown_coa_and_detail_tampering_fail",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_malformed_global_scope_and_closing_filters_return_validation_errors",
+      "assertions": 7,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_missing_currency_period_mapping_and_cash_assignments_never_become_zero",
+      "assertions": 16,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_unknown_opening_and_source_version_change_stay_unavailable",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_permission_installation_is_additive_idempotent_and_grants_nobody",
+      "assertions": 4,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_async_missing_cash_mapping_is_explained_before_any_payload_scan_or_queue",
+      "assertions": 15,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_async_missing_member_blocks_statement_but_eligible_scope_still_queues",
+      "assertions": 9,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_async_cold_page_never_reads_payload_and_cached_result_rechecks_permissions_and_version",
+      "assertions": 14,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_negative_sap_reversal_debits_and_duplicate_journal_ids_are_checked",
+      "assertions": 2,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ClosingReportTest::test_capture_rendered_synthetic_tabs_for_browser_when_opted_in",
+      "assertions": 6,
+      "passed": true,
+      "evidence": "phpunit.xml"
+    },
+    {
+      "id": "Tests\\Feature\\GlobalSourceTest::test_query_scope_excludes_other_source_in_same_company_and_old_mode_query_cannot_bypass",
+      "assertions": 14,
+      "passed": true,
+      "evidence": "source-regression.xml"
+    },
+    {
+      "id": "Tests\\Feature\\GlobalSourceTest::test_unauthorized_cross_company_source_and_production_choices_do_not_change_context",
+      "assertions": 10,
+      "passed": true,
+      "evidence": "source-regression.xml"
+    },
+    {
+      "id": "Tests\\Feature\\GlobalSourceTest::test_revoked_company_access_never_falls_back_to_simulation",
+      "assertions": 9,
+      "passed": true,
+      "evidence": "source-regression-retry.xml"
+    }
+  ]
+}

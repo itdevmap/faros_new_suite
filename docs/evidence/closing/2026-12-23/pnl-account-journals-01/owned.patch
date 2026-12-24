@@ -1,0 +1,83 @@
+--- a/faros-app/app/Services/Closing/ClosingReport.php
++++ b/faros-app/app/Services/Closing/ClosingReport.php
+@@ -108,8 +108,10 @@
+                         'source_id' => $member['source']->id, 'key' => $key, 'code' => $a['code'], 'name' => $a['name'],
+                         'group' => $a['group'], 'type' => $a['type'], 'debit' => '0.0000', 'credit' => '0.0000',
+                         'movement' => '0.0000', 'previous_movement' => '0.0000', 'current_lines' => 0,
+-                        'previous_lines' => 0, 'unknown_type_lines' => 0];
++                        'previous_lines' => 0, 'unknown_type_lines' => 0,
++                        'journals' => ['current' => [], 'previous' => []]];
+                     $row = &$plActivity[$activityKey];
++                    $row['journals'][$inPeriod ? 'current' : 'previous'][(string) $line['journal']] = $line['date'];
+                     $movement = D::sub($line['credit'], $line['debit']);
+                     if ($inPeriod) {
+                         $row['debit'] = D::add($row['debit'], $line['debit']);
+--- a/faros-app/resources/views/closing/pnl-activity.blade.php
++++ b/faros-app/resources/views/closing/pnl-activity.blade.php
+@@ -13,12 +13,19 @@
+ @endif
+ <p class="closing-warning">Rincian berikut adalah <strong>mutasi mentah sebelum pengecualian jurnal penutup</strong>, bukan laba bersih atau P&amp;L final. Kredit − debit ditampilkan dengan tanda asli; beban umumnya negatif. Kebutuhan bukti yang masih tercantum harus dilengkapi sebelum KPI resmi dihitung. Akun bulan sebelumnya tetap ditampilkan agar penghambat pembanding dapat ditelusuri.</p>
+ <div class="closing-table-scroll"><table class="closing-matrix">
+-<thead><tr><th>SBU / COA</th><th>Nama akun / kategori</th><th>Debit periode</th><th>Kredit periode</th><th>Kredit − debit periode</th><th>Kredit − debit bulan sebelumnya</th><th>Kesiapan laporan</th></tr></thead>
++<thead><tr><th>SBU / COA</th><th>Nama akun / kategori</th><th>No. Jurnal SAP (JdtNum)</th><th>Debit periode</th><th>Kredit periode</th><th>Kredit − debit periode</th><th>Kredit − debit bulan sebelumnya</th><th>Kesiapan laporan</th></tr></thead>
+ <tbody>
+ @foreach($activity as $a)
+ <tr><th>{{ $a['company'] }}<small>{{ $a['code'] }}</small>
+ @if(in_array($a['company_id'],$trendCompanies,true))<a href="{{ route('closing.index',['tab'=>'coa-trend','start_month'=>$input['end_month'],'end_month'=>$input['end_month'],'company_ids'=>[$a['company_id']],'currency'=>$input['currency'],'coa'=>[$a['key']],'trend_mode'=>'sbu','interval'=>'monthly']) }}">Telusuri jurnal</a>@endif</th>
+ <td>{{ $a['name'] }}<small>{{ ClosingReport::PL_GROUPS[$a['group']] ?? 'Belum dipetakan' }}</small></td>
++<td data-closing-account-journals><div style="max-height:120px;overflow:auto;min-width:180px;white-space:normal">
++@foreach(['current'=>'Periode laporan','previous'=>'Bulan pembanding'] as $period=>$label)
++@if(!empty($a['journals'][$period]))<small>{{ $label }}</small>
++@foreach($a['journals'][$period] as $journal=>$date)<span title="Tanggal posting {{ \Carbon\CarbonImmutable::parse($date)->format('d/m/Y') }}">{{ $journal }}</span>@unless($loop->last), @endunless @endforeach
++@endif
++@endforeach
++</div></td>
+ <td>{{ M::money($a['current_lines'] ? $a['debit'] : null) }}</td>
+ <td>{{ M::money($a['current_lines'] ? $a['credit'] : null) }}</td>
+ <td>{{ M::money($a['current_lines'] ? $a['movement'] : null) }}</td>
+--- a/faros-app/tests/Unit/ClosingPnlActivityTest.php
++++ b/faros-app/tests/Unit/ClosingPnlActivityTest.php
+@@ -56,6 +56,43 @@
+         $this->assertSame(1, $r['plActivity']['7:COST']['unknown_type_lines']);
+         $this->assertSame(7, $r['plActivity']['7:COST']['company_id']);
+         $this->assertSame('source:7:COST', $r['plActivity']['7:COST']['key']);
++    }
++
++    public function test_account_journals_include_all_types_deduplicate_and_separate_periods_and_sources(): void
++    {
++        $current = $this->line('REV', '0', '10', 'ttJournalEntry');
++        $prior = $this->line('REV', '0', '20', null, '2026-10-31');
++        $prior['journal'] = '364141';
++        $closing = $this->line('REV', '0', '30', 'ttClosingBalance');
++        $closing['journal'] = '368126';
++        $other = $this->line('COST', '40', '0');
++        $other['journal'] = '999';
++        $r = $this->report([$current, $current, $prior, $closing, $other], [], 'profit-loss', true);
++        foreach ([7, 8] as $source) {
++            $this->assertSame([1 => '2026-11-03', 368126 => '2026-11-03'], $r['plActivity'][$source.':REV']['journals']['current']);
++            $this->assertSame([364141 => '2026-10-31'], $r['plActivity'][$source.':REV']['journals']['previous']);
++            $this->assertSame([999 => '2026-11-03'], $r['plActivity'][$source.':COST']['journals']['current']);
++            $this->assertSame('50.0000', $r['plActivity'][$source.':REV']['movement']);
++        }
++        $this->assertFalse($r['plReady']);
++        $this->assertNull($r['metrics']['net']);
++    }
++
++    public function test_account_activity_renders_journal_numbers_in_the_account_table(): void
++    {
++        $line = $this->line('REV', '0', '10');
++        $line['journal'] = '368126';
++        $r = $this->report([$line]);
++        $access = \Mockery::mock(\App\Services\Closing\ClosingAccess::class);
++        $access->shouldReceive('companies')->once()->andReturn([]);
++        app()->instance(\App\Services\Closing\ClosingAccess::class, $access);
++        request()->setUserResolver(fn () => new \App\Models\User);
++        $html = view('closing.pnl-activity', ['report' => $r, 'input' => ['currency' => 'IDR']])->render();
++        $this->assertStringContainsString('No. Jurnal SAP (JdtNum)', $html);
++        $this->assertStringContainsString('data-closing-account-journals', $html);
++        $this->assertStringContainsString('>368126</span>', $html);
++        $this->assertStringContainsString('Tanggal posting 03/11/2026', $html);
++        $this->assertStringContainsString('Periode laporan', $html);
+     }
+ 
+     public function test_unproven_journal_references_deduplicate_lines_preserve_sources_and_previous_period(): void

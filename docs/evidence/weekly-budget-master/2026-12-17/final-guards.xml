@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="3" assertions="24" errors="1" failures="0" skipped="0" time="18.396867">
+    <testsuite name="Feature" tests="3" assertions="24" errors="1" failures="0" skipped="0" time="18.396867">
+      <testsuite name="Tests\Feature\WeeklySingleTabTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" tests="2" assertions="21" errors="0" failures="0" skipped="0" time="3.406610">
+        <testcase name="test_invalid_plan_keeps_other_accounts_visible_without_certifying_forecast" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="113" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="6" time="1.830078"/>
+        <testcase name="test_prepared_workspace_worker_roundtrip_and_scope_invalidation" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklySingleTabTest.php" line="120" class="Tests\Feature\WeeklySingleTabTest" classname="Tests.Feature.WeeklySingleTabTest" assertions="15" time="1.576532"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\WeeklyWorkspaceTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php" tests="1" assertions="3" errors="1" failures="0" skipped="0" time="14.990257">
+        <testcase name="test_manual_receipt_actual_requires_matched_incoming_cash_and_rejects_native_ar" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php" line="142" class="Tests\Feature\WeeklyWorkspaceTest" classname="Tests.Feature.WeeklyWorkspaceTest" assertions="3" time="14.990257">
+          <error type="DomainException">Tests\Feature\WeeklyWorkspaceTest::test_manual_receipt_actual_requires_matched_incoming_cash_and_rejects_native_ar&#13;
+DomainException: STATEMENT_OVERLAP_CONFLICT
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:215
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:151
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:266
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:253
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:127
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\WorkingCapitalFixture.php:87
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\WeeklyWorkspaceTest.php:145</error>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

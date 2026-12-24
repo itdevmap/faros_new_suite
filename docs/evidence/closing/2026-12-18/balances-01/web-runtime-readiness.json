@@ -1,0 +1,60 @@
+{
+  "status": "HTTP_PUBLIC_ENDPOINTS_AVAILABLE",
+  "checks": [
+    {
+      "url": "http://127.0.0.1:8871/css/closing.css",
+      "result": "TIMEOUT",
+      "timeout_seconds": 5
+    },
+    {
+      "url": "http://127.0.0.1:8872/css/closing.css",
+      "result": "CONNECTION_FAILED",
+      "timeout_seconds": 5
+    }
+  ],
+  "observed_listener_port": 8871,
+  "observed_owner_ids": [
+    4628,
+    18052
+  ],
+  "cause": "Earlier timeout cause remains unproven. User confirmed service active; subsequent direct HTTP checks are recorded separately.",
+  "automatic_review": {
+    "action": "Start an isolated hidden PHP verification listener on configured local port8872",
+    "rejected": true,
+    "reason": "blocked by policy",
+    "command_executed": false
+  },
+  "existing_server_or_worker_stopped": false,
+  "environment_changed": false,
+  "browser_basis": "Actual authorized controller/managed display HTML, native assets served through temporary static-only loopback harness. No Laravel HTTP login/session/UAT pass.",
+  "required_action": "No replacement listener needed. Authenticated controller/display checks are separate from browser login and official SAP reconciliation.",
+  "recorded_at": "2026-12-18T10:25:04.571574+00:00",
+  "rechecked_at": "2026-12-18T14:39:11.722401+00:00",
+  "user_confirmed_url": "http://127.0.0.1:8871",
+  "rechecks": [
+    {
+      "path": "/login",
+      "method": "GET",
+      "http_status": "200",
+      "seconds": 1.353535,
+      "expected": "200",
+      "passed": true
+    },
+    {
+      "path": "/css/closing.css",
+      "method": "GET",
+      "http_status": "200",
+      "seconds": 0.027514,
+      "expected": "200",
+      "passed": true
+    },
+    {
+      "path": "/closing",
+      "method": "GET",
+      "http_status": "302",
+      "seconds": 0.389803,
+      "expected": "302",
+      "passed": true
+    }
+  ]
+}

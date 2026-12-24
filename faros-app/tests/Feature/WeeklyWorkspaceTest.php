@@ -26,6 +26,26 @@ class WeeklyWorkspaceTest extends TestCase
     protected function tearDown():void {C::setTestNow();parent::tearDown();}
     private function input(array $changes=[]):array {return array_replace(['bank_account_id'=>$this->account->id,'cutoff'=>'2026-11-02','week_start'=>'2026-11-09','base_id'=>null,'confirmed'=>true,'request_key'=>(string)Str::uuid(),'reason'=>'Synthetic weekly planning','minimum_cash'=>'10000','selections'=>[$this->line],'expenses'=>[['category'=>'salary','description'=>'Synthetic non AP payroll','amount'=>'25000.1250','date'=>'2026-11-10','priority'=>'High','non_ap'=>true]]],$changes);}
     private function approveWeekly(CashWorkflow $w):CashSnapshot {$s=app(WeeklyPlanning::class);$s->transition($this->maker,$w->id,'submit',1);$s->transition($this->reviewer,$w->id,'review',2);$s->transition($this->approver,$w->id,'approve',3);return CashSnapshot::where('cash_workflow_id',$w->id)->sole();}
+    public function test_manual_non_ar_receipts_use_same_plan_decimal_forecast_and_duplicate_guard():void
+    {
+        $service=app(WeeklyPlanning::class);$receipt=['category'=>'rental_receipt','reference'=>'RENT-QA-DEC','description'=>'Synthetic non-AR rental receipt','payee'=>'Synthetic tenant','date'=>'2026-11-10','amount'=>'7000.1250','non_ar'=>true];
+        $input=$this->input(['receipts'=>[$receipt]]);$plan=$service->save($this->maker,'weekly_plan',$input);$this->assertSame($plan->id,$service->save($this->maker,'weekly_plan',$input)->id);
+        $forecast=$service->forecast($this->maker,$plan);$this->assertSame('7000.1250',$forecast['other_receipt']);$this->assertSame('57000.3750',$forecast['receipts']);$this->assertSame('932000.2500',$forecast['before_funding']);
+        $overview=app(\App\Services\WorkingCapital\WeeklyOverview::class)->read($this->maker,['next_week'=>'2026-11-09','cutoff'=>'2026-11-02','companies'=>[['id'=>$this->company->id,'code'=>'SYNTHETIC_QA','rows'=>[['account_id'=>$this->account->id]]]]]);$this->assertSame($forecast['receipts'],$overview['totals']['receipts']);$this->assertSame('7000.1250',$overview['totals']['other_receipt']);
+        $daily=app(\App\Services\WorkingCapital\WeeklyCashProjection::class)->account($plan->week_start,'900000.0000',$plan->payload['data']);$this->assertSame($forecast['before_funding'],$daily['days'][6]['before_funding']);
+        $peer=$this->account->replicate();$peer->account_number='SYNTHETIC-SECOND-456789';$peer->account_hash=hash('sha256','SYNTHETIC-SECOND-456789');$peer->last_four='6789';$peer->gl_account='QA_SECOND_BANK_GL';$peer->save();
+        try{$service->save($this->maker,'weekly_plan',$this->input(['bank_account_id'=>$peer->id,'selections'=>[],'receipts'=>[$receipt]]));$this->fail('Manual receipt duplicated across bank accounts');}catch(\DomainException $e){$this->assertSame('CASH_PLAN_DUPLICATE',$e->getMessage());}
+        $this->assertSame(0,CashWorkflow::where('bank_account_id',$peer->id)->count());
+        try{$service->save($this->maker,'weekly_plan',$this->input(['base_id'=>$plan->id,'receipts'=>[$receipt+['invoice_key'=>'AR-CANNOT-DUPLICATE']]]));$this->fail('AR reference was allowed as manual receipt');}catch(\Illuminate\Validation\ValidationException $e){$this->assertArrayHasKey('receipts.0.invoice_key',$e->errors());}
+        $this->assertNull($plan->approver_id);Http::assertNothingSent();
+    }
+    public function test_restricted_cash_breakout_is_exact_bounded_and_preserved_for_older_clients():void
+    {
+        $service=app(WeeklyPlanning::class);$plan=$service->save($this->maker,'weekly_plan',$this->input(['restricted_cash'=>'5000.1250']));$forecast=$service->forecast($this->maker,$plan);$this->assertSame('5000.1250',$forecast['restricted_cash']);$this->assertSame('10000.0000',$forecast['reserve']);$this->assertSame('915000.1250',$forecast['free_cash']);
+        $revision=$service->save($this->maker,'weekly_plan',$this->input(['base_id'=>$plan->id]));$this->assertSame('5000.1250',$revision->payload['data']['restricted_cash']);
+        try{$service->save($this->maker,'weekly_plan',$this->input(['base_id'=>$revision->id,'restricted_cash'=>'10000.0001']));$this->fail('Restricted portion exceeded gross reserve');}catch(\DomainException $e){$this->assertSame('WEEKLY_RESTRICTED_EXCEEDS_RESERVE',$e->getMessage());}
+        $this->assertSame($revision->id,$service->current($this->account->id,'2026-11-09')->id);Http::assertNothingSent();
+    }
     public function test_weekly_invoice_and_cutoff_amounts_use_two_decimals_without_financial_writes():void
     {
         $before=CashWorkflow::count();$this->actingAs($this->maker);
@@ -59,6 +79,22 @@ class WeeklyWorkspaceTest extends TestCase
         $s=app(WeeklyPlanning::class);$i=$this->input();$w=$s->save($this->maker,'weekly_plan',$i);$this->assertSame($w->id,$s->save($this->maker,'weekly_plan',$i)->id);$f=$s->forecast($this->maker,$w);
         $this->assertSame('50000.2500',$f['ar']);$this->assertSame('40000.2000',$f['weighted_ar']);$this->assertSame('25000.1250',$f['expense']);$this->assertSame('925000.1250',$f['before_funding']);
     }
+    public function test_native_inline_ar_ap_share_one_prepared_editor_and_one_plan():void
+    {
+        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
+        \Illuminate\Support\Facades\Queue::fake();
+        $url='/workspace/working-capital?'.http_build_query(['mode'=>'operational','tab'=>'Budget Mingguan','bank_account_id'=>$this->account->id,'environment'=>'Testing','cutoff'=>'2026-11-02','week_start'=>'2026-11-09']);
+        $this->actingAs($this->maker)->getJson($url)->assertOk()->assertJsonPath('status','PREPARING');
+        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$this->assertCount(1,$jobs);$jobs[0]->handle();
+        $r=$this->get($url)->assertOk()->assertSee('data-weekly-inline-invoices="ar"',false)->assertSee('data-weekly-inline-invoices="ap"',false)->assertViewHas('catalogs',fn($c)=>!empty($c['ar']['items'])&&!empty($c['ap']['items']));
+        $this->assertSame(1,substr_count($r->getContent(),'data-weekly-editor '));
+        $catalog=app(WeeklyInvoiceCatalog::class)->page($this->maker,$this->account,'ap',[]);$ap=$catalog['items'][0];
+        $input=$this->input();$input['selections'][]=['module'=>'ap','id'=>$ap['id'],'run_id'=>$ap['run_id'],'amount'=>'10000.1250','date'=>'2026-11-10','priority'=>'High','probability'=>100];
+        $plan=app(WeeklyPlanning::class)->save($this->maker,'weekly_plan',$input);
+        $this->assertSame(['ar','ap'],array_column($plan->payload['data']['selections'],'module'));
+        $this->assertSame('10000.1250',app(WeeklyPlanning::class)->forecast($this->maker,$plan)['ap']);Http::assertNothingSent();
+    }
+
     public function test_invoice_catalog_is_native_open_source_scoped_and_reads_no_sap():void
     {
         $catalog=app(WeeklyInvoiceCatalog::class);$ar=$catalog->page($this->maker,$this->account,'ar',[]);$ap=$catalog->page($this->maker,$this->account,'ap',[]);
@@ -115,6 +151,15 @@ class WeeklyWorkspaceTest extends TestCase
         $bad=$service->save($this->maker,'holding_leg',array_replace($leg,['bank_account_id'=>$holding->id,'target_account_id'=>$target->id,'leg'=>'distribution','pool_id'=>$pool->id,'date'=>'2026-11-09','request_key'=>(string)Str::uuid()]));
         try{$service->transition($this->maker,$bad->id,'submit',1);$this->fail('Pool spent twice or before receipt');}catch(\DomainException $e){$this->assertSame('WEEKLY_POOL_CAPACITY_OR_TIMING',$e->getMessage());}
     }
+    public function test_contribution_reserves_later_week_obligations_without_future_ar_as_cash():void
+    {
+        Http::fake(function($r){if(str_ends_with($r->url(),'/Login'))return Http::response(['SessionId'=>'synthetic-contract']);if(str_ends_with($r->url(),'/Logout'))return Http::response('',204);return Http::response(['value'=>$this->bankCoaContract($r)]);});$this->cashCutoff='2026-11-02';$holding=$this->cashPeer();config(['weekly_workspace.holding_company_ids'=>[$holding->company_id]]);$service=app(WeeklyPlanning::class);
+        foreach([$this->account,$holding] as $bank){$expenses=$bank->id===$this->account->id?[['category'=>'salary','description'=>'Synthetic later payroll','amount'=>'700000','date'=>'2026-11-11','priority'=>'High','non_ap'=>true]]:[];$plan=$service->save($this->maker,'weekly_plan',$this->input(['bank_account_id'=>$bank->id,'selections'=>[],'expenses'=>$expenses,'minimum_cash'=>'100000']));$this->approveWeekly($plan);}
+        Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
+        $input=$this->input(['selections'=>[],'expenses'=>[],'target_account_id'=>$holding->id,'leg'=>'contribution','mechanism'=>'cash_pooling','amount'=>'200000','date'=>'2026-11-10']);$bad=$service->save($this->maker,'holding_leg',$input);
+        try{$service->transition($this->maker,$bad->id,'submit',1);$this->fail('Contribution consumed later payroll reserve');}catch(\DomainException $e){$this->assertSame('CASH_FUNDING_CAPACITY_EXCEEDED',$e->getMessage());}
+        $good=$service->save($this->maker,'holding_leg',array_replace($input,['base_id'=>$bad->id,'amount'=>'100000','request_key'=>(string)Str::uuid()]));$proof=app(\App\Services\WorkingCapital\WeeklyFunding::class)->validate($this->maker,$good);$this->assertSame('100000.0000',$proof['capacity']);$this->assertSame('draft',$bad->fresh()->status);Http::assertNothingSent();
+    }
     public function test_actual_expense_uses_matched_cash_and_independent_approval_without_duplicate_allocation():void
     {
         $bank=app(\App\Services\Reconciliation\ReconciliationWorkflow::class)->createBank($this->maker,$this->bankInput());$this->approvedCase($bank);
@@ -126,6 +171,18 @@ class WeeklyWorkspaceTest extends TestCase
         $this->assertSame('approved',$entry->fresh()->status);
         $actual=app(\App\Services\WorkingCapital\WeeklyActual::class)->read($this->maker,$snapshot);$this->assertSame('300000.0000',$actual['known']['expense']);$this->assertFalse($actual['complete']);$this->assertNull($actual['variance']['expense']);
         try{$service->save($this->maker,'weekly_actual',array_replace($input,['request_key'=>(string)Str::uuid()]));$this->fail('Cash allocated twice');}catch(\DomainException $e){$this->assertSame('WEEKLY_ACTUAL_ALREADY_ALLOCATED',$e->getMessage());}
+    }
+    public function test_manual_receipt_actual_requires_matched_incoming_cash_and_rejects_native_ar():void
+    {
+        $objects=$this->apObjects();$objects['JournalEntries'][]=['JdtNum'=>99991,'ReferenceDate'=>'2026-11-03','OriginalJournal'=>'ttJournalEntry','Original'=>99991,'JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','ShortName'=>'BANK_GL','Debit'=>'10000','Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'AP_GL','ShortName'=>'AP_GL','Debit'=>'0','Credit'=>'10000']]];$this->sap=$this->snapshot($objects,'2026-10-31','2026-11-03');
+        $csv=str_replace(['#Period Start: 2026-11-01','#Period End: 2026-11-02','#Closing Balance: 900000'],['#Period Start: 2026-10-31','#Period End: 2026-11-03','#Closing Balance: 910000'],file_get_contents(resource_path('fixtures/parsing/statement-valid.csv')));$csv=rtrim($csv)."\n2026-11-03,NONAR-QA,SYNTHETIC REFUND,0,10000,910000\n";$this->cashStatement($csv);
+        $refund=\App\Models\BankTransaction::where('bank_account_id',$this->account->id)->where('credit_amount','10000.0000')->sole();$incoming=collect($this->tx)->first(fn($tx)=>$tx->credit_amount==='200000.0000');$payment=collect($this->tx)->first(fn($tx)=>$tx->debit_amount==='300000.0000');
+        $bank=app(\App\Services\Reconciliation\ReconciliationWorkflow::class)->createBank($this->maker,array_replace($this->bankInput([['bank_transaction_id'=>$incoming->id,'gl_key'=>'2:0','amount'=>'200000'],['bank_transaction_id'=>$payment->id,'gl_key'=>'3:0','amount'=>'300000'],['bank_transaction_id'=>$refund->id,'gl_key'=>'99991:0','amount'=>'10000']]),['cutoff'=>'2026-11-03']));$this->approvedCase($bank);Http::swap(new \Illuminate\Http\Client\Factory);Http::preventStrayRequests();
+        $receipt=['category'=>'refund','reference'=>'NONAR-QA','description'=>'Synthetic refund','payee'=>'Synthetic payer','date'=>'2026-11-03','amount'=>'10000','non_ar'=>true];$service=app(WeeklyPlanning::class);$plan=$service->save($this->maker,'weekly_plan',$this->input(['cutoff'=>'2026-10-31','week_start'=>'2026-11-02','selections'=>[],'expenses'=>[],'receipts'=>[$receipt]]));$baseline=$this->approveWeekly($plan);$line=$baseline->payload['input']['data']['receipts'][0];
+        $input=$this->input(['cutoff'=>'2026-10-31','week_start'=>'2026-11-02','selections'=>[],'expenses'=>[],'plan_snapshot_id'=>$baseline->id,'line_key'=>'receipt:'.$line['id'],'transaction_id'=>$refund->id,'amount'=>'10000']);$entry=$service->save($this->maker,'weekly_actual',$input);$this->approveWeekly($entry);
+        $actual=app(\App\Services\WorkingCapital\WeeklyActual::class)->read($this->maker,$baseline);$this->assertSame('10000.0000',$actual['known']['other_receipt']);$this->assertSame('0.0000',$actual['known']['ar']);$this->assertNull($actual['variance']['other_receipt']);
+        try{$service->save($this->maker,'weekly_actual',array_replace($input,['transaction_id'=>$incoming->id,'request_key'=>(string)Str::uuid()]));$this->fail('Native AR reclassified as non-AR');}catch(\DomainException $e){$this->assertSame('WEEKLY_MANUAL_AR_DUPLICATE',$e->getMessage());}
+        try{$service->save($this->maker,'weekly_actual',array_replace($input,['request_key'=>(string)Str::uuid()]));$this->fail('Manual receipt actual cash reused');}catch(\DomainException $e){$this->assertSame('WEEKLY_ACTUAL_ALREADY_ALLOCATED',$e->getMessage());}Http::assertNothingSent();
     }
     public function test_cutoff_http_repeat_is_idempotent_and_exposes_review_case():void
     {

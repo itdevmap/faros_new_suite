@@ -1,0 +1,109 @@
+--- a/faros-app/app/Services/Closing/ClosingReport.php
++++ b/faros-app/app/Services/Closing/ClosingReport.php
+@@ -20,6 +20,7 @@
+         $series = [];
+         $matrix = [];
+         $plAccounts = [];
++        $plActivity = [];
+         $cfItems = [];
+         $issues = $data['issues'];
+         $plIssues = [];
+@@ -97,6 +98,32 @@
+                 }
+                 $inPeriod = $line['date'] >= $input['start'];
+                 $inPrevious = $line['date'] >= $prevStart && $line['date'] <= $prevEnd;
++                // Authenticated ledger movements remain inspectable when report semantics
++                // are incomplete. They never supply official P&L groups or profit KPIs.
++                if (($input['tab'] ?? null) === 'profit-loss' && ($inPeriod || $inPrevious)
++                    && ($a['group'] || in_array($a['type'], ['at_Revenues', 'at_Expenses'], true))) {
++                    $activityKey = $member['source']->id.':'.$a['code'];
++                    $plActivity[$activityKey] ??= ['company' => $company, 'company_id' => $companyId,
++                        'source_id' => $member['source']->id, 'key' => $key, 'code' => $a['code'], 'name' => $a['name'],
++                        'group' => $a['group'], 'type' => $a['type'], 'debit' => '0.0000', 'credit' => '0.0000',
++                        'movement' => '0.0000', 'previous_movement' => '0.0000', 'current_lines' => 0,
++                        'previous_lines' => 0, 'unknown_type_lines' => 0];
++                    $row = &$plActivity[$activityKey];
++                    $movement = D::sub($line['credit'], $line['debit']);
++                    if ($inPeriod) {
++                        $row['debit'] = D::add($row['debit'], $line['debit']);
++                        $row['credit'] = D::add($row['credit'], $line['credit']);
++                        $row['movement'] = D::add($row['movement'], $movement);
++                        $row['current_lines']++;
++                    } else {
++                        $row['previous_movement'] = D::add($row['previous_movement'], $movement);
++                        $row['previous_lines']++;
++                    }
++                    if (! is_string($line['original_journal'] ?? null) || $line['original_journal'] === '') {
++                        $row['unknown_type_lines']++;
++                    }
++                    unset($row);
++                }
+                 $pnlIncluded = true;
+                 if (($inPeriod || $inPrevious) && ($a['group'] || in_array($a['type'], ['at_Revenues', 'at_Expenses'], true))) {
+                     try {
+@@ -208,7 +235,7 @@
+             throw new DomainException('CASH_FLOW_BALANCE_DIFFERENCE');
+         }
+ 
+-        return compact('catalog', 'series', 'matrix', 'periods', 'pl', 'plAccounts', 'cf', 'cfItems', 'issues', 'metrics', 'previousMetrics', 'plReady', 'cfReady', 'netCash', 'adjustment', 'cashReconciled')
++        return compact('catalog', 'series', 'matrix', 'periods', 'pl', 'plAccounts', 'plActivity', 'cf', 'cfItems', 'issues', 'metrics', 'previousMetrics', 'plReady', 'cfReady', 'netCash', 'adjustment', 'cashReconciled')
+             + ['plIssues' => array_values(array_unique($plIssues)), 'cfIssues' => array_values(array_unique($cfIssues)),
+                 'unallocated_journals' => count($unallocatedJournals), 'cfClassificationComplete' => $cfReady && ! $unallocatedJournals,
+                 'opening' => $cfReady && $cashBalanceComplete ? $opening : null, 'closing' => $cfReady && $cashBalanceComplete ? $closing : null,
+--- a/faros-app/resources/views/closing/index.blade.php
++++ b/faros-app/resources/views/closing/index.blade.php
+@@ -42,7 +42,7 @@
+ </ul><p>Aturan dapat disesuaikan per sumber dan COA oleh pengelola konfigurasi. Status ini belum menyatakan kecocokan dengan laporan resmi SAP. Akun lain yang belum dipetakan tetap ditandai belum lengkap.</p></details>
+ @endif
+ @if(($display['status']??'READY')==='PREPARING')<section class="closing-warning" role="status" data-closing-preparing><strong>Menyiapkan laporan Closing…</strong><p data-closing-preparing-message>Snapshot sedang diperiksa oleh worker. Halaman akan diperbarui saat hasil tersedia; proses ini dapat memerlukan beberapa menit.</p><span class="closing-skeleton"></span><a href="{{ request()->fullUrl() }}">Periksa kembali</a></section>
+-@elseif(!$canRead)<section class="closing-warning" role="status"><strong>Data laporan belum lengkap</strong><p>Nilai yang belum memiliki dasar terverifikasi ditampilkan sebagai N/A. Periksa cakupan periode, mata uang, dan definisi laporan pada sumber yang dipilih.</p><details open><summary>Kebutuhan data per SBU</summary><ul>@foreach($report['issues'] as $issue)<li>{{ $issue['company'] }} · {{ ClosingSelection::message($issue['code']) }}</li>@endforeach @foreach($active==='cash-flow'?$report['cfIssues']:($active==='profit-loss'?$report['plIssues']:[]) as $issue)<li>{{ $issue }}</li>@endforeach</ul></details></section>@endif
++@elseif(!$canRead)<section class="closing-warning" role="status"><strong>Data laporan belum lengkap</strong><p>Nilai yang belum memiliki dasar terverifikasi ditampilkan sebagai N/A. Periksa cakupan periode, mata uang, dan definisi laporan pada sumber yang dipilih.</p><details @if($active!=='profit-loss') open @endif><summary>Kebutuhan data per SBU</summary><ul>@foreach($report['issues'] as $issue)<li>{{ $issue['company'] }} · {{ ClosingSelection::message($issue['code']) }}</li>@endforeach @foreach($active==='cash-flow'?$report['cfIssues']:($active==='profit-loss'?$report['plIssues']:[]) as $issue)<li>{{ $issue }}</li>@endforeach</ul></details></section>@endif
+ @if($active!=='coa-trend')
+ <div class="closing-kpis {{ $active==='profit-loss'?'closing-kpis-pl':'' }}">
+ @php($cards=$active==='cash-flow'?['opening'=>'Saldo Awal Kas','netCash'=>'Arus Kas Bersih','closing'=>'Saldo Akhir Kas']:['revenue'=>'Pendapatan','gross'=>'Laba Kotor','net'=>'Laba Bersih','gross_margin'=>'Gross Profit Margin','operating_margin'=>'Operating Profit Margin','net_margin'=>'Net Profit Margin'])
+@@ -51,6 +51,9 @@
+ @endif
+ <div class="closing-body" data-closing-body>
+ <div class="closing-report-column">
++@if($active==='profit-loss'&&!$canRead&&!$report['issues']&&!empty($report['plActivity']))
++@include('closing.pnl-activity')
++@endif
+ @if($active==='coa-trend')
+ <section class="closing-card closing-chart-card"><header><h3>Tren COA Terpilih</h3><span>{{ $input['trend_mode']==='sbu'?'Per SBU':'Konsolidasi' }} · {{ $input['currency']?:'Mata uang belum tersedia' }}</span></header><p class="closing-caption">Mutasi periode untuk P&amp;L; saldo akhir hanya dengan bukti sejarah lengkap. COA berbeda ditampilkan sebagai seri terpisah.</p><div data-closing-chart class="closing-chart" aria-label="Grafik tren COA"><p class="closing-empty">{{ !$input['coa']?'Pilih satu atau beberapa COA, lalu klik Terapkan.':'Memuat grafik…' }}</p></div><div data-closing-legend class="closing-legend" aria-label="Legenda seri"></div></section>
+ <section class="closing-card"><header><h3>Perbandingan Seluruh SBU</h3><span>{{ $month }}</span></header><div class="closing-table-scroll"><table class="closing-matrix"><thead><tr><th>SBU</th>@foreach($input['coa'] as $key)@if(isset($report['catalog'][$key]))<th>{{ $report['catalog'][$key]['code'] }}<small>{{ $report['catalog'][$key]['name'] }}</small><small>{{ $report['catalog'][$key]['basis']==='closing'?'Saldo akhir':'Mutasi periode' }} · {{ $input['currency'] }}</small></th><th>Perubahan<small>vs bulan sebelumnya</small></th>@endif @endforeach</tr></thead><tbody>
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -625,6 +628,33 @@
+         foreach ([['environment' => ['Testing']], ['source_id' => [1]], ['company_ids' => 'all'], ['coa' => 'REV'], ['currency' => ['IDR']], ['tab' => ['profit-loss']]] as $q) {
+             $this->getJson($this->url('/closing', 'profit-loss', $q))->assertUnprocessable();
+         }
++        Http::assertNothingSent();
++    }
++
++    public function test_unmapped_pnl_keeps_authorized_account_activity_visible_without_certifying_profit(): void
++    {
++        $id = $this->members[0]['c']->id;
++        $source = $this->members[0]['s'];
++        $query = ['company_ids' => [$id]];
++        $this->get($this->url('/closing', 'profit-loss', $query))->assertOk()->assertDontSee('data-closing-pnl-activity', false);
++        config(['closing.profiles.'.$source->id => null]);
++        $response = $this->get($this->url('/closing', 'profit-loss', $query))->assertOk()
++            ->assertSee('data-closing-pnl-activity', false)
++            ->assertSee('Rincian akun P&amp;L dari jurnal SAP', false)
++            ->assertSee('mutasi mentah sebelum pengecualian jurnal penutup')
++            ->assertSee('Kategori perlu dipetakan')->assertSee('Telusuri jurnal');
++        $report = $response->viewData('report');
++        $this->assertFalse($report['plReady']);
++        $this->assertNull($report['metrics']['net']);
++        $this->assertNotEmpty($report['plActivity']);
++        foreach ($report['plActivity'] as $row) {
++            $this->assertSame($id, $row['company_id']);
++            $this->assertSame($source->id, $row['source_id']);
++            $this->assertSame(bcsub($row['credit'], $row['debit'], 4), $row['movement']);
++        }
++        $this->get($this->url('/closing', 'profit-loss', $query + ['currency' => 'USD']))->assertOk()
++            ->assertDontSee('data-closing-pnl-activity', false);
++        $this->get($this->url('/closing/detail', 'profit-loss', $query + ['target' => 'group:revenue']))->assertStatus(409);
+         Http::assertNothingSent();
+     }
+ 

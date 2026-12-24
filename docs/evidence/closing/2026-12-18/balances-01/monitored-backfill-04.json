@@ -1,0 +1,87 @@
+{
+    "started_at": "2026-12-18T09:08:10+00:00",
+    "finished_at": "2026-12-18T09:08:56+00:00",
+    "status": "CONNECTED_SOURCES_BACKFILL_COMPLETED",
+    "last": {
+        "at": "2026-12-18T09:08:56+00:00",
+        "status": "CONNECTED_SOURCES_BACKFILL_COMPLETED",
+        "elapsed_seconds": 46,
+        "disk_free_bytes": 8642465792,
+        "companies": [
+            {
+                "company": "MAP",
+                "source_id": 4,
+                "status": "BACKFILL_COMPLETED",
+                "reason": "CLOSING_SYNC_PENDING",
+                "mode": "incremental",
+                "remaining": 0,
+                "incremental_windows": 1,
+                "run": {
+                    "id": "1a5bb7e2-0169-4c32-9854-24b9d4670daf",
+                    "period_start": "2026-11-01",
+                    "period_end": "2026-11-30",
+                    "status": "completed",
+                    "fetched_count": 1022,
+                    "error_code": null
+                }
+            },
+            {
+                "company": "PMI",
+                "source_id": 3,
+                "status": "BACKFILL_COMPLETED",
+                "reason": null,
+                "mode": "incremental",
+                "remaining": 0,
+                "incremental_windows": 0,
+                "run": null
+            },
+            {
+                "company": "PTI",
+                "status": "SOURCE_MISSING"
+            },
+            {
+                "company": "SMA",
+                "source_id": 2,
+                "status": "BACKFILL_COMPLETED",
+                "reason": "CLOSING_SYNC_PENDING",
+                "mode": "incremental",
+                "remaining": 0,
+                "incremental_windows": 3,
+                "run": {
+                    "id": "0ec70c8d-6a80-4810-bd11-31a834ffec83",
+                    "period_start": "2026-12-01",
+                    "period_end": "2026-12-18",
+                    "status": "completed",
+                    "fetched_count": 2068,
+                    "error_code": null
+                }
+            }
+        ]
+    },
+    "targets": [
+        {
+            "id": 4,
+            "company_id": 4,
+            "version": 4,
+            "environment": "Production",
+            "company_db": "MAP"
+        },
+        {
+            "id": 3,
+            "company_id": 3,
+            "version": 4,
+            "environment": "Production",
+            "company_db": "PMI"
+        },
+        {
+            "id": 2,
+            "company_id": 1,
+            "version": 4,
+            "environment": "Production",
+            "company_db": "SMA"
+        }
+    ],
+    "observations_sha256": "216dc1394a96787a30ab749f978b5f8a064110c4fbd159e99e0a3951cacc6b44",
+    "worker_or_source_mutations": 0,
+    "audit_id": "111ac37c-708c-4f0e-a1cb-28d6af3e1f3d"
+}

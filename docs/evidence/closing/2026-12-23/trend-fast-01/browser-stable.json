@@ -1,0 +1,127 @@
+{
+  "at": "2026-12-23T11:02:15.148822+00:00",
+  "checks": [
+    {
+      "name": "SMA:authenticated",
+      "passed": true
+    },
+    {
+      "name": "SMA:catalog-available",
+      "passed": true
+    },
+    {
+      "name": "SMA:two-accounts:selected-exact",
+      "passed": true
+    },
+    {
+      "name": "SMA:two-accounts:company-exact",
+      "passed": true
+    },
+    {
+      "name": "SMA:two-accounts:labels-visible",
+      "passed": true
+    },
+    {
+      "name": "SMA:two-accounts:real-values",
+      "passed": true
+    },
+    {
+      "name": "SMA:two-accounts:under-five-seconds",
+      "passed": true
+    }
+  ],
+  "timings": [
+    {
+      "company": "SMA",
+      "round": "catalog-entry",
+      "seconds": 2.976
+    },
+    {
+      "company": "SMA",
+      "round": "two-accounts",
+      "seconds": 2.78,
+      "input": {
+        "tab": "coa-trend",
+        "start_month": "2026-06",
+        "end_month": "2026-11",
+        "start": "2026-06-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          1
+        ],
+        "currency": "IDR",
+        "coa": [
+          "source:2:4.1.1.11.12.01",
+          "source:2:4.1.1.11.12.02"
+        ],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      },
+      "chart": [
+        {
+          "key": "source:2:4.1.1.11.12.01",
+          "label": "4.1.1.11.12.01 \u00b7 Penjualan Specialty Store",
+          "company_id": null,
+          "basis": "movement",
+          "values": [
+            "501351.2700",
+            "434234.1700",
+            "992071.8800",
+            "899098.9200",
+            "446396.3700",
+            "460810.8100"
+          ]
+        },
+        {
+          "key": "source:2:4.1.1.11.12.02",
+          "label": "4.1.1.11.12.02 \u00b7 Penjualan General Trading",
+          "company_id": null,
+          "basis": "movement",
+          "values": [
+            "9428595.9000",
+            "10330142.3000",
+            "26919421.3600",
+            "29406200.5000",
+            "43453285.2600",
+            "4747747.0000"
+          ]
+        }
+      ],
+      "selected_labels": "COA ditampilkan: 4.1.1.11.12.01 ? Penjualan Specialty Store; 4.1.1.11.12.02 ? Penjualan General Trading"
+    }
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "url": "/closing?tab=coa-trend&start_month=2026-06&end_month=2026-11&currency=IDR&trend_mode=consolidated&interval=monthly&company_ids%5B%5D=1",
+      "status": 200,
+      "request_id": "56df9ae4-cce2-4212-96dc-accebef2cf77"
+    },
+    {
+      "url": "/css/closing.css?v=1797490199",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "url": "/js/closing.js?v=1797924871",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "url": "/closing?tab=coa-trend&coa%5B%5D=source%3A2%3A4.1.1.11.12.01&coa%5B%5D=source%3A2%3A4.1.1.11.12.02&start_month=2026-06&end_month=2026-11&company_ids%5B%5D=1&currency=IDR&interval=monthly&trend_mode=consolidated",
+      "status": 200,
+      "request_id": "dceed6b2-6e66-49b7-a37a-4e7e2438a59b"
+    },
+    {
+      "url": "/css/closing.css?v=1797490199",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "url": "/js/closing.js?v=1797924871",
+      "status": 200,
+      "request_id": null
+    }
+  ],
+  "transport": "Native authenticated Chrome; timed through selected chart/table render, not PREPARING response"
+}

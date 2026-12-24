@@ -312,3 +312,33 @@ No tables, columns, migrations or relationships added. Existing matching_status 
 ##14December2026 — shared evidence storage dictionary
 
 Additive evidence_payload_versions, evidence_payload_transitions and evidence_read_generations relationships/keys, legacy/reference format, invariants and UI-only DTO are defined in [Document workspace/storage architecture](DOCUMENT_WORKSPACE_AND_PAYLOAD_STORAGE.md). Snapshot-row/result IDs, original version_hash/payload_hash/index_hash, parent namespace, amount/date columns and audit signatures retain their original meaning. Shared payload version ID is a storage key, never a SAP DocEntry, financial approval or proof of completeness. Every referenced version is retained; no cascade deletion. No existing financial relationship was dropped or renamed.
+
+<!-- KMK_LIQUIDITY_20261218 -->
+18Dec2026 additive bank_accounts metadata: liquidity_type varchar(20) default operating (operating/kmk), liquidity_version unsigned integer default1, liquidity_reference nullable varchar(500). No new table/FK/index/money column. Independent presentation version does not replace bank account/source identity version. Existing Company->BankAccount->ApprovedStatementSnapshot and CashWorkflow->CashSnapshot relationships unchanged; signed audit records designation old/new/type/version/rationale. See ../faros-v2/working-capital-budget/20-kmk-liquidity.md for diagram and exact management formulas.
+<!-- /KMK_LIQUIDITY_20261218 -->
+
+
+<!-- CLOSING_DETAIL_GENERATIONS_20261223 -->
+## Closing detail read generations ? local FAROS, 23 December 2026
+
+Migration `2026_12_23_000001_add_closing_snapshot_read_generations` adds one append-only invalidation log. These are logical parent links derived by database triggers, not new foreign-key constraints or an alternative ledger.
+
+```mermaid
+erDiagram
+  sap_snapshots ||--o{ closing_snapshot_read_generations : logical_parent
+  sap_data_sources ||--o{ closing_snapshot_read_generations : logical_parent_source
+  sap_snapshots ||--o{ sap_snapshot_rows : existing_rows
+```
+
+| Field / index | Definition |
+| --- | --- |
+| id | Unsigned bigint auto-increment primary key; version uses COUNT plus MAX, not commit-order assumptions. |
+| sap_snapshot_id | UUID from the immutable parent snapshot. Indexed with id as closing_generation_snapshot. |
+| sap_data_source_id | Unsigned bigint from the parent snapshot, regardless of the child row's declared namespace. |
+| storage_mutation | Boolean false for row INSERT, true for UPDATE/DELETE. Source/flag/id index closing_generation_mutation. |
+| guards | closing_generation_u/d reject log UPDATE/DELETE; closing_rows_generation_i/u/d append within the originating transaction. Existing row immutability guards remain. |
+
+No historical backfill, business amount, credentials, customer data, finance approval or SAP change is stored here. New displays authenticate complete originals before publishing; the log then fences later changes. Relevant events and source mutation events are read by index. Logical old rows without events establish no independent proof. No new business relationship for the encrypted disposable detail chunks/manifests in existing file cache. Populated log down-migration is refused; forward repair preserves continuity.
+<!-- /CLOSING_DETAIL_GENERATIONS_20261223 -->
+
+Closing successful-read audit uses the existing jobs/failed_jobs and audit_events tables without new columns. RecordClosingReadAudit payload is encrypted; logical receipt UUID becomes audit_events.entity_id with entity_type=closing_read, while request_id preserves the original HTTP UUID. Observation time is sanitized description; append time remains occurred_at. This receipt is access-audit infrastructure and cannot approve or substantiate SAP financial data.

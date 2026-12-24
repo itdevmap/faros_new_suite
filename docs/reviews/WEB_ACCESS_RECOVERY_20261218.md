@@ -1,0 +1,27 @@
+# FAROS access recovery - 18 December 2026
+
+Scope before recovery: diagnose unavailable local FAROS web access, verify database and listener/HTTP health, restore the existing web entry point if safely possible. Preserve active SAP/Closing/intake/reconciliation jobs, all business/source/finance/security state, sessions and unrelated dirty work. No SAP sync, approval, cache purge or migration is authorized by this incident maintenance.
+
+Initial evidence: local MySQL8 loopback3307/schema verified READY using the existing guarded database probe. Web listener127.0.0.1:8871 exists (PHP builtin child18052, existing artisan-serve parent23220 started16:42WIB), but anonymous GET /login and /up each timed out after8seconds with0bytes. TCP snapshot had86CloseWait and1Established. This proves web nonresponse; exact blocking cause still under examination. Do not infer database outage or failed business transactions from this evidence.
+
+Ownership: incident review/evidence and a focused recovery helper if needed; changes to existing launcher only after identifying a concrete prevention gap. Rollback source hunks using captured preimages; runtime replacement must target confirmed web-only processes and preserve worker PIDs. Acceptance: login/health/static resource respond repeatedly, process identity verified, financial/queue state untouched by the recovery helper, recovery audit and handover retained. No phase advance or business-UAT claim.
+
+## Cause and recovery
+
+Database READY; both initial web PHP and artisan-serve processes waited in UserRequest with negligible CPU and no accepted-request entries in the child log since startup16:42. The confirmed web-only pair18052/23220 was stopped during initial recovery. Port8871 remained bound, now attributed by Windows TCP to nonexistent process4628 with an earlier creation time. A temporary detached web2228 on8872 restored access while diagnostics continued. No worker was killed.
+
+Using existing exclusive runtime locks, an attributed engineering request placed owned cooperative stop markers for dashboard/display/SAP at17:26:16WIB. All finished current jobs and released worker/supervisor locks; each was restarted from CLI using the existing managed launcher. At17:26:58 the orphan listener disappeared, without network reset or killing active jobs. This supports a retained/shared listening handle in the old process family; the exact inheriting process/handle and original trigger were not individually traced. Do not claim a database or financial-data failure.
+
+Canonical detached PHP web25496 on8871 became READY at17:27:06WIB; /up returned200 in0.184seconds. At17:31 all3reloaded workers and supervisors were running with0restart failures, stop markers cleared. Recovery changed infrastructure lifetime only; original queued SAP/Closing work continues independently and was not declared complete. No source reset, synchronization request, approval, finance edit, queue delete/retry, global cache/session purge or worker forced termination was performed. Anonymous login probes create ordinary anonymous sessions; existing user sessions were retained. Port8872 remains available during user handoff;8871 is canonical.
+
+## Prevention and verification
+
+Concrete launcher gap: the prior final branch treated any listening port as a healthy web server. Local startup now calls the focused helper: verify actual HTTP200 plus FAROS login/form marker, preserve healthy PID, launch fixed-project PHP/router hidden and detached only on a free loopback port with exact local database health, and fail safely if an occupied port is unresponsive. The shipped helper never terminates a web/worker process automatically. Testing startup behavior is preserved. Project PHP extensions/default scan path retained, finite512MiB web process limit; no MySQL/queue/financial configuration change.
+
+31focused checks PASS:8mocked startup contracts (healthy idempotence, check-only, occupied/foreign200, database failure, free-port launch, startup failure and invalid port),15actual HTTP probes over3rounds (/login,/up,/css plus authentication redirects for Working Capital/Closing),8native Chrome login/desktop/mobile/no-overflow checks. Actual login form visually reviewed. Repeating the real helper retained PID25496 with changed=false. Initial mock harness lacked the script-root binding; corrected in harness before final8/8. No authentication bypass, finance POST, SAP verification/business UAT or unrelated application test sweep.
+
+Current41migrations Ran; none added/applied by this maintenance, no relationship/ERD change. Original startup database/ClamAV/worker prerequisite checks retained. Guide:docs/guides/WEB_ACCESS_RECOVERY.md. Evidence:docs/evidence/web-access-recovery/2026-12-18/. Preserve concurrent Closing/KMK/Weekly work and ongoing historical source recovery, including the explicit user deferral of PTI. Rollback only the owned launcher hunk/helper; do not restore obsolete whole dirty files, financial data or worker PID history. Detached local PHP remains a development server; no Windows boot service or availability SLA was installed/claimed. Authorized access recovery complete, existing business phase unchanged.
+
+## Signed completion
+
+Engineering audit 1d3235ff-d93a-4629-9645-c1127b806296 authenticated; manifest 851cee6ef3781bc1aa5bd0ed804302c709c8a0a90b9ab8cef10083aef06a3023. Source ownership and checked reverse patch retained with evidence.

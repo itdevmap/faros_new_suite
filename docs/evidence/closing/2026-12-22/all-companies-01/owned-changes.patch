@@ -1,0 +1,587 @@
+--- a/faros-app/app/Services/Closing/ClosingDisplay.php
++++ b/faros-app/app/Services/Closing/ClosingDisplay.php
+@@ -44,6 +44,7 @@
+ 
+     private function versionRead(User $actor, array $input, array $scope, string $kind, array $filter): string
+     {
++        $movementFloor = $input['tab'] === 'profit-loss' ? \Carbon\CarbonImmutable::parse($input['start'])->subMonthNoOverflow()->startOfMonth()->toDateString() : null;
+         $sources = SapDataSource::whereIn('company_id', $scope['ids'])->where('environment', $scope['environment'])
+             ->when($scope['source_id'], fn ($q, $id) => $q->whereKey($id))->orderBy('id')->get(['id', 'company_id', 'environment', 'company_db', 'version', 'is_active']);
+         $ids = $sources->pluck('id')->all();
+@@ -52,13 +53,13 @@
+                 ->get(['sap_data_source_id', 'company_id', 'source_version', 'environment', 'company_db', 'enabled'])->toArray() : [];
+         $automaticIds = array_column(array_filter($automatic, fn ($r) => (bool) $r->enabled && $sources->contains(fn ($s) => $s->id === $r->sap_data_source_id && $s->version === $r->source_version)), 'sap_data_source_id');
+         $runs = DB::table('sap_sync_runs')->whereIn('sap_data_source_id', $ids)->orderBy('id')->get()
+-            ->filter(fn ($r) => ! in_array($r->sap_data_source_id, $automaticIds, true) || $r->status === 'completed' && $r->period_start <= $input['end'])
++            ->filter(fn ($r) => ! in_array($r->sap_data_source_id, $automaticIds, true) || $r->status === 'completed' && $r->period_start <= $input['end'] && ($movementFloor === null || $r->period_end >= $movementFloor))
+             ->map(fn ($r) => in_array($r->sap_data_source_id, $automaticIds, true)
+                 ? array_diff_key((array) $r, array_flip(['fetched_count', 'started_at', 'completed_at', 'updated_at'])) : (array) $r)->values()->all();
+         $automaticFacts = Schema::hasTable('closing_automatic_facts')
+             ? DB::table('closing_automatic_facts')->whereIn('sap_data_source_id', $ids)->orderBy('id')->get(['id', 'source_version', 'content_hash', 'collected_at'])->toArray() : [];
+         $snapshots = DB::table('sap_snapshots')->whereIn('sap_data_source_id', $ids)->orderBy('id')->get()
+-            ->filter(fn ($s) => ! in_array($s->sap_data_source_id, $automaticIds, true) || $s->period_start <= $input['end'])->values();
++            ->filter(fn ($s) => ! in_array($s->sap_data_source_id, $automaticIds, true) || $s->period_start <= $input['end'] && ($movementFloor === null || $s->period_end >= $movementFloor))->values();
+         $parts = ['runtime' => [app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database')],
+             'actor' => $actor->id, 'input' => $input, 'scope' => array_intersect_key($scope, array_flip(['ids', 'source_id', 'environment'])), 'kind' => $kind, 'filter' => $filter, 'automatic_facts' => $automaticFacts,
+             'rights' => app(AccessControl::class)->permissionCodes($actor), 'profiles' => config('closing'), 'currencies' => config('sap.local_currencies'),
+@@ -91,6 +92,8 @@
+         $parts['ledger_history'] = hash_file('sha256', __DIR__.'/ClosingLedgerHistory.php');
+         $parts['cash_journal_index'] = hash_file('sha256', __DIR__.'/ClosingCashJournalIndex.php');
+         $parts['publication_integrity'] = hash_file('sha256', __DIR__.'/ClosingPublicationIntegrity.php');
++        $parts['publication_preparation'] = hash_file('sha256', __DIR__.'/ClosingPublicationPreparation.php');
++        $parts['preparation_job'] = hash_file('sha256', app_path('Jobs/PrepareClosingPublication.php'));
+         $parts['reader'] = hash_file('sha256', app_path('Services/Reconciliation/SnapshotEvidence.php'));
+         $parts['composite_model'] = hash_file('sha256', app_path('Models/ClosingCompositeSnapshot.php'));
+         // Queue/progress checkpoints do not alter already published report data.
+@@ -147,7 +150,7 @@
+                 ->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
+             app(DisplayRuntime::class)->ensure();
+ 
+-            return ['status' => 'PREPARING', 'value' => null];
++            return ['status' => 'PREPARING', 'value' => null] + $this->progress($key);
+         }
+         $lock = $cache->lock($key.':build', 570);
+         if (! $lock->get()) {
+@@ -165,6 +168,14 @@
+             }
+         };
+         try {
++            if (config('closing.publication_preparation', true)) {
++                $progress = $this->preparePublications($actor, $input, $scope, $kind, $filter, $version);
++                if ($progress !== null) {
++                    $cache->put($key.':progress', Crypt::encryptString(json_encode($progress, JSON_THROW_ON_ERROR)), 900);
++
++                    return ['status' => 'PREPARING', 'value' => null] + $progress;
++                }
++            }
+             $result = $this->calculate($input, $scope, $kind, $filter);
+             self::checkpoint();
+             if (! hash_equals($version, $this->version($actor, $input, $scope, $kind, $filter))) {
+@@ -196,6 +207,52 @@
+             self::$preparation = $previousPreparation;
+             $lock->release();
+         }
++    }
++
++    private function progress(string $key): array
++    {
++        $raw = Cache::store('file')->get($key.':progress');
++        if (is_string($raw)) {
++            try { return json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR); }
++            catch (DecryptException|\JsonException) { /* Disposable scheduling status. */ }
++        }
++
++        return [];
++    }
++
++    private function preparePublications(User $actor, array $input, array $scope, string $kind, array $filter, string $version): ?array
++    {
++        [$total, $ready, $pending] = app(BankDisplayReadScope::class)->run(function () use ($scope, $input): array {
++            $total = $ready = 0; $pending = [];
++            $selection = app(ClosingSelection::class)->load($scope, $input['start'], $input['end'], $input['currency'], $input['tab']);
++            foreach ($selection['members'] as $member) {
++                if (!$member['snapshot'] instanceof \App\Models\ClosingCompositeSnapshot) { continue; }
++                foreach (app(ClosingComposite::class)->publications($member['snapshot']) as $publication) {
++                    $task = app(ClosingPublicationPreparation::class)->task($publication['snapshot'], $member['source'], $publication['cutoff'], $input['tab'] !== 'profit-loss');
++                    $state = app(ClosingPublicationPreparation::class)->state($task); $total++;
++                    if ($state['status'] === 'FAILED') { throw new DomainException($state['code'] ?? 'CLOSING_SOURCE_PREPARATION_FAILED'); }
++                    if ($state['status'] === 'READY') { $ready++; } else { $pending[$member['source']->id][] = $task; }
++                }
++            }
++
++            return [$total, $ready, $pending];
++        });
++        if (!$pending) { return null; }
++        // Round robin across selected sources, rather than warming one company's
++        // complete history before giving another company a turn.
++        $batch = []; $limit = max(1, min(8, (int)config('closing.preparation_batch', 3)));
++        while ($pending && count($batch) < $limit) {
++            foreach ($pending as $id => &$tasks) {
++                $batch[] = array_shift($tasks);
++                if (!$tasks) { unset($pending[$id]); }
++                if (count($batch) >= $limit) { break; }
++            }
++            unset($tasks);
++        }
++        \App\Jobs\PrepareClosingPublication::dispatch($actor->id, ['batch' => $batch], $input, array_intersect_key($scope, array_flip(['ids', 'environment', 'source_id'])), $kind, $filter, $version)
++            ->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
++
++        return ['phase' => 'SOURCE_PREPARATION', 'progress' => ['ready' => $ready, 'total' => $total]];
+     }
+ 
+     private function canonicalInput(array $input): array
+@@ -217,6 +274,7 @@
+                 if ($m['source']->id !== (int) $filter['journal_source']) {
+                     continue;
+                 }
++                $m = $this->journalMember($m, $filter['journal'], $input['start']);
+                 foreach (app(ClosingSource::class)->lines($m, $input['end']) as $line) {
+                     if ($line['journal'] !== $filter['journal']) {
+                         continue;
+@@ -234,4 +292,29 @@
+ 
+         return $kind === 'detail' ? app(ClosingDetail::class)->page($data, $report, $input, $filter) : $report;
+     }
++
++    private function journalMember(array $member, string $journal, string $start): array
++    {
++        $snapshot = $member['snapshot'];
++        if (!$snapshot instanceof \App\Models\ClosingCompositeSnapshot || !isset($member['proof']['ledger'])) { return $member; }
++        // Original publications are already authenticated. Validate global ID
++        // uniqueness/COA coverage before using their ledger IDs as a read index.
++        if (app(ClosingLedgerHistory::class)->prefix($member, \Carbon\CarbonImmutable::parse($start)->startOfMonth()->toDateString()) === null) { return $member; }
++        $ids = [];
++        foreach ($member['proof']['ledger'] as $id => $months) {
++            foreach ($months as $month => $bucket) {
++                $selected = false;
++                foreach ($snapshot->segments as $segment) {
++                    if ($segment['snapshot']->id === $id && $month >= substr($segment['start'], 0, 7) && $month <= substr($segment['end'], 0, 7)) { $selected = true; break; }
++                }
++                if ($selected && in_array($journal, $bucket['journals'], true)) { $ids[$id] = true; }
++            }
++        }
++        $segments = array_values(array_filter($snapshot->segments, fn ($s) => isset($ids[$s['snapshot']->id])));
++        $attributes = $snapshot->getAttributes();
++        $attributes['id'] = 'closing-journal:'.hash('sha256', $snapshot->id.'|'.$journal);
++        $member['snapshot'] = new \App\Models\ClosingCompositeSnapshot($attributes, $segments, $snapshot->master, $snapshot->factsId);
++
++        return $member;
++    }
+ }
+--- a/faros-app/app/Services/Closing/ClosingSelection.php
++++ b/faros-app/app/Services/Closing/ClosingSelection.php
+@@ -23,7 +23,7 @@
+                     throw new DomainException($sources->isEmpty() ? 'SOURCE_MISSING' : 'SOURCE_AMBIGUOUS');
+                 }
+                 $source = $sources->first();
+-                $snapshot = app(ClosingComposite::class)->select($source, $start, $end) ?? SapSnapshot::where('sap_data_source_id', $source->id)->where('company_id', $company->id)
++                $snapshot = app(ClosingComposite::class)->select($source, $start, $end, $tab !== 'profit-loss') ?? SapSnapshot::where('sap_data_source_id', $source->id)->where('company_id', $company->id)
+                     ->where('environment', $source->environment)->where('company_db', $source->company_db)
+                     ->where('period_start', '<=', $start)->where('period_end', '>=', $end)->orderByDesc('captured_at')->first();
+                 if (! $snapshot) {
+--- a/faros-app/app/Services/Closing/ClosingComposite.php
++++ b/faros-app/app/Services/Closing/ClosingComposite.php
+@@ -14,7 +14,7 @@
+ 
+ class ClosingComposite
+ {
+-    public function select(SapDataSource $source, string $start, string $end): ?ClosingCompositeSnapshot
++    public function select(SapDataSource $source, string $start, string $end, bool $history = true): ?ClosingCompositeSnapshot
+     {
+         if (! Schema::hasTable('closing_automatic_sources') || ! ClosingAutomaticSource::whereKey($source->id)->where('source_version', $source->version)->exists()) {
+             return null;
+@@ -36,6 +36,7 @@
+         }
+         $segments = [];
+         $floor = $first ?? Date::parse($start)->startOfMonth()->toDateString();
++        if (!$history) { $floor = max($floor, Date::parse($start)->subMonthNoOverflow()->startOfMonth()->toDateString()); }
+         for ($d = Date::parse($end)->startOfMonth(); $d->endOfMonth()->toDateString() >= $floor; $d = $d->subMonthNoOverflow()->startOfMonth()) {
+             $a = max($d->toDateString(), $floor);
+             $b = min($d->endOfMonth()->toDateString(), $end);
+@@ -80,15 +81,10 @@
+         }
+         $firsts = [];
+         $ids = [];
+-        $publications = [];
+         $ledger = [];
+         $rule = $withLedger ? app(ClosingJournalBalancePolicy::class)->forSource($source) : [];
+         $selectedIds = array_map(fn ($s) => $s['snapshot']->id, $projection->segments);
+-        foreach ($projection->segments as $s) {
+-            $publications[$s['snapshot']->id] = ['snapshot' => $s['snapshot'], 'cutoff' => $s['end']];
+-        }
+-        $publications[$projection->master->id] = ['snapshot' => $projection->master, 'cutoff' => $projection->master->period_end];
+-        foreach ($publications as $id => $p) {
++        foreach ($this->publications($projection) as $id => $p) {
+             ClosingDisplay::checkpoint();
+             // Selected immutable historical pieces are not a claim that no source sync is pending.
+             // All original namespace/version/run/audit/coverage/full-content checks still run.
+@@ -115,6 +111,16 @@
+ 
+         return ['coverage' => ['journal_collection_checked' => true, 'first_journal_date' => $firsts ? min($firsts) : null,
+             'publication_ids' => $ids, 'facts_id' => $facts->id]] + ($withLedger ? ['ledger' => $ledger, 'ledger_rule' => $rule] : []);
++    }
++
++    public function publications(ClosingCompositeSnapshot $projection): array
++    {
++        $publications = [];
++        foreach ($projection->segments as $s) { $publications[$s['snapshot']->id] = ['snapshot' => $s['snapshot'], 'cutoff' => $s['end']]; }
++        if (!$projection->master) { throw new DomainException('PERIOD_COVERAGE_MISSING'); }
++        $publications[$projection->master->id] = ['snapshot' => $projection->master, 'cutoff' => $projection->master->period_end];
++
++        return $publications;
+     }
+ 
+     public function rows(ClosingCompositeSnapshot $projection, string $object, ?string $minimumDate = null, ?array $cashRead = null): \Generator
+--- a/faros-app/app/Http/Controllers/ClosingController.php
++++ b/faros-app/app/Http/Controllers/ClosingController.php
+@@ -111,7 +111,7 @@
+         $state = $this->prepare($r);
+         $display = app(ClosingDisplay::class)->read($r->user(), $state['input'], $state['scope']);
+ 
+-        return response()->json(['status' => $display['status'], 'code' => $display['code'] ?? null])->header('Cache-Control', 'private, no-store');
++        return response()->json(['status' => $display['status'], 'code' => $display['code'] ?? null, 'phase' => $display['phase'] ?? null, 'progress' => $display['progress'] ?? null])->header('Cache-Control', 'private, no-store');
+     }
+ 
+     public function detail(Request $r)
+--- a/faros-app/public/js/closing.js
++++ b/faros-app/public/js/closing.js
+@@ -91,7 +91,7 @@
+         preparing.dataset.closingPreparationStopped = status;
+     }
+     if (preparing) {
+-        let polls=0, failures=0, visibleWait=0, lastCheck=Date.now();
++        let polls=0, failures=0, visibleWait=0, lastCheck=Date.now(), lastProgress=-1, progressAt=0, hasProgress=false;
+         const poll=async()=>{
+             if(!page.isConnected)return;
+             const now=Date.now();
+@@ -99,8 +99,8 @@
+             visibleWait+=now-lastCheck;lastCheck=now;
+             // A valid cold preparation can outlive two minutes. Keep observing
+             // the bounded worker window; reduce polling while the read continues.
+-            if(++polls>60 || visibleWait>=600000){stopPreparation('Persiapan belum selesai dalam sepuluh menit. Gunakan Periksa kembali untuk melihat status terbaru; periksa layanan worker bila berulang.','WAIT_EXCEEDED');return;}
+-            if(visibleWait>=120000)preparing.querySelector('[data-closing-preparing-message]').textContent='Verifikasi histori SAP masih berlangsung. Hasil akan muncul otomatis setelah selesai; Anda dapat tetap membuka halaman ini.';
++            if(++polls>(hasProgress?150:60) || visibleWait>=(hasProgress?1800000:600000) || (hasProgress&&visibleWait-progressAt>=600000)){stopPreparation('Persiapan belum selesai atau kemajuannya berhenti. Gunakan Periksa kembali untuk melihat status terbaru; periksa layanan worker bila berulang.','WAIT_EXCEEDED');return;}
++            if(visibleWait>=120000&&!hasProgress)preparing.querySelector('[data-closing-preparing-message]').textContent='Verifikasi histori SAP masih berlangsung. Hasil akan muncul otomatis setelah selesai; Anda dapat tetap membuka halaman ini.';
+             const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+             try{
+                 // One bounded status request per poll. Detail's 202 retry loop
+@@ -123,6 +123,10 @@
+                     return;
+                 }
+                 if(!['PREPARING','SUPERSEDED'].includes(status.status))throw new Error('STATUS_INVALID');
++                if(status.phase==='SOURCE_PREPARATION' && Number.isInteger(status.progress?.ready) && Number.isInteger(status.progress?.total) && status.progress.ready>=0 && status.progress.total>0 && status.progress.ready<=status.progress.total){
++                    if(status.progress.ready>lastProgress){lastProgress=status.progress.ready;progressAt=visibleWait;hasProgress=status.progress.ready>0;}
++                    preparing.querySelector('[data-closing-preparing-message]').textContent='Menyiapkan sumber SAP: '+status.progress.ready+' dari '+status.progress.total+' publikasi selesai dipersiapkan. Hasil akan muncul otomatis setelah pemeriksaan laporan selesai.';
++                }
+                 failures=0;
+             }catch{
+                 if(!page.isConnected)return;
+--- a/faros-app/config/closing.php
++++ b/faros-app/config/closing.php
+@@ -55,4 +55,7 @@
+     'async_display' => env('FAROS_CLOSING_ASYNC_DISPLAY', true),
+     'balance_journal_index' => true,
+     'integrity_cache' => true,
++    // Scheduling hints never replace original publication authentication.
++    'publication_preparation' => true,
++    'preparation_batch' => 8,
+ ];
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -73,7 +73,7 @@
+         Queue::fake();
+         $this->mock(ClosingStorageCapacity::class)->shouldReceive('assertAvailable')->andReturnNull();
+         CarbonImmutable::setTestNow('2026-12-17 12:00:00 Asia/Jakarta');
+-        config(['v2.automatic_approval' => false, 'sap.production_enabled' => true, 'closing.async_display' => false]);
++        config(['v2.automatic_approval' => false, 'sap.production_enabled' => true, 'closing.async_display' => false, 'closing.publication_preparation' => false]);
+         $this->actor = User::factory()->create(['name' => 'Synthetic Closing Tester']);
+         $this->role = Role::create(['code' => 'closing_qa_'.Str::lower(Str::random(10)), 'label' => 'Synthetic Closing', 'is_active' => true, 'is_system' => false]);
+         foreach (config('security.permissions') as $code => $global) {
+@@ -162,6 +162,150 @@
+     private function revoke(string $code): void
+     {
+         DB::table('role_permissions')->where('role_id', $this->role->id)->where('permission_id', Permission::where('code', $code)->value('id'))->delete();
++    }
++
++    private function preparationScenario(): array
++    {
++        $this->automaticAccess();
++        config(['closing.async_display' => true, 'closing.publication_preparation' => true, 'queue.default' => 'database', 'closing.ledger_cache_store' => 'array']);
++        foreach ($this->members as $m) {
++            app(ClosingAutomatic::class)->configure($this->actor, $m['s'], 'full', '2026-01-01', '2026-11-30', true);
++            $this->automaticFacts($m);
++        }
++        $ids = array_map(fn ($m) => $m['c']->id, $this->members);
++        $scope = ['ids' => $ids, 'environment' => 'Testing', 'source_id' => null];
++        $input = ['tab' => 'cash-flow', 'start_month' => '2026-11', 'end_month' => '2026-11', 'start' => '2026-11-01', 'end' => '2026-11-30', 'company_ids' => $ids, 'currency' => 'USD', 'coa' => [], 'trend_mode' => 'consolidated', 'interval' => 'monthly'];
++
++        return [$input, $scope];
++    }
++
++    public function test_publication_preparation_resumes_all_companies_without_financial_output_until_original_checks_finish(): void
++    {
++        [$input, $scope] = $this->preparationScenario();
++        $reader = new SnapshotEvidence; $reads = 0;
++        $this->partialMock(SnapshotEvidence::class)->shouldReceive('read')->andReturnUsing(function (...$args) use ($reader, &$reads) { $reads++; return $reader->read(...$args); });
++        $service = app(ClosingDisplay::class);
++        $first = $service->read($this->actor, $input, $scope, prepare: true);
++        $this->assertSame('PREPARING', $first['status']); $this->assertNull($first['value']);
++        $this->assertSame(['ready' => 0, 'total' => 2], $first['progress']);
++        $this->assertSame(0, $reads, 'Parent job must not perform a cold full-history scan');
++        $jobs = Queue::pushed(\App\Jobs\PrepareClosingPublication::class);
++        $this->assertCount(1, $jobs);
++        $this->assertCount(2, array_unique(array_column(array_column($jobs->first()->tasks(), 'source'), 'id')));
++        foreach ($jobs as $job) { $job->handle(); }
++        $this->assertSame(2, $reads);
++        Queue::assertPushed(WarmClosingDisplay::class);
++        $done = $service->read($this->actor, $input, $scope, prepare: true);
++        $this->assertSame('READY', $done['status']); $this->assertTrue($done['value']['cfReady']);
++        $this->assertTrue($done['value']['cashReconciled']); $this->assertCount(2, $done['value']['sources']);
++        Http::assertNothingSent();
++    }
++
++    public function test_publication_batch_is_bounded_and_round_robin_for_multi_company_selection(): void
++    {
++        [$input, $scope] = $this->preparationScenario();
++        foreach ($this->members as $m) {
++            $objects = $m['objects']; $objects['JournalEntries'] = [];
++            $this->monthlyPublication($m, '2026-09-01', '2026-09-30', $objects);
++        }
++        config(['closing.preparation_batch' => 3]);
++        $value = app(ClosingDisplay::class)->read($this->actor, $input, $scope, prepare: true);
++        $this->assertSame('PREPARING', $value['status']);
++        $this->assertSame(4, $value['progress']['total']);
++        $jobs = Queue::pushed(\App\Jobs\PrepareClosingPublication::class);
++        $this->assertCount(1, $jobs); $tasks = $jobs->first()->tasks(); $this->assertCount(3, $tasks);
++        $this->assertNotSame($tasks[0]['source']['id'], $tasks[1]['source']['id']);
++        $this->assertSame($tasks[0]['source']['id'], $tasks[2]['source']['id']);
++        Http::assertNothingSent();
++    }
++
++    public function test_advisory_ready_marker_cannot_bypass_unsigned_row_integrity_on_final_report(): void
++    {
++        [$input, $scope] = $this->preparationScenario();
++        $display = app(ClosingDisplay::class); $display->read($this->actor, $input, $scope, prepare: true);
++        foreach (Queue::pushed(\App\Jobs\PrepareClosingPublication::class) as $job) { $job->handle(); }
++        $m = $this->members[0];
++        $row = SapSnapshotRow::where('sap_snapshot_id', $m['snapshot']->id)->where('object_type', 'ChartOfAccounts')->firstOrFail()->replicate();
++        $payload = ['Code' => 'SYNTHETIC_UNSIGNED', 'Name' => 'Unsigned noncash'];
++        $row->source_key = $payload['Code']; $row->payload = $payload; $row->version_hash = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR)); $row->save();
++        $final = $display->read($this->actor, $input, $scope, prepare: true);
++        $this->assertSame('READY', $final['status']);
++        $this->assertFalse($final['value']['cfReady']); $this->assertNull($final['value']['closing']);
++        $this->assertContains('RECON_SNAPSHOT_INTEGRITY', array_column($final['value']['issues'], 'code'));
++        Http::assertNothingSent();
++    }
++
++    public function test_publication_job_rechecks_permission_and_source_identity_before_reading_payload(): void
++    {
++        [$input, $scope] = $this->preparationScenario();
++        app(ClosingDisplay::class)->read($this->actor, $input, $scope, prepare: true);
++        $task = Queue::pushed(\App\Jobs\PrepareClosingPublication::class)->first()->tasks()[0];
++        $this->mock(SnapshotEvidence::class)->shouldNotReceive('read');
++        $changed = $task; $changed['source']['company_db'] = 'SYNTHETIC_FOREIGN';
++        try { app(\App\Services\Closing\ClosingPublicationPreparation::class)->prepare($this->actor, 'cash-flow', false, $changed); $this->fail('Foreign task accepted'); }
++        catch (\DomainException $e) { $this->assertSame('CLOSING_SOURCE_CHANGED', $e->getMessage()); }
++        $this->revoke('closing.cash_flow.view');
++        $this->expectException(AuthorizationException::class);
++        app(\App\Services\Closing\ClosingPublicationPreparation::class)->prepare($this->actor, 'cash-flow', false, $task);
++    }
++
++    public function test_failed_publication_does_not_certify_totals_or_prevent_other_company_preparation(): void
++    {
++        [$input, $scope] = $this->preparationScenario();
++        $display = app(ClosingDisplay::class); $display->read($this->actor, $input, $scope, prepare: true);
++        $m = $this->members[0];
++        $row = SapSnapshotRow::where('sap_snapshot_id', $m['snapshot']->id)->where('object_type', 'ChartOfAccounts')->firstOrFail()->replicate();
++        $payload = ['Code' => 'SYNTHETIC_UNSIGNED', 'Name' => 'Unsigned row'];
++        $row->source_key = $payload['Code']; $row->payload = $payload; $row->version_hash = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR)); $row->save();
++        foreach (Queue::pushed(\App\Jobs\PrepareClosingPublication::class) as $job) { $job->handle(); }
++        $bad = $display->read($this->actor, $input, $scope, prepare: true);
++        $this->assertSame('FAILED', $bad['status']); $this->assertNull($bad['value']);
++        $this->assertSame('RECON_SNAPSHOT_INTEGRITY', $bad['code']);
++        $good = $this->members[1]; $scope['ids'] = [$good['c']->id]; $scope['source_id'] = $good['s']->id; $input['company_ids'] = $scope['ids'];
++        $result = $display->read($this->actor, $input, $scope, prepare: true);
++        $this->assertSame('READY', $result['status']); $this->assertTrue($result['value']['cfReady']);
++        Http::assertNothingSent();
++    }
++
++    public function test_single_journal_drawer_reads_only_its_original_publication_after_complete_integrity(): void
++    {
++        $this->automaticAccess(); $m = $this->members[0];
++        app(ClosingAutomatic::class)->configure($this->actor, $m['s'], 'full', '2026-01-01', '2026-11-30', true); $this->automaticFacts($m);
++        $pubs = [];
++        foreach ([9,10,11] as $month) {
++            $date = CarbonImmutable::create(2026,$month,1); $objects = $m['objects'];
++            $objects['JournalEntries'] = array_values(array_filter($objects['JournalEntries'], fn ($j) => substr($j['ReferenceDate'],0,7)===$date->format('Y-m')));
++            $pubs[$month] = $this->monthlyPublication($m,$date->toDateString(),$date->endOfMonth()->toDateString(),$objects);
++        }
++        $extra = ['company_ids'=>[$m['c']->id],'currency'=>'USD'];
++        $this->get($this->url('/closing','cash-flow',$extra))->assertOk()->assertViewHas('report',fn($v)=>$v['cfReady']);
++        $j = collect($m['objects']['JournalEntries'])->first(fn($j)=>str_starts_with($j['ReferenceDate'],'2026-11'));
++        $read = [];
++        DB::listen(function ($q) use (&$read) { if (str_starts_with($q->sql,'select * from `sap_snapshot_rows`') && in_array('JournalEntries',$q->bindings,true)) { $read[]=$q->bindings[0]; } });
++        $response = $this->getJson($this->url('/closing/journal','cash-flow',$extra+['journal'=>(string)$j['JdtNum'],'journal_source'=>$m['s']->id]))->assertOk()->assertJsonPath('read_only',true);
++        $this->assertCount(count($j['JournalEntryLines']),$response->json('rows'));
++        $this->assertSame([$pubs[11]->id],array_values(array_unique($read)));
++        Http::assertNothingSent();
++    }
++
++    public function test_profit_loss_selects_only_current_previous_month_and_ignores_unused_historical_refresh(): void
++    {
++        [$input, $scope] = $this->preparationScenario(); $m = $this->members[0];
++        $scope['ids'] = [$m['c']->id]; $scope['source_id'] = $m['s']->id;
++        foreach (range(1, 11) as $month) {
++            $date = CarbonImmutable::create(2026, $month, 1); $objects = $m['objects'];
++            $objects['JournalEntries'] = array_values(array_filter($objects['JournalEntries'], fn ($j) => substr($j['ReferenceDate'], 0, 7) === $date->format('Y-m')));
++            $this->monthlyPublication($m, $date->toDateString(), $date->endOfMonth()->toDateString(), $objects);
++        }
++        $composite = app(ClosingComposite::class);
++        $this->assertCount(2, $composite->select($m['s'], '2026-11-01', '2026-11-30', false)->segments);
++        $this->assertCount(11, $composite->select($m['s'], '2026-11-01', '2026-11-30')->segments);
++        $input['tab'] = 'profit-loss'; $input['company_ids'] = $scope['ids'];
++        $display = app(ClosingDisplay::class); $version = $display->version($this->actor, $input, $scope, 'report', []);
++        $objects = $m['objects']; $objects['JournalEntries'] = [];
++        $this->monthlyPublication($m, '2026-06-01', '2026-06-30', $objects);
++        $this->assertSame($version, $display->version($this->actor, $input, $scope, 'report', []));
++        Http::assertNothingSent();
+     }
+ 
+     public static function preparationInterruptions(): array
+@@ -192,6 +336,21 @@
+         try { $checker->read($m['snapshot'], '2026-11-30'); $this->fail('Unsigned append accepted'); }
+         catch (\DomainException $e) { $this->assertSame('RECON_SNAPSHOT_INTEGRITY', $e->getMessage()); }
+         $this->assertSame(3, $calls);
++        Http::assertNothingSent();
++    }
++
++    public function test_successful_original_revalidation_renews_cache_beyond_its_initial_expiry(): void
++    {
++        config(['closing.ledger_cache_store' => 'array']);
++        $m = $this->members[0]; $original = new SnapshotEvidence; $calls = 0;
++        $this->mock(SnapshotEvidence::class)->shouldReceive('read')->andReturnUsing(function (...$args) use ($original, &$calls) { $calls++; return $original->read(...$args); });
++        $checker = app(\App\Services\Closing\ClosingPublicationIntegrity::class);
++        try {
++            $checker->read($m['snapshot'], '2026-11-30');
++            $this->travel(23)->hours(); $checker->read($m['snapshot'], '2026-11-30');
++            $this->travel(2)->hours(); $checker->read($m['snapshot'], '2026-11-30');
++            $this->assertSame(1, $calls, 'A proof revalidated at hour23 must remain valid at hour25');
++        } finally { $this->travelBack(); }
+         Http::assertNothingSent();
+     }
+ 
+--- a/docs/guides/CLOSING.md
++++ b/docs/guides/CLOSING.md
+@@ -221,3 +221,17 @@
+ 
+ N/A pada P&L mempunyai sebab terpisah: klasifikasi COA dan sebagian tipe jurnal MAP belum terbukti. Buka kebutuhan data perSBU; Finance perlu mengonfirmasi kandidat kategori serta basis pengecualian jurnal bertipe tidak diketahui. Keberhasilan Cash Flow tidak menyelesaikan mapping P&L atau rekonsiliasi laporan resmi SAP. Lihat [hasil pemeriksaan dan batasannya](../reviews/CLOSING_DISPLAY_RECOVERY_20261221.md).
+ <!-- /CLOSING_DISPLAY_RECOVERY_20261221 -->
++
++<!-- CLOSING_ALL_COMPANIES_20261222 -->
++## Pemeriksaan semua perusahaan - 22 Desember 2026
++
++Perbaikan berlaku untuk seluruh sumber Closing, bukan khusus MAP. Muat ulang penuh sekali (Ctrl+F5), pilih perusahaan dan sumber Production yang sama pada filter global, lalu buka Closing dan Terapkan periode laporan. Cash Flow November 2026 dan sampel Tren COA Oktober-November telah dihitung dari snapshot Service Layer SMA, PMI dan MAP. Bukti angka dan batasannya ada pada [review seluruh perusahaan](../reviews/CLOSING_ALL_COMPANIES_20261222.md).
++
++Histori yang belum siap kini dikerjakan bertahap dengan jumlah publikasi yang telah diperiksa. Hindari klik Terapkan berulang. Jika progres terus bertambah, halaman dapat mengamati sampai 30 menit; bila tidak ada kemajuan selama 10 menit, halaman berhenti menunggu dan menyediakan Periksa kembali. Ini batas pemantauan, bukan janji durasi. Pemeriksaan pertama setelah perubahan versi validasi dapat membangun ulang cache histori; pembacaan berikutnya memakai hasil terverifikasi selama sumber/versi/filter tetap sesuai. Kegagalan dan sumber tidak lengkap tetap ditampilkan.
++
++Untuk melihat total tiga sumber yang tersedia, pilih hanya SMA, PMI dan MAP dengan mata uang yang sesuai. Pilihan seluruh perusahaan masih mencakup PTI yang belum mempunyai sumber; hasil itu tidak dapat disebut konsolidasi lengkap. PTI tetap menunggu penyiapan koneksi oleh pengguna. Belum ada eliminasi intercompany yang dibuktikan.
++
++P&L N/A tetap berlaku ketika kategori atau tipe jurnal belum terbukti. Register review Finance berada di `faros-app/storage/app/private/closing-all-companies/finance-mapping-candidates.csv`: 207 kandidat SMA, 207 PMI dan 122 MAP. Admin yang berwenang dapat membuka file lokal ini; file tidak dipublikasikan sebagai unduhan tanpa izin. Finance mengisi kategori yang disetujui beserta referensi persetujuan; konfigurasi FAROS kemudian ditinjau dan diuji ulang. Rekomendasi pada file bukan mapping yang sudah disetujui. Seluruh nominal SAP dan aturan pengecualian closing entries tetap dipertahankan.
++
++Cash Flow yang sudah tersedia masih menampilkan Unallocated untuk hubungan akun lawan atau mapping yang belum pasti. Saldo negatif MAP perlu review definisi kas/setara kas Finance. Keberhasilan hitung dan kesamaan detail bukan bukti MATCHED terhadap laporan resmi SAP. Pembanding resmi otomatis belum tersedia melalui kapabilitas Service Layer yang dapat diakses; tidak ada permintaan export manual baru atau perubahan SAP.
++<!-- /CLOSING_ALL_COMPANIES_20261222 -->
+--- a/docs/architecture/CLOSING_REPORTS.md
++++ b/docs/architecture/CLOSING_REPORTS.md
+@@ -101,3 +101,31 @@
+ ```
+ 
+ Evidence artifact relationships: encrypted private UUID -> authenticated append-only audit checksum -> sanitized diagnostics/CSV manifest. No new persistent tables; no finance/source/role mutations. See actual validation handover for unavailable AACT history/templates, unfilled assignments, incomplete opening history and external-report requirements.
++
++<!-- CLOSING_ALL_COMPANIES_20261222 -->
++## Publication preparation and bounded reads - 22 December 2026
++
++No migration or database relationship change. `ClosingDisplay` schedules missing original publications through `PrepareClosingPublication` on the existing display queue. Up to eight originals form one batch, ordered round robin by source. A batch yields between complete originals after 45 seconds; each original retains the existing worker deadline and exact integrity/coverage/journal validation. Fresh actor, tab, company, detail and source authorization precedes original reads. One failed source does not certify or suppress another source's preparation. Final statement selection still requires every selected company.
++
++`ClosingPublicationPreparation` stores encrypted advisory scheduling markers: task key binds original snapshot attributes, exact source namespace/active version, cutoff, ledger requirement, resolved journal-balance rule, runtime database, key-set revision and validating code hashes. READY expires after four hours; sanitized FAILED after 60 seconds. These records contain no amounts and confer no approval or source authenticity. Original integrity and ledger caches last 24 hours, renewed only after their existing successful authentication; every final report still authenticates original identity, row payload hashes, signed evidence and coverage. A marker alone cannot authorize publication, and an unsigned appended row fails closed. Source/code/key changes invalidate the relevant task. No additional worker, memory ceiling, queue purge or global cache flush.
++
++P&L projection and versioning select current and preceding month publications instead of opening history. The immutable-storage mutation fence and selected original authentication remain. Cash Flow and COA Trend can share authenticated all-COA monthly ledger prefixes; remaining selected movements still read original rows. A journal drawer first validates the entire selected source ledger and duplicate/COA coverage, then locates its journal only within the selected projection segments and reads that original publication. It does not expose journals outside the selected period or source.
++
++UI status adds `phase=SOURCE_PREPARATION` and `progress={ready,total}` without amounts. No-progress observation ends after 600 seconds; only genuinely increasing positive original counts permit observation up to 1,800 seconds, with a 600-second idle limit. These are active-page observation bounds, not processing SLAs. Existing hidden-page, context, permission, worker and network termination behavior remains. No CSS/layout change.
++
++```mermaid
++flowchart LR
++  A[Authorized Closing request] --> S[Exact source and period selection]
++  S --> M[Encrypted advisory progress]
++  M --> Q[Existing display queue / bounded original batches]
++  Q --> I[Original integrity + signed coverage + journal checks]
++  I --> L[Authenticated all-COA monthly ledger]
++  I --> F[Final original authentication]
++  L --> F
++  F --> R[Report / selected detail / journal]
++  R --> V[Final version check + encrypted display]
++  V --> U[Existing Green Premium UI]
++```
++
++Audit additions: `closing.publication_prepared` records source/task/status without amounts; signed engineering reads, mapping inventory and detail checks bind artifact checksums. Finance mapping, official SAP comparison and financial approval remain distinct. See [all-company recovery evidence](../reviews/CLOSING_ALL_COMPANIES_20261222.md).
++<!-- /CLOSING_ALL_COMPANIES_20261222 -->
+--- a/faros-app/app/Services/Closing/ClosingSource.php
++++ b/faros-app/app/Services/Closing/ClosingSource.php
+@@ -26,7 +26,7 @@
+             $profile = $selected['profile'];
+             try {
+                 $definition = app(ClosingDefinition::class);
+-                $proof = $snapshot instanceof ClosingCompositeSnapshot ? app(ClosingComposite::class)->integrity($snapshot, $tab === 'cash-flow')
++                $proof = $snapshot instanceof ClosingCompositeSnapshot ? app(ClosingComposite::class)->integrity($snapshot, in_array($tab, ['cash-flow', 'coa-trend'], true))
+                     : app(SnapshotEvidence::class)->readIntegrity($snapshot->id, ['JournalEntries', 'ChartOfAccounts'], $end);
+                 if (($proof['coverage']['journal_collection_checked'] ?? false) !== true) {
+                     throw new DomainException('JOURNAL_COVERAGE_UNPROVEN');
+--- a/faros-app/app/Services/Closing/ClosingReport.php
++++ b/faros-app/app/Services/Closing/ClosingReport.php
+@@ -69,7 +69,7 @@
+                     $monthly[$key][$month] = '0.0000';
+                 }
+             }
+-            $prefix = ($input['tab'] ?? null) === 'cash-flow' ? app(ClosingLedgerHistory::class)->prefix($member, $prevStart) : null;
++            $prefix = in_array($input['tab'] ?? null, ['cash-flow', 'coa-trend'], true) ? app(ClosingLedgerHistory::class)->prefix($member, $prevStart) : null;
+             if ($prefix !== null) {
+                 foreach ($prefix['accounts'] as $code => $net) {
+                     $a = $member['accounts'][$code];
+--- a/faros-app/tests/Unit/ClosingLedgerHistoryTest.php
++++ b/faros-app/tests/Unit/ClosingLedgerHistoryTest.php
+@@ -49,6 +49,26 @@
+         $this->assertSame('105.000001', $fast['closing']);
+         $this->assertSame('105.000001', $fast['series']['source:41:CASH'][41]['2026-11']);
+         $this->assertTrue($fast['cashReconciled']);
++        $input['tab'] = 'coa-trend'; unset($m['proof']['ledger']); $emitted = [];
++        $trendFull = app(ClosingReport::class)->build(['members' => [$m], 'issues' => []], $input);
++        $m['proof']['ledger'] = [$p->id => $months]; $emitted = [];
++        $trendFast = app(ClosingReport::class)->build(['members' => [$m], 'issues' => []], $input);
++        $this->assertSame($trendFull, $trendFast);
++        $this->assertSame([2, 3], $emitted);
++    }
++
++    public function test_authenticated_cache_use_renews_ledger_past_initial_expiry(): void
++    {
++        [$s, $p, $journals] = $this->setupLedger(); $calls = 0;
++        $reader = \Mockery::mock(ClosingSource::class)->makePartial();
++        $reader->shouldReceive('rows')->andReturnUsing(function () use ($journals, &$calls) { $calls++; yield from $journals; });
++        app()->instance(ClosingSource::class, $reader); $service = app(ClosingLedgerHistory::class);
++        try {
++            $first = $service->afterIntegrity($p, $s, []);
++            $this->travel(23)->hours(); $this->assertSame($first, $service->afterIntegrity($p, $s, []));
++            $this->travel(2)->hours(); $this->assertSame($first, $service->afterIntegrity($p, $s, []));
++            $this->assertSame(1, $calls);
++        } finally { $this->travelBack(); }
+     }
+ 
+     public function test_prefix_refuses_duplicate_journals_and_even_zero_unmapped_accounts(): void
+--- a/faros-app/app/Services/Closing/ClosingPublicationIntegrity.php
++++ b/faros-app/app/Services/Closing/ClosingPublicationIntegrity.php
+@@ -43,7 +43,12 @@
+         if (is_string($raw)) {
+             try {
+                 $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR);
+-                if (($value['digest'] ?? null) === $digest && is_array($value['coverage'] ?? null)) { return ['coverage' => $value['coverage']]; }
++                if (($value['digest'] ?? null) === $digest && is_array($value['coverage'] ?? null)) {
++                    // Successful full-storage revalidation renews the existing
++                    // lifetime; preparation hints must expire before this proof.
++                    $cache->put($key, $raw, 86400);
++                    return ['coverage' => $value['coverage']];
++                }
+             } catch (DecryptException|\JsonException) { /* Full original check below. */ }
+         }
+         $proof = $full();
+--- a/faros-app/app/Services/Closing/ClosingLedgerHistory.php
++++ b/faros-app/app/Services/Closing/ClosingLedgerHistory.php
+@@ -28,7 +28,10 @@
+         if (is_string($raw)) {
+             try {
+                 $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR);
+-                if (($value['digest'] ?? null) === $digest && is_array($value['months'] ?? null)) { return $value['months']; }
++                if (($value['digest'] ?? null) === $digest && is_array($value['months'] ?? null)) {
++                    $cache->put($key, $raw, 86400);
++                    return $value['months'];
++                }
+             } catch (DecryptException|\JsonException) { /* Rebuild only after original authentication. */ }
+         }
+         $months = []; $seen = [];

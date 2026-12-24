@@ -44,11 +44,15 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Penjaga worker SAP belum siap.' }
     Write-Host "FAROS Laravel lokal: http://127.0.0.1:$Port" -ForegroundColor Green
     Write-Host 'Worker terpisah: intake/parsing, rekonsiliasi V2, dan sinkronisasi SAP read-only.'
-    if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
-        Write-Host 'Port sudah aktif; server yang ada dipertahankan. Worker dijaga oleh lock per environment/database.'
+    if ($Environment -eq 'Local') {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'scripts\repair-faros-web.ps1') -Port $Port
+        if ($LASTEXITCODE -ne 0) { throw 'Server web belum lolos pemeriksaan HTTP. Port terbuka saja belum berarti aplikasi siap.' }
+        Write-Host 'Server web merespons HTTP; proses detached dan worker existing dipertahankan.'
+    } elseif (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) {
+        Write-Host 'Port Testing sudah aktif; server yang ada dipertahankan.'
     } else {
         & $taskPhp artisan serve --host=127.0.0.1 --port=$Port --tries=1 $taskEnv
-        if ($LASTEXITCODE -ne 0) { throw 'Server gagal dijalankan.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Server Testing gagal dijalankan.' }
     }
 } finally {
     # Detached supervisors own worker lifetime. Console exit never kills a job.

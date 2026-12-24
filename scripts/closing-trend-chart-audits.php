@@ -1,0 +1,9 @@
+<?php
+require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+if(PHP_SAPI!=='cli'||!$app->environment('local')||config('database.connections.mysql.database')!=='faros_phase01_local')exit(2);
+Illuminate\Support\Facades\Http::preventStrayRequests();$actor=App\Models\User::findOrFail(4);app(App\Services\AccessControl::class)->authorize($actor,'admin.audit');
+$dir=__DIR__.'/../docs/evidence/closing/2026-12-23/trend-chart-01';$file=$dir.'/access-audit-complete.json';if(is_file($file))exit(3);$expected=[];
+foreach(['browser-final-supported.json'] as $name){$d=json_decode(file_get_contents($dir.'/'.$name),true);foreach($d['requests'] as $r){$path=parse_url($r['url'],PHP_URL_PATH);$action=['/closing'=>'closing.viewed','/closing/detail'=>'closing.detail_viewed','/context/source'=>'source_context.changed'][$path]??null;if($action&&$r['request_id']&&in_array($r['status'],[200,302],true))$expected[$r['request_id']]=$action;}}
+app(App\Services\Reconciliation\DisplayRuntime::class)->ensure();$at=time();
+do{$events=[];$missing=[];foreach($expected as $rid=>$action){$e=App\Models\AuditEvent::where('request_id',$rid)->where('action',$action)->first();if(!$e){$missing[]=$rid;continue;}$events[]=['request_id'=>$rid,'action'=>$action,'audit_id'=>$e->id,'authenticated'=>app(App\Services\AuditTrailService::class)->authenticate($e->id)];}if(!$missing)break;usleep(250000);}while(time()-$at<45);
+$out=['at'=>gmdate('c'),'expected'=>count($expected),'events'=>$events,'missing'=>$missing,'all_authenticated'=>!$missing&&!array_filter($events,fn($e)=>!$e['authenticated'])];file_put_contents($file,json_encode($out,JSON_PRETTY_PRINT));echo json_encode(['expected'=>$out['expected'],'missing'=>count($missing),'all_authenticated'=>$out['all_authenticated']]);if(!$out['all_authenticated'])exit(1);

@@ -1,0 +1,83 @@
+{
+    "at": "2026-12-17T17:04:36+00:00",
+    "sap_http": 0,
+    "runtime_mutations": false,
+    "workers": {
+        "sap": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "failures": 0,
+            "stop_flag": false
+        },
+        "display": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "failures": 0,
+            "stop_flag": false
+        },
+        "dashboard": {
+            "running": true,
+            "locked": true,
+            "state": "running",
+            "failures": 0,
+            "stop_flag": false
+        },
+        "reconciliation": {
+            "running": false,
+            "locked": false,
+            "state": "stopped",
+            "failures": 0,
+            "stop_flag": false
+        }
+    },
+    "sources": [
+        {
+            "source_id": 2,
+            "company_db": "SMA",
+            "environment": "Production",
+            "enabled": true,
+            "status": "VALIDATION BLOCKED",
+            "reason": "SAP_CONNECTION_TIMEOUT",
+            "remaining_windows": 63,
+            "last_snapshot_id": "1e83b4f9-81b1-40e8-9911-719d4b5c68f4",
+            "pending": null
+        },
+        {
+            "source_id": 3,
+            "company_db": "PMI",
+            "environment": "Production",
+            "enabled": true,
+            "status": "VALIDATION BLOCKED",
+            "reason": "SAP_CONNECTION_TIMEOUT",
+            "remaining_windows": 90,
+            "last_snapshot_id": "d115d506-e334-4480-8503-286186bf373a",
+            "pending": null
+        },
+        {
+            "source_id": 4,
+            "company_db": "MAP",
+            "environment": "Production",
+            "enabled": true,
+            "status": "DATA INCOMPLETE",
+            "reason": "CLOSING_SYNC_PENDING",
+            "remaining_windows": 79,
+            "last_snapshot_id": "d3cb8ada-9b51-4740-9c51-31d6ac5e10ff",
+            "pending": {
+                "status": "failed",
+                "period_start": "2025-07-01",
+                "period_end": "2025-07-31",
+                "fetched_count": 0,
+                "error_code": "SAP_CONNECTION_TIMEOUT"
+            }
+        }
+    ],
+    "schema": {
+        "closing_automatic_facts": true,
+        "closing_automatic_sources": true,
+        "closing_operational_generations": true
+    },
+    "audit_id": "d38fe92b-6880-4b04-a0a1-c6bd928315b2",
+    "authenticated": true
+}

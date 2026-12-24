@@ -1,0 +1,23 @@
+{
+  "scope": "central remaining-contract installment schedule, original budget authority, approved weekly partial allocation",
+  "ownership": [
+    "faros-app/app/Services/WorkingCapital/WeeklyPlanning.php",
+    "faros-app/app/Services/ApprovalPolicy.php",
+    "faros-app/routes/web.php",
+    "faros-app/app/Http/Controllers/WeeklyWorkspaceController.php",
+    "faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php",
+    "faros-app/resources/views/workspace/pages/weekly/editor.blade.php",
+    "faros-app/public/js/weekly-workspace.js",
+    "faros-app/public/js/weekly-budget-detail.js"
+  ],
+  "acceptance": [
+    "amount=sum full remaining schedule not weekly",
+    "independent immutable approval",
+    "source/RBAC/currency/isolation",
+    "cross-account/week capacity under company lock",
+    "AP linked uses AP picker",
+    "native daily/actual reports reuse",
+    "no SAP write or schema duplication"
+  ],
+  "rollback": "owned new hunks only; retain finance/audit data and concurrent Closing changes"
+}

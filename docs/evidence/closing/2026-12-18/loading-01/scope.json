@@ -1,0 +1,24 @@
+{
+  "scope": "Fix Global Apply return to Closing and stuck preparing/poll/read-worker lifecycle only; no visual redesign or financial calculation change.",
+  "ownership": [
+    "faros-app/app/Http/Controllers/GlobalSourceController.php",
+    "faros-app/app/Http/Controllers/ClosingController.php",
+    "faros-app/resources/views/workspace/global-source-picker.blade.php",
+    "faros-app/resources/views/closing/index.blade.php",
+    "faros-app/public/js/closing.js",
+    "faros-app/app/Services/Closing/ClosingDisplay.php",
+    "faros-app/tests/Feature/ClosingReportTest.php",
+    "faros-app/tests/Unit/ClosingDisplayTest.php",
+    "docs/guides/CLOSING.md"
+  ],
+  "acceptance": [
+    "POST Global Apply from Closing returns Closing with valid tab and resets old source filters; current permissions/source revision retained",
+    "cold report managed worker -> READY -> browser update on real same global context; same-source apply reuses valid prepared data",
+    "poll errors/worker failure terminate loading with actionable status, no endless loop or automatic source widening",
+    "test all Closing tabs/permissions/source switch/drill-down and directly related global redirect flows; preserve concurrent Weekly/KMK work"
+  ],
+  "rollback": "Only scoped hunks/preimages, preserve all evidence/publications/audit/jobs. No purge, worker kill, global cache flush or source reconfigure.",
+  "migration": "None intended. Read migration status before edits.",
+  "sap": "No SAP HTTP needed for local display correction; no SAP business/config write.",
+  "phase": "No phase/gate/UAT approval change."
+}

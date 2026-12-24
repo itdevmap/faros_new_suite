@@ -23,6 +23,9 @@ class PermissionCatalog
     public function validate(array $codes): void
     {
         foreach ($codes as $code) {
+            if (str_starts_with($code, 'closing.') && $code !== 'closing.view' && ! in_array('closing.view', $codes, true)) {
+                throw new DomainException('Permission tab/detail Closing memerlukan closing.view dalam role.');
+            }
             if (preg_match('/^reports\.(bank|ar|ap|working_capital|consolidated|audit_closing)\.export$/D', $code, $m) && ! in_array('reports.'.$m[1].'.view', $codes, true)) {
                 throw new DomainException('Permission export memerlukan view jenis laporan yang sama dalam role.');
             }

@@ -1,0 +1,19 @@
+{
+  "date": "2026-12-18",
+  "scope": "Budget Mingguan first open, prepared read/cache/queue; directly related weekly tabs and drilldown. Preserve all previous KMK and Closing work.",
+  "ownership": [
+    "faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php",
+    "faros-app/app/Http/Controllers/WeeklyWorkspaceController.php",
+    "faros-app/app/Jobs/WarmWeeklyBudget.php",
+    "faros-app/public/js/weekly-budget-detail.js",
+    "faros-app/resources/views/workspace/pages/weekly/pending.blade.php"
+  ],
+  "acceptance": [
+    "Measure request/cache/worker/SQL before and after",
+    "No per-account SAP/GL collection on initial budget opening when not consumed",
+    "Stable reusable prepared view without ignoring source/permission/finance changes",
+    "Keep native source evidence, scope, approval, missing and negative/KMK semantics",
+    "Focused tests, actual queue benchmark, handover"
+  ],
+  "rollback": "Only owned hunks using exact preimages; retain all finance/source/approval and prior KMK classification. No schema change, purge, worker pool/RAM increase or SAP writes."
+}

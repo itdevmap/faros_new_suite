@@ -94,7 +94,10 @@ class UserRoleEditingTest extends TestCase
 
     public function test_last_admin_is_protected_in_ui_and_direct_post(): void
     {
-        $adminRole=Role::where('code','system_admin')->sole(); $x=$this->controls($this->admin);
+        $adminRole=Role::where('code','system_admin')->sole();
+        // Arrange the declared last-admin case inside this rolled-back Testing transaction.
+        DB::table('user_roles')->where('role_id',$adminRole->id)->where('user_id','!=',$this->admin->id)->delete();
+        $x=$this->controls($this->admin);
         $this->assertSame(1,$x->query("//td[@data-assigned-roles='{$this->admin->id}']//form[@data-revoke-role='{$adminRole->id}']/button[@disabled]")->length);
         $this->post('/control/users/'.$this->admin->id.'/roles',['role_id'=>$adminRole->id,'enabled'=>0])->assertRedirect()->assertSessionHas('control_error');
         $this->assertTrue($this->admin->roles()->where('roles.id',$adminRole->id)->exists());

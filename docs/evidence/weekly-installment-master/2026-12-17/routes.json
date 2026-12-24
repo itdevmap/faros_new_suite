@@ -1,0 +1,67 @@
+[
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "capital/installments",
+    "name": "capital.installments.index",
+    "action": "App\\Http\\Controllers\\LoanScheduleController@index",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "POST",
+    "uri": "capital/installments",
+    "name": "capital.installments.store",
+    "action": "App\\Http\\Controllers\\LoanScheduleController@store",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "capital/installments/ap",
+    "name": "capital.installments.ap",
+    "action": "App\\Http\\Controllers\\LoanScheduleController@invoices",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "GET|HEAD",
+    "uri": "capital/installments/{weekly}/history",
+    "name": "capital.installments.history",
+    "action": "App\\Http\\Controllers\\LoanScheduleController@history",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  },
+  {
+    "domain": null,
+    "method": "POST",
+    "uri": "capital/installments/{weekly}/{action}",
+    "name": "capital.installments.transition",
+    "action": "App\\Http\\Controllers\\LoanScheduleController@transition",
+    "middleware": [
+      "web",
+      "auth",
+      "active"
+    ],
+    "path": null
+  }
+]

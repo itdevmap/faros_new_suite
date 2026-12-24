@@ -1,0 +1,1256 @@
+--- a/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
++++ b/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
+@@ -54,12 +54,18 @@
+         if($case)abort_unless(in_array($case->company_id,$selected,true)&&$case->environment===$environment&&$case->currency_code===$currency,404);
+         $cutoffCases=[];
+         if($tab==='Saldo Cut-off')foreach($accounts as $bank){try{$entry=$bank->id===$account?->id&&$case?->kind==='cutoff_plan'?$case:$service->current($bank->id,$week,'cutoff_plan');if($entry&&$entry->cutoff===$cutoff)$cutoffCases[$bank->id]=$entry;}catch(DomainException){$warnings[]='Bukti draft cut-off salah satu rekening perlu diperiksa.';}}
+-        $catalog=null;$catalogError=null;
+-        if($account&&$tab==='Budget Mingguan'&&($r->filled('bank_account_id')||$r->query('drawer')==='edit')){
+-            if(!$access->allows($u,$invoiceModule.'.view',$account->company_id)){
+-                $catalogError='Hak akses untuk melihat invoice '.strtoupper($invoiceModule).' belum tersedia. Hubungi administrator untuk memeriksa akses perusahaan dan modul.';
+-            }else{try{$catalog=app(WeeklyInvoiceCatalog::class)->page($u,$account,$invoiceModule,$f);}catch(DomainException){$catalogError='Analisis invoice terbaru belum tersedia atau belum lolos verifikasi. Periksa hasil sync dan menu rekonsiliasi terkait.';}}
++        $catalog=null;$catalogError=null;$catalogs=['ar'=>null,'ap'=>null];$catalogErrors=['ar'=>null,'ap'=>null];
++        $inlineAccountSelected=$account&&($r->filled('bank_account_id')||$r->query('drawer')==='edit'||$accounts->count()===1);
++        if($inlineAccountSelected&&$tab==='Budget Mingguan')foreach(['ar','ap'] as $kind){
++            if(!$access->allows($u,$kind.'.view',$account->company_id)){
++                $catalogErrors[$kind]='Hak akses untuk melihat invoice '.strtoupper($kind).' belum tersedia. Hubungi administrator untuk memeriksa akses perusahaan dan modul.';
++            }else{try{
++                $filters=$kind===$invoiceModule?$f:array_diff_key($f,array_flip(['search','open_status','match_status','due_from','due_to','invoice_page','selected_only']));
++                $catalogs[$kind]=app(WeeklyInvoiceCatalog::class)->page($u,$account,$kind,$filters);
++                $catalogs[$kind]['rows']->appends(['invoice_module'=>$kind]+($kind===$invoiceModule?[]:array_fill_keys(['search','selected_only','open_status','match_status','due_from','due_to'],null)));
++            }catch(DomainException){$catalogErrors[$kind]='Analisis invoice terbaru belum tersedia atau belum lolos verifikasi. Periksa hasil sync dan menu rekonsiliasi terkait.';}}
+         }
++        $catalog=$catalogs[$invoiceModule];$catalogError=$catalogErrors[$invoiceModule];
+         $snapshots=CashSnapshot::where('kind','weekly_plan')->whereIn('bank_account_id',$accounts->modelKeys())->where('environment',$environment)->where('currency_code',$currency)->where('week_start',$week)->where('cutoff',$cutoff)->orderBy('approved_at')->orderBy('revision')->limit(1001)->get();abort_if($snapshots->count()>1000,422);
+         $baseline=null;$actual=null;
+         if($account){$baseline=isset($f['version_id'])?$snapshots->firstWhere('id',$f['version_id']):$snapshots->firstWhere('bank_account_id',$account->id);if(isset($f['version_id']))abort_unless($baseline&&$baseline->bank_account_id===$account->id,404);}
+@@ -101,7 +107,7 @@
+         $draft=$plan?->payload['data']??['selections'=>[],'expenses'=>[],'minimum_cash'=>null];$editable=$abilities['plan']&&(!$plan||($plan->maker_id===$u->id&&in_array($plan->status,['draft','changes_requested','withdrawn'],true))||$plan->status==='approved');
+         $operational=true;$module='working-capital';$preview=['company'=>'Sesuai hak akses','as_of'=>$cutoff];$financialPage=['schema'=>'faros.financial.v3.1','label'=>'DATA OPERASIONAL FAROS','note'=>'Perencanaan kas; sumber SAP read-only dan bukti bank lokal'];
+         app(AuditTrailService::class)->append('working_capital','cash.weekly_workspace_viewed','workspace',actorId:$u->id,after:['entity_ids'=>$selected,'environment'=>$environment,'counts'=>['accounts'=>$accounts->count(),'valid'=>$totals['valid']],'label'=>'Weekly '.$week.' / '.$tab]);
+-        return view('workspace.pages.weekly-workspace',compact('definition','tab','module','operational','preview','financialPage','companies','accounts','account','selection','selected','environment','currency','cutoff','week','f','invoiceModule','positions','forecasts','companyForecasts','totals','plans','plan','case','draft','editable','warnings','catalog','catalogError','funding','effectiveFunding','snapshots','baseline','actual','actualCompany','actualTransactions','actualCases','abilities','holdingCompanyIds','canConfigureHolding','dailyAccounts','dailyCompanies','dailyTotal','cutoffCases'));
++        return view('workspace.pages.weekly-workspace',compact('definition','tab','module','operational','preview','financialPage','companies','accounts','account','selection','selected','environment','currency','cutoff','week','f','invoiceModule','positions','forecasts','companyForecasts','totals','plans','plan','case','draft','editable','warnings','catalog','catalogError','catalogs','catalogErrors','inlineAccountSelected','funding','effectiveFunding','snapshots','baseline','actual','actualCompany','actualTransactions','actualCases','abilities','holdingCompanyIds','canConfigureHolding','dailyAccounts','dailyCompanies','dailyTotal','cutoffCases'));
+     }
+     public function save(Request $r,string $kind)
+     {
+--- a/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
++++ b/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
+@@ -1,117 +1,118 @@
+-<?php
+-namespace App\Services\WorkingCapital;
+-
+-use App\Http\Controllers\WeeklyWorkspaceController;
+-use App\Models\User;
+-use App\Services\{AccessControl,AuditTrailService};
+-use Illuminate\Http\Request;
+-use Illuminate\Support\Facades\{Cache,Crypt,DB,Schema};
+-
+-/** Encrypted, actor-specific prepared view. Commands always revalidate original evidence. */
+-class WeeklyBudgetDisplay
+-{
+-    public function read(Request $request,array $definition,string $tab,bool $prepare=false,?string $expected=null):array
+-    {
+-        $actor=$request->user();$scope=$this->scope($request,$tab);
+-        if($expected!==null&&!hash_equals($scope,$expected))return ['status'=>'SUPERSEDED'];
+-        $key='faros:weekly-budget:v1:'.$scope;$cache=Cache::store('file');
+-        if(!$prepare&&is_string($raw=$cache->get($key))){try{
+-            $json=Crypt::decryptString($raw);$value=json_decode(gzdecode($json,32*1024*1024),true,512,JSON_THROW_ON_ERROR);
+-            if(($value['scope']??'')===$scope&&$value['at']>=time()-900&&$value['at']<=time())return ['status'=>'READY','data'=>$this->decode($value['data']),'at'=>$value['at']];
+-        }catch(\Throwable){$cache->forget($key);}}
+-        if(!$prepare){
+-            if(config('queue.default')==='sync')return ['status'=>'WORKER_REQUIRED'];
+-            if($cache->add($key.':requested',true,30)){
+-                \App\Jobs\WarmWeeklyBudget::dispatch($actor->id,Crypt::encryptString(json_encode(['query'=>$request->query(),'context'=>$request->attributes->get('faros.context'),'definition'=>$definition,'tab'=>$tab],JSON_THROW_ON_ERROR)),$scope)->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
+-                app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
+-            }
+-            return ['status'=>$cache->get($key.':failed')?'FAILED':'PREPARING'];
+-        }
+-        $lock=$cache->lock($key.':building',450);if(!$lock->get())return ['status'=>'PREPARING'];
+-        try{
+-            $request->attributes->set('faros.weekly_prepare',true);
+-            $view=app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>match($tab){
+-                'Installments'=>app(\App\Http\Controllers\LoanScheduleController::class)->prepared($request),
+-                'InstallmentAP'=>app(\App\Http\Controllers\LoanScheduleController::class)->preparedInvoices($request),
+-                default=>app(WeeklyWorkspaceController::class)->page($request,$definition,$tab)});
+-            if(!hash_equals($scope,$this->scope($request,$tab)))return ['status'=>'SUPERSEDED'];
+-            $data=is_array($view)?$view:$view->getData();
+-            if(isset($data['catalog']['rows']))$data['catalog']['rows']->setCollection(collect($data['catalog']['items']));
+-            $value=['scope'=>$scope,'at'=>time(),'data'=>$this->encode($data)];
+-            $bytes=json_encode($value,JSON_THROW_ON_ERROR);if(strlen($bytes)>32*1024*1024)throw new \DomainException('WEEKLY_DISPLAY_SIZE');
+-            $cache->put($key,Crypt::encryptString(gzencode($bytes,6)),900);$cache->forget($key.':failed');
+-            app(AuditTrailService::class)->append('working_capital','cash.weekly_display_prepared','workspace',actorId:$actor->id,after:['checksum'=>$scope,'status'=>'READY']);
+-            return ['status'=>'READY','data'=>$data,'at'=>$value['at']];
+-        }catch(\Throwable $e){$cache->put($key.':failed',true,30);throw $e;}
+-        finally{$lock->release();$cache->forget($key.':requested');}
+-    }
+-
+-    private function scope(Request $r,string $tab):string
+-    {
+-        $access=app(AccessControl::class);$ids=$access->companyIds($r->user(),'working_capital.view');if(!$ids)$access->authorize($r->user(),'working_capital.view');sort($ids);
+-        $parts=[];
+-        // No payload scans, SAP reads or source document parsing in HTTP.
+-        foreach(['companies','bank_accounts','sap_data_sources','cash_workflows','cash_snapshots','approved_statement_snapshots','bank_statements','statement_parse_runs','bank_transactions','sap_snapshots','ar_analysis_runs','ap_analysis_runs','reconciliation_cases'] as $table){
+-            if(!Schema::hasTable($table))continue;
+-            $columns=Schema::getColumnListing($table);$fields=array_values(array_intersect(['id','company_id','sap_data_source_id','environment','company_db','currency_code','is_active','is_holding','version','status','revision','content_hash','updated_at','completed_at','approved_at','transaction_date','approved_statement_snapshot_id','credit_amount','debit_amount','running_balance','reference_hash'],$columns));
+-            if(in_array($table,['companies','bank_accounts','sap_data_sources'],true))$fields=$columns;
+-            $q=\App\Services\Sap\SapPublicationPurpose::nativeMetadata(DB::table($table),$table);if($table==='companies')$q->whereIn('id',$ids);elseif(in_array('company_id',$columns,true))$q->whereIn('company_id',$ids);
+-            if(in_array('environment',$columns,true))$q->where('environment',$r->input('environment',app()->environment('production')?'Production':'Testing'));
+-            $hash=hash_init('sha256');foreach($q->orderBy('id')->select($fields)->cursor() as $row)hash_update($hash,json_encode((array)$row,JSON_THROW_ON_ERROR));$parts[$table]=hash_final($hash);
+-        }
+-        // Only this actor's permitted environment can contribute source evidence.
+-        // Testing/other-company sync must not continuously supersede a Production build.
+-        $sources=DB::table('sap_data_sources')->whereIn('company_id',$ids)->where('environment',$r->input('environment',app()->environment('production')?'Production':'Testing'))->pluck('id');
+-        $parts['generation']=['sap'=>\App\Services\Sap\SapPublicationPurpose::nativeGeneration($sources),'other'=>DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$sources)->where('module','<>','sap')->max('id')];
+-        if($tab!=='Budget Mingguan')$parts['gl_evidence']=DB::table('audit_events')->whereIn('company_id',$ids)->where('action','bank.gl_opening_completed')->max('sequence');
+-        $rights=[];foreach(['working_capital.view','working_capital.plan','working_capital.submit','working_capital.review','working_capital.approve','working_capital.request_funding','working_capital.funding.approve','working_capital.export','working_capital.classify','ar.view','ap.view','admin.companies'] as $right)$rights[$right]=$access->companyIds($r->user(),$right);
+-        $query=$r->only(['mode','tab','company','company_id','company_ids','source_id','environment','currency','bank_account_id','cutoff','week_start','invoice_module','search','open_status','match_status','due_from','due_to','invoice_page','case_id','version_id','selected_only','actual_from','actual_to','funding_page','actual_tx_page','drawer']);ksort($query);$context=$r->attributes->get('faros.context');
+-        // These panes are local drawer navigation, not different financial data.
+-        // Edit remains distinct because it prepares the invoice catalog.
+-        if(($query['drawer']??null)!=='edit')unset($query['drawer']);
+-        if(!in_array($tab,['Installments','InstallmentAP'],true)){
+-            $query['cutoff']=$query['cutoff']??now('Asia/Jakarta')->toDateString();
+-            $query['week_start']=$query['week_start']??\Carbon\CarbonImmutable::parse($query['cutoff'])->startOfWeek()->addWeek()->toDateString();
+-        }
+-        if($tab==='Budget Mingguan'){
+-            // The data scope is stable across reapplying the same global source.
+-            // Mutation forms obtain the NEW revision from the current request at render time.
+-            if(is_array($context))unset($context['revision']);
+-            $query['tab']=$tab;
+-            $query['company']=$query['company']??'all';
+-            $query['currency']=$query['currency']??'IDR';
+-            $query['invoice_module']=$query['invoice_module']??'ar';
+-        }
+-        ksort($query);
+-        if($tab==='Installments')$query['page']=(int)$r->input('page',1);
+-        $files=[];foreach(array_merge(glob(app_path('Services/WorkingCapital/*.php')),[app_path('Http/Controllers/WeeklyWorkspaceController.php'),app_path('Http/Controllers/LoanScheduleController.php')]) as $file)$files[]=hash_file('sha256',$file);
+-        return hash('sha256',json_encode([config('database.connections.mysql.database'),app()->environment(),$r->user()->id,$ids,$rights,$query,$context,$tab,$parts,$files,config('weekly_workspace')],JSON_THROW_ON_ERROR));
+-    }
+-
+-    private const MODELS=[\App\Models\Company::class,\App\Models\BankAccount::class,\App\Models\CashWorkflow::class,\App\Models\CashSnapshot::class,\App\Models\BankTransaction::class];
+-    private function encode(mixed $v):mixed
+-    {
+-        if($v instanceof \DateTimeInterface)return ['@type'=>'date','value'=>$v->format('Y-m-d\TH:i:s.uP')];
+-        if($v instanceof \Illuminate\Database\Eloquent\Model){if(!in_array($v::class,self::MODELS,true))throw new \DomainException('WEEKLY_DISPLAY_MODEL');return ['@type'=>'model','class'=>$v::class,'attributes'=>$v->getAttributes()];}
+-        if($v instanceof \Illuminate\Pagination\LengthAwarePaginator)return ['@type'=>'pager','items'=>$this->encode($v->items()),'total'=>$v->total(),'per_page'=>$v->perPage(),'page'=>$v->currentPage(),'options'=>$v->getOptions()];
+-        if($v instanceof \Illuminate\Support\Collection)return ['@type'=>'collection','eloquent'=>$v instanceof \Illuminate\Database\Eloquent\Collection,'items'=>$this->encode($v->all())];
+-        if(is_array($v))return array_map(fn($x)=>$this->encode($x),$v);
+-        if(is_object($v))throw new \DomainException('WEEKLY_DISPLAY_TYPE');return $v;
+-    }
+-    private function decode(mixed $v):mixed
+-    {
+-        if(!is_array($v))return $v;
+-        if(isset($v['@type']))return match($v['@type']){
+-            'date'=>\Carbon\CarbonImmutable::parse($v['value']),
+-            'model'=>$this->model($v),
+-            'collection'=>$v['eloquent']?new \Illuminate\Database\Eloquent\Collection($this->decode($v['items'])):collect($this->decode($v['items'])),
+-            'pager'=>new \Illuminate\Pagination\LengthAwarePaginator($this->decode($v['items']),$v['total'],$v['per_page'],$v['page'],$v['options']),
+-            default=>throw new \DomainException('WEEKLY_DISPLAY_TYPE')};
+-        return array_map(fn($x)=>$this->decode($x),$v);
+-    }
+-    private function model(array $v):\Illuminate\Database\Eloquent\Model
+-    {
+-        if(!in_array($v['class'],self::MODELS,true))throw new \DomainException('WEEKLY_DISPLAY_MODEL');
+-        $model=new $v['class'];$model->setRawAttributes($v['attributes'],true);$model->exists=true;return $model;
+-    }
+-}
++<?php
++namespace App\Services\WorkingCapital;
++
++use App\Http\Controllers\WeeklyWorkspaceController;
++use App\Models\User;
++use App\Services\{AccessControl,AuditTrailService};
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\{Cache,Crypt,DB,Schema};
++
++/** Encrypted, actor-specific prepared view. Commands always revalidate original evidence. */
++class WeeklyBudgetDisplay
++{
++    public function read(Request $request,array $definition,string $tab,bool $prepare=false,?string $expected=null):array
++    {
++        $actor=$request->user();$scope=$this->scope($request,$tab);
++        if($expected!==null&&!hash_equals($scope,$expected))return ['status'=>'SUPERSEDED'];
++        $key='faros:weekly-budget:v1:'.$scope;$cache=Cache::store('file');
++        if(!$prepare&&is_string($raw=$cache->get($key))){try{
++            $json=Crypt::decryptString($raw);$value=json_decode(gzdecode($json,32*1024*1024),true,512,JSON_THROW_ON_ERROR);
++            if(($value['scope']??'')===$scope&&$value['at']>=time()-900&&$value['at']<=time())return ['status'=>'READY','data'=>$this->decode($value['data']),'at'=>$value['at']];
++        }catch(\Throwable){$cache->forget($key);}}
++        if(!$prepare){
++            if(config('queue.default')==='sync')return ['status'=>'WORKER_REQUIRED'];
++            if($cache->add($key.':requested',true,30)){
++                \App\Jobs\WarmWeeklyBudget::dispatch($actor->id,Crypt::encryptString(json_encode(['query'=>$request->query(),'context'=>$request->attributes->get('faros.context'),'definition'=>$definition,'tab'=>$tab],JSON_THROW_ON_ERROR)),$scope)->onQueue(config('v2.display_queue','reconciliation_display'))->afterCommit();
++                app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
++            }
++            return ['status'=>$cache->get($key.':failed')?'FAILED':'PREPARING'];
++        }
++        $lock=$cache->lock($key.':building',450);if(!$lock->get())return ['status'=>'PREPARING'];
++        try{
++            $request->attributes->set('faros.weekly_prepare',true);
++            $view=app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>match($tab){
++                'Installments'=>app(\App\Http\Controllers\LoanScheduleController::class)->prepared($request),
++                'InstallmentAP'=>app(\App\Http\Controllers\LoanScheduleController::class)->preparedInvoices($request),
++                default=>app(WeeklyWorkspaceController::class)->page($request,$definition,$tab)});
++            if(!hash_equals($scope,$this->scope($request,$tab)))return ['status'=>'SUPERSEDED'];
++            $data=is_array($view)?$view:$view->getData();
++            if(isset($data['catalog']['rows']))$data['catalog']['rows']->setCollection(collect($data['catalog']['items']));
++            foreach($data['catalogs']??[] as $entry)if(isset($entry['rows']))$entry['rows']->setCollection(collect($entry['items']));
++            $value=['scope'=>$scope,'at'=>time(),'data'=>$this->encode($data)];
++            $bytes=json_encode($value,JSON_THROW_ON_ERROR);if(strlen($bytes)>32*1024*1024)throw new \DomainException('WEEKLY_DISPLAY_SIZE');
++            $cache->put($key,Crypt::encryptString(gzencode($bytes,6)),900);$cache->forget($key.':failed');
++            app(AuditTrailService::class)->append('working_capital','cash.weekly_display_prepared','workspace',actorId:$actor->id,after:['checksum'=>$scope,'status'=>'READY']);
++            return ['status'=>'READY','data'=>$data,'at'=>$value['at']];
++        }catch(\Throwable $e){$cache->put($key.':failed',true,30);throw $e;}
++        finally{$lock->release();$cache->forget($key.':requested');}
++    }
++
++    private function scope(Request $r,string $tab):string
++    {
++        $access=app(AccessControl::class);$ids=$access->companyIds($r->user(),'working_capital.view');if(!$ids)$access->authorize($r->user(),'working_capital.view');sort($ids);
++        $parts=[];
++        // No payload scans, SAP reads or source document parsing in HTTP.
++        foreach(['companies','bank_accounts','sap_data_sources','cash_workflows','cash_snapshots','approved_statement_snapshots','bank_statements','statement_parse_runs','bank_transactions','sap_snapshots','ar_analysis_runs','ap_analysis_runs','reconciliation_cases'] as $table){
++            if(!Schema::hasTable($table))continue;
++            $columns=Schema::getColumnListing($table);$fields=array_values(array_intersect(['id','company_id','sap_data_source_id','environment','company_db','currency_code','is_active','is_holding','version','status','revision','content_hash','updated_at','completed_at','approved_at','transaction_date','approved_statement_snapshot_id','credit_amount','debit_amount','running_balance','reference_hash'],$columns));
++            if(in_array($table,['companies','bank_accounts','sap_data_sources'],true))$fields=$columns;
++            $q=\App\Services\Sap\SapPublicationPurpose::nativeMetadata(DB::table($table),$table);if($table==='companies')$q->whereIn('id',$ids);elseif(in_array('company_id',$columns,true))$q->whereIn('company_id',$ids);
++            if(in_array('environment',$columns,true))$q->where('environment',$r->input('environment',app()->environment('production')?'Production':'Testing'));
++            $hash=hash_init('sha256');foreach($q->orderBy('id')->select($fields)->cursor() as $row)hash_update($hash,json_encode((array)$row,JSON_THROW_ON_ERROR));$parts[$table]=hash_final($hash);
++        }
++        // Only this actor's permitted environment can contribute source evidence.
++        // Testing/other-company sync must not continuously supersede a Production build.
++        $sources=DB::table('sap_data_sources')->whereIn('company_id',$ids)->where('environment',$r->input('environment',app()->environment('production')?'Production':'Testing'))->pluck('id');
++        $parts['generation']=['sap'=>\App\Services\Sap\SapPublicationPurpose::nativeGeneration($sources),'other'=>DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$sources)->where('module','<>','sap')->max('id')];
++        if($tab!=='Budget Mingguan')$parts['gl_evidence']=DB::table('audit_events')->whereIn('company_id',$ids)->where('action','bank.gl_opening_completed')->max('sequence');
++        $rights=[];foreach(['working_capital.view','working_capital.plan','working_capital.submit','working_capital.review','working_capital.approve','working_capital.request_funding','working_capital.funding.approve','working_capital.export','working_capital.classify','ar.view','ap.view','admin.companies'] as $right)$rights[$right]=$access->companyIds($r->user(),$right);
++        $query=$r->only(['mode','tab','company','company_id','company_ids','source_id','environment','currency','bank_account_id','cutoff','week_start','invoice_module','search','open_status','match_status','due_from','due_to','invoice_page','case_id','version_id','selected_only','actual_from','actual_to','funding_page','actual_tx_page','drawer']);ksort($query);$context=$r->attributes->get('faros.context');
++        // These panes are local drawer navigation, not different financial data.
++        // Edit remains distinct because it prepares the invoice catalog.
++        if(($query['drawer']??null)!=='edit')unset($query['drawer']);
++        if(!in_array($tab,['Installments','InstallmentAP'],true)){
++            $query['cutoff']=$query['cutoff']??now('Asia/Jakarta')->toDateString();
++            $query['week_start']=$query['week_start']??\Carbon\CarbonImmutable::parse($query['cutoff'])->startOfWeek()->addWeek()->toDateString();
++        }
++        if($tab==='Budget Mingguan'){
++            // The data scope is stable across reapplying the same global source.
++            // Mutation forms obtain the NEW revision from the current request at render time.
++            if(is_array($context))unset($context['revision']);
++            $query['tab']=$tab;
++            $query['company']=$query['company']??'all';
++            $query['currency']=$query['currency']??'IDR';
++            $query['invoice_module']=$query['invoice_module']??'ar';
++        }
++        ksort($query);
++        if($tab==='Installments')$query['page']=(int)$r->input('page',1);
++        $files=[];foreach(array_merge(glob(app_path('Services/WorkingCapital/*.php')),[app_path('Http/Controllers/WeeklyWorkspaceController.php'),app_path('Http/Controllers/LoanScheduleController.php')]) as $file)$files[]=hash_file('sha256',$file);
++        return hash('sha256',json_encode([config('database.connections.mysql.database'),app()->environment(),$r->user()->id,$ids,$rights,$query,$context,$tab,$parts,$files,config('weekly_workspace')],JSON_THROW_ON_ERROR));
++    }
++
++    private const MODELS=[\App\Models\Company::class,\App\Models\BankAccount::class,\App\Models\CashWorkflow::class,\App\Models\CashSnapshot::class,\App\Models\BankTransaction::class];
++    private function encode(mixed $v):mixed
++    {
++        if($v instanceof \DateTimeInterface)return ['@type'=>'date','value'=>$v->format('Y-m-d\TH:i:s.uP')];
++        if($v instanceof \Illuminate\Database\Eloquent\Model){if(!in_array($v::class,self::MODELS,true))throw new \DomainException('WEEKLY_DISPLAY_MODEL');return ['@type'=>'model','class'=>$v::class,'attributes'=>$v->getAttributes()];}
++        if($v instanceof \Illuminate\Pagination\LengthAwarePaginator)return ['@type'=>'pager','items'=>$this->encode($v->items()),'total'=>$v->total(),'per_page'=>$v->perPage(),'page'=>$v->currentPage(),'options'=>$v->getOptions()];
++        if($v instanceof \Illuminate\Support\Collection)return ['@type'=>'collection','eloquent'=>$v instanceof \Illuminate\Database\Eloquent\Collection,'items'=>$this->encode($v->all())];
++        if(is_array($v))return array_map(fn($x)=>$this->encode($x),$v);
++        if(is_object($v))throw new \DomainException('WEEKLY_DISPLAY_TYPE');return $v;
++    }
++    private function decode(mixed $v):mixed
++    {
++        if(!is_array($v))return $v;
++        if(isset($v['@type']))return match($v['@type']){
++            'date'=>\Carbon\CarbonImmutable::parse($v['value']),
++            'model'=>$this->model($v),
++            'collection'=>$v['eloquent']?new \Illuminate\Database\Eloquent\Collection($this->decode($v['items'])):collect($this->decode($v['items'])),
++            'pager'=>new \Illuminate\Pagination\LengthAwarePaginator($this->decode($v['items']),$v['total'],$v['per_page'],$v['page'],$v['options']),
++            default=>throw new \DomainException('WEEKLY_DISPLAY_TYPE')};
++        return array_map(fn($x)=>$this->decode($x),$v);
++    }
++    private function model(array $v):\Illuminate\Database\Eloquent\Model
++    {
++        if(!in_array($v['class'],self::MODELS,true))throw new \DomainException('WEEKLY_DISPLAY_MODEL');
++        $model=new $v['class'];$model->setRawAttributes($v['attributes'],true);$model->exists=true;return $model;
++    }
++}
+--- a/faros-app/resources/views/workspace/pages/weekly/planning-entry.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly/planning-entry.blade.php
+@@ -1,16 +1,23 @@
+-<section class="wcw-panel" data-weekly-planning-entry aria-labelledby="weekly-planning-entry-title">
+-<h2 id="weekly-planning-entry-title">Perencanaan AR &amp; AP</h2>
+-<p>Pilih rekening untuk menyusun penerimaan AR atau pembayaran AP dalam Budget Mingguan. Invoice mengikuti perusahaan, sumber SAP, mata uang, dan hak akses rekening yang dipilih.</p>
+-@if($accounts->isNotEmpty())
+-<form method="get" action="{{ route('workspace.show',['module'=>'working-capital']) }}" class="wcw-filters" data-weekly-planning-form>
+-<input type="hidden" name="tab" value="Budget Mingguan"><input type="hidden" name="mode" value="operational"><input type="hidden" name="drawer" value="edit">
+-<input type="hidden" name="company" value="{{ $selection }}"><input type="hidden" name="environment" value="{{ $environment }}"><input type="hidden" name="currency" value="{{ $currency }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="week_start" value="{{ $week }}">
+-@if($selection==='custom')@foreach($selected as $member)<input type="hidden" name="company_ids[]" value="{{ $member }}">@endforeach @endif
+-<label>Perusahaan / rekening rencana<select name="bank_account_id" required aria-label="Rekening perencanaan AR dan AP"><option value="">Pilih rekening untuk perencanaan</option>@foreach($accounts as $bank)<option value="{{ $bank->id }}" @selected((string)($f['bank_account_id']??'')===(string)$bank->id)>{{ $companies->firstWhere('id',$bank->company_id)?->company_code }} · {{ $bank->bank_code }} · •{{ $bank->last_six }} · {{ $bank->currency_code }}</option>@endforeach</select></label>
+-<button type="submit" name="invoice_module" value="ar" class="control-button control-primary">Rencana AR — Penerimaan</button>
+-<button type="submit" name="invoice_module" value="ap" class="control-button control-primary">Rencana AP — Pembayaran</button>
+-</form>
+-@else
+-<p class="control-feedback">Belum ada rekening yang dapat dipakai untuk perencanaan dalam filter dan hak akses saat ini.</p>
+-@endif
+-</section>
++<section class="wcw-panel" id="weekly-inline-planning" data-weekly-planning-entry data-weekly-inline-planning aria-labelledby="weekly-planning-entry-title">
++<h2 id="weekly-planning-entry-title">Perencanaan AR &amp; AP</h2>
++<p>Rencana penerimaan AR dan pembayaran AP disusun langsung di bawah ini dalam satu draft rekening. Invoice mengikuti perusahaan, sumber SAP, mata uang, dan hak akses rekening yang dipilih.</p>
++@if($accounts->isNotEmpty())
++<form method="get" action="{{ route('workspace.show',['module'=>'working-capital']) }}" class="wcw-filters" data-weekly-planning-form>
++<input type="hidden" name="tab" value="Budget Mingguan"><input type="hidden" name="mode" value="operational">
++<input type="hidden" name="company" value="{{ $selection }}"><input type="hidden" name="environment" value="{{ $environment }}"><input type="hidden" name="currency" value="{{ $currency }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="week_start" value="{{ $week }}">
++@if($selection==='custom')@foreach($selected as $member)<input type="hidden" name="company_ids[]" value="{{ $member }}">@endforeach @endif
++<label>Perusahaan / rekening rencana<select name="bank_account_id" required aria-label="Rekening perencanaan AR dan AP"><option value="">Pilih rekening untuk perencanaan</option>@foreach($accounts as $bank)<option value="{{ $bank->id }}" @selected($inlineAccountSelected&&$account?->id===$bank->id)>{{ $companies->firstWhere('id',$bank->company_id)?->company_code }} · {{ $bank->bank_code }} · •{{ $bank->last_six }} · {{ $bank->currency_code }}</option>@endforeach</select></label>
++<button type="submit" class="control-button">Gunakan Rekening</button>
++</form>
++@else
++<p class="control-feedback">Belum ada rekening yang dapat dipakai untuk perencanaan dalam filter dan hak akses saat ini.</p>
++@endif
++</section>
++@if($inlineAccountSelected)
++@include('workspace.pages.weekly.editor',['inlinePlanning'=>true])
++@if($case)@include('workspace.pages.weekly.workflow')@endif
++@else
++@foreach(['ar'=>'Rencana AR: Penerimaan','ap'=>'Rencana AP: Pembayaran'] as $kind=>$label)
++<section class="wcw-panel" data-weekly-inline-empty="{{ $kind }}"><h2>{{ $label }}</h2><p>Pilih rekening rencana di atas untuk menampilkan invoice sesuai perusahaan, sumber, dan mata uang.</p></section>
++@endforeach
++@endif
+--- a/faros-app/resources/views/workspace/pages/weekly/editor.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly/editor.blade.php
+@@ -6,22 +6,26 @@
+ <div class="wcw-plan-meta"><span>{{ $companies->firstWhere('id',$account->company_id)?->company_code }} · {{ $account->bank_code }} •{{ $account->last_six }}</span><span class="wcw-badge" data-weekly-plan-state>{{ $plan?->status??'Belum ada draft' }} · revisi {{ $plan?->revision??0 }}</span><span>Periode {{ $week }} — {{ $end }}</span></div>
+ @if($plan?->status==='approved')<p class="control-feedback">Versi approved terkunci. Perubahan pada form ini membuat draft revisi baru dan wajib melewati review serta approval lagi.</p>@endif
+ @if($plan&&$plan->cutoff!==$cutoff)<p class="control-feedback">Cut-off draft sebelumnya {{ $plan->cutoff }}. Simpan revisi agar sumber opening diperbarui ke {{ $cutoff }}.</p>@endif
+-<div class="wcw-budget-grid"><aside class="wcw-stack"><section class="wcw-panel wcw-tint"><h3>Posisi Dana Perusahaan</h3><dl><dt>Saldo cut-off</dt><dd>{{ $money($positions[$account->id]['balance']) }}</dd><dt>AR terpilih</dt><dd data-wcw-total="ar">{{ $money($focus['ar']??null) }}</dd><dt>AP terpilih</dt><dd data-wcw-total="ap">{{ $money($focus['ap']??null) }}</dd><dt>Biaya non-AP</dt><dd data-wcw-total="expense">{{ $money($focus['expense']??null) }}</dd><dt>Sebelum funding</dt><dd data-wcw-total="before">{{ $money($focus['before_funding']??null) }}</dd><dt>Setelah funding</dt><dd data-wcw-total="ending">{{ $money($focus['ending']??null) }}</dd><dt>Free cash setelah reserve</dt><dd data-wcw-total="free">{{ $money($focus['free_cash']??null) }}</dd></dl></section><section class="wcw-panel"><h3>Kebutuhan & Ketersediaan</h3><p>Nominal AR tetap utuh. Simulasi berbobot (Σ nominal × probabilitas / 100) ditampilkan terpisah: <strong data-wcw-total="weighted">{{ $money($focus['weighted_ar']??null) }}</strong>.</p><p>Minimum cash ditetapkan Finance; nilai kosong belum berarti nol.</p><a class="control-link" href="#weekly-projection">Lihat forecast sebelum / sesudah funding →</a></section></aside>
++<div class="wcw-budget-grid" style="grid-template-columns:minmax(0,1fr)"><aside class="wcw-stack" style="order:2"><section class="wcw-panel wcw-tint"><h3>Posisi Dana Perusahaan</h3><dl><dt>Saldo cut-off</dt><dd>{{ $money($positions[$account->id]['balance']) }}</dd><dt>AR terpilih</dt><dd data-wcw-total="ar">{{ $money($focus['ar']??null) }}</dd><dt>AP terpilih</dt><dd data-wcw-total="ap">{{ $money($focus['ap']??null) }}</dd><dt>Biaya non-AP</dt><dd data-wcw-total="expense">{{ $money($focus['expense']??null) }}</dd><dt>Sebelum funding</dt><dd data-wcw-total="before">{{ $money($focus['before_funding']??null) }}</dd><dt>Setelah funding</dt><dd data-wcw-total="ending">{{ $money($focus['ending']??null) }}</dd><dt>Free cash setelah reserve</dt><dd data-wcw-total="free">{{ $money($focus['free_cash']??null) }}</dd></dl></section><section class="wcw-panel"><h3>Kebutuhan & Ketersediaan</h3><p>Nominal AR tetap utuh. Simulasi berbobot (Σ nominal × probabilitas / 100) ditampilkan terpisah: <strong data-wcw-total="weighted">{{ $money($focus['weighted_ar']??null) }}</strong>.</p><p>Minimum cash ditetapkan Finance; nilai kosong belum berarti nol.</p><a class="control-link" href="#weekly-projection">Lihat forecast sebelum / sesudah funding →</a></section></aside>
+ <div>
+ <section aria-label="Pilihan invoice budget">
+ <h3>Penerimaan AR &amp; Pembayaran AP</h3>
+ <form method="get" class="wcw-filters" data-weekly-invoice-kind>
+ @include('workspace.pages.weekly.query-fields')
+ <input type="hidden" name="tab" value="Budget Mingguan">
+-<label>Jenis invoice<select name="invoice_module"><option value="ar" @selected($invoiceModule==='ar')>Penerimaan AR</option><option value="ap" @selected($invoiceModule==='ap')>Pembayaran AP</option></select></label>
+-<button class="control-button">Tampilkan Invoice</button>
++<label>Filter invoice untuk<select name="invoice_module"><option value="ar" @selected($invoiceModule==='ar')>Penerimaan AR</option><option value="ap" @selected($invoiceModule==='ap')>Pembayaran AP</option></select></label>
++<button class="control-button">Terapkan Filter</button>
+ </form>
+-<form method="get" class="wcw-filters wcw-invoice-filters" data-weekly-invoice-filter>@include('workspace.pages.weekly.query-fields')<input type="hidden" name="tab" value="Budget Mingguan"><input type="hidden" name="invoice_module" value="{{ $invoiceModule }}"><label>Cari customer/vendor atau nomor dokumen<input type="search" name="search" value="{{ $f['search']??'' }}" maxlength="100" autocomplete="off" placeholder="Ketik sebagian nama atau nomor" aria-describedby="weekly-invoice-search-status" aria-controls="weekly-invoice-results"></label><label>Jatuh tempo dari<input type="date" name="due_from" value="{{ $f['due_from']??'' }}"></label><label>Sampai<input type="date" name="due_to" value="{{ $f['due_to']??'' }}"></label><label>Outstanding<select name="open_status"><option value="">Semua open invoice</option><option value="full" @selected(($f['open_status']??'')==='full')>Outstanding penuh</option><option value="partial" @selected(($f['open_status']??'')==='partial')>Outstanding parsial</option></select></label><label>Status rekonsiliasi<select name="match_status"><option value="">Semua status</option>@foreach(['UNMATCHED','PARTIAL_MATCH','MATCHED','NEEDS_REVIEW','DISCREPANCY','WAITING_SOURCE'] as $status)<option value="{{ $status }}" @selected(($f['match_status']??'')===$status)>{{ $status }}</option>@endforeach</select></label><button class="control-button">Terapkan</button></form><p id="weekly-invoice-search-status" class="control-caption" role="status" aria-live="polite" data-weekly-search-status>Ketik sebagian nama atau nomor; daftar diperbarui otomatis.</p>
++<form method="get" class="wcw-filters wcw-invoice-filters" data-weekly-invoice-filter>@include('workspace.pages.weekly.query-fields')<input type="hidden" name="tab" value="Budget Mingguan"><input type="hidden" name="invoice_module" value="{{ $invoiceModule }}"><label>Cari customer/vendor atau nomor dokumen<input type="search" name="search" value="{{ $f['search']??'' }}" maxlength="100" autocomplete="off" placeholder="Ketik sebagian nama atau nomor" aria-describedby="weekly-invoice-search-status" aria-controls="weekly-invoice-results-{{ $invoiceModule }}"></label><label>Jatuh tempo dari<input type="date" name="due_from" value="{{ $f['due_from']??'' }}"></label><label>Sampai<input type="date" name="due_to" value="{{ $f['due_to']??'' }}"></label><label>Outstanding<select name="open_status"><option value="">Semua open invoice</option><option value="full" @selected(($f['open_status']??'')==='full')>Outstanding penuh</option><option value="partial" @selected(($f['open_status']??'')==='partial')>Outstanding parsial</option></select></label><label>Status rekonsiliasi<select name="match_status"><option value="">Semua status</option>@foreach(['UNMATCHED','PARTIAL_MATCH','MATCHED','NEEDS_REVIEW','DISCREPANCY','WAITING_SOURCE'] as $status)<option value="{{ $status }}" @selected(($f['match_status']??'')===$status)>{{ $status }}</option>@endforeach</select></label><button class="control-button">Terapkan</button></form><p id="weekly-invoice-search-status" class="control-caption" role="status" aria-live="polite" data-weekly-search-status>Ketik sebagian nama atau nomor; daftar diperbarui otomatis.</p>
+ </section>
+ <form method="post" action="{{ route('capital.weekly.save','weekly_plan') }}" data-weekly-editor data-editable="{{ $editable?'1':'0' }}" data-opening="{{ $positions[$account->id]['balance']??'' }}" data-funding-in="{{ $focus['funding_in']??'' }}" data-funding-out="{{ $focus['funding_out']??'' }}">@include('workspace.pages.v2.source-fields')<input type="hidden" name="bank_account_id" value="{{ $account->id }}"><input type="hidden" name="cutoff" value="{{ $cutoff }}"><input type="hidden" name="week_start" value="{{ $week }}"><input type="hidden" name="base_id" value="{{ $plan?->id }}"><input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}"><input type="hidden" name="revision" value="{{ $plan?->status==='approved'?'1':'0' }}"><input type="hidden" name="return_tab" value="Budget Mingguan"><input type="hidden" name="invoice_module" value="{{ $invoiceModule }}"><input type="hidden" name="reason" value="Perencanaan kas mingguan"><input type="hidden" name="plan_payload">
+ <script type="application/json" data-weekly-state>{!! json_encode(['selections'=>$draft['selections'],'expenses'=>$draft['expenses'],'receipts'=>$draft['receipts']??[],'restricted_cash'=>$draft['restricted_cash']??null,'confirmed'=>$draft['confirmed']??false,'minimum_cash'=>$draft['minimum_cash']],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT) !!}</script>
+ <div class="wcw-toolbar"><label>Saldo minimum total, termasuk restricted cash ({{ $currency }})<input data-weekly-reserve name="minimum_cash" inputmode="decimal" data-wc-amount value="{{ $draft['minimum_cash']??'' }}" placeholder="Tetapkan minimum cash" @disabled(!$editable)></label><label>Porsi restricted cash di dalam saldo minimum<input data-weekly-restricted name="restricted_cash" inputmode="decimal" data-wc-amount value="{{ $draft['restricted_cash']??'' }}" placeholder="Belum dirinci" @disabled(!$editable)></label><span data-weekly-save-state>Draft belum berubah</span></div><p class="control-caption">Restricted cash adalah bagian dari saldo minimum total; tidak dikurangkan dua kali. Porsi yang belum dirinci tetap belum tersedia, tanpa mengubah total reserve yang ditetapkan Finance.</p>
+-@include('workspace.pages.weekly.invoices')
++@foreach(['ar'=>'Rencana AR: Penerimaan','ap'=>'Rencana AP: Pembayaran'] as $panelModule=>$panelLabel)
++<section class="wcw-panel" data-weekly-inline-invoices="{{ $panelModule }}"><h2>{{ $panelLabel }}</h2>
++@include('workspace.pages.weekly.invoices',['invoiceModule'=>$panelModule,'catalog'=>$catalogs[$panelModule]??null,'catalogError'=>$catalogErrors[$panelModule]??null,'f'=>$panelModule===$invoiceModule?$f:array_diff_key($f,array_flip(['search','open_status','match_status','due_from','due_to','invoice_page','selected_only'])),'inlinePlanning'=>true])
++</section>
++@endforeach
+ <h3>Biaya Non-AP</h3>
+ <div class="wcw-toolbar"><button type="button" class="control-button control-primary" data-weekly-add-expense @disabled(!$editable)>+ Tambah Biaya</button><label>Cari biaya<input type="search" data-weekly-expense-search placeholder="Kategori atau deskripsi"></label></div>
+ <div class="control-scroll"><table><thead><tr><th>No.</th><th>Kategori</th><th>Deskripsi / Pekerjaan</th><th>Nominal</th><th>Tanggal Bayar</th><th>Prioritas / PIC</th><th>Rekening</th><th>Aksi</th></tr></thead><tbody data-weekly-expense-rows></tbody></table></div><div class="wcw-total">Total Biaya Non-AP <strong data-wcw-total="expense">{{ $money($focus['expense']??null) }}</strong></div>
+--- a/faros-app/resources/views/workspace/pages/weekly/invoices.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly/invoices.blade.php
+@@ -1,8 +1,8 @@
+ @php
+ $module=$invoiceModule;
+ @endphp
+-<div id="weekly-invoice-results" data-weekly-invoice-results data-account="{{ $account->id }}" data-run="{{ $catalog['run_id']??'' }}" data-module="{{ $module }}" data-search="{{ $f['search']??'' }}">
+-<div class="wcw-toolbar"><a class="control-button" href="{{ request()->fullUrlWithQuery(['selected_only'=>null,'invoice_page'=>null]) }}">Daftar Invoice {{ strtoupper($module) }}</a><a class="control-button" href="{{ request()->fullUrlWithQuery(['selected_only'=>1,'invoice_page'=>null]) }}">{{ strtoupper($module) }} Terpilih ({{ count(array_filter($draft['selections'],fn($l)=>$l['module']===$module)) }})</a><span>Rekening {{ $account->bank_code }} •{{ $account->last_six }}</span></div>
++<div id="weekly-invoice-results-{{ $invoiceModule }}" data-weekly-invoice-results data-account="{{ $account->id }}" data-run="{{ $catalog['run_id']??'' }}" data-module="{{ $module }}" data-search="{{ $f['search']??'' }}">
++<div class="wcw-toolbar"><a class="control-button" href="{{ request()->fullUrlWithQuery(['invoice_module'=>$module,'selected_only'=>null,'invoice_page'=>null]) }}">Daftar Invoice {{ strtoupper($module) }}</a><a class="control-button" href="{{ request()->fullUrlWithQuery(['invoice_module'=>$module,'selected_only'=>1,'invoice_page'=>null]) }}">{{ strtoupper($module) }} Terpilih ({{ count(array_filter($draft['selections'],fn($l)=>$l['module']===$module)) }})</a><span>Rekening {{ $account->bank_code }} •{{ $account->last_six }}</span></div>
+ @if($catalogError)<p class="control-error">{{ $catalogError }}</p><a class="control-button" data-premium-nav href="{{ route('workspace.show',['module'=>$module,'mode'=>'operational']) }}">Periksa analisis {{ strtoupper($module) }}</a>@endif
+ @if($catalog)<p class="control-caption">Snapshot dokumen sampai {{ $catalog['snapshot_cutoff'] }} · diambil {{ $catalog['captured_at'] }} · {{ $currency }}. Outstanding merupakan saldo invoice pada snapshot, bukan penerimaan/pembayaran masa depan.</p>@endif
+ @php
+--- a/faros-app/resources/views/workspace/pages/weekly/budget-drawer.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly/budget-drawer.blade.php
+@@ -5,7 +5,7 @@
+  $drawerCompanies[$companyId]=$dailyCompanies[$companyId]+['name'=>$companies->firstWhere('id',$companyId)?->company_code??(string)$companyId,'banks'=>$banks];
+ }
+ $drawerAll=$dailyTotal+['name'=>'Semua Perusahaan','banks'=>array_merge(...array_column($drawerCompanies,'banks'))];
+-$catalogRequested=isset($f['bank_account_id'])||request()->query('drawer')==='edit';
++$catalogRequested=(bool)$inlineAccountSelected;
+ @endphp
+ <script type="application/json" data-budget-data>{!! json_encode(['companies'=>$drawerCompanies,'all'=>$drawerAll,'accounts'=>$dailyAccounts,'week'=>$week,'currency'=>$currency,'focus_company'=>$account?->company_id,'focus_bank'=>$account?->id,'catalog_requested'=>$catalogRequested,'module'=>$invoiceModule,'categories'=>['ap'=>'Hutang Vendor (AP)']+config('weekly_workspace.categories')+config('weekly_workspace.receipt_categories')],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
+ <aside class="wcw-detail-drawer" data-budget-drawer hidden role="dialog" aria-modal="false" aria-labelledby="weekly-drawer-title" tabindex="-1">
+@@ -15,8 +15,7 @@
+ <section data-budget-edit-panel hidden>
+ <p class="control-feedback">Editor rekening {{ $account?->bank_code }} •{{ $account?->last_six }}. Pilihan invoice, tanggal, nominal parsial, biaya non-AP, dan minimum cash tersimpan dalam satu rencana rekening.</p>
+ <div class="wcw-toolbar"><a class="control-button" data-premium-nav href="{{ route('workspace.show',array_replace($query,['bank_account_id'=>$account?->id,'invoice_module'=>'ar','drawer'=>'edit'])) }}">Penerimaan</a><a class="control-button" data-premium-nav href="{{ route('workspace.show',array_replace($query,['bank_account_id'=>$account?->id,'invoice_module'=>'ap','drawer'=>'edit'])) }}">Pengeluaran</a></div>
+-@include('workspace.pages.weekly.editor')
+-@if($case)@include('workspace.pages.weekly.workflow')@endif
++<p>Rencana AR dan AP tersedia langsung di atas tabel perusahaan.</p><a class="control-button" href="#weekly-inline-planning">Ke panel perencanaan</a>
+ </section>
+ <footer><p>Rencana, approval, dan realisasi adalah status terpisah. Dokumen SAP hanya dibaca.</p><button class="control-button" type="button" data-budget-edit>Susun / Ubah Rencana Rekening</button><a class="control-button" data-premium-nav data-budget-actual href="{{ $tabUrl('Budget vs Actual') }}">Verifikasi Actual / Riwayat Approved</a></footer>
+ </aside>
+--- a/faros-app/public/js/weekly-workspace.js
++++ b/faros-app/public/js/weekly-workspace.js
+@@ -1,5 +1,5 @@
+-import {mountWeeklyInvoiceSearch} from './weekly-invoice-search.js';
+-import {mountWeeklyBudget} from './weekly-budget-detail.js';
++import {mountWeeklyInvoiceSearch} from './weekly-invoice-search.js?v=20261218-inline-planning';
++import {mountWeeklyBudget} from './weekly-budget-detail.js?v=20261218-inline-planning';
+ import {mountLoanSchedules} from './weekly-loan-schedules.js';
+ import {mountWeeklyReceipts} from './weekly-manual-receipts.js';
+ import {mountAmountInputs, refreshAmountInputs, amountInputValue, setAmountInput, formatScaledAmount} from './working-capital-money.js';
+@@ -13,6 +13,7 @@
+  const message=(text,error=false)=>{feedback.textContent=text;feedback.classList.toggle('control-error',error);};
+  box.querySelectorAll('[data-weekly-select-all]').forEach(all=>all.addEventListener('change',()=>box.querySelectorAll('input[name="'+all.dataset.weeklySelectAll+'"]').forEach(c=>c.checked=all.checked)));
+  box.querySelectorAll('[data-weekly-funding-pick]').forEach(pick=>pick.addEventListener('change',()=>{const funding=box.querySelector('[data-weekly-funding-form]');if(!funding)return;const side=pick.dataset.weeklyFundingPick;box.querySelectorAll('[data-weekly-funding-pick="'+side+'"]').forEach(other=>{if(other!==pick)other.checked=false;});const banks=JSON.parse(funding.dataset.holdingBanks);funding.elements.namedItem(side==='source'?'bank_account_id':'target_account_id').value=pick.checked?pick.dataset.bank:'';if(pick.checked){if(side==='target'&&pick.dataset.earliest)funding.elements.date.value=pick.dataset.earliest;funding.elements.leg.value=side==='source'?'contribution':'distribution';funding.elements.namedItem(side==='source'?'target_account_id':'bank_account_id').value=banks[0]??'';setAmountInput(funding.elements.amount,amountInputValue(pick.closest('tr').querySelector('[data-weekly-funding-proposal]')));}}));
++ box.querySelector('[data-weekly-planning-form] select[name=bank_account_id]')?.addEventListener('change',e=>{if(e.target.value)e.target.form.requestSubmit();});
+  box.querySelector('.wcw-filters select[name=company]')?.addEventListener('change',()=>{const bank=box.querySelector('.wcw-filters select[name=bank_account_id]');if(bank)bank.value='';});
+  box.querySelectorAll('[data-cutoff-operation]').forEach(button=>button.addEventListener('click',()=>button.form.elements.operation.value=button.dataset.cutoffOperation));
+  const form=box.querySelector('[data-weekly-editor]');if(!form){box.querySelectorAll('form[method=get]').forEach(filter=>filter.addEventListener('submit',e=>{e.preventDefault();const url=new URL(filter.action||location.href);url.search=new URLSearchParams(new FormData(filter,e.submitter)).toString();navigate(url.href);}));return;}form.querySelectorAll('[data-weekly-save],[data-weekly-submit]').forEach(b=>b.dataset.initialDisabled=b.disabled?'1':'0');box.querySelectorAll('.wcw-invoice-pager a,.wcw-inner-tabs a').forEach(a=>a.dataset.premiumNav='');
+@@ -51,12 +52,12 @@
+   delete row.dataset.invalid;lock(!!pending);if(index<0)state.selections.push(line);else state.selections[index]=line;changed();
+  }
+  function readInvoice(row){try{readRow(row);}catch(e){row.dataset.invalid='1';state.confirmed=false;form.querySelector('[data-weekly-confirmed]').checked=false;lock(!!pending);message(e.message,true);}}
+- form.addEventListener('change',e=>{const row=e.target.closest('[data-weekly-invoice]');if(row)readInvoice(row);if(e.target.matches('[data-weekly-invoice-all]'))for(const item of invoiceRows()){item.querySelector('[data-field=checked]').checked=e.target.checked;readInvoice(item);}});
++ form.addEventListener('change',e=>{const row=e.target.closest('[data-weekly-invoice]');if(row)readInvoice(row);if(e.target.matches('[data-weekly-invoice-all]'))for(const item of e.target.closest('[data-weekly-invoice-results]').querySelectorAll('[data-weekly-invoice]')){item.querySelector('[data-field=checked]').checked=e.target.checked;readInvoice(item);}});
+  const invoiceInputs=new Map();
+  mountWeeklyInvoiceSearch(box,{
+   async beforeRequest(){if(dirty||pending)await save();},
+-  beforeReplace(){for(const row of invoiceRows())invoiceInputs.set(row.dataset.id,{run:row.dataset.run,outstanding:row.dataset.outstanding,values:Object.fromEntries([...row.querySelectorAll('[data-field]')].map(e=>[e.dataset.field,e.type==='checkbox'?e.checked:e.matches('[data-wc-amount]')?amountInputValue(e):e.value]))});},
+-  afterReplace(next){for(const row of invoiceRows()){const cached=invoiceInputs.get(row.dataset.id);if(cached&&cached.run===row.dataset.run&&cached.outstanding===row.dataset.outstanding)for(const e of row.querySelectorAll('[data-field]')){if(e.type==='checkbox')e.checked=cached.values[e.dataset.field];else e.value=cached.values[e.dataset.field];}const chosen=state.selections.find(l=>l.id===row.dataset.id&&l.module===row.dataset.module);row.querySelector('[data-field=checked]').checked=!!chosen;if(chosen)for(const key of ['amount','date','probability','priority','pic','note']){const e=row.querySelector('[data-field='+key+']');if(e)e.value=chosen[key]??'';}}refreshAmountInputs(next);totals();}
++  beforeReplace(){for(const row of invoiceRows())invoiceInputs.set(row.dataset.module+':'+row.dataset.id,{run:row.dataset.run,outstanding:row.dataset.outstanding,values:Object.fromEntries([...row.querySelectorAll('[data-field]')].map(e=>[e.dataset.field,e.type==='checkbox'?e.checked:e.matches('[data-wc-amount]')?amountInputValue(e):e.value]))});},
++  afterReplace(next){for(const row of invoiceRows()){const cached=invoiceInputs.get(row.dataset.module+':'+row.dataset.id);if(cached&&cached.run===row.dataset.run&&cached.outstanding===row.dataset.outstanding)for(const e of row.querySelectorAll('[data-field]')){if(e.type==='checkbox')e.checked=cached.values[e.dataset.field];else e.value=cached.values[e.dataset.field];}const chosen=state.selections.find(l=>l.id===row.dataset.id&&l.module===row.dataset.module);row.querySelector('[data-field=checked]').checked=!!chosen;if(chosen)for(const key of ['amount','date','probability','priority','pic','note']){const e=row.querySelector('[data-field='+key+']');if(e)e.value=chosen[key]??'';}}refreshAmountInputs(next);totals();}
+  });
+  const dialog=box.querySelector('[data-weekly-expense-dialog]'),expenseForm=dialog?.querySelector('form'),rows=form.querySelector('[data-weekly-expense-rows]');
+  const textCell=(tr,text)=>{const td=document.createElement('td');td.textContent=text;tr.append(td);return td;};
+--- a/faros-app/public/js/weekly-invoice-search.js
++++ b/faros-app/public/js/weekly-invoice-search.js
+@@ -1,101 +1,106 @@
+-// Read-only list refresh. Keep the editor, focus and its draft state mounted.
+-export function mountWeeklyInvoiceSearch(box, {beforeRequest, beforeReplace, afterReplace}) {
+-    const filter = box.querySelector('[data-weekly-invoice-filter]');
+-    const status = box.querySelector('[data-weekly-search-status]');
+-    const input = filter?.elements.namedItem('search');
+-    if (!input || !status) return;
+-    let timer, generation = 0, active = false, queued = null, composing = false;
+-    const results = () => box.querySelector('[data-weekly-invoice-results]');
+-    const report = (text, error = false) => {
+-        status.textContent = text;
+-        status.classList.toggle('control-error', error);
+-    };
+-    const urlForFilter = () => {
+-        const url = new URL(filter.action || location.href);
+-        const selected = new URL(location.href).searchParams.get('selected_only');
+-        url.search = new URLSearchParams(new FormData(filter)).toString();
+-        if (selected === '1') url.searchParams.set('selected_only', '1');
+-        url.searchParams.delete('invoice_page');
+-        return url;
+-    };
+-    async function refresh(job) {
+-        if (!box.isConnected) return;
+-        if (active) { queued = job; return; }
+-        active = true;
+-        try {
+-            if (box.querySelector('[data-weekly-invoice][data-invalid]')) {
+-                throw Error('Perbaiki baris invoice yang ditandai, lalu ulangi pencarian.');
+-            }
+-            // Existing edits retain the same save-before-filter contract as the GET form.
+-            // A search with no edited draft never creates a financial workflow.
+-            await beforeRequest();
+-            if (job.id !== generation || !box.isConnected) return;
+-            let response = await fetch(job.url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
+-            if (job.id !== generation || !box.isConnected) return;
+-            if (!response.ok || response.redirected) throw Error('Pencarian belum berhasil. Periksa sesi/koneksi, lalu tekan Terapkan untuk mencoba kembali.');
+-            let page = new DOMParser().parseFromString(await response.text(), 'text/html');
+-            if (page.querySelector('[data-weekly-preparing]')) {
+-                report('Menyiapkan halaman invoice melalui worker; pilihan draft dipertahankan.');
+-                let ready = false;
+-                for (let attempt = 0; attempt < 90; attempt++) {
+-                    await new Promise(resolve => setTimeout(resolve, 3000));
+-                    if (job.id !== generation || !box.isConnected) return;
+-                    const progress = await fetch(job.url, {headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store'});
+-                    if (!progress.ok || progress.redirected) throw Error('Sesi/sumber berubah. Muat ulang sebelum melanjutkan.');
+-                    const state = await progress.json();
+-                    if (state.status === 'WORKER_REQUIRED' || state.status === 'FAILED') throw Error('Worker belum menyelesaikan verifikasi. Pilihan draft tetap tersimpan; periksa kesehatan antrean.');
+-                    if (state.status === 'READY') { ready = true; break; }
+-                }
+-                if (!ready) throw Error('Persiapan invoice belum selesai. Coba Terapkan kembali.');
+-                response = await fetch(job.url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
+-                if (!response.ok || response.redirected) throw Error('Halaman invoice belum tersedia.');
+-                page = new DOMParser().parseFromString(await response.text(), 'text/html');
+-            }
+-            if (job.id !== generation || !box.isConnected) return;
+-            const next = page.querySelector('[data-weekly-invoice-results]');
+-            const previous = results();
+-            if (!next || !previous || ['account', 'module', 'run'].some(key => next.dataset[key] !== previous.dataset[key])) {
+-                throw Error('Sumber invoice berubah. Muat ulang halaman sebelum melanjutkan.');
+-            }
+-            // Validate again after the network wait: an edited invalid line must remain visible.
+-            if (box.querySelector('[data-weekly-invoice][data-invalid]')) {
+-                throw Error('Perbaiki baris invoice yang ditandai, lalu ulangi pencarian.');
+-            }
+-            beforeReplace(previous);
+-            previous.replaceWith(next);
+-            afterReplace(next);
+-            history.replaceState(history.state, '', job.url);
+-            report((next.querySelector('[data-weekly-result-count]')?.dataset.count ?? '0') + ' invoice sesuai filter.');
+-        } catch (error) {
+-            if (job.id === generation && box.isConnected) report(error.message, true);
+-        } finally {
+-            active = false;
+-            if (job.id === generation && results()) {
+-                results().removeAttribute('aria-busy');
+-                results().inert = false;
+-            }
+-            if (queued) { const next = queued; queued = null; void refresh(next); }
+-        }
+-    }
+-    function request(url, delay = 0) {
+-        clearTimeout(timer);
+-        queued = null;
+-        const job = {url, id: ++generation};
+-        results()?.setAttribute('aria-busy', 'true');
+-        if (results()) results().inert = true;
+-        report('Mencari invoice…');
+-        timer = setTimeout(() => void refresh(job), delay);
+-    }
+-    input.addEventListener('compositionstart', () => { composing = true; clearTimeout(timer); generation++; queued = null; });
+-    input.addEventListener('compositionend', () => { composing = false; request(urlForFilter(), 350); });
+-    input.addEventListener('input', event => { if (!composing && !event.isComposing) request(urlForFilter(), 350); });
+-    filter.addEventListener('submit', event => { event.preventDefault(); request(urlForFilter()); });
+-    // Capture pagination locally: it must retain the same filter and mounted editor.
+-    box.addEventListener('click', event => {
+-        const link = event.target.closest('.wcw-invoice-pager a, [data-weekly-invoice-results] > .wcw-toolbar a');
+-        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+-        event.preventDefault();
+-        event.stopImmediatePropagation();
+-        request(new URL(link.href));
+-    }, true);
+-}
++// Read-only list refresh. Keep the editor, focus and its draft state mounted.
++export function mountWeeklyInvoiceSearch(box, {beforeRequest, beforeReplace, afterReplace}) {
++    const filter = box.querySelector('[data-weekly-invoice-filter]');
++    const status = box.querySelector('[data-weekly-search-status]');
++    const input = filter?.elements.namedItem('search');
++    if (!input || !status) return;
++    let timer, generation = 0, active = false, queued = null, composing = false;
++    const module=filter.elements.namedItem('invoice_module').value;
++    const selector='[data-weekly-invoice-results][data-module="'+module+'"]';
++    const results = () => box.querySelector(selector);
++    const report = (text, error = false) => {
++        status.textContent = text;
++        status.classList.toggle('control-error', error);
++    };
++    const urlForFilter = () => {
++        const url = new URL(filter.action || location.href);
++        const selected = new URL(location.href).searchParams.get('selected_only');
++        url.search = new URLSearchParams(new FormData(filter)).toString();
++        if (selected === '1') url.searchParams.set('selected_only', '1');
++        url.searchParams.delete('invoice_page');
++        return url;
++    };
++    async function refresh(job) {
++        if (!box.isConnected) return;
++        if (active) { queued = job; return; }
++        active = true;
++        try {
++            if (box.querySelector('[data-weekly-invoice][data-invalid]')) {
++                throw Error('Perbaiki baris invoice yang ditandai, lalu ulangi pencarian.');
++            }
++            // Existing edits retain the same save-before-filter contract as the GET form.
++            // A search with no edited draft never creates a financial workflow.
++            await beforeRequest();
++            if (job.id !== generation || !box.isConnected) return;
++            let response = await fetch(job.url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
++            if (job.id !== generation || !box.isConnected) return;
++            if (!response.ok || response.redirected) throw Error('Pencarian belum berhasil. Periksa sesi/koneksi, lalu tekan Terapkan untuk mencoba kembali.');
++            let page = new DOMParser().parseFromString(await response.text(), 'text/html');
++            if (page.querySelector('[data-weekly-preparing]')) {
++                report('Menyiapkan halaman invoice melalui worker; pilihan draft dipertahankan.');
++                let ready = false;
++                for (let attempt = 0; attempt < 90; attempt++) {
++                    await new Promise(resolve => setTimeout(resolve, 3000));
++                    if (job.id !== generation || !box.isConnected) return;
++                    const progress = await fetch(job.url, {headers: {Accept: 'application/json'}, credentials: 'same-origin', cache: 'no-store'});
++                    if (!progress.ok || progress.redirected) throw Error('Sesi/sumber berubah. Muat ulang sebelum melanjutkan.');
++                    const state = await progress.json();
++                    if (state.status === 'WORKER_REQUIRED' || state.status === 'FAILED') throw Error('Worker belum menyelesaikan verifikasi. Pilihan draft tetap tersimpan; periksa kesehatan antrean.');
++                    if (state.status === 'READY') { ready = true; break; }
++                }
++                if (!ready) throw Error('Persiapan invoice belum selesai. Coba Terapkan kembali.');
++                response = await fetch(job.url, {headers: {'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'});
++                if (!response.ok || response.redirected) throw Error('Halaman invoice belum tersedia.');
++                page = new DOMParser().parseFromString(await response.text(), 'text/html');
++            }
++            if (job.id !== generation || !box.isConnected) return;
++            const next = page.querySelector(selector);
++            const previous = results();
++            if (!next || !previous || ['account', 'module', 'run'].some(key => next.dataset[key] !== previous.dataset[key])) {
++                throw Error('Sumber invoice berubah. Muat ulang halaman sebelum melanjutkan.');
++            }
++            // Validate again after the network wait: an edited invalid line must remain visible.
++            if (box.querySelector('[data-weekly-invoice][data-invalid]')) {
++                throw Error('Perbaiki baris invoice yang ditandai, lalu ulangi pencarian.');
++            }
++            beforeReplace(previous);
++            previous.replaceWith(next);
++            afterReplace(next);
++            history.replaceState(history.state, '', job.url);
++            report((next.querySelector('[data-weekly-result-count]')?.dataset.count ?? '0') + ' invoice sesuai filter.');
++        } catch (error) {
++            if (job.id === generation && box.isConnected) report(error.message, true);
++        } finally {
++            active = false;
++            if (job.id === generation && results()) {
++                results().removeAttribute('aria-busy');
++                results().inert = false;
++            }
++            if (queued) { const next = queued; queued = null; void refresh(next); }
++        }
++    }
++    function request(url, delay = 0) {
++        clearTimeout(timer);
++        queued = null;
++        const job = {url, id: ++generation};
++        results()?.setAttribute('aria-busy', 'true');
++        if (results()) results().inert = true;
++        report('Mencari invoice…');
++        timer = setTimeout(() => void refresh(job), delay);
++    }
++    input.addEventListener('compositionstart', () => { composing = true; clearTimeout(timer); generation++; queued = null; });
++    input.addEventListener('compositionend', () => { composing = false; request(urlForFilter(), 350); });
++    input.addEventListener('input', event => { if (!composing && !event.isComposing) request(urlForFilter(), 350); });
++    filter.addEventListener('submit', event => { event.preventDefault(); request(urlForFilter()); });
++    // Capture pagination locally: it must retain the same filter and mounted editor.
++    box.addEventListener('click', event => {
++        const link = event.target.closest('.wcw-invoice-pager a, [data-weekly-invoice-results] > .wcw-toolbar a');
++        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
++        event.preventDefault();
++        event.stopImmediatePropagation();
++        if(link.closest('[data-weekly-invoice-results]')?.dataset.module!==module){
++            void beforeRequest().then(()=>{if(!box.isConnected)return;const next=document.createElement('a');next.href=link.href;next.dataset.premiumNav='';next.hidden=true;box.append(next);next.click();next.remove();}).catch(error=>report(error.message,true));return;
++        }
++        request(new URL(link.href));
++    }, true);
++}
+--- a/faros-app/public/js/weekly-budget-detail.js
++++ b/faros-app/public/js/weekly-budget-detail.js
+@@ -58,6 +58,7 @@
+  drawer.querySelector('[data-budget-edit]').addEventListener('click',()=>{
+   const g=group(),banks=g.banks;if(!banks.length){content.append(node('p','Tidak ada rekening yang dapat diedit.','control-error'));return;}
+   const bank=banks.find(b=>b.id===selectedBank)||banks[0],desired=mode==='payment'?'ap':mode==='receipt'?'ar':data.module;
++  if(data.catalog_requested&&bank.id===data.focus_bank&&box.querySelector('[data-weekly-inline-planning]')){close();box.querySelector('[data-weekly-inline-invoices="'+desired+'"]')?.scrollIntoView({block:'start',behavior:'smooth'});return;}
+   if(!data.catalog_requested||bank.id!==data.focus_bank||desired!==data.module){const url=new URL(bank.url);url.searchParams.set('invoice_module',desired);const a=link('Buka editor',url.href);a.hidden=true;box.append(a);a.click();a.remove();return;}
+   edit.hidden=false;content.hidden=true;drawer.classList.add('wcw-editor-open');
+  });
+@@ -120,5 +121,5 @@
+    charts();requestAnimationFrame(fitMoney);if(!drawer.hidden&&!content.hidden)render();
+   }catch{/* Original editor displays validation errors; never coerce invalid money. */}
+  });
+- charts();const initial=new URL(location.href).searchParams.get('drawer');if(initial){open(initial==='edit'?(data.focus_company||'all'):'all',initial==='edit'?(data.module==='ap'?'payment':'receipt'):initial);if(initial==='edit')drawer.querySelector('[data-budget-edit]').click();}
++ charts();const initial=new URL(location.href).searchParams.get('drawer');if(initial==='edit'&&box.querySelector('[data-weekly-inline-planning]')){box.querySelector('[data-weekly-inline-invoices="'+data.module+'"]')?.scrollIntoView({block:'start'});return;}if(initial){open(initial==='edit'?(data.focus_company||'all'):'all',initial==='edit'?(data.module==='ap'?'payment':'receipt'):initial);if(initial==='edit')drawer.querySelector('[data-budget-edit]').click();}
+ }
+--- a/faros-app/tests/Feature/WeeklySingleTabTest.php
++++ b/faros-app/tests/Feature/WeeklySingleTabTest.php
+@@ -1,279 +1,283 @@
+-<?php
+-
+-namespace Tests\Feature;
+-
+-use App\Models\{BankAccount,CashWorkflow,Role,SapDataSource,User};
+-use App\Services\{GlobalSourceContext,SecurityAdministration,SecurityCatalog};
+-use App\Services\WorkingCapital\{WeeklyInvoiceCatalog,WeeklyPlanning};
+-use Carbon\CarbonImmutable;
+-use Illuminate\Foundation\Testing\DatabaseTransactions;
+-use Illuminate\Pagination\LengthAwarePaginator;
+-use Illuminate\Support\Facades\{DB,Http};
+-use Illuminate\Support\Str;
+-use Tests\TestCase;
+-
+-/** Navigation/controller contracts; financial engines and approvals are unchanged. */
+-class WeeklySingleTabTest extends TestCase
+-{
+-    use DatabaseTransactions;
+-    private User $admin;
+-    private User $operator;
+-    private BankAccount $account;
+-    private SapDataSource $source;
+-
+-    protected function setUp():void
+-    {
+-        parent::setUp();CarbonImmutable::setTestNow('2026-12-15 12:00:00 Asia/Jakarta');
+-        Http::preventStrayRequests();app(SecurityCatalog::class)->install();
+-        $this->admin=User::factory()->create();$this->operator=User::factory()->create();
+-        foreach([[$this->admin,'system_admin'],[$this->operator,'finance_staff']] as [$actor,$role])DB::table('user_roles')->insert(['user_id'=>$actor->id,'role_id'=>Role::where('code',$role)->value('id')]);
+-        $security=app(SecurityAdministration::class);
+-        $company=$security->company($this->admin,['company_code'=>'SINGLE_TAB_QA','company_name'=>'Synthetic single budget UI']);
+-        $security->grantCompany($this->admin,$this->operator->id,$company->id,true,false);
+-        $this->source=SapDataSource::create(['company_id'=>$company->id,'environment'=>'Testing','company_db'=>'SYNTHETIC_SINGLE_TAB','credential_reference'=>'SYNTHETIC_SINGLE_TAB','base_url'=>'https://erp.example.invalid:50000/b1s/v2','version'=>1,'is_active'=>true]);
+-        $this->account=BankAccount::create(['company_id'=>$company->id,'environment'=>'Testing','sap_data_source_id'=>$this->source->id,'bank_code'=>'QA_BANK','account_number'=>'QA00123456','account_hash'=>hash('sha256','single-tab-qa'),'last_four'=>'3456','currency_code'=>'IDR','is_active'=>true]);
+-        $planning=\Mockery::mock(WeeklyPlanning::class)->makePartial();
+-        $planning->shouldReceive('balance')->andReturn(['balance'=>null,'candidate'=>null,'date'=>null,'statement_id'=>null,'status'=>'MISSING','reason'=>'Synthetic missing bank proof']);
+-        app()->instance(WeeklyPlanning::class,$planning);
+-        $catalog=\Mockery::mock(WeeklyInvoiceCatalog::class)->makePartial();
+-        $catalog->shouldReceive('page')->andReturnUsing(function($actor,$account,$module,$filters){
+-            $item=['id'=>'SYNTHETIC-'.$module,'run_id'=>'SYNTHETIC-RUN-'.$module,'invoice_key'=>'SYNTHETIC-KEY-'.$module,'doc_num'=>'QA-'.strtoupper($module).'-001','partner'=>'Synthetic '.strtoupper($module).' partner','due_date'=>'2026-12-16','original'=>'10000.0000','outstanding'=>'9000.0000','matching_status'=>'UNMATCHED'];
+-            $items=!empty($filters['search'])&&!str_contains(strtolower($item['doc_num']),strtolower($filters['search']))?[]:[$item];
+-            return ['run_id'=>$item['run_id'],'snapshot_cutoff'=>'2026-12-12','captured_at'=>'2026-12-12 09:00:00','items'=>$items,'rows'=>new LengthAwarePaginator($items,count($items),15,1,['path'=>request()->url(),'query'=>request()->query(),'pageName'=>'invoice_page'])];
+-        });app()->instance(WeeklyInvoiceCatalog::class,$catalog);
+-        $this->actingAs($this->operator)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
+-    }
+-
+-    protected function tearDown():void{CarbonImmutable::setTestNow();parent::tearDown();}
+-    private function url(array $extra=[]):string{return '/workspace/working-capital?'.http_build_query(array_replace(['tab'=>'Budget Mingguan','cutoff'=>'2026-12-12','week_start'=>'2026-12-14','bank_account_id'=>$this->account->id],$extra));}
+-
+-    public function test_all_planning_views_use_one_budget_tab_without_financial_mutation():void
+-    {
+-        $this->assertSame(['Ringkasan','Saldo Cut-off','Budget Mingguan','Funding Holding','Budget vs Actual','Laporan'],config('faros.modules.working-capital.tabs'));
+-        $before=CashWorkflow::where('bank_account_id',$this->account->id)->count();
+-        foreach(['Budget Mingguan'=>'ar','Rencana AR'=>'ar','Rencana AP'=>'ap','Forecast'=>'ar'] as $tab=>$kind){
+-            $response=$this->get($this->url(['tab'=>$tab]))->assertOk()->assertViewHas('tab','Budget Mingguan')->assertViewHas('invoiceModule',$kind)
+-                ->assertSee('data-weekly-invoice-kind',false)->assertSee('data-weekly-invoice-results',false)->assertSee('data-weekly-expense-rows',false)->assertSee('id="weekly-projection"',false)
+-                ->assertDontSee('wcw-inner-tabs')->assertDontSee('>Rencana AR</span>',false)->assertDontSee('>Rencana AP</span>',false)->assertDontSee('>Forecast</span>',false)->assertDontSee('QA00123456');
+-            if(getenv('FAROS_WEEKLY_SINGLE_TAB_CAPTURE')==='1'&&in_array($tab,['Rencana AR','Rencana AP'],true)){
+-                $html=$response->getContent();$html=preg_replace('/(<meta name="csrf-token" content=")[^"]*/','$1REDACTED',$html);$html=preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/','$1REDACTED',$html);
+-                file_put_contents(base_path('../docs/evidence/weekly-single-tab/2026-12-15/budget-'.$kind.'.html'),$html);
+-            }
+-        }
+-        $this->assertSame($before,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
+-    }
+-
+-    public function test_invoice_type_search_and_related_tabs_keep_correct_scope():void
+-    {
+-        foreach(['ar','ap'] as $module)$this->get($this->url(['invoice_module'=>$module,'search'=>'QA-'.strtoupper($module)]))->assertOk()->assertViewHas('invoiceModule',$module)->assertSee('data-module="'.$module.'"',false)->assertSee('QA-'.strtoupper($module).'-001')->assertSee('name="invoice_module" value="'.$module.'"',false);
+-        $this->get($this->url(['invoice_module'=>'ap','search'=>'absent']))->assertOk()->assertSee('0 invoice sesuai filter.');
+-        foreach(['Saldo Cut-off','Funding Holding','Budget vs Actual'] as $tab)$this->get($this->url(['tab'=>$tab]))->assertOk()->assertViewHas('tab',$tab)->assertDontSee('>Rencana AR</span>',false);
+-        Http::assertNothingSent();
+-    }
+-
+-    public function test_invalid_type_cross_source_and_stale_revision_cannot_bypass_guards():void
+-    {
+-        $this->getJson($this->url(['invoice_module'=>'other']))->assertUnprocessable();
+-        $this->get($this->url(['bank_account_id'=>$this->account->id+10000]))->assertNotFound();
+-        $this->get($this->url(['environment'=>'Production']))->assertStatus(409);
+-        $this->get($this->url(['source_id'=>$this->source->id+10000]))->assertStatus(409);
+-        $this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>'stale'])->assertStatus(409);
+-        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());
+-    }
+-
+-    public function test_budget_only_reader_gets_no_invoice_data_or_financial_action():void
+-    {
+-        $viewer=User::factory()->create();$security=app(SecurityAdministration::class);
+-        $role=$security->role($this->admin,['code'=>'single_tab_reader','label'=>'Synthetic budget-only reader','permissions'=>['working_capital.view']]);
+-        DB::table('user_roles')->insert(['user_id'=>$viewer->id,'role_id'=>$role->id]);$security->grantCompany($this->admin,$viewer->id,$this->account->company_id,true,false);
+-        $this->actingAs($viewer)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
+-        foreach(['ar','ap'] as $module)$this->get($this->url(['invoice_module'=>$module]))->assertOk()->assertViewHas('catalog',null)->assertSee('Hak akses untuk melihat invoice '.strtoupper($module).' belum tersedia.')->assertDontSee('QA-'.strtoupper($module).'-001');
+-        $this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>session(GlobalSourceContext::KEY)['revision'],'bank_account_id'=>$this->account->id,'cutoff'=>'2026-12-12','week_start'=>'2026-12-14','request_key'=>(string)Str::uuid(),'reason'=>'Synthetic denied draft'])->assertForbidden();
+-    }
+-
+-    public function test_saved_budget_url_keeps_invoice_type_and_uses_single_canonical_tab():void
+-    {
+-        $planning=app(WeeklyPlanning::class);
+-        $planning->shouldReceive('save')->once()->withArgs(fn($user,$kind,$input)=>$user->id===$this->operator->id&&$kind==='weekly_plan'&&array_column($input['selections'],'module')===['ar','ap'])
+-            ->andReturn(new CashWorkflow(['id'=>(string)Str::uuid(),'bank_account_id'=>$this->account->id,'company_id'=>$this->account->company_id,'cutoff'=>'2026-12-12','week_start'=>'2026-12-14','version'=>1,'revision'=>1,'status'=>'draft']));
+-        $response=$this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>session(GlobalSourceContext::KEY)['revision'],'return_tab'=>'Rencana AP','invoice_module'=>'ap','selections'=>[['module'=>'ar'],['module'=>'ap']]])->assertOk();
+-        $this->assertStringContainsString('tab=Budget%20Mingguan',$response->json('url'));$this->assertStringContainsString('invoice_module=ap',$response->json('url'));
+-        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());
+-    }
+-
+-    public function test_budget_master_has_clickable_company_scope_without_implicit_account_filter():void
+-    {
+-        $url=$this->url();$url=preg_replace('/&bank_account_id=\d+/','',$url);
+-        $r=$this->get($url)->assertOk()->assertSee('data-budget-drawer',false)->assertSee('data-budget-chart',false)->assertSee('data-budget-composition',false)->assertSee('Budget Mingguan per Perusahaan')->assertViewHas('dailyTotal');
+-        $this->assertArrayNotHasKey('bank_account_id',$r->viewData('f'));
+-        $this->assertSame(6,substr_count($r->getContent(),'class="wcw-master-kpi"'));
+-        $this->assertSame(1,$r->viewData('accounts')->count());$this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
+-    }
+-
+-    public function test_invalid_plan_keeps_other_accounts_visible_without_certifying_forecast():void
+-    {
+-        $peer=$this->account->replicate();$peer->account_number='SYNTHETIC-987654';$peer->account_hash=hash('sha256','SYNTHETIC-987654');$peer->save();
+-        $planning=app(WeeklyPlanning::class);$planning->shouldReceive('current')->andReturnUsing(function($id){if($id===$this->account->id)throw new \DomainException('SYNTHETIC_CORRUPTED_PLAN');return null;});
+-        $this->get($this->url())->assertOk()->assertSee('rekening lain tetap ditampilkan')->assertViewHas('accounts',fn($items)=>$items->count()===2)->assertViewHas('totals',fn($totals)=>$totals['ending']===null);Http::assertNothingSent();
+-    }
+-
+-    public function test_document_bookmark_restores_namespace_but_never_authenticates_unsigned_fixture():void
+-    {
+-        // Metadata fixture only; deliberately unsigned, so following its canonical URL must fail evidence checks.
+-        $case=CashWorkflow::create(['id'=>(string)Str::uuid(),'kind'=>'weekly_plan','company_id'=>$this->account->company_id,'bank_account_id'=>$this->account->id,'sap_data_source_id'=>$this->source->id,'environment'=>'Testing','company_db'=>$this->source->company_db,'currency_code'=>'IDR','week_start'=>'2026-12-14','cutoff'=>'2026-12-12','revision'=>1,'maker_id'=>$this->operator->id,'status'=>'draft','payload'=>['data'=>['company_ids'=>[$this->account->company_id]]],'content_hash'=>str_repeat('0',64),'request_key'=>hash('sha256',(string)Str::uuid())]);
+-        $response=$this->get('/workspace/working-capital?'.http_build_query(['tab'=>'Budget Mingguan','case_id'=>$case->id]))->assertRedirect();$url=$response->headers->get('Location');$this->assertStringContainsString('cutoff=2026-12-12',$url);$this->assertStringContainsString('week_start=2026-12-14',$url);$this->assertStringContainsString('bank_account_id='.$this->account->id,$url);$this->get($url)->assertStatus(409);$this->assertSame('draft',$case->fresh()->status);Http::assertNothingSent();
+-    }
+-
+-    public function test_prepared_workspace_worker_roundtrip_and_scope_invalidation():void
+-    {
+-        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
+-        \Illuminate\Support\Facades\Queue::fake();
+-        $this->get($this->url())->assertOk()->assertSee('data-weekly-preparing',false)->assertDontSee('QA-AR-001');
+-        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$this->assertCount(1,$jobs);
+-        $job=$jobs[0];$this->assertStringNotContainsString('SYNTHETIC',$job->encryptedInput);
+-        \Illuminate\Support\Facades\Auth::forgetGuards();$this->assertNull(\Illuminate\Support\Facades\Auth::user());$job->handle();$this->actingAs($this->operator);
+-        $this->get($this->url())->assertOk()->assertViewHas('invoiceModule','ar')->assertSee('QA-AR-001');
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
+-        $this->account->update(['version'=>$this->account->fresh()->version+1]);
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
+-        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
+-    }
+-
+-    public function test_prepared_budget_reuses_read_drawers_without_loading_gl_but_keeps_edit_separate():void
+-    {
+-        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
+-        $this->mock(\App\Services\WorkingCapital\WeeklyBankDetails::class)->shouldNotReceive('read');
+-        \Illuminate\Support\Facades\Queue::fake();
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
+-        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
+-        foreach(['opening','receipt','payment','projection','surplus','need'] as $drawer){
+-            $this->getJson($this->url(['drawer'=>$drawer]))->assertOk()->assertJsonPath('status','READY');
+-        }
+-        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
+-        $this->getJson($this->url(['drawer'=>'edit']))->assertOk()->assertJsonPath('status','PREPARING');
+-        $this->assertCount(2,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
+-        $this->getJson($this->url(['invoice_module'=>'ap']))->assertOk()->assertJsonPath('status','PREPARING');
+-        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
+-    }
+-
+-    public function test_prepared_budget_ignores_unrelated_generations_but_invalidates_own_source():void
+-    {
+-        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
+-        \Illuminate\Support\Facades\Queue::fake();
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
+-        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
+-        $other=$this->source->replicate();$other->environment='Production';$other->credential_reference='SYNTHETIC_BUDGET_OTHER_ENV';$other->save();
+-        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$other->id,'module'=>'ar']);
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
+-        $security=app(SecurityAdministration::class);
+-        $company=$security->company($this->admin,['company_code'=>'UNRELATED_BUDGET_QA','company_name'=>'Synthetic unauthorized company']);
+-        $hidden=$this->source->replicate();$hidden->company_id=$company->id;$hidden->company_db='SYNTHETIC_BUDGET_OTHER_COMPANY';$hidden->credential_reference='SYNTHETIC_BUDGET_OTHER_COMPANY';$hidden->save();
+-        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$hidden->id,'module'=>'ap']);
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
+-        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$this->source->id,'module'=>'ar']);
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
+-        Http::assertNothingSent();
+-    }
+-
+-    public function test_global_apply_same_source_reuses_budget_and_renders_current_revision():void
+-    {
+-        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
+-        \Illuminate\Support\Facades\Queue::fake();
+-        $old=session(GlobalSourceContext::KEY)['revision'];
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
+-        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
+-        $this->post('/context/source',['source_choice'=>'sap:'.$this->source->id,'return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
+-        $fresh=session(GlobalSourceContext::KEY)['revision'];$this->assertNotSame($old,$fresh);
+-        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
+-        $this->get($this->url())->assertOk()->assertSee('name="_source_revision" value="'.$fresh.'"',false)->assertDontSee('value="'.$old.'"',false);
+-        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
+-        $this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>$old])->assertStatus(409);
+-        $this->post('/context/source',['source_choice'=>'faros:Production','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
+-        $this->getJson('/workspace/working-capital?tab=Budget%20Mingguan')->assertOk()->assertJsonPath('status','PREPARING');
+-        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
+-    }
+-
+-    public function test_global_apply_redirect_and_explicit_default_filters_share_budget_data():void
+-    {
+-        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
+-        \Illuminate\Support\Facades\Queue::fake();
+-        $this->post('/context/source',['source_choice'=>'faros:Testing','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
+-        $url='/workspace/working-capital?tab=Budget%20Mingguan';
+-        $this->getJson($url)->assertOk()->assertJsonPath('status','PREPARING');
+-        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
+-        $this->getJson($url.'&company=all&currency=IDR&invoice_module=ar&cutoff=2026-12-15&week_start=2026-12-21')->assertOk()->assertJsonPath('status','READY');
+-        $this->post('/context/source',['source_choice'=>'faros:Testing','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
+-        $this->getJson($url)->assertOk()->assertJsonPath('status','READY');
+-        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
+-        Http::assertNothingSent();
+-    }
+-
+-    public function test_budget_landing_exposes_ar_ap_entry_without_eager_invoice_loading():void
+-    {
+-        $this->mock(WeeklyInvoiceCatalog::class)->shouldNotReceive('page');
+-        $r=$this->get($this->url(['bank_account_id'=>null]))->assertOk()->assertViewHas('catalog',null)
+-            ->assertSee('data-weekly-planning-entry',false)->assertSee('Rencana AR')->assertSee('Rencana AP')->assertDontSee('QA-AR-001');
+-        $dom=new \DOMDocument();@$dom->loadHTML($r->getContent());$xpath=new \DOMXPath($dom);
+-        $select=$xpath->query('//*[@data-weekly-planning-form]//select[@name="bank_account_id"]')->item(0);
+-        $this->assertNotNull($select);$this->assertTrue($select->hasAttribute('required'));
+-        $this->assertSame('', $xpath->query('option',$select)->item(0)->getAttribute('value'));
+-        $this->assertSame(0,$xpath->query('option[@selected]',$select)->length);
+-        $this->assertSame(2,$xpath->query('//*[@data-weekly-planning-form]//button[@name="invoice_module"]')->length);
+-        $this->capturePlanningEntry('landing',$r->getContent());
+-        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
+-    }
+-
+-    public function test_ar_ap_entry_targets_existing_editor_with_selected_account_and_period():void
+-    {
+-        $landing=$this->get($this->url(['bank_account_id'=>null]))->assertOk();
+-        $this->capturePlanningEntry('landing',$landing->getContent());
+-        foreach(['ar','ap']as $module){
+-            $r=$this->get($this->url(['drawer'=>'edit','invoice_module'=>$module]))->assertOk()->assertViewHas('invoiceModule',$module)
+-                ->assertViewHas('account',fn($a)=>$a->id===$this->account->id)->assertViewHas('week','2026-12-14')->assertViewHas('cutoff','2026-12-12')
+-                ->assertSee('QA-'.strtoupper($module).'-001')->assertSee('data-weekly-save',false)->assertSee('data-weekly-invoice',false);
+-            $dom=new \DOMDocument();@$dom->loadHTML($r->getContent());$xpath=new \DOMXPath($dom);
+-            $this->assertSame(1,$xpath->query('//form[not(@data-weekly-planning-form)]//select[@name="bank_account_id"]/option[@selected and @value="'.$this->account->id.'"]')->length);
+-            $this->capturePlanningEntry($module,$r->getContent());
+-        }
+-        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
+-    }
+-
+-    private function capturePlanningEntry(string $name,string $html):void
+-    {
+-        if(getenv('FAROS_WEEKLY_AR_AP_CAPTURE')!=='1')return;
+-        $dir=storage_path('app/private/weekly-ar-ap-entry-qa');if(!is_dir($dir))mkdir($dir,0700,true);
+-        $html=preg_replace('/(<meta name="csrf-token" content=")[^"]*/','$1REDACTED',$html);
+-        $html=preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/','$1REDACTED',$html);
+-        file_put_contents($dir.'/'.$name.'.html',$html);
+-    }
+-
+-    public function test_thirteen_authorized_companies_sixty_one_accounts_and_visual_read_fixture():void
+-    {
+-        $security=app(SecurityAdministration::class);$members=[$this->account->company_id];
+-        foreach(range(1,12) as $i){
+-            $company=$security->company($this->admin,['company_code'=>'BUDGET_QA_'.str_pad((string)$i,2,'0',STR_PAD_LEFT),'company_name'=>'Synthetic budget scope '.$i]);$members[]=$company->id;
+-            $security->grantCompany($this->admin,$this->operator->id,$company->id,true,false);
+-            $source=SapDataSource::create(['company_id'=>$company->id,'environment'=>'Testing','company_db'=>'SYNTHETIC_BUDGET_'.$i,'credential_reference'=>'SYNTHETIC_BUDGET_'.$i,'base_url'=>'https://erp.example.invalid:50000/b1s/v2','version'=>1,'is_active'=>true]);
+-            foreach(range(1,5) as $j)BankAccount::create(['company_id'=>$company->id,'environment'=>'Testing','sap_data_source_id'=>$source->id,'bank_code'=>'QA_BANK_'.$j,'account_number'=>'QA'.str_pad((string)($i*100+$j),8,'0',STR_PAD_LEFT),'account_hash'=>hash('sha256','BUDGET_QA_'.$i.'_'.$j),'last_four'=>str_pad((string)($i*100+$j),4,'0',STR_PAD_LEFT),'currency_code'=>'IDR','is_active'=>true]);
+-        }
+-        $accounts=BankAccount::whereIn('company_id',$members)->get();$plans=[];$positions=[];$forecasts=[];$projector=app(\App\Services\WorkingCapital\WeeklyCashProjection::class);
+-        foreach($accounts as $bank){
+-            $index=array_search($bank->company_id,$members,true);$opening=$index===3?'5000000.0000':'200000000.0000';
+-            $positions[$bank->id]=['account_id'=>$bank->id,'balance'=>$opening,'candidate'=>null,'date'=>'2026-12-12','statement_id'=>null,'status'=>'VALID','reason'=>'Synthetic UI fixture; not external bank evidence'];
+-            $lines=[];foreach(['ar'=>'15000000.1250','ap'=>'25000000.0250'] as $module=>$amount)$lines[]=['id'=>(string)Str::uuid(),'module'=>$module,'run_id'=>(string)Str::uuid(),'snapshot_id'=>(string)Str::uuid(),'source_id'=>$bank->sap_data_source_id,'source_version'=>1,'invoice_key'=>'SYNTHETIC-'.$module.'-'.$bank->id,'doc_num'=>'QA-'.strtoupper($module).'-'.$bank->id,'partner'=>'Synthetic '.($module==='ar'?'customer':'vendor').' '.$index,'due_date'=>'2026-12-16','original'=>'50000000.0000','outstanding'=>'50000000.0000','amount'=>$amount,'date'=>$module==='ar'?'2026-12-17':'2026-12-14','probability'=>80,'priority'=>'Normal','pic'=>'Synthetic Finance','note'=>'Synthetic UI fixture','matching_status'=>'UNMATCHED'];
+-            $payload=['company_ids'=>[$bank->company_id],'selections'=>$lines,'expenses'=>[['id'=>(string)Str::uuid(),'category'=>'salary','description'=>'Synthetic payroll','amount'=>'1250000.1250','date'=>'2026-12-18','priority'=>'High','non_ap'=>true]],'receipts'=>[],'minimum_cash'=>'1000000.0000','confirmed'=>false];
+-            $plan=new CashWorkflow(['id'=>(string)Str::uuid(),'kind'=>'weekly_plan','company_id'=>$bank->company_id,'bank_account_id'=>$bank->id,'sap_data_source_id'=>$bank->sap_data_source_id,'environment'=>'Testing','company_db'=>'SYNTHETIC_BUDGET','currency_code'=>'IDR','week_start'=>'2026-12-14','cutoff'=>'2026-12-12','maker_id'=>$this->operator->id,'status'=>'draft','revision'=>1,'version'=>1,'payload'=>['data'=>$payload]]);$plans[$bank->id]=$plan;
+-            $daily=$projector->account('2026-12-14',$opening,$payload);$forecasts[$bank->id]=['opening'=>$positions[$bank->id],'ar'=>'15000000.1250','receipts'=>'15000000.1250','other_receipt'=>'0.0000','weighted_ar'=>'12000000.1000','ap'=>'25000000.0250','expense'=>'1250000.1250','before_funding'=>$daily['days'][6]['before_funding'],'funding_in'=>'0.0000','funding_out'=>'0.0000','ending'=>$daily['days'][6]['ending'],'reserve'=>'1000000.0000','free_cash'=>$daily['days'][6]['free']];
+-        }
+-        $planning=\Mockery::mock(WeeklyPlanning::class)->makePartial();$planning->shouldReceive('balance')->andReturnUsing(fn($u,$id,$date)=>$positions[$id]);$planning->shouldReceive('current')->andReturnUsing(fn($id,$week,$kind='weekly_plan')=>$kind==='weekly_plan'?$plans[$id]:null);$planning->shouldReceive('forecast')->andReturnUsing(fn($u,$p)=>$forecasts[$p->bank_account_id]);app()->instance(WeeklyPlanning::class,$planning);
+-        $this->post('/context/source',['source_choice'=>'faros:Testing'])->assertRedirect();
+-        $before=CashWorkflow::count();$r=$this->get('/workspace/working-capital?'.http_build_query(['tab'=>'Budget Mingguan','cutoff'=>'2026-12-12','week_start'=>'2026-12-14','company'=>'all','bank_account_id'=>$this->account->id]))->assertOk();
+-        $this->assertCount(13,$r->viewData('selected'));$this->assertCount(61,$r->viewData('accounts'));$this->assertCount(13,$r->viewData('companyForecasts'));$this->assertNotNull($r->viewData('dailyTotal')['need']);$this->assertSame($before,CashWorkflow::count());
+-        if(getenv('FAROS_WEEKLY_MASTER_CAPTURE')==='1'){
+-            // Capture the stable view after the one-request global-source confirmation has aged out.
+-            $r=$this->get($this->url(['company'=>'all']))->assertOk();
+-            $html=$r->getContent();$html=preg_replace('/(<meta name="csrf-token" content=")[^"]*/','$1REDACTED',$html);$html=preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/','$1REDACTED',$html);file_put_contents(base_path('../docs/evidence/weekly-budget-master/2026-12-17/budget-synthetic.html'),$html);
+-        }
+-        Http::assertNothingSent();
+-    }
+-}
++<?php
++
++namespace Tests\Feature;
++
++use App\Models\{BankAccount,CashWorkflow,Role,SapDataSource,User};
++use App\Services\{GlobalSourceContext,SecurityAdministration,SecurityCatalog};
++use App\Services\WorkingCapital\{WeeklyInvoiceCatalog,WeeklyPlanning};
++use Carbon\CarbonImmutable;
++use Illuminate\Foundation\Testing\DatabaseTransactions;
++use Illuminate\Pagination\LengthAwarePaginator;
++use Illuminate\Support\Facades\{DB,Http};
++use Illuminate\Support\Str;
++use Tests\TestCase;
++
++/** Navigation/controller contracts; financial engines and approvals are unchanged. */
++class WeeklySingleTabTest extends TestCase
++{
++    use DatabaseTransactions;
++    private User $admin;
++    private User $operator;
++    private BankAccount $account;
++    private SapDataSource $source;
++
++    protected function setUp():void
++    {
++        parent::setUp();CarbonImmutable::setTestNow('2026-12-15 12:00:00 Asia/Jakarta');
++        Http::preventStrayRequests();app(SecurityCatalog::class)->install();
++        $this->admin=User::factory()->create();$this->operator=User::factory()->create();
++        foreach([[$this->admin,'system_admin'],[$this->operator,'finance_staff']] as [$actor,$role])DB::table('user_roles')->insert(['user_id'=>$actor->id,'role_id'=>Role::where('code',$role)->value('id')]);
++        $security=app(SecurityAdministration::class);
++        $company=$security->company($this->admin,['company_code'=>'SINGLE_TAB_QA','company_name'=>'Synthetic single budget UI']);
++        $security->grantCompany($this->admin,$this->operator->id,$company->id,true,false);
++        $this->source=SapDataSource::create(['company_id'=>$company->id,'environment'=>'Testing','company_db'=>'SYNTHETIC_SINGLE_TAB','credential_reference'=>'SYNTHETIC_SINGLE_TAB','base_url'=>'https://erp.example.invalid:50000/b1s/v2','version'=>1,'is_active'=>true]);
++        $this->account=BankAccount::create(['company_id'=>$company->id,'environment'=>'Testing','sap_data_source_id'=>$this->source->id,'bank_code'=>'QA_BANK','account_number'=>'QA00123456','account_hash'=>hash('sha256','single-tab-qa'),'last_four'=>'3456','currency_code'=>'IDR','is_active'=>true]);
++        $planning=\Mockery::mock(WeeklyPlanning::class)->makePartial();
++        $planning->shouldReceive('balance')->andReturn(['balance'=>null,'candidate'=>null,'date'=>null,'statement_id'=>null,'status'=>'MISSING','reason'=>'Synthetic missing bank proof']);
++        app()->instance(WeeklyPlanning::class,$planning);
++        $catalog=\Mockery::mock(WeeklyInvoiceCatalog::class)->makePartial();
++        $catalog->shouldReceive('page')->andReturnUsing(function($actor,$account,$module,$filters){
++            $item=['id'=>'SYNTHETIC-'.$module,'run_id'=>'SYNTHETIC-RUN-'.$module,'invoice_key'=>'SYNTHETIC-KEY-'.$module,'doc_num'=>'QA-'.strtoupper($module).'-001','partner'=>'Synthetic '.strtoupper($module).' partner','due_date'=>'2026-12-16','original'=>'10000.0000','outstanding'=>'9000.0000','matching_status'=>'UNMATCHED'];
++            $items=!empty($filters['search'])&&!str_contains(strtolower($item['doc_num']),strtolower($filters['search']))?[]:[$item];
++            return ['run_id'=>$item['run_id'],'snapshot_cutoff'=>'2026-12-12','captured_at'=>'2026-12-12 09:00:00','items'=>$items,'rows'=>new LengthAwarePaginator($items,count($items),15,1,['path'=>request()->url(),'query'=>request()->query(),'pageName'=>'invoice_page'])];
++        });app()->instance(WeeklyInvoiceCatalog::class,$catalog);
++        $this->actingAs($this->operator)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
++    }
++
++    protected function tearDown():void{CarbonImmutable::setTestNow();parent::tearDown();}
++    private function url(array $extra=[]):string{return '/workspace/working-capital?'.http_build_query(array_replace(['tab'=>'Budget Mingguan','cutoff'=>'2026-12-12','week_start'=>'2026-12-14','bank_account_id'=>$this->account->id],$extra));}
++
++    public function test_all_planning_views_use_one_budget_tab_without_financial_mutation():void
++    {
++        $this->assertSame(['Ringkasan','Saldo Cut-off','Budget Mingguan','Funding Holding','Budget vs Actual','Laporan'],config('faros.modules.working-capital.tabs'));
++        $before=CashWorkflow::where('bank_account_id',$this->account->id)->count();
++        foreach(['Budget Mingguan'=>'ar','Rencana AR'=>'ar','Rencana AP'=>'ap','Forecast'=>'ar'] as $tab=>$kind){
++            $response=$this->get($this->url(['tab'=>$tab]))->assertOk()->assertViewHas('tab','Budget Mingguan')->assertViewHas('invoiceModule',$kind)
++                ->assertSee('data-weekly-invoice-kind',false)->assertSee('data-weekly-invoice-results',false)->assertSee('data-weekly-expense-rows',false)->assertSee('id="weekly-projection"',false)
++                ->assertDontSee('wcw-inner-tabs')->assertDontSee('>Rencana AR</span>',false)->assertDontSee('>Rencana AP</span>',false)->assertDontSee('>Forecast</span>',false)->assertDontSee('QA00123456');
++            if(getenv('FAROS_WEEKLY_SINGLE_TAB_CAPTURE')==='1'&&in_array($tab,['Rencana AR','Rencana AP'],true)){
++                $html=$response->getContent();$html=preg_replace('/(<meta name="csrf-token" content=")[^"]*/','$1REDACTED',$html);$html=preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/','$1REDACTED',$html);
++                file_put_contents(base_path('../docs/evidence/weekly-single-tab/2026-12-15/budget-'.$kind.'.html'),$html);
++            }
++        }
++        $this->assertSame($before,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_invoice_type_search_and_related_tabs_keep_correct_scope():void
++    {
++        foreach(['ar','ap'] as $module)$this->get($this->url(['invoice_module'=>$module,'search'=>'QA-'.strtoupper($module)]))->assertOk()->assertViewHas('invoiceModule',$module)->assertSee('data-module="'.$module.'"',false)->assertSee('QA-'.strtoupper($module).'-001')->assertSee('name="invoice_module" value="'.$module.'"',false);
++        $this->get($this->url(['invoice_module'=>'ap','search'=>'absent']))->assertOk()->assertSee('0 invoice sesuai filter.');
++        foreach(['Saldo Cut-off','Funding Holding','Budget vs Actual'] as $tab)$this->get($this->url(['tab'=>$tab]))->assertOk()->assertViewHas('tab',$tab)->assertDontSee('>Rencana AR</span>',false);
++        Http::assertNothingSent();
++    }
++
++    public function test_invalid_type_cross_source_and_stale_revision_cannot_bypass_guards():void
++    {
++        $this->getJson($this->url(['invoice_module'=>'other']))->assertUnprocessable();
++        $this->get($this->url(['bank_account_id'=>$this->account->id+10000]))->assertNotFound();
++        $this->get($this->url(['environment'=>'Production']))->assertStatus(409);
++        $this->get($this->url(['source_id'=>$this->source->id+10000]))->assertStatus(409);
++        $this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>'stale'])->assertStatus(409);
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());
++    }
++
++    public function test_budget_only_reader_gets_no_invoice_data_or_financial_action():void
++    {
++        $viewer=User::factory()->create();$security=app(SecurityAdministration::class);
++        $role=$security->role($this->admin,['code'=>'single_tab_reader','label'=>'Synthetic budget-only reader','permissions'=>['working_capital.view']]);
++        DB::table('user_roles')->insert(['user_id'=>$viewer->id,'role_id'=>$role->id]);$security->grantCompany($this->admin,$viewer->id,$this->account->company_id,true,false);
++        $this->actingAs($viewer)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
++        foreach(['ar','ap'] as $module)$this->get($this->url(['invoice_module'=>$module]))->assertOk()->assertViewHas('catalog',null)->assertSee('Hak akses untuk melihat invoice '.strtoupper($module).' belum tersedia.')->assertDontSee('QA-'.strtoupper($module).'-001');
++        $this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>session(GlobalSourceContext::KEY)['revision'],'bank_account_id'=>$this->account->id,'cutoff'=>'2026-12-12','week_start'=>'2026-12-14','request_key'=>(string)Str::uuid(),'reason'=>'Synthetic denied draft'])->assertForbidden();
++    }
++
++    public function test_saved_budget_url_keeps_invoice_type_and_uses_single_canonical_tab():void
++    {
++        $planning=app(WeeklyPlanning::class);
++        $planning->shouldReceive('save')->once()->withArgs(fn($user,$kind,$input)=>$user->id===$this->operator->id&&$kind==='weekly_plan'&&array_column($input['selections'],'module')===['ar','ap'])
++            ->andReturn(new CashWorkflow(['id'=>(string)Str::uuid(),'bank_account_id'=>$this->account->id,'company_id'=>$this->account->company_id,'cutoff'=>'2026-12-12','week_start'=>'2026-12-14','version'=>1,'revision'=>1,'status'=>'draft']));
++        $response=$this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>session(GlobalSourceContext::KEY)['revision'],'return_tab'=>'Rencana AP','invoice_module'=>'ap','selections'=>[['module'=>'ar'],['module'=>'ap']]])->assertOk();
++        $this->assertStringContainsString('tab=Budget%20Mingguan',$response->json('url'));$this->assertStringContainsString('invoice_module=ap',$response->json('url'));
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());
++    }
++
++    public function test_budget_master_has_clickable_company_scope_without_implicit_account_filter():void
++    {
++        $url=$this->url();$url=preg_replace('/&bank_account_id=\d+/','',$url);
++        $r=$this->get($url)->assertOk()->assertSee('data-budget-drawer',false)->assertSee('data-budget-chart',false)->assertSee('data-budget-composition',false)->assertSee('Budget Mingguan per Perusahaan')->assertViewHas('dailyTotal');
++        $this->assertArrayNotHasKey('bank_account_id',$r->viewData('f'));
++        $this->assertSame(6,substr_count($r->getContent(),'class="wcw-master-kpi"'));
++        $this->assertSame(1,$r->viewData('accounts')->count());$this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_invalid_plan_keeps_other_accounts_visible_without_certifying_forecast():void
++    {
++        $peer=$this->account->replicate();$peer->account_number='SYNTHETIC-987654';$peer->account_hash=hash('sha256','SYNTHETIC-987654');$peer->save();
++        $planning=app(WeeklyPlanning::class);$planning->shouldReceive('current')->andReturnUsing(function($id){if($id===$this->account->id)throw new \DomainException('SYNTHETIC_CORRUPTED_PLAN');return null;});
++        $this->get($this->url())->assertOk()->assertSee('rekening lain tetap ditampilkan')->assertViewHas('accounts',fn($items)=>$items->count()===2)->assertViewHas('totals',fn($totals)=>$totals['ending']===null);Http::assertNothingSent();
++    }
++
++    public function test_document_bookmark_restores_namespace_but_never_authenticates_unsigned_fixture():void
++    {
++        // Metadata fixture only; deliberately unsigned, so following its canonical URL must fail evidence checks.
++        $case=CashWorkflow::create(['id'=>(string)Str::uuid(),'kind'=>'weekly_plan','company_id'=>$this->account->company_id,'bank_account_id'=>$this->account->id,'sap_data_source_id'=>$this->source->id,'environment'=>'Testing','company_db'=>$this->source->company_db,'currency_code'=>'IDR','week_start'=>'2026-12-14','cutoff'=>'2026-12-12','revision'=>1,'maker_id'=>$this->operator->id,'status'=>'draft','payload'=>['data'=>['company_ids'=>[$this->account->company_id]]],'content_hash'=>str_repeat('0',64),'request_key'=>hash('sha256',(string)Str::uuid())]);
++        $response=$this->get('/workspace/working-capital?'.http_build_query(['tab'=>'Budget Mingguan','case_id'=>$case->id]))->assertRedirect();$url=$response->headers->get('Location');$this->assertStringContainsString('cutoff=2026-12-12',$url);$this->assertStringContainsString('week_start=2026-12-14',$url);$this->assertStringContainsString('bank_account_id='.$this->account->id,$url);$this->get($url)->assertStatus(409);$this->assertSame('draft',$case->fresh()->status);Http::assertNothingSent();
++    }
++
++    public function test_prepared_workspace_worker_roundtrip_and_scope_invalidation():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        \Illuminate\Support\Facades\Queue::fake();
++        $this->get($this->url())->assertOk()->assertSee('data-weekly-preparing',false)->assertDontSee('QA-AR-001');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$this->assertCount(1,$jobs);
++        $job=$jobs[0];$this->assertStringNotContainsString('SYNTHETIC',$job->encryptedInput);
++        \Illuminate\Support\Facades\Auth::forgetGuards();$this->assertNull(\Illuminate\Support\Facades\Auth::user());$job->handle();$this->actingAs($this->operator);
++        $this->get($this->url())->assertOk()->assertViewHas('invoiceModule','ar')->assertSee('QA-AR-001')->assertSee('QA-AP-001');
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
++        $this->account->update(['version'=>$this->account->fresh()->version+1]);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_prepared_budget_reuses_read_drawers_without_loading_gl_but_keeps_edit_separate():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        $this->mock(\App\Services\WorkingCapital\WeeklyBankDetails::class)->shouldNotReceive('read');
++        \Illuminate\Support\Facades\Queue::fake();
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
++        foreach(['opening','receipt','payment','projection','surplus','need'] as $drawer){
++            $this->getJson($this->url(['drawer'=>$drawer]))->assertOk()->assertJsonPath('status','READY');
++        }
++        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
++        $this->getJson($this->url(['drawer'=>'edit']))->assertOk()->assertJsonPath('status','PREPARING');
++        $this->assertCount(2,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
++        $this->getJson($this->url(['invoice_module'=>'ap']))->assertOk()->assertJsonPath('status','PREPARING');
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_prepared_budget_ignores_unrelated_generations_but_invalidates_own_source():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        \Illuminate\Support\Facades\Queue::fake();
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
++        $other=$this->source->replicate();$other->environment='Production';$other->credential_reference='SYNTHETIC_BUDGET_OTHER_ENV';$other->save();
++        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$other->id,'module'=>'ar']);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
++        $security=app(SecurityAdministration::class);
++        $company=$security->company($this->admin,['company_code'=>'UNRELATED_BUDGET_QA','company_name'=>'Synthetic unauthorized company']);
++        $hidden=$this->source->replicate();$hidden->company_id=$company->id;$hidden->company_db='SYNTHETIC_BUDGET_OTHER_COMPANY';$hidden->credential_reference='SYNTHETIC_BUDGET_OTHER_COMPANY';$hidden->save();
++        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$hidden->id,'module'=>'ap']);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
++        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$this->source->id,'module'=>'ar']);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        Http::assertNothingSent();
++    }
++
++    public function test_global_apply_same_source_reuses_budget_and_renders_current_revision():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        \Illuminate\Support\Facades\Queue::fake();
++        $old=session(GlobalSourceContext::KEY)['revision'];
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
++        $this->post('/context/source',['source_choice'=>'sap:'.$this->source->id,'return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
++        $fresh=session(GlobalSourceContext::KEY)['revision'];$this->assertNotSame($old,$fresh);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
++        $this->get($this->url())->assertOk()->assertSee('name="_source_revision" value="'.$fresh.'"',false)->assertDontSee('value="'.$old.'"',false);
++        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
++        $this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>$old])->assertStatus(409);
++        $this->post('/context/source',['source_choice'=>'faros:Production','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
++        $this->getJson('/workspace/working-capital?tab=Budget%20Mingguan')->assertOk()->assertJsonPath('status','PREPARING');
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_global_apply_redirect_and_explicit_default_filters_share_budget_data():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        \Illuminate\Support\Facades\Queue::fake();
++        $this->post('/context/source',['source_choice'=>'faros:Testing','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
++        $url='/workspace/working-capital?tab=Budget%20Mingguan';
++        $this->getJson($url)->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
++        $this->getJson($url.'&company=all&currency=IDR&invoice_module=ar&cutoff=2026-12-15&week_start=2026-12-21')->assertOk()->assertJsonPath('status','READY');
++        $this->post('/context/source',['source_choice'=>'faros:Testing','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
++        $this->getJson($url)->assertOk()->assertJsonPath('status','READY');
++        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
++        Http::assertNothingSent();
++    }
++
++    public function test_budget_landing_exposes_ar_ap_entry_without_eager_invoice_loading():void
++    {
++        $peer=$this->account->replicate();$peer->account_number='QA654321';$peer->account_hash=hash('sha256','QA654321-inline');$peer->save();
++        $this->mock(WeeklyInvoiceCatalog::class)->shouldNotReceive('page');
++        $r=$this->get($this->url(['bank_account_id'=>null]))->assertOk()->assertViewHas('catalog',null)
++            ->assertSee('data-weekly-planning-entry',false)->assertSee('Rencana AR')->assertSee('Rencana AP')->assertSee('data-weekly-inline-empty="ar"',false)->assertSee('data-weekly-inline-empty="ap"',false)->assertDontSee('QA-AR-001');
++        $dom=new \DOMDocument();@$dom->loadHTML($r->getContent());$xpath=new \DOMXPath($dom);
++        $select=$xpath->query('//*[@data-weekly-planning-form]//select[@name="bank_account_id"]')->item(0);
++        $this->assertNotNull($select);$this->assertTrue($select->hasAttribute('required'));
++        $this->assertSame('', $xpath->query('option',$select)->item(0)->getAttribute('value'));
++        $this->assertSame(0,$xpath->query('option[@selected]',$select)->length);
++        $this->assertSame(0,$xpath->query('//*[@data-weekly-planning-form]//button[@name="invoice_module"]')->length);
++        $this->capturePlanningEntry('landing',$r->getContent());
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_ar_ap_entry_targets_existing_editor_with_selected_account_and_period():void
++    {
++        $landing=$this->get($this->url(['bank_account_id'=>null]))->assertOk();
++        $landing->assertSee('data-weekly-inline-invoices="ar"',false)->assertSee('data-weekly-inline-invoices="ap"',false)->assertSee('QA-AR-001')->assertSee('QA-AP-001');
++        $this->assertLessThan(strpos($landing->getContent(),'Budget Mingguan per Perusahaan'),strpos($landing->getContent(),'data-weekly-inline-invoices="ap"'));
++        $this->assertSame(1,substr_count($landing->getContent(),'data-weekly-editor '));
++        $this->capturePlanningEntry('landing',$landing->getContent());
++        foreach(['ar','ap']as $module){
++            $r=$this->get($this->url(['drawer'=>'edit','invoice_module'=>$module]))->assertOk()->assertViewHas('invoiceModule',$module)
++                ->assertViewHas('account',fn($a)=>$a->id===$this->account->id)->assertViewHas('week','2026-12-14')->assertViewHas('cutoff','2026-12-12')
++                ->assertSee('QA-'.strtoupper($module).'-001')->assertSee('data-weekly-save',false)->assertSee('data-weekly-invoice',false);
++            $dom=new \DOMDocument();@$dom->loadHTML($r->getContent());$xpath=new \DOMXPath($dom);
++            $this->assertSame(1,$xpath->query('//form[not(@data-weekly-planning-form)]//select[@name="bank_account_id"]/option[@selected and @value="'.$this->account->id.'"]')->length);
++            $this->capturePlanningEntry($module,$r->getContent());
++        }
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    private function capturePlanningEntry(string $name,string $html):void
++    {
++        $inline=getenv('FAROS_WEEKLY_INLINE_CAPTURE')==='1';if(!$inline&&getenv('FAROS_WEEKLY_AR_AP_CAPTURE')!=='1')return;
++        $dir=storage_path('app/private/'.($inline?'weekly-inline-ar-ap-qa':'weekly-ar-ap-entry-qa'));if(!is_dir($dir))mkdir($dir,0700,true);
++        $html=preg_replace('/(<meta name="csrf-token" content=")[^"]*/','$1REDACTED',$html);
++        $html=preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/','$1REDACTED',$html);
++        file_put_contents($dir.'/'.$name.'.html',$html);
++    }
++
++    public function test_thirteen_authorized_companies_sixty_one_accounts_and_visual_read_fixture():void
++    {
++        $security=app(SecurityAdministration::class);$members=[$this->account->company_id];
++        foreach(range(1,12) as $i){
++            $company=$security->company($this->admin,['company_code'=>'BUDGET_QA_'.str_pad((string)$i,2,'0',STR_PAD_LEFT),'company_name'=>'Synthetic budget scope '.$i]);$members[]=$company->id;
++            $security->grantCompany($this->admin,$this->operator->id,$company->id,true,false);
++            $source=SapDataSource::create(['company_id'=>$company->id,'environment'=>'Testing','company_db'=>'SYNTHETIC_BUDGET_'.$i,'credential_reference'=>'SYNTHETIC_BUDGET_'.$i,'base_url'=>'https://erp.example.invalid:50000/b1s/v2','version'=>1,'is_active'=>true]);
++            foreach(range(1,5) as $j)BankAccount::create(['company_id'=>$company->id,'environment'=>'Testing','sap_data_source_id'=>$source->id,'bank_code'=>'QA_BANK_'.$j,'account_number'=>'QA'.str_pad((string)($i*100+$j),8,'0',STR_PAD_LEFT),'account_hash'=>hash('sha256','BUDGET_QA_'.$i.'_'.$j),'last_four'=>str_pad((string)($i*100+$j),4,'0',STR_PAD_LEFT),'currency_code'=>'IDR','is_active'=>true]);
++        }
++        $accounts=BankAccount::whereIn('company_id',$members)->get();$plans=[];$positions=[];$forecasts=[];$projector=app(\App\Services\WorkingCapital\WeeklyCashProjection::class);
++        foreach($accounts as $bank){
++            $index=array_search($bank->company_id,$members,true);$opening=$index===3?'5000000.0000':'200000000.0000';
++            $positions[$bank->id]=['account_id'=>$bank->id,'balance'=>$opening,'candidate'=>null,'date'=>'2026-12-12','statement_id'=>null,'status'=>'VALID','reason'=>'Synthetic UI fixture; not external bank evidence'];
++            $lines=[];foreach(['ar'=>'15000000.1250','ap'=>'25000000.0250'] as $module=>$amount)$lines[]=['id'=>(string)Str::uuid(),'module'=>$module,'run_id'=>(string)Str::uuid(),'snapshot_id'=>(string)Str::uuid(),'source_id'=>$bank->sap_data_source_id,'source_version'=>1,'invoice_key'=>'SYNTHETIC-'.$module.'-'.$bank->id,'doc_num'=>'QA-'.strtoupper($module).'-'.$bank->id,'partner'=>'Synthetic '.($module==='ar'?'customer':'vendor').' '.$index,'due_date'=>'2026-12-16','original'=>'50000000.0000','outstanding'=>'50000000.0000','amount'=>$amount,'date'=>$module==='ar'?'2026-12-17':'2026-12-14','probability'=>80,'priority'=>'Normal','pic'=>'Synthetic Finance','note'=>'Synthetic UI fixture','matching_status'=>'UNMATCHED'];
++            $payload=['company_ids'=>[$bank->company_id],'selections'=>$lines,'expenses'=>[['id'=>(string)Str::uuid(),'category'=>'salary','description'=>'Synthetic payroll','amount'=>'1250000.1250','date'=>'2026-12-18','priority'=>'High','non_ap'=>true]],'receipts'=>[],'minimum_cash'=>'1000000.0000','confirmed'=>false];
++            $plan=new CashWorkflow(['id'=>(string)Str::uuid(),'kind'=>'weekly_plan','company_id'=>$bank->company_id,'bank_account_id'=>$bank->id,'sap_data_source_id'=>$bank->sap_data_source_id,'environment'=>'Testing','company_db'=>'SYNTHETIC_BUDGET','currency_code'=>'IDR','week_start'=>'2026-12-14','cutoff'=>'2026-12-12','maker_id'=>$this->operator->id,'status'=>'draft','revision'=>1,'version'=>1,'payload'=>['data'=>$payload]]);$plans[$bank->id]=$plan;
++            $daily=$projector->account('2026-12-14',$opening,$payload);$forecasts[$bank->id]=['opening'=>$positions[$bank->id],'ar'=>'15000000.1250','receipts'=>'15000000.1250','other_receipt'=>'0.0000','weighted_ar'=>'12000000.1000','ap'=>'25000000.0250','expense'=>'1250000.1250','before_funding'=>$daily['days'][6]['before_funding'],'funding_in'=>'0.0000','funding_out'=>'0.0000','ending'=>$daily['days'][6]['ending'],'reserve'=>'1000000.0000','free_cash'=>$daily['days'][6]['free']];
++        }
++        $planning=\Mockery::mock(WeeklyPlanning::class)->makePartial();$planning->shouldReceive('balance')->andReturnUsing(fn($u,$id,$date)=>$positions[$id]);$planning->shouldReceive('current')->andReturnUsing(fn($id,$week,$kind='weekly_plan')=>$kind==='weekly_plan'?$plans[$id]:null);$planning->shouldReceive('forecast')->andReturnUsing(fn($u,$p)=>$forecasts[$p->bank_account_id]);app()->instance(WeeklyPlanning::class,$planning);
++        $this->post('/context/source',['source_choice'=>'faros:Testing'])->assertRedirect();
++        $before=CashWorkflow::count();$r=$this->get('/workspace/working-capital?'.http_build_query(['tab'=>'Budget Mingguan','cutoff'=>'2026-12-12','week_start'=>'2026-12-14','company'=>'all','bank_account_id'=>$this->account->id]))->assertOk();
++        $this->assertCount(13,$r->viewData('selected'));$this->assertCount(61,$r->viewData('accounts'));$this->assertCount(13,$r->viewData('companyForecasts'));$this->assertNotNull($r->viewData('dailyTotal')['need']);$this->assertSame($before,CashWorkflow::count());
++        if(getenv('FAROS_WEEKLY_MASTER_CAPTURE')==='1'){
++            // Capture the stable view after the one-request global-source confirmation has aged out.
++            $r=$this->get($this->url(['company'=>'all']))->assertOk();
++            $html=$r->getContent();$html=preg_replace('/(<meta name="csrf-token" content=")[^"]*/','$1REDACTED',$html);$html=preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/','$1REDACTED',$html);file_put_contents(base_path('../docs/evidence/weekly-budget-master/2026-12-17/budget-synthetic.html'),$html);
++        }
++        Http::assertNothingSent();
++    }
++}
+--- a/faros-app/tests/Feature/WeeklyWorkspaceTest.php
++++ b/faros-app/tests/Feature/WeeklyWorkspaceTest.php
+@@ -79,6 +79,22 @@
+         $s=app(WeeklyPlanning::class);$i=$this->input();$w=$s->save($this->maker,'weekly_plan',$i);$this->assertSame($w->id,$s->save($this->maker,'weekly_plan',$i)->id);$f=$s->forecast($this->maker,$w);
+         $this->assertSame('50000.2500',$f['ar']);$this->assertSame('40000.2000',$f['weighted_ar']);$this->assertSame('25000.1250',$f['expense']);$this->assertSame('925000.1250',$f['before_funding']);
+     }
++    public function test_native_inline_ar_ap_share_one_prepared_editor_and_one_plan():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        \Illuminate\Support\Facades\Queue::fake();
++        $url='/workspace/working-capital?'.http_build_query(['mode'=>'operational','tab'=>'Budget Mingguan','bank_account_id'=>$this->account->id,'environment'=>'Testing','cutoff'=>'2026-11-02','week_start'=>'2026-11-09']);
++        $this->actingAs($this->maker)->getJson($url)->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$this->assertCount(1,$jobs);$jobs[0]->handle();
++        $r=$this->get($url)->assertOk()->assertSee('data-weekly-inline-invoices="ar"',false)->assertSee('data-weekly-inline-invoices="ap"',false)->assertViewHas('catalogs',fn($c)=>!empty($c['ar']['items'])&&!empty($c['ap']['items']));
++        $this->assertSame(1,substr_count($r->getContent(),'data-weekly-editor '));
++        $catalog=app(WeeklyInvoiceCatalog::class)->page($this->maker,$this->account,'ap',[]);$ap=$catalog['items'][0];
++        $input=$this->input();$input['selections'][]=['module'=>'ap','id'=>$ap['id'],'run_id'=>$ap['run_id'],'amount'=>'10000.1250','date'=>'2026-11-10','priority'=>'High','probability'=>100];
++        $plan=app(WeeklyPlanning::class)->save($this->maker,'weekly_plan',$input);
++        $this->assertSame(['ar','ap'],array_column($plan->payload['data']['selections'],'module'));
++        $this->assertSame('10000.1250',app(WeeklyPlanning::class)->forecast($this->maker,$plan)['ap']);Http::assertNothingSent();
++    }
++
+     public function test_invoice_catalog_is_native_open_source_scoped_and_reads_no_sap():void
+     {
+         $catalog=app(WeeklyInvoiceCatalog::class);$ar=$catalog->page($this->maker,$this->account,'ar',[]);$ap=$catalog->page($this->maker,$this->account,'ap',[]);
+--- a/faros-app/public/js/control-v3.js
++++ b/faros-app/public/js/control-v3.js
+@@ -24,7 +24,7 @@
+         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
+         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
+         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
+-        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261214-parsing-recovery')).mount(root);
++        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261218-inline-planning')).mount(root);
+         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
+         if(root.querySelector('[data-cash-operations]'))(await import('./wc-operations.js')).mount(root);
+         root.dataset.ready='true';
+--- a/faros-app/public/js/operations-v3.js
++++ b/faros-app/public/js/operations-v3.js
+@@ -1,7 +1,7 @@
+ import {mountBankGlAnalysis} from './bank-gl-analysis.js';
+ import {mountClosing} from './closing.js';
+ import {mountBankGlOpening} from './bank-gl-opening.js';
+-import {mountWeeklyWorkspace} from './weekly-workspace.js';
++import {mountWeeklyWorkspace} from './weekly-workspace.js?v=20261218-inline-planning';
+ import {mount as mountBankGl} from './bank-gl.js';
+ import {mountAllocationEditor} from './allocation-editor.js';
+ import {mountBankDocuments} from './bank-multiple-allocation.js';

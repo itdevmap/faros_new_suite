@@ -1,0 +1,864 @@
+{
+  "at": "2026-12-17T12:30:19.159064+00:00",
+  "status": "ENGINEERING_AUDIT_COMPLETE_FINANCIAL_PENDING",
+  "official_sap_matched": 0,
+  "schema_changes": false,
+  "sap_business_or_configuration_writes": 0,
+  "source_or_role_mutations": 0,
+  "finance_approval": false,
+  "scope": [
+    "Closing three tabs/detail/status",
+    "Administration Closing permission grant and role negatives",
+    "Global source/company scope",
+    "SAP GET/read-only policy"
+  ],
+  "counts": {
+    "tests": 98,
+    "assertions": 883,
+    "browser_checks": 87,
+    "screenshots": 16,
+    "actual_trend_checks": 1336,
+    "partial_pnl_checks": 24,
+    "detail_checks": 3,
+    "reconciliation_rows": 1433
+  },
+  "known_evidence_incident": "capture-routing-incident.json; two prior synthetic HTML bytes unavailable; historical manifests retained",
+  "rollback": "Reverse owned.patch only after reverse-check; remove only newly owned files. Preserve audit/data/snapshots/jobs and parallel Working Capital work.",
+  "files": [
+    {
+      "path": "00_START_HERE/README.md",
+      "ownership": "Marked append-only block; preserve other changes",
+      "sha256": "201cae28079d9c577b05eee5942392050c77eb55914a012ea2e7b56970c6d462"
+    },
+    {
+      "path": "docs/CODEX_READ_FIRST.md",
+      "ownership": "Marked append-only block; preserve other changes",
+      "sha256": "e71b529e345114a1416f4d602a76d30570425de674549f984efd6dee20babee5"
+    },
+    {
+      "path": "docs/CURRENT_PHASE.md",
+      "ownership": "Marked append-only block; preserve other changes",
+      "sha256": "544e3ab6c96cbde66cf5d7c9040d1911738d83d2caefb44f4323ae898f506f18"
+    },
+    {
+      "path": "docs/DECISION_LOG.md",
+      "ownership": "Marked append-only block; preserve other changes",
+      "sha256": "e33b209389274e269da3d958c146c3b21e2fd99f0834e18efd8f34b2c5265335"
+    },
+    {
+      "path": "docs/HANDOVER_LOG.md",
+      "ownership": "Marked append-only block; preserve other changes",
+      "sha256": "111ceec3374ed3987137f27ca2c7c5b2174437b5cbef9483b4dd98f3d5595e44"
+    },
+    {
+      "path": "docs/architecture/CLOSING_REPORTS.md",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "ea90d049225b02491c389ff1f5bee32bf2a741b081d9da50e84d252bc2adadfe"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-audit-feature.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "8441832bd2323a69762ecdbefae9a6681e6d40b3a97a3f3e3734473b3baf52a3"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-audit-feature.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "1320519e0adddf270601f3d2cac79760202c6b7710a4360b295a76d7ecfb2539"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-source-1.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "f2706d78a7743fb3c85a55c51f007f783f24d2a1d2c097088736007b4f241550"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-source-2.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "543aa70761c424344dd9675ebd33d8cd57e57128feca98db3251e739fe8d926d"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-source-3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "5a7fef842be153c57cd9deb2295b2bf11a3e19def4c54bc49b75331b465ee999"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-source-4.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "cdf9731e4f66ea27595afb4b4ff525cc57330aae6957a1ca1ba72bb90d58e8da"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-v2-source-1.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "a6abfa1c8aaa2a22d6bdf21dfd11d03b2d5b157deea35ffac301e522633af318"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-v2-source-2.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "a0d6bb3aa0758cde2e69d984f75f680b6327d07de82112af09b77d9d2a3f5eed"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-v2-source-3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "8fdb9ada874012c4d660b62f11eeed6c962bd27221b0342f3dd1902e66ddab8a"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-v2-source-4.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "7349507eb6669962847f7601ab9d197e17c21690f3b7b6e4a3018ff9167072a8"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-v3-source-1.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "af78d05270677e00d918e44cfce28db6f61767f80a95468dd7f2154dbe31b287"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-v3-source-2.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "c7b9ad6558e2553f1b741dfd34010c68b718f39e2629e00552f2c5d6f89cfb27"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-v3-source-3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "4b2d29803f39c095e0515ce67aec123eb0cb5587376af33d500eaa14fe7825af"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/actual-v3-source-4.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "85635f5f57f31e804bf22da66b6db492eaae6efa4f8e473c3ff0d1dd52e48978"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/admin-grant-retry.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "2518aae80b3cc1d525444472bfae23c10a422ec0f4267417241e84dbae33ecf3"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/admin-grant-retry.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "6977fc08d1a43dcbac2ccc3461ef3e76e27156fa16e4e08cb28beb4809ace872"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/admin-grant.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "cfba0a7d86e111efd5c1690d96ee97992f0550de25b6052688a507c87042a00e"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/admin-grant.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "f1f802ef85e55c3b34b67cc89e1bd6b6991e6465b72ff2bd461d6a59f77c37bc"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/browser-attempt.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "fbead46bb18fe04e638f5d669cb94385919162c8f9aa7e970f1826d86d696e63"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/browser-filter-run.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b1ff304e91398e5a1c0abd153e9f49f0481fdcc24e91501a69facffd09f556fa"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/browser-final-run.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b1ff304e91398e5a1c0abd153e9f49f0481fdcc24e91501a69facffd09f556fa"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/browser-run.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "4eaa245c18efc4e0bc714d2551d1aa7f3753043fa1a6e2014cec0e1bca87ddb6"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/browser.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "89a5bc8e4ed3b764494a3da95830c173d2d8f1120f20b1a712e5dfca4097a9b3"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/capture-routing-incident.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "651930554101be09ee1052f69bd97be4906daded8e8d19d8ea2e078e0a38c679"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/cash-flow-1440-closed.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "8e7b2648e2fb18122a409d49a6820668c4d3f50add50841d71b33e3a489c5edc"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/cash-flow-1440-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "fcc7738d70548b26e5eab08912af052d4e9b8ac465ea984eb80793b2662099af"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/cash-flow-390-closed.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "0af91fab1c2fab8f08d73869d9936fe6395b9ac06dbf9b04b0c2188ba5f82e93"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/cash-flow-390-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d1a517e6acd298f3a32ab599078ec7a7b054bd42209f2fde0b9e4d4892e9972b"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/closing-filter-suite.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "1b787ef3a82889cf66a5146ba6563c9001affc7e81741b1fefe113d0ceabcafb"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/closing-filter-suite.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "28bcdfcc6a88371e685beb05fc7b62017a607daea246a9609431a38f29017171"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/closing-filter.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "11220c1c5db9948c24870afd597ad9fb3f0cad124c113b8c0e53396141ce528e"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/closing-filter.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "81db0a00e40ab91aba7529c5139b9bac8aa247bb1e013250128f7c7698a77c41"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/closing-suite-final.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "191a201a62d576aea98b7f3d1459508e52631e83be94786776c2696448f4577b"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/closing-suite-final.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "4b37d3bfbea9f15541f2d0011f93c7fd6c0a488cbe619c5a12c05cb141580c84"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/closing-suite.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "7b5f1929669a8237fc9a66887d64c8468523e266f3c6ed8df2739406d21ba583"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/closing-suite.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "63fc05df96ccdc9e792b0584e0f47e52d512b56adbb95a3376d3a83f47734d84"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/coa-mapping-review.csv",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b6ca241aebd4d7d98b5da1c2277e3135c014d4555b77e3b35192bf0bb5e4e8cb"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/coa-trend-1440-closed.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "5faedf618078b8c49c2eaf6e53bbb632bfcd287c305afd2f2c5be62075ac5318"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/coa-trend-1440-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "9b9692d2c990074577856994e39fed32c16f365d21175465a15877bb8be529d0"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/coa-trend-390-closed.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "7f733d366b8d939f9071474a3f9191649fe2cb1f34d005bd4a0e2d5e773252df"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/coa-trend-390-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "7c194d00d7cda7ee5d37046459e97e8d42f0657f0555418ac4efd29cc72a27bf"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/coa-trend-sbu-1440-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "caf8dcbd35106551882ce443e8c212373001d14b3235b6b26fad4cd1311c14ed"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/definitions-source-1.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "9aa7ae943e66f8367edec7c234c3f2f5d4928722daefe31cd7937afb0631be26"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/definitions-source-2.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "f1099cf2c17eeb5b3bf4d3a1da39b76c28e5d7380050d2045486af39d0d2a378"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/definitions-source-3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "a5ce1799a64a32a7d51509edf4139aaf6b8b9dab7d8eaf171d6209533d189991"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/definitions-source-4.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "871c051f18b5b306840307e7cceb41d6d6a8b7966fb94376110af6b3538e8c76"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-source-1.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "761aa94c9d58986e7d9ad12a0c0e13212a73018f02db33873a7dcf0bbf0eb977"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-source-2.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "64ca60bafd3440dcb47fe693ff9c299e58614cbe41db26bbe87b8049e81a99d4"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-source-3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "61e3c8788f2bc40a96a9590d18a758406c3448b9865b372894ad1012aaf8fad9"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-source-4.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "eaece70acc74d070944ae75d60026cc32e54135cac51c10093a8afd6c0652d9c"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-v2-source-3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "53adf5ff00d4bc491230b8e491f49d8606cb4aa8c20c929472942fa570bd7c6d"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-v3-source-1.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d88f4b9cda036f6f5c03a144928b798d0af35ba6236aa63c065df7db2a966637"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-v3-source-2.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "cff4713d91378f065abaa80c5f2a65af40b5ad4ed9be92aee5e334e74e79684c"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-v3-source-3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "47e150084a529a6b6015cfc514d403f0b4ec9adad38dbc149742012558a893df"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine-v3-source-4.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "9b8386687b3c3ebdb6156405e525493b9b7285c76bf7a80ad7156a436c021e70"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/engine.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "1da26a77ffef1eac63889f1313f23643c66373a4e5fbf6dd31644ac6f8bbab47"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/filter-final-unit-last.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "1ec0f1111b1a7b04b567bd4bb5873e6c0024c75aa425d1f9857453fab9608066"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/filter-final-unit-last.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "72c2631235f926e605129560db2e612ab9cbc71a83ff62280af159f6dc68e904"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/filter-final-unit.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "645d3e0e001ef6fcf8f16932533a358cf3153e728ddff78aa65494e55620ff7e"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/filter-final-unit.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "9d09b1b3162d12b105136523f784ae8dd1d69f2508a4447fbb5ae57b47e4391b"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/filter-preimage-provenance.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b504699641f1791743f94e305e4b8d3e775c2ee2434ce11284526248e34cac0a"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/final-financial-regression.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "4a06eb4c529018d69e823ab386b3d9d930c5c2c73075a8a34a012f001fd05a61"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/final-financial-regression.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b62f86efc9b0e91135246e685a775bc6e710f186cbd85f759d1b684ff8c4eb71"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/git-status-after.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b7a519092d31019ec15c2d6bb3b86eb41115d5b61fc4e405ff43dfe47d371082"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/git-status-before.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b57601548a6836b70d487c7f3c37fa421868e40c52296709d55c710b3bff4508"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/inventory-v2.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "c4785b3bbe6e9ad36dd95e5f15f233bce03c88f048b0fd30660a85e5905f1d38"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/inventory-v3-incomplete-engine.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "6164c650f163f05526310b3525ad562d81fe2a0e16cb6d2ac31345b25a62db11"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/inventory-v3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "ec6cdd3c03cf6efb0f5c02de73ec454d01cce880d1d6eb1886ea8953d4ff16de"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/inventory.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "50d04701717c81e22e175cb6dae8e91321365c33e0d1532afdc68feb9477ae79"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/last-admin-retry.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "94e510340f56c6bce67002d3513a9ee96c47751b262dba39914c300f62fd2e6a"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/last-admin-retry.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "a2091dbdb91361f4766dd29d7609e46abd4247de972df5553370f46a49d08ee1"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/live-source-1.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "3bae604cd93674fb6a94ee7bc638509604810a917dca5dc1ceb72a209b33492b"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/live-source-2.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "dd2e674e35c664c21f7d57dc26b62d14d21120c651586e4fde10c5c6bfbae9d9"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/live-source-3.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "5b7e91fbd77beb2401e72504a4c56ba9ab02a50e6f3a6da91be0e9a40b00ad36"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/live-source-4.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "574509c7a51a1334d025c3bd4de9146b5cbb26caf9c12b06344c815d641750b8"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/metadata-details.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "53432115c3e6469217feda2d26a3f005f6a4b4b4bcda605252613ebb50c8eb9c"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/migrations.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "563718eb51b6b8cb900e79658de654428acb128014e29edbe6d985a5438b006d"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/new-unit.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "69dc3a56f04745a05dabf19f26ec34b32a9ee1037a4f7c04103410e9cd256c87"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/null-name.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "219ce1c40cbc138b503603912193c81ac021ae5e5c058286011d13a018e1e0b8"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/owned.patch",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "f0ea29fb885b7cd612887e8ee0d9a76f2e60ff15642849d48184ceba98defa49"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/pint-check.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "e9d6f79de157b815c74d2ca1a40c52bd72e82a3e9f84c4562b4a1ca835c84a8f"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/pint-completion.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "363138b0a930b1a8e526103f556fa5a5fb78992d40e174851bd7e02c36f0193d"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/pint-filter.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "8ac85d3ddfa32fdc05abb1eda7fc79fb8541dbcdb778b37c9a0a714991a08d5c"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/pint-final.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "982e9356b92b5f1269b4850545e7beeb1dc0f38cff26a87225ef490dd380ed4b"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/pint.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d6d5c849a99bee4cfebc1d4cfd7251b817ad4799b24425cccc1e98e943985e52"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/pnl-arithmetic.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "7e59fa36dc686797f3728c475e4569799255e9afbaf56cb148e619c108088843"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/post-format-unit.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "ac02d28dcb9237fb411ec421b7ea3dcbe257fa95497d71d20f23145c19120a81"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/post-format-unit.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "59093505b711da752dababf5944e6e9b4ed3d48a864c08b5879e112f74692fba"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimage-provenance.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d1fcab211632049d39c8c27d477b34f152c463716df25aa26cefd6d184d2b1e4"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimage-run.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "316403e947e53e2a0aa63aef2e685be0f4f4e170a0f5f9c68a349e772242dd23"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/docs/architecture/CLOSING_REPORTS.md",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "44478f2a2fb6e2cf6276256abfbdbda0b3c0a7a25fd42d129ce13f16c074a042"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/docs/guides/CLOSING.md",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "edeb8a5baaa4ffbdab8580b1d293199750b61cfcf7bcf8aec006fdf96e9774f5"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/app/Services/Closing/ClosingDefinition.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "2fe7aaec269f682584b95d1a1c26e197d2110b7ebd1b32867ddb4c9dfc082d0d"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/app/Services/Closing/ClosingDetail.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "83a09c0583aa1c98b96439b79e3030c83f9ef7d135a72dd5091082ecc2e47f85"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/app/Services/Closing/ClosingDisplay.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "2c3fd37d6216806f944e1050d4f2ccca7bedc648890ad9fa56f2586989e74d90"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/app/Services/Closing/ClosingReport.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "734456e24d4cabb791c6901fdf20477b7c5c68cb7b0a79e09e06bc546301ed84"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/app/Services/Closing/ClosingSource.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "45a4037f2a0bf555d196fe17acb4efd5cfd8229dcf68e9b5001f981e4965cada"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/app/Services/Sap/SapPolicy.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "c1d88cd9d9dcfeaaf272be1fac08f83ddba039640bd17004ef0bc68e93900300"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/config/closing.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "093ed5a998879ca9e5a1201bd1a2e2ed7ae01c7a8b8eea831c8d004c988a713a"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/tests/Feature/ClosingReportTest.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "a5cbe0a215900bf7fc322ae4f9c017bbc01435a2970a74638a54facb03bc6d3b"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/tests/Feature/UserRoleEditingTest.php",
+      "ownership": "Preimage",
+      "sha256": "77539f7ed5abb85944fbf7005f11d592ac913f7369cff4eda12e358861def61f"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/faros-app/tests/Unit/ClosingEngineTest.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "0c30e7b9578b11d640b5f9f105fd6fe589d3b84faeb25eaea3eb78a769cc1d77"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/preimages/scripts/closing-browser.py",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "0351e252df6a4bbedd2198035b508f1ebc59955c420ba85bdb1eafa9f06102ef"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/profit-loss-1440-closed.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "be349c6d27e487d1fe288de1c8cf6cd455e9190b3b037b6efe5d97771e78f8e3"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/profit-loss-1440-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d9c736e2d91e97f945c9a2f9e10b09ab688714a0a566a6c78cc86d1da7de7f80"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/profit-loss-1440-rules-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "34c4e933f372a09c5efe44e20c7a131259a2d1dba42d7093c05926877b0ba605"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/profit-loss-1800-closed.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "ded61cacbef93b0f03b99bd59220cf3756f471fdce792b6db64343b481dd9597"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/profit-loss-390-closed.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b0d47d098d6a1cf60756913bec6333a949ff445b20581715030585d849496b8b"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/profit-loss-390-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "161c69dba28dc6bceb53bd7aab46ba84e3e228badf40844f06924eb815045804"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/profit-loss-390-rules-open.png",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "a0e07ac25b201c98ee3e2d9aa04d4b30b544ca6e7c9036d09441483933ab37c3"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/reconciliation-v2.csv",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "19818f8d8d3de1e98f3799ee371ec5c9c17120ff132e42ec88bf19074dcbb086"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/reconciliation-v3-incomplete-engine.csv",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "0cc2a7c28f62d5a7c501ff86971d8d3f970f37edbd801cde70dfeb3f8141d603"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/reconciliation-v3.csv",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "19818f8d8d3de1e98f3799ee371ec5c9c17120ff132e42ec88bf19074dcbb086"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/reconciliation.csv",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "aa61bbef4648efed5321c773c0c40cff5079681f429c591f861a343cb6499aaf"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/related-regression.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "2373608c667afbd1f44b053ec9c5007bd2543a72d8fe5266507c7b7d2d1085dd"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/related-regression.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "a4cad3151149e28c9b5f6e3ff7e3fc0efe22d6ce35a6cc58cd603e81d3cf03f3"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/role-regression-final.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "fabb540725f23edd43501be880aa53d2f9ac1d99467c831a73c4055760d8aaf8"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/role-regression-final.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "c34c04e95533ee148276180b9f298fa19db3fb9d7a5a91d9a7cc281c461ecc86"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/sap-boundary.txt",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "1ae017657ca226810d03ef228168fc857455ba05e3df48b972cf99ced31beb94"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/sap-boundary.xml",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "44ad377909a39e9f95ab116c83abac1b471329177fb2335e452636539384faee"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/synthetic-cash-flow.html",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "0b0d52a22e349f5c9751cc93f5b6ef36ed441418e4a294a3c58a54e1776fcebb"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/synthetic-coa-trend-sbu.html",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d8360e193d5768de6b1aeeb8cc23041f035b43f388949423385a77aa3a013d41"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/synthetic-coa-trend.html",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "4fdb901a90ab6a78ea42bf2c354fb535eec663eccdc570d2d148f0de2d9714e5"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/synthetic-detail-cash-flow.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b58a756b2f51202215e8854885bb4ef9a1e1ea96aa3d904fca03962d01cfe031"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/synthetic-detail-coa-trend.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "7bf3ed12d1104a5501e72e5d2e69bd309106b1f4bc46ee697f733458a09777ff"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/synthetic-detail-profit-loss.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "3766b351c46c015ed5b597aebc009a5875932e18bd883251b491a43a0c250653"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/synthetic-profit-loss.html",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "610799402be927d1f88596ad621fa23be72adba66d255bdd6d57ea3164ff1f81"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/test-summary.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "81f326027c60f96f7345732329955bde0012d76817f06ba6aefa3161b6e1be95"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/udf-distribution.csv",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "bab11d422364c805bdb92293631856d714790460956e7db08f4f5cdeb5c1ca51"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/ui-baseline.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "e86ca3e7cad8f0cd31ab157fdb884a3ccc6f357493aee5717974d08e513ac261"
+    },
+    {
+      "path": "docs/evidence/closing/2026-12-17/actual-validation/ui-unchanged.json",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "4c62c619359454450c6ce0ff61f4811d275175196e0451b90a29afb0f1158537"
+    },
+    {
+      "path": "docs/guides/CLOSING.md",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d96e0f70d1a28a68bc5adb9d05e564cc19af13b49337191810c2ccc1608e4718"
+    },
+    {
+      "path": "docs/reviews/CLOSING_ACTUAL_SCOPE_20261217.md",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b2d961f262950f1779ffee41325a5603c53befafbfbbc8a64842a15bc213e060"
+    },
+    {
+      "path": "docs/reviews/CLOSING_ACTUAL_VALIDATION_20261217.md",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "7d47a166c92e7073258aaa3ed4d768042a58cb5b9cbc31d741cbc73e7e0c3c44"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingActualAudit.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "63d017f898cc407acb5915da9ed3bf2c39937c79ae80b6d01e8aba6bb8b5792b"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingCashTransfers.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d546818fdfb9748e6020d0316b5e863ef27c3ea237ce94c08ae5d05c74891b1c"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingDefinition.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "ce094dc6a4604b96cc6c234c7aa4cb7ef985d30fa7be0324cb0a547bb667e108"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingDetail.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "2749fe33fc2d2c02622b242e1300fb035fa33472c90c427685d27f64cdba5b71"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingDisplay.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "aadaf1522ed0ffcf7ffd72bb315aa0f6f7a21f1a6426afa134ee5c7978f07dc2"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingMetadataAudit.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "8e54a021f7b3ece490c93f7ce0ec208366939ff1fd84f976b75b4cb4060fde32"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingReport.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "4f219c96a43171b234a3a9a7957c21826dd6f02a56203ba77567cb178221ba09"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingReportComparison.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "fea61ac1a9f0bfbac690252a3aa9b7e3eeaf47c754580c57fa1d2844f54196c7"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingSapMetadataReader.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "50ae737e00d4f08020da4dfb8a318fd56174126753efef3c7002d406b49411f9"
+    },
+    {
+      "path": "faros-app/app/Services/Closing/ClosingSource.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "bcddca108b6de718eba3c1bbac70db0041ea608547b896116ae65ff3f921ffbd"
+    },
+    {
+      "path": "faros-app/app/Services/Sap/SapPolicy.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "4f98edd285ef4015f6ff403a558d0e12ae76fff94ca14f5abbdd1021c573df7e"
+    },
+    {
+      "path": "faros-app/config/closing.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "66a41745be93a649a2a514eedcd0f2704f82955deae54a3de02e6004a8e6382d"
+    },
+    {
+      "path": "faros-app/tests/Feature/ClosingReportTest.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "3301db20590cbf617ca0470c9c39f694e3a4a431f6085b60efc1345e9260c37e"
+    },
+    {
+      "path": "faros-app/tests/Feature/UserRoleEditingTest.php",
+      "ownership": "One guarded Testing last-admin fixture hunk only",
+      "sha256": "77495d2b4792819ebaf7f16856115003b4e028f06790761008fe6ac7faf5e33b"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingActualValidationTest.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "482d818f9bd1a5c7a5743f844d16a00ddc2d237b9031c2ad2b3f7e3fbb53980d"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingEngineTest.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "765dea3b06420405846df936a35a5c08d17c7da0b1cec9cd54ee1749d93e5282"
+    },
+    {
+      "path": "faros-app/tests/Unit/ClosingSapMetadataReaderTest.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "02dbd528dcaabb4c0df2af2d0c23a19c0cd7954394583b124ab6e9e8e40a0816"
+    },
+    {
+      "path": "scripts/closing-actual-preimages.py",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "199d1d3510423bc8d9060d7013baf562a3c2279cb7a3599fc1a3b56251369c9f"
+    },
+    {
+      "path": "scripts/closing-actual-seal.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "6f3ca75819095296ce6b1e869c83df1c379dca78ba13022a8084ecc79e6adf87"
+    },
+    {
+      "path": "scripts/closing-actual-summary.py",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "b26371a2c481fc9c209ca5b8f570b989ec12dea90abbea91d2b529960e2fd98a"
+    },
+    {
+      "path": "scripts/closing-audit-actual.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "5540157fdd554f43e7c46492fba37bc84bfe8b36c354229d9cf439e37dc9f566"
+    },
+    {
+      "path": "scripts/closing-browser.py",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "d600b67fe989225724718a62e84c4a8c37645ddd961b446c6388a30c0c07f8cc"
+    },
+    {
+      "path": "scripts/closing-engine-actual.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "2478b18ba5b791dc5486d2dd2ffcedca3dd0f2567c5bfeaf4e9b05b6265a080b"
+    },
+    {
+      "path": "scripts/closing-live-definitions.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "cf025f284631311a940f1f19f334e9d0f4bab80f747b73304f3018292862f2a2"
+    },
+    {
+      "path": "scripts/closing-live-metadata.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "29856d54a4436a56d0123bcf50eea561c9217ba879613fd45350b023f3fef8a6"
+    },
+    {
+      "path": "scripts/closing-metadata-details.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "522d1f6ed0dedfc10d4b60814fac98e673190b81f366cd6264a722237bc5b562"
+    },
+    {
+      "path": "scripts/closing-reconciliation.php",
+      "ownership": "Closing actual owned files/hunks",
+      "sha256": "74515c1826d3e10266dbbb08c360b6db7d2ffc13d96a5087e3adcebd0b34d808"
+    }
+  ]
+}

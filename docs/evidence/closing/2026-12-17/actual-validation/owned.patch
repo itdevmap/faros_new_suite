@@ -1,0 +1,530 @@
+--- a/docs/architecture/CLOSING_REPORTS.md
++++ b/docs/architecture/CLOSING_REPORTS.md
+@@ -56,3 +56,31 @@
+ Relationship extension (no schema change): `ClosingAccess -> ClosingSelection -> incomplete reasons/UI`, or, when eligible, `versioned encrypted async preparation -> ClosingSource -> same ClosingSelection -> original SnapshotEvidence + exact lines -> financial engine`. Resolver code is included in the display dependency hash. No finance/role/company grants, worker/supervisor, lease or SAP query policy was changed. Original worker recycles its display child after each job; no busy process needs killing or queue purging.
+ 
+ UI dictionary: `display.prerequisites_incomplete=true` means a metadata blocker was found, while `display.status=READY` means the UI response is available, not that a financial report is accepted; report.plReady/cfReady remain false. `issues[].company/code` retain machine facts, translated by ClosingSelection.message. Error/worker-unavailable/poll-limit outcomes stop the skeleton and expose retry guidance. Readiness adds no persistent record/table; existing viewed/detail_unavailable audit and signed engineering completion cover this change.
++
++
++## Actual metadata and validation ? 17 December 2026
++
++No schema/migration or relationship changes. New service dictionary: ClosingMetadataAudit parses safe EDMX (no DTD/entities/network) and records entity/type/default/enum availability; ClosingSapMetadataReader performs bounded GET-only UDF/item reads after global SAP-manage and company Closing rights, repeating authorization/identity checks. SapPolicy adds exactly UserFieldsMD/CashFlowLineItems collection GET, outside sap.objects sync registry. No arbitrary SQLQueries/action or business write capability.
++
++ClosingActualAudit authenticates full retained publication and each namespace/hash, then produces exact per-account ledger and separate P&L ledger with confirmed journal policy. P&L nonzero posting counts are retained even if monthly net cancels; closing/reversal cancellation cannot hide an unmapped account. Code fallback for null/empty COA Name records name_missing without changing identity or amounts. ClosingCashTransfers recognizes only complete balanced journals wholly between explicitly configured distinct cash accounts. Report/detail share the same exclusion; mixed or unproven transfers remain subject to assignment validation. Display dependency code includes this helper.
++
++Definition dictionary extension: pl_journals.excluded_original_types is an explicit list of OriginalJournal enum strings; evidence_reference is mandatory when excluding types. User confirmed ttClosingBalance exclusion and SBU per CompanyDB. P&L current/prior/groups/KPI/detail share includePnlLine; relevant unknown OriginalJournal fails P&L readiness. GL trends and CF do not inherit the P&L exclusion. Every config change invalidates existing display dependency versions.
++
++ClosingReportComparison dictionary: context binds company/source/version/environment/CompanyDB, currency, period, report/template, date/amount/sign basis, closing/reversal/dimensions/precision, definition checksum and snapshot/capture. Original export bytes must hash to provenance.original_sha256; report name/export date/file name/Finance reference required. Monetary differences use exact 4 decimals, percent 8, zero tolerance. Five statuses only: MATCHED/MISMATCH/UNMAPPED/DATA NOT AVAILABLE/NEED CONFIRMATION. Missing or provisional evidence cannot certify a match. Comparison and configuration status do not confer finance approval. No external-export import UI/schema is introduced.
++
++```mermaid
++flowchart LR
++  SL[SAP existing Service Layer] -->|GET schema/UDF/items| MA[Authorized metadata audit]
++  P[Signed retained snapshot + coverage] --> A[ClosingActualAudit]
++  J[Confirmed P&L journal policy] --> A
++  J --> R[ClosingReport and ClosingDetail]
++  P --> R
++  A --> V[Source-bound audit evidence]
++  R --> V
++  X[Official SAP export + identical parameters] --> C[ClosingReportComparison]
++  V --> C
++  C --> S[Five reconciliation statuses]
++  MA --> V
++```
++
++Evidence artifact relationships: encrypted private UUID -> authenticated append-only audit checksum -> sanitized diagnostics/CSV manifest. No new persistent tables; no finance/source/role mutations. See actual validation handover for unavailable AACT history/templates, unfilled assignments, incomplete opening history and external-report requirements.
+--- a/docs/guides/CLOSING.md
++++ b/docs/guides/CLOSING.md
+@@ -98,3 +98,16 @@
+ ## Rollback
+ 
+ Gunakan manifest, preimages, dan patch milik Closing di `docs/evidence/closing/2026-12-17/`. Balikkan hanya hunk/file milik Closing, termasuk link sidebar dan import JS. Pertahankan perubahan Working Capital yang berjalan paralel. Jangan reset database, menjalankan fresh/seed, menghapus audit/snapshot, flush seluruh cache, atau menghentikan worker sehat. Job Closing tidak melakukan transaksi finansial; hentikan penambahan permintaan baru sebelum mencabut kode job yang masih mengantre. Tunggu job tersebut selesai atau tangani melalui kontrol worker existing, tanpa menghapus antrean modul lain. Permission yang sudah dirujuk role/audit tetap dipertahankan; perubahan hak dilakukan lewat Administrasi yang diaudit.
++
++
++## Actual validation ? 17 Desember 2026 (revision 2)
++
++Status penerimaan dan kebutuhan file terbaru ada pada [audit actual](../reviews/CLOSING_ACTUAL_VALIDATION_20261217.md). Pengguna mengonfirmasi P&L tanpa closing entries dan SBU per CompanyDB. Profil FAROS sekarang memakai `pl_journals.excluded_original_types` dengan referensi konfirmasi, diterapkan bersama pada laporan dan detail. GL/tren dan CF tetap memakai basis masing-masing. Tipe jurnal NULL yang relevan membuat P&L incomplete; angka parsial bukan laba yang siap dipakai.
++
++Mapping Closing saat ini dikelola pengelola aplikasi di `faros-app/config/closing.php`, bagian `profiles[<sap_data_source_id>]`; panel Aturan adalah informasi, belum form penyuntingan mapping. Finance perlu menyahkan daftar kas, mapping seluruh COA ke kelompok, basis/sign, item CF, template dan bukti pembanding. Pengelola memasukkan identity company_id/source_version/environment/company_db dan evidence_reference yang cocok, kemudian menguji ulang. Jangan mengisi daftar kas/AmountLC/LineItemID hanya karena nama field cocok: semua native assignment actual yang diperiksa kosong. Jangan mengubah UDF/configuration SAP untuk memaksa angka tampil.
++
++Administrasi: buka Menu Permissions, pilih role khusus yang boleh mengakses keuangan, aktifkan `closing.view` dan tab yang dibutuhkan (`closing.cash_flow.view`, `closing.profit_loss.view`, `closing.coa_trend.view`), serta `closing.detail.view` bila perlu rincian. Simpan melalui admin berwenang yang berbeda, lalu pastikan Company Access dan source global benar. Hak konfigurasi admin tidak otomatis menjadi hak keuangan. Lima permission telah tersedia; audit ini tidak memberi grant pengguna lokal.
++
++CLI audit lokal untuk pengelola memerlukan actor berwenang, bukan impersonasi browser: `php scripts/closing-live-metadata.php <actor-id> <source-id>`, `closing-live-definitions.php <actor-id> <source-id>`, `closing-audit-actual.php <actor-id> <source-id> <YYYY-MM> <YYYY-MM>`, lalu `closing-engine-actual.php <actor-id> <source-id>`. Helper evidence bertanggal ini menolak tujuan yang sudah ada; buat direktori/versi evidence baru sebelum audit berikutnya. Tidak memanggil sync/posting atau mengubah source. Pemeriksaan local retained memakai transaksi read-only; hanya audit engineering ditambahkan sesudahnya.
++
++Kontrak `ClosingReportComparison` menerima normalisasi export resmi plus byte file asli, hash SHA256 dan referensi Finance. Cocokkan seluruh context termasuk template/cutoff/snapshot, LC/precision/sign, posting date, filter closing/reversal dan dimensi. Mapping atau parameter belum terbukti tetap UNMAPPED/NEED CONFIRMATION; SAP/file tidak tersedia tetap DATA NOT AVAILABLE. Tidak ada halaman upload pembanding resmi yang ditambahkan dalam delivery ini.
+--- a/faros-app/app/Services/Closing/ClosingDefinition.php
++++ b/faros-app/app/Services/Closing/ClosingDefinition.php
+@@ -3,6 +3,7 @@
+ namespace App\Services\Closing;
+ 
+ use App\Models\SapDataSource;
++use App\Support\Decimal;
+ use DomainException;
+ 
+ /** Configured financial semantics, independent from immutable SAP master facts. */
+@@ -35,8 +36,50 @@
+                 throw new DomainException('REPORT_UDF_RULE_INVALID');
+             }
+         }
++        $this->journalRules($profile);
+ 
+         return $profile;
++    }
++
++    private function journalRules(array $profile): array
++    {
++        $rules = $profile['pl_journals'] ?? [];
++        if (! is_array($rules)) {
++            throw new DomainException('REPORT_PNL_JOURNAL_RULE_INVALID');
++        }
++        $excluded = $rules['excluded_original_types'] ?? [];
++        if (! is_array($excluded) || ! array_is_list($excluded)) {
++            throw new DomainException('REPORT_PNL_JOURNAL_RULE_INVALID');
++        }
++        foreach ($excluded as $type) {
++            if (! is_string($type) || ! preg_match('/^[A-Za-z][A-Za-z0-9_]{0,79}$/D', $type)) {
++                throw new DomainException('REPORT_PNL_JOURNAL_RULE_INVALID');
++            }
++        }
++        if (count($excluded) !== count(array_unique($excluded))) {
++            throw new DomainException('REPORT_PNL_JOURNAL_RULE_INVALID');
++        }
++        if ($excluded && empty($rules['evidence_reference'])) {
++            throw new DomainException('REPORT_PNL_JOURNAL_EVIDENCE_REQUIRED');
++        }
++
++        return $excluded;
++    }
++
++    public function includePnlLine(array $line, array $profile): bool
++    {
++        $excluded = $this->journalRules($profile);
++        if (! $excluded) {
++            return true;
++        }
++        if (! is_string($line['original_journal'] ?? null) || $line['original_journal'] === '') {
++            if (isset($line['net']) && Decimal::cmp($line['net'], '0') === 0) {
++                return true;
++            }
++            throw new DomainException('REPORT_PNL_JOURNAL_TYPE_UNPROVEN');
++        }
++
++        return ! in_array($line['original_journal'], $excluded, true);
+     }
+ 
+     public function account(array $payload, array $profile): array
+--- a/faros-app/app/Services/Closing/ClosingDetail.php
++++ b/faros-app/app/Services/Closing/ClosingDetail.php
+@@ -67,6 +67,9 @@
+                     $amount = $account['sign'] === 1 ? $line['net'] : D::sub('0', $line['net']);
+                 }
+                 if ($tab === 'profit-loss' && $line['date'] >= $start && $account['group']) {
++                    if (! app(ClosingDefinition::class)->includePnlLine($line, $member['profile'])) {
++                        continue;
++                    }
+                     $groups = str_starts_with($target, 'group:') ? [substr($target, 6)] : [];
+                     $pathKeys = array_column(app(ClosingReport::class)->accountPath($account, $member['accounts']), 'key');
+                     if (in_array($target, $pathKeys, true) || in_array($account['group'], $groups, true)) {
+--- a/faros-app/app/Services/Closing/ClosingDisplay.php
++++ b/faros-app/app/Services/Closing/ClosingDisplay.php
+@@ -42,7 +42,7 @@
+                 $parts['payloads'][$s->id] = app(BankDisplayReadScope::class)->fingerprint($s->id);
+             }
+         }
+-        foreach (['ClosingAccess', 'ClosingSource', 'ClosingReport', 'ClosingDetail', 'ClosingMath', 'ClosingDisplay', 'ClosingUdf', 'ClosingDefinition', 'ClosingSelection'] as $name) {
++        foreach (['ClosingAccess', 'ClosingSource', 'ClosingReport', 'ClosingDetail', 'ClosingMath', 'ClosingDisplay', 'ClosingUdf', 'ClosingDefinition', 'ClosingSelection', 'ClosingCashTransfers'] as $name) {
+             $parts['code'][$name] = hash_file('sha256', __DIR__.'/'.$name.'.php');
+         }
+         $parts['reader'] = hash_file('sha256', app_path('Services/Reconciliation/SnapshotEvidence.php'));
+--- a/faros-app/app/Services/Closing/ClosingReport.php
++++ b/faros-app/app/Services/Closing/ClosingReport.php
+@@ -88,10 +88,19 @@
+                 }
+                 $inPeriod = $line['date'] >= $input['start'];
+                 $inPrevious = $line['date'] >= $prevStart && $line['date'] <= $prevEnd;
+-                if (($inPeriod || $inPrevious) && in_array($a['type'], ['at_Revenues', 'at_Expenses'], true) && ! $a['group'] && D::cmp($line['net'], '0') !== 0) {
++                $pnlIncluded = true;
++                if (($inPeriod || $inPrevious) && ($a['group'] || in_array($a['type'], ['at_Revenues', 'at_Expenses'], true))) {
++                    try {
++                        $pnlIncluded = app(ClosingDefinition::class)->includePnlLine($line, $member['profile']);
++                    } catch (DomainException $e) {
++                        $pnlIncluded = false;
++                        $plIssues[$company.':journal-type'] = $company.': '.$e->getMessage();
++                    }
++                }
++                if ($pnlIncluded && ($inPeriod || $inPrevious) && in_array($a['type'], ['at_Revenues', 'at_Expenses'], true) && ! $a['group'] && D::cmp($line['net'], '0') !== 0) {
+                     $plIssues[$company.':'.$a['code']] = $company.': COA '.$a['code'].' belum dipetakan';
+                 }
+-                if ($a['group'] && ($inPeriod || $inPrevious)) {
++                if ($pnlIncluded && $a['group'] && ($inPeriod || $inPrevious)) {
+                     $mapping = $member['profile']['accounts'][$a['code']] ?? [];
+                     $amount = ($mapping['pl_sign'] ?? -1) === 1 ? $line['net'] : D::sub('0', $line['net']);
+                     if ($inPrevious) {
+@@ -231,6 +240,9 @@
+     /** Explicit verified SAP assignment fields only; never counter-account heuristics. */
+     public function cashContributions(array $line, array $definition): array
+     {
++        if (($line['internal_cash_transfer'] ?? false) === true) {
++            return [];
++        }
+         $out = [];
+         $sum = '0.0000';
+         if (! is_array($line['cash_assignments'])) {
+--- a/faros-app/app/Services/Closing/ClosingSource.php
++++ b/faros-app/app/Services/Closing/ClosingSource.php
+@@ -31,7 +31,8 @@
+                 }
+                 $accounts = [];
+                 foreach ($this->rows($snapshot, 'ChartOfAccounts') as $p) {
+-                    if (! is_string($p['Code'] ?? null) || ! is_string($p['Name'] ?? null)) {
++                    if (! is_string($p['Code'] ?? null) || $p['Code'] === '' || ! array_key_exists('Name', $p)
++                        || $p['Name'] !== null && ! is_string($p['Name'])) {
+                         throw new DomainException('COA_SHAPE_INVALID');
+                     }
+                     if (isset($accounts[$p['Code']])) {
+@@ -43,7 +44,7 @@
+                     $type = $p['AccountType'] ?? null;
+                     $basis = $mapping['basis'] ?? (in_array($type, ['at_Revenues', 'at_Expenses'], true) ? 'movement' : null);
+                     $sign = $mapping['sign'] ?? ($type === 'at_Revenues' ? -1 : ($type === 'at_Expenses' ? 1 : null));
+-                    $accounts[$p['Code']] = ['code' => $p['Code'], 'name' => $p['Name'], 'parent' => $p['FatherAccountKey'] ?? null,
++                    $accounts[$p['Code']] = ['code' => $p['Code'], 'name' => $p['Name'] === null || trim($p['Name']) === '' ? $p['Code'] : $p['Name'], 'name_missing' => $p['Name'] === null || trim($p['Name']) === '', 'parent' => $p['FatherAccountKey'] ?? null,
+                         'basis' => $basis, 'sign' => $sign, 'group' => $mapping['pl_group'] ?? null,
+                         'key' => isset($mapping['consolidation_key']) ? 'mapped:'.$mapping['consolidation_key'] : 'source:'.$source->id.':'.$p['Code'],
+                         'mapped' => isset($mapping['consolidation_key']), 'type' => $type, 'udf' => app(ClosingUdf::class)->facts($p)];
+@@ -113,6 +114,7 @@
+                 continue;
+             }
+             $lineIds = [];
++            $internalCashTransfer = app(ClosingCashTransfers::class)->internal($journal, $member['profile']['cash_flow']['cash_accounts'] ?? []);
+             foreach ($journal['JournalEntryLines'] as $line) {
+                 if (! isset($line['Line_ID'], $line['AccountCode']) || isset($lineIds[(string) $line['Line_ID']])) {
+                     throw new DomainException('JOURNAL_LINE_ID_INVALID');
+@@ -123,9 +125,9 @@
+                 $credit = D::of($line['Credit'] ?? null, 'sap');
+                 yield ['date' => $date, 'journal' => $key, 'line_id' => (string) $line['Line_ID'], 'code' => $line['AccountCode'],
+                     'debit' => $debit, 'credit' => $credit, 'net' => D::sub($debit, $credit),
+-                    'document_type' => (string) ($journal['DocumentType'] ?? ''), 'document' => (string) ($journal['BaseReference'] ?? $journal['Number'] ?? ''),
++                    'document_type' => (string) ($journal['DocumentType'] ?? ''), 'original_journal' => $journal['OriginalJournal'] ?? null, 'document' => (string) ($journal['BaseReference'] ?? $journal['Number'] ?? ''),
+                     'partner' => (string) ($line['ShortName'] ?? ''), 'reference' => (string) ($line['Reference1'] ?? $journal['Reference'] ?? ''),
+-                    'description' => (string) ($line['LineMemo'] ?? $journal['Memo'] ?? ''), 'cash_assignments' => $line['CashFlowAssignments'] ?? [],
++                    'description' => (string) ($line['LineMemo'] ?? $journal['Memo'] ?? ''), 'cash_assignments' => $line['CashFlowAssignments'] ?? [], 'internal_cash_transfer' => $internalCashTransfer,
+                     'company_id' => $member['company']->id, 'company' => $member['company']->company_code, 'source_id' => $member['source']->id];
+             }
+         }
+--- a/faros-app/app/Services/Sap/SapPolicy.php
++++ b/faros-app/app/Services/Sap/SapPolicy.php
+@@ -96,7 +96,7 @@
+     public function request(string $method, string $resource): void
+     {
+         $ok = $method === 'POST' && in_array($resource, ['Login', 'Logout'], true)
+-            || $method === 'GET' && ($resource === '$metadata' || ($resource !== 'InternalReconciliations' && array_key_exists($resource, config('sap.objects'))) || $method === 'GET' && preg_match('/^InternalReconciliations\([1-9][0-9]{0,9}\)$/D', $resource));
++            || $method === 'GET' && (in_array($resource, ['$metadata', 'UserFieldsMD', 'CashFlowLineItems'], true) || ($resource !== 'InternalReconciliations' && array_key_exists($resource, config('sap.objects'))) || $method === 'GET' && preg_match('/^InternalReconciliations\([1-9][0-9]{0,9}\)$/D', $resource));
+         if (! $ok) {
+             throw new DomainException('SAP_BUSINESS_WRITE_OR_PATH_FORBIDDEN');
+         }
+--- a/faros-app/config/closing.php
++++ b/faros-app/config/closing.php
+@@ -4,13 +4,18 @@
+     // Deployment settings. Source profiles override defaults; no sample Production COA.
+     // See docs/guides/CLOSING.md for revision, evidence and safe change procedure.
+     'defaults' => [
+-        'revision' => '2026-12-17-provisional-1',
++        'revision' => '2026-12-17-provisional-2',
+         'status' => 'provisional',
+         'evidence_reference' => 'USER_CLOSING_RULES_20261217',
+         'pl_reference' => 'USER_CLOSING_RULES_20261217',
+         'pl_rules' => [
+             'pl_profit' => ['group' => 'revenue', 'sign' => -1],
+             'pl_cost' => ['group' => 'cogs', 'sign' => -1],
++        ],
++        // User-confirmed SAP P&L basis; never apply this exclusion to GL trends or cash balances.
++        'pl_journals' => [
++            'excluded_original_types' => ['ttClosingBalance'],
++            'evidence_reference' => 'USER_CLOSING_FILTER_20261217',
+         ],
+         'cash_flow' => [
+             'method' => 'direct',
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -12,12 +12,15 @@
+ use App\Models\SapSnapshotRow;
+ use App\Models\SapSyncRun;
+ use App\Models\User;
++use App\Services\AccessControl;
+ use App\Services\AuditTrailService;
++use App\Services\Closing\ClosingActualAudit;
+ use App\Services\Closing\ClosingDisplay;
+ use App\Services\Closing\ClosingMath;
+ use App\Services\Closing\ClosingReport;
+ use App\Services\Closing\ClosingSource;
+ use App\Services\GlobalSourceContext;
++use App\Services\SecurityAdministration;
+ use Carbon\CarbonImmutable;
+ use Illuminate\Auth\Access\AuthorizationException;
+ use Illuminate\Foundation\Testing\DatabaseTransactions;
+@@ -83,7 +86,7 @@
+         $push = function ($date, $account, $amount) use (&$journals, &$id) {
+             $positive = bccomp($amount, '0', 4) >= 0;
+             $abs = ltrim($amount, '-');
+-            $journals[] = ['JdtNum' => $id++, 'ReferenceDate' => $date, 'DocumentType' => '30', 'BaseReference' => 'SYNTHETIC-JE', 'Memo' => 'Synthetic journal', 'JournalEntryLines' => [
++            $journals[] = ['JdtNum' => $id++, 'ReferenceDate' => $date, 'OriginalJournal' => 'ttJournalEntry', 'DocumentType' => '30', 'BaseReference' => 'SYNTHETIC-JE', 'Memo' => 'Synthetic journal', 'JournalEntryLines' => [
+                 ['Line_ID' => 0, 'AccountCode' => 'CASH', 'Debit' => $positive ? $abs : '0', 'Credit' => $positive ? '0' : $abs, 'ShortName' => 'CASH', 'CashFlowAssignments' => [['Item' => 'RECEIPTS', 'Amount' => $amount]]],
+                 ['Line_ID' => 1, 'AccountCode' => $account, 'Debit' => $positive ? '0' : $abs, 'Credit' => $positive ? $abs : '0', 'ShortName' => 'Synthetic Partner', 'LineMemo' => 'Synthetic description', 'CashFlowAssignments' => []]]];
+         };
+@@ -174,6 +177,43 @@
+         Http::assertNothingSent();
+     }
+ 
++    public function test_actual_audit_preserves_source_totals_and_flags_without_claiming_official_comparison(): void
++    {
++        $m = $this->members[0];
++        $audit = app(ClosingActualAudit::class)->source($this->actor, $m['s'], '2026-10-01', '2026-11-30');
++        $this->assertFalse($audit['official_report_comparison']);
++        $this->assertSame('NEED CONFIRMATION', $audit['status']);
++        $this->assertSame('1025.0025', $audit['periods']['2026-11']['ledger']['REV']['credit']);
++        $this->assertSame('1025.0025', $audit['periods']['2026-11']['metrics']['revenue']);
++        $this->assertSame(0, $audit['periods']['2026-11']['unbalanced_journals']);
++        $this->assertSame($m['s']->id, $audit['source']['id']);
++        $this->assertEquals(['Y' => 1, 'N' => 5], $audit['distribution']['U_AA_LB_PROFIT']);
++        Http::assertNothingSent();
++    }
++
++    public function test_actual_audit_does_not_hide_unmapped_postings_that_cancel_to_zero(): void
++    {
++        $objects = $this->members[0]['objects'];
++        $journal = collect($objects['JournalEntries'])->first(fn ($j) => $j['ReferenceDate'] === '2026-11-03');
++        $reverse = $journal;
++        $reverse['JdtNum'] = 999;
++        foreach ($reverse['JournalEntryLines'] as &$line) {
++            $line['Debit'] = bcsub('0', $line['Debit'], 4);
++            $line['Credit'] = bcsub('0', $line['Credit'], 4);
++        }
++        unset($line);
++        $objects['JournalEntries'] = [$journal, $reverse];
++        $m = $this->member('CLOSE_ZERO', false, $objects);
++        config(['closing.profiles.'.$m['s']->id.'.accounts.OP.pl_group' => null]);
++        $audit = app(ClosingActualAudit::class)->source($this->actor, $m['s'], '2026-11-01', '2026-11-30');
++        $p = $audit['periods']['2026-11'];
++        $this->assertSame('0.0000', $p['ledger']['OP']['net_debit']);
++        $this->assertSame(2, $p['ledger']['OP']['nonzero_lines']);
++        $this->assertContains('OP', $p['unmapped_posted_pl_accounts']);
++        $this->assertFalse($p['metrics_available']);
++        $this->assertNull($p['metrics']);
++    }
++
+     public function test_statements_margins_and_cash_reconcile_with_exact_signed_details(): void
+     {
+         $response = $this->get($this->url())->assertOk()->assertSee('Gross Profit Margin')->assertSee('Operating Profit Margin')->assertSee('Net Profit Margin');
+@@ -236,7 +276,7 @@
+         if (getenv('FAROS_CLOSING_CAPTURE') === '1') {
+             $html = preg_replace('/(<meta name="csrf-token" content=")[^"]*/', '$1REDACTED', $response->getContent());
+             $html = preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/', '$1REDACTED', $html);
+-            file_put_contents(base_path('../docs/evidence/closing/2026-12-17/'.(getenv('FAROS_CLOSING_EVIDENCE_SUBDIR') === 'provisional' ? 'provisional/' : '').'synthetic-coa-trend-sbu.html'), $html);
++            file_put_contents(base_path('../docs/evidence/closing/2026-12-17/'.(in_array(getenv('FAROS_CLOSING_EVIDENCE_SUBDIR'), ['provisional', 'actual-validation'], true) ? getenv('FAROS_CLOSING_EVIDENCE_SUBDIR').'/' : '').'synthetic-coa-trend-sbu.html'), $html);
+         }
+     }
+ 
+@@ -329,6 +369,22 @@
+         $this->artisan('faros:closing:install-permissions')->assertSuccessful();
+         $this->assertSame($before, DB::table('role_permissions')->orderBy('role_id')->orderBy('permission_id')->get()->toJson());
+         $this->assertSame(5, Permission::where('code', 'like', 'closing.%')->where('is_global', false)->count());
++    }
++
++    public function test_administration_lists_and_assigns_closing_permissions_to_an_authorized_custom_role(): void
++    {
++        $admin = User::factory()->create();
++        $adminRole = Role::create(['code' => 'closing_admin_'.Str::lower(Str::random(10)), 'label' => 'Synthetic configuration admin', 'is_active' => true, 'is_system' => false]);
++        $permission = Permission::firstOrCreate(['code' => 'admin.roles'], ['label' => 'Roles', 'is_global' => true]);
++        DB::table('role_permissions')->insert(['role_id' => $adminRole->id, 'permission_id' => $permission->id]);
++        DB::table('user_roles')->insert(['user_id' => $admin->id, 'role_id' => $adminRole->id]);
++        $codes = ['closing.view', 'closing.cash_flow.view', 'closing.profit_loss.view', 'closing.coa_trend.view', 'closing.detail.view'];
++        $this->actingAs($admin)->withSession([GlobalSourceContext::KEY => null, 'faros.context_invalid' => false])->get('/workspace/administration?'.http_build_query(['tab' => 'Menu Permissions', 'role_id' => $this->role->id]))->assertOk()->assertSee('closing.view');
++        app(SecurityAdministration::class)->permissions($admin, $this->role->id, []);
++        $this->assertFalse(app(AccessControl::class)->allows($this->actor, 'closing.view', $this->members[0]['c']->id));
++        $this->post('/control/roles/'.$this->role->id.'/permissions', ['permissions' => $codes, 'revision' => $this->role->fresh()->revision])->assertRedirect();
++        $this->assertTrue(app(AccessControl::class)->allows($this->actor, 'closing.cash_flow.view', $this->members[0]['c']->id));
++        $this->assertFalse(app(AccessControl::class)->allows($admin, 'closing.view', $this->members[0]['c']->id));
+     }
+ 
+     public function test_async_missing_cash_mapping_is_explained_before_any_payload_scan_or_queue(): void
+@@ -354,7 +410,7 @@
+         if (getenv('FAROS_CLOSING_READINESS_CAPTURE') === '1') {
+             $html = preg_replace('/(<meta name="csrf-token" content=")[^"]*/', '$1REDACTED', $response->getContent());
+             $html = preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/', '$1REDACTED', $html);
+-            file_put_contents(base_path('../docs/evidence/closing/2026-12-17/readiness/synthetic-incomplete.html'), $html);
++            file_put_contents(base_path('../docs/evidence/closing/2026-12-17/'.(getenv('FAROS_CLOSING_EVIDENCE_SUBDIR') === 'actual-validation' ? 'actual-validation' : 'readiness').'/synthetic-incomplete.html'), $html);
+         }
+     }
+ 
+@@ -434,10 +490,10 @@
+             if (getenv('FAROS_CLOSING_CAPTURE') === '1') {
+                 $html = preg_replace('/(<meta name="csrf-token" content=")[^"]*/', '$1REDACTED', $response->getContent());
+                 $html = preg_replace('/(<input[^>]*name="(?:_token|_source_revision)"[^>]*value=")[^"]*/', '$1REDACTED', $html);
+-                file_put_contents(base_path('../docs/evidence/closing/2026-12-17/'.(getenv('FAROS_CLOSING_EVIDENCE_SUBDIR') === 'provisional' ? 'provisional/' : '').'synthetic-'.$tab.'.html'), $html);
++                file_put_contents(base_path('../docs/evidence/closing/2026-12-17/'.(in_array(getenv('FAROS_CLOSING_EVIDENCE_SUBDIR'), ['provisional', 'actual-validation'], true) ? getenv('FAROS_CLOSING_EVIDENCE_SUBDIR').'/' : '').'synthetic-'.$tab.'.html'), $html);
+                 $target = $tab === 'cash-flow' ? 'group:operating' : ($tab === 'profit-loss' ? 'group:revenue' : 'mapped:REV');
+                 $detail = $this->getJson($this->url('/closing/detail', $tab, ['coa' => ['mapped:REV', 'mapped:COGS'], 'target' => $target, 'period' => '2026-11']))->assertOk()->json();
+-                file_put_contents(base_path('../docs/evidence/closing/2026-12-17/'.(getenv('FAROS_CLOSING_EVIDENCE_SUBDIR') === 'provisional' ? 'provisional/' : '').'synthetic-detail-'.$tab.'.json'), json_encode($detail));
++                file_put_contents(base_path('../docs/evidence/closing/2026-12-17/'.(in_array(getenv('FAROS_CLOSING_EVIDENCE_SUBDIR'), ['provisional', 'actual-validation'], true) ? getenv('FAROS_CLOSING_EVIDENCE_SUBDIR').'/' : '').'synthetic-detail-'.$tab.'.json'), json_encode($detail));
+             }
+         }
+     }
+--- a/faros-app/tests/Feature/UserRoleEditingTest.php
++++ b/faros-app/tests/Feature/UserRoleEditingTest.php
+@@ -94,7 +94,10 @@
+ 
+     public function test_last_admin_is_protected_in_ui_and_direct_post(): void
+     {
+-        $adminRole=Role::where('code','system_admin')->sole(); $x=$this->controls($this->admin);
++        $adminRole=Role::where('code','system_admin')->sole();
++        // Arrange the declared last-admin case inside this rolled-back Testing transaction.
++        DB::table('user_roles')->where('role_id',$adminRole->id)->where('user_id','!=',$this->admin->id)->delete();
++        $x=$this->controls($this->admin);
+         $this->assertSame(1,$x->query("//td[@data-assigned-roles='{$this->admin->id}']//form[@data-revoke-role='{$adminRole->id}']/button[@disabled]")->length);
+         $this->post('/control/users/'.$this->admin->id.'/roles',['role_id'=>$adminRole->id,'enabled'=>0])->assertRedirect()->assertSessionHas('control_error');
+         $this->assertTrue($this->admin->roles()->where('roles.id',$adminRole->id)->exists());
+--- a/faros-app/tests/Unit/ClosingEngineTest.php
++++ b/faros-app/tests/Unit/ClosingEngineTest.php
+@@ -7,7 +7,9 @@
+ use App\Models\SapSnapshot;
+ use App\Services\Closing\ClosingDetail;
+ use App\Services\Closing\ClosingReport;
++use App\Services\Closing\ClosingSelection;
+ use App\Services\Closing\ClosingSource;
++use App\Services\Reconciliation\SnapshotEvidence;
+ use Tests\TestCase;
+ 
+ /** No DB writes: exact report/detail contracts independent of shared fixture locks. */
+@@ -176,4 +178,82 @@
+         $this->expectExceptionMessage('JOURNAL_DUPLICATE');
+         iterator_to_array($duplicate->lines($m, '2026-11-30'));
+     }
++
++    public function test_internal_cash_transfer_is_excluded_from_activities_and_detail_but_preserves_balances(): void
++    {
++        $accounts = [];
++        foreach (['CASH_A', 'CASH_B', 'EQUITY', 'EXPENSE'] as $code) {
++            $accounts[$code] = array_replace($this->account($code, 'source:1:'.$code, null, null), ['type' => 'at_Other', 'basis' => 'closing', 'sign' => 1]);
++        }
++        $m = $this->member(1, $accounts);
++        $m['profile']['cash_flow'] = ['method' => 'direct', 'allocation' => 'native_assignments', 'evidence_reference' => 'SYNTHETIC', 'cash_accounts' => ['CASH_A', 'CASH_B'],
++            'id_field' => 'Item', 'amount_field' => 'Amount', 'items' => ['PAY' => ['group' => 'operating', 'label' => 'Synthetic payment']]];
++        $l = fn ($code, $debit, $credit, $id, $assignments = []) => ['AccountCode' => $code, 'Debit' => $debit, 'Credit' => $credit, 'Line_ID' => $id, 'CashFlowAssignments' => $assignments];
++        $journals = [
++            ['JdtNum' => 1, 'ReferenceDate' => '2026-01-01', 'JournalEntryLines' => [$l('CASH_A', '100', '0', 0), $l('EQUITY', '0', '100', 1)]],
++            ['JdtNum' => 2, 'ReferenceDate' => '2026-11-01', 'JournalEntryLines' => [$l('CASH_A', '0', '100', 0), $l('CASH_B', '100', '0', 1)]],
++            ['JdtNum' => 3, 'ReferenceDate' => '2026-11-02', 'JournalEntryLines' => [$l('CASH_B', '0', '10', 0, [['Item' => 'PAY', 'Amount' => '-10']]), $l('EXPENSE', '10', '0', 1)]],
++        ];
++        $reader = \Mockery::mock(ClosingSource::class)->makePartial();
++        $reader->shouldReceive('rows')->andReturnUsing(fn () => $this->stream($journals));
++        app()->instance(ClosingSource::class, $reader);
++        $input = $this->input(['tab' => 'cash-flow']);
++        $data = ['members' => [$m], 'issues' => []];
++        $report = app(ClosingReport::class)->build($data, $input);
++        $this->assertTrue($report['cfReady']);
++        $this->assertTrue($report['cashReconciled']);
++        $this->assertSame(['100.0000', '-10.0000', '90.0000'], [$report['opening'], $report['netCash'], $report['closing']]);
++        $detail = app(ClosingDetail::class)->page($data, $report, $input, ['target' => 'group:operating']);
++        $this->assertSame('-10.0000', $detail['report_total']);
++        $this->assertSame(1, $detail['count']);
++        $this->assertSame('3', $detail['rows'][0]['journal']);
++    }
++
++    public function test_null_sap_coa_name_uses_its_actual_code_without_changing_mapping(): void
++    {
++        $m = $this->member(1, []);
++        $m['snapshot']->id = '00000000-0000-4000-8000-000000000901';
++        $this->mock(ClosingSelection::class)->shouldReceive('load')->once()->andReturn(['members' => [$m], 'issues' => []]);
++        $this->mock(SnapshotEvidence::class)->shouldReceive('readIntegrity')->once()->andReturn($m['proof']);
++        $reader = \Mockery::mock(ClosingSource::class)->makePartial();
++        $reader->shouldReceive('rows')->andReturnUsing(fn () => $this->stream([['Code' => 'SYNTHETIC_ROOT', 'Name' => null, 'AccountType' => 'at_Other']]));
++        $result = $reader->load([], '2026-11-01', '2026-11-30', 'IDR');
++        $this->assertSame([], $result['issues']);
++        $a = $result['members'][0]['accounts']['SYNTHETIC_ROOT'];
++        $this->assertSame('SYNTHETIC_ROOT', $a['name']);
++        $this->assertTrue($a['name_missing']);
++        $this->assertNull($a['group']);
++        $this->assertNull($a['basis']);
++    }
++
++    public function test_confirmed_closing_filter_is_shared_by_pnl_kpis_and_detail_while_trend_keeps_gl_postings(): void
++    {
++        $m = $this->member(1, ['REV' => $this->account('REV', 'source:1:REV')]);
++        $m['profile']['pl_journals'] = ['excluded_original_types' => ['ttClosingBalance'], 'evidence_reference' => 'SYNTHETIC CONFIRMATION'];
++        $rows = [];
++        foreach ([['2026-10-01', '-50', 'ttJournalEntry'], ['2026-10-31', '50', 'ttClosingBalance'], ['2026-11-01', '-100', 'ttJournalEntry'], ['2026-11-30', '100', 'ttClosingBalance']] as [$date, $net, $type]) {
++            $rows[] = $this->line('REV', $date, $net) + ['original_journal' => $type];
++        }
++        $reader = \Mockery::mock(ClosingSource::class)->makePartial();
++        $reader->shouldReceive('lines')->andReturnUsing(function () use (&$rows) {
++            yield from $rows;
++        });
++        app()->instance(ClosingSource::class, $reader);
++        $data = ['members' => [$m], 'issues' => []];
++        $input = $this->input(['coa' => ['source:1:REV']]);
++        $report = app(ClosingReport::class)->build($data, $input);
++        $this->assertTrue($report['plReady']);
++        $this->assertSame('100.0000', $report['metrics']['revenue']);
++        $this->assertSame('50.0000', $report['previousMetrics']['revenue']);
++        $this->assertSame('100.00000000', $report['metrics']['net_margin']);
++        $this->assertSame('0.0000', $report['series']['source:1:REV'][1]['2026-11']);
++        $detail = app(ClosingDetail::class)->page($data, $report, $input, ['target' => 'group:revenue']);
++        $this->assertSame('100.0000', $detail['report_total']);
++        $this->assertSame(1, $detail['count']);
++        unset($rows[2]['original_journal']);
++        $report = app(ClosingReport::class)->build($data, $input);
++        $this->assertFalse($report['plReady']);
++        $this->assertNull($report['metrics']['revenue']);
++        $this->assertStringContainsString('REPORT_PNL_JOURNAL_TYPE_UNPROVEN', implode(' ', $report['plIssues']));
++    }
+ }
+--- a/scripts/closing-browser.py
++++ b/scripts/closing-browser.py
+@@ -1,7 +1,7 @@
+ """Native Chrome UI contracts using synthetic Testing Blade. No authentication or finance changes."""
+ import ast,base64,json,os,re,shutil,subprocess,tempfile,time,urllib.request
+ from pathlib import Path
+-ROOT=Path(__file__).resolve().parent.parent;OUT=ROOT/'docs/evidence/closing/2026-12-17';OUT=OUT/'provisional' if os.environ.get('FAROS_CLOSING_EVIDENCE_SUBDIR')=='provisional' else OUT
++ROOT=Path(__file__).resolve().parent.parent;OUT=ROOT/'docs/evidence/closing/2026-12-17';OUT=OUT/os.environ['FAROS_CLOSING_EVIDENCE_SUBDIR'] if os.environ.get('FAROS_CLOSING_EVIDENCE_SUBDIR') in ['provisional','actual-validation'] else OUT
+ tree=ast.parse((ROOT/'scripts/phase01-browser-check.py').read_text(encoding='utf8'))
+ exec(compile(ast.Module(body=[n for n in tree.body if isinstance(n,(ast.Import,ast.ImportFrom)) or isinstance(n,ast.ClassDef) and n.name=='CDP'],type_ignores=[]),'<cdp>','exec'),globals())
+ profile=Path(tempfile.mkdtemp(prefix='faros-closing-'));checks=[];ERRORS=[];REQUESTS=[]
+--- a/00_START_HERE/README.md
++++ b/00_START_HERE/README.md
+@@ -237,0 +238,5 @@
++
++
++<!-- CLOSING_ACTUAL_VALIDATION_20261217 -->
++Closing actual audit: seluruh 4 company aktif ditinjau; live metadata pada 4 sumber terpisah, aturan P&L exclude closing entries dan SBU per CompanyDB dikonfirmasi. COA Name NULL fallback, filter bersama laporan/detail, transfer kas murni dan pembanding berbasis export ditangani. Status keuangan belum diterima: export SAP, mapping lengkap, tipe jurnal NULL, opening history, currency MAP dan source PTI masih dibutuhkan. Lihat docs/reviews/CLOSING_ACTUAL_VALIDATION_20261217.md dan evidence actual-validation (v3 final); tidak ada fase/UAT/approval baru. Preservasi pekerjaan Working Capital paralel.
++<!-- /CLOSING_ACTUAL_VALIDATION_20261217 -->
+--- a/docs/CODEX_READ_FIRST.md
++++ b/docs/CODEX_READ_FIRST.md
+@@ -229,0 +230,5 @@
++
++
++<!-- CLOSING_ACTUAL_VALIDATION_20261217 -->
++Closing actual audit: seluruh 4 company aktif ditinjau; live metadata pada 4 sumber terpisah, aturan P&L exclude closing entries dan SBU per CompanyDB dikonfirmasi. COA Name NULL fallback, filter bersama laporan/detail, transfer kas murni dan pembanding berbasis export ditangani. Status keuangan belum diterima: export SAP, mapping lengkap, tipe jurnal NULL, opening history, currency MAP dan source PTI masih dibutuhkan. Lihat docs/reviews/CLOSING_ACTUAL_VALIDATION_20261217.md dan evidence actual-validation (v3 final); tidak ada fase/UAT/approval baru. Preservasi pekerjaan Working Capital paralel.
++<!-- /CLOSING_ACTUAL_VALIDATION_20261217 -->
+--- a/docs/CURRENT_PHASE.md
++++ b/docs/CURRENT_PHASE.md
+@@ -940,0 +941,5 @@
++
++
++<!-- CLOSING_ACTUAL_VALIDATION_20261217 -->
++Closing actual audit: seluruh 4 company aktif ditinjau; live metadata pada 4 sumber terpisah, aturan P&L exclude closing entries dan SBU per CompanyDB dikonfirmasi. COA Name NULL fallback, filter bersama laporan/detail, transfer kas murni dan pembanding berbasis export ditangani. Status keuangan belum diterima: export SAP, mapping lengkap, tipe jurnal NULL, opening history, currency MAP dan source PTI masih dibutuhkan. Lihat docs/reviews/CLOSING_ACTUAL_VALIDATION_20261217.md dan evidence actual-validation (v3 final); tidak ada fase/UAT/approval baru. Preservasi pekerjaan Working Capital paralel.
++<!-- /CLOSING_ACTUAL_VALIDATION_20261217 -->
+--- a/docs/DECISION_LOG.md
++++ b/docs/DECISION_LOG.md
+@@ -1013,0 +1014,5 @@
++
++
++<!-- CLOSING_ACTUAL_VALIDATION_20261217 -->
++Closing actual audit: seluruh 4 company aktif ditinjau; live metadata pada 4 sumber terpisah, aturan P&L exclude closing entries dan SBU per CompanyDB dikonfirmasi. COA Name NULL fallback, filter bersama laporan/detail, transfer kas murni dan pembanding berbasis export ditangani. Status keuangan belum diterima: export SAP, mapping lengkap, tipe jurnal NULL, opening history, currency MAP dan source PTI masih dibutuhkan. Lihat docs/reviews/CLOSING_ACTUAL_VALIDATION_20261217.md dan evidence actual-validation (v3 final); tidak ada fase/UAT/approval baru. Preservasi pekerjaan Working Capital paralel.
++<!-- /CLOSING_ACTUAL_VALIDATION_20261217 -->
+--- a/docs/HANDOVER_LOG.md
++++ b/docs/HANDOVER_LOG.md
+@@ -1447,0 +1448,5 @@
++
++
++<!-- CLOSING_ACTUAL_VALIDATION_20261217 -->
++Closing actual audit: seluruh 4 company aktif ditinjau; live metadata pada 4 sumber terpisah, aturan P&L exclude closing entries dan SBU per CompanyDB dikonfirmasi. COA Name NULL fallback, filter bersama laporan/detail, transfer kas murni dan pembanding berbasis export ditangani. Status keuangan belum diterima: export SAP, mapping lengkap, tipe jurnal NULL, opening history, currency MAP dan source PTI masih dibutuhkan. Lihat docs/reviews/CLOSING_ACTUAL_VALIDATION_20261217.md dan evidence actual-validation (v3 final); tidak ada fase/UAT/approval baru. Preservasi pekerjaan Working Capital paralel.
++<!-- /CLOSING_ACTUAL_VALIDATION_20261217 -->

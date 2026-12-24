@@ -1,0 +1,11 @@
+
+
+<!-- CLOSING_READINESS_20261217 -->
+17 December 2026: user screenshot Closing Cash Flow Production/all4companies/October2026 stuck PREPARING investigated. Managed display worker healthy; Cash Flow waited behind heavy P&L job, although prerequisites were already incomplete. New ClosingSelection reuses original source/profile/version/environment/currency/period metadata checks in reader and pre-queue display. After authorization, blocked statements return explicit expanded per-SBU reasons/null figures without payload reads/queue/startup; partial trends stay async, eligible reports retain complete original snapshot verification. Detail/journal known blockers return409/404. Terminal FAILED/WORKER_REQUIRED/poll-limit stops skeleton/preparing label. No worker/finance/permission guard bypass.
+
+Actual local authorized CLI/Blade same screenshot scope HTTP200 response READY/incomplete2.499sec, no new Closing jobs/SAPHTTP/finance command. SMA/PMI missing cash account/assignment mapping, PTI no active Production source, MAP company-local currency unproven. Direct method and Revenue/COGS flags alone do not supply remaining mapping. Figures remain N/A; financial acceptance not complete. Real metadata desktop/mobile captures inspected; not logged-in browser/official SAP report UAT.
+
+Latest45unique cases/312assertions PASS (Closing42/279 plus3source regressions/33); Chrome26checks/3captures and exact-path Pint PASS. One regression fixture1205lock timeout retained then same ID rerun unchanged passed, no double count. No schema/migration (38Ran), role/company grant, SAP business write/sync, finance approval, phase or canonical UAT change. Preserve interrupted menu-helper and Working Capital edits. No busy worker kill, queue purge or shared cache reset.
+
+Guide docs/guides/CLOSING.md; relationship/config dictionary docs/architecture/CLOSING_REPORTS.md; scope/delivery/handover docs/reviews/CLOSING_READINESS_20261217.md; hashes/preimages/reverse-checked owned.patch/tests/actual/browser/provenance/signed engineering completion docs/evidence/closing/2026-12-17/readiness/. Ctrl+F5 exposes exact requirements, then complete verified source/mapping/currency. Rollback readiness-owned hunks only; retain jobs/snapshot/audit/finance/other grants. Review loading behavior; no automatic next phase.
+<!-- /CLOSING_READINESS_20261217 -->

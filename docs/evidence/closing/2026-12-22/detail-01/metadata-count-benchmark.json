@@ -1,0 +1,125 @@
+[
+    {
+        "company": 1,
+        "source": 2,
+        "old_seconds": 5.897,
+        "grouped_seconds": 3.587,
+        "all_rows_equal": true,
+        "relevant_rows_equal": true,
+        "last_id_equal": true,
+        "groups": 189,
+        "rows": 564448,
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "p",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "PRIMARY,sap_snapshots_sap_data_source_id_foreign",
+                "key": "sap_snapshots_sap_data_source_id_foreign",
+                "key_len": "8",
+                "ref": "const",
+                "rows": 189,
+                "filtered": 100,
+                "Extra": "Using index; Using temporary"
+            },
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "r",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "sap_rows_snapshot_object_key,sap_rows_snapshot_object_id,sap_rows_display_identity",
+                "key": "sap_rows_display_identity",
+                "key_len": "144",
+                "ref": "faros_phase01_local.p.id",
+                "rows": 128,
+                "filtered": 100,
+                "Extra": "Using index"
+            }
+        ]
+    },
+    {
+        "company": 3,
+        "source": 3,
+        "old_seconds": 8.452,
+        "grouped_seconds": 4.734,
+        "all_rows_equal": true,
+        "relevant_rows_equal": true,
+        "last_id_equal": true,
+        "groups": 197,
+        "rows": 903716,
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "p",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "PRIMARY,sap_snapshots_sap_data_source_id_foreign",
+                "key": "sap_snapshots_sap_data_source_id_foreign",
+                "key_len": "8",
+                "ref": "const",
+                "rows": 198,
+                "filtered": 100,
+                "Extra": "Using index; Using temporary"
+            },
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "r",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "sap_rows_snapshot_object_key,sap_rows_snapshot_object_id,sap_rows_display_identity",
+                "key": "sap_rows_display_identity",
+                "key_len": "144",
+                "ref": "faros_phase01_local.p.id",
+                "rows": 128,
+                "filtered": 100,
+                "Extra": "Using index"
+            }
+        ]
+    },
+    {
+        "company": 4,
+        "source": 4,
+        "old_seconds": 2.203,
+        "grouped_seconds": 0.711,
+        "all_rows_equal": true,
+        "relevant_rows_equal": true,
+        "last_id_equal": true,
+        "groups": 201,
+        "rows": 207836,
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "p",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "PRIMARY,sap_snapshots_sap_data_source_id_foreign",
+                "key": "sap_snapshots_sap_data_source_id_foreign",
+                "key_len": "8",
+                "ref": "const",
+                "rows": 201,
+                "filtered": 100,
+                "Extra": "Using index; Using temporary"
+            },
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "r",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "sap_rows_snapshot_object_key,sap_rows_snapshot_object_id,sap_rows_display_identity",
+                "key": "sap_rows_display_identity",
+                "key_len": "144",
+                "ref": "faros_phase01_local.p.id",
+                "rows": 128,
+                "filtered": 100,
+                "Extra": "Using index"
+            }
+        ]
+    }
+]

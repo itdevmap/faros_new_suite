@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-18",
+  "authorization": "User confirmed MAP PANIN is used KMK and requested implementation. No SAP write.",
+  "ownership": [
+    "faros-app/app/Http/Controllers/WeeklyWorkspaceController.php",
+    "faros-app/app/Services/WorkingCapital/CashConsolidation.php",
+    "faros-app/app/Services/WorkingCapital/WeeklyFunding.php",
+    "faros-app/resources/views/workspace/pages/weekly/budget-overview.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/budget-kpis.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/budget-drawer.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/cutoff.blade.php",
+    "faros-app/resources/views/workspace/pages/cash-consolidation.blade.php",
+    "faros-app/public/js/weekly-budget-detail.js",
+    "faros-app/routes/web.php"
+  ],
+  "acceptance": [
+    "Explicit account classification, audited and permission/concurrency guarded",
+    "Operating cash and KMK utilized separate; original balances and approved snapshots unchanged",
+    "No invented limit, loan proceeds or bank transfer",
+    "Incremental credit use and cash funding distinct; no KMK utilization funded automatically",
+    "Focused test evidence and local actual verification"
+  ],
+  "rollback": "Reverse only owned hunks; retain source, approvals and classification audit. Additive fields must not be dropped on rollback; revert designation through audited command.",
+  "owned_existing_final": [
+    "faros-app/app/Http/Controllers/WeeklyWorkspaceController.php",
+    "faros-app/app/Services/WorkingCapital/CashConsolidation.php",
+    "faros-app/app/Services/WorkingCapital/WeeklyFunding.php",
+    "faros-app/resources/views/workspace/pages/weekly/budget-overview.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/budget-kpis.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/budget-drawer.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/cutoff.blade.php",
+    "faros-app/resources/views/workspace/pages/cash-consolidation.blade.php",
+    "faros-app/public/js/weekly-budget-detail.js",
+    "faros-app/routes/web.php",
+    "faros-app/app/Services/WorkingCapital/CashWorkflowService.php",
+    "faros-app/app/Services/WorkingCapital/WeeklyOverview.php",
+    "faros-app/resources/views/workspace/pages/weekly/funding.blade.php",
+    "faros-app/app/Services/WorkingCapital/WeeklyPlanning.php",
+    "faros-app/app/Services/WorkingCapital/WeeklyCashProjection.php",
+    "faros-app/resources/views/workspace/pages/weekly-workspace.blade.php",
+    "faros-app/app/Services/WorkingCapital/WeeklyScopeReport.php",
+    "faros-app/resources/views/workspace/pages/weekly/reports.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/funding-positions.blade.php"
+  ],
+  "new_files_final": [
+    "faros-app/app/Services/WorkingCapital/AccountLiquidity.php",
+    "faros-app/app/Http/Controllers/AccountLiquidityController.php",
+    "faros-app/database/migrations/2026_12_18_000001_add_bank_account_liquidity_designation.php",
+    "faros-app/tests/Feature/AccountLiquidityTest.php",
+    "faros-app/tests/Unit/AccountLiquidityTest.php",
+    "faros-app/resources/views/workspace/pages/weekly/liquidity-summary.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/liquidity-settings.blade.php",
+    "scripts/kmk-liquidity-runtime.php",
+    "scripts/migrate-kmk-liquidity.php",
+    "scripts/kmk-liquidity-db-state.php",
+    "scripts/kmk-liquidity-browser.py"
+  ]
+}

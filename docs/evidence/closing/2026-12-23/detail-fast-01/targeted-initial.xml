@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="6" assertions="28" errors="1" failures="1" skipped="0" time="22.319877">
+    <testsuite name="Feature" tests="6" assertions="28" errors="1" failures="1" skipped="0" time="22.319877">
+      <testsuite name="Tests\Feature\ClosingReportTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" tests="6" assertions="28" errors="1" failures="1" skipped="0" time="22.319877">
+        <testcase name="test_automatic_display_ignores_future_publications_but_fences_relevant_inserts_and_storage_updates" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="1018" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="7" time="14.046476"/>
+        <testcase name="test_automatic_version_uses_indexed_generations_without_row_counts_and_other_company_is_isolated" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="1060" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="3" time="1.574340"/>
+        <testcase name="test_generation_fence_uses_parent_namespace_and_is_append_only" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="1076" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="6" time="0.976190">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\ClosingReportTest::test_generation_fence_uses_parent_namespace_and_is_append_only&#13;
+Failed asserting that two arrays are identical.
+--- Expected
++++ Actual
+@@ @@
+         18958 =&gt; null,
+     ],
+     'publications' =&gt; Array &amp;2 [
+-        0 =&gt; stdClass Object #3343 (
++        0 =&gt; stdClass Object #2617 (
+             'sap_snapshot_id' =&gt; '23ef4147-0cb1-43ba-b5a0-63eb033016f5',
+             'generation' =&gt; 275,
+         ),
+     ],
+ ]
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php:1097</failure>
+        </testcase>
+        <testcase name="test_missing_generation_contract_retains_exact_row_scan_fallback" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="1100" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="3" time="1.294366"/>
+        <testcase name="test_prepared_cash_detail_search_pages_and_journal_equal_canonical_without_source_rescans" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="1113" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="5" time="2.419419">
+          <error type="Mockery\Exception\BadMethodCallException">Tests\Feature\ClosingReportTest::test_prepared_cash_detail_search_pages_and_journal_equal_canonical_without_source_rescans&#13;
+Mockery\Exception\BadMethodCallException: Received Mockery_3_App_Services_Closing_ClosingSource::validateProfile(), but no expectations were specified
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Closing\ClosingDefinition.php:17
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Closing\ClosingSelection.php:33
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Closing\ClosingDisplay.php:141
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php:1133</error>
+        </testcase>
+        <testcase name="test_prepared_detail_does_not_survive_relevant_unsigned_row_append" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="1150" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="4" time="2.009086"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,59 @@
+{
+    "at": "2026-12-22T08:05:22+00:00",
+    "company_id": 3,
+    "source_id": 3,
+    "context": "global",
+    "query": {
+        "tab": "cash-flow",
+        "end_month": "2026-11",
+        "company_ids": [
+            3
+        ],
+        "currency": "IDR",
+        "target": "item:3:109:out",
+        "page": 1
+    },
+    "elapsed_seconds": 10.64,
+    "status": 200,
+    "result": {
+        "count": 1,
+        "page": 1,
+        "pages": 1,
+        "report_total": "-93750000.0000",
+        "filtered_total": "-93750000.0000",
+        "page_subtotal": "-93750000.0000"
+    },
+    "database": {
+        "queries": 323,
+        "milliseconds": 7453.74,
+        "slowest_query_fingerprints": {
+            "eff15901872a92bed81ee3fbd507fe66632ee058fdbfaf6682186d004c0b31d2": {
+                "count": 1,
+                "milliseconds": 5278.47,
+                "shape": "select r.sap_snapshot_id, COUNT(*) AS rows_count, MAX(r.id) AS last_id from `sap_snapshot_rows` as `r` inner join `sap_snapshots` as `p` on `p`.`id` = `r`.`sap_snapshot_id` where `p`.`sap_data_source_id` in (?) group by `r`.`sap_snapshot_id`"
+            },
+            "97250f6cc78abef3f0699defc607dcb08ae59e8fa8a6246272419da4f61652c1": {
+                "count": 1,
+                "milliseconds": 1429.01,
+                "shape": "select count(*) as `aggregate` from `evidence_read_generations` where `sap_data_source_id` in (?) and `module` = ?"
+            },
+            "b7aabe1ac715c1dcd215c775d17c784ddbba91860d188b9b4616040e41864c35": {
+                "count": 199,
+                "milliseconds": 247.15999999999985,
+                "shape": "select * from `sap_sync_runs` where `sap_sync_runs`.`id` = ? and `sap_sync_runs`.`environment` = ? limit 1"
+            },
+            "652de0b3cdc7493e60700cc207e19716a7c0e457e2fe47158535c28a7e86b445": {
+                "count": 6,
+                "milliseconds": 125.06,
+                "shape": "select * from `closing_automatic_facts` where `sap_data_source_id` = ? and `source_version` = ? order by `collected_at` desc, `id` desc limit 1"
+            },
+            "552433433bbb8e3323403ccbc9266dfd7e2a7304745042dfe4d3a594a7b89734": {
+                "count": 1,
+                "milliseconds": 118.02,
+                "shape": "select * from `audit_events` where `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `action` in (?, ?) order by `sequence` asc"
+            }
+        }
+    },
+    "private_body": "closing-detail-timeout/pmi-controller-confirmed.json",
+    "sap_http_requests": 0
+}

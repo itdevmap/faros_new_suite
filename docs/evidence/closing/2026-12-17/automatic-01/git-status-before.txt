@@ -1,0 +1,122 @@
+ M 00_START_HERE/README.md
+ M docs/CODEX_READ_FIRST.md
+ M docs/CURRENT_PHASE.md
+ M docs/DECISION_LOG.md
+ M docs/HANDOVER_LOG.md
+ M docs/architecture/WEEKLY_BUDGET_DESIGN.md
+ M docs/ui-reference/verification/budget-mingguan-actual.png
+ M docs/ui-reference/verification/budget-vs-actual-actual.png
+ M docs/ui-reference/verification/funding-holding-actual.png
+ M docs/ui-reference/verification/laporan-actual.png
+ M docs/ui-reference/verification/ringkasan-actual.png
+ M faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
+ M faros-app/app/Http/Middleware/ApplyGlobalSource.php
+ M faros-app/app/Services/ApprovalPolicy.php
+ M faros-app/app/Services/GlobalSourceContext.php
+ M faros-app/app/Services/PermissionCatalog.php
+ M faros-app/app/Services/Sap/SapPolicy.php
+ M faros-app/app/Services/WorkingCapital/WeeklyActual.php
+ M faros-app/app/Services/WorkingCapital/WeeklyActualLink.php
+ M faros-app/app/Services/WorkingCapital/WeeklyFunding.php
+ M faros-app/app/Services/WorkingCapital/WeeklyOverview.php
+ M faros-app/app/Services/WorkingCapital/WeeklyPlanning.php
+ M faros-app/app/Services/WorkingCapital/WeeklyScopeReport.php
+ M faros-app/config/security.php
+ M faros-app/config/weekly_workspace.php
+ M faros-app/public/css/weekly-workspace.css
+ M faros-app/public/js/operations-v3.js
+ M faros-app/public/js/weekly-invoice-search.js
+ M faros-app/public/js/weekly-workspace.js
+ M faros-app/resources/views/layouts/dashboard-v3.blade.php
+ M faros-app/resources/views/workspace/pages/weekly-workspace.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/actual.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/cutoff.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/editor.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/funding-positions.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/funding.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/overview.blade.php
+ M faros-app/resources/views/workspace/pages/weekly/print.blade.php
+ M faros-app/routes/web.php
+ M faros-app/tests/Feature/UserRoleEditingTest.php
+ M faros-app/tests/Feature/WeeklySingleTabTest.php
+ M faros-app/tests/Feature/WeeklyWorkspaceTest.php
+?? docs/architecture/CLOSING_REPORTS.md
+?? docs/evidence/closing/
+?? docs/evidence/weekly-budget-master/
+?? docs/evidence/weekly-installment-master/
+?? docs/faros-v2/working-capital-budget/
+?? docs/guides/CLOSING.md
+?? docs/reviews/CLOSING_ACTUAL_SCOPE_20261217.md
+?? docs/reviews/CLOSING_ACTUAL_VALIDATION_20261217.md
+?? docs/reviews/CLOSING_AUTOMATIC_SCOPE_20261217.md
+?? docs/reviews/CLOSING_DELIVERY_20261217.md
+?? docs/reviews/CLOSING_MENU_ACCESS_20261217.md
+?? docs/reviews/CLOSING_PROVISIONAL_20261217.md
+?? docs/reviews/CLOSING_PROVISIONAL_SCOPE_20261217.md
+?? docs/reviews/CLOSING_READINESS_20261217.md
+?? docs/reviews/CLOSING_SCOPE_20261217.md
+?? "docs/ui-reference/FAROS Budget Mingguan Dashboard.png"
+?? docs/ui-reference/closing/
+?? docs/ui-reference/verification/saldo-cut-off-actual.png
+?? faros-app/app/Console/
+?? faros-app/app/Http/Controllers/ClosingController.php
+?? faros-app/app/Http/Controllers/LoanScheduleController.php
+?? faros-app/app/Jobs/WarmClosingDisplay.php
+?? faros-app/app/Jobs/WarmWeeklyBudget.php
+?? faros-app/app/Services/Closing/
+?? faros-app/app/Services/WorkingCapital/LoanSchedules.php
+?? faros-app/app/Services/WorkingCapital/WeeklyBankDetails.php
+?? faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
+?? faros-app/app/Services/WorkingCapital/WeeklyCashProjection.php
+?? faros-app/app/Services/WorkingCapital/WeeklyManualReceipts.php
+?? faros-app/config/closing.php
+?? faros-app/public/css/closing.css
+?? faros-app/public/js/closing.js
+?? faros-app/public/js/weekly-budget-detail.js
+?? faros-app/public/js/weekly-loan-schedules.js
+?? faros-app/public/js/weekly-manual-receipts.js
+?? faros-app/resources/views/closing/
+?? faros-app/resources/views/workspace/pages/weekly/budget-drawer.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/budget-kpis.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/budget-overview.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/loan-schedules.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/manual-receipts.blade.php
+?? faros-app/resources/views/workspace/pages/weekly/pending.blade.php
+?? faros-app/tests/Feature/ClosingReportTest.php
+?? faros-app/tests/Feature/LoanScheduleActualTest.php
+?? faros-app/tests/Feature/LoanScheduleTest.php
+?? faros-app/tests/Unit/ClosingActualValidationTest.php
+?? faros-app/tests/Unit/ClosingDefinitionTest.php
+?? faros-app/tests/Unit/ClosingDisplayTest.php
+?? faros-app/tests/Unit/ClosingEngineTest.php
+?? faros-app/tests/Unit/ClosingMathTest.php
+?? faros-app/tests/Unit/ClosingSapMetadataReaderTest.php
+?? faros-app/tests/Unit/ClosingUdfTest.php
+?? faros-app/tests/Unit/WeeklyCashProjectionTest.php
+?? scripts/closing-actual-preimages.py
+?? scripts/closing-actual-seal.php
+?? scripts/closing-actual-summary.py
+?? scripts/closing-actual-verify.php
+?? scripts/closing-audit-actual.php
+?? scripts/closing-browser.py
+?? scripts/closing-definition-audit.php
+?? scripts/closing-definition-inspect.php
+?? scripts/closing-delivery-audit.php
+?? scripts/closing-engine-actual.php
+?? scripts/closing-live-definitions.php
+?? scripts/closing-live-metadata.php
+?? scripts/closing-metadata-details.php
+?? scripts/closing-readiness-audit.php
+?? scripts/closing-readiness-browser.py
+?? scripts/closing-readiness-inspect.php
+?? scripts/closing-reconciliation.php
+?? scripts/closing-source-inspect.php
+?? scripts/weekly-budget-master-audit.php
+?? scripts/weekly-budget-master-before.py
+?? scripts/weekly-budget-master-browser.py
+?? scripts/weekly-budget-master-evidence.py
+?? scripts/weekly-budget-master-runtime.php
+?? scripts/weekly-installment-audit.php
+?? scripts/weekly-installment-browser.py
+?? scripts/weekly-installment-evidence.py
+?? scripts/weekly-installment-runtime.php

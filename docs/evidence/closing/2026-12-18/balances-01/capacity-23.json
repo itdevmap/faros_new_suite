@@ -1,0 +1,231 @@
+{
+    "at": "2026-12-18T13:43:13+00:00",
+    "disk_free_bytes": 9283481600,
+    "purge_or_configuration_changes": 0,
+    "native_automatic_policy_enabled": true,
+    "queued_bank_publication_jobs": 166,
+    "tables": [
+        {
+            "TABLE_NAME": "audit_events",
+            "DATA_LENGTH": 24707072,
+            "INDEX_LENGTH": 26378240
+        },
+        {
+            "TABLE_NAME": "evidence_payload_versions",
+            "DATA_LENGTH": 1889157120,
+            "INDEX_LENGTH": 71270400
+        },
+        {
+            "TABLE_NAME": "sap_snapshot_rows",
+            "DATA_LENGTH": 144359424,
+            "INDEX_LENGTH": 226312192
+        },
+        {
+            "TABLE_NAME": "sap_snapshots",
+            "DATA_LENGTH": 49152,
+            "INDEX_LENGTH": 49152
+        }
+    ],
+    "recent_completed_closing_windows": [
+        {
+            "sap_data_source_id": 2,
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-18",
+            "completed_at": "2026-12-18 13:42:40"
+        },
+        {
+            "sap_data_source_id": 4,
+            "period_start": "2026-06-01",
+            "period_end": "2026-06-30",
+            "completed_at": "2026-12-18 13:42:01"
+        },
+        {
+            "sap_data_source_id": 3,
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-18",
+            "completed_at": "2026-12-18 13:41:46"
+        },
+        {
+            "sap_data_source_id": 2,
+            "period_start": "2026-05-01",
+            "period_end": "2026-05-31",
+            "completed_at": "2026-12-18 13:36:34"
+        },
+        {
+            "sap_data_source_id": 4,
+            "period_start": "2026-11-01",
+            "period_end": "2026-11-30",
+            "completed_at": "2026-12-18 13:35:41"
+        },
+        {
+            "sap_data_source_id": 3,
+            "period_start": "2026-07-01",
+            "period_end": "2026-07-31",
+            "completed_at": "2026-12-18 13:35:25"
+        },
+        {
+            "sap_data_source_id": 2,
+            "period_start": "2026-11-01",
+            "period_end": "2026-11-30",
+            "completed_at": "2026-12-18 13:33:47"
+        },
+        {
+            "sap_data_source_id": 4,
+            "period_start": "2026-12-01",
+            "period_end": "2026-12-18",
+            "completed_at": "2026-12-18 13:33:06"
+        }
+    ],
+    "recent_display_events": [
+        {
+            "audit_id": "1503f427-b0f9-4434-ad5e-acb5ccc7e428",
+            "action": "closing.display_prepared",
+            "at": "2026-12-18T10:39:50+00:00",
+            "status": "report",
+            "reason": null
+        },
+        {
+            "audit_id": "99e63065-82d5-44ed-a440-6678fedca312",
+            "action": "closing.display_prepared",
+            "at": "2026-12-18T10:38:44+00:00",
+            "status": "report",
+            "reason": null
+        },
+        {
+            "audit_id": "629135c5-2134-46bc-a910-51c350dd46e2",
+            "action": "closing.display_prepared",
+            "at": "2026-12-18T10:19:30+00:00",
+            "status": "report",
+            "reason": null
+        },
+        {
+            "audit_id": "f37cf81b-3bd9-4358-9cda-d822f9de1048",
+            "action": "closing.display_prepared",
+            "at": "2026-12-18T08:51:30+00:00",
+            "status": "report",
+            "reason": null
+        },
+        {
+            "audit_id": "d7926055-5645-40bb-9663-5f339f2a4c81",
+            "action": "closing.display_prepared",
+            "at": "2026-12-18T08:21:12+00:00",
+            "status": "report",
+            "reason": null
+        }
+    ],
+    "display_jobs": [
+        {
+            "id": 2270,
+            "reserved_at": 1797601392,
+            "created_at": 1797592718,
+            "class": "App\\Jobs\\WarmClosingDisplay"
+        },
+        {
+            "id": 2277,
+            "reserved_at": null,
+            "created_at": 1797600549,
+            "class": "App\\Jobs\\WarmClosingDisplay"
+        },
+        {
+            "id": 2284,
+            "reserved_at": null,
+            "created_at": 1797601134,
+            "class": "App\\Jobs\\WarmClosingDisplay"
+        }
+    ],
+    "closing_version_checks": [
+        {
+            "job_id": 2270,
+            "source_id": 3,
+            "kind": "detail",
+            "target": "balance:closing",
+            "start": "2026-11-01",
+            "end": "2026-11-30",
+            "still_current": false
+        },
+        {
+            "job_id": 2277,
+            "source_id": 3,
+            "kind": "detail",
+            "target": "balance:closing",
+            "start": "2026-11-01",
+            "end": "2026-11-30",
+            "still_current": false
+        },
+        {
+            "job_id": 2284,
+            "source_id": 3,
+            "kind": "detail",
+            "target": "balance:closing",
+            "start": "2026-11-01",
+            "end": "2026-11-30",
+            "still_current": true
+        }
+    ],
+    "local_connections": [
+        {
+            "database": "faros_phase01_local",
+            "command": "Sleep",
+            "seconds": 707,
+            "state": ""
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Sleep",
+            "seconds": 9054,
+            "state": ""
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Execute",
+            "seconds": 2,
+            "state": "executing"
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Sleep",
+            "seconds": 13,
+            "state": ""
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Sleep",
+            "seconds": 1,
+            "state": ""
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Sleep",
+            "seconds": 645,
+            "state": ""
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Sleep",
+            "seconds": 1,
+            "state": ""
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Sleep",
+            "seconds": 69,
+            "state": ""
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Sleep",
+            "seconds": 1,
+            "state": ""
+        },
+        {
+            "database": "faros_phase01_local",
+            "command": "Execute",
+            "seconds": 0,
+            "state": "init"
+        }
+    ],
+    "binary_logs": {
+        "status": "NOT_AVAILABLE_TO_APPLICATION"
+    },
+    "audit_id": "40d4c381-3799-4f27-b743-c6892985ed98"
+}

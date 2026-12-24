@@ -82,14 +82,14 @@ class DocumentWorkspaceDisplay
         foreach(['sap_snapshots','sap_sync_runs',$module.'_analysis_runs','reconciliation_cases',$module.'_exception_tasks',$module.'_allocation_claims'] as $table){
             $columns=\Illuminate\Support\Facades\Schema::getColumnListing($table);
             $fields=array_values(array_intersect(['id','status','state','content_hash','input_hash','source_version','version','updated_at','completed_at'],$columns));
-            $query=DB::table($table)->whereIn('sap_data_source_id',$ids);
+            $query=\App\Services\Sap\SapPublicationPurpose::nativeMetadata(DB::table($table)->whereIn('sap_data_source_id',$ids),$table);
             $parts[$table]=$this->stamp($query,$fields);
         }
         // These tables cannot change logical fields or lose rows. An append-only
         // DB trigger generation catches every insertion, including malformed
         // child namespaces, without rescanning the entire source on every GET.
-        $parts['immutable_generations']=DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$ids)->whereIn('module',['sap',$module])->max('id');
-        $parts['proofs']=$this->stamp(DB::table('audit_events')->where(fn($q)=>$q->whereIn('company_id',$companies)->orWhereNull('company_id'))
+        $parts['immutable_generations']=['sap'=>\App\Services\Sap\SapPublicationPurpose::nativeGeneration($ids),'documents'=>DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$ids)->where('module',$module)->max('id')];
+        $parts['proofs']=$this->stamp(\App\Services\Sap\SapPublicationPurpose::nativeSyncProofs(DB::table('audit_events'))->where(fn($q)=>$q->whereIn('company_id',$companies)->orWhereNull('company_id'))
             ->where('action','not like','%viewed')->where('action','not like','%display%')
             ->where(fn($q)=>$q->where('action','like','recon.%')->orWhere('action','like',$module.'.%')->orWhere('action','like','sync.%')->orWhere('action','like','approval.%')),['sequence','event_hash']);
         $rights=[];foreach(['view','reconcile','submit','review','approve'] as $r)$rights[$r]=$access->companyIds($actor,$module.'.'.$r);

@@ -1,0 +1,166 @@
+{
+  "at": "2026-12-23T11:25:36.569597+00:00",
+  "checks": [
+    {
+      "name": "all-including-missing:authenticated",
+      "passed": true
+    },
+    {
+      "name": "all-including-missing:graph-availability",
+      "passed": true
+    },
+    {
+      "name": "all-including-missing:decimal-parity:source:2:4.1.1.11.12.01",
+      "passed": true
+    },
+    {
+      "name": "all-including-missing:decimal-parity:source:3:4.1.2.11.21.01",
+      "passed": true
+    },
+    {
+      "name": "all-including-missing:decimal-parity:source:4:2.1.6.13.01.02",
+      "passed": true
+    },
+    {
+      "name": "all-including-missing:prepared-render-under-five",
+      "passed": false
+    }
+  ],
+  "timings": [
+    {
+      "case": "all-including-missing",
+      "seconds": 29.382,
+      "state": {
+        "input": {
+          "tab": "coa-trend",
+          "start_month": "2026-06",
+          "end_month": "2026-11",
+          "start": "2026-06-01",
+          "end": "2026-11-30",
+          "company_ids": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "currency": "IDR",
+          "coa": [
+            "source:2:4.1.1.11.12.01",
+            "source:3:4.1.2.11.21.01",
+            "source:4:2.1.6.13.01.02"
+          ],
+          "trend_mode": "consolidated",
+          "interval": "monthly"
+        },
+        "chart": [
+          {
+            "key": "source:2:4.1.1.11.12.01",
+            "label": "4.1.1.11.12.01 \u00b7 Penjualan Specialty Store / SMA",
+            "company_id": 1,
+            "basis": "movement",
+            "values": [
+              "501351.2700",
+              "434234.1700",
+              "992071.8800",
+              "899098.9200",
+              "446396.3700",
+              "460810.8100"
+            ]
+          },
+          {
+            "key": "source:3:4.1.2.11.21.01",
+            "label": "4.1.2.11.21.01 \u00b7 Penjualan Afiliasi / PMI",
+            "company_id": 3,
+            "basis": "movement",
+            "values": [
+              "0.0000",
+              "0.0000",
+              "0.0000",
+              "0.0000",
+              "0.0000",
+              "1341541710.4400"
+            ]
+          },
+          {
+            "key": "source:4:2.1.6.13.01.02",
+            "label": "2.1.6.13.01.02 \u00b7 Uang Muka Penjualan Jasa / MAP",
+            "company_id": 4,
+            "basis": "movement",
+            "values": [
+              "-73000000.0000",
+              "73000000.0000",
+              "0.0000",
+              "0.0000",
+              "0.0000",
+              "-73000000.0000"
+            ]
+          }
+        ],
+        "periods": [
+          "2026-06",
+          "2026-07",
+          "2026-08",
+          "2026-09",
+          "2026-10",
+          "2026-11"
+        ],
+        "ready": true,
+        "canDetail": false
+      },
+      "totals": [
+        "N/A",
+        "N/A",
+        "N/A"
+      ]
+    }
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "url": "/closing?tab=coa-trend&start_month=2026-06&end_month=2026-11&currency=IDR&trend_mode=consolidated&coa%5B%5D=source%3A2%3A4.1.1.11.12.01&coa%5B%5D=source%3A3%3A4.1.2.11.21.01&coa%5B%5D=source%3A4%3A2.1.6.13.01.02",
+      "status": 200,
+      "request_id": "05559652-567d-4d17-b95e-011ea6bb3a8b"
+    },
+    {
+      "url": "/css/closing.css?v=1797490199",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "url": "/js/closing.js?v=1797924871",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "url": "/closing/status?tab=coa-trend&start_month=2026-06&end_month=2026-11&start=2026-06-01&end=2026-11-30&company_ids%5B%5D=1&company_ids%5B%5D=2&company_ids%5B%5D=3&company_ids%5B%5D=4&currency=IDR&coa%5B%5D=source%3A2%3A4.1.1.11.12.01&coa%5B%5D=source%3A3%3A4.1.2.11.21.01&coa%5B%5D=source%3A4%3A2.1.6.13.01.02&trend_mode=consolidated&interval=monthly",
+      "status": 200,
+      "request_id": "99c7c9ab-751b-4c79-ad01-d343b4f37f86"
+    },
+    {
+      "url": "/closing/status?tab=coa-trend&start_month=2026-06&end_month=2026-11&start=2026-06-01&end=2026-11-30&company_ids%5B%5D=1&company_ids%5B%5D=2&company_ids%5B%5D=3&company_ids%5B%5D=4&currency=IDR&coa%5B%5D=source%3A2%3A4.1.1.11.12.01&coa%5B%5D=source%3A3%3A4.1.2.11.21.01&coa%5B%5D=source%3A4%3A2.1.6.13.01.02&trend_mode=consolidated&interval=monthly",
+      "status": 200,
+      "request_id": "9b7ca7f2-6c97-42e3-a0d1-ac7602bb4587"
+    },
+    {
+      "url": "/closing/status?tab=coa-trend&start_month=2026-06&end_month=2026-11&start=2026-06-01&end=2026-11-30&company_ids%5B%5D=1&company_ids%5B%5D=2&company_ids%5B%5D=3&company_ids%5B%5D=4&currency=IDR&coa%5B%5D=source%3A2%3A4.1.1.11.12.01&coa%5B%5D=source%3A3%3A4.1.2.11.21.01&coa%5B%5D=source%3A4%3A2.1.6.13.01.02&trend_mode=consolidated&interval=monthly",
+      "status": 200,
+      "request_id": "24bca6e0-ecd8-4e78-b33e-562fcedf381e"
+    },
+    {
+      "url": "/closing?tab=coa-trend&start_month=2026-06&end_month=2026-11&start=2026-06-01&end=2026-11-30&company_ids%5B%5D=1&company_ids%5B%5D=2&company_ids%5B%5D=3&company_ids%5B%5D=4&currency=IDR&coa%5B%5D=source%3A2%3A4.1.1.11.12.01&coa%5B%5D=source%3A3%3A4.1.2.11.21.01&coa%5B%5D=source%3A4%3A2.1.6.13.01.02&trend_mode=consolidated&interval=monthly",
+      "status": 200,
+      "request_id": "cee8f7e7-bdce-41ab-bf59-ec472e0bb222"
+    },
+    {
+      "url": "/css/closing.css?v=1797490199",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "url": "/js/closing.js?v=1797924871",
+      "status": 200,
+      "request_id": null
+    }
+  ],
+  "basis": "Native authenticated browser, retained actual SAP data; chart decimal parity against canonical source-line evidence"
+}

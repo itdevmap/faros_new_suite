@@ -1,0 +1,21 @@
+{
+  "request": "Restore visible AR/AP planning access within Weekly Budget",
+  "ownership": [
+    "faros-app/resources/views/workspace/pages/weekly/budget-overview.blade.php",
+    "faros-app/public/js/weekly-workspace.js",
+    "faros-app/tests/Feature/WeeklySingleTabTest.php",
+    "faros-app/resources/views/workspace/pages/weekly/planning-entry.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly-workspace.blade.php"
+  ],
+  "reuse": "Existing WeeklyInvoiceCatalog, editor drawer, save/partial allocation and scope/approval guards; no new financial logic",
+  "acceptance": [
+    "Visible AR and AP entry within Budget Mingguan",
+    "Explicit scoped company/account selection, six-digit account label",
+    "Both submit buttons preserve invoice module and current company/week/currency/cutoff",
+    "Open existing AR/AP editor, selections/save unchanged",
+    "No financial creation on navigation; no eager catalog on consolidation view; no SAP calls",
+    "Read-only and cross-source guards retained; focused tests and actual screenshots"
+  ],
+  "rollback": "Only owned hunks/new partial via exact preimages; no migration, finance/source rewrite or phase advancement",
+  "related_finding": "Existing account focus comparison used strict string/int equality, so browser GET account selection appeared as All accounts; normalize comparison to preserve visible selected scope."
+}

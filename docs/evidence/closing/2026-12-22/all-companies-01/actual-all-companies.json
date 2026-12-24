@@ -1,0 +1,1348 @@
+{
+    "at": "2026-12-22T02:56:23+00:00",
+    "basis": "Actual authorized local report service and existing managed worker, SAP HTTP fenced for this observer; no authenticated HTTP browser/official SAP comparator or Finance approval",
+    "elapsed_seconds": 1797.773,
+    "companies": [
+        {
+            "company_id": 4,
+            "company": "MAP",
+            "source_count": 1,
+            "source_id": 4,
+            "company_db": "MAP",
+            "version": 4,
+            "currency": "IDR"
+        },
+        {
+            "company_id": 3,
+            "company": "PMI",
+            "source_count": 1,
+            "source_id": 3,
+            "company_db": "PMI",
+            "version": 4,
+            "currency": "IDR"
+        },
+        {
+            "company_id": 2,
+            "company": "PTI",
+            "source_count": 0,
+            "issue": "SOURCE_MISSING"
+        },
+        {
+            "company_id": 1,
+            "company": "SMA",
+            "source_count": 1,
+            "source_id": 2,
+            "company_db": "SMA",
+            "version": 4,
+            "currency": "IDR"
+        }
+    ],
+    "tasks": [
+        {
+            "company": "MAP",
+            "source_id": 4,
+            "input": {
+                "tab": "cash-flow",
+                "start_month": "2026-11",
+                "end_month": "2026-11",
+                "start": "2026-11-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    4
+                ],
+                "currency": "IDR",
+                "coa": [],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    4
+                ],
+                "environment": "Production",
+                "source_id": 4
+            },
+            "status": "READY",
+            "progress": null,
+            "report": {
+                "series": [],
+                "matrix": [],
+                "periods": [
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "-816057375.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-247599031.9100",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-1063656406.9100",
+                "adjustment": "0.0000",
+                "cashReconciled": true,
+                "plIssues": [
+                    "MAP: COA 772.99.02.05 belum dipetakan",
+                    "MAP: COA 6.2.4.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.15.01.01 belum dipetakan",
+                    "MAP: COA 7.2.1.11.01.01 belum dipetakan",
+                    "MAP: COA 7.2.3.12.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.17.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.14.01.01 belum dipetakan",
+                    "MAP: COA 7.1.8.99.01.02 belum dipetakan",
+                    "MAP: COA 6.2.5.19.01.01 belum dipetakan",
+                    "MAP: COA 6.2.3.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.3.12.01.01 belum dipetakan",
+                    "MAP: COA 2.1.6.13.01.02 belum dipetakan",
+                    "MAP: COA 4.1.4.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.11.01.04 belum dipetakan",
+                    "MAP: COA 6.2.1.11.01.01 belum dipetakan",
+                    "MAP: COA 7.1.1.11.01.01 belum dipetakan",
+                    "MAP: COA 7.2.1.11.01.02 belum dipetakan",
+                    "MAP: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "MAP: COA 6.2.4.13.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.13.01.01 belum dipetakan",
+                    "MAP: COA 6.2.5.24.01.02 belum dipetakan",
+                    "MAP: COA 7.1.9.99.01.01 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": "-8311710969.9100",
+                "closing": "-9375367376.8200"
+            },
+            "source_provenance": [
+                {
+                    "company": "MAP",
+                    "source_id": 4,
+                    "snapshot_id": "closing:29ccf175c5bc303cfba53ca1dc0d0de664576468bd7ed6ebeefcf5c211c64edf",
+                    "environment": "Production",
+                    "company_db": "MAP",
+                    "captured_at": "2026-12-18 07:22:26.000000",
+                    "period_start": "2019-01-12",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "2f690279076b81058b4aa8fb3119ca2e42e9058b38c050046b15471bdf5607ef",
+                    "definition_rules": [
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        },
+        {
+            "company": "MAP",
+            "source_id": 4,
+            "input": {
+                "tab": "profit-loss",
+                "start_month": "2026-11",
+                "end_month": "2026-11",
+                "start": "2026-11-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    4
+                ],
+                "currency": "IDR",
+                "coa": [],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    4
+                ],
+                "environment": "Production",
+                "source_id": 4
+            },
+            "status": "READY",
+            "progress": null,
+            "report": {
+                "series": [],
+                "matrix": [],
+                "periods": [
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "-816057375.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-247599031.9100",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-1063656406.9100",
+                "adjustment": "0.0000",
+                "cashReconciled": false,
+                "plIssues": [
+                    "MAP: COA 772.99.02.05 belum dipetakan",
+                    "MAP: COA 6.2.4.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.15.01.01 belum dipetakan",
+                    "MAP: COA 7.2.1.11.01.01 belum dipetakan",
+                    "MAP: COA 7.2.3.12.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.17.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.14.01.01 belum dipetakan",
+                    "MAP: COA 7.1.8.99.01.02 belum dipetakan",
+                    "MAP: COA 6.2.5.19.01.01 belum dipetakan",
+                    "MAP: COA 6.2.3.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.3.12.01.01 belum dipetakan",
+                    "MAP: COA 2.1.6.13.01.02 belum dipetakan",
+                    "MAP: COA 4.1.4.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.11.01.04 belum dipetakan",
+                    "MAP: COA 6.2.1.11.01.01 belum dipetakan",
+                    "MAP: COA 7.1.1.11.01.01 belum dipetakan",
+                    "MAP: COA 7.2.1.11.01.02 belum dipetakan",
+                    "MAP: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "MAP: COA 6.2.4.13.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.13.01.01 belum dipetakan",
+                    "MAP: COA 6.2.5.24.01.02 belum dipetakan",
+                    "MAP: COA 7.1.9.99.01.01 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": null,
+                "closing": null
+            },
+            "source_provenance": [
+                {
+                    "company": "MAP",
+                    "source_id": 4,
+                    "snapshot_id": "closing:a0b29db37adffa5f3f61959a318b3dd6089255185b28eba7a1593ceba74f5a43",
+                    "environment": "Production",
+                    "company_db": "MAP",
+                    "captured_at": "2026-12-18 09:55:55.000000",
+                    "period_start": "2026-10-01",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "2f690279076b81058b4aa8fb3119ca2e42e9058b38c050046b15471bdf5607ef",
+                    "definition_rules": [
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        },
+        {
+            "company": "PMI",
+            "source_id": 3,
+            "input": {
+                "tab": "cash-flow",
+                "start_month": "2026-11",
+                "end_month": "2026-11",
+                "start": "2026-11-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    3
+                ],
+                "currency": "IDR",
+                "coa": [],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    3
+                ],
+                "environment": "Production",
+                "source_id": 3
+            },
+            "status": "READY",
+            "progress": null,
+            "report": {
+                "series": [],
+                "matrix": [],
+                "periods": [
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "-88029816.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-153743249.1900",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-241773065.1900",
+                "adjustment": "0.0000",
+                "cashReconciled": true,
+                "plIssues": [
+                    "PMI: COA 5.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.19.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.18.21.01 belum dipetakan",
+                    "PMI: COA 6.1.9.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.20.21.01 belum dipetakan",
+                    "PMI: COA 7.2.1.11.21.01 belum dipetakan",
+                    "PMI: COA 7.1.9.99.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.15.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.13.21.01 belum dipetakan",
+                    "PMI: COA 702.99.02.05 belum dipetakan",
+                    "PMI: COA 6.2.3.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.24.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.11.21.02 belum dipetakan",
+                    "PMI: COA 6.1.9.99.21.99 belum dipetakan",
+                    "PMI: COA 7.2.3.11.21.01 belum dipetakan",
+                    "PMI: COA 7.2.9.99.21.99 belum dipetakan",
+                    "PMI: COA 6.2.5.23.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.14.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.15.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.14.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.21.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.12.21.02 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.02 belum dipetakan",
+                    "PMI: COA 7.1.8.11.21.01 belum dipetakan",
+                    "PMI: COA 702.99.02.01 belum dipetakan",
+                    "PMI: COA 6.2.1.14.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.17.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.12.21.03 belum dipetakan",
+                    "PMI: COA 7.1.8.99.21.99 belum dipetakan",
+                    "PMI: COA 6.2.6.15.21.02 belum dipetakan",
+                    "PMI: COA 7.2.3.11.21.03 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.04 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.01 belum dipetakan",
+                    "PMI: COA 7.2.9.11.21.01 belum dipetakan",
+                    "PMI: COA 7.2.9.12.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.05 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.02 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.04 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.12.21.01 belum dipetakan",
+                    "PMI: COA 7.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.99.21.99 belum dipetakan",
+                    "PMI: COA 6.2.1.17.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.11.21.04 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.99 belum dipetakan",
+                    "PMI: COA 6.2.1.11.21.01 belum dipetakan",
+                    "PMI: COA 6.1.2.15.21.03 belum dipetakan",
+                    "PMI: COA 7.1.1.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.15.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.11.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.13.21.01 belum dipetakan",
+                    "PMI: COA 7.1.3.13.21.01 belum dipetakan",
+                    "PMI: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "PMI: COA 6.1.9.99.21.98 belum dipetakan",
+                    "PMI: COA 6.1.1.16.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.16.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.24.21.02 belum dipetakan",
+                    "PMI: COA 6.2.3.14.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.2.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.99 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": "1274886631.0400",
+                "closing": "1033113565.8500"
+            },
+            "source_provenance": [
+                {
+                    "company": "PMI",
+                    "source_id": 3,
+                    "snapshot_id": "closing:49fdd2f4fe9fb2181712b28a3f1b9d91c8f12dba50262cd13b5e8d5bf574f3b0",
+                    "environment": "Production",
+                    "company_db": "PMI",
+                    "captured_at": "2026-12-18 02:08:59.000000",
+                    "period_start": "2018-01-06",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "9c47692ae77c4f7660708907b7d25863c1749f7b7fae0b2b64c1eb50927b0f1d",
+                    "definition_rules": [
+                        "Toleransi keseimbangan jurnal maksimum 0.0100 IDR; nominal SAP tetap utuh",
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        },
+        {
+            "company": "PMI",
+            "source_id": 3,
+            "input": {
+                "tab": "profit-loss",
+                "start_month": "2026-11",
+                "end_month": "2026-11",
+                "start": "2026-11-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    3
+                ],
+                "currency": "IDR",
+                "coa": [],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    3
+                ],
+                "environment": "Production",
+                "source_id": 3
+            },
+            "status": "READY",
+            "progress": null,
+            "report": {
+                "series": [],
+                "matrix": [],
+                "periods": [
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "-88029816.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-153743249.1900",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-241773065.1900",
+                "adjustment": "0.0000",
+                "cashReconciled": false,
+                "plIssues": [
+                    "PMI: COA 5.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.19.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.18.21.01 belum dipetakan",
+                    "PMI: COA 6.1.9.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.20.21.01 belum dipetakan",
+                    "PMI: COA 7.2.1.11.21.01 belum dipetakan",
+                    "PMI: COA 7.1.9.99.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.15.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.13.21.01 belum dipetakan",
+                    "PMI: COA 702.99.02.05 belum dipetakan",
+                    "PMI: COA 6.2.3.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.24.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.11.21.02 belum dipetakan",
+                    "PMI: COA 6.1.9.99.21.99 belum dipetakan",
+                    "PMI: COA 7.2.3.11.21.01 belum dipetakan",
+                    "PMI: COA 7.2.9.99.21.99 belum dipetakan",
+                    "PMI: COA 6.2.5.23.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.14.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.15.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.14.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.21.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.12.21.02 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.02 belum dipetakan",
+                    "PMI: COA 7.1.8.11.21.01 belum dipetakan",
+                    "PMI: COA 702.99.02.01 belum dipetakan",
+                    "PMI: COA 6.2.1.14.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.17.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.12.21.03 belum dipetakan",
+                    "PMI: COA 7.1.8.99.21.99 belum dipetakan",
+                    "PMI: COA 6.2.6.15.21.02 belum dipetakan",
+                    "PMI: COA 7.2.3.11.21.03 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.04 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.01 belum dipetakan",
+                    "PMI: COA 7.2.9.11.21.01 belum dipetakan",
+                    "PMI: COA 7.2.9.12.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.05 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.02 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.04 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.12.21.01 belum dipetakan",
+                    "PMI: COA 7.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.99.21.99 belum dipetakan",
+                    "PMI: COA 6.2.1.17.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.11.21.04 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.99 belum dipetakan",
+                    "PMI: COA 6.2.1.11.21.01 belum dipetakan",
+                    "PMI: COA 6.1.2.15.21.03 belum dipetakan",
+                    "PMI: COA 7.1.1.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.15.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.11.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.13.21.01 belum dipetakan",
+                    "PMI: COA 7.1.3.13.21.01 belum dipetakan",
+                    "PMI: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "PMI: COA 6.1.9.99.21.98 belum dipetakan",
+                    "PMI: COA 6.1.1.16.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.16.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.24.21.02 belum dipetakan",
+                    "PMI: COA 6.2.3.14.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.2.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.99 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": null,
+                "closing": null
+            },
+            "source_provenance": [
+                {
+                    "company": "PMI",
+                    "source_id": 3,
+                    "snapshot_id": "closing:ba3788360f1eb53012672dca51544e12b3b4db60d703b8a54d12202a908e5797",
+                    "environment": "Production",
+                    "company_db": "PMI",
+                    "captured_at": "2026-12-18 10:11:39.000000",
+                    "period_start": "2026-10-01",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "9c47692ae77c4f7660708907b7d25863c1749f7b7fae0b2b64c1eb50927b0f1d",
+                    "definition_rules": [
+                        "Toleransi keseimbangan jurnal maksimum 0.0100 IDR; nominal SAP tetap utuh",
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        },
+        {
+            "company": "SMA",
+            "source_id": 2,
+            "input": {
+                "tab": "cash-flow",
+                "start_month": "2026-11",
+                "end_month": "2026-11",
+                "start": "2026-11-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    1
+                ],
+                "currency": "IDR",
+                "coa": [],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    1
+                ],
+                "environment": "Production",
+                "source_id": 2
+            },
+            "status": "READY",
+            "progress": null,
+            "report": {
+                "series": [],
+                "matrix": [],
+                "periods": [
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "162647160.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-205177533.1400",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-42530373.1400",
+                "adjustment": "0.0000",
+                "cashReconciled": true,
+                "plIssues": [
+                    "SMA: COA 5.1.1.11.12.06 belum dipetakan",
+                    "SMA: COA 5.1.1.11.12.02 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.06 belum dipetakan",
+                    "SMA: COA 7.1.9.99.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.02 belum dipetakan",
+                    "SMA: COA 4.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 7.2.1.11.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.12.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.12.12.02 belum dipetakan",
+                    "SMA: COA 4.1.1.12.12.02 belum dipetakan",
+                    "SMA: COA 6.2.1.15.12.01 belum dipetakan",
+                    "SMA: COA 7.2.1.11.12.02 belum dipetakan",
+                    "SMA: COA 7.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 6.1.9.99.12.99 belum dipetakan",
+                    "SMA: COA 6.1.2.15.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.12.12.01 belum dipetakan",
+                    "SMA: COA 6.1.9.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.14.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.19.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.18.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.04 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.04 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.99 belum dipetakan",
+                    "SMA: COA 6.2.3.11.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.15.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.16.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.20.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.21.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.24.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.14.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.15.12.1 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.05 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.02 belum dipetakan",
+                    "SMA: COA 6.2.5.17.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.99.12.99 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.05 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.02 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.99 belum dipetakan",
+                    "SMA: COA 6.2.1.17.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.12.12.01 belum dipetakan",
+                    "SMA: COA 7.2.9.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.4.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.4.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.4.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.14.12.01 belum dipetakan",
+                    "SMA: COA 772.99.02.04 belum dipetakan",
+                    "SMA: COA 6.2.1.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.11.12.04 belum dipetakan",
+                    "SMA: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "SMA: COA 6.1.1.16.12.02 belum dipetakan",
+                    "SMA: COA 6.2.1.13.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.15.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.12.12.01 belum dipetakan",
+                    "SMA: COA 7.1.8.99.12.99 belum dipetakan",
+                    "SMA: COA 7.1.2.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.13.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.16.12.01 belum dipetakan",
+                    "SMA: COA 7.1.8.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.12.12.02 belum dipetakan",
+                    "SMA: COA 7.2.9.99.12.99 belum dipetakan",
+                    "SMA: COA 6.2.5.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.14.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.11.12.04 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": "265043481.0100",
+                "closing": "222513107.8700"
+            },
+            "source_provenance": [
+                {
+                    "company": "SMA",
+                    "source_id": 2,
+                    "snapshot_id": "closing:b1720acfbb78775ae89ddc3f7ef51112e81e22dc6ad5f4d5dcd6b55881b02948",
+                    "environment": "Production",
+                    "company_db": "SMA",
+                    "captured_at": "2026-12-18 02:51:36.000000",
+                    "period_start": "2020-04-29",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "3ba14b7dd75ac1d435acc8936d6ee15c7e4ceddee18b8046142802fa7d3089f2",
+                    "definition_rules": [
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        },
+        {
+            "company": "SMA",
+            "source_id": 2,
+            "input": {
+                "tab": "profit-loss",
+                "start_month": "2026-11",
+                "end_month": "2026-11",
+                "start": "2026-11-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    1
+                ],
+                "currency": "IDR",
+                "coa": [],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    1
+                ],
+                "environment": "Production",
+                "source_id": 2
+            },
+            "status": "READY",
+            "progress": null,
+            "report": {
+                "series": [],
+                "matrix": [],
+                "periods": [
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "162647160.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-205177533.1400",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-42530373.1400",
+                "adjustment": "0.0000",
+                "cashReconciled": false,
+                "plIssues": [
+                    "SMA: COA 5.1.1.11.12.06 belum dipetakan",
+                    "SMA: COA 5.1.1.11.12.02 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.06 belum dipetakan",
+                    "SMA: COA 7.1.9.99.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.02 belum dipetakan",
+                    "SMA: COA 4.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 7.2.1.11.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.12.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.12.12.02 belum dipetakan",
+                    "SMA: COA 4.1.1.12.12.02 belum dipetakan",
+                    "SMA: COA 6.2.1.15.12.01 belum dipetakan",
+                    "SMA: COA 7.2.1.11.12.02 belum dipetakan",
+                    "SMA: COA 7.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 6.1.9.99.12.99 belum dipetakan",
+                    "SMA: COA 6.1.2.15.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.12.12.01 belum dipetakan",
+                    "SMA: COA 6.1.9.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.14.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.19.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.18.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.04 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.04 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.99 belum dipetakan",
+                    "SMA: COA 6.2.3.11.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.15.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.16.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.20.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.21.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.24.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.14.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.15.12.1 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.05 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.02 belum dipetakan",
+                    "SMA: COA 6.2.5.17.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.99.12.99 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.05 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.02 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.99 belum dipetakan",
+                    "SMA: COA 6.2.1.17.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.12.12.01 belum dipetakan",
+                    "SMA: COA 7.2.9.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.4.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.4.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.4.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.14.12.01 belum dipetakan",
+                    "SMA: COA 772.99.02.04 belum dipetakan",
+                    "SMA: COA 6.2.1.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.11.12.04 belum dipetakan",
+                    "SMA: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "SMA: COA 6.1.1.16.12.02 belum dipetakan",
+                    "SMA: COA 6.2.1.13.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.15.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.12.12.01 belum dipetakan",
+                    "SMA: COA 7.1.8.99.12.99 belum dipetakan",
+                    "SMA: COA 7.1.2.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.13.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.16.12.01 belum dipetakan",
+                    "SMA: COA 7.1.8.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.12.12.02 belum dipetakan",
+                    "SMA: COA 7.2.9.99.12.99 belum dipetakan",
+                    "SMA: COA 6.2.5.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.14.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.11.12.04 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": null,
+                "closing": null
+            },
+            "source_provenance": [
+                {
+                    "company": "SMA",
+                    "source_id": 2,
+                    "snapshot_id": "closing:925366210d03b62fb725ebfa20798db9beb4a000dd939c651d15caf8a578f446",
+                    "environment": "Production",
+                    "company_db": "SMA",
+                    "captured_at": "2026-12-18 09:21:41.000000",
+                    "period_start": "2026-10-01",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "3ba14b7dd75ac1d435acc8936d6ee15c7e4ceddee18b8046142802fa7d3089f2",
+                    "definition_rules": [
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        },
+        {
+            "company": "SMA",
+            "source_id": 2,
+            "input": {
+                "tab": "coa-trend",
+                "start_month": "2026-10",
+                "end_month": "2026-11",
+                "start": "2026-10-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    1
+                ],
+                "currency": "IDR",
+                "coa": [
+                    "source:2:112.04.02.01"
+                ],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    1
+                ],
+                "environment": "Production",
+                "source_id": 2
+            },
+            "status": "READY",
+            "progress": null,
+            "sample_account": {
+                "key": "source:2:112.04.02.01",
+                "code": "112.04.02.01",
+                "basis": "movement"
+            },
+            "report": {
+                "series": {
+                    "source:2:112.04.02.01": {
+                        "1": {
+                            "2026-10": "0.0000",
+                            "2026-11": "0.0000"
+                        }
+                    }
+                },
+                "matrix": {
+                    "1": {
+                        "source:2:112.04.02.01": {
+                            "amount": "0.0000",
+                            "previous": "0.0000",
+                            "change": "0.0000"
+                        }
+                    }
+                },
+                "periods": [
+                    "2026-10",
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "67996396.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-93525581.4800",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-25529185.4800",
+                "adjustment": "0.0000",
+                "cashReconciled": true,
+                "plIssues": [
+                    "SMA: COA 5.1.1.12.12.02 belum dipetakan",
+                    "SMA: COA 5.1.1.11.12.06 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.06 belum dipetakan",
+                    "SMA: COA 4.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.12.12.02 belum dipetakan",
+                    "SMA: COA 5.1.1.12.12.01 belum dipetakan",
+                    "SMA: COA 7.1.9.99.12.01 belum dipetakan",
+                    "SMA: COA 6.1.9.11.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.14.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.11.12.02 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.02 belum dipetakan",
+                    "SMA: COA 7.2.1.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.19.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.18.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.16.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.15.12.01 belum dipetakan",
+                    "SMA: COA 6.1.2.15.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 6.1.9.99.12.99 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.04 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.99 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.04 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.05 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.02 belum dipetakan",
+                    "SMA: COA 6.1.1.13.12.99 belum dipetakan",
+                    "SMA: COA 7.1.8.99.12.99 belum dipetakan",
+                    "SMA: COA 7.2.1.11.12.02 belum dipetakan",
+                    "SMA: COA 7.1.1.11.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.15.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.99.12.99 belum dipetakan",
+                    "SMA: COA 6.2.3.13.12.01 belum dipetakan",
+                    "SMA: COA 6.1.1.16.12.01 belum dipetakan",
+                    "SMA: COA 7.2.9.12.12.01 belum dipetakan",
+                    "SMA: COA 7.2.9.99.12.99 belum dipetakan",
+                    "SMA: COA 6.2.5.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.17.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.20.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.24.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.11.12.02 belum dipetakan",
+                    "SMA: COA 6.2.2.11.12.04 belum dipetakan",
+                    "SMA: COA 6.2.5.17.12.01 belum dipetakan",
+                    "SMA: COA 7.2.9.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.14.12.01 belum dipetakan",
+                    "SMA: COA 4.1.1.19.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.11.12.01 belum dipetakan",
+                    "SMA: COA 7.1.8.99.12.01 belum dipetakan",
+                    "SMA: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "SMA: COA 6.2.4.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.4.13.12.01 belum dipetakan",
+                    "SMA: COA 772.99.02.04 belum dipetakan",
+                    "SMA: COA 6.2.1.11.12.04 belum dipetakan",
+                    "SMA: COA 7.2.2.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.4.12.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.15.12.1 belum dipetakan",
+                    "SMA: COA 6.1.1.16.12.02 belum dipetakan",
+                    "SMA: COA 6.1.1.14.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.14.12.01 belum dipetakan",
+                    "SMA: COA 5.1.1.15.12.01 belum dipetakan",
+                    "SMA: COA 6.2.1.13.12.01 belum dipetakan",
+                    "SMA: COA 6.2.5.21.12.01 belum dipetakan",
+                    "SMA: COA 6.2.3.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.05 belum dipetakan",
+                    "SMA: COA 6.2.2.12.12.02 belum dipetakan",
+                    "SMA: COA 7.1.2.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.13.12.01 belum dipetakan",
+                    "SMA: COA 7.1.8.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.12.12.02 belum dipetakan",
+                    "SMA: COA 6.2.5.11.12.01 belum dipetakan",
+                    "SMA: COA 6.2.6.14.12.01 belum dipetakan",
+                    "SMA: COA 6.2.2.11.12.01 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": "248042293.3500",
+                "closing": "222513107.8700"
+            },
+            "source_provenance": [
+                {
+                    "company": "SMA",
+                    "source_id": 2,
+                    "snapshot_id": "closing:b1720acfbb78775ae89ddc3f7ef51112e81e22dc6ad5f4d5dcd6b55881b02948",
+                    "environment": "Production",
+                    "company_db": "SMA",
+                    "captured_at": "2026-12-18 02:51:36.000000",
+                    "period_start": "2020-04-29",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "3ba14b7dd75ac1d435acc8936d6ee15c7e4ceddee18b8046142802fa7d3089f2",
+                    "definition_rules": [
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        },
+        {
+            "company": "MAP",
+            "source_id": 4,
+            "input": {
+                "tab": "coa-trend",
+                "start_month": "2026-10",
+                "end_month": "2026-11",
+                "start": "2026-10-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    4
+                ],
+                "currency": "IDR",
+                "coa": [
+                    "source:4:2.1.6.13.01.02"
+                ],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    4
+                ],
+                "environment": "Production",
+                "source_id": 4
+            },
+            "status": "READY",
+            "progress": null,
+            "sample_account": {
+                "key": "source:4:2.1.6.13.01.02",
+                "code": "2.1.6.13.01.02",
+                "basis": "movement"
+            },
+            "report": {
+                "series": {
+                    "source:4:2.1.6.13.01.02": {
+                        "4": {
+                            "2026-10": "0.0000",
+                            "2026-11": "-73000000.0000"
+                        }
+                    }
+                },
+                "matrix": {
+                    "4": {
+                        "source:4:2.1.6.13.01.02": {
+                            "amount": "-73000000.0000",
+                            "previous": "0.0000",
+                            "change": "-73000000.0000"
+                        }
+                    }
+                },
+                "periods": [
+                    "2026-10",
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "-1296892587.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-832535811.2100",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-2129428398.2100",
+                "adjustment": "0.0000",
+                "cashReconciled": true,
+                "plIssues": [
+                    "MAP: COA 772.99.02.05 belum dipetakan",
+                    "MAP: COA 6.2.5.24.01.02 belum dipetakan",
+                    "MAP: COA 6.2.1.15.01.01 belum dipetakan",
+                    "MAP: COA 6.2.5.19.01.01 belum dipetakan",
+                    "MAP: COA 7.2.1.11.01.01 belum dipetakan",
+                    "MAP: COA 7.1.8.99.01.02 belum dipetakan",
+                    "MAP: COA 7.2.3.12.01.01 belum dipetakan",
+                    "MAP: COA 7.2.9.12.01.01 belum dipetakan",
+                    "MAP: COA 6.2.5.14.01.01 belum dipetakan",
+                    "MAP: COA 7.1.9.99.01.01 belum dipetakan",
+                    "MAP: COA 2.1.6.13.01.02 belum dipetakan",
+                    "MAP: COA 6.2.3.12.01.01 belum dipetakan",
+                    "MAP: COA 6.2.3.11.01.01 belum dipetakan",
+                    "MAP: COA 4.1.4.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.4.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.11.01.04 belum dipetakan",
+                    "MAP: COA 6.2.1.14.01.01 belum dipetakan",
+                    "MAP: COA 7.2.1.11.01.02 belum dipetakan",
+                    "MAP: COA 7.1.1.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.11.01.01 belum dipetakan",
+                    "MAP: COA 6.2.1.17.01.01 belum dipetakan",
+                    "MAP: COA 6.2.3.99.01.99 belum dipetakan",
+                    "MAP: COA 6.2.4.13.01.01 belum dipetakan",
+                    "MAP: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "MAP: COA 6.2.1.13.01.01 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": "-7245938978.6100",
+                "closing": "-9375367376.8200"
+            },
+            "source_provenance": [
+                {
+                    "company": "MAP",
+                    "source_id": 4,
+                    "snapshot_id": "closing:29ccf175c5bc303cfba53ca1dc0d0de664576468bd7ed6ebeefcf5c211c64edf",
+                    "environment": "Production",
+                    "company_db": "MAP",
+                    "captured_at": "2026-12-18 07:22:26.000000",
+                    "period_start": "2019-01-12",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "2f690279076b81058b4aa8fb3119ca2e42e9058b38c050046b15471bdf5607ef",
+                    "definition_rules": [
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        },
+        {
+            "company": "PMI",
+            "source_id": 3,
+            "input": {
+                "tab": "coa-trend",
+                "start_month": "2026-10",
+                "end_month": "2026-11",
+                "start": "2026-10-01",
+                "end": "2026-11-30",
+                "company_ids": [
+                    3
+                ],
+                "currency": "IDR",
+                "coa": [
+                    "source:3:2.1.6.11.21.02"
+                ],
+                "trend_mode": "consolidated",
+                "interval": "monthly"
+            },
+            "scope": {
+                "ids": [
+                    3
+                ],
+                "environment": "Production",
+                "source_id": 3
+            },
+            "status": "READY",
+            "progress": null,
+            "sample_account": {
+                "key": "source:3:2.1.6.11.21.02",
+                "code": "2.1.6.11.21.02",
+                "basis": "movement"
+            },
+            "report": {
+                "series": {
+                    "source:3:2.1.6.11.21.02": {
+                        "3": {
+                            "2026-10": "0.0000",
+                            "2026-11": "0.0000"
+                        }
+                    }
+                },
+                "matrix": {
+                    "3": {
+                        "source:3:2.1.6.11.21.02": {
+                            "amount": "0.0000",
+                            "previous": "0.0000",
+                            "change": "0.0000"
+                        }
+                    }
+                },
+                "periods": [
+                    "2026-10",
+                    "2026-11"
+                ],
+                "cf": {
+                    "operating": "-121691906.0000",
+                    "investing": "0.0000",
+                    "financing": "0.0000",
+                    "unallocated": "-22869780.4700",
+                    "adjustment": "0.0000"
+                },
+                "issues": [],
+                "metrics": {
+                    "revenue": null,
+                    "gross": null,
+                    "operating": null,
+                    "net": null,
+                    "gross_margin": null,
+                    "operating_margin": null,
+                    "net_margin": null
+                },
+                "plReady": false,
+                "cfReady": true,
+                "netCash": "-144561686.4700",
+                "adjustment": "0.0000",
+                "cashReconciled": true,
+                "plIssues": [
+                    "PMI: COA 5.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.19.21.01 belum dipetakan",
+                    "PMI: COA 7.1.9.99.21.01 belum dipetakan",
+                    "PMI: COA 7.2.1.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.24.21.01 belum dipetakan",
+                    "PMI: COA 6.1.9.11.21.01 belum dipetakan",
+                    "PMI: COA 702.99.02.05 belum dipetakan",
+                    "PMI: COA 6.2.3.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.12.21.02 belum dipetakan",
+                    "PMI: COA 6.2.5.20.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.21.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.15.21.01 belum dipetakan",
+                    "PMI: COA 6.2.6.11.21.02 belum dipetakan",
+                    "PMI: COA 7.2.9.12.21.01 belum dipetakan",
+                    "PMI: COA 6.1.9.99.21.99 belum dipetakan",
+                    "PMI: COA 7.1.8.99.21.99 belum dipetakan",
+                    "PMI: COA 6.1.1.15.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.12.21.03 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.05 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.02 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.04 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.18.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.14.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.05 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.02 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.04 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.14.21.01 belum dipetakan",
+                    "PMI: COA 7.2.9.99.21.99 belum dipetakan",
+                    "PMI: COA 7.2.3.11.21.01 belum dipetakan",
+                    "PMI: COA 7.2.9.11.21.01 belum dipetakan",
+                    "PMI: COA 6.1.2.15.21.03 belum dipetakan",
+                    "PMI: COA 702.99.02.01 belum dipetakan",
+                    "PMI: COA 7.1.8.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.14.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.13.21.99 belum dipetakan",
+                    "PMI: COA 6.1.2.15.21.01 belum dipetakan",
+                    "PMI: COA 7.2.3.11.21.03 belum dipetakan",
+                    "PMI: COA 6.2.3.99.21.99 belum dipetakan",
+                    "PMI: COA 6.2.6.15.21.02 belum dipetakan",
+                    "PMI: REPORT_PNL_JOURNAL_TYPE_UNPROVEN",
+                    "PMI: COA 6.2.2.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.17.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.16.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.17.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.11.21.04 belum dipetakan",
+                    "PMI: COA 7.1.1.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.1.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.12.21.01 belum dipetakan",
+                    "PMI: COA 6.2.4.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.14.21.01 belum dipetakan",
+                    "PMI: COA 6.2.3.11.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.15.21.01 belum dipetakan",
+                    "PMI: COA 6.1.1.16.21.01 belum dipetakan",
+                    "PMI: COA 6.2.5.24.21.02 belum dipetakan",
+                    "PMI: COA 6.1.9.99.21.98 belum dipetakan",
+                    "PMI: COA 6.2.5.23.21.01 belum dipetakan",
+                    "PMI: COA 7.1.2.11.21.01 belum dipetakan",
+                    "PMI: COA 4.1.2.13.21.01 belum dipetakan",
+                    "PMI: COA 7.1.3.13.21.01 belum dipetakan",
+                    "PMI: COA 6.2.2.11.21.99 belum dipetakan"
+                ],
+                "cfIssues": [],
+                "opening": "1177675252.3200",
+                "closing": "1033113565.8500"
+            },
+            "source_provenance": [
+                {
+                    "company": "PMI",
+                    "source_id": 3,
+                    "snapshot_id": "closing:49fdd2f4fe9fb2181712b28a3f1b9d91c8f12dba50262cd13b5e8d5bf574f3b0",
+                    "environment": "Production",
+                    "company_db": "PMI",
+                    "captured_at": "2026-12-18 02:08:59.000000",
+                    "period_start": "2018-01-06",
+                    "period_end": "2026-11-30",
+                    "definition_revision": "2026-12-17-provisional-2",
+                    "definition_status": "provisional",
+                    "definition_checksum": "9c47692ae77c4f7660708907b7d25863c1749f7b7fae0b2b64c1eb50927b0f1d",
+                    "definition_rules": [
+                        "Toleransi keseimbangan jurnal maksimum 0.0100 IDR; nominal SAP tetap utuh",
+                        "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                        "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                        "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+                    ],
+                    "cash_flow_method": "direct"
+                }
+            ]
+        }
+    ],
+    "sap_http_from_observer": 0,
+    "official_sap_report_matched": false,
+    "financial_approval": false,
+    "audit_id": "9c00f337-23ae-4db4-9c5f-6e21253af718",
+    "authenticated": true
+}

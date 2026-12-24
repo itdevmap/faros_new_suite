@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Services\Closing;
+
+use App\Models\SapDataSource;
+use App\Models\SapSnapshot;
+use App\Models\SapSnapshotRow;
+use App\Services\Reconciliation\SnapshotEvidence;
+use App\Support\Decimal as D;
+use DomainException;
+use Illuminate\Support\Facades\Schema;
+
+/** Uses existing SAP publication only. Does not own an HTTP client or sync action. */
+class ClosingSource
+{
+    public function load(array $scope, string $start, string $end, string $currency, ?string $tab = null): array
+    {
+        $members = [];
+        $issues = [];
+        foreach ($scope['companies'] as $company) {
+            try {
+                $sources = SapDataSource::where('company_id', $company->id)->where('environment', $scope['environment'])
+                    ->where('is_active', true)->when($scope['source_id'], fn ($q, $id) => $q->whereKey($id))->get();
+                if ($sources->count() !== 1) {
+                    throw new DomainException($sources->isEmpty() ? 'SOURCE_MISSING' : 'SOURCE_AMBIGUOUS');
+                }
+                $source = $sources->first();
+                $snapshot = SapSnapshot::where('sap_data_source_id', $source->id)->where('company_id', $company->id)
+                    ->where('environment', $source->environment)->where('company_db', $source->company_db)
+                    ->where('period_start', '<=', $start)->where('period_end', '>=', $end)->orderByDesc('captured_at')->first();
+                if (! $snapshot) {
+                    throw new DomainException('PERIOD_COVERAGE_MISSING');
+                }
+                $profile = config('closing.profiles.'.$source->id);
+                if ($profile !== null) {
+                    $this->validateProfile($profile, $source);
+                }
+                $local = config('sap.local_currencies.'.$source->id);
+                if ($local === null) {
+                    $local = $profile['local_currency'] ?? null;
+                }
+                if ($local !== $currency) {
+                    throw new DomainException('REPORT_CURRENCY_UNPROVEN');
+                }
+                // A known missing definition requires no heavy financial scan and produces no figures.
+                if ($tab === 'profit-loss' && empty($profile['pl_reference'])) {
+                    throw new DomainException('REPORT_PNL_MAPPING_REQUIRED');
+                }
+                if ($tab === 'cash-flow' && (empty($profile['cash_flow']['evidence_reference']) || ($profile['cash_flow']['method'] ?? null) !== 'native_assignments')) {
+                    throw new DomainException('REPORT_CASH_FLOW_MAPPING_REQUIRED');
+                }
+                $proof = app(SnapshotEvidence::class)->readIntegrity($snapshot->id, ['JournalEntries', 'ChartOfAccounts'], $end);
+                if (($proof['coverage']['journal_collection_checked'] ?? false) !== true) {
+                    throw new DomainException('JOURNAL_COVERAGE_UNPROVEN');
+                }
+                $accounts = [];
+                foreach ($this->rows($snapshot, 'ChartOfAccounts') as $p) {
+                    if (! is_string($p['Code'] ?? null) || ! is_string($p['Name'] ?? null)) {
+                        throw new DomainException('COA_SHAPE_INVALID');
+                    }
+                    if (isset($accounts[$p['Code']])) {
+                        throw new DomainException('COA_DUPLICATE');
+                    }
+                    $mapping = $profile['accounts'][$p['Code']] ?? [];
+                    $type = $p['AccountType'] ?? null;
+                    $basis = $mapping['basis'] ?? (in_array($type, ['at_Revenues', 'at_Expenses'], true) ? 'movement' : null);
+                    $sign = $mapping['sign'] ?? ($type === 'at_Revenues' ? -1 : ($type === 'at_Expenses' ? 1 : null));
+                    $accounts[$p['Code']] = ['code' => $p['Code'], 'name' => $p['Name'], 'parent' => $p['FatherAccountKey'] ?? null,
+                        'basis' => $basis, 'sign' => $sign, 'group' => $mapping['pl_group'] ?? null,
+                        'key' => isset($mapping['consolidation_key']) ? 'mapped:'.$mapping['consolidation_key'] : 'source:'.$source->id.':'.$p['Code'],
+                        'mapped' => isset($mapping['consolidation_key']), 'type' => $type, 'udf' => app(ClosingUdf::class)->facts($p)];
+                }
+                $members[] = compact('company', 'source', 'snapshot', 'profile', 'accounts', 'proof');
+            } catch (DomainException $e) {
+                $issues[] = ['company' => $company->company_code, 'code' => $e->getMessage()];
+            }
+        }
+
+        return compact('members', 'issues');
+    }
+
+    public function validateProfile(array $profile, SapDataSource $source): void
+    {
+        foreach (['company_id', 'source_version', 'environment', 'company_db'] as $field) {
+            $expected = $field === 'source_version' ? $source->version : $source->$field;
+            if (($profile[$field] ?? null) !== $expected) {
+                throw new DomainException('REPORT_PROFILE_SOURCE_CHANGED');
+            }
+        }
+        if (empty($profile['evidence_reference'])) {
+            throw new DomainException('REPORT_PROFILE_EVIDENCE_REQUIRED');
+        }
+        foreach ($profile['accounts'] ?? [] as $mapping) {
+            if (! in_array($mapping['basis'] ?? null, ['movement', 'closing'], true) || ! in_array($mapping['sign'] ?? null, [1, -1], true)
+                || isset($mapping['pl_group']) && (! isset(ClosingReport::PL_GROUPS[$mapping['pl_group']]) || ! in_array($mapping['pl_sign'] ?? -1, [1, -1], true))) {
+                throw new DomainException('REPORT_PROFILE_INVALID');
+            }
+        }
+    }
+
+    public function rows(SapSnapshot $snapshot, string $object): \Generator
+    {
+        $q = SapSnapshotRow::where('sap_snapshot_id', $snapshot->id)->where('object_type', $object);
+        if (Schema::hasIndex('sap_snapshot_rows', 'sap_rows_snapshot_object_id')) {
+            $q->forceIndex('sap_rows_snapshot_object_id');
+        }
+        foreach ($q->lazyById(25) as $row) {
+            $p = $row->payload;
+            if ($row->company_id !== $snapshot->company_id || $row->sap_data_source_id !== $snapshot->sap_data_source_id
+                || $row->environment !== $snapshot->environment || $row->company_db !== $snapshot->company_db
+                || ! hash_equals($row->version_hash, app(SnapshotEvidence::class)->hash($p))) {
+                throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
+            }
+            yield $p;
+        }
+    }
+
+    public function lines(array $member, string $end): \Generator
+    {
+        $seen = [];
+        foreach ($this->rows($member['snapshot'], 'JournalEntries') as $journal) {
+            $date = substr($journal['ReferenceDate'] ?? '', 0, 10);
+            if (! preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date) || ! checkdate((int) substr($date, 5, 2), (int) substr($date, 8, 2), (int) substr($date, 0, 4)) || ! isset($journal['JdtNum']) || ! is_array($journal['JournalEntryLines'] ?? null)) {
+                throw new DomainException('JOURNAL_SHAPE_INVALID');
+            }
+            if ($date < $member['snapshot']->period_start || $date > $member['snapshot']->period_end) {
+                throw new DomainException('JOURNAL_OUTSIDE_SNAPSHOT_COVERAGE');
+            }
+            $key = (string) $journal['JdtNum'];
+            if (isset($seen[$key])) {
+                throw new DomainException('JOURNAL_DUPLICATE');
+            }
+            $seen[$key] = true;
+            if ($date > $end) {
+                continue;
+            }
+            $lineIds = [];
+            foreach ($journal['JournalEntryLines'] as $line) {
+                if (! isset($line['Line_ID'], $line['AccountCode']) || isset($lineIds[(string) $line['Line_ID']])) {
+                    throw new DomainException('JOURNAL_LINE_ID_INVALID');
+                }
+                $lineIds[(string) $line['Line_ID']] = true;
+                // SAP reversal journals can carry negative debit/credit values.
+                $debit = D::of($line['Debit'] ?? null, 'sap');
+                $credit = D::of($line['Credit'] ?? null, 'sap');
+                yield ['date' => $date, 'journal' => $key, 'line_id' => (string) $line['Line_ID'], 'code' => $line['AccountCode'],
+                    'debit' => $debit, 'credit' => $credit, 'net' => D::sub($debit, $credit),
+                    'document_type' => (string) ($journal['DocumentType'] ?? ''), 'document' => (string) ($journal['BaseReference'] ?? $journal['Number'] ?? ''),
+                    'partner' => (string) ($line['ShortName'] ?? ''), 'reference' => (string) ($line['Reference1'] ?? $journal['Reference'] ?? ''),
+                    'description' => (string) ($line['LineMemo'] ?? $journal['Memo'] ?? ''), 'cash_assignments' => $line['CashFlowAssignments'] ?? [],
+                    'company_id' => $member['company']->id, 'company' => $member['company']->company_code, 'source_id' => $member['source']->id];
+            }
+        }
+    }
+}

@@ -1,0 +1,55 @@
+{
+    "at": "2026-12-22T07:34:59+00:00",
+    "company_id": 3,
+    "source_id": 3,
+    "context": "global",
+    "query": {
+        "tab": "cash-flow",
+        "end_month": "2026-11",
+        "company_ids": [
+            3
+        ],
+        "currency": "IDR",
+        "target": "item:3:109:out",
+        "page": 1
+    },
+    "elapsed_seconds": 9.808,
+    "status": 202,
+    "result": {
+        "status": "PREPARING",
+        "code": null
+    },
+    "database": {
+        "queries": 318,
+        "milliseconds": 6779.83,
+        "slowest_query_fingerprints": {
+            "eff15901872a92bed81ee3fbd507fe66632ee058fdbfaf6682186d004c0b31d2": {
+                "count": 1,
+                "milliseconds": 4932.44,
+                "shape": "select r.sap_snapshot_id, COUNT(*) AS rows_count, MAX(r.id) AS last_id from `sap_snapshot_rows` as `r` inner join `sap_snapshots` as `p` on `p`.`id` = `r`.`sap_snapshot_id` where `p`.`sap_data_source_id` in (?) group by `r`.`sap_snapshot_id`"
+            },
+            "97250f6cc78abef3f0699defc607dcb08ae59e8fa8a6246272419da4f61652c1": {
+                "count": 1,
+                "milliseconds": 1015.43,
+                "shape": "select count(*) as `aggregate` from `evidence_read_generations` where `sap_data_source_id` in (?) and `module` = ?"
+            },
+            "b7aabe1ac715c1dcd215c775d17c784ddbba91860d188b9b4616040e41864c35": {
+                "count": 198,
+                "milliseconds": 257.88000000000005,
+                "shape": "select * from `sap_sync_runs` where `sap_sync_runs`.`id` = ? and `sap_sync_runs`.`environment` = ? limit 1"
+            },
+            "0048e3b56ce944e831afd7e7027b1877c7bc9fcfbf94ad8a10155c4440641a5f": {
+                "count": 1,
+                "milliseconds": 182.31,
+                "shape": "select * from `audit_events` where `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) and `action` in (?, ?) order by `sequence` asc"
+            },
+            "652de0b3cdc7493e60700cc207e19716a7c0e457e2fe47158535c28a7e86b445": {
+                "count": 6,
+                "milliseconds": 125.22,
+                "shape": "select * from `closing_automatic_facts` where `sap_data_source_id` = ? and `source_version` = ? order by `collected_at` desc, `id` desc limit 1"
+            }
+        }
+    },
+    "private_body": "closing-detail-timeout/pmi-global-after.json",
+    "sap_http_requests": 0
+}

@@ -1,0 +1,48 @@
+# Closing display recovery — 21 December 2026
+
+User request: diagnose and repair Closing that still does not display data at the existing local FAROS service. This is authorized maintenance within the existing phase; no phase, financial acceptance, role grant or business UAT advance.
+
+Scope and impact: Closing report/status/detail/COA trend; applied Global Source selection; existing display-worker and immutable SAP publication dependencies. Preserve mint Green Premium design, other modules, all original source/audit data and the sealed 18 December evidence. SAP remains read-only. PTI source remains deferred.
+
+Ownership before coding: this review, new `docs/evidence/closing/2026-12-21/display-01/` artifacts and `scripts/closing-display-recovery-*` diagnostics; only demonstrated necessary Closing service/controller/JavaScript/test hunks after inspection. Shared files receive narrowly scoped hunks only. Record preimages before runtime edits. Do not replace existing dirty work.
+
+Acceptance: reproduce a current failure with evidence; remove its specific cause; verify current authorized report/status and drill-down on available Production company data; test related source/permission/cutoff/integrity negatives and the repaired browser bootstrap if relevant. Transparently retain unknown mappings, PTI and missing official SAP comparison. No claim that technical READY equals Finance reconciliation.
+
+Rollback: reverse only this task's recorded hunks/new files; retain SAP snapshots, signed audit records, jobs and all financial history. No database rollback, queue purge, global cache flush, forced worker termination, lowered integrity or increased resource ceilings. No migration is planned. Baseline migration status: all 37 listed migrations Ran on current local runtime, including Closing and KMK additive migrations.
+
+## Findings and change
+
+The current listener8871 responds. The initial read-only state has no display backlog; existing source history is retained. MAP Production/source4/version4 produces complete Cash Flow for October and November. MAP November initial controller returns PREPARING; the existing worker publishes READY and the subsequent authorized read returns opening−8311710969.9100, net−1063656406.9100, adjustment0, closing−9375367376.8200. October opening−7245938978.6100/net−1065771991.3000/closing−8311710969.9100. These agree with the retained18December calculation baseline, not an independent official SAP report.
+
+Reproduced browser defect: the original observer stops at120000ms after23status GETs. A worker completing at180000ms can never update that page automatically. Before evidence preserves this exact failure. The new observer covers600seconds visible time/60polls, slowing from5to15seconds after120seconds; it retains explicit terminal timeout/context/network/worker messages. It does not extend any worker or resource limit. Sanitized worker codes are visible on failure.
+
+Closing additionally loads its own versioned JavaScript directly through the native control shell, instead of waiting for the shared static Bank/Weekly import tree. The actual module asset version is embedded in Blade. Native browser checks deliberately make the unrelated operations module unavailable and Closing still boots and refreshes. Other pages retain the original branch. No Green Premium stylesheet, layout, calculation, SAP interface, role/grant, schema, cache TTL or queue setting changed.
+
+## Evidence and limits
+
+Evidence directory: `docs/evidence/closing/2026-12-21/display-01/`. `preimages.json` and the matching private workspace preimages preserve the dirty baseline before runtime edits. Actual controller probes use the existing authorized local actor and real source; the existing display worker performs calculation. Probe HTTP transport is fenced against SAP calls. Browser uses sanitized actual Blade/native assets with controlled readiness/time on a separate temporary loopback asset fixture, never an authenticated Laravel browser login or a Finance UAT claim. Desktop1440/mobile390 screenshots inspected; no overflow or design change observed.
+
+Browser final checks include late READY, exact filters,10minute bound, explicit worker timeout code, context409, three network failures, versioned independent bootstrap, and native Terapkan Global replacing pending Closing with the actual ready markup through one mocked context POST. The latter is a fixture for source navigation only, not a business POST. Initial browser harness attempts failed because CDP globals were missing, navigation was checked before DOM load, and the harness reused a previous navigation; retained attempt logs and the corrected final suite distinguish these from product failures. The first state helper used a nonexistent snapshot created_at column; corrected to captured_at before producing the initial evidence. No failed diagnostic was counted as a passing product test.
+
+All-company Production selection still returns an immediate explicit PTI/SOURCE_MISSING prerequisite. PTI is user-deferred and is not silently removed. MAP P&L remains incomplete: November has21unmapped COA codes and an unproven journal type; October has24COA codes and the same type issue. The codes are retained in actual probe JSON for Finance review. Do not infer classification from account names. Cash Flow Unallocated remains visible and the loan account included by CashAccount=tYES still requires Finance review. Official SAP report reconciliation remains open. Automatic refresh recently recorded SAP_CONNECTION_TIMEOUT for PMI; retained snapshots are separate from live connection health. Cold preparation/cache expiry and source updates may still require worker time; the browser10minute horizon is not an SLA.
+
+## Focused validation
+
+- Closing feature61tests/607assertions PASS, including global apply/status/reload, detail/journal, exact arithmetic, source integrity, cutoff, permissions and cross-company negatives.
+- Related Global Source, Bank async display and selected Weekly source/display cases21tests/301assertions PASS. Total82unique backend cases/908assertions. Guarded Testing database only; no unrelated application sweep.
+- Final Closing browser31checks PASS; related native Weekly bootstrap28checks PASS. The final suite supersedes overlapping after-suite cases; before reproduction is not added to acceptance totals. Screenshot1440/390 and Global Apply use the native premium/control/module tree. Readiness transport/time is a labelled fixture.
+- PHP helpers parse. Node CLI is unavailable; both changed JavaScript modules are parsed/executed by native Chrome, with no Node check claim.
+- Listener login200, anonymous Closing302, changed JS assets200 and byte-equal to disk. No authenticated HTTP browser login claimed.
+- Prior sealed manifest still matches its receipt; all256manifest-listed artifacts inside the18December balance-evidence directory remain byte-identical. Three runtime files changed: Closing JavaScript, its versioned Blade attribute, and only the Closing branch in control-v3. Engine/config/migrations unchanged. Owned patch reverse check passes.
+
+Broader actual probes exposed a separate cold-history limitation: SMA reached CLOSING_PREPARATION_TIMEOUT at04:11:50UTC and PMI at04:20:06UTC, delaying the queued latest MAP refresh/detail. This is retained as an operational limitation, not an all-company readiness pass. Original-publication/history preparation and source re-publication can still be expensive. No worker limits, cache TTLs or integrity checks were weakened. The user identified MAP as the failing company; latest MAP output is observed after this queue before completing the recovery receipt.
+
+Finance actions are listed per actual MAP period/COA in `map-finance-blockers.csv`. They concern unproven P&L categories/journal types; no proposed category is silently applied. PTI source setup remains deferred. Official SAP report matching/financial approval remain open.
+
+Rollback: `owned.patch` reverses only the three runtime hunks and this task's marked manual/architecture additions. Remove only this task's new diagnostics/review/artifacts if desired; retain signed audit receipts and all existing financial/source/audit history. The handover append has a separate paired marker. No DB, env or worker rollback. HANDOVER_LOG.md contains preexisting mixed encoding; append bytes only, never normalize or overwrite it.
+
+Final runtime result and signed engineering receipt: `completion.json` and `delivery-manifest.json` in this evidence directory. These are created only after latest MAP returns READY; no Finance or UAT approval is implied.
+
+Latest actual result: MAP November refreshed report READY at04:20:51UTC, authorized controller observed04:20:55UTC in2.084seconds, no source issues, cfReady/cashReconciled=true. Report job2399 waited from04:14:46UTC, about365seconds including queue, within the new observer's600seconds. Earlier120second observer would have stopped before this result. Source4/version4/Production remains isolated; exact values match the earlier baseline. This is a local observation, not an SLA.
+
+Fresh managed MAP closing detail also READY:5952rows; report_total=filtered_total=−9375367376.8200; first-page subtotal−30504000.0000, matching the original stream. Signed audit10cad31a-ed8c-438a-9306-a3d872e6fa82 authenticates. Diagnostic793.475seconds includes queues behind SMA/PMI timeouts and an obsolete source-version job; it is not isolated MAP calculation time. No monitor/worker was forcibly terminated and no queued job removed. Native pending state, current report, original source and detail totals are therefore independently recorded without claiming official SAP report matching.

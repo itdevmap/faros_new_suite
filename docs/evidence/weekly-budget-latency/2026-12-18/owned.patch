@@ -1,0 +1,98 @@
+--- a/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
++++ b/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
+@@ -55,14 +55,25 @@
+             if(!Schema::hasTable($table))continue;
+             $columns=Schema::getColumnListing($table);$fields=array_values(array_intersect(['id','company_id','sap_data_source_id','environment','company_db','currency_code','is_active','is_holding','version','status','revision','content_hash','updated_at','completed_at','approved_at','transaction_date','approved_statement_snapshot_id','credit_amount','debit_amount','running_balance','reference_hash'],$columns));
+             if(in_array($table,['companies','bank_accounts','sap_data_sources'],true))$fields=$columns;
+-            $q=\App\Services\Sap\SapPublicationPurpose::nativeMetadata(DB::table($table),$table);if(in_array('company_id',$columns,true))$q->whereIn('company_id',$ids);
++            $q=\App\Services\Sap\SapPublicationPurpose::nativeMetadata(DB::table($table),$table);if($table==='companies')$q->whereIn('id',$ids);elseif(in_array('company_id',$columns,true))$q->whereIn('company_id',$ids);
+             if(in_array('environment',$columns,true))$q->where('environment',$r->input('environment',app()->environment('production')?'Production':'Testing'));
+             $hash=hash_init('sha256');foreach($q->orderBy('id')->select($fields)->cursor() as $row)hash_update($hash,json_encode((array)$row,JSON_THROW_ON_ERROR));$parts[$table]=hash_final($hash);
+         }
+-        $parts['generation']=['sap'=>\App\Services\Sap\SapPublicationPurpose::nativeGeneration(),'other'=>DB::table('evidence_read_generations')->where('module','<>','sap')->max('id')];
+-        $parts['gl_evidence']=DB::table('audit_events')->whereIn('company_id',$ids)->where('action','bank.gl_opening_completed')->max('sequence');
++        // Only this actor's permitted environment can contribute source evidence.
++        // Testing/other-company sync must not continuously supersede a Production build.
++        $sources=DB::table('sap_data_sources')->whereIn('company_id',$ids)->where('environment',$r->input('environment',app()->environment('production')?'Production':'Testing'))->pluck('id');
++        $parts['generation']=['sap'=>\App\Services\Sap\SapPublicationPurpose::nativeGeneration($sources),'other'=>DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$sources)->where('module','<>','sap')->max('id')];
++        if($tab!=='Budget Mingguan')$parts['gl_evidence']=DB::table('audit_events')->whereIn('company_id',$ids)->where('action','bank.gl_opening_completed')->max('sequence');
+         $rights=[];foreach(['working_capital.view','working_capital.plan','working_capital.submit','working_capital.review','working_capital.approve','working_capital.request_funding','working_capital.funding.approve','working_capital.export','working_capital.classify','ar.view','ap.view','admin.companies'] as $right)$rights[$right]=$access->companyIds($r->user(),$right);
+         $query=$r->only(['mode','tab','company','company_id','company_ids','source_id','environment','currency','bank_account_id','cutoff','week_start','invoice_module','search','open_status','match_status','due_from','due_to','invoice_page','case_id','version_id','selected_only','actual_from','actual_to','funding_page','actual_tx_page','drawer']);ksort($query);$context=$r->attributes->get('faros.context');
++        // These panes are local drawer navigation, not different financial data.
++        // Edit remains distinct because it prepares the invoice catalog.
++        if(($query['drawer']??null)!=='edit')unset($query['drawer']);
++        if(!in_array($tab,['Installments','InstallmentAP'],true)){
++            $query['cutoff']=$query['cutoff']??now('Asia/Jakarta')->toDateString();
++            $query['week_start']=$query['week_start']??\Carbon\CarbonImmutable::parse($query['cutoff'])->startOfWeek()->addWeek()->toDateString();
++        }
++        ksort($query);
+         if($tab==='Installments')$query['page']=(int)$r->input('page',1);
+         $files=[];foreach(array_merge(glob(app_path('Services/WorkingCapital/*.php')),[app_path('Http/Controllers/WeeklyWorkspaceController.php'),app_path('Http/Controllers/LoanScheduleController.php')]) as $file)$files[]=hash_file('sha256',$file);
+         return hash('sha256',json_encode([config('database.connections.mysql.database'),app()->environment(),$r->user()->id,$ids,$rights,$query,$context,$tab,$parts,$files,config('weekly_workspace')],JSON_THROW_ON_ERROR));
+--- a/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
++++ b/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
+@@ -40,7 +40,7 @@
+             return view('workspace.pages.weekly.pending',compact('definition','tab','environment','currency','cutoff','week','companies','accounts','selected','display')+['module'=>'working-capital','operational'=>true,'preview'=>['company'=>'Sesuai hak akses','as_of'=>$cutoff]]);
+         }
+         $liquidity=app(\App\Services\WorkingCapital\AccountLiquidity::class);$service=app(WeeklyPlanning::class);$positions=[];$forecasts=[];$warnings=[];$plans=[];
+-        foreach($accounts as $a){$positions[$a->id]=$service->balance($u,$a->id,$cutoff);$positions[$a->id]+=$liquidity->split($positions[$a->id]['balance'],$liquidity->designation($a));if($r->attributes->get('faros.weekly_prepare')&&$positions[$a->id]['status']!=='INVALID')$positions[$a->id]+=app(\App\Services\WorkingCapital\WeeklyBankDetails::class)->read($u,$a,$cutoff,$positions[$a->id]['balance']);try{$p=$service->current($a->id,$week);}catch(DomainException){$warnings[]='Bukti rencana salah satu rekening belum valid; rekening lain tetap ditampilkan.';continue;}if($p){$access->authorize($u,'working_capital.view',$p->company_id);$plans[$a->id]=$p;if($p->cutoff!==$cutoff){$warnings[]='Ada rencana dengan cut-off berbeda; revisi diperlukan sebelum digabung ke proyeksi.';continue;}try{$forecasts[$a->id]=$liquidity->forecast($service->forecast($u,$p),$liquidity->designation($a));}catch(DomainException){$warnings[]='Ada sumber rencana yang perlu diperbarui atau hak counterpart yang belum tersedia.';}}}
++        foreach($accounts as $a){$positions[$a->id]=$service->balance($u,$a->id,$cutoff);$positions[$a->id]+=$liquidity->split($positions[$a->id]['balance'],$liquidity->designation($a));if($tab!=='Budget Mingguan'&&$r->attributes->get('faros.weekly_prepare')&&$positions[$a->id]['status']!=='INVALID')$positions[$a->id]+=app(\App\Services\WorkingCapital\WeeklyBankDetails::class)->read($u,$a,$cutoff,$positions[$a->id]['balance']);try{$p=$service->current($a->id,$week);}catch(DomainException){$warnings[]='Bukti rencana salah satu rekening belum valid; rekening lain tetap ditampilkan.';continue;}if($p){$access->authorize($u,'working_capital.view',$p->company_id);$plans[$a->id]=$p;if($p->cutoff!==$cutoff){$warnings[]='Ada rencana dengan cut-off berbeda; revisi diperlukan sebelum digabung ke proyeksi.';continue;}try{$forecasts[$a->id]=$liquidity->forecast($service->forecast($u,$p),$liquidity->designation($a));}catch(DomainException){$warnings[]='Ada sumber rencana yang perlu diperbarui atau hak counterpart yang belum tersedia.';}}}
+         $plan=$account?($plans[$account->id]??null):null;try{$case=isset($f['case_id'])?$service->read($u,$f['case_id']):($tab==='Saldo Cut-off'&&$account?$service->current($account->id,$week,'cutoff_plan'):$plan);}catch(DomainException){abort(409,'Sumber atau bukti rencana berubah. Muat ulang tanpa pilihan dokumen lama, lalu periksa konfigurasi rekening/sumber.');}
+         if($case&&($case->week_start!==$week||$case->cutoff!==$cutoff)){
+             if(isset($f['case_id']))abort(404);
+@@ -64,8 +64,8 @@
+         $baseline=null;$actual=null;
+         if($account){$baseline=isset($f['version_id'])?$snapshots->firstWhere('id',$f['version_id']):$snapshots->firstWhere('bank_account_id',$account->id);if(isset($f['version_id']))abort_unless($baseline&&$baseline->bank_account_id===$account->id,404);}
+         if($baseline&&$tab==='Budget vs Actual'){try{$actual=app(WeeklyActual::class)->read($u,$baseline);}catch(DomainException){$warnings[]='Actual belum memenuhi bukti bank/klasifikasi yang dibutuhkan.';}}
+-        $actualTransactions=$account?\App\Models\BankTransaction::where('bank_account_id',$account->id)->where('environment',$environment)->where('currency_code',$currency)->whereBetween('transaction_date',[$f['actual_from']??$week,$f['actual_to']??min(C::parse($week)->addDays(6)->toDateString(),now('Asia/Jakarta')->toDateString())])->orderBy('transaction_date')->paginate(20,['id','transaction_date','debit_amount','credit_amount'],'actual_tx_page')->withQueryString():null;
+-        $actualCases=$account?CashWorkflow::where('kind','weekly_actual')->where('bank_account_id',$account->id)->where('week_start',$week)->where('cutoff',$cutoff)->orderByDesc('revision')->limit(100)->get():collect();
++        $actualTransactions=$account&&$tab==='Budget vs Actual'?\App\Models\BankTransaction::where('bank_account_id',$account->id)->where('environment',$environment)->where('currency_code',$currency)->whereBetween('transaction_date',[$f['actual_from']??$week,$f['actual_to']??min(C::parse($week)->addDays(6)->toDateString(),now('Asia/Jakarta')->toDateString())])->orderBy('transaction_date')->paginate(20,['id','transaction_date','debit_amount','credit_amount'],'actual_tx_page')->withQueryString():null;
++        $actualCases=$account&&$tab==='Budget vs Actual'?CashWorkflow::where('kind','weekly_actual')->where('bank_account_id',$account->id)->where('week_start',$week)->where('cutoff',$cutoff)->orderByDesc('revision')->limit(100)->get():collect();
+         foreach($actualCases as $entry)app(CashEvidence::class)->workflow($entry);
+         $funding=CashWorkflow::where('kind','holding_leg')->whereIn('company_id',$ids)->whereIn('counterparty_company_id',$ids)->where('environment',$environment)->where('currency_code',$currency)->where('week_start',$week)->where('cutoff',$cutoff)->where(fn($q)=>$q->whereIn('company_id',$selected)->orWhereIn('counterparty_company_id',$selected))->orderByDesc('created_at')->paginate(20,['*'],'funding_page')->withQueryString();
+         foreach($funding as $leg)app(CashEvidence::class)->workflow($leg);
+--- a/faros-app/tests/Feature/WeeklySingleTabTest.php
++++ b/faros-app/tests/Feature/WeeklySingleTabTest.php
+@@ -139,6 +139,42 @@
+         $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
+     }
+ 
++    public function test_prepared_budget_reuses_read_drawers_without_loading_gl_but_keeps_edit_separate():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        $this->mock(\App\Services\WorkingCapital\WeeklyBankDetails::class)->shouldNotReceive('read');
++        \Illuminate\Support\Facades\Queue::fake();
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
++        foreach(['opening','receipt','payment','projection','surplus','need'] as $drawer){
++            $this->getJson($this->url(['drawer'=>$drawer]))->assertOk()->assertJsonPath('status','READY');
++        }
++        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
++        $this->getJson($this->url(['drawer'=>'edit']))->assertOk()->assertJsonPath('status','PREPARING');
++        $this->assertCount(2,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
++        $this->getJson($this->url(['invoice_module'=>'ap']))->assertOk()->assertJsonPath('status','PREPARING');
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_prepared_budget_ignores_unrelated_generations_but_invalidates_own_source():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        \Illuminate\Support\Facades\Queue::fake();
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
++        $other=$this->source->replicate();$other->environment='Production';$other->credential_reference='SYNTHETIC_BUDGET_OTHER_ENV';$other->save();
++        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$other->id,'module'=>'ar']);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
++        $security=app(SecurityAdministration::class);
++        $company=$security->company($this->admin,['company_code'=>'UNRELATED_BUDGET_QA','company_name'=>'Synthetic unauthorized company']);
++        $hidden=$this->source->replicate();$hidden->company_id=$company->id;$hidden->company_db='SYNTHETIC_BUDGET_OTHER_COMPANY';$hidden->credential_reference='SYNTHETIC_BUDGET_OTHER_COMPANY';$hidden->save();
++        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$hidden->id,'module'=>'ap']);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
++        DB::table('evidence_read_generations')->insert(['sap_data_source_id'=>$this->source->id,'module'=>'ar']);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        Http::assertNothingSent();
++    }
++
+     public function test_thirteen_authorized_companies_sixty_one_accounts_and_visual_read_fixture():void
+     {
+         $security=app(SecurityAdministration::class);$members=[$this->account->company_id];

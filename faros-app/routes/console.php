@@ -99,6 +99,7 @@ Artisan::command('faros:sap:recover-stale', function () {
     $this->info('Stale runs marked failed; retry with a new period request key.');
 });
 Schedule::command('faros:sap:recover-stale')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('faros:closing:sync --due')->everyFiveMinutes()->withoutOverlapping();
 
 Artisan::command('faros:gmail:enqueue', function () {
     MailboxConnection::where('is_active', true)->where('schedule_enabled', true)->get()->each(function ($c) {

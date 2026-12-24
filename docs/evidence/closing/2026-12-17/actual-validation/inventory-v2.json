@@ -1,0 +1,117 @@
+{
+    "at": "2026-12-17T12:08:16+00:00",
+    "companies": [
+        {
+            "id": 4,
+            "company": "MAP",
+            "sources": [
+                {
+                    "id": 4,
+                    "environment": "Production",
+                    "company_db": "MAP",
+                    "version": 4
+                }
+            ]
+        },
+        {
+            "id": 3,
+            "company": "PMI",
+            "sources": [
+                {
+                    "id": 3,
+                    "environment": "Production",
+                    "company_db": "PMI",
+                    "version": 4
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "company": "PTI",
+            "sources": []
+        },
+        {
+            "id": 1,
+            "company": "SMA",
+            "sources": [
+                {
+                    "id": 1,
+                    "environment": "Testing",
+                    "company_db": "SMA",
+                    "version": 3
+                },
+                {
+                    "id": 2,
+                    "environment": "Production",
+                    "company_db": "SMA",
+                    "version": 4
+                }
+            ]
+        }
+    ],
+    "permissions": [
+        {
+            "code": "closing.cash_flow.view",
+            "label": "closing.cash_flow.view",
+            "is_global": false
+        },
+        {
+            "code": "closing.coa_trend.view",
+            "label": "closing.coa_trend.view",
+            "is_global": false
+        },
+        {
+            "code": "closing.detail.view",
+            "label": "closing.detail.view",
+            "is_global": false
+        },
+        {
+            "code": "closing.profit_loss.view",
+            "label": "closing.profit_loss.view",
+            "is_global": false
+        },
+        {
+            "code": "closing.view",
+            "label": "closing.view",
+            "is_global": false
+        }
+    ],
+    "role_permissions": [
+        {
+            "role": "super_user",
+            "permission": "closing.cash_flow.view"
+        },
+        {
+            "role": "super_user",
+            "permission": "closing.coa_trend.view"
+        },
+        {
+            "role": "super_user",
+            "permission": "closing.detail.view"
+        },
+        {
+            "role": "super_user",
+            "permission": "closing.profit_loss.view"
+        },
+        {
+            "role": "super_user",
+            "permission": "closing.view"
+        }
+    ],
+    "sbu_limit": "FAROS Company master is the Closing SBU scope. Journal CostingCode1..5 exist, but no verified SAP dimension-to-SBU report mapping was found. No dimension consolidation asserted.",
+    "financial_approval": false,
+    "reconciliation": {
+        "rows": 1433,
+        "counts": {
+            "MATCHED": 0,
+            "MISMATCH": 0,
+            "UNMAPPED": 671,
+            "DATA NOT AVAILABLE": 727,
+            "NEED CONFIRMATION": 35
+        },
+        "csv_sha256": "19818f8d8d3de1e98f3799ee371ec5c9c17120ff132e42ec88bf19074dcbb086",
+        "official_exports_available": false,
+        "consolidation": "No consolidated financial result accepted; incomplete mappings/source/currency; no intercompany elimination."
+    },
+    "audit_id": "2ae4c7ea-2208-4eb2-b10e-42f1258eebcc"
+}

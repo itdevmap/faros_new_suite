@@ -1,0 +1,55 @@
+PHPUnit 12.5.44 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.5.10
+Configuration: C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml
+
+......................EE..............                            38 / 38 (100%)
+
+Time: 00:27.793, Memory: 72.00 MB
+
+There were 2 errors:
+
+1) Tests\Feature\ClosingReportTest::test_native_generation_uses_parent_namespace_and_retains_storage_update_invalidation
+Illuminate\Database\QueryException: SQLSTATE[45000]: <<Unknown error>>: 1644 Immutable evidence; only registered storage transition permitted (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: update `sap_snapshot_rows` set `payload` = FAROS:EPV1:bc5f29a1db5a64e21b435828b41a059a1517ff371d2b7ee031f04a228b08964d where `id` = 281976)
+
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:621
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4391
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php:571
+
+Caused by
+PDOException: SQLSTATE[45000]: <<Unknown error>>: 1644 Immutable evidence; only registered storage transition permitted
+
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:633
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:853
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:621
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4391
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php:571
+
+2) Tests\Feature\ClosingReportTest::test_closing_purpose_marker_survives_run_relabel_and_native_generations_are_append_only
+Illuminate\Database\QueryException: SQLSTATE[45000]: <<Unknown error>>: 1644 Immutable evidence; only registered storage transition permitted (Connection: mysql, Host: 127.0.0.1, Port: 3307, Database: faros_phase01_testing, SQL: update `sap_snapshot_rows` set `payload` = FAROS:EPV1:3333a0cdbe2ba6305fb34b0e1f599bb82c212b55db541f390238d19d8c840056 where `id` = 282094)
+
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:621
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4391
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php:593
+
+Caused by
+PDOException: SQLSTATE[45000]: <<Unknown error>>: 1644 Immutable evidence; only registered storage transition permitted
+
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:633
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:853
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:621
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:573
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4391
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php:593
+
+ERRORS!
+Tests: 38, Assertions: 396, Errors: 2.

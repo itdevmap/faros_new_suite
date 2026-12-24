@@ -1,0 +1,86 @@
+# Closing reports — implemented read architecture
+
+User-authorized new Closing menu, 17 December 2026. Existing Laravel/Blade/mint sidebar and read-only SAP publication are retained. No new table, column, index or relationship; 38 migrations remain the baseline. Five additive company-scoped permission definitions, no automatic user/role grants. See [manual](../guides/CLOSING.md) and [scope](../reviews/CLOSING_SCOPE_20261217.md).
+
+```mermaid
+flowchart LR
+  S[SAP Service Layer existing GET-only sync] --> R[SapSyncRun completed]
+  R --> P[SapSnapshot + immutable SapSnapshotRows]
+  A[Signed sync.completed / sync.coverage] --> P
+  UI[Closing filters and tab] --> ACL[ClosingAccess + global source + company grants]
+  ACL --> V[ClosingDisplay dependency version]
+  V --> C[Actor/filter/source bound encrypted file cache]
+  C -->|cold| Q[Unique WarmClosingDisplay / existing display queue]
+  Q --> ACL2[Fresh permissions and namespace]
+  ACL2 --> E[Original SnapshotEvidence readIntegrity]
+  P --> E
+  E --> L[Stream exact journal lines / verified COA and report profiles]
+  L --> M[Exact decimal statements / margins / COA series]
+  M --> C
+  C --> UI
+  M --> D[Server-paged detail / whole search total / page subtotal]
+  D --> J[Read-only source journal]
+  UI --> AUD[Sanitized signed access/denial audit]
+```
+
+Existing data relationships: Company 1:N SapDataSource; source 1:N SapSyncRun and SapSnapshot; snapshot 1:N SapSnapshotRow; signed publication/coverage AuditEvent references snapshot. User/Role/Permission plus user_company_access enforce each company. Existing evidence_read_generations tracks original source/storage transitions for display invalidation; no new business entity. There is no Closing-to-SAP business write route.
+
+`ClosingSource` refuses ambiguous source, partial period/collection coverage, source version drift, unknown report currency, row hash/namespace mismatch, duplicate journals/line IDs, invalid dates and missing account identities. It authenticates the complete original publication before streaming only COA and JE payloads. Negative debit/credit reversals retain original signs. No invoice/payment join adds a second journal contribution.
+
+`ClosingReport` uses declared P&L groups and source-qualified CF assignment items. Consolidation keys are explicit; native identities never merge from matching names. Account hierarchy totals include children once, while group totals aggregate direct postings once. An incomplete selected member prevents an all-scope statement/total from becoming a misleading zero. Balance-account series require complete history; P&L series use period movements. Missing denominator stays null.
+
+`ClosingDetail` rebuilds the same report context, authenticates source, validates selected COA/month/company, and checks full detail sum against report/group/account/point before returning any page. Search does not change report total. Page size20, max20selectedCOA, max24months. Native journal view rechecks company/source/environment and detail permission. No raw payload/PII is placed in audit or browser state; authorized detail alone receives relevant partner/reference fields.
+
+`ClosingDisplay` uses the existing installed immutable schema and storage-transition guard contract from DashboardVersionGuards; older schemas use full BankDisplayReadScope fingerprints. Each read rechecks current access before cache lookup. Source/run/publication identities, generation, company master, exact filters, profile and source-currency config, implementation/reader hashes and runtime database identity bind encrypted cached output. Worker rechecks version and permission before publication; superseded output is discarded. 8MiB JSON maximum,900second TTL,60second failure TTL,570second build lock,540second job timeout,600second uniqueness. Existing worker queue timeout/retry policy must remain larger than job timeout. No long transaction/audit lock is held throughout calculation.
+
+Cold HTTP GET never performs the full data scan when async is enabled. Report polling returns status only. Detail/journal returns202 until verified output is ready. Browser has bounded GET-only polling and loading/error/empty states. No POST/reconciliation/approval/source-sync action is replayed.
+
+Remaining acceptance boundary: complete source-specific P&L template mapping, direct cash-flow assignment interpretation and official SAP report samples. The latest user instruction supplies provisional Profit=Revenue, Cost=COGS and direct method; it does not establish the remaining accounts or assignments. Native custom UDF presence is not semantic proof. No legal consolidation or FX conversion. Fixtures demonstrate technical contracts only; canonical business UAT is unchanged.
+
+User clarification received during implementation: TableID AACT and OACT, aliases AA_CF_OPERASIONAL / AA_CF_INVESTASI / AA_CF_PENDANAAN / AA_LB_PROFIT / AA_LB_COST. All five corresponding `U_` fields exist in retained COA from all four active sources, with Y/N values. `ClosingUdf` preserves true/false/unknown separately, rejects unexpected values, and exposes master classification facts in COA choices without assigning an unverified financial formula. AACT is recorded as user-provided provenance, not treated as a Service Layer endpoint. `U_AA_GROUP_CF` identifiers remain opaque until their report meaning is proved. Actual native revenue enum is `at_Revenues`, verified by inventory and used in reader/fixtures; the initial synthetic `at_Income` assumption was corrected. No business output from that initial assumption is certified.
+
+
+## Provisional configurable definition ? 17 December 2026 follow-up
+
+`ClosingDefinition` resolves deployment `closing.defaults` and whole source-specific overrides. Stored override identity is validated before merging; source version/environment/CompanyDB drift cannot be repaired by defaults. User-confirmed rules map `pl_profit=true` to revenue and `pl_cost=true` to COGS, credit-minus-debit contribution, movement basis. Rules can be replaced or disabled per source; explicit account mappings take priority. Both Y flags without explicit resolution fail with `REPORT_UDF_PNL_CONFLICT`; N/missing never imply an operating/tax group. Unclassified posted native P&L accounts keep the statement incomplete. The resolved account mapping is materialized once for report and detail parity.
+
+No relationship or schema change. Revised dependency: `closing.defaults + exact-source profile -> ClosingDefinition -> ClosingSource.accounts/profile -> ClosingReport/ClosingDetail`. Cash Flow dictionary separates `method=direct` from `allocation=native_assignments`, method-reference from assignment-evidence-reference. A method choice alone cannot identify cash accounts or establish allocation fields/IDs. Legacy native_assignments method normalizes to direct for compatibility; unsupported method/allocation and invalid duplicate cash-account/sign/item definitions fail closed. No new SAP query or inferred allocation.
+
+Definition dictionary: `revision` nonempty change identifier; `status` provisional/configured (not approval); `pl_rules[flag]` exact master fact => group/sign; `accounts[Code]` explicit override including null pl_group to keep an account unclassified. `sources.definition_checksum` binds the full resolved profile (including account signs) in existing access audit checksums, while UI shows revision/status/rules. Display versions already bind all configuration; resolver code hash is now included. Configuration management remains the application's deployment process, not a new finance entity or permission bypass. Initial sealed evidence and finance/UAT state are preserved.
+
+
+## Readiness repair ? 17 December 2026
+
+New `ClosingSelection` centralizes the original company/source/environment/CompanyDB/version/profile/currency/period checks. It reads metadata only and is reused by both `ClosingSource.load` and the pre-queue check in `ClosingDisplay.read`. After fresh authorization, a blocked statement returns an incomplete report with null figures and explicit per-company issues without payload reads, queue dispatch or worker ensure. Partial trends retain original async behavior while any member is eligible; an entirely blocked trend returns its reasons immediately. Detail/journal do not enqueue a known unavailable statement; existing controllers map the domain error to409/404. Cached results cannot bypass this fresh metadata check; authorization still precedes it. Source evidence is never marked verified by this path.
+
+Relationship extension (no schema change): `ClosingAccess -> ClosingSelection -> incomplete reasons/UI`, or, when eligible, `versioned encrypted async preparation -> ClosingSource -> same ClosingSelection -> original SnapshotEvidence + exact lines -> financial engine`. Resolver code is included in the display dependency hash. No finance/role/company grants, worker/supervisor, lease or SAP query policy was changed. Original worker recycles its display child after each job; no busy process needs killing or queue purging.
+
+UI dictionary: `display.prerequisites_incomplete=true` means a metadata blocker was found, while `display.status=READY` means the UI response is available, not that a financial report is accepted; report.plReady/cfReady remain false. `issues[].company/code` retain machine facts, translated by ClosingSelection.message. Error/worker-unavailable/poll-limit outcomes stop the skeleton and expose retry guidance. Readiness adds no persistent record/table; existing viewed/detail_unavailable audit and signed engineering completion cover this change.
+
+
+## Actual metadata and validation ? 17 December 2026
+
+No schema/migration or relationship changes. New service dictionary: ClosingMetadataAudit parses safe EDMX (no DTD/entities/network) and records entity/type/default/enum availability; ClosingSapMetadataReader performs bounded GET-only UDF/item reads after global SAP-manage and company Closing rights, repeating authorization/identity checks. SapPolicy adds exactly UserFieldsMD/CashFlowLineItems collection GET, outside sap.objects sync registry. No arbitrary SQLQueries/action or business write capability.
+
+ClosingActualAudit authenticates full retained publication and each namespace/hash, then produces exact per-account ledger and separate P&L ledger with confirmed journal policy. P&L nonzero posting counts are retained even if monthly net cancels; closing/reversal cancellation cannot hide an unmapped account. Code fallback for null/empty COA Name records name_missing without changing identity or amounts. ClosingCashTransfers recognizes only complete balanced journals wholly between explicitly configured distinct cash accounts. Report/detail share the same exclusion; mixed or unproven transfers remain subject to assignment validation. Display dependency code includes this helper.
+
+Definition dictionary extension: pl_journals.excluded_original_types is an explicit list of OriginalJournal enum strings; evidence_reference is mandatory when excluding types. User confirmed ttClosingBalance exclusion and SBU per CompanyDB. P&L current/prior/groups/KPI/detail share includePnlLine; relevant unknown OriginalJournal fails P&L readiness. GL trends and CF do not inherit the P&L exclusion. Every config change invalidates existing display dependency versions.
+
+ClosingReportComparison dictionary: context binds company/source/version/environment/CompanyDB, currency, period, report/template, date/amount/sign basis, closing/reversal/dimensions/precision, definition checksum and snapshot/capture. Original export bytes must hash to provenance.original_sha256; report name/export date/file name/Finance reference required. Monetary differences use exact 4 decimals, percent 8, zero tolerance. Five statuses only: MATCHED/MISMATCH/UNMAPPED/DATA NOT AVAILABLE/NEED CONFIRMATION. Missing or provisional evidence cannot certify a match. Comparison and configuration status do not confer finance approval. No external-export import UI/schema is introduced.
+
+```mermaid
+flowchart LR
+  SL[SAP existing Service Layer] -->|GET schema/UDF/items| MA[Authorized metadata audit]
+  P[Signed retained snapshot + coverage] --> A[ClosingActualAudit]
+  J[Confirmed P&L journal policy] --> A
+  J --> R[ClosingReport and ClosingDetail]
+  P --> R
+  A --> V[Source-bound audit evidence]
+  R --> V
+  X[Official SAP export + identical parameters] --> C[ClosingReportComparison]
+  V --> C
+  C --> S[Five reconciliation statuses]
+  MA --> V
+```
+
+Evidence artifact relationships: encrypted private UUID -> authenticated append-only audit checksum -> sanitized diagnostics/CSV manifest. No new persistent tables; no finance/source/role mutations. See actual validation handover for unavailable AACT history/templates, unfilled assignments, incomplete opening history and external-report requirements.

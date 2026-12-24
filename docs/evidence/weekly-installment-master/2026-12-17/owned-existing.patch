@@ -1,0 +1,196 @@
+diff --git a/faros-app/app/Services/WorkingCapital/WeeklyPlanning.php b/faros-app/app/Services/WorkingCapital/WeeklyPlanning.php
+index 607a1a8..11325c7 100644
+--- a/faros-app/app/Services/WorkingCapital/WeeklyPlanning.php
++++ b/faros-app/app/Services/WorkingCapital/WeeklyPlanning.php
+@@ -14,7 +14,7 @@
+ /** Versioned weekly planning only. No posting, reconciliation or source rewriting. */
+ class WeeklyPlanning
+ {
+-    public const KINDS=['weekly_plan','cutoff_plan','holding_leg','weekly_actual'];
++    public const KINDS=['weekly_plan','cutoff_plan','holding_leg','weekly_actual','loan_schedule'];
+     public function __construct(private WeeklyInvoiceCatalog $catalog){}
+     public function account(User $u,int $id,string $permission='working_capital.view'):BankAccount
+     {
+@@ -53,10 +53,11 @@ public function read(User $u,string $id):CashWorkflow
+     public function save(User $u,string $kind,array $input):CashWorkflow
+     {
+         if(!in_array($kind,self::KINDS,true))throw new DomainException('WEEKLY_KIND_INVALID');
++        if($kind==='loan_schedule')return app(LoanSchedules::class)->save($u,$input);
+         $d=Validator::make($input,[
+             'bank_account_id'=>'required|integer|min:1','week_start'=>'required|date_format:Y-m-d','cutoff'=>'required|date_format:Y-m-d|before_or_equal:'.C::now('Asia/Jakarta')->toDateString(),'base_id'=>'nullable|uuid','request_key'=>'required|uuid','reason'=>'required|string|min:3|max:500',
+             'revision'=>'sometimes|boolean','confirmed'=>'sometimes|boolean','minimum_cash'=>'nullable|string|max:64','selections'=>'sometimes|array|max:500','selections.*.module'=>['required',Rule::in(['ar','ap'])], 'selections.*.id'=>'required|uuid','selections.*.run_id'=>'required|uuid','selections.*.amount'=>'required|string|max:64','selections.*.date'=>'required|date_format:Y-m-d','selections.*.probability'=>'required|integer|between:0,100','selections.*.priority'=>['required',Rule::in(['High','Normal','Low'])],'selections.*.pic'=>'nullable|string|max:100','selections.*.note'=>'nullable|string|max:500',
+-            'expenses'=>'sometimes|array|max:100','expenses.*.id'=>'nullable|uuid|distinct','expenses.*.category'=>['required',Rule::in(array_keys(config('weekly_workspace.categories')))],'expenses.*.description'=>'required|string|max:250','expenses.*.amount'=>'required|string|max:64','expenses.*.date'=>'required|date_format:Y-m-d','expenses.*.priority'=>['required',Rule::in(['High','Normal','Low'])],'expenses.*.payee'=>'nullable|string|max:150','expenses.*.pic'=>'nullable|string|max:100','expenses.*.note'=>'nullable|string|max:500','expenses.*.ap_reference'=>'prohibited','expenses.*.invoice_key'=>'prohibited','expenses.*.module'=>'prohibited','expenses.*.non_ap'=>'required|accepted',
++            'expenses'=>'sometimes|array|max:100','expenses.*.id'=>'nullable|uuid|distinct','expenses.*.category'=>['required',Rule::in(array_keys(config('weekly_workspace.categories')))],'expenses.*.description'=>'required|string|max:250','expenses.*.amount'=>'required|string|max:64','expenses.*.date'=>'required|date_format:Y-m-d','expenses.*.priority'=>['required',Rule::in(['High','Normal','Low'])],'expenses.*.payee'=>'nullable|string|max:150','expenses.*.pic'=>'nullable|string|max:100','expenses.*.note'=>'nullable|string|max:500','expenses.*.schedule_snapshot_id'=>'nullable|uuid','expenses.*.installment_id'=>'nullable|uuid','expenses.*.loan_contract_id'=>'nullable|uuid','expenses.*.ap_reference'=>'prohibited','expenses.*.invoice_key'=>'prohibited','expenses.*.module'=>'prohibited','expenses.*.non_ap'=>'required|accepted',
+             'target_account_id'=>'nullable|integer|min:1','pool_id'=>'nullable|uuid','leg'=>['nullable',Rule::in(['contribution','distribution'])],'mechanism'=>['nullable',Rule::in(['intercompany_loan','cash_pooling','capital_contribution'])],'policy_reference'=>'nullable|string|max:100','amount'=>'nullable|string|max:64','date'=>'nullable|date_format:Y-m-d','plan_snapshot_id'=>'nullable|uuid','transaction_id'=>'nullable|uuid','line_key'=>'nullable|string|max:180',
+         ])->validate();
+         if($kind==='weekly_plan'){
+@@ -88,7 +89,7 @@ public function save(User $u,string $kind,array $input):CashWorkflow
+                     $amount=D::of($line['amount'],negative:false);$this->date($line['date'],$d['week_start']);if(D::cmp($amount,'0')<=0||D::cmp($amount,$item['outstanding'])>0)throw new DomainException('CASH_PLAN_CAPACITY_EXCEEDED');
+                     $data['selections'][]=$item+['amount'=>$amount,'date'=>$line['date'],'probability'=>$line['module']==='ap'?100:(int)$line['probability'],'priority'=>$line['priority'],'pic'=>$line['pic']??'','note'=>$line['note']??''];
+                 }
+-                $data['expenses']=[];foreach($d['expenses']??[] as $expense){if(isset($expense['ap_reference'])||isset($expense['invoice_key']))throw new DomainException('WEEKLY_AP_EXPENSE_DUPLICATE');$this->date($expense['date'],$d['week_start']);$expense['amount']=D::of($expense['amount'],negative:false);if(D::cmp($expense['amount'],'0')<=0)throw new DomainException('WEEKLY_EXPENSE_INVALID');$expense['id']=$expense['id']??(string)Str::uuid();$data['expenses'][]=array_intersect_key($expense,array_flip(['id','category','description','amount','date','priority','payee','pic','note','non_ap']));}
++                $data['expenses']=[];foreach($d['expenses']??[] as $expense){if(isset($expense['ap_reference'])||isset($expense['invoice_key']))throw new DomainException('WEEKLY_AP_EXPENSE_DUPLICATE');$this->date($expense['date'],$d['week_start']);$expense['amount']=D::of($expense['amount'],negative:false);if(D::cmp($expense['amount'],'0')<=0)throw new DomainException('WEEKLY_EXPENSE_INVALID');$expense['id']=$expense['id']??(string)Str::uuid();if(!empty($expense['schedule_snapshot_id'])||!empty($expense['installment_id'])||!empty($expense['loan_contract_id'])||in_array($expense['category'],['installment','leasing'],true))$expense=app(LoanSchedules::class)->expense($u,$a,$expense,$d['cutoff']);$data['expenses'][]=array_intersect_key($expense,array_flip(['id','category','description','amount','date','priority','payee','pic','note','non_ap','schedule_snapshot_id','installment_id','loan_contract_id']));}
+                 $data['receipts']=$d['receipts']??[];
+                 $restricted=array_key_exists('restricted_cash',$d)?$d['restricted_cash']:($old?->payload['data']['restricted_cash']??null);
+                 $data['restricted_cash']=$restricted===null?null:D::of($restricted,negative:false);
+@@ -109,7 +110,7 @@ public function save(User $u,string $kind,array $input):CashWorkflow
+             $n=['id'=>(string)Str::uuid(),'kind'=>$kind,'company_id'=>$a->company_id,'counterparty_company_id'=>$kind==='holding_leg'?$data['target_company_id']:null,'bank_account_id'=>$a->id,'sap_data_source_id'=>$a->sap_data_source_id,'environment'=>$a->environment,'company_db'=>$source->company_db,'currency_code'=>$a->currency_code,'week_start'=>$d['week_start'],'cutoff'=>$d['cutoff'],'revision'=>$revision,'revision_of_id'=>$old?->id,'maker_id'=>$u->id,'request_key'=>$key];
+             $p=['namespace'=>$n,'data'=>$data,'request_hash'=>$requestHash];$w=CashWorkflow::create($n+['status'=>'draft','version'=>1,'payload'=>$p,'content_hash'=>app(SnapshotEvidence::class)->hash($p)]);
+             app(AuditTrailService::class)->append('working_capital','cash.created','cash_workflow',$w->id,$u->id,$a->company_id,after:['checksum'=>$w->content_hash,'version'=>1,'status'=>'draft','reason_code'=>'WEEKLY_WORKSPACE_DRAFT']);app(ApprovalPolicy::class)->bind($w,$u);
+-            if($kind==='weekly_plan'){$this->capacity($u,$w);app(WeeklyManualReceipts::class)->capacity($u,$a,$w);}if($kind==='weekly_actual')app(WeeklyActualLink::class)->validate($u,$w);return $w;
++            if($kind==='weekly_plan'){$this->capacity($u,$w);app(WeeklyManualReceipts::class)->capacity($u,$a,$w);app(LoanSchedules::class)->capacity($u,$w);}if($kind==='weekly_actual')app(WeeklyActualLink::class)->validate($u,$w);return $w;
+         },3);
+     }
+     private function date(string $date,string $week):void { if($date<$week||$date>C::parse($week)->addDays(6)->toDateString())throw new DomainException('WEEKLY_DATE_OUTSIDE_WEEK'); }
+@@ -169,15 +170,16 @@ public function transition(User $u,string $id,string $action,int $version,string
+         $w=$this->read($u,$id);$fundingAuthority=$w->kind==='holding_leg'||($w->kind==='weekly_actual'&&$w->payload['data']['actual_type']==='funding');$permission=$action==='withdraw'?'working_capital.'.match($w->kind){'holding_leg'=>'request_funding','weekly_actual'=>'classify',default=>'plan'}:'working_capital.'.($action==='approve'&&$fundingAuthority?'funding.approve':($action==='return'?'review':$action));$companies=$w->payload['data']['company_ids'];
+         return DB::transaction(function()use($u,$w,$action,$version,$comment,$permission,$companies){
+             $this->permissions($u,$companies,$permission,true);SapDataSource::whereIn('company_id',$companies)->orderBy('id')->lockForUpdate()->get();BankAccount::whereIn('company_id',$companies)->orderBy('id')->lockForUpdate()->get();$w=CashWorkflow::whereKey($w->id)->lockForUpdate()->firstOrFail();$this->master($w,$u);
+-            if($w->version!==$version)throw new DomainException('CASH_STALE_VERSION');if(in_array($w->kind,['holding_leg','weekly_actual'],true)?CashWorkflow::where('revision_of_id',$w->id)->exists():$this->current($w->bank_account_id,$w->week_start,$w->kind)?->id!==$w->id)throw new DomainException('CASH_REVISION_STALE');
++            if($w->version!==$version)throw new DomainException('CASH_STALE_VERSION');if($w->kind==='loan_schedule')app(LoanSchedules::class)->assertCurrent($w);elseif(in_array($w->kind,['holding_leg','weekly_actual'],true)?CashWorkflow::where('revision_of_id',$w->id)->exists():$this->current($w->bank_account_id,$w->week_start,$w->kind)?->id!==$w->id)throw new DomainException('CASH_REVISION_STALE');
+             $expected=['submit'=>['draft'],'review'=>['submitted'],'approve'=>['reviewed'],'return'=>['submitted','reviewed'],'withdraw'=>['draft','changes_requested']];if(!in_array($w->status,$expected[$action],true))throw new DomainException('WEEKLY_STATUS_INVALID');
+             if(in_array($action,['submit','withdraw'],true)&&$w->maker_id!==$u->id)throw new DomainException('CASH_MAKER_REQUIRED');
+             if(in_array($action,['review','return','approve'],true)&&app(TestingWorkflowAccess::class)->overlaps($u,$w->environment,$w->company_id,$action==='approve'?[$w->maker_id,$w->reviewer_id]:[$w->maker_id],$companies))throw new DomainException('CASH_SEPARATION_REQUIRED');
+             if(in_array($action,['return','withdraw'],true)&&mb_strlen(trim($comment))<3)throw new DomainException('WEEKLY_REJECTION_COMMENT_REQUIRED');
+             if($action!=='withdraw')app(ApprovalPolicy::class)->enforce($w,$u,$action==='submit'?'preparer':($action==='approve'?'approver':'reviewer'));
+             if(!in_array($action,['return','withdraw'],true)){
+-                $proof=$this->balance($u,$w->bank_account_id,$w->cutoff);if($proof['balance']===null)throw new DomainException('WEEKLY_CUTOFF_UNPROVEN');
+-                if($w->kind==='weekly_plan'){$this->capacity($u,$w);app(WeeklyManualReceipts::class)->capacity($u,$this->account($u,$w->bank_account_id),$w);app(WeeklyFunding::class)->validatePlanCommitments($u,$w);if(!($w->payload['data']['confirmed']??false))throw new DomainException('WEEKLY_PLAN_COMPLETENESS_CONFIRMATION_REQUIRED');if(($w->payload['data']['minimum_cash']??null)===null)throw new DomainException('WEEKLY_RESERVE_REQUIRED');}
++                if($w->kind!=='loan_schedule'&&$this->balance($u,$w->bank_account_id,$w->cutoff)['balance']===null)throw new DomainException('WEEKLY_CUTOFF_UNPROVEN');
++                if($w->kind==='weekly_plan'){$this->capacity($u,$w);app(WeeklyManualReceipts::class)->capacity($u,$this->account($u,$w->bank_account_id),$w);app(WeeklyFunding::class)->validatePlanCommitments($u,$w);app(LoanSchedules::class)->capacity($u,$w);if(!($w->payload['data']['confirmed']??false))throw new DomainException('WEEKLY_PLAN_COMPLETENESS_CONFIRMATION_REQUIRED');if(($w->payload['data']['minimum_cash']??null)===null)throw new DomainException('WEEKLY_RESERVE_REQUIRED');}
++                if($w->kind==='loan_schedule')app(LoanSchedules::class)->validate($u,$w);
+                 if($w->kind==='holding_leg')app(WeeklyFunding::class)->validate($u,$w);
+                 if($w->kind==='weekly_actual')app(WeeklyActualLink::class)->validate($u,$w);
+             }
+@@ -190,7 +192,7 @@ public function transition(User $u,string $id,string $action,int $version,string
+             app(AuditTrailService::class)->append('working_capital','cash.transitioned','cash_workflow',$w->id,$u->id,$w->company_id,after:['version'=>$w->version,'status'=>$status,'checksum'=>$w->content_hash,'description'=>trim($comment)===''?'Weekly planning '.$action:'Comment stored in signed separate event','reason_code'=>$action==='return'?'WEEKLY_CHANGES_REQUESTED':'WEEKLY_'.$action]);
+             if(trim($comment)!=='')app(AuditTrailService::class)->append('working_capital','cash.weekly_comment','cash_workflow',$w->id,$u->id,$w->company_id,after:['checksum'=>hash('sha256',$comment),'version'=>$w->version,'description'=>\Illuminate\Support\Facades\Crypt::encryptString($comment)]);
+             if($action==='approve'){
+-                $result=match($w->kind){'weekly_plan'=>$this->forecast($u,$w),'weekly_actual'=>app(WeeklyActualLink::class)->validate($u,$w),'holding_leg'=>app(WeeklyFunding::class)->validate($u,$w),default=>['planning_only'=>true]};$p=['input'=>$w->payload,'input_hash'=>$w->content_hash,'result'=>$result];$n=$w->only(['kind','company_id','counterparty_company_id','bank_account_id','sap_data_source_id','environment','company_db','currency_code','week_start','cutoff','revision']);
++                $result=match($w->kind){'loan_schedule'=>app(LoanSchedules::class)->validate($u,$w),'weekly_plan'=>$this->forecast($u,$w),'weekly_actual'=>app(WeeklyActualLink::class)->validate($u,$w),'holding_leg'=>app(WeeklyFunding::class)->validate($u,$w),default=>['planning_only'=>true]};$p=['input'=>$w->payload,'input_hash'=>$w->content_hash,'result'=>$result];$n=$w->only(['kind','company_id','counterparty_company_id','bank_account_id','sap_data_source_id','environment','company_db','currency_code','week_start','cutoff','revision']);
+                 $s=CashSnapshot::create($n+['id'=>(string)Str::uuid(),'cash_workflow_id'=>$w->id,'approver_id'=>$u->id,'payload'=>$p,'content_hash'=>app(SnapshotEvidence::class)->hash($p),'approved_at'=>now('UTC')]);app(AuditTrailService::class)->append('working_capital','cash.snapshot_completed','cash_snapshot',$s->id,$u->id,$w->company_id,after:['checksum'=>$s->content_hash,'version'=>$w->revision,'status'=>'approved']);
+             }return $w;
+         },3);
+diff --git a/faros-app/app/Services/ApprovalPolicy.php b/faros-app/app/Services/ApprovalPolicy.php
+index 3be3ab9..3f13eb5 100644
+--- a/faros-app/app/Services/ApprovalPolicy.php
++++ b/faros-app/app/Services/ApprovalPolicy.php
+@@ -206,7 +206,7 @@ private function context(Model $subject): array
+             $amount = $subject->kind === 'budget' ? D::add($data['budget_ar'], $data['budget_ap']) : ($data['amount'] ?? null);
+ 
+             // Weekly workspace documents inherit existing budget/funding policy thresholds.
+-            $type = match ($subject->kind) { 'weekly_plan', 'cutoff_plan' => 'budget', 'holding_leg' => 'funding', 'weekly_actual' => ($data['actual_type']==='funding'?'funding_realized':'classification'), default => $subject->kind };
++            $type = match ($subject->kind) { 'weekly_plan', 'cutoff_plan', 'loan_schedule' => 'budget', 'holding_leg' => 'funding', 'weekly_actual' => ($data['actual_type']==='funding'?'funding_realized':'classification'), default => $subject->kind };
+             return ['field' => 'cash_workflow_id', 'id' => $subject->id, 'type' => $type, 'companies' => $data['company_ids'], 'environment' => $subject->environment, 'currency_code' => $subject->currency_code, 'amount' => $amount, 'maker_id' => $subject->maker_id, 'hash' => $subject->content_hash, 'created_action' => 'cash.created'];
+         }
+         if (! $subject instanceof ReconciliationCase) {
+diff --git a/faros-app/routes/web.php b/faros-app/routes/web.php
+index 464174c..47d8f58 100644
+--- a/faros-app/routes/web.php
++++ b/faros-app/routes/web.php
+@@ -39,6 +39,11 @@
+     Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
+     Route::get('/workspace/{module}/inventory/{run}', [ParsingController::class, 'inventory'])->whereIn('module', ['statements'])->whereUuid('run')->name('parsing.inventory');
+     Route::post('/capital/ar-plans', [WorkingCapitalController::class, 'submitArPlan'])->name('capital.ar-plan');
++    Route::get('/capital/installments', [\App\Http\Controllers\LoanScheduleController::class, 'index'])->name('capital.installments.index');
++    Route::get('/capital/installments/ap', [\App\Http\Controllers\LoanScheduleController::class, 'invoices'])->name('capital.installments.ap');
++    Route::post('/capital/installments', [\App\Http\Controllers\LoanScheduleController::class, 'store'])->name('capital.installments.store');
++    Route::get('/capital/installments/{weekly}/history', [\App\Http\Controllers\LoanScheduleController::class, 'history'])->whereUuid('weekly')->name('capital.installments.history');
++    Route::post('/capital/installments/{weekly}/{action}', [\App\Http\Controllers\LoanScheduleController::class, 'transition'])->whereUuid('weekly')->whereIn('action', ['submit','review','approve','return','withdraw'])->name('capital.installments.transition');
+     Route::post('/capital/weekly/cutoff', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'cutoff'])->name('capital.weekly.cutoff');
+     Route::get('/capital/weekly/export', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'exportScope'])->name('capital.weekly.export-scope');
+     Route::post('/capital/weekly/save/{kind}', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'save'])->whereIn('kind', ['weekly_plan','cutoff_plan','holding_leg','weekly_actual'])->name('capital.weekly.save');
+diff --git a/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php b/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
+index 6a0fac2..ebf2b28 100644
+--- a/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
++++ b/faros-app/app/Http/Controllers/WeeklyWorkspaceController.php
+@@ -151,7 +151,7 @@ private function csv(string $v):string { if(preg_match('/^-?[0-9]+(?:\.[0-9]{1,4
+     private function failure(Request $r,DomainException $e)
+     {
+         $code=preg_match('/^[A-Z0-9_]+$/D',$e->getMessage())?$e->getMessage():'WEEKLY_EVIDENCE_UNAVAILABLE';
+-        $message=match($code){'WEEKLY_RESTRICTED_EXCEEDS_RESERVE'=>'Porsi restricted cash tidak boleh melebihi saldo minimum total.','WEEKLY_CUTOFF_UNPROVEN'=>'Saldo cut-off belum terbukti. Lengkapi statement approved pada tanggal yang dipilih.','CASH_PLAN_CAPACITY_EXCEEDED'=>'Rencana melebihi outstanding atau sudah dialokasikan ke rencana lain.','CASH_REVISION_STALE','CASH_STALE_VERSION'=>'Versi berubah. Muat ulang agar tidak menimpa perubahan pengguna lain.','WEEKLY_HOLDING_NOT_CONFIGURED'=>'Perusahaan holding belum dikonfigurasi oleh Finance/Admin.','WEEKLY_RESERVE_REQUIRED'=>'Tetapkan minimum cash sebelum mengajukan review.','CASH_SEPARATION_REQUIRED'=>'Tahap ini membutuhkan reviewer/approver sesuai kebijakan pemisahan tugas.','WEEKLY_APPROVED_PLAN_REQUIRED'=>'Sumber dan tujuan harus mempunyai rencana mingguan approved.','CASH_FUNDING_CAPACITY_EXCEEDED'=>'Dana tersedia pada tanggal transfer tidak mencukupi setelah reserve dan komitmen.','WEEKLY_SOURCE_CHANGED'=>'Sumber invoice berubah. Muat ulang dan periksa kembali pilihan.',default=>'Proses belum dapat dilanjutkan. Periksa tanggal, status, izin dan bukti sumber ('.$code.').'};
++        $message=match($code){'LOAN_SOURCE_REQUIRED'=>'Pilih cicilan atau leasing dari Master Cicilan & Leasing approved.','LOAN_COMMITTED_AMOUNT_EXCEEDED'=>'Nominal cicilan melampaui sisa alokasi lintas minggu/rekening.','LOAN_USE_NATIVE_AP'=>'Cicilan terkait AP dipilih melalui invoice Pembayaran AP.','LOAN_APPROVED_VERSION_CHANGED'=>'Master approved berubah. Muat ulang lalu pilih cicilan dari versi terbaru.','WEEKLY_RESTRICTED_EXCEEDS_RESERVE'=>'Porsi restricted cash tidak boleh melebihi saldo minimum total.','WEEKLY_CUTOFF_UNPROVEN'=>'Saldo cut-off belum terbukti. Lengkapi statement approved pada tanggal yang dipilih.','CASH_PLAN_CAPACITY_EXCEEDED'=>'Rencana melebihi outstanding atau sudah dialokasikan ke rencana lain.','CASH_REVISION_STALE','CASH_STALE_VERSION'=>'Versi berubah. Muat ulang agar tidak menimpa perubahan pengguna lain.','WEEKLY_HOLDING_NOT_CONFIGURED'=>'Perusahaan holding belum dikonfigurasi oleh Finance/Admin.','WEEKLY_RESERVE_REQUIRED'=>'Tetapkan minimum cash sebelum mengajukan review.','CASH_SEPARATION_REQUIRED'=>'Tahap ini membutuhkan reviewer/approver sesuai kebijakan pemisahan tugas.','WEEKLY_APPROVED_PLAN_REQUIRED'=>'Sumber dan tujuan harus mempunyai rencana mingguan approved.','CASH_FUNDING_CAPACITY_EXCEEDED'=>'Dana tersedia pada tanggal transfer tidak mencukupi setelah reserve dan komitmen.','WEEKLY_SOURCE_CHANGED'=>'Sumber invoice berubah. Muat ulang dan periksa kembali pilihan.',default=>'Proses belum dapat dilanjutkan. Periksa tanggal, status, izin dan bukti sumber ('.$code.').'};
+         return $r->expectsJson()?response()->json(['message'=>$message,'code'=>$code],409):back()->withErrors(['weekly'=>$message])->withInput();
+     }
+ }
+diff --git a/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php b/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
+index 06b91ea..dcdf670 100644
+--- a/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
++++ b/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
+@@ -30,9 +30,12 @@ public function read(Request $request,array $definition,string $tab,bool $prepar
+         $lock=$cache->lock($key.':building',450);if(!$lock->get())return ['status'=>'PREPARING'];
+         try{
+             $request->attributes->set('faros.weekly_prepare',true);
+-            $view=app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>app(WeeklyWorkspaceController::class)->page($request,$definition,$tab));
++            $view=app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>match($tab){
++                'Installments'=>app(\App\Http\Controllers\LoanScheduleController::class)->prepared($request),
++                'InstallmentAP'=>app(\App\Http\Controllers\LoanScheduleController::class)->preparedInvoices($request),
++                default=>app(WeeklyWorkspaceController::class)->page($request,$definition,$tab)});
+             if(!hash_equals($scope,$this->scope($request,$tab)))return ['status'=>'SUPERSEDED'];
+-            $data=$view->getData();
++            $data=is_array($view)?$view:$view->getData();
+             if(isset($data['catalog']['rows']))$data['catalog']['rows']->setCollection(collect($data['catalog']['items']));
+             $value=['scope'=>$scope,'at'=>time(),'data'=>$this->encode($data)];
+             $bytes=json_encode($value,JSON_THROW_ON_ERROR);if(strlen($bytes)>32*1024*1024)throw new \DomainException('WEEKLY_DISPLAY_SIZE');
+@@ -60,7 +63,8 @@ private function scope(Request $r,string $tab):string
+         $parts['gl_evidence']=DB::table('audit_events')->whereIn('company_id',$ids)->where('action','bank.gl_opening_completed')->max('sequence');
+         $rights=[];foreach(['working_capital.view','working_capital.plan','working_capital.submit','working_capital.review','working_capital.approve','working_capital.request_funding','working_capital.funding.approve','working_capital.export','working_capital.classify','ar.view','ap.view','admin.companies'] as $right)$rights[$right]=$access->companyIds($r->user(),$right);
+         $query=$r->only(['mode','tab','company','company_id','company_ids','source_id','environment','currency','bank_account_id','cutoff','week_start','invoice_module','search','open_status','match_status','due_from','due_to','invoice_page','case_id','version_id','selected_only','actual_from','actual_to','funding_page','actual_tx_page','drawer']);ksort($query);$context=$r->attributes->get('faros.context');
+-        $files=[];foreach(array_merge(glob(app_path('Services/WorkingCapital/*.php')),[app_path('Http/Controllers/WeeklyWorkspaceController.php')]) as $file)$files[]=hash_file('sha256',$file);
++        if($tab==='Installments')$query['page']=(int)$r->input('page',1);
++        $files=[];foreach(array_merge(glob(app_path('Services/WorkingCapital/*.php')),[app_path('Http/Controllers/WeeklyWorkspaceController.php'),app_path('Http/Controllers/LoanScheduleController.php')]) as $file)$files[]=hash_file('sha256',$file);
+         return hash('sha256',json_encode([config('database.connections.mysql.database'),app()->environment(),$r->user()->id,$ids,$rights,$query,$context,$tab,$parts,$files,config('weekly_workspace')],JSON_THROW_ON_ERROR));
+     }
+ 
+diff --git a/faros-app/resources/views/workspace/pages/weekly/editor.blade.php b/faros-app/resources/views/workspace/pages/weekly/editor.blade.php
+index 98e622b..827700d 100644
+--- a/faros-app/resources/views/workspace/pages/weekly/editor.blade.php
++++ b/faros-app/resources/views/workspace/pages/weekly/editor.blade.php
+@@ -28,6 +28,7 @@
+ <label><input type="checkbox" data-weekly-confirmed @checked($draft['confirmed']??false) @disabled(!$editable)> Saya telah memeriksa pilihan AR, AP dan biaya; daftar kosong berarti memang tidak direncanakan.</label><div class="wcw-footer"><span>Perubahan disimpan sebagai versi draft. Approved hanya dapat direvisi melalui versi baru.</span><button class="control-button" data-weekly-save @disabled(!$editable)>Simpan Draft</button><button type="button" class="control-button control-primary" data-weekly-submit @disabled(!$editable||!$abilities['submit'])>Ajukan Review</button></div>
+ </form>
+ @include('workspace.pages.weekly.manual-receipts')
++@include('workspace.pages.weekly.loan-schedules')
+ </div></div>
+ <dialog data-weekly-expense-dialog><form method="dialog" data-weekly-expense-form><h3>Biaya tambahan non-AP</h3><input type="hidden" name="index"><div class="wcw-filters"><label>Kategori<select name="category">@foreach(config('weekly_workspace.categories') as $code=>$label)<option value="{{ $code }}">{{ $label }}</option>@endforeach</select></label><label>Deskripsi<input name="description" maxlength="250" required></label><label>Nominal {{ $currency }}<input name="amount" inputmode="decimal" data-wc-amount required></label><label>Tanggal pembayaran<input type="date" name="date" min="{{ $week }}" max="{{ $end }}" value="{{ $week }}" required></label><label>Prioritas<select name="priority"><option value="Normal">Normal</option><option value="High">Tinggi</option><option value="Low">Rendah</option></select></label><label>Penerima / vendor (opsional)<input name="payee" maxlength="150"></label><label>PIC<input name="pic" maxlength="100"></label><label>Catatan<input name="note" maxlength="500"></label></div><label><input type="checkbox" name="non_ap" required> Biaya ini tidak tercakup dalam invoice AP yang dipilih.</label><p>Rekening sumber: {{ $account->bank_code }} •{{ $account->last_six }}. Biaya dari invoice AP dipilih melalui jenis invoice Pembayaran AP di atas.</p><div class="wcw-toolbar"><button class="control-button" type="button" data-weekly-expense-cancel>Batal</button><button class="control-button control-primary">Simpan Biaya</button></div></form></dialog>
+ @endif</section>
+diff --git a/faros-app/public/js/weekly-workspace.js b/faros-app/public/js/weekly-workspace.js
+index 5ca81a6..133d234 100644
+--- a/faros-app/public/js/weekly-workspace.js
++++ b/faros-app/public/js/weekly-workspace.js
+@@ -1,5 +1,6 @@
+ import {mountWeeklyInvoiceSearch} from './weekly-invoice-search.js';
+ import {mountWeeklyBudget} from './weekly-budget-detail.js';
++import {mountLoanSchedules} from './weekly-loan-schedules.js';
+ import {mountWeeklyReceipts} from './weekly-manual-receipts.js';
+ import {mountAmountInputs, refreshAmountInputs, amountInputValue, setAmountInput, formatScaledAmount} from './working-capital-money.js';
+ // Money uses scaled BigInt for draft previews; only the server authorizes values/workflow.
+@@ -64,10 +65,10 @@ export function mountWeeklyWorkspace(root){
+   state.expenses.forEach((line,index)=>{if(search&&!((line.category+' '+line.description).toLowerCase().includes(search.toLowerCase())))return;count++;const tr=document.createElement('tr');textCell(tr,String(index+1));textCell(tr,categories[line.category]||line.category);textCell(tr,line.description+(line.payee?' · '+line.payee:''));textCell(tr,money(scaled(line.amount)));textCell(tr,line.date);textCell(tr,({High:'Tinggi',Normal:'Normal',Low:'Rendah'}[line.priority]||line.priority)+' · '+(line.pic||'Belum ditetapkan'));textCell(tr,'Rekening fokus');const actions=textCell(tr,'');for(const [label,action] of [['Edit',()=>openExpense(index)],['Hapus',()=>{state.expenses.splice(index,1);renderExpenses();changed();}]]){const b=document.createElement('button');b.type='button';b.className='control-button';b.textContent=label;b.disabled=!editable;b.addEventListener('click',action);actions.append(b);}rows.append(tr);});
+   if(!count){const tr=document.createElement('tr');const td=textCell(tr,'Belum ada biaya non-AP sesuai filter. Tambahkan biaya yang belum tercakup invoice AP.');td.colSpan=8;rows.append(tr);}
+  }
+- function openExpense(index=null){expenseForm.reset();expenseForm.elements.index.value=index??'';if(index!==null)for(const [k,v] of Object.entries(state.expenses[index])){const e=expenseForm.elements.namedItem(k);if(e){if(e.type==='checkbox')e.checked=!!v;else e.value=v;}}setAmountInput(expenseForm.elements.amount,index===null?'':state.expenses[index].amount);dialog.showModal();}
++ function openExpense(index=null){expenseForm.reset();const linked=index!==null&&!!state.expenses[index].schedule_snapshot_id;expenseForm.elements.category.disabled=linked;for(const key of ['description','payee'])expenseForm.elements[key].readOnly=linked;expenseForm.elements.index.value=index??'';if(index!==null)for(const [k,v] of Object.entries(state.expenses[index])){const e=expenseForm.elements.namedItem(k);if(e){if(e.type==='checkbox')e.checked=!!v;else e.value=v;}}setAmountInput(expenseForm.elements.amount,index===null?'':state.expenses[index].amount);dialog.showModal();}
+  form.querySelector('[data-weekly-add-expense]')?.addEventListener('click',()=>openExpense());box.querySelector('[data-weekly-expense-cancel]')?.addEventListener('click',()=>dialog.close());
+- expenseForm?.addEventListener('submit',e=>{e.preventDefault();try{const data=Object.fromEntries(new FormData(expenseForm));const index=data.index;delete data.index;data.id=index===''?uid():state.expenses[Number(index)].id;data.non_ap=expenseForm.elements.non_ap.checked;if(!data.non_ap)throw Error('Pastikan biaya tidak tercakup AP.');data.amount=plain(scaled(data.amount));if(scaled(data.amount)<=0n)throw Error('Nominal biaya harus positif.');if(index==='')state.expenses.push(data);else state.expenses[Number(index)]=data;renderExpenses();dialog.close();changed();}catch(err){message(err.message,true);}});
+- form.querySelector('[data-weekly-expense-search]')?.addEventListener('input',e=>renderExpenses(e.target.value));renderExpenses();mountWeeklyReceipts(box,state,editable,changed,money,scaled,plain,message);totals();
++ expenseForm?.addEventListener('submit',e=>{e.preventDefault();try{const data=Object.fromEntries(new FormData(expenseForm));const index=data.index;delete data.index;data.id=index===''?uid():state.expenses[Number(index)].id;data.non_ap=expenseForm.elements.non_ap.checked;if(!data.non_ap)throw Error('Pastikan biaya tidak tercakup AP.');data.amount=plain(scaled(data.amount));if(scaled(data.amount)<=0n)throw Error('Nominal biaya harus positif.');if(index==='')state.expenses.push(data);else state.expenses[Number(index)]={...state.expenses[Number(index)],...data};renderExpenses();dialog.close();changed();}catch(err){message(err.message,true);}});
++ form.querySelector('[data-weekly-expense-search]')?.addEventListener('input',e=>renderExpenses(e.target.value));renderExpenses();mountLoanSchedules(box,state,editable,()=>{renderExpenses();changed();},message);mountWeeklyReceipts(box,state,editable,changed,money,scaled,plain,message);totals();
+  // Persist before changing page/filter/tab so selections survive server-side pagination.
+  root.addEventListener('click',async e=>{if(!box.isConnected)return;const a=e.target.closest('a[href]');if(!a||a.matches('.wcw-invoice-pager a,[data-weekly-invoice-results] > .wcw-toolbar a')||(!dirty&&!pending)||e.ctrlKey||e.metaKey)return;e.preventDefault();e.stopPropagation();try{await save();navigate(a.href);}catch{}},true);
+  box.querySelectorAll('form[method=get]:not([data-weekly-invoice-filter])').forEach(filter=>filter.addEventListener('submit',async e=>{e.preventDefault();try{if(dirty||pending)await save();const url=new URL(filter.action||location.href);url.search=new URLSearchParams(new FormData(filter)).toString();navigate(url.href);}catch{}}));
+diff --git a/faros-app/public/js/weekly-budget-detail.js b/faros-app/public/js/weekly-budget-detail.js
+index bd396d1..7c8d8fc 100644
+--- a/faros-app/public/js/weekly-budget-detail.js
++++ b/faros-app/public/js/weekly-budget-detail.js
+@@ -26,8 +26,8 @@ export function mountWeeklyBudget(box){
+  function detailLine(line){
+   content.querySelector('[data-budget-line-detail]')?.remove();const bank=group().banks.find(b=>b.id===line.bank_account_id);
+   selectedBank=bank?.id||null;updateActualLink();
+-  let documentLink='Belum tersedia';if(['ar','ap'].includes(line.category)&&line.id&&line.run_id){const url=new URL('/workspace/'+line.category,location.origin);url.search=new URLSearchParams({mode:'operational',run_id:line.run_id,document_id:line.id,tab:line.category==='ar'?'Invoice':'Tagihan'});documentLink=link(line.doc_num,url.href);}
+-  const panel=pairs('Detail Transaksi '+(mode==='receipt'?'Penerimaan':'Pengeluaran'),[['Perusahaan',data.companies[line.company_id]?.name],['Customer / Penerima',line.partner||line.payee||'Belum ditetapkan'],['Kategori',data.categories[line.category]||line.category],['Dokumen sumber',documentLink],['Identitas SAP',line.invoice_key||'Non-AP lokal'],['Outstanding',line.outstanding===undefined?'Tidak berlaku':money(line.outstanding)],['Nominal rencana',money(line.amount)],['Tanggal rencana',line.date],['Jatuh tempo',line.due_date||'Belum tersedia'],['Rekening',bank?bank.bank+' •'+bank.account+' · '+data.currency:'Belum tersedia'],['Status sumber (snapshot)',line.source_status],['Data sumber',line.source_id?'SAP mirror #'+line.source_id:'FAROS manual'],['As-of sumber',line.as_of||'Belum tersedia'],['Status rencana',line.planning_status],['Approval',line.planning_status==='approved'?'APPROVED':'Belum approved'],['Actual',line.actual_status],['Bukti actual','Lihat atribusi bukti tervalidasi di Budget vs Actual'],['PIC',line.pic||'Belum ditetapkan'],['Catatan',line.note||'—']]);panel.dataset.budgetLineDetail='';content.append(panel);panel.scrollIntoView({block:'nearest',behavior:'smooth'});
++  let documentLink=line.schedule_snapshot_id?'Master cicilan approved / '+line.description:'Belum tersedia';if(['ar','ap'].includes(line.category)&&line.id&&line.run_id){const url=new URL('/workspace/'+line.category,location.origin);url.search=new URLSearchParams({mode:'operational',run_id:line.run_id,document_id:line.id,tab:line.category==='ar'?'Invoice':'Tagihan'});documentLink=link(line.doc_num,url.href);}
++  const panel=pairs('Detail Transaksi '+(mode==='receipt'?'Penerimaan':'Pengeluaran'),[['Perusahaan',data.companies[line.company_id]?.name],['Customer / Penerima',line.partner||line.payee||'Belum ditetapkan'],['Kategori',data.categories[line.category]||line.category],['Dokumen sumber',documentLink],['Identitas SAP',line.invoice_key||'Non-AP lokal'],['Outstanding',line.outstanding===undefined?'Tidak berlaku':money(line.outstanding)],['Nominal rencana',money(line.amount)],['Tanggal rencana',line.date],['Jatuh tempo',line.due_date||'Belum tersedia'],['Rekening',bank?bank.bank+' •'+bank.account+' · '+data.currency:'Belum tersedia'],['Status sumber (snapshot)',line.schedule_snapshot_id?'APPROVED_SCHEDULE':line.source_status],['Data sumber',line.source_id?'SAP mirror #'+line.source_id:line.schedule_snapshot_id?'Master cicilan FAROS approved':'FAROS manual'],['Versi jadwal sumber',line.schedule_snapshot_id||'Tidak berlaku'],['Identitas cicilan',line.installment_id||'Tidak berlaku'],['As-of sumber',line.as_of||'Belum tersedia'],['Status rencana',line.planning_status],['Approval',line.planning_status==='approved'?'APPROVED':'Belum approved'],['Actual',line.actual_status],['Bukti actual','Lihat atribusi bukti tervalidasi di Budget vs Actual'],['PIC',line.pic||'Belum ditetapkan'],['Catatan',line.note||'—']]);panel.dataset.budgetLineDetail='';content.append(panel);panel.scrollIntoView({block:'nearest',behavior:'smooth'});
+  }
+  function render(){
+   const g=group();if(!g)return;drawer.querySelector('h2').textContent='Detail Budget Mingguan — '+g.name;content.replaceChildren();edit.hidden=true;content.hidden=false;drawer.classList.remove('wcw-editor-open');

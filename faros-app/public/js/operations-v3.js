@@ -1,6 +1,7 @@
 import {mountBankGlAnalysis} from './bank-gl-analysis.js';
+import {mountClosing} from './closing.js';
 import {mountBankGlOpening} from './bank-gl-opening.js';
-import {mountWeeklyWorkspace} from './weekly-workspace.js';
+import {mountWeeklyWorkspace} from './weekly-workspace.js?v=20261218-inline-planning';
 import {mount as mountBankGl} from './bank-gl.js';
 import {mountAllocationEditor} from './allocation-editor.js';
 import {mountBankDocuments} from './bank-multiple-allocation.js';
@@ -13,6 +14,7 @@ import {mountBankConsolidation} from './bank-consolidation.js';
 import {mountDocumentWorkspace} from './document-workspace-display.js';
 
 export function mount(root){
+    mountClosing(root);
     mountDocumentWorkspace(root);
     mountBankConsolidation(root);
     mountReportDisplay(root);

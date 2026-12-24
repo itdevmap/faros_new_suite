@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="5" assertions="31" errors="1" failures="0" skipped="0" time="154.190436">
+    <testsuite name="Feature" tests="5" assertions="31" errors="1" failures="0" skipped="0" time="154.190436">
+      <testsuite name="Tests\Feature\LoanScheduleActualTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php" tests="2" assertions="12" errors="1" failures="0" skipped="0" time="136.830476">
+        <testcase name="test_only_verified_actual_supports_remaining_schedule_rollforward_and_does_not_reopen_paid_capacity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php" line="18" class="Tests\Feature\LoanScheduleActualTest" classname="Tests.Feature.LoanScheduleActualTest" assertions="10" time="89.564321"/>
+        <testcase name="test_ap_obligation_can_leave_schedule_only_with_authenticated_closed_source" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php" line="33" class="Tests\Feature\LoanScheduleActualTest" classname="Tests.Feature.LoanScheduleActualTest" assertions="2" time="47.266155">
+          <error type="DomainException">Tests\Feature\LoanScheduleActualTest::test_ap_obligation_can_leave_schedule_only_with_authenticated_closed_source&#13;
+DomainException: WEEKLY_ANALYSIS_NOT_READY
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\WorkingCapital\WeeklyInvoiceCatalog.php:29
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\WorkingCapital\WeeklyInvoiceCatalog.php:45
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php:35</error>
+        </testcase>
+      </testsuite>
+      <testsuite name="Tests\Feature\LoanScheduleTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" tests="3" assertions="19" errors="0" failures="0" skipped="0" time="17.359960">
+        <testcase name="test_full_contract_amount_idempotency_and_independent_immutable_approval" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="44" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="10" time="8.437482"/>
+        <testcase name="test_budget_authority_binds_full_remaining_amount_instead_of_one_installment" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="56" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="4" time="0.652271"/>
+        <testcase name="test_ap_mapped_installments_require_native_ap_and_cannot_become_manual_cost" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="97" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="5" time="8.270207"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

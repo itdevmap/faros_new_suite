@@ -1,0 +1,1598 @@
+{
+    "at": "2026-12-17T10:19:38+00:00",
+    "official_report_comparison": false,
+    "business_or_configuration_writes": 0,
+    "source": {
+        "id": 4,
+        "company_id": 4,
+        "environment": "Production",
+        "company_db": "MAP",
+        "version": 4
+    },
+    "schema": {
+        "entities": {
+            "CashFlowLineItems": {
+                "existing_policy_get": false,
+                "properties": {
+                    "LineItemID": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": "false"
+                    },
+                    "LineItemName": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ActiveLineItem": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ParentArticle": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Level": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Drawer": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    }
+                },
+                "collections": []
+            },
+            "ChartOfAccounts": {
+                "existing_policy_get": true,
+                "properties": {
+                    "Code": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": "false"
+                    },
+                    "Name": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Balance": {
+                        "type": "Edm.Double",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "CashAccount": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "BudgetAccount": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ActiveAccount": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "PrimaryAccount": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AccountLevel": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DataExportCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FatherAccountKey": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ExternalCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "RateConversion": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "TaxLiableAccount": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "TaxExemptAccount": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ExternalReconNo": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "InternalReconNo": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AccountType": {
+                        "type": "SAPB1.BoAccountTypes",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AcctCurrency": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Balance_syscurr": {
+                        "type": "Edm.Double",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Balance_FrgnCurr": {
+                        "type": "Edm.Double",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Protected": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ReconciledAccount": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LiableForAdvances": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ForeignName": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Details": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ProjectCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "RevaluationCoordinated": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LockManualTransaction": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FormatCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AllowChangeVatGroup": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DefaultVatGroup": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Category": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "TransactionCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LoadingType": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LoadingFactorCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LoadingFactorCode2": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LoadingFactorCode3": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LoadingFactorCode4": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LoadingFactorCode5": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "PlanningLevel": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DatevAccount": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DatevAutoAccount": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DatevFirstDataEntry": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AllowMultipleLinking": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ProjectRelevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DistributionRuleRelevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DistributionRule2Relevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DistributionRule3Relevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DistributionRule4Relevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DistributionRule5Relevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "BPLID": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "BPLName": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "VATRegNum": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AccountPurposeCode": {
+                        "type": "SAPB1.SPEDContabilAccountPurposeCode",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ReferentialAccountCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ValidFor": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ValidFrom": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ValidTo": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ValidRemarks": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FrozenFor": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FrozenFrom": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FrozenTo": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FrozenRemarks": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "BlockManualPosting": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "CashFlowRelevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "PCN874ReportRelevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "PrimaryClosingAccount": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "CostAccountingOnly": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "CostElementRelevant": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "CostElementCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "StandardAccountCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "TaxonomyCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "IncomeClassificationCategory": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "IncomeClassificationType": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ExpenseClassificationCategory": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ExpenseClassificationType": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_SOL_TIPE_BIY_IMPORT": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_CF_OPERASIONAL": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_CF_INVESTASI": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_CF_PENDANAAN": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_LB_PROFIT": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_LB_COST": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_GROUP_CF": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_TSTS": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_TAPR": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_TAPRID": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_TNO": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_TTYPE": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_TUSER": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    }
+                },
+                "collections": []
+            },
+            "JournalEntries": {
+                "existing_policy_get": true,
+                "properties": {
+                    "ReferenceDate": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Memo": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Reference": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Reference2": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "TransactionCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ProjectCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "TaxDate": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "JdtNum": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": "false"
+                    },
+                    "Indicator": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "UseAutoStorno": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "StornoDate": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "VatDate": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Series": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "StampTax": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DueDate": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AutoVAT": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Number": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FolioNumber": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FolioPrefixString": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ReportEU": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Report347": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Printed": {
+                        "type": "SAPB1.PrintStatusEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LocationCode": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "OriginalJournal": {
+                        "type": "SAPB1.TransTypesEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Original": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "BaseReference": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "BlockDunningLetter": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AutomaticWT": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "WTSum": {
+                        "type": "Edm.Double",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "WTSumSC": {
+                        "type": "Edm.Double",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "WTSumFC": {
+                        "type": "Edm.Double",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "SignatureInputMessage": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "SignatureDigest": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "CertificationNumber": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "PrivateKeyVersion": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Corisptivi": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Reference3": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DocumentType": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DeferredTax": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "BlanketAgreementNumber": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "OperationCode": {
+                        "type": "SAPB1.OperationCodeTypeEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ResidenceNumberType": {
+                        "type": "SAPB1.ResidenceNumberTypeEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ECDPostingType": {
+                        "type": "SAPB1.ECDPostingTypeEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ExposedTransNumber": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "PointOfIssueCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Letter": {
+                        "type": "SAPB1.FolioLetterEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FolioNumberFrom": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "FolioNumberTo": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "IsCostCenterTransfer": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ReportingSectionControlStatementVAT": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ExcludeFromTaxReportControlStatementVAT": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "SAPPassport": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Cig": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Cup": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AdjustTransaction": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "AttachmentEntry": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "JournalEntryLines": {
+                        "type": "Collection(SAPB1.JournalEntryLine)",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "WithholdingTaxDataCollection": {
+                        "type": "Collection(SAPB1.WithholdingTaxData)",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ElectronicProtocols": {
+                        "type": "Collection(SAPB1.ElectronicProtocol)",
+                        "default": null,
+                        "nullable": null
+                    }
+                },
+                "collections": {
+                    "JournalEntryLines": {
+                        "Line_ID": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "AccountCode": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Debit": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Credit": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "FCDebit": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "FCCredit": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "FCCurrency": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "DueDate": {
+                            "type": "Edm.DateTime",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ShortName": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ContraAccount": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "LineMemo": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ReferenceDate1": {
+                            "type": "Edm.DateTime",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ReferenceDate2": {
+                            "type": "Edm.DateTime",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Reference1": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Reference2": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ProjectCode": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CostingCode": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TaxDate": {
+                            "type": "Edm.DateTime",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BaseSum": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TaxGroup": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "DebitSys": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CreditSys": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "VatDate": {
+                            "type": "Edm.DateTime",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "VatLine": {
+                            "type": "SAPB1.BoYesNoEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "SystemBaseAmount": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "VatAmount": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "SystemVatAmount": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "GrossValue": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "AdditionalReference": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CheckAbs": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CostingCode2": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CostingCode3": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CostingCode4": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TaxCode": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TaxPostAccount": {
+                            "type": "SAPB1.BoTaxPostAccEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CostingCode5": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "LocationCode": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ControlAccount": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EqualizationTaxAmount": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "SystemEqualizationTaxAmount": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TotalTax": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "SystemTotalTax": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "WTLiable": {
+                            "type": "SAPB1.BoYesNoEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "WTRow": {
+                            "type": "SAPB1.BoYesNoEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "PaymentBlock": {
+                            "type": "SAPB1.BoYesNoEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BlockReason": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "FederalTaxID": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BPLID": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BPLName": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "VATRegNum": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "PaymentOrdered": {
+                            "type": "SAPB1.BoYesNoEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ExposedTransNumber": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "DocumentArray": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "DocumentLine": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CostElementCode": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Cig": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Cup": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "IncomeClassificationCategory": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "IncomeClassificationType": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ExpensesClassificationCategory": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ExpensesClassificationType": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "VATClassificationCategory": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "VATClassificationType": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "VATExemptionCause": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CashFlowAssignments": {
+                            "type": "Collection(SAPB1.CashFlowAssignment)",
+                            "default": null,
+                            "nullable": null
+                        }
+                    },
+                    "WithholdingTaxDataCollection": {
+                        "WTCode": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "WTAmountSys": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "WTAmountFC": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "WTAmount": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "WithholdingType": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TaxableAmountinSys": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TaxableAmountFC": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TaxableAmount": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "RoundingType": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Rate": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Criteria": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Category": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BaseType": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "AppliedWTAmountSys": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "AppliedWTAmountFC": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "AppliedWTAmount": {
+                            "type": "Edm.Double",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "GLAccount": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "LineNum": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BaseDocEntry": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BaseDocLine": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BaseDocType": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "BaseDocumentReference": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Status": {
+                            "type": "SAPB1.BoStatus",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TargetAbsEntry": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TargetDocumentType": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        }
+                    },
+                    "ElectronicProtocols": {
+                        "ProtocolCode": {
+                            "type": "SAPB1.ElectronicDocProtocolCodeEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "GenerationType": {
+                            "type": "SAPB1.ElectronicDocGenTypeEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "MappingID": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "TestingMode": {
+                            "type": "SAPB1.BoYesNoEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Confirmation": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EDocType": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CFDiCancellationReason": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CFDiCancellationResponse": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "RelatedDocuments": {
+                            "type": "Collection(SAPB1.RelatedDocument)",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EBooksRelevant": {
+                            "type": "SAPB1.BoYesNoEnum",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EBooksMARK": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EBooksMARKofNegative": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EBooksInvoiceType": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EBooksInvoiceTypeofNegative": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EBillingIRN": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EETPKP": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "EETBKP": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "SignatureInputMessage": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "SignatureDigest": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "FechaTimbrado": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "SelloSAT": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "PaymentMethod": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "RfcProvCertif": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "NoCertificadoSAT": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "FPASequenceNumber": {
+                            "type": "Edm.Int32",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "FPASendDateSDI": {
+                            "type": "Edm.DateTime",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "FPAProgressivo": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "ProtocolDescription": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CFDiExport": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "CFDiCancellationReference": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        }
+                    }
+                }
+            },
+            "JournalEntryDocumentTypes": {
+                "existing_policy_get": false,
+                "properties": {
+                    "JournalEntryType": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": "false"
+                    },
+                    "DocTypeDescription": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ShortName": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    }
+                },
+                "collections": []
+            },
+            "SQLQueries": {
+                "existing_policy_get": false,
+                "properties": {
+                    "SqlCode": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": "false"
+                    },
+                    "SqlName": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "SqlText": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ParamList": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "CreateDate": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "UpdateDate": {
+                        "type": "Edm.DateTime",
+                        "default": null,
+                        "nullable": null
+                    }
+                },
+                "collections": []
+            },
+            "U_GROUP_CASHFLOW": {
+                "existing_policy_get": false,
+                "properties": {
+                    "Code": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": "false"
+                    },
+                    "Name": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_CF_POSITIF": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_CF_NEGATIF": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "U_AA_CF_GROUP": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    }
+                },
+                "collections": []
+            },
+            "UserFieldsMD": {
+                "existing_policy_get": false,
+                "properties": {
+                    "Name": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Type": {
+                        "type": "SAPB1.BoFieldTypes",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Size": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Description": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "SubType": {
+                        "type": "SAPB1.BoFldSubTypes",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LinkedTable": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "DefaultValue": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "TableName": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": "false"
+                    },
+                    "FieldID": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": "false"
+                    },
+                    "EditSize": {
+                        "type": "Edm.Int32",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "Mandatory": {
+                        "type": "SAPB1.BoYesNoEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LinkedUDO": {
+                        "type": "Edm.String",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "LinkedSystemObject": {
+                        "type": "SAPB1.UDFLinkedSystemObjectTypesEnum",
+                        "default": null,
+                        "nullable": null
+                    },
+                    "ValidValuesMD": {
+                        "type": "Collection(SAPB1.ValidValueMD)",
+                        "default": null,
+                        "nullable": null
+                    }
+                },
+                "collections": {
+                    "ValidValuesMD": {
+                        "Value": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        },
+                        "Description": {
+                            "type": "Edm.String",
+                            "default": null,
+                            "nullable": null
+                        }
+                    }
+                }
+            }
+        },
+        "advertised_operations_not_called": [
+            "CashFlowLineItemsService_GetCashFlowLineItemList",
+            "CompanyService_GetAdminInfo",
+            "CompanyService_UpdateAdminInfo"
+        ],
+        "semantic_limit": "Schema types/default attributes do not establish CUFD descriptions, UFD1 valid values, configured templates, transaction assignments or business meaning."
+    },
+    "status": "SCHEMA_READ",
+    "metadata_sha256": "b60cd0a04414295965ef91378300ab41e178019dd8b97e9de524262d75a8461f",
+    "audit_id": "64278c53-d9cf-4d4f-93b0-5d79af7270c3",
+    "private_artifact_id": "9f06cc2e-2d18-4962-8fec-ef0a1ca2f573"
+}

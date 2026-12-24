@@ -1,0 +1,483 @@
+{
+  "checks": [
+    {
+      "name": "SMA:source-first:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "SMA:source-repeat:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "SMA:detail-200",
+      "passed": true
+    },
+    {
+      "name": "SMA:detail-only-own-source",
+      "passed": true
+    },
+    {
+      "name": "SMA:detail-within-five",
+      "passed": true
+    },
+    {
+      "name": "PMI:source-first:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "PMI:source-repeat:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "PMI:detail-200",
+      "passed": true
+    },
+    {
+      "name": "PMI:detail-only-own-source",
+      "passed": true
+    },
+    {
+      "name": "PMI:detail-within-five",
+      "passed": true
+    },
+    {
+      "name": "MAP:source-first:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "MAP:source-repeat:only-own-company",
+      "passed": true
+    },
+    {
+      "name": "MAP:detail-200",
+      "passed": true
+    },
+    {
+      "name": "MAP:detail-only-own-source",
+      "passed": true
+    },
+    {
+      "name": "MAP:detail-within-five",
+      "passed": true
+    }
+  ],
+  "timings": [
+    {
+      "company": "SMA",
+      "action": "source-first",
+      "seconds": 39.429,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          1
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "SMA",
+      "action": "source-repeat",
+      "seconds": 7.027,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          1
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "SMA",
+      "action": "source-operating-detail",
+      "seconds": 2.014,
+      "http_status": 200,
+      "rows": 20,
+      "report_total": "162647160.0000"
+    },
+    {
+      "company": "PMI",
+      "action": "source-first",
+      "seconds": 62.768,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          3
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "PMI",
+      "action": "source-repeat",
+      "seconds": 3.232,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          3
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "PMI",
+      "action": "source-operating-detail",
+      "seconds": 2.269,
+      "http_status": 200,
+      "rows": 20,
+      "report_total": "-88029816.0000"
+    },
+    {
+      "company": "MAP",
+      "action": "source-first",
+      "seconds": 46.094,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          4
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "MAP",
+      "action": "source-repeat",
+      "seconds": 2.474,
+      "input": {
+        "tab": "cash-flow",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "company_ids": [
+          4
+        ],
+        "currency": "IDR",
+        "coa": [],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+      }
+    },
+    {
+      "company": "MAP",
+      "action": "source-operating-detail",
+      "seconds": 1.743,
+      "http_status": 200,
+      "rows": 11,
+      "report_total": "-816057375.0000"
+    }
+  ],
+  "errors": [],
+  "requests": [
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "93ccb215-c365-4e27-8859-0e9b27f10541"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/js/closing.js",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "82f5fe3e-5ece-467a-8c11-29476b29676a"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "96c5d5d5-42f4-456a-b4ff-534786d53904"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "6215b827-b14b-496d-beaf-eaa3f7e5baf1"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "cbf78fb1-34b0-44cf-abce-add9e872cb9e"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "a3529915-bec2-4825-8b2e-31cd93048af0"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "14affcdb-3bd0-40ce-989e-b49c21e2f036"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "583cf579-2469-4d73-9b13-6ad888f97c48"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "5a39a0db-82b7-42c5-b168-1ae7983daf88"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/js/closing.js",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "aac52f48-30b9-4ef3-bd3a-647d75a0de33"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "c35fa644-5171-44f8-b494-e9321ad0369e"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/detail",
+      "status": 200,
+      "request_id": "bc5a85d8-be25-4e8a-80f6-29b99801621d"
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "6ef5898b-ed14-4721-9e08-797927fe1b38"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "a0533857-5bcb-496a-9857-68d74cbbc608"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "0799f7dc-7e75-411b-b8ed-bf0ff05b87ab"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "d3b5126e-6de4-4ed6-93c4-718960fea85c"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "601ba991-da16-47cc-b42a-8e71df08c0cc"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "b2079c95-d7b5-4988-b425-f1b9d4243f8d"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "7dc105bf-51e0-490c-8255-6e82170043eb"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "a9bca0f5-4201-4c25-aec8-28b6583ed75e"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "a936f5f5-56ac-409a-9d13-8ed66f8986f4"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "5a65cabe-4558-4ec1-abc7-8e6366d84ee7"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "0043c551-6af3-4ac1-a6d4-014cbd335165"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/js/closing.js",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "69c3f3cb-f59c-4c77-b845-203cd68e5f95"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "cf54b90f-3c90-4c0d-8e78-75c0e64b2e12"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/detail",
+      "status": 200,
+      "request_id": "d4a588e0-38cf-401b-b59b-64b094e0dce8"
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "2d202ebc-48cc-43c5-a71c-385ad087187d"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "81c84c53-2376-460c-9c9d-a9e71cc7bb55"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "100f065a-fbcd-46df-a3ba-de4565208a5b"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "c81b64bf-3cbb-4304-930e-175f69aa1c73"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "7624c063-0f2c-4749-b56d-9d3a1e660717"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "af342972-b738-4c88-9a61-5085e1980a21"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "f2c94bb5-f54a-4137-922c-d1c2126f34df"
+    },
+    {
+      "path": "/closing/status",
+      "status": 200,
+      "request_id": "22116bcf-fa04-4c3d-a9c7-304df3af4bec"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "372afb65-0ee4-43d9-98be-6ba9322928b8"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/js/closing.js",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "0fc892a1-d25c-4d8a-bba3-d27441e40d68"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "2abe04e1-4cdb-4a1a-865c-c9b3aee72cfb"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    },
+    {
+      "path": "/closing/detail",
+      "status": 200,
+      "request_id": "9a3e1b6f-4621-4bc3-bb6a-7e963a895607"
+    },
+    {
+      "path": "/context/source",
+      "status": 302,
+      "request_id": "50b0af50-35d9-4434-9d95-092b536d6a2d"
+    },
+    {
+      "path": "/closing",
+      "status": 200,
+      "request_id": "ff9e2a9f-47ee-4de9-ba84-6b231cfdcb08"
+    },
+    {
+      "path": "/css/closing.css",
+      "status": 200,
+      "request_id": null
+    }
+  ],
+  "transport": "actual native authenticated HTTP; no replay"
+}

@@ -1,0 +1,13 @@
+﻿# Closing menu access repair — 17 December 2026
+
+User request: Closing menu missing in the supplied real sidebar. Read-only diagnosis: all five Closing definitions exist, zero role grants, routes installed, no config/route cache. Existing active custom super_user has prior report access on companies1-4 but no Closing access; system_admin has configuration rights only and no finance/company access. Screenshot matches report-capable administrative account; optional target-account confirmation asked asynchronously. No user sessions/cookies/payloads or credentials read.
+
+Scope/ownership before coding: new narrowly scoped Closing read-access setup service, local CLI dry-run/apply command, focused transactional tests, diagnosis/evidence/manual/handover. Preserve all prior sealed Closing evidence and concurrent Working Capital work. No financial-report engine, layout hiding guard, AccessControl or generic SecurityAdministration/self-escalation change.
+
+Acceptance: reviewable additive plan listing only five Closing read permissions; apply requires active independent configuration Admin, custom active target role and exact revision. Uses existing audited SecurityAdministration::permissions; self-role, inactive/system role, stale revision and missing/global permission metadata fail closed. Preserve all role permissions, role memberships, Company Access, approvals and source boundaries. Idempotent repeat changes no revision/audit. Authorized role sees Closing and three tabs; other roles remain denied. Existing Laporan menu unaffected.
+
+Impact: Closing sidebar and tab/detail routes, role administration/effective company grants, direct global-source security. Focused access tests only; no whole-application sweep/business UAT status update. No table/migration/new permission/SAP HTTP/business write/posting/finance approval.
+
+Operational change: after target is established, use existing independent configuration administrator principal for audited local setup; do not impersonate a browser login or claim a human click. CLI is privileged local maintenance, unavailable in Production. No generic self-escalation bypass or automatic grants on application start/install. Record exact target/revision/additions and authenticated audit event. No broad security catalog reinstall.
+
+Rollback: through the same independent audited administrator, remove only permissions added by this repair after checking current revision; preserve later grants and all audit/history/finance data. Remove new setup files and own marked doc blocks only. Never reset security tables, whole shared files, sessions, DB, cache or queues.

@@ -1,0 +1,167 @@
+{
+  "provenance": "Actual Blade and complete production premium/control/operations module tree. Dedicated loopback fixture controls only GET readiness and forbids financial POST. Before uses exact preimage shell and preimage-equivalent missing toggle. Not live-session timing or business UAT.",
+  "checks": [
+    {
+      "name": "before_boot_exception_reproduced",
+      "passed": true
+    },
+    {
+      "name": "before_no_status_poll",
+      "passed": true
+    },
+    {
+      "name": "fixed1672_automatic_ready",
+      "passed": true
+    },
+    {
+      "name": "fixed1672_normal_boot_ready",
+      "passed": true
+    },
+    {
+      "name": "fixed1672_polled_then_reloaded",
+      "passed": true
+    },
+    {
+      "name": "fixed1672_no_boot_errors",
+      "passed": true
+    },
+    {
+      "name": "fixed1672_no_financial_post",
+      "passed": true
+    },
+    {
+      "name": "1672_sidebar_toggle_present",
+      "passed": true
+    },
+    {
+      "name": "1672_sidebar_responds",
+      "passed": true
+    },
+    {
+      "name": "fixed390_automatic_ready",
+      "passed": true
+    },
+    {
+      "name": "fixed390_normal_boot_ready",
+      "passed": true
+    },
+    {
+      "name": "fixed390_polled_then_reloaded",
+      "passed": true
+    },
+    {
+      "name": "fixed390_no_boot_errors",
+      "passed": true
+    },
+    {
+      "name": "fixed390_no_financial_post",
+      "passed": true
+    },
+    {
+      "name": "390_sidebar_toggle_present",
+      "passed": true
+    },
+    {
+      "name": "390_sidebar_responds",
+      "passed": true
+    },
+    {
+      "name": "optional1672_automatic_ready",
+      "passed": true
+    },
+    {
+      "name": "optional1672_normal_boot_ready",
+      "passed": true
+    },
+    {
+      "name": "optional1672_polled_then_reloaded",
+      "passed": true
+    },
+    {
+      "name": "optional1672_no_boot_errors",
+      "passed": true
+    },
+    {
+      "name": "optional1672_no_financial_post",
+      "passed": true
+    },
+    {
+      "name": "worker_explicit_status",
+      "passed": true
+    },
+    {
+      "name": "worker_no_silent_boot_failure",
+      "passed": true
+    },
+    {
+      "name": "worker_stops_polling",
+      "passed": true
+    },
+    {
+      "name": "worker_no_financial_request",
+      "passed": true
+    },
+    {
+      "name": "transport_explicit_status",
+      "passed": true
+    },
+    {
+      "name": "transport_no_silent_boot_failure",
+      "passed": true
+    },
+    {
+      "name": "transport_no_financial_request",
+      "passed": true
+    }
+  ],
+  "scenarios": [
+    {
+      "case": "before",
+      "polls": 0,
+      "errors": [
+        {
+          "message": "Uncaught TypeError: Cannot read properties of null (reading 'setAttribute')",
+          "stack": "TypeError: Cannot read properties of null (reading 'setAttribute')\n    at sync (http://127.0.0.1:56835/js/v3-shell.js:10:17)\n    at ResizeObserver.<anonymous> (http://127.0.0.1:56835/js/v3-shell.js:38:92)"
+        }
+      ]
+    },
+    {
+      "case": "fixed",
+      "width": 1672,
+      "polls": 2,
+      "documents": 2,
+      "posts": 0,
+      "errors": []
+    },
+    {
+      "case": "fixed",
+      "width": 390,
+      "polls": 2,
+      "documents": 2,
+      "posts": 0,
+      "errors": []
+    },
+    {
+      "case": "optional",
+      "width": 1672,
+      "polls": 2,
+      "documents": 2,
+      "posts": 0,
+      "errors": []
+    },
+    {
+      "case": "worker",
+      "polls": 1,
+      "documents": 1,
+      "posts": 0,
+      "errors": []
+    },
+    {
+      "case": "transport",
+      "polls": 1,
+      "documents": 1,
+      "posts": 0,
+      "errors": []
+    }
+  ]
+}

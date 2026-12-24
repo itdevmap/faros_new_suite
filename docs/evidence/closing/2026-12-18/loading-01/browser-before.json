@@ -1,0 +1,25 @@
+{
+  "provenance": "Actual sanitized Blade; native premium/control module boot; mocked status read, no auth session/financial request",
+  "observed": {
+    "shell": "true",
+    "mounted": "1",
+    "returnPage": "context",
+    "requests": [
+      {
+        "url": "http://127.0.0.1:8871/closing/status?tab=cash-flow&start_month=2026-06&end_month=2026-11&start=2026-11-01&end=2026-11-30&company_ids%5B%5D=4&currency=IDR&trend_mode=consolidated&interval=monthly",
+        "method": "GET"
+      }
+    ],
+    "stopped": null
+  },
+  "checks": [
+    {
+      "name": "native_shell_mounted_closing",
+      "passed": true
+    },
+    {
+      "name": "native_shell_started_status_polling",
+      "passed": true
+    }
+  ]
+}

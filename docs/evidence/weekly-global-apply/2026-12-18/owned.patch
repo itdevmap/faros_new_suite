@@ -1,0 +1,60 @@
+--- a/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
++++ b/faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php
+@@ -73,6 +73,15 @@
+             $query['cutoff']=$query['cutoff']??now('Asia/Jakarta')->toDateString();
+             $query['week_start']=$query['week_start']??\Carbon\CarbonImmutable::parse($query['cutoff'])->startOfWeek()->addWeek()->toDateString();
+         }
++        if($tab==='Budget Mingguan'){
++            // The data scope is stable across reapplying the same global source.
++            // Mutation forms obtain the NEW revision from the current request at render time.
++            if(is_array($context))unset($context['revision']);
++            $query['tab']=$tab;
++            $query['company']=$query['company']??'all';
++            $query['currency']=$query['currency']??'IDR';
++            $query['invoice_module']=$query['invoice_module']??'ar';
++        }
+         ksort($query);
+         if($tab==='Installments')$query['page']=(int)$r->input('page',1);
+         $files=[];foreach(array_merge(glob(app_path('Services/WorkingCapital/*.php')),[app_path('Http/Controllers/WeeklyWorkspaceController.php'),app_path('Http/Controllers/LoanScheduleController.php')]) as $file)$files[]=hash_file('sha256',$file);
+--- a/faros-app/tests/Feature/WeeklySingleTabTest.php
++++ b/faros-app/tests/Feature/WeeklySingleTabTest.php
+@@ -175,6 +175,39 @@
+         Http::assertNothingSent();
+     }
+ 
++    public function test_global_apply_same_source_reuses_budget_and_renders_current_revision():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        \Illuminate\Support\Facades\Queue::fake();
++        $old=session(GlobalSourceContext::KEY)['revision'];
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
++        $this->post('/context/source',['source_choice'=>'sap:'.$this->source->id,'return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
++        $fresh=session(GlobalSourceContext::KEY)['revision'];$this->assertNotSame($old,$fresh);
++        $this->getJson($this->url())->assertOk()->assertJsonPath('status','READY');
++        $this->get($this->url())->assertOk()->assertSee('name="_source_revision" value="'.$fresh.'"',false)->assertDontSee('value="'.$old.'"',false);
++        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
++        $this->postJson(route('capital.weekly.save','weekly_plan'),['_source_revision'=>$old])->assertStatus(409);
++        $this->post('/context/source',['source_choice'=>'faros:Production','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
++        $this->getJson('/workspace/working-capital?tab=Budget%20Mingguan')->assertOk()->assertJsonPath('status','PREPARING');
++        $this->assertSame(0,CashWorkflow::where('bank_account_id',$this->account->id)->count());Http::assertNothingSent();
++    }
++
++    public function test_global_apply_redirect_and_explicit_default_filters_share_budget_data():void
++    {
++        config(['weekly_workspace.prepared_display'=>true,'weekly_workspace.test_prepared_display'=>true,'queue.default'=>'database']);
++        \Illuminate\Support\Facades\Queue::fake();
++        $this->post('/context/source',['source_choice'=>'faros:Testing','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
++        $url='/workspace/working-capital?tab=Budget%20Mingguan';
++        $this->getJson($url)->assertOk()->assertJsonPath('status','PREPARING');
++        $jobs=\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class);$jobs[0]->handle();
++        $this->getJson($url.'&company=all&currency=IDR&invoice_module=ar&cutoff=2026-12-15&week_start=2026-12-21')->assertOk()->assertJsonPath('status','READY');
++        $this->post('/context/source',['source_choice'=>'faros:Testing','return_page'=>'workspace','return_module'=>'working-capital','return_tab'=>'Budget Mingguan'])->assertRedirect();
++        $this->getJson($url)->assertOk()->assertJsonPath('status','READY');
++        $this->assertCount(1,\Illuminate\Support\Facades\Queue::pushed(\App\Jobs\WarmWeeklyBudget::class));
++        Http::assertNothingSent();
++    }
++
+     public function test_thirteen_authorized_companies_sixty_one_accounts_and_visual_read_fixture():void
+     {
+         $security=app(SecurityAdministration::class);$members=[$this->account->company_id];

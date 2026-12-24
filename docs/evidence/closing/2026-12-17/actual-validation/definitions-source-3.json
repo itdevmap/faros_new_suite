@@ -1,0 +1,1896 @@
+{
+    "at": "2026-12-17T10:20:36+00:00",
+    "official_report_comparison": false,
+    "business_or_configuration_writes": 0,
+    "source": {
+        "id": 3,
+        "company_id": 3,
+        "environment": "Production",
+        "company_db": "PMI",
+        "version": 4
+    },
+    "definitions": {
+        "UserFieldsMD": {
+            "status": "READ",
+            "rows": [
+                {
+                    "Name": "SOL_TIPE_BIY_IMPORT",
+                    "Type": "db_Alpha",
+                    "Description": "Tipe Biaya Import",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "AACT",
+                    "FieldID": 0,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TSTS",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. Status",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "AACT",
+                    "FieldID": 1,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TAPR",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. Approved?",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "P",
+                    "TableName": "AACT",
+                    "FieldID": 2,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "P",
+                            "Description": "Pending"
+                        },
+                        {
+                            "Value": "A",
+                            "Description": "Approved"
+                        },
+                        {
+                            "Value": "R",
+                            "Description": "Rejected"
+                        },
+                        {
+                            "Value": "N",
+                            "Description": "None"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_TAPRID",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. Approved By",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "AACT",
+                    "FieldID": 3,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TNO",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. No.",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "AACT",
+                    "FieldID": 4,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TTYPE",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. Type",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "AACT",
+                    "FieldID": 5,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TUSER",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. User",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "AACT",
+                    "FieldID": 6,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_CF_OPERASIONAL",
+                    "Type": "db_Alpha",
+                    "Description": "CF Operasional",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "AACT",
+                    "FieldID": 7,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_CF_INVESTASI",
+                    "Type": "db_Alpha",
+                    "Description": "CF Investasi",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "AACT",
+                    "FieldID": 8,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_CF_PENDANAAN",
+                    "Type": "db_Alpha",
+                    "Description": "CF Pendanaan",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "AACT",
+                    "FieldID": 9,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_LB_PROFIT",
+                    "Type": "db_Alpha",
+                    "Description": "LB Profit",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "AACT",
+                    "FieldID": 10,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_LB_COST",
+                    "Type": "db_Alpha",
+                    "Description": "LB Cost",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "AACT",
+                    "FieldID": 11,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_GROUP_CF",
+                    "Type": "db_Alpha",
+                    "Description": "Group Cash Flow (UDT)",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "AACT",
+                    "FieldID": 12,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "SOL_TIPE_BIY_IMPORT",
+                    "Type": "db_Alpha",
+                    "Description": "Tipe Biaya Import",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "OACT",
+                    "FieldID": 0,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TSTS",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. Status",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "OACT",
+                    "FieldID": 1,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TAPR",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. Approved?",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "P",
+                    "TableName": "OACT",
+                    "FieldID": 2,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "P",
+                            "Description": "Pending"
+                        },
+                        {
+                            "Value": "A",
+                            "Description": "Approved"
+                        },
+                        {
+                            "Value": "R",
+                            "Description": "Rejected"
+                        },
+                        {
+                            "Value": "N",
+                            "Description": "None"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_TAPRID",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. Approved By",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "OACT",
+                    "FieldID": 3,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TNO",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. No.",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "OACT",
+                    "FieldID": 4,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TTYPE",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. Type",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "OACT",
+                    "FieldID": 5,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_TUSER",
+                    "Type": "db_Alpha",
+                    "Description": "Trans. User",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "OACT",
+                    "FieldID": 6,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                },
+                {
+                    "Name": "AA_CF_OPERASIONAL",
+                    "Type": "db_Alpha",
+                    "Description": "CF Operasional",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "OACT",
+                    "FieldID": 7,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_CF_INVESTASI",
+                    "Type": "db_Alpha",
+                    "Description": "CF Investasi",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "OACT",
+                    "FieldID": 8,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_CF_PENDANAAN",
+                    "Type": "db_Alpha",
+                    "Description": "CF Pendanaan",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "OACT",
+                    "FieldID": 9,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_LB_PROFIT",
+                    "Type": "db_Alpha",
+                    "Description": "LB Profit",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "OACT",
+                    "FieldID": 10,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_LB_COST",
+                    "Type": "db_Alpha",
+                    "Description": "LB Cost",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": "N",
+                    "TableName": "OACT",
+                    "FieldID": 11,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": [
+                        {
+                            "Value": "N",
+                            "Description": "No"
+                        },
+                        {
+                            "Value": "Y",
+                            "Description": "Yes"
+                        }
+                    ]
+                },
+                {
+                    "Name": "AA_GROUP_CF",
+                    "Type": "db_Alpha",
+                    "Description": "Group Cash Flow (UDT)",
+                    "SubType": "st_None",
+                    "LinkedTable": null,
+                    "DefaultValue": null,
+                    "TableName": "OACT",
+                    "FieldID": 12,
+                    "Mandatory": "tNO",
+                    "LinkedUDO": null,
+                    "ValidValuesMD": []
+                }
+            ]
+        },
+        "CashFlowLineItems": {
+            "status": "READ",
+            "rows": [
+                {
+                    "LineItemID": 1,
+                    "LineItemName": "Cash Flow from Operating Activities",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": null,
+                    "Level": 1,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 2,
+                    "LineItemName": "A.a1.4_Payments for Invoices from Customers",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 44,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 3,
+                    "LineItemName": "A.a2.2_Down Payments Received from Customers",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 48,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 4,
+                    "LineItemName": "A.a3.3_Purchase Credit Notes Paid by Suppliers",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 50,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 7,
+                    "LineItemName": "A.b1.4_Payments for Invoices to Suppliers",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 66,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 8,
+                    "LineItemName": "A.b2.2_Down Payments to Suppliers",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 70,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 9,
+                    "LineItemName": "A.b3.2_Sales Credit Notes Paid to Customers",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 72,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 11,
+                    "LineItemName": "A.b4.3_Cash Paid for Rent",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 74,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 12,
+                    "LineItemName": "A.b5.6_Cash Paid for Electricity",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 77,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 15,
+                    "LineItemName": "A.b5.7_Cash Paid for Phones",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 77,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 16,
+                    "LineItemName": "A.b6.8_Payments to Employees, e.g. Wages",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 17,
+                    "LineItemName": "A.b7.9_Other Operating Payments",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 18,
+                    "LineItemName": "A.b8.8_Corporate Income Tax Paid",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 19,
+                    "LineItemName": "A.b8.1_VAT Paid",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 20,
+                    "LineItemName": "A.b9.3_Interest Paid - Operating Activities",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 111,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 22,
+                    "LineItemName": "Cash Flow from Investing Activities",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": null,
+                    "Level": 1,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 23,
+                    "LineItemName": "B.b1.3_Payments for Purchase of Fixed Assets",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 127,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 24,
+                    "LineItemName": "B.b2.3_Payments for Purchase of Shares/Obligations",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 130,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 25,
+                    "LineItemName": "B.a1.2_Payments from Sale of Fixed Assets",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 118,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 26,
+                    "LineItemName": "B.a2.3_Payments from Sale of Shares/Obligations",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 120,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 28,
+                    "LineItemName": "C.a9.2_Dividends Received - Investing Activities",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 154,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 29,
+                    "LineItemName": "B.a3.2_Interest Received - Investing Activities",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 124,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 30,
+                    "LineItemName": "Cash Flow from Financing Activities",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": null,
+                    "Level": 1,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 31,
+                    "LineItemName": "C.a2.3_Payments/Receipts for Purchase of Shares/Obligations",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 141,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 32,
+                    "LineItemName": "C.a4.3_Payments/Receipts from Long-term Borrowings",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 148,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 34,
+                    "LineItemName": "C.b2.5_Payment for Finance Lease Liabilities",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 160,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 35,
+                    "LineItemName": "C.b3.3_Redemption of Shares",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 165,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 36,
+                    "LineItemName": "C.b9.1_Repayment of Loans",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 173,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 37,
+                    "LineItemName": "C.b4.2_Dividend Paid",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 168,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 39,
+                    "LineItemName": "C.a5.3_Interest Received - Financing Activities",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 151,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 43,
+                    "LineItemName": "C.b5.3_Interest Paid - Financing Activities",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 170,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 44,
+                    "LineItemName": "A.a1_Penerimaan dari Customer",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 45,
+                    "LineItemName": "A.a1.1_Penjualan Tunai",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 44,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 46,
+                    "LineItemName": "A.a1.2_Pelunasan/Pembayaran AR Invoice",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 44,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 47,
+                    "LineItemName": "A.a1.3_Penerimaan Titip Bayar dari Customer",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 44,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 48,
+                    "LineItemName": "A.a2_Penerimaan DP dari Customer",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 49,
+                    "LineItemName": "A.a2.1_Penerimaan DP dari Customer",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 48,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 50,
+                    "LineItemName": "A.a3_Retur Pembelian dari Supplier/Refund",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 51,
+                    "LineItemName": "A.a3.1_Retur Pembelian dari Supplier atas Credit Notes",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 50,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 52,
+                    "LineItemName": "A.a3.2_Refund dari Supplier",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 50,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 53,
+                    "LineItemName": "A.a4_Penerimaan dari Pendapatan Bunga Rekening Bank",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 54,
+                    "LineItemName": "A.a4.1_Pendapatan Bunga Rekening Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 53,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 55,
+                    "LineItemName": "A.a5_Penerimaan dari Pajak",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 56,
+                    "LineItemName": "A.a5.1_Restitusi Pajak",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 55,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 57,
+                    "LineItemName": "A.a6_Penerimaan dari Kasbon",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 58,
+                    "LineItemName": "A.a6.1_Cicilan Kasbon Karyawan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 57,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 59,
+                    "LineItemName": "A.a6.2_Penerimaan Kasbon Ops",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 57,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 60,
+                    "LineItemName": "A.a6.3_Penerimaan Kasbon Perdin",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 57,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 61,
+                    "LineItemName": "A.a6.4_Penggantian Penalti Karyawan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 57,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 62,
+                    "LineItemName": "A.a6.9_Penerimaan Lain - lain Kasbon",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 57,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 63,
+                    "LineItemName": "A.a9_Penerimaan dari lain - lain",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 64,
+                    "LineItemName": "A.a9.1_Penjualan Valas (Valuta Asing)",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 63,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 65,
+                    "LineItemName": "A.a9.9_Penerimaan lain - lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 63,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 66,
+                    "LineItemName": "A.b1_Pembayaran Hutang ke Supplier",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 67,
+                    "LineItemName": "A.b1.1_Pembayaran hutang ke Supplier Lokal",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 66,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 68,
+                    "LineItemName": "A.b1.2_Pembayaran hutang ke Supplier Asing",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 66,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 69,
+                    "LineItemName": "A.b1.3_Pembayaran Titipan dari Customer",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 66,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 70,
+                    "LineItemName": "A.b2_Uang Muka ke Supplier",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 71,
+                    "LineItemName": "A.b2.1_Uang Muka ke Supplier",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 70,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 72,
+                    "LineItemName": "A.b3_Retur Penjualan ke Customer",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 73,
+                    "LineItemName": "A.b3.1_Retur Penjualan ke Customer",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 72,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 74,
+                    "LineItemName": "A.b4_Pembayaran untuk Sewa",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 75,
+                    "LineItemName": "A.b4.1_Pembayaran untuk Sewa Umum",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 74,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 76,
+                    "LineItemName": "A.b4.2_Pembayaran untuk Sewa Digital",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 74,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 77,
+                    "LineItemName": "A.b5_Pembayaran untuk Utilitas",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 78,
+                    "LineItemName": "A.b5.1_Pembayaran Tagihan Listrik",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 77,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 79,
+                    "LineItemName": "A.b5.2_Pembayaran Tagihan Air",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 77,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 80,
+                    "LineItemName": "A.b5.3_Pembayaran Tagihan IPL",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 77,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 81,
+                    "LineItemName": "A.b5.4_Pembayaran Tagihan Telepon",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 77,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 82,
+                    "LineItemName": "A.b5.5_Pembayaran Tagihan Data/Internet",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 77,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 83,
+                    "LineItemName": "A.b5.9_Pembayaran Tagihan Lain-lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 77,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 84,
+                    "LineItemName": "A.b6_Pembayaran ke Karyawan dst Upah Tenaga Harian",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 85,
+                    "LineItemName": "A.b6.1_Pembayaran Gaji Karyawan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 86,
+                    "LineItemName": "A.b6.2_Pembayaran Upah Tenaga Harian",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 87,
+                    "LineItemName": "A.b10.1_Peminjaman Kasbon Karyawan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 176,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 88,
+                    "LineItemName": "A.b6.4_Pembayaran Gaji Direksi",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 89,
+                    "LineItemName": "A.b6.5_Pembayaran Gaji & Upah Outsourching",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 90,
+                    "LineItemName": "A.b6.6_Pembayaran THR",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 91,
+                    "LineItemName": "A.b6.7_Pembayaran Bonus Karyawan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 92,
+                    "LineItemName": "A.b6.3_Pembayaran Insentif Karyawan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 93,
+                    "LineItemName": "A.b7_Pembayaran Biaya Operasi Lainnya",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 94,
+                    "LineItemName": "A.b7.1_Pembayaran Biaya Kantor",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 95,
+                    "LineItemName": "A.b7.2_Pembayaran Biaya Sales&Marketing",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 96,
+                    "LineItemName": "A.b7.3_Pembayaran Biaya Rumah Tangga",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 97,
+                    "LineItemName": "A.b7.4_Pembayaran Biaya Operasional Gudang",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 98,
+                    "LineItemName": "A.b7.5_Pembayaran Entertain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 99,
+                    "LineItemName": "A.b7.6_Pembayaran Biaya Konsultan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 100,
+                    "LineItemName": "A.b7.7_Pembelian Valas (valuta asing)",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 101,
+                    "LineItemName": "A.b7.9_Pengeluaran Lain - lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 93,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 102,
+                    "LineItemName": "A.b8_Pembayaran Pajak",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 103,
+                    "LineItemName": "A.b8.1_Pembayaran PPN",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 104,
+                    "LineItemName": "A.b8.2_Pembayaran PPh pasal 21",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 105,
+                    "LineItemName": "A.b8.3_Pembayaran PPh pasal 22",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 106,
+                    "LineItemName": "A.b8.4_Pembayaran PPh pasal 23",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 107,
+                    "LineItemName": "A.b8.5_Pembayaran PPh pasal 24",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 108,
+                    "LineItemName": "A.b8.6_Pembayaran PPh pasal 25",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 109,
+                    "LineItemName": "A.b8.7_Pembayaran PPh pasal 4 ayat 2",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 110,
+                    "LineItemName": "A.b8.9_Pembayaran Pajak Dividen",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 111,
+                    "LineItemName": "A.b9_Pembayaran Bunga atas kegiatan Operasional",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 112,
+                    "LineItemName": "A.b9.1_Pembayaran Admin Bunga Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 111,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 113,
+                    "LineItemName": "A.b9.2_Pembayaran Pajak Bunga Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 111,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 114,
+                    "LineItemName": "A.c1_Pindah Buku",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 115,
+                    "LineItemName": "A.c1.1_Pindah Buku",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 114,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 116,
+                    "LineItemName": "A.c2_Pengeluaran Operasional terkait BoD",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 117,
+                    "LineItemName": "A.c2.1_Pembayaran Biaya Operasional BoD",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 116,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 118,
+                    "LineItemName": "B.a1_Penerimaan dari Penjualan Aset Tetap",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 22,
+                    "Level": 2,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 119,
+                    "LineItemName": "B.a1.1_Penjualan Aset Tetap",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 118,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 120,
+                    "LineItemName": "B.a2_Penerimaan dari Penjualan Saham/Obligasi Perusahaan lain",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 22,
+                    "Level": 2,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 121,
+                    "LineItemName": "B.a2.1_Penjualan Saham di Perusahaan lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 120,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 122,
+                    "LineItemName": "B.a2.2_Penjualan Obligasi di Perusahaan lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 120,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 123,
+                    "LineItemName": "B.a2.9_Penjualan instrumen keuangan lainnya di Perusahaan lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 120,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 124,
+                    "LineItemName": "B.a3_Penerimaan Bunga dari aktivitas investasi",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 22,
+                    "Level": 2,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 125,
+                    "LineItemName": "B.a3.1_Penerimaan Bunga dari Kepemilikan saham/obligasi perusahaan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 124,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 126,
+                    "LineItemName": "B.a3.1_Penerimaan Bunga dari Kepemilikan saham/obligasi di perusahaan lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 124,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 127,
+                    "LineItemName": "B.b1_Pembayaran untuk pembelian Aset Tetap",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 22,
+                    "Level": 2,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 128,
+                    "LineItemName": "B.b1.1_Pembayaran untuk pembelian Aset Tetap",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 127,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 129,
+                    "LineItemName": "B.b1.2_Cicilan untuk Pembelian Asset",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 127,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 130,
+                    "LineItemName": "B.b2_Pembayaran untuk Pembelian Saham/Obligasi",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 22,
+                    "Level": 2,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 131,
+                    "LineItemName": "B.b2.1_Pembayaran untuk pembelian Saham di perusahaan lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 130,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 132,
+                    "LineItemName": "B.b2.2_Pembayaran untuk pembelian Obligasi di perusahaan lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 130,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 133,
+                    "LineItemName": "B.b2.9_Pembayaran untuk pembelian instrumen keuangan lainnya",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 130,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 134,
+                    "LineItemName": "B.c1_Pembayaran & Pembelian Asset BoD",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 22,
+                    "Level": 2,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 135,
+                    "LineItemName": "B.c1.1_Pembayaran untuk pembelian Aset Tetap BoD",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 134,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 136,
+                    "LineItemName": "B.c1.2_Cicilan untuk Pembelian Asset BoD",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 134,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 137,
+                    "LineItemName": "B.c1.3_Penjualan Aset Tetap BoD",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 134,
+                    "Level": 3,
+                    "Drawer": 2
+                },
+                {
+                    "LineItemID": 138,
+                    "LineItemName": "C.a1_Penerimaan Setoran Modal",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 139,
+                    "LineItemName": "C.a1.1_Setoran Modal",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 138,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 140,
+                    "LineItemName": "C.a1.2_Penambahan Modal Ditempatkan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 138,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 141,
+                    "LineItemName": "C.a2_Penerimaan penjualan Saham/Obligasi",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 142,
+                    "LineItemName": "C.a2.1_Penjualan Saham Beredar",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 141,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 143,
+                    "LineItemName": "C.a2.2_Penjualan Obligasi",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 141,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 144,
+                    "LineItemName": "C.a2.9_Penjualan instrumen keuangan lainnya",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 141,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 145,
+                    "LineItemName": "C.a3_Penerimaan dari pinjaman Hutang Jk Pendek",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 146,
+                    "LineItemName": "C.a3.1_Penerimaan dari Pinjaman hutang jangka pendek Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 145,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 147,
+                    "LineItemName": "C.a3.2_Penerimaan dari Pinjaman hutang jangka pendek Afiliasi anak usaha",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 145,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 148,
+                    "LineItemName": "C.a4_Penerimaan dari pinjaman Hutang Jk Panjang",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 149,
+                    "LineItemName": "C.a4.1_Penerimaan dari Pinjaman hutang jangka panjang Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 148,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 150,
+                    "LineItemName": "C.a4.2_Penerimaan dari Pinjaman hutang jangka panjang Afiliasi anak usaha",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 148,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 151,
+                    "LineItemName": "C.a5_Penerimaan Bunga dari aktivitas financing",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 152,
+                    "LineItemName": "C.a5.1_Pendapatan bunga pinjaman hutang Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 151,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 153,
+                    "LineItemName": "C.a5.2_Pendapatan bunga pinjaman hutang Afiliasi anak usaha",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 151,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 154,
+                    "LineItemName": "C.a9_Penerimaan Dividen dari aktivitas investasi",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 155,
+                    "LineItemName": "C.a9.1_Penerimaan Dividen dari investasi pada perusahaan lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 154,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 156,
+                    "LineItemName": "C.a9.9_Penerimaan Lain - lain Dividen dari aktivitas investasi",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 154,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 157,
+                    "LineItemName": "C.b1_Pembayaran pinjaman Hutang Jk Pendek",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 158,
+                    "LineItemName": "C.b1.1_Pembayaran Pinjaman hutang jangka pendek Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 157,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 159,
+                    "LineItemName": "C.b1.2_Pembayaran Pinjaman hutang jangka pendek Afiliasi anak usaha",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 157,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 160,
+                    "LineItemName": "C.b2_Pembayaran pinjaman Hutang Jk Panjang",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 161,
+                    "LineItemName": "C.b2.1_Cicilan Pinjaman hutang jangka panjang Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 160,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 162,
+                    "LineItemName": "C.b2.2_Cicilan Pinjaman hutang jangka panjang Afiliasi anak usaha",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 160,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 163,
+                    "LineItemName": "C.b2.3_Pelunasan Pinjaman hutang jangka panjang Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 160,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 164,
+                    "LineItemName": "C.b2.4_Pelunasan Pinjaman hutang jangka panjang Afiliasi anak usaha",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 160,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 165,
+                    "LineItemName": "C.b3_Pembelian Kembali Saham Beredar",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 166,
+                    "LineItemName": "C.b3.1_Penarikan Saham beredar",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 165,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 167,
+                    "LineItemName": "C.b3.2_Emisi Saham Agio/DisAgio",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 165,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 168,
+                    "LineItemName": "C.b4_Pembayaran Dividen",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 169,
+                    "LineItemName": "C.b4.1_Pembayaran Dividen",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 168,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 170,
+                    "LineItemName": "C.b5_Pembayaran Bunga dari aktivitas financing",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 171,
+                    "LineItemName": "C.b5.1_Pembayaran Bunga & provisi Adm kredit Hutang Jk. Panjang Bank",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 170,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 172,
+                    "LineItemName": "C.b5.2_Pembayaran Bunga & provisi Adm kredit Hutang Jk. Panjang Afiliasi dari anak usaha",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 170,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 173,
+                    "LineItemName": "C.b9_Pengeluaran Lain - lain",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 174,
+                    "LineItemName": "C.b9.9_Pengeluaran Lain - lain",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 173,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 175,
+                    "LineItemName": "XXX_Cek Detail Transaksi",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 173,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 176,
+                    "LineItemName": "A.b10_Pengeluaran untuk Kasbon",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 1,
+                    "Level": 2,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 177,
+                    "LineItemName": "A.b10.2_Pengeluaran Kasbon Ops",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 176,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 178,
+                    "LineItemName": "A.b10.3_Pengeluaran Kasbon Perdin",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 176,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 179,
+                    "LineItemName": "A.b10.9_Pengeluaran Lain - lain Kasbon",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 176,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 180,
+                    "LineItemName": "A.a5.2_Reimburse Pajak",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 55,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 181,
+                    "LineItemName": "A.b8.10_Pembayaran Pajak Lainnya",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 102,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 182,
+                    "LineItemName": "C.a6_Penerimaan Titipan Modal Kerja Anak Usaha",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 183,
+                    "LineItemName": "C.a6.1_Penerimaan Titipan Modal Kerja Anak Usaha",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 182,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 184,
+                    "LineItemName": "C.b6_Pembayaran Titipan Modal Kerja Holding",
+                    "ActiveLineItem": "tNO",
+                    "ParentArticle": 30,
+                    "Level": 2,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 185,
+                    "LineItemName": "C.b6.1_Penyetoran Titipan Modal Kerja Holding",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 184,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 186,
+                    "LineItemName": "C.b6.2_Pembayaran Titipan Modal Kerja Holding",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 184,
+                    "Level": 3,
+                    "Drawer": 3
+                },
+                {
+                    "LineItemID": 187,
+                    "LineItemName": "A.b6.9_Pembayaran Biaya Development Karyawan",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 84,
+                    "Level": 3,
+                    "Drawer": 1
+                },
+                {
+                    "LineItemID": 188,
+                    "LineItemName": "C.b6.3_Setoran Kepemilikan ke Holding",
+                    "ActiveLineItem": "tYES",
+                    "ParentArticle": 184,
+                    "Level": 3,
+                    "Drawer": 3
+                }
+            ]
+        }
+    },
+    "audit_id": "d5e76bb3-b4c3-4b6f-bcb3-d385ae168a63",
+    "private_artifact_id": "1a94ab1e-fbd8-42b1-978e-d7e0debb4878"
+}

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="10" assertions="51" errors="3" failures="1" skipped="0" time="38.784374">
+    <testsuite name="Tests\Unit\AccountLiquidityTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\AccountLiquidityTest.php" tests="6" assertions="45" errors="0" failures="0" skipped="0" time="0.141335">
+      <testcase name="test_only_explicit_kmk_is_split_and_signed_identity_is_preserved" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\AccountLiquidityTest.php" line="10" class="Tests\Unit\AccountLiquidityTest" classname="Tests.Unit.AccountLiquidityTest" assertions="15" time="0.046076"/>
+      <testcase name="test_existing_utilization_is_not_an_automatic_holding_shortfall" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\AccountLiquidityTest.php" line="31" class="Tests\Unit\AccountLiquidityTest" classname="Tests.Unit.AccountLiquidityTest" assertions="5" time="0.081958"/>
+      <testcase name="test_receipts_repay_used_kmk_before_becoming_cash" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\AccountLiquidityTest.php" line="38" class="Tests\Unit\AccountLiquidityTest" classname="Tests.Unit.AccountLiquidityTest" assertions="5" time="0.003156"/>
+      <testcase name="test_new_utilization_is_disclosed_without_inventing_drawable_limit_or_holding_need" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\AccountLiquidityTest.php" line="46" class="Tests\Unit\AccountLiquidityTest" classname="Tests.Unit.AccountLiquidityTest" assertions="5" time="0.002831"/>
+      <testcase name="test_non_kmk_negative_and_missing_balances_are_never_zeroed" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\AccountLiquidityTest.php" line="53" class="Tests\Unit\AccountLiquidityTest" classname="Tests.Unit.AccountLiquidityTest" assertions="5" time="0.002305"/>
+      <testcase name="test_daily_cash_bridge_and_combined_accounts_are_exact_without_cross_netting_debt" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Unit\AccountLiquidityTest.php" line="58" class="Tests\Unit\AccountLiquidityTest" classname="Tests.Unit.AccountLiquidityTest" assertions="10" time="0.005008"/>
+    </testsuite>
+    <testsuite name="Tests\Feature\AccountLiquidityTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php" tests="4" assertions="6" errors="3" failures="1" skipped="0" time="38.643039">
+      <testcase name="test_designation_is_audited_versioned_idempotent_and_does_not_rewrite_source_master_version" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php" line="24" class="Tests\Feature\AccountLiquidityTest" classname="Tests.Feature.AccountLiquidityTest" assertions="1" time="14.615943">
+        <error type="Illuminate\Auth\Access\AuthorizationException">Tests\Feature\AccountLiquidityTest::test_designation_is_audited_versioned_idempotent_and_does_not_rewrite_source_master_version&#13;
+Illuminate\Auth\Access\AuthorizationException: Akses tidak diizinkan untuk tindakan/perusahaan ini.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\AccessControl.php:43
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\WorkingCapital\WeeklyPlanning.php:21
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\WorkingCapital\AccountLiquidity.php:37
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\WorkingCapital\AccountLiquidity.php:34
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php:27</error>
+      </testcase>
+      <testcase name="test_non_admin_and_cross_environment_changes_are_refused_server_side" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php" line="36" class="Tests\Feature\AccountLiquidityTest" classname="Tests.Feature.AccountLiquidityTest" assertions="2" time="6.665275">
+        <error type="Illuminate\Auth\Access\AuthorizationException">Tests\Feature\AccountLiquidityTest::test_non_admin_and_cross_environment_changes_are_refused_server_side&#13;
+Illuminate\Auth\Access\AuthorizationException: Akses tidak diizinkan untuk tindakan/perusahaan ini.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\AccessControl.php:43
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\WorkingCapital\WeeklyPlanning.php:21
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\WorkingCapital\AccountLiquidity.php:37
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\WorkingCapital\AccountLiquidity.php:34
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php:40</error>
+      </testcase>
+      <testcase name="test_ringkasan_splits_only_classified_negative_and_preserves_signed_bank_position" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php" line="43" class="Tests\Feature\AccountLiquidityTest" classname="Tests.Feature.AccountLiquidityTest" assertions="1" time="11.448660">
+        <error type="DomainException">Tests\Feature\AccountLiquidityTest::test_ringkasan_splits_only_classified_negative_and_preserves_signed_bank_position&#13;
+DomainException: STATEMENT_BOUNDARY_BALANCE
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:194
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:151
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:266
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Concerns\ManagesTransactions.php:35
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\DatabaseManager.php:502
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Support\Facades\Facade.php:364
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:253
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\app\Services\Parsing\StatementWorkflow.php:127
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Support\WorkingCapitalFixture.php:87
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php:47</error>
+      </testcase>
+      <testcase name="test_classification_settings_validate_reason_and_optimistic_version" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php" line="58" class="Tests\Feature\AccountLiquidityTest" classname="Tests.Feature.AccountLiquidityTest" assertions="2" time="5.913160">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\AccountLiquidityTest::test_classification_settings_validate_reason_and_optimistic_version&#13;
+Expected response status code [200] but received 403.
+Failed asserting that 403 is identical to 200.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponseAssert.php:46
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponse.php:183
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\Concerns\AssertsStatusCodes.php:16
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\AccountLiquidityTest.php:60</failure>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

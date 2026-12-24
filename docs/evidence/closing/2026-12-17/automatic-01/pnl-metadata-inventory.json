@@ -1,0 +1,1684 @@
+[
+    {
+        "source_id": 1,
+        "company_db": "SMA",
+        "environment": "Testing",
+        "hierarchy_fields": {
+            "CashAccount": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "ActiveAccount": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "AccountLevel": {
+                "type": "Edm.Int32",
+                "default": null,
+                "nullable": null
+            },
+            "FatherAccountKey": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "AccountType": {
+                "type": "SAPB1.BoAccountTypes",
+                "default": null,
+                "nullable": null
+            },
+            "AllowChangeVatGroup": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "DefaultVatGroup": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "PlanningLevel": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "U_AA_GROUP_CF": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            }
+        },
+        "udf": [
+            {
+                "Name": "SOL_TIPE_BIY_IMPORT",
+                "Description": "Tipe Biaya Import",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "SOL_TIPE_BIY_IMPORT",
+                "Description": "Tipe Biaya Import",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_CF_OPERASIONAL",
+                "Description": "CF Operasional",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_OPERASIONAL",
+                "Description": "CF Operasional",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_INVESTASI",
+                "Description": "CF Investasi",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_INVESTASI",
+                "Description": "CF Investasi",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_PENDANAAN",
+                "Description": "CF Pendanaan",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_PENDANAAN",
+                "Description": "CF Pendanaan",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_PROFIT",
+                "Description": "LB Profit",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_PROFIT",
+                "Description": "LB Profit",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_COST",
+                "Description": "LB Cost",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_COST",
+                "Description": "LB Cost",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TSTS",
+                "Description": "Trans. Status",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TSTS",
+                "Description": "Trans. Status",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TAPR",
+                "Description": "Trans. Approved?",
+                "LinkedTable": null,
+                "DefaultValue": "P",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "P",
+                        "Description": "Pending"
+                    },
+                    {
+                        "Value": "A",
+                        "Description": "Approved"
+                    },
+                    {
+                        "Value": "R",
+                        "Description": "Rejected"
+                    },
+                    {
+                        "Value": "N",
+                        "Description": "None"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TAPR",
+                "Description": "Trans. Approved?",
+                "LinkedTable": null,
+                "DefaultValue": "P",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "P",
+                        "Description": "Pending"
+                    },
+                    {
+                        "Value": "A",
+                        "Description": "Approved"
+                    },
+                    {
+                        "Value": "R",
+                        "Description": "Rejected"
+                    },
+                    {
+                        "Value": "N",
+                        "Description": "None"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TAPRID",
+                "Description": "Trans. Approved By",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TAPRID",
+                "Description": "Trans. Approved By",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TNO",
+                "Description": "Trans. No.",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TNO",
+                "Description": "Trans. No.",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TTYPE",
+                "Description": "Trans. Type",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TTYPE",
+                "Description": "Trans. Type",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TUSER",
+                "Description": "Trans. User",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TUSER",
+                "Description": "Trans. User",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_GROUP_CF",
+                "Description": "Group Cash Flow (UDT)",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_GROUP_CF",
+                "Description": "Group Cash Flow (UDT)",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            }
+        ],
+        "group_entities": [
+            "U_GROUP_CASHFLOW",
+            "U_HR_MAP_COA",
+            "U_SOL_SUB_GROUP",
+            "U_PERDIN_GROUP_KOTA",
+            "U_HR_PASANGAN_COA",
+            "U_HR_SEGMEN_COA"
+        ]
+    },
+    {
+        "source_id": 2,
+        "company_db": "SMA",
+        "environment": "Production",
+        "hierarchy_fields": {
+            "CashAccount": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "ActiveAccount": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "AccountLevel": {
+                "type": "Edm.Int32",
+                "default": null,
+                "nullable": null
+            },
+            "FatherAccountKey": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "AccountType": {
+                "type": "SAPB1.BoAccountTypes",
+                "default": null,
+                "nullable": null
+            },
+            "AllowChangeVatGroup": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "DefaultVatGroup": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "PlanningLevel": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "U_AA_GROUP_CF": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            }
+        },
+        "udf": [
+            {
+                "Name": "SOL_TIPE_BIY_IMPORT",
+                "Description": "Tipe Biaya Import",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "SOL_TIPE_BIY_IMPORT",
+                "Description": "Tipe Biaya Import",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_CF_OPERASIONAL",
+                "Description": "CF Operasional",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_OPERASIONAL",
+                "Description": "CF Operasional",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_INVESTASI",
+                "Description": "CF Investasi",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_INVESTASI",
+                "Description": "CF Investasi",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_PENDANAAN",
+                "Description": "CF Pendanaan",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_PENDANAAN",
+                "Description": "CF Pendanaan",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_PROFIT",
+                "Description": "LB Profit",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_PROFIT",
+                "Description": "LB Profit",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_COST",
+                "Description": "LB Cost",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_COST",
+                "Description": "LB Cost",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TSTS",
+                "Description": "Trans. Status",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TSTS",
+                "Description": "Trans. Status",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TAPR",
+                "Description": "Trans. Approved?",
+                "LinkedTable": null,
+                "DefaultValue": "P",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "P",
+                        "Description": "Pending"
+                    },
+                    {
+                        "Value": "A",
+                        "Description": "Approved"
+                    },
+                    {
+                        "Value": "R",
+                        "Description": "Rejected"
+                    },
+                    {
+                        "Value": "N",
+                        "Description": "None"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TAPR",
+                "Description": "Trans. Approved?",
+                "LinkedTable": null,
+                "DefaultValue": "P",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "P",
+                        "Description": "Pending"
+                    },
+                    {
+                        "Value": "A",
+                        "Description": "Approved"
+                    },
+                    {
+                        "Value": "R",
+                        "Description": "Rejected"
+                    },
+                    {
+                        "Value": "N",
+                        "Description": "None"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TAPRID",
+                "Description": "Trans. Approved By",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TAPRID",
+                "Description": "Trans. Approved By",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TNO",
+                "Description": "Trans. No.",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TNO",
+                "Description": "Trans. No.",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TTYPE",
+                "Description": "Trans. Type",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TTYPE",
+                "Description": "Trans. Type",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TUSER",
+                "Description": "Trans. User",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TUSER",
+                "Description": "Trans. User",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_GROUP_CF",
+                "Description": "Group Cash Flow (UDT)",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_GROUP_CF",
+                "Description": "Group Cash Flow (UDT)",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            }
+        ],
+        "group_entities": [
+            "U_GROUP_CASHFLOW",
+            "U_HR_MAP_COA",
+            "U_SOL_SUB_GROUP",
+            "U_PERDIN_GROUP_KOTA",
+            "U_HR_PASANGAN_COA",
+            "U_HR_SEGMEN_COA"
+        ]
+    },
+    {
+        "source_id": 3,
+        "company_db": "PMI",
+        "environment": "Production",
+        "hierarchy_fields": {
+            "CashAccount": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "ActiveAccount": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "AccountLevel": {
+                "type": "Edm.Int32",
+                "default": null,
+                "nullable": null
+            },
+            "FatherAccountKey": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "AccountType": {
+                "type": "SAPB1.BoAccountTypes",
+                "default": null,
+                "nullable": null
+            },
+            "AllowChangeVatGroup": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "DefaultVatGroup": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "PlanningLevel": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "U_AA_GROUP_CF": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            }
+        },
+        "udf": [
+            {
+                "Name": "SOL_TIPE_BIY_IMPORT",
+                "Description": "Tipe Biaya Import",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "SOL_TIPE_BIY_IMPORT",
+                "Description": "Tipe Biaya Import",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TSTS",
+                "Description": "Trans. Status",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TSTS",
+                "Description": "Trans. Status",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TAPR",
+                "Description": "Trans. Approved?",
+                "LinkedTable": null,
+                "DefaultValue": "P",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "P",
+                        "Description": "Pending"
+                    },
+                    {
+                        "Value": "A",
+                        "Description": "Approved"
+                    },
+                    {
+                        "Value": "R",
+                        "Description": "Rejected"
+                    },
+                    {
+                        "Value": "N",
+                        "Description": "None"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TAPR",
+                "Description": "Trans. Approved?",
+                "LinkedTable": null,
+                "DefaultValue": "P",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "P",
+                        "Description": "Pending"
+                    },
+                    {
+                        "Value": "A",
+                        "Description": "Approved"
+                    },
+                    {
+                        "Value": "R",
+                        "Description": "Rejected"
+                    },
+                    {
+                        "Value": "N",
+                        "Description": "None"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TAPRID",
+                "Description": "Trans. Approved By",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TAPRID",
+                "Description": "Trans. Approved By",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TNO",
+                "Description": "Trans. No.",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TNO",
+                "Description": "Trans. No.",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TTYPE",
+                "Description": "Trans. Type",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TTYPE",
+                "Description": "Trans. Type",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TUSER",
+                "Description": "Trans. User",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TUSER",
+                "Description": "Trans. User",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_CF_OPERASIONAL",
+                "Description": "CF Operasional",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_OPERASIONAL",
+                "Description": "CF Operasional",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_INVESTASI",
+                "Description": "CF Investasi",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_INVESTASI",
+                "Description": "CF Investasi",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_PENDANAAN",
+                "Description": "CF Pendanaan",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_PENDANAAN",
+                "Description": "CF Pendanaan",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_PROFIT",
+                "Description": "LB Profit",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_PROFIT",
+                "Description": "LB Profit",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_COST",
+                "Description": "LB Cost",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_COST",
+                "Description": "LB Cost",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_GROUP_CF",
+                "Description": "Group Cash Flow (UDT)",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_GROUP_CF",
+                "Description": "Group Cash Flow (UDT)",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            }
+        ],
+        "group_entities": [
+            "U_HR_MAP_COA",
+            "U_GROUP_CASHFLOW",
+            "U_SOL_SUB_GROUP",
+            "U_PERDIN_GROUP_KOTA",
+            "U_HR_PASANGAN_COA",
+            "U_HR_SEGMEN_COA"
+        ]
+    },
+    {
+        "source_id": 4,
+        "company_db": "MAP",
+        "environment": "Production",
+        "hierarchy_fields": {
+            "CashAccount": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "ActiveAccount": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "AccountLevel": {
+                "type": "Edm.Int32",
+                "default": null,
+                "nullable": null
+            },
+            "FatherAccountKey": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "AccountType": {
+                "type": "SAPB1.BoAccountTypes",
+                "default": null,
+                "nullable": null
+            },
+            "AllowChangeVatGroup": {
+                "type": "SAPB1.BoYesNoEnum",
+                "default": null,
+                "nullable": null
+            },
+            "DefaultVatGroup": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "PlanningLevel": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            },
+            "U_AA_GROUP_CF": {
+                "type": "Edm.String",
+                "default": null,
+                "nullable": null
+            }
+        },
+        "udf": [
+            {
+                "Name": "SOL_TIPE_BIY_IMPORT",
+                "Description": "Tipe Biaya Import",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "SOL_TIPE_BIY_IMPORT",
+                "Description": "Tipe Biaya Import",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_CF_OPERASIONAL",
+                "Description": "CF Operasional",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_OPERASIONAL",
+                "Description": "CF Operasional",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_INVESTASI",
+                "Description": "CF Investasi",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_INVESTASI",
+                "Description": "CF Investasi",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_PENDANAAN",
+                "Description": "CF Pendanaan",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_CF_PENDANAAN",
+                "Description": "CF Pendanaan",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_PROFIT",
+                "Description": "LB Profit",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_PROFIT",
+                "Description": "LB Profit",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_COST",
+                "Description": "LB Cost",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_LB_COST",
+                "Description": "LB Cost",
+                "LinkedTable": null,
+                "DefaultValue": "N",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "N",
+                        "Description": "No"
+                    },
+                    {
+                        "Value": "Y",
+                        "Description": "Yes"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_GROUP_CF",
+                "Description": "Group Cash Flow (UDT)",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_GROUP_CF",
+                "Description": "Group Cash Flow (UDT)",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TSTS",
+                "Description": "Trans. Status",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TSTS",
+                "Description": "Trans. Status",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TAPR",
+                "Description": "Trans. Approved?",
+                "LinkedTable": null,
+                "DefaultValue": "P",
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "P",
+                        "Description": "Pending"
+                    },
+                    {
+                        "Value": "A",
+                        "Description": "Approved"
+                    },
+                    {
+                        "Value": "R",
+                        "Description": "Rejected"
+                    },
+                    {
+                        "Value": "N",
+                        "Description": "None"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TAPR",
+                "Description": "Trans. Approved?",
+                "LinkedTable": null,
+                "DefaultValue": "P",
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": [
+                    {
+                        "Value": "P",
+                        "Description": "Pending"
+                    },
+                    {
+                        "Value": "A",
+                        "Description": "Approved"
+                    },
+                    {
+                        "Value": "R",
+                        "Description": "Rejected"
+                    },
+                    {
+                        "Value": "N",
+                        "Description": "None"
+                    }
+                ]
+            },
+            {
+                "Name": "AA_TAPRID",
+                "Description": "Trans. Approved By",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TAPRID",
+                "Description": "Trans. Approved By",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TNO",
+                "Description": "Trans. No.",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TNO",
+                "Description": "Trans. No.",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TTYPE",
+                "Description": "Trans. Type",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TTYPE",
+                "Description": "Trans. Type",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TUSER",
+                "Description": "Trans. User",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "AACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            },
+            {
+                "Name": "AA_TUSER",
+                "Description": "Trans. User",
+                "LinkedTable": null,
+                "DefaultValue": null,
+                "TableName": "OACT",
+                "LinkedUDO": null,
+                "ValidValuesMD": []
+            }
+        ],
+        "group_entities": [
+            "U_HR_MAP_COA",
+            "U_GROUP_CASHFLOW",
+            "U_HR_COA_ATSNAMA",
+            "U_TRFTRX_MAPPING_COA",
+            "U_SOL_SUB_GROUP",
+            "U_HR_SEGMEN_COA",
+            "U_PURCH_ITEMGROUP",
+            "U_HR_COA_PARTNER"
+        ]
+    }
+]

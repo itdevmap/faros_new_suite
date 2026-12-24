@@ -1,0 +1,43 @@
+{
+  "files": {
+    "START_FAROS_APP.ps1": {
+      "before_sha256": "5166f5a6d3e72e14572b75438665c1c640da01c9a243a8a04adca221ed9c0074",
+      "after_sha256": "75da463bd8b24d295fa499a7fe33e5a998669465827c00f82687a8beba623509"
+    },
+    "scripts/repair-faros-web.ps1": {
+      "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after_sha256": "06e4761aed481cd10f4a44e633b52943c2573aa58e092c41af3b942f205c5328"
+    },
+    "scripts/web-access-worker-reload.php": {
+      "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after_sha256": "3013cd8b394bd89e64f66165c7d8c5aa17c73f115456aed00f2260aaf01435d8"
+    },
+    "scripts/test-faros-web-startup.ps1": {
+      "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after_sha256": "d7542a61f6cd1a38fbcd67d0837595a5586aac67ecd5f069e03d770f090bf64c"
+    },
+    "scripts/web-access-verification.py": {
+      "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after_sha256": "d0b01ec0213060241982e126bb8e6ab863486b24e8d707ecb70ce28aa8535160"
+    },
+    "scripts/web-access-delivery.py": {
+      "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after_sha256": "1e05edfe2d2b3a059037f193adfd27d54371b4c1b7c90e9fe7a9d8f9b93db16e"
+    },
+    "scripts/web-access-completion.php": {
+      "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after_sha256": "5fafb11aa3bcbf142fde4e920c3d98588681b322029b64d72db2024bb9e4c377"
+    },
+    "scripts/web-access-handover.py": {
+      "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "after_sha256": "a40fb5ab0d6ef276f295f0a3eb0ea3b7f43cc3ecc7a60257e41b04273d1d1705"
+    }
+  },
+  "startup_contracts": 8,
+  "actual_http_checks": 15,
+  "browser_checks": 8,
+  "total_checks": 31,
+  "migration_changes": 0,
+  "existing_migrations": 41,
+  "provenance": "Existing web listener outage, database READY; workers cooperatively drained/restarted with no forced kill or job deletion. Actual anonymous HTTP/Chrome and mocked startup boundaries. Financial source backfill remains independent."
+}

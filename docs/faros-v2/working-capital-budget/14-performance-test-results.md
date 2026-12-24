@@ -1,0 +1,15 @@
+# Performance and resource evidence
+
+Local authorized read-only actor4; all permitted Production scope; cutoff 10 December 2026 / plan Monday 14 December. Actual scope: 4 companies, 13 active IDR accounts, 13 valid account openings, one company without an account, zero weekly plans. Known bank subtotal -8,636,272,205.5700 includes MAP negative bank evidence. Official consolidated opening/forecast remains incomplete, not zero.
+
+Latest [runtime.json](../../evidence/weekly-budget-master/2026-12-17/runtime.json): prepared build 2.950s; three warm reads 0.081-0.100s, Blade renders 0.071-0.138s; CLI peak 98,566,144 bytes (~94MiB). Direct related tab preparation/render: Ringkasan 0.609s, Cut-off 2.016s, Funding 2.220s, Actual 2.326s, Laporan 0.651s. These tab figures include preparation in this diagnostic, not warm browser latency.
+
+Actual managed display queue [queue-runtime.json](../../evidence/weekly-budget-master/2026-12-17/queue-runtime.json): initial PREPARING response 0.279s, READY by 3.736s total; financial fingerprints unchanged, requester peak ~82MiB. Initial cold local GL proof build took 15.79s earlier; it runs in the worker. Warm numbers do not guarantee an equivalent cold build. No user-approved numeric SLA exists; no browser SLA is claimed passed.
+
+Operational Budget/Cutoff/Funding/Actual GET reads encrypted actor/scope/source/version-bound prepared data, bounded-polls when pending, and does not perform full SAP sync or per-row Service Layer calls. Ringkasan and legacy report body keep the existing read path. Command/approval validation remains authoritative and may be slower than display; it is not bypassed. Source freshness/fingerprints and current permissions invalidate the read model; unknown query keys do not create needless cache keys.
+
+Five financial table hashes/counts remained unchanged: cash_workflows 7, cash_snapshots 0, bank_transactions 649, reconciliation_cases 786, approved_statement_snapshots 14. No real plan or financial approval was created by inspection. Requesting diagnostic prevented stray HTTP; original local read-only mirrors were used.
+
+Existing display worker reused (512MiB, max-jobs 1, no new concurrency). An idle cooperative reload loaded corrected code; other worker pools were retained. Database buffers were not raised. Streaming diagnostics replaced one collection that exceeded the CLI 128MiB limit. The prepared catalog stores normalized items instead of another complete AR/AP payload. This feature does not migrate or deduplicate historical SAP storage and does not introduce a broad retention policy.
+
+During work C: reached zero free space. Only 5,131 already-expired TTL cache files inside resolved storage/framework/cache/data were removed, recovering 780,803,858 bytes. Unexpired/forever caches, financial evidence, audit, snapshots, bank sources and queues were preserved; no cache flush/queue purge. Later additional free space was observed but is not attributed to this cleanup. Disk capacity still needs operational monitoring; no fabricated permanent capacity fix.

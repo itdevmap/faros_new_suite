@@ -1,0 +1,63 @@
+{
+    "at": "2026-12-18T10:49:58+00:00",
+    "source_id": 3,
+    "plan_only": true,
+    "snapshot_id": "f06336f1-8227-4f15-b172-a3465d737f1b",
+    "largest_size_query_plan": [
+        {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "sap_snapshot_rows",
+            "partitions": null,
+            "type": "ref",
+            "possible_keys": "sap_rows_snapshot_object_id",
+            "key": "sap_rows_snapshot_object_id",
+            "key_len": "402",
+            "ref": "const,const",
+            "rows": 5898,
+            "filtered": 100,
+            "Extra": null
+        },
+        {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "closing_payload_size",
+            "partitions": null,
+            "type": "eq_ref",
+            "possible_keys": "PRIMARY",
+            "key": "PRIMARY",
+            "key_len": "256",
+            "ref": "func",
+            "rows": 1,
+            "filtered": 100,
+            "Extra": "Using where"
+        }
+    ],
+    "columns": [
+        {
+            "TABLE_NAME": "evidence_payload_versions",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(64)",
+            "COLLATION_NAME": "utf8mb4_unicode_ci"
+        },
+        {
+            "TABLE_NAME": "evidence_payload_versions",
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "COLLATION_NAME": "utf8mb4_unicode_ci"
+        },
+        {
+            "TABLE_NAME": "sap_snapshot_rows",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "COLLATION_NAME": null
+        },
+        {
+            "TABLE_NAME": "sap_snapshot_rows",
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "COLLATION_NAME": "utf8mb4_unicode_ci"
+        }
+    ],
+    "audit_id": "4ef0eca8-946f-4855-ae7d-87f255100055"
+}

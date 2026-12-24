@@ -1,0 +1,97 @@
+--- a/faros-app/public/js/closing.js
++++ b/faros-app/public/js/closing.js
+@@ -97,7 +97,10 @@
+             const now=Date.now();
+             if(document.hidden){lastCheck=now;setTimeout(poll,5000);return;}
+             visibleWait+=now-lastCheck;lastCheck=now;
+-            if(++polls>24 || visibleWait>=120000){stopPreparation('Persiapan belum selesai dalam dua menit. Gunakan Periksa kembali untuk melihat status terbaru; pekerjaan worker tetap dilanjutkan.','WAIT_EXCEEDED');return;}
++            // A valid cold preparation can outlive two minutes. Keep observing
++            // the bounded worker window; reduce polling while the read continues.
++            if(++polls>60 || visibleWait>=600000){stopPreparation('Persiapan belum selesai dalam sepuluh menit. Gunakan Periksa kembali untuk melihat status terbaru; periksa layanan worker bila berulang.','WAIT_EXCEEDED');return;}
++            if(visibleWait>=120000)preparing.querySelector('[data-closing-preparing-message]').textContent='Verifikasi histori SAP masih berlangsung. Hasil akan muncul otomatis setelah selesai; Anda dapat tetap membuka halaman ini.';
+             const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+             try{
+                 // One bounded status request per poll. Detail's 202 retry loop
+@@ -115,7 +118,8 @@
+                     const target=new URL(page.dataset.reportUrl||location.pathname,location.href);target.search=params().toString();location.replace(target.href);return;
+                 }
+                 if(status.status==='FAILED'||status.status==='WORKER_REQUIRED'){
+-                    stopPreparation(status.status==='WORKER_REQUIRED'?'Worker persiapan belum tersedia. Gunakan Periksa kembali setelah layanan siap.':'Persiapan laporan gagal. Gunakan Periksa kembali untuk melihat kebutuhan sumber dan status terbaru.',status.status);
++                    const message=status.status==='WORKER_REQUIRED'?'Worker persiapan belum tersedia. Gunakan Periksa kembali setelah layanan siap.':(status.code==='CLOSING_PREPARATION_TIMEOUT'?'Verifikasi melewati batas waktu worker. Gunakan Periksa kembali; periksa layanan worker bila berulang.':'Persiapan laporan gagal. Gunakan Periksa kembali untuk melihat kebutuhan sumber dan status terbaru.');
++                    stopPreparation(message+(/^[A-Z0-9_]{1,80}$/.test(status.code||'')?' Kode: '+status.code+'.':''),status.status);
+                     return;
+                 }
+                 if(!['PREPARING','SUPERSEDED'].includes(status.status))throw new Error('STATUS_INVALID');
+@@ -124,7 +128,7 @@
+                 if(!page.isConnected)return;
+                 if(++failures>=3){stopPreparation('Status laporan tidak dapat diperiksa setelah tiga percobaan. Gunakan Periksa kembali; periksa sesi dan layanan FAROS bila berulang.','STATUS_UNAVAILABLE');return;}
+             }finally{clearTimeout(timer);}
+-            setTimeout(poll,5000);
++            setTimeout(poll,visibleWait>=120000?15000:5000);
+         };
+         setTimeout(poll,5000);
+     }
+--- a/faros-app/public/js/control-v3.js
++++ b/faros-app/public/js/control-v3.js
+@@ -24,7 +24,9 @@
+         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
+         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
+         if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
+-        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261218-inline-planning')).mount(root);
++        const closing=root.querySelector('[data-closing]');
++        if(closing)(await import(closing.dataset.closingModule)).mountClosing(root);
++        else if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261218-inline-planning')).mount(root);
+         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
+         if(root.querySelector('[data-cash-operations]'))(await import('./wc-operations.js')).mount(root);
+         root.dataset.ready='true';
+--- a/faros-app/resources/views/closing/index.blade.php
++++ b/faros-app/resources/views/closing/index.blade.php
+@@ -18,7 +18,7 @@
+ }
+ @endphp
+ <link rel="stylesheet" href="{{ asset('css/closing.css') }}?v={{ filemtime(public_path('css/closing.css')) }}">
+-<section class="closing" data-closing data-report-url="{{ route('closing.index') }}" data-status-url="{{ route('closing.status') }}" data-detail-url="{{ route('closing.detail') }}" data-journal-url="{{ route('closing.journal') }}" data-detail-allowed="{{ $canDetail?'1':'0' }}">
++<section class="closing" data-closing data-closing-module="{{ asset('js/closing.js') }}?v={{ filemtime(public_path('js/closing.js')) }}" data-report-url="{{ route('closing.index') }}" data-status-url="{{ route('closing.status') }}" data-detail-url="{{ route('closing.detail') }}" data-journal-url="{{ route('closing.journal') }}" data-detail-allowed="{{ $canDetail?'1':'0' }}">
+ <header class="closing-heading"><div><p>FAROS V2 <span>Closing</span></p><h1>Laporan Closing</h1><h2>{{ $label }}</h2></div><span class="closing-lock"><x-ui.icon name="shield" :size="15"/> SAP Business One · Read-only</span></header>
+ <nav class="closing-tabs" aria-label="Laporan Closing">@foreach($tabs as $key=>$name)<a href="{{ route('closing.index',array_replace($input,['tab'=>$key])) }}" @if($active===$key) aria-current="page" @endif><x-ui.icon :name="$key==='coa-trend'?'chart':($key==='cash-flow'?'coins':'layers')" :size="20"/>{{ $name }}</a>@endforeach</nav>
+ <form action="{{ route('closing.index') }}" method="get" class="closing-filters" data-closing-filters>
+--- a/docs/guides/CLOSING.md
++++ b/docs/guides/CLOSING.md
+@@ -211,3 +211,13 @@
+ 
+ 
+ Hasil hitung/detail Oktober-November MAP/PMI/SMA sudah diperiksa pada audit b1176a62-e19a-4490-bb46-93a81b117a2d. Contoh saldo akhir November: MAP Rp-9.375.367.376,82, PMI Rp1.033.113.565,85, SMA Rp222.513.107,87. Detail saldo berindeks tetap membaca original setelah autentikasi penuh; count, total dan subtotal sama dengan baseline. Ini belum merupakan kecocokan laporan resmi SAP; Unallocated/Finance mapping dan PTI tetap terbuka. Port8871 sudah merespons. Hindari standby ketika server lokal memproses; standby laptop18.22-20.29WIB menunda pemeriksaan dan bukan ukuran durasi normal.
++
++<!-- CLOSING_DISPLAY_RECOVERY_20261221 -->
++## Perbaikan pemantauan hasil — 21 Desember 2026
++
++Ketentuan pemantauan120detik di atas digantikan: halaman Closing kini memeriksa hasil sampai maksimal10menit halaman aktif, setiap5detik pada2menit pertama kemudian15detik. Hasil READY membuka ulang filter yang sama secara otomatis. Ini batas pemantauan browser, bukan jaminan durasi proses. Batas worker540detik dan validasi sumber tetap. Kegagalan worker menampilkan alasan/kode; perubahan sesi/hak akses atau3kegagalan koneksi menghentikan pemantauan dengan pesan. Jangan mengulang klik Terapkan berkali-kali.
++
++Muat ulang penuh sekali dengan Ctrl+F5 untuk mengambil komponen baru. Pilih MAP / SAP MAP · Production, buka Closing → Cash Flow, pilih Oktober atau November2026 lalu Terapkan. Hasil lokal yang diperiksa21Desember: saldo akhir OktoberRp−8.311.710.969,91 dan NovemberRp−9.375.367.376,82. Nominal negatif mengikuti cakupan CashAccount SAP yang telah dijelaskan di atas. Memilih seluruh perusahaan tetap memerlukan sumber PTI yang masih ditunda.
++
++N/A pada P&L mempunyai sebab terpisah: klasifikasi COA dan sebagian tipe jurnal MAP belum terbukti. Buka kebutuhan data perSBU; Finance perlu mengonfirmasi kandidat kategori serta basis pengecualian jurnal bertipe tidak diketahui. Keberhasilan Cash Flow tidak menyelesaikan mapping P&L atau rekonsiliasi laporan resmi SAP. Lihat [hasil pemeriksaan dan batasannya](../reviews/CLOSING_DISPLAY_RECOVERY_20261221.md).
++<!-- /CLOSING_DISPLAY_RECOVERY_20261221 -->
+--- a/docs/architecture/CLOSING_REPORTS.md
++++ b/docs/architecture/CLOSING_REPORTS.md
+@@ -1,4 +1,21 @@
+ # Closing reports — implemented read architecture
++
++<!-- CLOSING_DISPLAY_RECOVERY_20261221 -->
++21December2026 display maintenance: native control shell loads Closing directly from its versioned `data-closing-module` asset. Other operational pages retain their original operations-module path. Closing readiness no longer depends on unrelated Bank/Weekly module imports. Its GET-only observer runs for at most600seconds visible time/60polls, at5second intervals initially and15seconds after120seconds; READY preserves exact prepared filters, terminal worker failures disclose sanitized codes, context changes/three transport failures stop explicitly. This supersedes the earlier120second browser limit only. Worker timeouts, encrypted display/source caches, permissions, original publication integrity, decimal calculations and schema are unchanged.
++
++```mermaid
++flowchart LR
++    Shell[Existing premium/control shell] --> Module[Versioned Closing module]
++    Module --> Status[Authorized Closing GET status]
++    Status --> Queue[Existing managed display worker]
++    Queue --> Proof[Existing immutable SAP source verification]
++    Proof --> Cache[Existing encrypted prepared report]
++    Cache --> Status
++    Status -->|READY| Filters[Reload same report filters]
++```
++
++No table, column, index or entity relationship changed. Impact/evidence/rollback: [display recovery](../reviews/CLOSING_DISPLAY_RECOVERY_20261221.md).
++<!-- /CLOSING_DISPLAY_RECOVERY_20261221 -->
+ 
+ User-authorized new Closing menu, 17 December 2026. Existing Laravel/Blade/mint sidebar and read-only SAP publication are retained. No new table, column, index or relationship; 38 migrations remain the baseline. Five additive company-scoped permission definitions, no automatic user/role grants. See [manual](../guides/CLOSING.md) and [scope](../reviews/CLOSING_SCOPE_20261217.md).
+ 

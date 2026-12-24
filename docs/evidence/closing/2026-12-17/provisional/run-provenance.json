@@ -1,0 +1,46 @@
+{
+  "initial_delivery_preserved": true,
+  "attempts": [
+    {
+      "evidence": "unit-initial.xml",
+      "result": "23 tests / 87 assertions pass; overlapped with final Closing run, not double-counted"
+    },
+    {
+      "evidence": "phpunit-initial.xml",
+      "result": "43 discovered cases, 1 setup lock timeout at permissions insert during concurrent testing; not final pass count"
+    },
+    {
+      "evidence": "phpunit-consolidation-fixture.txt",
+      "result": "38-case attempt failed 1 fixture expectation because divergent groups shared consolidation key; corrected test now first asserts rejection, then separates keys; failed XML copy was empty and is not claimed as test evidence"
+    },
+    {
+      "evidence": "phpunit-final.xml",
+      "result": "38 cases, 1 permission setup lock timeout during concurrent test; no runtime check bypassed"
+    },
+    {
+      "evidence": "phpunit-verified.xml",
+      "result": "38 / 245 pass in 25.556 sec; exact Closing file list"
+    },
+    {
+      "evidence": "regression.xml",
+      "result": "24 / 289 pass in 184.758 sec; current full directly related GlobalSource and ReportCenterRbac classes, not the initial delivery 9-case subset"
+    },
+    {
+      "evidence": "browser-run.txt",
+      "result": "85 pass before adding expanded-rules visual checks"
+    },
+    {
+      "evidence": "browser-expanded-run.txt",
+      "result": "87 pass and 16 captures; latest authoritative browser.json"
+    },
+    {
+      "evidence": "pint-final.txt",
+      "result": "pass, exact owned Closing paths; initial --dirty read-only attempt checked unrelated dirty files; no unrelated files formatted"
+    }
+  ],
+  "limitations": [
+    "Synthetic technical tests are not live SAP/business UAT",
+    "Retained inventory checks COA row namespace/hash, not full publication or official SAP financial report",
+    "Settings are deployment configuration, no new web administration form"
+  ]
+}

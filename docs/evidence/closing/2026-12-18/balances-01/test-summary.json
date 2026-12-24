@@ -1,0 +1,1218 @@
+{
+  "basis": "Guarded Testing DB and isolated fixtures; not actual SAP/Finance acceptance.",
+  "unique_tests": 201,
+  "assertions": 1717,
+  "passed": 201,
+  "tests": [
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_original_integrity_reuse_hashes_all_rows_and_invalidates_source_or_unsigned_non_cash_append",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-warm-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_original_integrity_reuse_requires_installed_immutable_storage_contract",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-warm-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_source_propagates_reader_interruptions_instead_of_disguising_them_as_missing_company_data with data set #0",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_source_propagates_reader_interruptions_instead_of_disguising_them_as_missing_company_data with data set #1",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_source_propagates_reader_interruptions_instead_of_disguising_them_as_missing_company_data with data set #2",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_preparation_stops_cooperatively_without_publishing_obsolete_results_or_leaking_context with data set \"obsolete version\"",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_preparation_stops_cooperatively_without_publishing_obsolete_results_or_leaking_context with data set \"bounded budget\"",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_single_month_tabs_reuse_the_same_display_identity_for_an_ignored_hidden_start_month",
+      "passed": true,
+      "assertions": 20,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_provisional_udf_rules_feed_report_and_drilldown_and_can_be_overridden_later",
+      "passed": true,
+      "assertions": 24,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_actual_audit_preserves_source_totals_and_flags_without_claiming_official_comparison",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_actual_audit_does_not_hide_unmapped_postings_that_cancel_to_zero",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_statements_margins_and_cash_reconcile_with_exact_signed_details",
+      "passed": true,
+      "assertions": 24,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_trend_keeps_every_coa_series_matrix_and_clicked_scope_exact",
+      "passed": true,
+      "assertions": 14,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_detail_search_pages_totals_and_journal_are_read_only",
+      "passed": true,
+      "assertions": 16,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_single_coa_per_sbu_mode_renders_distinct_company_series_and_confirmed_udf_facts",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_route_tab_detail_company_and_journal_permissions_are_enforced",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_revoked_sbu_inactive_user_and_cross_source_context_are_denied",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_dates_interval_unknown_coa_and_detail_tampering_fail",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_malformed_global_scope_and_closing_filters_return_validation_errors",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_missing_currency_period_mapping_and_cash_assignments_never_become_zero",
+      "passed": true,
+      "assertions": 16,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_unknown_opening_and_source_version_change_stay_unavailable",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_permission_installation_is_additive_idempotent_and_grants_nobody",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_administration_lists_and_assigns_closing_permissions_to_an_authorized_custom_role",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_async_missing_cash_mapping_is_explained_before_any_payload_scan_or_queue",
+      "passed": true,
+      "assertions": 15,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_async_missing_member_blocks_statement_but_eligible_scope_still_queues",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_async_cold_page_never_reads_payload_and_cached_result_rechecks_permissions_and_version",
+      "passed": true,
+      "assertions": 14,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_global_apply_returns_to_each_closing_tab_and_never_forwards_old_filters",
+      "passed": true,
+      "assertions": 25,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_global_apply_cold_worker_status_reload_and_same_source_reapply_reuse_exact_ready_result",
+      "passed": true,
+      "assertions": 23,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_negative_sap_reversal_debits_and_duplicate_journal_ids_are_checked",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_capture_rendered_synthetic_tabs_for_browser_when_opted_in",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_six_decimal_cash_balances_and_detail_keep_every_source_digit",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_backfill_continuation_only_wakes_matching_enabled_historical_owner_after_commit",
+      "passed": true,
+      "assertions": 12,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_closing_batch_failure_rolls_back_every_partial_row_and_payload_version",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_closing_sap_pages_are_bounded_and_restore_native_configuration_after_publication",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_final_historical_checkpoint_finishes_without_immediate_incremental_loop",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_display_ignores_future_publications_but_fences_relevant_inserts_and_storage_updates",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_cached_ledger_summary_never_replaces_complete_original_publication_authentication",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_cash_journal_index_matches_full_balance_detail_and_never_hides_unsigned_non_cash_rows",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_index_source_key_reads_refuse_missing_conflicting_or_unbounded_keys",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_finance_journal_rule_is_source_bound_exact_and_authenticated",
+      "passed": true,
+      "assertions": 16,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_closing_journal_rule_preserves_raw_values_and_revocation_blocks_publication",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_closing_publication_never_triggers_native_bank_automation",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_closing_publications_cannot_shadow_native_sources_or_block_native_evidence",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_native_dashboard_dependencies_ignore_closing_progress_and_publication",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_native_generation_uses_parent_namespace_and_retains_storage_update_invalidation",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_closing_purpose_marker_survives_run_relabel_and_native_generations_are_append_only",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_facts_are_source_version_bound_encrypted_and_authenticated",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_composite_uses_latest_month_once_and_retains_full_opening_history",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_incomplete_annual_suffix_keeps_requested_and_prior_month_without_claiming_opening",
+      "passed": true,
+      "assertions": 78,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_facts_cannot_be_relabelled_into_another_environment",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_display_survives_queue_progress_but_invalidates_new_completed_publications",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_trend_validation_uses_visible_signs_and_balances_and_refuses_another_period_proof",
+      "passed": true,
+      "assertions": 11,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_missing_history_never_produces_zero_opening_or_hides_period_gap",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_timeout_backoff_and_pending_window_do_not_advance_checkpoint",
+      "passed": true,
+      "assertions": 16,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_low_storage_preserves_plan_and_never_queues_or_calls_sap",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_pause_resume_retains_pending_checkpoint_and_published_read_access",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_service_layer_expired_session_renews_once_and_only_replays_read",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_official_api_evidence_is_encrypted_signed_and_invalidated_by_contract_change",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_partial_or_unbalanced_closing_sync_never_replaces_existing_publications with data set \"unbalanced\"",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_partial_or_unbalanced_closing_sync_never_replaces_existing_publications with data set \"excess_precision\"",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.ClosingReportTest::test_automatic_udt_cash_flow_preserves_unallocated_and_shared_drilldown_without_native_assignments",
+      "passed": true,
+      "assertions": 15,
+      "evidence": "closing-integrity-final-feature.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingActualValidationTest::test_comparison_requires_external_evidence_and_preserves_missing_and_unmapped",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingActualValidationTest::test_comparison_exact_difference_margins_and_provisional_context",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingActualValidationTest::test_export_hash_and_every_context_dimension_are_enforced",
+      "passed": true,
+      "assertions": 21,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingActualValidationTest::test_duplicate_rows_and_floating_money_are_rejected",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingActualValidationTest::test_pure_cash_transfer_requires_complete_balanced_configured_cash_journal",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingActualValidationTest::test_metadata_reads_do_not_open_writes_arbitrary_queries_or_actions",
+      "passed": true,
+      "assertions": 37,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingActualValidationTest::test_metadata_schema_is_not_udf_business_meaning_and_unsafe_xml_is_denied",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingActualValidationTest::test_pnl_journal_filters_require_valid_rules_and_confirmation_evidence",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingAutomaticTest::test_monthly_history_is_contiguous_recent_first_and_invalid_cutoffs_fail",
+      "passed": true,
+      "assertions": 109,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingAutomaticTest::test_backdated_arrivals_select_old_months_and_invalid_or_duplicate_cursor_fails",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingAutomaticTest::test_journal_validation_rejects_missing_duplicate_and_unbalanced_details_but_keeps_negative_reversals",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingAutomaticTest::test_safe_query_definition_is_hash_reviewable_and_mutating_or_cross_schema_queries_are_refused",
+      "passed": true,
+      "assertions": 14,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingAutomaticTest::test_read_pagination_preserves_filter_and_decimal_and_rejects_duplicate_and_external_next_link",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingAutomaticTest::test_internal_arithmetic_never_implies_official_match_and_api_context_is_exact",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingAutomaticTest::test_no_argument_documented_company_reads_use_json_object_and_other_posts_never_reach_transport",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_warm_index_reads_original_cash_journals_including_zero_net_and_reversal",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_source_version_and_publication_hash_cannot_reuse_an_old_index",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_foreign_namespace_is_rejected_before_any_cache_or_raw_read",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_stricter_policy_revalidates_even_non_cash_journals",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_partial_consumption_never_publishes_a_complete_index",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_key_batches_are_bounded_and_keep_original_order",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_invalid_non_cash_data_is_not_hidden_on_a_cache_miss with data set #0",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_invalid_non_cash_data_is_not_hidden_on_a_cache_miss with data set #1",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_invalid_non_cash_data_is_not_hidden_on_a_cache_miss with data set #2",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCashJournalIndexTest::test_invalid_non_cash_data_is_not_hidden_on_a_cache_miss with data set #3",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCounterpartCashFlowTest::test_multiple_proven_counterparts_allocate_exact_amounts_and_keep_source_labels",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCounterpartCashFlowTest::test_partial_mapping_preserves_known_allocation_and_explicit_unknown_residual",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCounterpartCashFlowTest::test_mixed_counterpart_directions_and_zero_net_mixed_journals_are_never_guessed",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCounterpartCashFlowTest::test_pure_internal_transfers_are_excluded_and_cash_net_uses_only_external_counterparts",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCounterpartCashFlowTest::test_negative_reversal_keeps_exact_sign_and_outgoing_master_label",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingCounterpartCashFlowTest::test_official_margin_precision_and_undefined_margin_do_not_turn_into_zero",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDecimalTest::test_exact_sap_precision_and_legacy_serialization_without_changing_other_modules",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDecimalTest::test_floats_excess_precision_overflow_and_negative_constraints_are_rejected",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDecimalTest::test_six_decimal_journal_is_accepted_but_one_millionth_imbalance_is_rejected",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDecimalTest::test_official_comparison_never_truncates_a_six_decimal_difference",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDecimalTest::test_invalid_source_precision_has_a_safe_closing_specific_reason",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDefinitionTest::test_user_defaults_classify_revenue_and_cogs_with_exact_statement_signs",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDefinitionTest::test_conflicting_flags_are_rejected_instead_of_double_counted",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDefinitionTest::test_later_source_rules_and_account_override_do_not_leak_to_another_source",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDefinitionTest::test_rules_can_be_disabled_without_falling_back_to_the_provisional_meaning",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDefinitionTest::test_invalid_rules_and_unsupported_method_fail_closed",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDefinitionTest::test_direct_adapter_preserves_signed_cash_allocations_and_rejects_unproven_totals",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDisplayTest::test_cold_read_is_lightweight_and_dispatches_only_exact_scope",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDisplayTest::test_known_missing_prerequisite_returns_incomplete_without_payload_queue_or_worker",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDisplayTest::test_partial_trend_remains_async_while_incomplete_statement_skips_the_queue",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDisplayTest::test_encrypted_cache_requires_exact_version_and_fresh_clock",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDisplayTest::test_actor_source_currency_and_mapping_bind_separate_versions",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingDisplayTest::test_revoked_access_is_checked_before_cached_bytes_are_read",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_parent_coa_includes_children_once_and_detail_reconciles_parent_and_group",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_balance_basis_requires_history_and_missing_member_prevents_whole_statement_ready",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_account_type_and_explicit_mapping_keep_native_identities_separate",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_inconsistent_consolidation_basis_is_rejected",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_unmapped_cash_assignment_and_ancestry_cycle_fail_closed",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_source_reader_preserves_negative_reversal_and_rejects_duplicate_lines",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_one_month_trend_uses_real_prior_month_and_missing_history_is_not_zero",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_source_reader_refuses_outside_snapshot_and_duplicate_journal",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_internal_cash_transfer_is_excluded_from_activities_and_detail_but_preserves_balances",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_null_sap_coa_name_uses_its_actual_code_without_changing_mapping",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingEngineTest::test_confirmed_closing_filter_is_shared_by_pnl_kpis_and_detail_while_trend_keeps_gl_postings",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingLedgerHistoryTest::test_cached_prefix_matches_full_exact_report_and_keeps_selected_balance_series",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingLedgerHistoryTest::test_prefix_refuses_duplicate_journals_and_even_zero_unmapped_accounts",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingLedgerHistoryTest::test_wrong_namespace_cannot_reuse_a_publication_summary",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingMathTest::test_null_and_zero_denominators_remain_na_and_negative_margins_are_valid",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingMathTest::test_operating_profit_excludes_financing_and_tax_and_consolidated_ratio_is_weighted",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingMathTest::test_cash_assignments_must_reconcile_and_unknown_classification_is_rejected",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingPnlCandidatesTest::test_only_confirmed_flags_map_while_names_and_parent_groups_remain_review_candidates",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingPnlCandidatesTest::test_same_native_code_in_different_hierarchies_is_never_shared_between_companies",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingPnlCandidatesTest::test_broken_hierarchy_and_conflicting_udfs_are_reported_without_promoting_names",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingSapMetadataReaderTest::test_paginated_metadata_is_bounded_source_bound_and_whitelisted",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingSapMetadataReaderTest::test_unrelated_table_duplicate_identity_and_cross_origin_pagination_are_refused",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingStorageCapacityTest::test_low_or_unknown_publication_storage_fails_closed_without_any_sap_request",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingTrendValidationTest::test_trend_validation_uses_display_sign_and_closing_basis_and_keeps_unknowns_unavailable",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingUdfTest::test_confirmed_aliases_preserve_flags_without_inventing_a_cash_flow_formula",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ClosingUdfTest::test_unknown_flag_is_rejected_instead_of_becoming_false",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ExactDecimalTest::test_exact_decimal_locale_precision_and_scientific_source_values",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ExactDecimalTest::test_float_invalid_currency_locale_overflow_and_excess_precision_are_rejected",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.ExactDecimalTest::test_json_preserves_exact_numeric_lexemes_and_escaped_string_contents",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "closing-integrity-final-unit.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_exact_read_only_policy_rejects_all_business_writes_and_nested_auth_bypasses",
+      "passed": true,
+      "assertions": 57,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_endpoint_and_pagination_are_pinned_and_cannot_change_origin_object_or_period",
+      "passed": true,
+      "assertions": 15,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_credentials_encrypted_hidden_and_connection_test_never_grants_finance_permission",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_pagination_completes_atomic_encrypted_immutable_snapshot_and_repeat_is_idempotent",
+      "passed": true,
+      "assertions": 12,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_request_key_replay_conflict_pending_duplicate_and_new_resync_history",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_failure_retry_does_not_publish_partial_or_overwrite_prior_snapshot",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_redirect_duplicate_rows_and_login_failure_are_sanitized",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_safe_get_retries_transient_failure_and_source_change_discards_results",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_permission_revocation_and_wrong_company_cannot_sync_or_read_status",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_production_and_missing_test_credentials_remain_unusable",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_internal_reconciliation_requires_explicit_ids_and_uses_only_keyed_get",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_grouped_sync_form_uses_server_object_map_and_status_is_scoped",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_four_real_sap_tabs_admin_forms_and_unprivileged_negative",
+      "passed": true,
+      "assertions": 29,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_streamed_multiple_objects_keep_exact_historical_hash_and_decimal_evidence",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_temporary_buffer_failure_is_audited_and_never_publishes_partial_snapshot",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapPhase03Test::test_large_synthetic_buffer_and_json_guard_stay_safe_in_separate_128m_process",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapAdaptivePaginationTest::test_oversized_middle_page_retries_identical_query_then_keeps_smaller_size_without_skips",
+      "passed": true,
+      "assertions": 13,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapAdaptivePaginationTest::test_server_ignoring_smaller_pages_stops_at_one_with_original_guard",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapAdaptivePaginationTest::test_invalid_data_and_http_authorization_errors_are_not_retried_as_page_size_errors",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapAdaptivePaginationTest::test_adaptive_page_still_rejects_changed_filters_duplicate_keys_and_outside_dates",
+      "passed": true,
+      "assertions": 3,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapAdaptivePaginationTest::test_shared_ar_and_ap_collections_keep_identity_selection_and_adapt",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapAdaptivePaginationTest::test_adaptation_does_not_bypass_record_or_page_limits",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.SapAdaptivePaginationTest::test_real_response_budget_recovers_in_bounded_128m_subprocess_and_preserves_decimals",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_working_capital_apply_keeps_picker_data_and_tab_scope_consistent",
+      "passed": true,
+      "assertions": 50,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_global_picker_and_same_source_persist_across_modules_and_setup_navigation",
+      "passed": true,
+      "assertions": 62,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_query_scope_excludes_other_source_in_same_company_and_old_mode_query_cannot_bypass",
+      "passed": true,
+      "assertions": 14,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_configuration_admin_can_choose_source_without_becoming_finance_operator",
+      "passed": true,
+      "assertions": 13,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_unauthorized_cross_company_source_and_production_choices_do_not_change_context",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_stale_source_invalidates_session_and_blocks_until_explicit_reselection",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_revoked_company_access_never_falls_back_to_simulation",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_cross_source_query_and_stale_or_missing_post_revision_are_blocked",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_simulation_is_explicit_and_never_opens_live_report_or_mutation",
+      "passed": true,
+      "assertions": 13,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_all_source_scope_is_available_for_deliberate_consolidation",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_new_capture_binds_context_in_hash_and_other_source_cannot_open_payload",
+      "passed": true,
+      "assertions": 10,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.GlobalSourceTest::test_guest_csrf_and_production_preview_guards",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "related-finance-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.PlatformOptimizationTest::test_legacy_storage_compaction_preserves_every_field_and_original_source_evidence",
+      "passed": true,
+      "assertions": 20,
+      "evidence": "payload-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.PlatformOptimizationTest::test_shared_versions_deduplicate_within_namespace_and_cannot_cross_company",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "payload-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.PlatformOptimizationTest::test_arbitrary_evidence_updates_and_blob_deletes_remain_forbidden",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "payload-feature.xml"
+    },
+    {
+      "id": "Tests.Feature.PlatformOptimizationTest::test_compressed_references_do_not_bypass_original_snapshot_memory_budget",
+      "passed": true,
+      "assertions": 4,
+      "evidence": "payload-feature.xml"
+    },
+    {
+      "id": "Tests.Unit.SapCompressedBufferTest::test_compressed_encrypted_roundtrip_preserves_existing_canonical_digest_and_decimals",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.SapCompressedBufferTest::test_more_than_256_mib_plain_rows_fit_bounded_spool_without_accumulating_rows",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.SapCompressedBufferTest::test_encrypted_spool_limit_still_rejects_incompressible_data",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.SapCompressedBufferTest::test_malformed_compressed_row_is_rejected_after_authenticated_decryption",
+      "passed": true,
+      "assertions": 1,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"default\"",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"deployment\"",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"minimum\"",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"maximum\"",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Unit.SapBufferCapacityTest::test_server_capacity_is_bounded_without_changing_response_or_memory_limits with data set \"malformed\"",
+      "passed": true,
+      "assertions": 2,
+      "evidence": "buffer-unit.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_production_candidates_are_provisional_and_cannot_bypass_independent_review",
+      "passed": true,
+      "assertions": 9,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_disabled_production_refuses_candidate_request",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_publication_can_match_production_without_requesting_single_actor_financial_approval",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_disabling_production_after_enqueue_refuses_execution",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_production_workbench_offers_candidate_analysis_without_autoapproval_or_get_mutation",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_current_production_matches_finish_without_manual_clicks_and_are_repeat_safe",
+      "passed": true,
+      "assertions": 17,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_manual_case_cannot_use_automatic_entry_or_manual_self_review",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_production_switch_and_policy_revocation_stop_pending_finalization",
+      "passed": true,
+      "assertions": 7,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_historical_automatic_snapshot_remains_authentic_after_policy_disable_and_is_reportable",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_ambiguous_production_candidate_stays_review_while_unique_candidate_finalizes",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankProductionAutomaticApprovalTest::test_human_hold_prevents_automatic_finalization",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankWorkbenchAutomationTest::test_exact_unique_automatically_creates_approved_snapshot_and_is_idempotent",
+      "passed": true,
+      "assertions": 11,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankWorkbenchAutomationTest::test_automatic_endpoint_enforces_source_revision_and_company_rights",
+      "passed": true,
+      "assertions": 8,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankWorkbenchAutomationTest::test_changed_source_is_refused_before_any_automatic_case_or_allocation",
+      "passed": true,
+      "assertions": 5,
+      "evidence": "native-bank-isolation.xml"
+    },
+    {
+      "id": "Tests.Feature.BankWorkbenchAutomationTest::test_publication_queues_matching_without_opening_the_workbench",
+      "passed": true,
+      "assertions": 6,
+      "evidence": "native-bank-isolation.xml"
+    }
+  ],
+  "failure_history": [
+    "automation-isolation-before.txt: reproduced Closing-created native Bank job before guard; fixed and retested.",
+    "feature-test-initial.txt: initial command from wrong cwd could not locate vendor; correct-cwd runs passed."
+  ]
+}

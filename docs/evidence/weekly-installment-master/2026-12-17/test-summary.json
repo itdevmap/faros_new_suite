@@ -1,0 +1,316 @@
+{
+  "provenance": "Guarded Testing fixtures, latest per unique case; native Testing Blade interactions mock every financial POST. Not business UAT or live SAP/loan certification.",
+  "tests": 38,
+  "passed": 38,
+  "failed": 0,
+  "assertions": 355,
+  "browser_checks": 27,
+  "browser_failed": 0,
+  "cases": [
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_full_contract_amount_idempotency_and_independent_immutable_approval",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "ap-integrity-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_budget_authority_binds_full_remaining_amount_instead_of_one_installment",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "ap-integrity-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_partial_weekly_selection_uses_frozen_source_and_cross_account_capacity",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_approved_commitment_survives_smaller_draft_and_master_reduction_is_refused",
+      "status": "PASS",
+      "assertions": 4,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_unapproved_sources_duplicate_reference_and_wrong_namespace_are_rejected",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_ap_mapped_installments_require_native_ap_and_cannot_become_manual_cost",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "ap-negative-latest.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_http_list_history_stale_source_and_reader_permissions",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleActualTest::test_only_verified_actual_supports_remaining_schedule_rollforward_and_does_not_reopen_paid_capacity",
+      "status": "PASS",
+      "assertions": 10,
+      "evidence": "ap-integrity-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_new_approval_does_not_allow_self_review_or_stale_approved_source",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_duplicate_lines_invalid_amounts_backdating_and_currency_scope_are_rejected",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_http_read_only_role_cannot_mutate_and_ap_picker_uses_existing_permission",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ApprovalPolicyCrTest::test_versioned_policy_binds_new_case_and_three_independent_actors_complete",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ApprovalPolicyCrTest::test_creator_cannot_publish_and_denial_is_audited_by_controller",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ApprovalPolicyCrTest::test_threshold_gap_refused_then_atomic_two_band_publication_selects_correct_authority",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ApprovalPolicyCrTest::test_case_before_publication_is_retained_and_new_case_without_required_role_is_refused",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ApprovalPolicyCrTest::test_published_versions_steps_and_bindings_are_immutable",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ApprovalPolicyCrTest::test_required_reviewer_role_revocation_cannot_be_replaced_by_other_review_role",
+      "status": "PASS",
+      "assertions": 3,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_existing_budget_renders_lazy_master_without_creating_financial_records",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_all_planning_views_use_one_budget_tab_without_financial_mutation",
+      "status": "PASS",
+      "assertions": 52,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_invoice_type_search_and_related_tabs_keep_correct_scope",
+      "status": "PASS",
+      "assertions": 23,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_invalid_type_cross_source_and_stale_revision_cannot_bypass_guards",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_budget_only_reader_gets_no_invoice_data_or_financial_action",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_saved_budget_url_keeps_invoice_type_and_uses_single_canonical_tab",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_budget_master_has_clickable_company_scope_without_implicit_account_filter",
+      "status": "PASS",
+      "assertions": 12,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_invalid_plan_keeps_other_accounts_visible_without_certifying_forecast",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_document_bookmark_restores_namespace_but_never_authenticates_unsigned_fixture",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_prepared_workspace_worker_roundtrip_and_scope_invalidation",
+      "status": "PASS",
+      "assertions": 16,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_thirteen_authorized_companies_sixty_one_accounts_and_visual_read_fixture",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "focused.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_register_prepared_worker_roundtrip_retains_actor_and_invalidates_changed_source",
+      "status": "PASS",
+      "assertions": 14,
+      "evidence": "prepared-latest.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_ap_picker_prepares_existing_scoped_catalog_without_http_validation_or_sap_calls",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "prepared-latest.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_partial_native_ar_ap_and_expenses_are_durable_revisions_and_exact_forecast",
+      "status": "PASS",
+      "assertions": 7,
+      "evidence": "weekly-regression.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_independent_review_approval_freezes_plan_and_stale_edits_cannot_overwrite_it",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "weekly-regression.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_missing_cutoff_rejection_comment_and_wrong_date_are_not_silently_accepted",
+      "status": "PASS",
+      "assertions": 5,
+      "evidence": "weekly-regression.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_two_holding_legs_are_approved_separately_and_group_cash_is_neutral",
+      "status": "PASS",
+      "assertions": 11,
+      "evidence": "weekly-regression.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_draft_expense_edit_remove_withdraw_and_revision_conflict_preserve_history",
+      "status": "PASS",
+      "assertions": 9,
+      "evidence": "weekly-regression.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_approved_export_actual_print_are_scoped_and_never_use_draft_baseline",
+      "status": "PASS",
+      "assertions": 13,
+      "evidence": "weekly-regression.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleTest::test_unapproved_master_revision_never_relabels_approved_budget_source",
+      "status": "PASS",
+      "assertions": 6,
+      "evidence": "register-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\LoanScheduleActualTest::test_ap_obligation_can_leave_schedule_only_with_authenticated_closed_source",
+      "status": "PASS",
+      "assertions": 8,
+      "evidence": "ap-closure-proven.xml"
+    }
+  ],
+  "attempts": [
+    {
+      "file": "initial.xml",
+      "cases": 7,
+      "failed": 0
+    },
+    {
+      "file": "extended.xml",
+      "cases": 11,
+      "failed": 1
+    },
+    {
+      "file": "focused.xml",
+      "cases": 28,
+      "failed": 1
+    },
+    {
+      "file": "loan-final.xml",
+      "cases": 13,
+      "failed": 1
+    },
+    {
+      "file": "prepared-final.xml",
+      "cases": 2,
+      "failed": 0
+    },
+    {
+      "file": "weekly-regression.xml",
+      "cases": 6,
+      "failed": 0
+    },
+    {
+      "file": "register-final.xml",
+      "cases": 14,
+      "failed": 0
+    },
+    {
+      "file": "actual-final.xml",
+      "cases": 1,
+      "failed": 0
+    },
+    {
+      "file": "prepared-latest.xml",
+      "cases": 2,
+      "failed": 0
+    },
+    {
+      "file": "ap-integrity-final.xml",
+      "cases": 5,
+      "failed": 1
+    },
+    {
+      "file": "ap-closure-recheck.xml",
+      "cases": 2,
+      "failed": 1
+    },
+    {
+      "file": "ap-closure-final.xml",
+      "cases": 1,
+      "failed": 1
+    },
+    {
+      "file": "ap-closure-latest.xml",
+      "cases": 1,
+      "failed": 1
+    },
+    {
+      "file": "ap-closure-proven.xml",
+      "cases": 1,
+      "failed": 0
+    },
+    {
+      "file": "ap-negative-latest.xml",
+      "cases": 1,
+      "failed": 0
+    }
+  ]
+}

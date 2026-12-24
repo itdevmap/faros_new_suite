@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\phpunit.xml" tests="13" assertions="89" errors="0" failures="1" skipped="0" time="128.703368">
+    <testsuite name="Feature" tests="13" assertions="89" errors="0" failures="1" skipped="0" time="128.703368">
+      <testsuite name="Tests\Feature\LoanScheduleActualTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php" tests="1" assertions="10" errors="0" failures="0" skipped="0" time="60.815805">
+        <testcase name="test_only_verified_actual_supports_remaining_schedule_rollforward_and_does_not_reopen_paid_capacity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleActualTest.php" line="18" class="Tests\Feature\LoanScheduleActualTest" classname="Tests.Feature.LoanScheduleActualTest" assertions="10" time="60.815805"/>
+      </testsuite>
+      <testsuite name="Tests\Feature\LoanScheduleTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" tests="12" assertions="79" errors="0" failures="1" skipped="0" time="67.887563">
+        <testcase name="test_full_contract_amount_idempotency_and_independent_immutable_approval" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="44" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="9" time="14.061790"/>
+        <testcase name="test_budget_authority_binds_full_remaining_amount_instead_of_one_installment" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="56" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="4" time="1.785877"/>
+        <testcase name="test_partial_weekly_selection_uses_frozen_source_and_cross_account_capacity" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="65" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="8" time="6.614137"/>
+        <testcase name="test_approved_commitment_survives_smaller_draft_and_master_reduction_is_refused" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="76" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="4" time="10.940371"/>
+        <testcase name="test_unapproved_sources_duplicate_reference_and_wrong_namespace_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="85" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="6" time="2.843332"/>
+        <testcase name="test_ap_mapped_installments_require_native_ap_and_cannot_become_manual_cost" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="95" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="3" time="5.271635"/>
+        <testcase name="test_http_list_history_stale_source_and_reader_permissions" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="103" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="10" time="1.287599"/>
+        <testcase name="test_new_approval_does_not_allow_self_review_or_stale_approved_source" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="113" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="5" time="9.064801"/>
+        <testcase name="test_duplicate_lines_invalid_amounts_backdating_and_currency_scope_are_rejected" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="124" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="5" time="7.863487"/>
+        <testcase name="test_http_read_only_role_cannot_mutate_and_ap_picker_uses_existing_permission" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="133" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="7" time="0.920682"/>
+        <testcase name="test_existing_budget_renders_lazy_master_without_creating_financial_records" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="142" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="9" time="5.426034"/>
+        <testcase name="test_register_prepared_worker_roundtrip_retains_actor_and_invalidates_changed_source" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php" line="154" class="Tests\Feature\LoanScheduleTest" classname="Tests.Feature.LoanScheduleTest" assertions="9" time="1.807817">
+          <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\LoanScheduleTest::test_register_prepared_worker_roundtrip_retains_actor_and_invalidates_changed_source&#13;
+Expected response status code [202] but received 302.
+Failed asserting that 302 is identical to 202.
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponseAssert.php:46
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Testing\TestResponse.php:183
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\LoanScheduleTest.php:161</failure>
+        </testcase>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>

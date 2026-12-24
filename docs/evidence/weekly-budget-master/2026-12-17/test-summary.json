@@ -1,0 +1,507 @@
+{
+  "provenance": "Latest result per unique class/method. Earlier failures retained separately, not relabelled. Engineering fixtures in guarded Testing database; not business UAT or live SAP certification.",
+  "tests": 59,
+  "passed": 59,
+  "failed": 0,
+  "assertions": 718,
+  "cases": [
+    {
+      "id": "Tests\\Unit\\WeeklyCashProjectionTest::test_positive_sunday_preserves_monday_shortfall_and_negative_balance",
+      "status": "PASS",
+      "assertions": 6,
+      "seconds": 0.042435,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Unit\\WeeklyCashProjectionTest::test_missing_opening_plan_and_reserve_remain_unknown",
+      "status": "PASS",
+      "assertions": 12,
+      "seconds": 0.001794,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Unit\\WeeklyCashProjectionTest::test_two_funding_legs_are_consolidated_cash_neutral_and_keep_pre_funding_need",
+      "status": "PASS",
+      "assertions": 7,
+      "seconds": 0.002761,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Unit\\WeeklyCashProjectionTest::test_partial_values_expenses_and_probability_do_not_silently_weight_receipts",
+      "status": "PASS",
+      "assertions": 7,
+      "seconds": 0.001726,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_all_planning_views_use_one_budget_tab_without_financial_mutation",
+      "status": "PASS",
+      "assertions": 52,
+      "seconds": 3.079259,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_invoice_type_search_and_related_tabs_keep_correct_scope",
+      "status": "PASS",
+      "assertions": 23,
+      "seconds": 1.14922,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_invalid_type_cross_source_and_stale_revision_cannot_bypass_guards",
+      "status": "PASS",
+      "assertions": 7,
+      "seconds": 0.467029,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_budget_only_reader_gets_no_invoice_data_or_financial_action",
+      "status": "PASS",
+      "assertions": 11,
+      "seconds": 0.51124,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_saved_budget_url_keeps_invoice_type_and_uses_single_canonical_tab",
+      "status": "PASS",
+      "assertions": 6,
+      "seconds": 0.270617,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_budget_master_has_clickable_company_scope_without_implicit_account_filter",
+      "status": "PASS",
+      "assertions": 12,
+      "seconds": 0.2972,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_prepared_workspace_worker_roundtrip_and_scope_invalidation",
+      "status": "PASS",
+      "assertions": 16,
+      "seconds": 1.03435,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_weekly_invoice_and_cutoff_amounts_use_two_decimals_without_financial_writes",
+      "status": "PASS",
+      "assertions": 12,
+      "seconds": 6.666832,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_database_holding_designation_drives_ui_and_is_rechecked_before_funding_submission",
+      "status": "PASS",
+      "assertions": 11,
+      "seconds": 10.633002,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_partial_native_ar_ap_and_expenses_are_durable_revisions_and_exact_forecast",
+      "status": "PASS",
+      "assertions": 7,
+      "seconds": 5.525519,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_invoice_catalog_is_native_open_source_scoped_and_reads_no_sap",
+      "status": "PASS",
+      "assertions": 6,
+      "seconds": 5.048108,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_overallocation_duplicate_line_and_missing_expense_declaration_are_refused",
+      "status": "PASS",
+      "assertions": 6,
+      "seconds": 5.029499,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_new_operational_tabs_render_without_creating_financial_workflows",
+      "status": "PASS",
+      "assertions": 18,
+      "seconds": 6.717624,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_independent_review_approval_freezes_plan_and_stale_edits_cannot_overwrite_it",
+      "status": "PASS",
+      "assertions": 9,
+      "seconds": 9.878317,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_missing_cutoff_rejection_comment_and_wrong_date_are_not_silently_accepted",
+      "status": "PASS",
+      "assertions": 5,
+      "seconds": 6.589049,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_two_holding_legs_are_approved_separately_and_group_cash_is_neutral",
+      "status": "PASS",
+      "assertions": 11,
+      "seconds": 47.606665,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_actual_expense_uses_matched_cash_and_independent_approval_without_duplicate_allocation",
+      "status": "PASS",
+      "assertions": 7,
+      "seconds": 22.333428,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_cutoff_http_repeat_is_idempotent_and_exposes_review_case",
+      "status": "PASS",
+      "assertions": 10,
+      "seconds": 7.5152,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_draft_expense_edit_remove_withdraw_and_revision_conflict_preserve_history",
+      "status": "PASS",
+      "assertions": 9,
+      "seconds": 6.410051,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_completeness_reserve_and_wrong_actor_are_enforced_server_side",
+      "status": "PASS",
+      "assertions": 6,
+      "seconds": 6.2972,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_approved_export_actual_print_are_scoped_and_never_use_draft_baseline",
+      "status": "PASS",
+      "assertions": 13,
+      "seconds": 10.279622,
+      "evidence": "summary-report-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_company_bank_scale_is_dynamic_missing_is_nullable_and_company_grants_apply",
+      "status": "PASS",
+      "assertions": 17,
+      "seconds": 18.101308,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_native_ar_ap_actual_document_links_and_outside_week_timing_are_preserved",
+      "status": "PASS",
+      "assertions": 8,
+      "seconds": 49.126879,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_funding_revision_supersedes_unspent_leg_without_creating_group_cash",
+      "status": "PASS",
+      "assertions": 9,
+      "seconds": 32.473562,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_full_approved_week_with_valid_bank_gl_and_linked_actual_has_final_variance",
+      "status": "PASS",
+      "assertions": 12,
+      "seconds": 26.009162,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_smaller_draft_does_not_release_approved_invoice_commitment_to_another_account",
+      "status": "PASS",
+      "assertions": 5,
+      "seconds": 9.82031,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_expense_invoice_reference_cannot_be_smuggled_as_non_ap",
+      "status": "PASS",
+      "assertions": 6,
+      "seconds": 5.191647,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_scope_report_contains_missing_accounts_and_server_side_export_grants",
+      "status": "PASS",
+      "assertions": 13,
+      "seconds": 11.650826,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_native_approved_reserve_flows_to_existing_ringkasan_without_changing_bank_balance",
+      "status": "PASS",
+      "assertions": 8,
+      "seconds": 9.568676,
+      "evidence": "summary-report-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_new_weekly_endpoints_keep_global_source_revision_environment_and_read_only_session_guards",
+      "status": "PASS",
+      "assertions": 10,
+      "seconds": 5.863051,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_rejection_comment_is_authenticated_visible_to_maker_and_html_escaped",
+      "status": "PASS",
+      "assertions": 7,
+      "seconds": 6.332024,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_native_funding_actual_uses_paired_transfer_and_opposite_cash_legs_without_double_allocation",
+      "status": "PASS",
+      "assertions": 11,
+      "seconds": 63.565836,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_thirteen_authorized_companies_sixty_one_accounts_and_visual_read_fixture",
+      "status": "PASS",
+      "assertions": 10,
+      "seconds": 4.306667,
+      "evidence": "visual-fixture-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_manual_non_ar_receipts_use_same_plan_decimal_forecast_and_duplicate_guard",
+      "status": "PASS",
+      "assertions": 14,
+      "seconds": 8.909252,
+      "evidence": "summary-report-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankBalanceConsolidationTest::test_thirteen_authorized_companies_and_sixty_accounts_are_dynamic_without_dummy_balances",
+      "status": "PASS",
+      "assertions": 8,
+      "seconds": 20.126532,
+      "evidence": "manual-scale-recheck.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ManagementReportsPhase10Test::test_thirteen_authorized_companies_without_evidence_cannot_be_called_complete_or_ready",
+      "status": "PASS",
+      "assertions": 7,
+      "seconds": 89.233587,
+      "evidence": "manual-scale-recheck.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ApHttpPhase08Test::test_operational_ar_tabs_have_source_evidence_no_fixture_and_bp_url_hash",
+      "status": "PASS",
+      "assertions": 45,
+      "seconds": 31.24603,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\ArHttpPhase07Test::test_operational_ar_tabs_have_source_evidence_no_fixture_and_bp_url_hash",
+      "status": "PASS",
+      "assertions": 45,
+      "seconds": 17.694492,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankBalanceOverviewTest::test_partial_history_never_builds_or_invents_gl_and_dates_and_currencies_are_separate",
+      "status": "PASS",
+      "assertions": 12,
+      "seconds": 14.929958,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\BankBalanceOverviewTest::test_permission_cutoff_and_stale_source_fail_closed",
+      "status": "PASS",
+      "assertions": 5,
+      "seconds": 13.689553,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\SapPhase03Test::test_exact_read_only_policy_rejects_all_business_writes_and_nested_auth_bypasses",
+      "status": "PASS",
+      "assertions": 57,
+      "seconds": 0.506948,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\SapPhase03Test::test_pagination_completes_atomic_encrypted_immutable_snapshot_and_repeat_is_idempotent",
+      "status": "PASS",
+      "assertions": 12,
+      "seconds": 14.063232,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyInvoiceSearchTest::test_partial_partner_number_code_and_reference_match_across_all_pages",
+      "status": "PASS",
+      "assertions": 17,
+      "seconds": 22.323253,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyInvoiceSearchTest::test_empty_zero_and_literal_special_characters_are_not_wildcards",
+      "status": "PASS",
+      "assertions": 13,
+      "seconds": 21.933283,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyInvoiceSearchTest::test_partial_search_still_respects_outstanding_due_and_matching_filters",
+      "status": "PASS",
+      "assertions": 9,
+      "seconds": 21.646744,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyInvoiceSearchTest::test_partial_search_authenticates_payload_and_cannot_accept_tampered_name",
+      "status": "PASS",
+      "assertions": 3,
+      "seconds": 20.90002,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyInvoiceSearchTest::test_search_query_requires_company_permission",
+      "status": "PASS",
+      "assertions": 3,
+      "seconds": 23.591626,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyInvoiceSearchTest::test_partial_search_does_not_fall_back_across_environment_or_currency",
+      "status": "PASS",
+      "assertions": 5,
+      "seconds": 21.164792,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyInvoiceSearchTest::test_http_search_renders_server_filtered_rows_and_never_creates_a_draft",
+      "status": "PASS",
+      "assertions": 14,
+      "seconds": 22.162152,
+      "evidence": "dependencies.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_invalid_plan_keeps_other_accounts_visible_without_certifying_forecast",
+      "status": "PASS",
+      "assertions": 6,
+      "seconds": 0.310614,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_manual_receipt_actual_requires_matched_incoming_cash_and_rejects_native_ar",
+      "status": "PASS",
+      "assertions": 9,
+      "seconds": 29.736325,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklySingleTabTest::test_document_bookmark_restores_namespace_but_never_authenticates_unsigned_fixture",
+      "status": "PASS",
+      "assertions": 8,
+      "seconds": 0.278207,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_contribution_reserves_later_week_obligations_without_future_ar_as_cash",
+      "status": "PASS",
+      "assertions": 7,
+      "seconds": 23.592465,
+      "evidence": "financial-final.xml"
+    },
+    {
+      "id": "Tests\\Unit\\WeeklyCashProjectionTest::test_restricted_cash_is_a_visible_portion_of_gross_reserve_without_double_deduction",
+      "status": "PASS",
+      "assertions": 5,
+      "seconds": 0.001466,
+      "evidence": "restricted-final.xml"
+    },
+    {
+      "id": "Tests\\Feature\\WeeklyWorkspaceTest::test_restricted_cash_breakout_is_exact_bounded_and_preserved_for_older_clients",
+      "status": "PASS",
+      "assertions": 9,
+      "seconds": 6.56575,
+      "evidence": "financial-final.xml"
+    }
+  ],
+  "attempts": [
+    {
+      "file": "regression.xml",
+      "cases": 36,
+      "failed": 1
+    },
+    {
+      "file": "recheck.xml",
+      "cases": 14,
+      "failed": 1
+    },
+    {
+      "file": "manual-scale-recheck.xml",
+      "cases": 4,
+      "failed": 0
+    },
+    {
+      "file": "dependencies.xml",
+      "cases": 15,
+      "failed": 0
+    },
+    {
+      "file": "final-guards.xml",
+      "cases": 3,
+      "failed": 1
+    },
+    {
+      "file": "manual-actual-recheck.xml",
+      "cases": 1,
+      "failed": 1
+    },
+    {
+      "file": "manual-actual-final.xml",
+      "cases": 1,
+      "failed": 1
+    },
+    {
+      "file": "worker-actual-cutoff-final.xml",
+      "cases": 3,
+      "failed": 0
+    },
+    {
+      "file": "bookmark-related-tabs.xml",
+      "cases": 2,
+      "failed": 0
+    },
+    {
+      "file": "funding-reserve-final.xml",
+      "cases": 2,
+      "failed": 0
+    },
+    {
+      "file": "restricted-final.xml",
+      "cases": 16,
+      "failed": 0
+    },
+    {
+      "file": "financial-final.xml",
+      "cases": 29,
+      "failed": 0
+    },
+    {
+      "file": "visual-fixture-final.xml",
+      "cases": 1,
+      "failed": 0
+    },
+    {
+      "file": "summary-report-final.xml",
+      "cases": 3,
+      "failed": 0
+    }
+  ],
+  "browser_actual": {
+    "checks": 69,
+    "passed": 69
+  },
+  "browser_synthetic": {
+    "checks": 67,
+    "passed": 67
+  },
+  "master": {
+    "path": "docs\\ui-reference\\FAROS Budget Mingguan Dashboard.png",
+    "sha256": "dccdbe0c9423a02de4f0b948cfcfbd1da353c71ca8cac80e090179b57344f2fc",
+    "webp_present": false
+  }
+}

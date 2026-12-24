@@ -1,0 +1,93 @@
+--- a/faros-app/app/Services/Closing/ClosingReport.php
++++ b/faros-app/app/Services/Closing/ClosingReport.php
+@@ -21,6 +21,7 @@
+         $matrix = [];
+         $plAccounts = [];
+         $plActivity = [];
++        $plUnprovenJournals = [];
+         $cfItems = [];
+         $issues = $data['issues'];
+         $plIssues = [];
+@@ -131,6 +132,17 @@
+                     } catch (DomainException $e) {
+                         $pnlIncluded = false;
+                         $plIssues[$company.':journal-type'] = $company.': '.$e->getMessage();
++                        if (($input['tab'] ?? null) === 'profit-loss' && $e->getMessage() === 'REPORT_PNL_JOURNAL_TYPE_UNPROVEN') {
++                            $journalKey = $member['source']->id.':'.$line['journal'];
++                            $plUnprovenJournals[$journalKey] ??= [
++                                'company' => $company, 'source_id' => $member['source']->id,
++                                'company_db' => $member['source']->company_db,
++                                'environment' => $member['source']->environment,
++                                'journal' => $line['journal'], 'date' => $line['date'],
++                                'period' => $inPeriod ? 'current' : 'previous', 'affected_lines' => 0,
++                            ];
++                            $plUnprovenJournals[$journalKey]['affected_lines']++;
++                        }
+                     }
+                 }
+                 if ($pnlIncluded && ($inPeriod || $inPrevious) && in_array($a['type'], ['at_Revenues', 'at_Expenses'], true) && ! $a['group'] && D::cmp($line['net'], '0') !== 0) {
+@@ -235,7 +247,7 @@
+             throw new DomainException('CASH_FLOW_BALANCE_DIFFERENCE');
+         }
+ 
+-        return compact('catalog', 'series', 'matrix', 'periods', 'pl', 'plAccounts', 'plActivity', 'cf', 'cfItems', 'issues', 'metrics', 'previousMetrics', 'plReady', 'cfReady', 'netCash', 'adjustment', 'cashReconciled')
++        return compact('catalog', 'series', 'matrix', 'periods', 'pl', 'plAccounts', 'plActivity', 'plUnprovenJournals', 'cf', 'cfItems', 'issues', 'metrics', 'previousMetrics', 'plReady', 'cfReady', 'netCash', 'adjustment', 'cashReconciled')
+             + ['plIssues' => array_values(array_unique($plIssues)), 'cfIssues' => array_values(array_unique($cfIssues)),
+                 'unallocated_journals' => count($unallocatedJournals), 'cfClassificationComplete' => $cfReady && ! $unallocatedJournals,
+                 'opening' => $cfReady && $cashBalanceComplete ? $opening : null, 'closing' => $cfReady && $cashBalanceComplete ? $closing : null,
+--- a/faros-app/resources/views/closing/index.blade.php
++++ b/faros-app/resources/views/closing/index.blade.php
+@@ -51,6 +51,9 @@
+ @endif
+ <div class="closing-body" data-closing-body>
+ <div class="closing-report-column">
++@if($active==='profit-loss')
++@include('closing.pnl-journal-references')
++@endif
+ @if($active==='profit-loss'&&!$canRead&&!$report['issues']&&!empty($report['plActivity']))
+ @include('closing.pnl-activity')
+ @endif
+--- a/faros-app/tests/Unit/ClosingPnlActivityTest.php
++++ b/faros-app/tests/Unit/ClosingPnlActivityTest.php
+@@ -58,6 +58,41 @@
+         $this->assertSame('source:7:COST', $r['plActivity']['7:COST']['key']);
+     }
+ 
++    public function test_unproven_journal_references_deduplicate_lines_preserve_sources_and_previous_period(): void
++    {
++        $current = $this->line('REV', '0', '100');
++        $previous = $this->line('COST', '20', '0', null, '2026-10-31');
++        $previous['journal'] = '364141';
++        $r = $this->report([$current, $current, $previous,
++            $this->line('REV', '0', '10', 'ttClosingBalance'), $this->line('COST', '0', '0')], [], 'profit-loss', true);
++        $this->assertCount(4, $r['plUnprovenJournals']);
++        $this->assertSame(2, $r['plUnprovenJournals']['7:1']['affected_lines']);
++        $this->assertSame('364141', $r['plUnprovenJournals']['7:364141']['journal']);
++        $this->assertSame('2026-10-31', $r['plUnprovenJournals']['7:364141']['date']);
++        $this->assertSame('previous', $r['plUnprovenJournals']['7:364141']['period']);
++        $this->assertSame('current', $r['plUnprovenJournals']['8:1']['period']);
++        $this->assertSame('SYNTHETIC_SECOND', $r['plUnprovenJournals']['8:1']['company']);
++        $this->assertFalse($r['plReady']);
++        $this->assertNull($r['metrics']['net']);
++        $this->assertSame([], $this->report([$current], [], 'cash-flow')['plUnprovenJournals']);
++    }
++
++    public function test_unproven_journal_partial_displays_exact_references_and_escapes_source_names(): void
++    {
++        $r = $this->report([$this->line('REV', '0', '100')]);
++        $r['plUnprovenJournals']['7:1']['company'] = '<script>alert(1)</script>';
++        $r['plUnprovenJournals']['7:1']['company_db'] = 'OWN_DB';
++        $r['plUnprovenJournals']['7:1']['environment'] = 'Production';
++        $html = view('closing.pnl-journal-references', ['report' => $r])->render();
++        $this->assertStringContainsString('No. jurnal SAP (JdtNum)', $html);
++        $this->assertStringContainsString('<strong>1</strong>', $html);
++        $this->assertStringContainsString('03/11/2026', $html);
++        $this->assertStringContainsString('OWN_DB', $html);
++        $this->assertStringContainsString('&lt;script&gt;', $html);
++        $this->assertStringNotContainsString('<script>', $html);
++        $this->assertStringNotContainsString('data-closing-pnl-journal-references', view('closing.pnl-journal-references', ['report' => []])->render());
++    }
++
+     public function test_raw_activity_preserves_reversal_zero_net_and_closing_entries_and_separates_previous_month(): void
+     {
+         $r = $this->report([$this->line('COST', '12.0001', '0', 'ttJournalEntry'),

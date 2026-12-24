@@ -1,0 +1,1742 @@
+{
+    "at": "2026-12-17T14:11:08+00:00",
+    "finance_confirmation": "USER_FINANCE_UDT_CASHFLOW_20261217",
+    "results": [
+        {
+            "company": "MAP",
+            "company_db": "MAP",
+            "source_id": 4,
+            "source_version": 4,
+            "environment": "Production",
+            "month": "2026-10",
+            "snapshot_id": "47b4d0a9-2467-4a95-91c3-b5f66dfe6c17",
+            "snapshot_hash": "a14c5c759454b9dad31a086d01de92b4cdba834f494ef3cbb336ac50ec9e1931",
+            "captured_at": "2026-12-17 14:00:55.000000",
+            "currency": "IDR",
+            "cash_account_count": 20,
+            "cash_accounts": [
+                "1.1.1.11.01.01",
+                "1.1.1.14.01.01",
+                "1.1.1.14.01.02",
+                "1.1.1.14.01.03",
+                "1.1.1.14.01.04",
+                "1.1.1.14.01.05",
+                "1.1.1.14.01.06",
+                "1.1.1.14.01.07",
+                "1.1.1.14.01.08",
+                "1.1.1.14.01.09",
+                "100.111.101.05",
+                "100.111.102.01",
+                "100.111.102.51",
+                "100.111.102.52",
+                "100.111.102.53",
+                "100.112.102.09",
+                "2.1.1.12.01.01",
+                "2.1.1.15.01.01",
+                "2.1.1.15.01.02",
+                "200.111.102.02"
+            ],
+            "catalog_id": "e4b81d5e-c0ff-412a-bdec-f13af53d15e6",
+            "counts": {
+                "journals": 228,
+                "cash_journals": 173,
+                "internal_transfers": 15,
+                "unallocated_journals": 148,
+                "allocated_journals": 10
+            },
+            "groups": {
+                "operating": "-480835212.0000",
+                "investing": "0.0000",
+                "financing": "0.0000",
+                "unallocated": "-584936779.3000"
+            },
+            "net_cash_movement": "-1065771991.3000",
+            "allocated_plus_unallocated": "-1065771991.3000",
+            "difference": "0.0000",
+            "opening_balance": null,
+            "closing_balance": null,
+            "opening_reason": "FULL_HISTORY_BACKFILL_IN_PROGRESS",
+            "source_status": "SOURCE DATA VERIFIED",
+            "calculation_status": "CALCULATION VERIFIED",
+            "classification_status": "UNMAPPED",
+            "official_status": "VALIDATION BLOCKED",
+            "official_reason": "NO_ACCESSIBLE_AUTHORITATIVE_REPORT_API",
+            "samples": [
+                {
+                    "kind": "unallocated",
+                    "journal_id": 18282,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.04",
+                            "debit": "40000000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "40000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "1.1.1.15.01.01",
+                            "debit": "0.0000",
+                            "credit": "40000000.0000",
+                            "net_debit": "-40000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "40000000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "1.1.1.15.01.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "unallocated",
+                    "journal_id": 18292,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.04",
+                            "debit": "0.0000",
+                            "credit": "40000000.0000",
+                            "net_debit": "-40000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "1.1.1.15.01.01",
+                            "debit": "40000000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "40000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-40000000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "1.1.1.15.01.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "internal_transfer",
+                    "journal_id": 18324,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.01",
+                            "debit": "59558590.4900",
+                            "credit": "0.0000",
+                            "net_debit": "59558590.4900",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 1,
+                            "account": "2.1.1.15.01.01",
+                            "debit": "0.0000",
+                            "credit": "59558590.4900",
+                            "net_debit": "-59558590.4900",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [],
+                    "contributions": []
+                },
+                {
+                    "kind": "multiple_counterparts",
+                    "journal_id": 18331,
+                    "posting_date": "2026-10-02",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.06",
+                            "debit": "0.0000",
+                            "credit": "36701800.0000",
+                            "net_debit": "-36701800.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "100.112.103.01",
+                            "debit": "9270000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "9270000.0000",
+                            "cash_group": "105"
+                        },
+                        {
+                            "line_id": 2,
+                            "account": "100.112.103.01",
+                            "debit": "17431800.0000",
+                            "credit": "0.0000",
+                            "net_debit": "17431800.0000",
+                            "cash_group": "105"
+                        },
+                        {
+                            "line_id": 3,
+                            "account": "100.112.103.01",
+                            "debit": "10000000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "10000000.0000",
+                            "cash_group": "105"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-9270000.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "100.112.103.01"
+                        },
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-17431800.0000",
+                            "counterpart_line_id": 2,
+                            "counterpart_account": "100.112.103.01"
+                        },
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-10000000.0000",
+                            "counterpart_line_id": 3,
+                            "counterpart_account": "100.112.103.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "internal_transfer",
+                    "journal_id": 18334,
+                    "posting_date": "2026-10-02",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.01",
+                            "debit": "101390490.0000",
+                            "credit": "0.0000",
+                            "net_debit": "101390490.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 1,
+                            "account": "2.1.1.15.01.01",
+                            "debit": "0.0000",
+                            "credit": "101390490.0000",
+                            "net_debit": "-101390490.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [],
+                    "contributions": []
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 18403,
+                    "posting_date": "2026-10-07",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.01",
+                            "debit": "0.0000",
+                            "credit": "229213946.0000",
+                            "net_debit": "-229213946.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "100.112.103.01",
+                            "debit": "229213946.0000",
+                            "credit": "0.0000",
+                            "net_debit": "229213946.0000",
+                            "cash_group": "105"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-229213946.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "100.112.103.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 18409,
+                    "posting_date": "2026-10-07",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.01",
+                            "debit": "229213946.0000",
+                            "credit": "0.0000",
+                            "net_debit": "229213946.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "100.112.103.01",
+                            "debit": "0.0000",
+                            "credit": "229213946.0000",
+                            "net_debit": "-229213946.0000",
+                            "cash_group": "105"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "105:in",
+                            "group": "operating",
+                            "label": "Dana Masuk dari Pelunasan Piutang Antar Kantor",
+                            "amount": "229213946.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "100.112.103.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "multiple_counterparts",
+                    "journal_id": 18418,
+                    "posting_date": "2026-10-08",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.06",
+                            "debit": "0.0000",
+                            "credit": "207000000.0000",
+                            "net_debit": "-207000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "100.112.103.01",
+                            "debit": "103500000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "103500000.0000",
+                            "cash_group": "105"
+                        },
+                        {
+                            "line_id": 2,
+                            "account": "100.112.103.01",
+                            "debit": "103500000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "103500000.0000",
+                            "cash_group": "105"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-103500000.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "100.112.103.01"
+                        },
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-103500000.0000",
+                            "counterpart_line_id": 2,
+                            "counterpart_account": "100.112.103.01"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "company": "MAP",
+            "company_db": "MAP",
+            "source_id": 4,
+            "source_version": 4,
+            "environment": "Production",
+            "month": "2026-11",
+            "snapshot_id": "ebd8892f-da17-439b-8e85-d2224b756b1f",
+            "snapshot_hash": "6f7f28ffb2bd07bc9b55272645b2aeb7ac74745b51883a3a012e46552917b05d",
+            "captured_at": "2026-12-17 13:53:13.000000",
+            "currency": "IDR",
+            "cash_account_count": 20,
+            "cash_accounts": [
+                "1.1.1.11.01.01",
+                "1.1.1.14.01.01",
+                "1.1.1.14.01.02",
+                "1.1.1.14.01.03",
+                "1.1.1.14.01.04",
+                "1.1.1.14.01.05",
+                "1.1.1.14.01.06",
+                "1.1.1.14.01.07",
+                "1.1.1.14.01.08",
+                "1.1.1.14.01.09",
+                "100.111.101.05",
+                "100.111.102.01",
+                "100.111.102.51",
+                "100.111.102.52",
+                "100.111.102.53",
+                "100.112.102.09",
+                "2.1.1.12.01.01",
+                "2.1.1.15.01.01",
+                "2.1.1.15.01.02",
+                "200.111.102.02"
+            ],
+            "catalog_id": "e4b81d5e-c0ff-412a-bdec-f13af53d15e6",
+            "counts": {
+                "journals": 192,
+                "cash_journals": 144,
+                "internal_transfers": 14,
+                "unallocated_journals": 119,
+                "allocated_journals": 11
+            },
+            "groups": {
+                "operating": "-816057375.0000",
+                "investing": "0.0000",
+                "financing": "0.0000",
+                "unallocated": "-247599031.9100"
+            },
+            "net_cash_movement": "-1063656406.9100",
+            "allocated_plus_unallocated": "-1063656406.9100",
+            "difference": "0.0000",
+            "opening_balance": null,
+            "closing_balance": null,
+            "opening_reason": "FULL_HISTORY_BACKFILL_IN_PROGRESS",
+            "source_status": "SOURCE DATA VERIFIED",
+            "calculation_status": "CALCULATION VERIFIED",
+            "classification_status": "UNMAPPED",
+            "official_status": "VALIDATION BLOCKED",
+            "official_reason": "NO_ACCESSIBLE_AUTHORITATIVE_REPORT_API",
+            "samples": [
+                {
+                    "kind": "unallocated",
+                    "journal_id": 18692,
+                    "posting_date": "2026-11-01",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.06",
+                            "debit": "0.0000",
+                            "credit": "20000.0000",
+                            "net_debit": "-20000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "7.2.1.11.01.01",
+                            "debit": "20000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "20000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-20000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "7.2.1.11.01.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "unallocated",
+                    "journal_id": 18710,
+                    "posting_date": "2026-11-02",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.01",
+                            "debit": "0.0000",
+                            "credit": "59510144.8900",
+                            "net_debit": "-59510144.8900",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "7.2.3.12.01.01",
+                            "debit": "59510144.8900",
+                            "credit": "0.0000",
+                            "net_debit": "59510144.8900",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-59510144.8900",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "7.2.3.12.01.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "internal_transfer",
+                    "journal_id": 18714,
+                    "posting_date": "2026-11-02",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.01",
+                            "debit": "319510144.8900",
+                            "credit": "0.0000",
+                            "net_debit": "319510144.8900",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 1,
+                            "account": "2.1.1.15.01.01",
+                            "debit": "0.0000",
+                            "credit": "319510144.8900",
+                            "net_debit": "-319510144.8900",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [],
+                    "contributions": []
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 18721,
+                    "posting_date": "2026-11-03",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.06",
+                            "debit": "0.0000",
+                            "credit": "136608750.0000",
+                            "net_debit": "-136608750.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "100.112.103.01",
+                            "debit": "136608750.0000",
+                            "credit": "0.0000",
+                            "net_debit": "136608750.0000",
+                            "cash_group": "105"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-136608750.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "100.112.103.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "internal_transfer",
+                    "journal_id": 18742,
+                    "posting_date": "2026-11-03",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.01",
+                            "debit": "0.0000",
+                            "credit": "250000000.0000",
+                            "net_debit": "-250000000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 1,
+                            "account": "2.1.1.15.01.01",
+                            "debit": "250000000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "250000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [],
+                    "contributions": []
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 18758,
+                    "posting_date": "2026-11-04",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.03",
+                            "debit": "0.0000",
+                            "credit": "332889.0000",
+                            "net_debit": "-332889.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "200.112.101",
+                            "debit": "332889.0000",
+                            "credit": "0.0000",
+                            "net_debit": "332889.0000",
+                            "cash_group": "110"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "110:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Pelunasan Hutang Dagang",
+                            "amount": "-332889.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "200.112.101"
+                        }
+                    ]
+                },
+                {
+                    "kind": "multiple_counterparts",
+                    "journal_id": 18796,
+                    "posting_date": "2026-11-06",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.01.06",
+                            "debit": "0.0000",
+                            "credit": "207000000.0000",
+                            "net_debit": "-207000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "100.112.103.01",
+                            "debit": "103500000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "103500000.0000",
+                            "cash_group": "105"
+                        },
+                        {
+                            "line_id": 2,
+                            "account": "100.112.103.01",
+                            "debit": "103500000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "103500000.0000",
+                            "cash_group": "105"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-103500000.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "100.112.103.01"
+                        },
+                        {
+                            "item": "105:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Memberi Pinjaman Antar Kantor",
+                            "amount": "-103500000.0000",
+                            "counterpart_line_id": 2,
+                            "counterpart_account": "100.112.103.01"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "company": "PMI",
+            "company_db": "PMI",
+            "source_id": 3,
+            "source_version": 4,
+            "environment": "Production",
+            "month": "2026-10",
+            "snapshot_id": "f2cf1d18-d8b0-473d-8ce9-55c80136ce42",
+            "snapshot_hash": "9734950d8bcd5abe901e8e6b5da338f50e4ab5d3dabd3994078313aa22dbd37e",
+            "captured_at": "2026-12-17 13:59:57.000000",
+            "currency": "IDR",
+            "cash_account_count": 27,
+            "cash_accounts": [
+                "1.1.1.11.21.01",
+                "1.1.1.13.21.01",
+                "1.1.1.13.21.02",
+                "1.1.1.13.21.03",
+                "1.1.1.14.21.01",
+                "1.1.1.14.21.02",
+                "1.1.1.14.21.03",
+                "1.1.1.14.21.04",
+                "1.1.1.14.21.05",
+                "1.1.1.14.21.06",
+                "1.1.1.14.21.07",
+                "1.1.1.15.21.01",
+                "100.111.101.01",
+                "100.111.101.03",
+                "100.111.101.04",
+                "100.111.102.03",
+                "100.111.102.06",
+                "100.111.102.07",
+                "100.111.102.08",
+                "100.111.102.10",
+                "100.111.102.11",
+                "100.111.102.13",
+                "100.111.102.40",
+                "100.111.999.06",
+                "100.111.999.08",
+                "100.111.999.11",
+                "200.111.104"
+            ],
+            "catalog_id": "9024f6c8-eb34-4a1b-8a74-878ab409fd22",
+            "counts": {
+                "journals": 3622,
+                "cash_journals": 648,
+                "internal_transfers": 32,
+                "unallocated_journals": 594,
+                "allocated_journals": 22
+            },
+            "groups": {
+                "operating": "-33662090.0000",
+                "investing": "0.0000",
+                "financing": "0.0000",
+                "unallocated": "130873468.7200"
+            },
+            "net_cash_movement": "97211378.7200",
+            "allocated_plus_unallocated": "97211378.7200",
+            "difference": "0.0000",
+            "opening_balance": null,
+            "closing_balance": null,
+            "opening_reason": "FULL_HISTORY_BACKFILL_IN_PROGRESS",
+            "source_status": "SOURCE DATA VERIFIED",
+            "calculation_status": "CALCULATION VERIFIED",
+            "classification_status": "UNMAPPED",
+            "official_status": "VALIDATION BLOCKED",
+            "official_reason": "NO_ACCESSIBLE_AUTHORITATIVE_REPORT_API",
+            "samples": [
+                {
+                    "kind": "internal_transfer",
+                    "journal_id": 359498,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.11.21.01",
+                            "debit": "0.0000",
+                            "credit": "2074000.0000",
+                            "net_debit": "-2074000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 1,
+                            "account": "1.1.1.15.21.01",
+                            "debit": "2074000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "2074000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [],
+                    "contributions": []
+                },
+                {
+                    "kind": "unallocated",
+                    "journal_id": 359504,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.13.21.02",
+                            "debit": "0.0000",
+                            "credit": "2074000.0000",
+                            "net_debit": "-2074000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "6.2.5.19.21.01",
+                            "debit": "554000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "554000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 2,
+                            "account": "6.2.5.18.21.01",
+                            "debit": "400000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "400000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 3,
+                            "account": "6.2.5.18.21.01",
+                            "debit": "250000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "250000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 4,
+                            "account": "6.2.5.18.21.01",
+                            "debit": "400000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "400000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 5,
+                            "account": "6.2.5.18.21.01",
+                            "debit": "400000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "400000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 6,
+                            "account": "6.1.9.11.21.01",
+                            "debit": "70000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "70000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-554000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "6.2.5.19.21.01"
+                        },
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-400000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 2,
+                            "counterpart_account": "6.2.5.18.21.01"
+                        },
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-250000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 3,
+                            "counterpart_account": "6.2.5.18.21.01"
+                        },
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-400000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 4,
+                            "counterpart_account": "6.2.5.18.21.01"
+                        },
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-400000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 5,
+                            "counterpart_account": "6.2.5.18.21.01"
+                        },
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "-70000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 6,
+                            "counterpart_account": "6.1.9.11.21.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "internal_transfer",
+                    "journal_id": 359505,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.13.21.02",
+                            "debit": "2074000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "2074000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 1,
+                            "account": "1.1.1.15.21.01",
+                            "debit": "0.0000",
+                            "credit": "2074000.0000",
+                            "net_debit": "-2074000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [],
+                    "contributions": []
+                },
+                {
+                    "kind": "unallocated",
+                    "journal_id": 359556,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.21.04",
+                            "debit": "11520000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "11520000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "1.1.2.11.21.02",
+                            "debit": "0.0000",
+                            "credit": "11520000.0000",
+                            "net_debit": "-11520000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "11520000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "1.1.2.11.21.02"
+                        }
+                    ]
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 359589,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.21.01",
+                            "debit": "0.0000",
+                            "credit": "298500.0000",
+                            "net_debit": "-298500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "200.117.999",
+                            "debit": "298500.0000",
+                            "credit": "0.0000",
+                            "net_debit": "298500.0000",
+                            "cash_group": "116"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "116:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Pelunasan Kewajiban Lancar Lainnya",
+                            "amount": "-298500.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "200.117.999"
+                        }
+                    ]
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 359594,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.21.01",
+                            "debit": "0.0000",
+                            "credit": "6300000.0000",
+                            "net_debit": "-6300000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "200.117.999",
+                            "debit": "6300000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "6300000.0000",
+                            "cash_group": "116"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "116:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Pelunasan Kewajiban Lancar Lainnya",
+                            "amount": "-6300000.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "200.117.999"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "company": "PMI",
+            "company_db": "PMI",
+            "source_id": 3,
+            "source_version": 4,
+            "environment": "Production",
+            "month": "2026-11",
+            "snapshot_id": "ea0e3921-7bc2-4782-aa6b-c3adde9fa040",
+            "snapshot_hash": "bba29fc1109489347922aefae8499fbc982b5d838a53f4350c21a5af90522244",
+            "captured_at": "2026-12-17 13:52:12.000000",
+            "currency": "IDR",
+            "cash_account_count": 27,
+            "cash_accounts": [
+                "1.1.1.11.21.01",
+                "1.1.1.13.21.01",
+                "1.1.1.13.21.02",
+                "1.1.1.13.21.03",
+                "1.1.1.14.21.01",
+                "1.1.1.14.21.02",
+                "1.1.1.14.21.03",
+                "1.1.1.14.21.04",
+                "1.1.1.14.21.05",
+                "1.1.1.14.21.06",
+                "1.1.1.14.21.07",
+                "1.1.1.15.21.01",
+                "100.111.101.01",
+                "100.111.101.03",
+                "100.111.101.04",
+                "100.111.102.03",
+                "100.111.102.06",
+                "100.111.102.07",
+                "100.111.102.08",
+                "100.111.102.10",
+                "100.111.102.11",
+                "100.111.102.13",
+                "100.111.102.40",
+                "100.111.999.06",
+                "100.111.999.08",
+                "100.111.999.11",
+                "200.111.104"
+            ],
+            "catalog_id": "9024f6c8-eb34-4a1b-8a74-878ab409fd22",
+            "counts": {
+                "journals": 3200,
+                "cash_journals": 569,
+                "internal_transfers": 24,
+                "unallocated_journals": 522,
+                "allocated_journals": 23
+            },
+            "groups": {
+                "operating": "-88029816.0000",
+                "investing": "0.0000",
+                "financing": "0.0000",
+                "unallocated": "-153743249.1900"
+            },
+            "net_cash_movement": "-241773065.1900",
+            "allocated_plus_unallocated": "-241773065.1900",
+            "difference": "0.0000",
+            "opening_balance": null,
+            "closing_balance": null,
+            "opening_reason": "FULL_HISTORY_BACKFILL_IN_PROGRESS",
+            "source_status": "SOURCE DATA VERIFIED",
+            "calculation_status": "CALCULATION VERIFIED",
+            "classification_status": "UNMAPPED",
+            "official_status": "VALIDATION BLOCKED",
+            "official_reason": "NO_ACCESSIBLE_AUTHORITATIVE_REPORT_API",
+            "samples": [
+                {
+                    "kind": "unallocated",
+                    "journal_id": 363628,
+                    "posting_date": "2026-11-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.21.04",
+                            "debit": "5557500.0000",
+                            "credit": "0.0000",
+                            "net_debit": "5557500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "2.1.3.11.21.01",
+                            "debit": "0.0000",
+                            "credit": "5557500.0000",
+                            "net_debit": "-5557500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "5557500.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "2.1.3.11.21.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "unallocated",
+                    "journal_id": 363629,
+                    "posting_date": "2026-11-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.21.04",
+                            "debit": "4730000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "4730000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "1.1.2.11.21.02",
+                            "debit": "0.0000",
+                            "credit": "4730000.0000",
+                            "net_debit": "-4730000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "4730000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "1.1.2.11.21.02"
+                        }
+                    ]
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 363809,
+                    "posting_date": "2026-11-02",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.21.01",
+                            "debit": "0.0000",
+                            "credit": "1190500.0000",
+                            "net_debit": "-1190500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "200.117.999",
+                            "debit": "1190500.0000",
+                            "credit": "0.0000",
+                            "net_debit": "1190500.0000",
+                            "cash_group": "116"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "116:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Pelunasan Kewajiban Lancar Lainnya",
+                            "amount": "-1190500.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "200.117.999"
+                        }
+                    ]
+                },
+                {
+                    "kind": "internal_transfer",
+                    "journal_id": 363826,
+                    "posting_date": "2026-11-02",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.21.02",
+                            "debit": "50000000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "50000000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 1,
+                            "account": "1.1.1.15.21.01",
+                            "debit": "0.0000",
+                            "credit": "50000000.0000",
+                            "net_debit": "-50000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [],
+                    "contributions": []
+                },
+                {
+                    "kind": "internal_transfer",
+                    "journal_id": 363827,
+                    "posting_date": "2026-11-02",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.21.01",
+                            "debit": "0.0000",
+                            "credit": "50000000.0000",
+                            "net_debit": "-50000000.0000",
+                            "cash_group": null
+                        },
+                        {
+                            "line_id": 1,
+                            "account": "1.1.1.15.21.01",
+                            "debit": "50000000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "50000000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [],
+                    "contributions": []
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 364189,
+                    "posting_date": "2026-11-05",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.11.21.01",
+                            "debit": "0.0000",
+                            "credit": "1002000.0000",
+                            "net_debit": "-1002000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "200.117.999",
+                            "debit": "1002000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "1002000.0000",
+                            "cash_group": "116"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "116:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Pelunasan Kewajiban Lancar Lainnya",
+                            "amount": "-1002000.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "200.117.999"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "company": "PTI",
+            "status": "VALIDATION BLOCKED",
+            "reason": "SOURCE_MISSING_OR_AMBIGUOUS"
+        },
+        {
+            "company": "SMA",
+            "company_db": "SMA",
+            "source_id": 2,
+            "source_version": 4,
+            "environment": "Production",
+            "month": "2026-10",
+            "snapshot_id": "8b96755d-a884-491c-9f73-cb04dac893a7",
+            "snapshot_hash": "ff80004b998e913306c761b3e7aa7b738ce659fe0a9fd65f201a1b76951b88be",
+            "captured_at": "2026-12-17 13:57:30.000000",
+            "currency": "IDR",
+            "cash_account_count": 22,
+            "cash_accounts": [
+                "1.1.1.11.12.01",
+                "1.1.1.12.12.01",
+                "1.1.1.13.12.01",
+                "1.1.1.13.12.02",
+                "1.1.1.14.12.01",
+                "1.1.1.14.12.02",
+                "1.1.1.14.12.03",
+                "1.1.1.14.12.04",
+                "1.1.1.14.12.05",
+                "1.1.1.14.12.06",
+                "1.1.1.14.12.07",
+                "1.1.1.14.12.08",
+                "100.111.101.01",
+                "100.111.101.02",
+                "100.111.101.03",
+                "100.111.101.04",
+                "100.111.102.01",
+                "100.111.102.02",
+                "100.111.102.03",
+                "100.111.102.04",
+                "100.111.102.05",
+                "100.111.102.06"
+            ],
+            "catalog_id": "66a6ceb5-d488-415d-b894-150e9354c802",
+            "counts": {
+                "journals": 2436,
+                "cash_journals": 642,
+                "internal_transfers": 0,
+                "unallocated_journals": 599,
+                "allocated_journals": 43
+            },
+            "groups": {
+                "operating": "-94650764.0000",
+                "investing": "0.0000",
+                "financing": "0.0000",
+                "unallocated": "111651951.6600"
+            },
+            "net_cash_movement": "17001187.6600",
+            "allocated_plus_unallocated": "17001187.6600",
+            "difference": "0.0000",
+            "opening_balance": null,
+            "closing_balance": null,
+            "opening_reason": "FULL_HISTORY_BACKFILL_IN_PROGRESS",
+            "source_status": "SOURCE DATA VERIFIED",
+            "calculation_status": "CALCULATION VERIFIED",
+            "classification_status": "UNMAPPED",
+            "official_status": "VALIDATION BLOCKED",
+            "official_reason": "NO_ACCESSIBLE_AUTHORITATIVE_REPORT_API",
+            "samples": [
+                {
+                    "kind": "unallocated",
+                    "journal_id": 131024,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.12.12.01",
+                            "debit": "66500.0000",
+                            "credit": "0.0000",
+                            "net_debit": "66500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "1.1.2.11.12.02",
+                            "debit": "0.0000",
+                            "credit": "66500.0000",
+                            "net_debit": "-66500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "66500.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "1.1.2.11.12.02"
+                        }
+                    ]
+                },
+                {
+                    "kind": "unallocated",
+                    "journal_id": 131040,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.12.12.01",
+                            "debit": "12500.0000",
+                            "credit": "0.0000",
+                            "net_debit": "12500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "1.1.2.11.12.02",
+                            "debit": "0.0000",
+                            "credit": "12500.0000",
+                            "net_debit": "-12500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "12500.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "1.1.2.11.12.02"
+                        }
+                    ]
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 131132,
+                    "posting_date": "2026-10-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.12.01",
+                            "debit": "16500.0000",
+                            "credit": "0.0000",
+                            "net_debit": "16500.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "100.112.101.01",
+                            "debit": "0.0000",
+                            "credit": "16500.0000",
+                            "net_debit": "-16500.0000",
+                            "cash_group": "101"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "101:in",
+                            "group": "operating",
+                            "label": "Dana Masuk dari Penurunan Piutang Dagang Lokal dan Impor",
+                            "amount": "16500.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "100.112.101.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 131376,
+                    "posting_date": "2026-10-02",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.12.01",
+                            "debit": "96000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "96000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "100.112.101.01",
+                            "debit": "0.0000",
+                            "credit": "96000.0000",
+                            "net_debit": "-96000.0000",
+                            "cash_group": "101"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "101:in",
+                            "group": "operating",
+                            "label": "Dana Masuk dari Penurunan Piutang Dagang Lokal dan Impor",
+                            "amount": "96000.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "100.112.101.01"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "company": "SMA",
+            "company_db": "SMA",
+            "source_id": 2,
+            "source_version": 4,
+            "environment": "Production",
+            "month": "2026-11",
+            "snapshot_id": "72a2f5bb-a107-42b6-97e2-fa4a99abb33f",
+            "snapshot_hash": "5609b5125b31af16ac2ca7db5d7f123a3e90ea51222b993c2459afd20d924759",
+            "captured_at": "2026-12-17 13:50:00.000000",
+            "currency": "IDR",
+            "cash_account_count": 22,
+            "cash_accounts": [
+                "1.1.1.11.12.01",
+                "1.1.1.12.12.01",
+                "1.1.1.13.12.01",
+                "1.1.1.13.12.02",
+                "1.1.1.14.12.01",
+                "1.1.1.14.12.02",
+                "1.1.1.14.12.03",
+                "1.1.1.14.12.04",
+                "1.1.1.14.12.05",
+                "1.1.1.14.12.06",
+                "1.1.1.14.12.07",
+                "1.1.1.14.12.08",
+                "100.111.101.01",
+                "100.111.101.02",
+                "100.111.101.03",
+                "100.111.101.04",
+                "100.111.102.01",
+                "100.111.102.02",
+                "100.111.102.03",
+                "100.111.102.04",
+                "100.111.102.05",
+                "100.111.102.06"
+            ],
+            "catalog_id": "66a6ceb5-d488-415d-b894-150e9354c802",
+            "counts": {
+                "journals": 1889,
+                "cash_journals": 558,
+                "internal_transfers": 0,
+                "unallocated_journals": 526,
+                "allocated_journals": 32
+            },
+            "groups": {
+                "operating": "162647160.0000",
+                "investing": "0.0000",
+                "financing": "0.0000",
+                "unallocated": "-205177533.1400"
+            },
+            "net_cash_movement": "-42530373.1400",
+            "allocated_plus_unallocated": "-42530373.1400",
+            "difference": "0.0000",
+            "opening_balance": null,
+            "closing_balance": null,
+            "opening_reason": "FULL_HISTORY_BACKFILL_IN_PROGRESS",
+            "source_status": "SOURCE DATA VERIFIED",
+            "calculation_status": "CALCULATION VERIFIED",
+            "classification_status": "UNMAPPED",
+            "official_status": "VALIDATION BLOCKED",
+            "official_reason": "NO_ACCESSIBLE_AUTHORITATIVE_REPORT_API",
+            "samples": [
+                {
+                    "kind": "unallocated",
+                    "journal_id": 134001,
+                    "posting_date": "2026-11-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.12.12.01",
+                            "debit": "28499.9900",
+                            "credit": "0.0000",
+                            "net_debit": "28499.9900",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "1.1.2.11.12.02",
+                            "debit": "0.0000",
+                            "credit": "28499.9900",
+                            "net_debit": "-28499.9900",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "28499.9900",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "1.1.2.11.12.02"
+                        }
+                    ]
+                },
+                {
+                    "kind": "unallocated",
+                    "journal_id": 134003,
+                    "posting_date": "2026-11-01",
+                    "original_journal": "ttReceipt",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.12.12.01",
+                            "debit": "40000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "40000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "1.1.2.11.12.02",
+                            "debit": "0.0000",
+                            "credit": "40000.0000",
+                            "net_debit": "-40000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "unallocated:COUNTERPART_MAPPING_MISSING",
+                            "group": "unallocated",
+                            "label": "Unallocated Cash Flow \u00b7 COUNTERPART_MAPPING_MISSING",
+                            "amount": "40000.0000",
+                            "reason": "COUNTERPART_MAPPING_MISSING",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "1.1.2.11.12.02"
+                        }
+                    ]
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 134066,
+                    "posting_date": "2026-11-02",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.12.01",
+                            "debit": "0.0000",
+                            "credit": "750000.0000",
+                            "net_debit": "-750000.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "200.112.101.01",
+                            "debit": "750000.0000",
+                            "credit": "0.0000",
+                            "net_debit": "750000.0000",
+                            "cash_group": "109"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "109:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Pelunasan Hutang Dagang",
+                            "amount": "-750000.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "200.112.101.01"
+                        }
+                    ]
+                },
+                {
+                    "kind": "allocated",
+                    "journal_id": 134191,
+                    "posting_date": "2026-11-03",
+                    "original_journal": "ttVendorPayment",
+                    "cash_lines": [
+                        {
+                            "line_id": 0,
+                            "account": "1.1.1.14.12.01",
+                            "debit": "0.0000",
+                            "credit": "88400.0000",
+                            "net_debit": "-88400.0000",
+                            "cash_group": null
+                        }
+                    ],
+                    "counterparts": [
+                        {
+                            "line_id": 1,
+                            "account": "200.112.101.01",
+                            "debit": "88400.0000",
+                            "credit": "0.0000",
+                            "net_debit": "88400.0000",
+                            "cash_group": "109"
+                        }
+                    ],
+                    "contributions": [
+                        {
+                            "item": "109:out",
+                            "group": "operating",
+                            "label": "Dana Keluar Untuk Pelunasan Hutang Dagang",
+                            "amount": "-88400.0000",
+                            "counterpart_line_id": 1,
+                            "counterpart_account": "200.112.101.01"
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

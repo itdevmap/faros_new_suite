@@ -1,0 +1,60 @@
+{
+  "initial_observation": {
+    "at": "2026-12-17T07:25:13Z",
+    "source": "sanitized local CLI diagnostic observed in tool output; transcribed facts only",
+    "display_supervisor": "running",
+    "display_worker": "running",
+    "closing_failed_jobs": 0,
+    "reserved_closing_job": {
+      "id": 1130,
+      "tab": "profit-loss",
+      "month": "2026-11",
+      "age_seconds": 219
+    },
+    "waiting_closing_jobs": [
+      {
+        "id": 1131,
+        "tab": "profit-loss",
+        "month": "2026-10"
+      },
+      {
+        "id": 1132,
+        "tab": "coa-trend",
+        "range": "2026-06..2026-10"
+      },
+      {
+        "id": 1133,
+        "tab": "cash-flow",
+        "month": "2026-10"
+      }
+    ]
+  },
+  "attempts": [
+    {
+      "file": "phpunit.xml",
+      "result": "42 Closing cases/279 assertions pass in24.674sec; no source HTTP"
+    },
+    {
+      "file": "source-regression.xml",
+      "result": "2 cases/24 assertions passed; third failed in fixture SecurityCatalog setup with1205 lock timeout during parallel testing, not counted as pass"
+    },
+    {
+      "file": "source-regression-retry.xml",
+      "result": "Same failed ID rerun unchanged after concurrent process ended:1case/9assertions pass in15.414sec. Latest result replaces its failed setup; no duplicated counts"
+    },
+    {
+      "file": "browser.json",
+      "result": "26 checks/3captures pass. Real metadata Blade; terminal polling mocked/timers accelerated. No browser login/official SAP report/finance mutation claim"
+    },
+    {
+      "file": "pint-final.txt",
+      "result": "Exact owned PHP paths pass"
+    }
+  ],
+  "limitations": [
+    "No official SAP report comparison or inferred financial mapping",
+    "Real CLI display readiness, not a cold browser SLA",
+    "Waiting pre-existing jobs retained; no queue purge, lease unlock or busy process kill",
+    "Earlier menu-access helper work preserved and not used to change grants in this repair"
+  ]
+}

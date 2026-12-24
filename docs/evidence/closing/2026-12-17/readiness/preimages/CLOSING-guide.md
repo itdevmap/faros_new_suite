@@ -1,0 +1,86 @@
+# Panduan Closing — FAROS V2
+
+Menu **Closing** mempunyai tab **Cash Flow**, **Profit & Loss**, dan **Tren COA**. Ini laporan baca-saja atas snapshot SAP yang tersimpan di FAROS. Membuka laporan, detail, atau jurnal tidak melakukan sync/posting SAP dan tidak memberikan approval finansial.
+
+## Setup akses
+
+Dari `faros-app`, jalankan `php artisan faros:closing:install-permissions`. Perintah ini sudah dijalankan di instalasi lokal pada 17 Desember 2026. Hanya lima definisi permission yang ditambahkan; role dan Company Access existing tidak berubah. Jangan menjalankan ulang `faros:security:install` untuk setup Closing karena perintah lama menyinkronkan katalog role secara lebih luas.
+
+Di Administrasi, gunakan role kustom untuk memberikan `closing.view`, lalu permission tab yang dibutuhkan: `closing.cash_flow.view`, `closing.profit_loss.view`, `closing.coa_trend.view`. Untuk detail dan jurnal tambahkan `closing.detail.view`. Pengguna tetap harus mempunyai Company Access `can_view` untuk setiap SBU. Administrator konfigurasi tidak otomatis mendapat akses angka keuangan. Permission tab/detail memerlukan `closing.view` dalam role yang sama. Menu muncul sesudah hak ini diberikan; tidak ada grant otomatis kepada akun existing.
+
+Pilih sumber global operasional. Untuk laporan beberapa SBU, gunakan **FAROS · Testing/Production · semua sumber** dan semua perusahaan yang diizinkan. Pilihan satu SAP/CompanyDB tetap membatasi filter Closing pada company tersebut. Source yang ambigu dalam company/environment yang sama harus dipilih secara eksplisit. SBU berasal dari master aktif dan hak pengguna, bukan daftar ilustrasi 13 company.
+
+## Sumber dan persiapan
+
+Gunakan alur existing **Koneksi SAP & Sync → Sync Periode**, dengan permission sync yang terpisah, untuk menarik **JournalEntries + COA** pada rentang tanggal yang benar. Closing tidak menambah endpoint SAP. Snapshot harus lengkap untuk periode laporan, sumber/version/CompanyDB/environment yang sama, dan mempunyai bukti publikasi/coverage autentik. Mode pengambilan open-items AR/AP saja bukan bukti lengkap company ledger.
+
+Default bulan adalah bulan penuh terakhir yang tersedia menurut snapshot terpilih. Bulan yang dipilih secara eksplisit tidak dipendekkan secara diam-diam. Snapshot sampai 12 Desember belum membuktikan laporan sebulan Desember. Tidak tersedia berbeda dari saldo nol.
+
+Persiapan menggunakan antrean existing `reconciliation_display`, worker display FAROS, dan cache file terenkripsi selama maksimal 900 detik. GET awal hanya memvalidasi scope serta versi dan mengantrekan persiapan; status loading tetap terlihat. Persiapan pertama bisa memerlukan beberapa menit. Browser memeriksa status tiap 5 detik, maksimal 120 kali, berhenti ketika halaman berubah dan jeda ketika tab browser tersembunyi. Gunakan **Periksa kembali** bila masih menunggu. Queue `sync` ditolak dengan `WORKER_REQUIRED`; perhitungan besar tidak dijalankan di GET web secara diam-diam. `FAROS_CLOSING_ASYNC_DISPLAY=false` hanya untuk diagnosis terkontrol/fixture kecil, bukan solusi latency data besar.
+
+Cache dipisahkan berdasarkan database runtime, actor, izin, company, source/environment, filter, mapping/currency/configuration, identitas seluruh snapshot/run/publication, dan generation storage SAP yang dilindungi migrasi existing. Schema lama memakai fingerprint payload penuh. Reader asli tetap memverifikasi seluruh publikasi sebelum hasil disimpan. Cache adalah hasil tampilan yang dapat dibangun ulang, bukan bukti SAP/approval. Detail/jurnal disiapkan terpisah dengan scope dan filter yang sama. Tidak ada tabel baru.
+
+## Mapping laporan yang wajib dibuktikan
+
+Ketentuan terbaru pengguna pada 17 Desember 2026 sudah diterapkan sebagai **aturan sementara** di `faros-app/config/closing.php`, bagian `defaults`: `AA_LB_PROFIT=Y` menjadi Pendapatan, `AA_LB_COST=Y` menjadi HPP, dan metode Cash Flow `direct` (langsung). Nilai N/kosong tidak ditafsirkan sebagai kelompok beban lain. Konflik dua flag Y ditolak supaya akun tidak dihitung dua kali. Label **Aturan laporan & status konfigurasi** pada laporan menunjukkan revisi, status sementara, dan aturan aktif.
+
+Pengaturan saat ini melalui konfigurasi deployment oleh pengelola aplikasi, belum berupa form administrasi. Ini tidak menambah permission atau memberi akses data ke pengelola konfigurasi. Bagian `profiles`, dikunci ID sumber, dapat mengganti defaults untuk sumber tertentu. Tidak ada COA contoh yang dipasang ke Production. Profil override berisi:
+
+| Field | Arti / syarat |
+|---|---|
+| `company_id`, `source_version`, `environment`, `company_db` | Harus persis identitas sumber existing; perubahan sumber menolak profil lama |
+| `evidence_reference` | Lokasi bukti definisi report/source yang sudah diverifikasi; bukan sekadar nama mockup |
+| `local_currency` | Opsional, hanya mata uang lokal yang dibuktikan; konfigurasi `sap.local_currencies` existing mempunyai prioritas |
+| `pl_reference` | Referensi dasar aturan P&L; saat ini konfirmasi sementara pengguna, bukan bukti report resmi SAP |
+| `revision`, `status` | Revisi wajib; status `provisional` atau `configured` (bukan approval/verifikasi resmi) |
+| `pl_rules` | Aturan flag ke group dan sign; array per profil mengganti seluruh aturan bawaan, `[]` menonaktifkannya |
+| `accounts[Code].basis` | `movement` untuk mutasi periode atau `closing` untuk saldo akhir dengan bukti sejarah lengkap |
+| `accounts[Code].sign` | `1`: debit − kredit; `-1`: kredit − debit, untuk Tren COA |
+| `accounts[Code].pl_group` | `revenue`, `cogs`, `operating_income`, `operating_expense`, `nonoperating`, atau `tax` |
+| `accounts[Code].pl_sign` | Kontribusi pada statement; default `-1` (kredit − debit), sehingga beban debit tampil negatif |
+| `accounts[Code].consolidation_key` | Identitas COA konsolidasi yang disetujui; tanpa ini identitas tetap khusus source, walau nama akun sama |
+
+Posting akun P&L native `at_Revenues`/`at_Expenses` yang belum dipetakan membuat P&L incomplete. Jangan menebak HPP, operating/nonoperating, atau pajak hanya dari prefix/nama akun. Parent `FatherAccountKey` yang berada dalam group mapping sama dapat diperluas/dilipat; nilai parent mencakup posting sendiri dan keturunannya, dengan detail yang sama. Konflik hierarki/basis antar-source ditolak.
+
+Tren native `at_Revenues` menggunakan mutasi kredit − debit, `at_Expenses` mutasi debit − kredit. Ini mutasi akun, bukan klaim sudah cocok dengan template P&L. Akun tipe lain tanpa basis/sign terverifikasi tetap N/A. Debit/kredit negatif pada jurnal pembalik SAP dipertahankan sebagai nilai bertanda. Presisi agregasi DECIMAL(20,4); pembulatan hanya saat ditampilkan.
+
+Metode Cash Flow yang dikonfirmasi adalah **langsung**, disimpan terpisah dari basis alokasi. Profil `cash_flow` memuat `method=direct`, `allocation=native_assignments`, `method_reference` untuk konfirmasi metode, `evidence_reference` untuk bukti rincian alokasi, daftar `cash_accounts`, `id_field`, `amount_field`, opsional `sign` (`1`/`-1`), dan `items[ID]` dengan `group` (`operating`, `investing`, `financing`, `adjustment`) serta `label`. Nama adapter lama `method=native_assignments` tetap dibaca untuk kompatibilitas konfigurasi lokal pertama. Metode/adapter yang belum didukung ditolak secara eksplisit. Tidak ada alokasi berdasarkan tebakan counter-account atau pembagian proporsional. Nama field/arti tanda harus dibuktikan terhadap assignment SAP actual sebelum dipasang. Setiap baris akun kas harus mempunyai total assignment yang sama dengan mutasi kas baris itu; selisih/assignment tak dikenal menolak report. ID item diberi identitas source agar ID yang sama dari dua CompanyDB tidak tercampur.
+
+Saldo awal/akhir hanya tersedia apabila snapshot mencakup semua jurnal sejak tanggal jurnal pertama yang dibuktikan. Tanpa bukti tersebut, mutasi yang terklasifikasi dapat tersedia, sementara saldo tetap N/A. Rincian saldo menampilkan jurnal pembentuk saldo sampai batas yang benar. Bukti opening khusus rekening bank tidak dianggap mewakili semua akun kas company.
+
+Pengguna mengonfirmasi `TableID=AACT` dan `OACT`, dengan AliasID `AA_CF_OPERASIONAL`, `AA_CF_INVESTASI`, `AA_CF_PENDANAAN`, `AA_LB_PROFIT`, `AA_LB_COST` pada 17 Desember 2026. Lima properti `U_` tersebut ditemukan pada COA tersimpan untuk keempat sumber aktif, dengan nilai Y/N. Identitas alias kini tercatat pada config dan flag ditampilkan pada pilihan COA sebagai fakta master, terpisah dari rumus report. `U_AA_GROUP_CF` juga berisi kode group yang bervariasi antarsumber; nama/arti kode tidak ditebak. AACT tidak diubah menjadi resource Service Layer dan tidak di-query secara langsung. Inventory: `docs/evidence/closing/2026-12-17/source-inspection.json`.
+
+Konfirmasi terbaru menggantikan gap makna Profit/Cost dan metode: Profit berarti Pendapatan, Cost berarti HPP, Cash Flow langsung. Rincian template, akun operasional/nonoperasional/pajak, daftar akun kas dan hubungan assignment SAP tetap perlu dilengkapi. Flag CF pada COA saja belum menetapkan alokasi setiap transaksi kas. P&L yang masih mempunyai akun native pendapatan/beban dengan posting belum dipetakan tetap incomplete, walau Pendapatan/HPP sudah diklasifikasikan. Ini mencegah margin laba operasi/neto menjadi angka seolah lengkap. Enum pendapatan actual pada source adalah `at_Revenues`; fixture dan reader telah disesuaikan dengan enum yang benar tersebut.
+
+## Mengubah pengaturan kemudian
+
+1. Simpan preimage konfigurasi. Untuk mengubah semua sumber, edit `defaults`; untuk satu sumber gunakan `profiles[source_id]` beserta empat identitas sumber persis dan `evidence_reference`. Validasi source-version tetap berlaku sebelum defaults digabungkan.
+2. Atur `pl_rules`, misalnya `pl_cost => [group => cogs, sign => -1]`. `sign` di aturan adalah sign kontribusi P&L: `-1` berarti kredit minus debit; HPP debit menjadi kontribusi negatif. Basis Tren dari aturan P&L adalah mutasi, dengan biaya debit-positif dan pendapatan kredit-positif.
+3. Untuk pengecualian akun, isi `accounts[Code]` dengan `basis`, `sign`, `pl_group`, opsional `pl_sign`, dan opsional `consolidation_key`. `pl_group` eksplisit mengalahkan aturan UDF termasuk konflik dua flag. Aturan berlaku hanya pada sumber bersangkutan; kode/nama akun sama tidak otomatis dikonsolidasi. Gunakan keenam group pada tabel di atas, bukan asumsi berdasarkan nama akun.
+4. Ubah `revision` dan referensi bukti, pertahankan `status=provisional` selama pendalaman. `configured` berarti diset, tidak menyatakan cocok dengan SAP. Lengkapi rincian direct Cash Flow setelah diketahui; mengganti metode saja tidak membuat assignment tersedia.
+5. Jalankan pengujian Closing dan bandingkan laporan/detail terhadap report SAP untuk company/periode sama. Terapkan melalui prosedur deployment existing, termasuk pembaruan cache konfigurasi dan reload worker aplikasi yang relevan bila diperlukan. Jangan flush cache/queue seluruh modul. Versi cache Closing mengikat konfigurasi lengkap dan hash resolver; hasil lama tidak dipakai setelah aturan baru terbaca oleh proses.
+6. Catat checksum sebelum/sesudah, revisi, alasan, operator dan bukti pengujian dalam handover/audit engineering existing. Audit akses Closing mengikat checksum definisi efektif per sumber. Riwayat ini tidak menjadi approval finansial. Tidak ada endpoint web untuk menulis aturan atau SAP.
+
+Rollback follow-up hanya konfigurasi/resolver/UI/test Closing dari `docs/evidence/closing/2026-12-17/provisional/preimages`. Laporan lengkap pengujian tindak lanjut ada di `docs/reviews/CLOSING_PROVISIONAL_20261217.md`; bukti delivery awal tetap disimpan terpisah.
+
+## Memakai laporan
+
+1. Pilih bulan/rentang, SBU, dan mata uang; klik **Terapkan**. Pilihan semua SBU memakai master berhak dalam source global yang aktif.
+2. Cash Flow dan P&L: buka/tutup group/parent COA, klik nominal terverifikasi untuk panel kanan. Penutupan panel tidak mengubah filter.
+3. Tren: cari kode/nama COA, centang beberapa akun, hapus pilihan lewat tag. Mode Konsolidasi menampilkan satu seri per COA; Per SBU menampilkan COA × SBU. Klik legenda untuk menampilkan/menyembunyikan seri. Jika >12 seri, 12 pertama ditampilkan dan seri lainnya tetap dapat dipilih lewat legenda. Semua SBU berhak tetap terlihat di matriks; yang di luar filter diberi label.
+4. Klik titik atau sel matriks membuka COA, bulan, SBU, mata uang, dan basis nilai yang tepat. Panel Per SBU dapat mempersempit rincian ke satu SBU; kembali ke Per SBU mengembalikan scope seluruh SBU terpilih.
+5. Cari jurnal/dokumen/partner/referensi di panel. Pencarian dan pagination diproses server. Total laporan, total seluruh hasil pencarian, dan subtotal halaman ditampilkan terpisah. **Lihat Jurnal** membuka jurnal sumber tersimpan secara read-only; tidak membuat tautan SAP yang belum diverifikasi.
+
+Pendapatan, laba kotor, laba operasi, dan laba bersih memakai total konsolidasi yang sama. Laba kotor = pendapatan + kontribusi HPP bertanda; laba operasi = laba kotor + pendapatan/beban operasional; laba bersih menambahkan nonoperasional dan pajak. Ketiga margin = laba terkait / pendapatan bersih × 100%, bukan rata-rata margin SBU. Pendapatan nol/tidak diketahui menghasilkan N/A. Perubahan margin menggunakan percentage point terhadap bulan sebelumnya yang tercakup.
+
+Mata uang berbeda tidak dijumlahkan dan tidak dikonversi dengan kurs perkiraan. Konsolidasi di sini agregasi manajemen berdasarkan mapping eksplisit; belum mencakup eliminasi intercompany/konsolidasi legal. Sumber/periode/basis yang tidak lengkap tidak berubah menjadi 0.
+
+## Status verifikasi 17 Desember 2026
+
+Lihat [laporan delivery](../reviews/CLOSING_DELIVERY_20261217.md) untuk angka pengujian terbaru dan screenshot. Tiga referensi PNG dibuka langsung sebelum coding. Screenshot pengujian diberi label fixture teknis sintetis; bukan SAP live atau business UAT.
+
+Pemeriksaan snapshot SMA/source2/Production tersimpan, Oktober–November 2026, membandingkan enam nilai dari tiga akun native dengan penjumlahan jurnal independen. Semua sama pada presisi empat desimal. Ini membuktikan aritmetika sumber tersimpan saja. Definisi sementara Pendapatan/HPP dan metode langsung sudah tersedia; rincian template/assignment dan perbandingan laporan resmi SAP belum tersedia. P&L/Cash Flow actual tetap incomplete sampai mapping posting yang tersisa lengkap. Tidak ada live SAP HTTP dalam pekerjaan ini.
+
+## Rollback
+
+Gunakan manifest, preimages, dan patch milik Closing di `docs/evidence/closing/2026-12-17/`. Balikkan hanya hunk/file milik Closing, termasuk link sidebar dan import JS. Pertahankan perubahan Working Capital yang berjalan paralel. Jangan reset database, menjalankan fresh/seed, menghapus audit/snapshot, flush seluruh cache, atau menghentikan worker sehat. Job Closing tidak melakukan transaksi finansial; hentikan penambahan permintaan baru sebelum mencabut kode job yang masih mengantre. Tunggu job tersebut selesai atau tangani melalui kontrol worker existing, tanpa menghapus antrean modul lain. Permission yang sudah dirujuk role/audit tetap dipertahankan; perubahan hak dilakukan lewat Administrasi yang diaudit.

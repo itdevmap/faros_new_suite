@@ -1,0 +1,101 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Models\{Company, SapDataSource, SapSnapshot};
+use App\Services\Closing\{ClosingReport, ClosingSource};
+use Tests\TestCase;
+
+class ClosingPnlActivityTest extends TestCase
+{
+    private function report(array $lines, array $issues = [], string $tab = 'profit-loss', bool $secondSource = false): array
+    {
+        $reader = \Mockery::mock(ClosingSource::class)->makePartial();
+        $reader->shouldReceive('lines')->andReturnUsing(function () use ($lines) { yield from $lines; });
+        app()->instance(ClosingSource::class, $reader);
+        $accounts = [];
+        foreach (['REV' => ['at_Revenues', 'revenue'], 'COST' => ['at_Expenses', null], 'CASH' => ['at_Other', null]] as $code => [$type, $group]) {
+            $accounts[$code] = ['code' => $code, 'key' => 'source:7:'.$code, 'name' => 'Synthetic '.$code,
+                'parent' => null, 'basis' => 'movement', 'sign' => 1, 'group' => $group, 'mapped' => false, 'type' => $type];
+        }
+        $member = ['company' => (new Company)->forceFill(['id' => 7, 'company_code' => 'SYNTHETIC']),
+            'source' => (new SapDataSource)->forceFill(['id' => 7]),
+            'snapshot' => new SapSnapshot(['period_start' => '2026-10-01', 'period_end' => '2026-11-30']),
+            'accounts' => $accounts, 'proof' => ['coverage' => ['journal_collection_checked' => true, 'first_journal_date' => '2026-10-01']],
+            'profile' => ['pl_reference' => 'SYNTHETIC', 'pl_journals' => ['excluded_original_types' => ['ttClosingBalance'], 'evidence_reference' => 'SYNTHETIC']]];
+
+        $members = [$member];
+        if ($secondSource) {
+            $member['company'] = (new Company)->forceFill(['id' => 8, 'company_code' => 'SYNTHETIC_SECOND']);
+            $member['source'] = (new SapDataSource)->forceFill(['id' => 8]);
+            foreach ($member['accounts'] as &$a) { $a['key'] = 'source:8:'.$a['code']; }
+            unset($a);
+            $members[] = $member;
+        }
+
+        return app(ClosingReport::class)->build(['members' => $members, 'issues' => $issues],
+            ['tab' => $tab, 'start' => '2026-11-01', 'end' => '2026-11-30', 'coa' => []]);
+    }
+
+    private function line(string $code, string $debit, string $credit, ?string $type = null, string $date = '2026-11-03'): array
+    {
+        return ['code' => $code, 'debit' => $debit, 'credit' => $credit, 'net' => bcsub($debit, $credit, 4),
+            'original_journal' => $type, 'date' => $date, 'journal' => '1', 'cash_assignments' => []];
+    }
+
+    public function test_unmapped_and_unknown_original_type_keep_exact_activity_without_certifying_profit(): void
+    {
+        $r = $this->report([$this->line('REV', '0', '100.1250', 'ttJournalEntry'), $this->line('COST', '40.0625', '0'), $this->line('CASH', '60.0625', '0')]);
+        $this->assertFalse($r['plReady']);
+        $this->assertNull($r['metrics']['net']);
+        $this->assertCount(2, $r['plActivity']);
+        $this->assertArrayNotHasKey('7:CASH', $r['plActivity']);
+        $this->assertSame('100.1250', $r['plActivity']['7:REV']['movement']);
+        $this->assertSame('-40.0625', $r['plActivity']['7:COST']['movement']);
+        $this->assertNull($r['plActivity']['7:COST']['group']);
+        $this->assertSame(1, $r['plActivity']['7:COST']['unknown_type_lines']);
+        $this->assertSame(7, $r['plActivity']['7:COST']['company_id']);
+        $this->assertSame('source:7:COST', $r['plActivity']['7:COST']['key']);
+    }
+
+    public function test_raw_activity_preserves_reversal_zero_net_and_closing_entries_and_separates_previous_month(): void
+    {
+        $r = $this->report([$this->line('COST', '12.0001', '0', 'ttJournalEntry'),
+            $this->line('COST', '-12.0001', '0', 'ttJournalEntry'),
+            $this->line('REV', '0', '80', 'ttClosingBalance'),
+            $this->line('REV', '0', '90', 'ttJournalEntry', '2026-10-02')]);
+        $this->assertFalse($r['plReady']); // Two unclassified postings cannot disappear by cancellation.
+        $this->assertSame('0.0000', $r['plActivity']['7:COST']['movement']);
+        $this->assertSame(2, $r['plActivity']['7:COST']['current_lines']);
+        $this->assertSame('80.0000', $r['plActivity']['7:REV']['movement']);
+        $this->assertSame('90.0000', $r['plActivity']['7:REV']['previous_movement']);
+        $this->assertSame('0.0000', $r['pl']['revenue']); // Closing entry stays excluded from calculated P&L.
+        $this->assertSame(0, $r['plActivity']['7:REV']['unknown_type_lines']);
+    }
+
+    public function test_cash_flow_does_not_materialize_pnl_activity_and_missing_source_still_blocks_official_metrics(): void
+    {
+        $lines = [$this->line('REV', '0', '10', 'ttJournalEntry')];
+        $this->assertSame([], $this->report($lines, [], 'cash-flow')['plActivity']);
+        $r = $this->report($lines, [['company' => 'OTHER', 'code' => 'SOURCE_MISSING']]);
+        $this->assertFalse($r['plReady']);
+        $this->assertNull($r['metrics']['revenue']);
+        $this->assertNotEmpty($r['issues']);
+    }
+
+    public function test_same_coa_in_different_sources_remains_separate_and_previous_only_activity_is_explicit(): void
+    {
+        $r = $this->report([$this->line('COST', '5.0123', '0', 'ttJournalEntry', '2026-10-02')], [], 'profit-loss', true);
+        $this->assertCount(2, $r['plActivity']);
+        foreach ([7, 8] as $id) {
+            $row = $r['plActivity'][$id.':COST'];
+            $this->assertSame($id, $row['company_id']);
+            $this->assertSame($id, $row['source_id']);
+            $this->assertSame('source:'.$id.':COST', $row['key']);
+            $this->assertSame('-5.0123', $row['previous_movement']);
+            $this->assertSame(0, $row['current_lines']);
+            $this->assertSame(1, $row['previous_lines']);
+        }
+        $this->assertFalse($r['plReady']);
+    }
+}

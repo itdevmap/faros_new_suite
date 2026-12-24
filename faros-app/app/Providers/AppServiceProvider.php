@@ -30,6 +30,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\SapSyncRun::observe(\App\Services\Closing\ClosingBackfillContinuation::class);
         // Fence a lost queue owner before a business query can execute, including
         // a handler's catch/failure path. Reservation renewal uses independent PDO.
         \Illuminate\Support\Facades\DB::connection()->beforeExecuting(fn()=>app(\App\Services\ManagedJobLease::class)->pulse());
@@ -62,6 +63,7 @@ class AppServiceProvider extends ServiceProvider
         foreach ([\App\Models\SapSnapshot::class, \App\Models\ApprovedStatementSnapshot::class] as $publication) {
             $publication::created(function ($row) {
                 if (! config('v2.automatic_approval')) { return; }
+                if ($row instanceof \App\Models\SapSnapshot && \Illuminate\Support\Facades\DB::table('sap_sync_runs')->where('id', $row->sap_sync_run_id)->whereIn('id', \App\Services\Sap\SapPublicationPurpose::closingRunIds())->exists()) { return; }
                 $accountId = $row instanceof \App\Models\ApprovedStatementSnapshot ? $row->bank_account_id : null;
                 $sourceId = $accountId ? \App\Models\BankAccount::find($accountId)?->sap_data_source_id : $row->sap_data_source_id;
                 if ($sourceId) { \App\Jobs\ProcessBankAutomationPublication::dispatch((int) $sourceId, $accountId)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit(); }

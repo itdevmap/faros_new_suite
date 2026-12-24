@@ -1,0 +1,37 @@
+{
+  "observations": [
+    {
+      "source": "initial actual curl --noproxy loopback tool call",
+      "endpoint": "/up",
+      "http_status": 0,
+      "elapsed_seconds": 8.015099,
+      "response_bytes": 0
+    },
+    {
+      "source": "second actual curl loopback tool call",
+      "endpoint": "/up",
+      "http_status": 0,
+      "elapsed_seconds": 5.01511,
+      "response_bytes": 0
+    },
+    {
+      "source": "actual process/socket inventory",
+      "legacy_artisan_serve_parent": 26504,
+      "new_child_listener": 26176,
+      "old_socket_owner_absent_from_process_list": 7636,
+      "new_child_created_wib": "2026-12-23T14:57:48+07:00",
+      "private_env_file_modified_wib": "2026-12-23T14:57:47+07:00",
+      "inference": "Auto-reload after configuration change and old inherited/shared socket are supported by timing and release after cooperative worker drain; exact originating inherited handle was not inspected."
+    },
+    {
+      "source": "actual curl after own cooperative worker drain/resume",
+      "endpoint": "/up",
+      "http_status": 200,
+      "elapsed_seconds": 0.298696
+    }
+  ],
+  "cooperative_recovery_audit": "033dcd26-1baa-4399-a71a-cebfd37d0758",
+  "forced_worker_kills": 0,
+  "queue_jobs_deleted": 0,
+  "finance_or_sap_changes": 0
+}

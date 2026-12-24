@@ -1,0 +1,2 @@
+<?php
+putenv('APP_ENV=testing');$_ENV['APP_ENV']=$_SERVER['APP_ENV']='testing';require __DIR__.'/../faros-app/vendor/autoload.php';$app=require __DIR__.'/../faros-app/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();App\Services\TestDatabaseGuard::assertSafe($app->environment(),config('database.connections.mysql'),$app->configurationIsCached());echo json_encode(Illuminate\Support\Facades\DB::select('SELECT ID, DB, COMMAND, TIME, STATE FROM INFORMATION_SCHEMA.PROCESSLIST'),JSON_PRETTY_PRINT);

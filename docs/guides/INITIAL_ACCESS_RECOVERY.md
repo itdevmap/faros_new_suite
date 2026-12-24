@@ -1,5 +1,7 @@
 # Pemulihan akses awal FAROS
 
+Update18Desember2026: insiden terbaru adalah web/listener tidak merespons dengan database tetap READY. Launcher Local kini memeriksa HTTP dan menjalankan web detached. Gunakan [panduan web](WEB_ACCESS_RECOVERY.md); penyebab database berhenti pada15Desember di bawah tetap merupakan catatan historis.
+
 15 Desember 2026. Insiden error500 pagi ini terjadi karena MySQL8 lokal3307 berhenti, sementara web8871 tetap aktif. Sesi/login membutuhkan database tersebut. Akses login sudah dipulihkan tanpa menghapus sesi atau mengubah akun.
 
 Jalankan aplikasi dari folder proyek menggunakan launcher yang diperbarui:

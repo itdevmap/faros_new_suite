@@ -1,0 +1,71 @@
+{
+    "at": "2026-12-23T06:22:02+00:00",
+    "scope": {
+        "ids": [
+            3
+        ],
+        "source_id": 3,
+        "environment": "Production"
+    },
+    "input": {
+        "tab": "profit-loss",
+        "start_month": "2026-11",
+        "end_month": "2026-11",
+        "start": "2026-11-01",
+        "end": "2026-11-30",
+        "currency": "IDR",
+        "coa": [],
+        "company_ids": [
+            3
+        ],
+        "trend_mode": "consolidated",
+        "interval": "monthly"
+    },
+    "elapsed_seconds": 22.564,
+    "sources": [
+        {
+            "company": "PMI",
+            "source_id": 3,
+            "snapshot_id": "closing:cb95c7b9fbe230412e311c434e85df2e9f0beb322060ef2f73cb9f8949dc62c1",
+            "environment": "Production",
+            "company_db": "PMI",
+            "captured_at": "2026-12-22 04:46:53.000000",
+            "period_start": "2026-10-01",
+            "period_end": "2026-11-30",
+            "definition_revision": "2026-12-17-provisional-2",
+            "definition_status": "provisional",
+            "definition_checksum": "dd94dad26809cc2e676a1f348394de2f52e5aab20dccdfed984dd3ba581318cf",
+            "definition_rules": [
+                "Toleransi keseimbangan jurnal maksimum 0.0100 IDR; nominal SAP tetap utuh",
+                "Cash Flow: U_GROUP_CASHFLOW / U_AA_GROUP_CF; CashAccount=tYES; jurnal ambigu ke Unallocated",
+                "AA_LB_PROFIT=Y \u2192 Pendapatan Bersih",
+                "AA_LB_COST=Y \u2192 Harga Pokok Penjualan"
+            ],
+            "cash_flow_method": "direct"
+        }
+    ],
+    "issues": [],
+    "pl_ready": false,
+    "pl_issue_count": 67,
+    "unmapped_posted_issue_count": 66,
+    "journal_type_unproven": true,
+    "metrics": {
+        "revenue": null,
+        "gross": null,
+        "operating": null,
+        "net": null,
+        "gross_margin": null,
+        "operating_margin": null,
+        "net_margin": null
+    },
+    "sap_http_requests": 0,
+    "financial_writes": 0,
+    "activity": {
+        "accounts": 84,
+        "current_lines": 1902,
+        "unknown_type_lines": 50,
+        "debit": "3945978392.7500",
+        "credit": "4043851154.4000"
+    },
+    "private_report": "closing-pmi-pnl-20261223/after.json"
+}

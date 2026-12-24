@@ -1,0 +1,31 @@
+{
+  "request": "Render both AR and AP planning panels inline before per-company budget table, without AR/AP entry buttons",
+  "ownership": [
+    "faros-app/app/Http/Controllers/WeeklyWorkspaceController.php",
+    "faros-app/app/Services/WorkingCapital/WeeklyBudgetDisplay.php",
+    "faros-app/resources/views/workspace/pages/weekly/planning-entry.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/editor.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/invoices.blade.php",
+    "faros-app/resources/views/workspace/pages/weekly/budget-drawer.blade.php",
+    "faros-app/public/js/weekly-workspace.js",
+    "faros-app/public/js/weekly-invoice-search.js",
+    "faros-app/public/js/weekly-budget-detail.js",
+    "faros-app/tests/Feature/WeeklySingleTabTest.php",
+    "faros-app/tests/Feature/WeeklyWorkspaceTest.php",
+    "faros-app/public/js/control-v3.js",
+    "faros-app/public/js/operations-v3.js"
+  ],
+  "reuse": "Single existing weekly plan form/state/validation, native invoice catalogs, filters, worker cache and approval; do not duplicate financial source or editor",
+  "acceptance": [
+    "AR and AP panels visible together before company table",
+    "Choose account once; sole account explicit as target, multi-account requires choice",
+    "Both catalogs local mirror via worker, permission and source guards",
+    "Single save state holds AR/AP partial selections; select-all bounded per module",
+    "Search/pagination target correct module, preserve other selections and no duplicates",
+    "Legacy drawer edit links reach inline editor; no hidden duplicate editor or nested forms",
+    "Desktop/mobile full browser bootstrap, source guards, persisted native mixed selection and no SAP write"
+  ],
+  "rollback": "Owned hunks only from exact preimages; no migration or financial mutation, phase unchanged",
+  "native_validation": "Add a real native AR/AP prepared-cache serialization test and mixed-plan save to supplement controller UI fixtures.",
+  "shared_dependency": "Version the control->operations->weekly->changed child imports so SPA does not reuse old select-all/search/editor behavior against new inline markup."
+}

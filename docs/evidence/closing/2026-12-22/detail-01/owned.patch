@@ -1,0 +1,239 @@
+--- a/faros-app/public/js/closing.js
++++ b/faros-app/public/js/closing.js
+@@ -64,23 +64,53 @@
+         return p;
+     }
+     async function get(url, p, controller) {
+-      for (let attempt=0;attempt<120;attempt++) {
+-        if (!page.isConnected || controller.signal.aborted) throw new DOMException('Aborted','AbortError');
+-        if(document.hidden){await new Promise(resolve=>setTimeout(resolve,1000));attempt--;continue;}
+-        const timer = setTimeout(() => controller.abort(), 15000);
+-        let data;
+-        try {
+-            const response = await fetch(url + '?' + p, {headers:{'Accept':'application/json'}, credentials:'same-origin', cache:'no-store', signal:controller.signal});
+-            if (response.status === 423) throw new Error('Sesi sedang memproses permintaan lain. Tunggu, lalu coba lagi.');
+-            if (response.status === 403) throw new Error('Akses rincian ditolak. Periksa permission dan akses SBU.');
+-            if (response.status === 409) throw new Error('Data atau konteks belum tersedia. Muat ulang laporan dan periksa sumber/mapping.');
+-            if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) throw new Error('Rincian gagal dimuat. Muat ulang laporan atau coba lagi.');
+-            data = await response.json();
+-            if(response.status!==202)return data;
+-        } finally { clearTimeout(timer); }
+-        await new Promise((resolve,reject)=>{const finish=()=>{controller.signal.removeEventListener('abort',stop);resolve();};const timeout=setTimeout(finish,5000);const stop=()=>{clearTimeout(timeout);reject(new DOMException('Aborted','AbortError'));};controller.signal.addEventListener('abort',stop,{once:true});});
+-      }
+-      throw new Error('Persiapan masih berlangsung. Klik Cari atau buka ulang rincian untuk memeriksa kembali.');
++        const cancelled = () => { if (!page.isConnected || controller.signal.aborted) throw new DOMException('Aborted','AbortError'); };
++        const wait = ms => new Promise((resolve,reject) => {
++            const stop = () => { clearTimeout(timer); reject(new DOMException('Aborted','AbortError')); };
++            const timer = setTimeout(() => { controller.signal.removeEventListener('abort',stop); resolve(); },ms);
++            if (controller.signal.aborted) stop(); else controller.signal.addEventListener('abort',stop,{once:true});
++        });
++        let polls=0, failures=0, visibleWait=0, lastCheck=Date.now(), lastProgress=-1, progressAt=0, hasProgress=false;
++        while (true) {
++            cancelled();
++            const now=Date.now();
++            if (document.hidden) { lastCheck=now; await wait(1000); continue; }
++            visibleWait+=now-lastCheck; lastCheck=now;
++            if (++polls>(hasProgress?150:60) || visibleWait>=(hasProgress?1800000:600000) || (hasProgress&&visibleWait-progressAt>=600000)) {
++                throw new Error('Persiapan belum selesai atau kemajuannya berhenti. Klik Cari untuk memeriksa kembali; periksa layanan worker bila berulang.');
++            }
++            // A request timeout cancels this GET only. The parent belongs to the
++            // selected drawer and is cancelled exclusively by navigation/close.
++            const request=new AbortController(), stop=()=>request.abort(); let timedOut=false, retry=false;
++            controller.signal.addEventListener('abort',stop,{once:true});
++            const timer=setTimeout(()=>{timedOut=true;request.abort();},25000);
++            try {
++                const response=await fetch(url+'?'+p,{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:request.signal});
++                cancelled();
++                if (response.redirected || [401,419].includes(response.status)) throw new Error('Sesi berubah atau berakhir. Muat ulang laporan dan masuk kembali.');
++                if (response.status===423) throw new Error('Sesi sedang memproses permintaan lain. Tunggu, lalu coba lagi.');
++                if (response.status===403) throw new Error('Akses rincian ditolak. Periksa permission dan akses SBU.');
++                if ([502,503,504].includes(response.status)) { retry=true; throw new Error('STATUS_UNAVAILABLE'); }
++                if (response.status===409) {
++                    const data=response.headers.get('Content-Type')?.includes('application/json')?await response.json():{};
++                    const code=/^[A-Z0-9_]{1,80}$/.test(data.code||'')?' Kode: '+data.code+'.':'';
++                    throw new Error((data.status==='WORKER_REQUIRED'?'Worker rincian belum tersedia.':data.status==='FAILED'?'Persiapan rincian gagal.':'Data atau konteks belum tersedia. Muat ulang laporan dan periksa sumber/mapping.')+code);
++                }
++                if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) throw new Error('Rincian gagal dimuat. Muat ulang laporan atau coba lagi.');
++                const data=await response.json(); cancelled();
++                if (response.status!==202) return data;
++                if (!['PREPARING','SUPERSEDED'].includes(data.status)) throw new Error('Status rincian tidak valid. Muat ulang laporan.');
++                if (data.phase==='SOURCE_PREPARATION' && Number.isInteger(data.progress?.ready) && Number.isInteger(data.progress?.total) && data.progress.ready>=0 && data.progress.total>0 && data.progress.ready<=data.progress.total && data.progress.ready>lastProgress) {
++                    lastProgress=data.progress.ready;progressAt=visibleWait;hasProgress=data.progress.ready>0;
++                }
++                failures=0;
++            } catch (e) {
++                cancelled();
++                if (!timedOut && !retry && !(e instanceof TypeError)) throw e;
++                if (++failures>=3) throw new Error('Rincian tidak dapat diperiksa setelah tiga percobaan koneksi. Klik Cari untuk mencoba kembali.');
++            } finally { clearTimeout(timer); controller.signal.removeEventListener('abort',stop); }
++            await wait(visibleWait>=120000?15000:5000);
++        }
+     }
+     const preparing=page.querySelector('[data-closing-preparing]');
+     function stopPreparation(message, status) {
+@@ -151,7 +181,8 @@
+         pagination.innerHTML = `<span>${d.count} baris · halaman ${d.page} / ${d.pages}</span><div><button type="button" data-detail-page="${d.page-1}" ${d.page<=1?'disabled':''}>‹ Sebelumnya</button><button type="button" data-detail-page="${d.page+1}" ${d.page>=d.pages?'disabled':''}>Berikutnya ›</button></div>`;
+     }
+     async function fetchDetail(pageNumber = 1) {
+-        abort?.abort(); const controller = new AbortController(); abort = controller;
++        abort?.abort(); journalAbort?.abort(); journalAbort=null; currentResult=null;
++        const controller = new AbortController(); abort = controller;
+         loading.hidden = false; error.hidden = true; results.replaceChildren(); pagination.replaceChildren(); journal.hidden = true;
+         contextLabel(); page.querySelector('[data-closing-detail-total]').textContent='Memuat…';
+         panel.setAttribute('aria-busy','true');
+--- a/faros-app/app/Http/Controllers/ClosingController.php
++++ b/faros-app/app/Http/Controllers/ClosingController.php
+@@ -118,6 +118,7 @@
+     {
+         $filter = $r->validate(['target' => 'required|string|max:180', 'period' => 'nullable|date_format:Y-m', 'detail_company' => 'nullable|integer|min:1',
+             'q' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1|max:100000']);
++        $filter['page'] = (int) ($filter['page'] ?? 1);
+         if (isset($filter['detail_company'])) {
+             $filter['detail_company'] = (int) $filter['detail_company'];
+         }
+@@ -147,6 +148,7 @@
+     public function journal(Request $r)
+     {
+         $v = $r->validate(['journal' => 'required|string|regex:/^[0-9]{1,20}$/', 'journal_source' => 'required|integer|min:1']);
++        $v['journal_source'] = (int) $v['journal_source'];
+         $state = $this->prepare($r, true);
+         abort_unless(SapDataSource::whereKey($v['journal_source'])->whereIn('company_id', $state['scope']['ids'])->where('environment', $state['scope']['environment'])
+             ->where('is_active', true)->when($state['scope']['source_id'], fn ($q, $id) => $q->where('id', $id))->exists(), 404);
+@@ -165,7 +167,7 @@
+ 
+     private function pending(array $display)
+     {
+-        return response()->json(['status' => $display['status'], 'code' => $display['code'] ?? null, 'message' => 'Rincian sedang disiapkan dari bukti sumber.'], in_array($display['status'], ['PREPARING', 'SUPERSEDED'], true) ? 202 : 409)->header('Cache-Control', 'private, no-store');
++        return response()->json(['status' => $display['status'], 'code' => $display['code'] ?? null, 'phase' => $display['phase'] ?? null, 'progress' => $display['progress'] ?? null, 'message' => 'Rincian sedang disiapkan dari bukti sumber.'], in_array($display['status'], ['PREPARING', 'SUPERSEDED'], true) ? 202 : 409)->header('Cache-Control', 'private, no-store');
+     }
+ 
+     private function audit(Request $r, string $action, array $state, array $counts, array $extra = []): void
+--- a/faros-app/app/Services/Closing/ClosingDisplay.php
++++ b/faros-app/app/Services/Closing/ClosingDisplay.php
+@@ -76,10 +76,21 @@
+                 // UPDATEs increment generations, DELETEs reduce rows. Future
+                 // monthly inserts cannot cancel this monotonic mutation fence.
+                 $generations = DB::table('evidence_read_generations')->whereIn('sap_data_source_id', $automaticIds)->where('module', 'sap')->count();
+-                $rows = DB::table('sap_snapshot_rows as r')->join('sap_snapshots as p', 'p.id', '=', 'r.sap_snapshot_id')->whereIn('p.sap_data_source_id', $automaticIds)->count();
+-                $relevant = $snapshots->filter(fn ($s) => in_array($s->sap_data_source_id, $automaticIds, true))->pluck('id')->all();
+-                $stats = DB::table('sap_snapshot_rows')->whereIn('sap_snapshot_id', $relevant)->selectRaw('COUNT(*) AS rows_count, MAX(id) AS last_id')->first();
+-                $parts['automatic_storage'] = ['mutations' => $generations - $rows, 'relevant_rows' => (array) $stats];
++                // Read exact parent-bound counts once. Separate all/relevant
++                // scans made every detail poll traverse the same history twice.
++                $groups = DB::table('sap_snapshot_rows as r')->join('sap_snapshots as p', 'p.id', '=', 'r.sap_snapshot_id')
++                    ->whereIn('p.sap_data_source_id', $automaticIds)->groupBy('r.sap_snapshot_id')
++                    ->selectRaw('r.sap_snapshot_id, COUNT(*) AS rows_count, MAX(r.id) AS last_id')->get();
++                $relevant = array_fill_keys($snapshots->filter(fn ($s) => in_array($s->sap_data_source_id, $automaticIds, true))->pluck('id')->all(), true);
++                $rows = 0; $stats = ['rows_count' => 0, 'last_id' => null];
++                foreach ($groups as $group) {
++                    $rows += (int) $group->rows_count;
++                    if (isset($relevant[$group->sap_snapshot_id])) {
++                        $stats['rows_count'] += (int) $group->rows_count;
++                        $stats['last_id'] = max($stats['last_id'], (int) $group->last_id);
++                    }
++                }
++                $parts['automatic_storage'] = ['mutations' => $generations - $rows, 'relevant_rows' => $stats];
+             }
+         } else {
+             foreach ($snapshots as $s) {
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -1044,6 +1044,53 @@
+         Http::assertNothingSent();
+     }
+ 
++    public function test_detail_and_journal_pending_expose_bounded_source_progress_without_amounts(): void
++    {
++        $this->mock(ClosingDisplay::class)->shouldReceive('read')->twice()->andReturn([
++            'status' => 'PREPARING', 'phase' => 'SOURCE_PREPARATION', 'progress' => ['ready' => 3, 'total' => 8], 'value' => null,
++        ]);
++        $this->getJson($this->url('/closing/detail', 'cash-flow', ['target' => 'group:operating']))
++            ->assertStatus(202)->assertJsonPath('phase', 'SOURCE_PREPARATION')->assertJsonPath('progress.ready', 3)
++            ->assertJsonPath('progress.total', 8)->assertJsonMissingPath('report_total')->assertHeader('Cache-Control', 'no-store, private');
++        $this->getJson($this->url('/closing/journal', 'cash-flow', ['journal' => '7', 'journal_source' => $this->members[0]['s']->id]))
++            ->assertStatus(202)->assertJsonPath('progress.ready', 3)->assertJsonMissingPath('rows');
++        Http::assertNothingSent();
++    }
++
++    public function test_automatic_version_reads_parent_bound_storage_counts_once_and_other_company_is_isolated(): void
++    {
++        $this->automaticAccess(); $m = $this->members[0];
++        app(ClosingAutomatic::class)->configure($this->actor, $m['s'], 'full', '2026-01-01', '2026-11-30', true);
++        $scope = ['ids' => [$m['c']->id], 'source_id' => $m['s']->id, 'environment' => 'Testing'];
++        $input = ['tab' => 'cash-flow', 'start' => '2026-11-01', 'end' => '2026-11-30', 'currency' => 'USD', 'coa' => []];
++        $queries = [];
++        DB::listen(function ($q) use (&$queries) { if (str_contains($q->sql, 'COUNT(*) AS rows_count')) { $queries[] = $q; } });
++        $version = app(ClosingDisplay::class)->version($this->actor, $input, $scope, 'detail', ['target' => 'group:operating']);
++        $this->assertCount(1, $queries);
++        $this->assertStringContainsString('group by `r`.`sap_snapshot_id`', $queries[0]->sql);
++        $this->assertStringContainsString('`p`.`sap_data_source_id`', $queries[0]->sql);
++        $other = $this->members[1];
++        $this->monthlyPublication($other, '2026-11-01', '2026-11-30', $other['objects']);
++        $this->assertSame($version, app(ClosingDisplay::class)->version($this->actor, $input, $scope, 'detail', ['target' => 'group:operating']));
++        Http::assertNothingSent();
++    }
++
++    public function test_detail_and_journal_http_numeric_filters_use_canonical_cache_types(): void
++    {
++        $source = $this->members[0]['s']->id;
++        $display = $this->mock(ClosingDisplay::class);
++        $display->shouldReceive('read')->once()->withArgs(fn ($actor, $input, $scope, $kind, $filter) => $kind === 'detail' && $filter['page'] === 1)
++            ->andReturn(['status' => 'PREPARING']);
++        $display->shouldReceive('read')->once()->withArgs(fn ($actor, $input, $scope, $kind, $filter) => $kind === 'detail' && $filter['page'] === 2)
++            ->andReturn(['status' => 'PREPARING']);
++        $display->shouldReceive('read')->once()->withArgs(fn ($actor, $input, $scope, $kind, $filter) => $kind === 'journal' && $filter['journal_source'] === $source)
++            ->andReturn(['status' => 'PREPARING']);
++        $this->getJson($this->url('/closing/detail', 'cash-flow', ['target' => 'group:operating']))->assertStatus(202);
++        $this->getJson($this->url('/closing/detail', 'cash-flow', ['target' => 'group:operating', 'page' => '2']))->assertStatus(202);
++        $this->getJson($this->url('/closing/journal', 'cash-flow', ['journal' => '7', 'journal_source' => (string) $source]))->assertStatus(202);
++        Http::assertNothingSent();
++    }
++
+     public function test_cached_ledger_summary_never_replaces_complete_original_publication_authentication(): void
+     {
+         $m = $this->members[0];
+--- a/docs/guides/CLOSING.md
++++ b/docs/guides/CLOSING.md
+@@ -235,3 +235,13 @@
+ 
+ Cash Flow yang sudah tersedia masih menampilkan Unallocated untuk hubungan akun lawan atau mapping yang belum pasti. Saldo negatif MAP perlu review definisi kas/setara kas Finance. Keberhasilan hitung dan kesamaan detail bukan bukti MATCHED terhadap laporan resmi SAP. Pembanding resmi otomatis belum tersedia melalui kapabilitas Service Layer yang dapat diakses; tidak ada permintaan export manual baru atau perubahan SAP.
+ <!-- /CLOSING_ALL_COMPANIES_20261222 -->
++
++<!-- CLOSING_DETAIL_TIMEOUT_20261222 -->
++## Detail transaksi Cash Flow - 22 Desember 2026
++
++Jika klik COA/item menampilkan "Waktu tunggu habis", muat ulang penuh sekali dengan Ctrl+F5 untuk mengambil perbaikan komponen detail. Klik kembali nilai item. Permintaan detail sekarang memakai batas 25 detik per GET dan maksimal tiga kegagalan koneksi berturut-turut; respons 202 berarti worker masih menyiapkan hasil dan akan diperiksa lagi otomatis. Pencarian/pagination tetap memakai filter sumber, perusahaan, periode dan item yang sama. Tidak perlu klik Cari berulang saat loading.
++
++Mengganti item, mencari lagi atau menutup panel membatalkan permintaan sebelumnya. Hasil lama tidak boleh mengisi panel baru. Setelah tiga kegagalan koneksi, sesi/hak akses berubah, atau worker gagal, panel berhenti dengan pesan yang sesuai. Batas menunggu persiapan tetap 10 menit tanpa kemajuan; sampai 30 menit hanya ketika progres sumber yang sah terus bertambah. Ini bukan janji durasi. Klik Cari setelah penyebab koneksi/worker pulih; perubahan sumber memerlukan muat ulang laporan.
++
++Pemeriksaan histori, hak akses, total detail, nominal asli dan aturan Cash Flow tetap berlaku. Item tidak dipetakan tetap Unallocated. Hasil pemeriksaan aktual dan batasannya dicatat pada [perbaikan timeout detail](../reviews/CLOSING_DETAIL_TIMEOUT_20261222.md).
++<!-- /CLOSING_DETAIL_TIMEOUT_20261222 -->
+--- a/docs/architecture/CLOSING_REPORTS.md
++++ b/docs/architecture/CLOSING_REPORTS.md
+@@ -129,3 +129,26 @@
+ 
+ Audit additions: `closing.publication_prepared` records source/task/status without amounts; signed engineering reads, mapping inventory and detail checks bind artifact checksums. Finance mapping, official SAP comparison and financial approval remain distinct. See [all-company recovery evidence](../reviews/CLOSING_ALL_COMPANIES_20261222.md).
+ <!-- /CLOSING_ALL_COMPANIES_20261222 -->
++
++<!-- CLOSING_DETAIL_TIMEOUT_20261222 -->
++## Transaction drawer transport - 22 December 2026
++
++No schema, financial formula, source validation or permission change. Detail and journal GETs use a request-local AbortController with a 25-second timeout. The drawer's parent controller is reserved for context replacement/close and forwards cancellation to its active GET or polling wait. At most three consecutive network/timeouts or 502/503/504 failures are retried; a valid 202 clears that failure count. Context/permission/session/worker/malformed responses stop directly. Every retry is the same GET; no POST replay. Replacing detail also cancels its old journal and clears previous detail state. Existing exact financial totals remain server-generated.
++
++Pending detail/journal JSON now carries the existing advisory `phase` and `progress` fields without amounts. Positive increasing source counts alone permit the existing 1,800-second observation bound; default/idle is 600 seconds. Hidden-page polling pauses. Active request latency may add at most the bounded in-flight GET; neither window is a server processing SLA. No CSS or layout modification.
++
++Closing version metadata now groups exact COUNT/MAX once per parent snapshot over all selected automatic sources, deriving both all-source row count and relevant-period count/MAX from that same query. It preserves `generation_count - all_parent_rows` storage-mutation invalidation, selected-snapshot count/MAX and original proof checks. It does not trust child namespace columns, approximate table statistics or a cross-request count cache. Future normal inserts still cancel out of the mutation fence, while relevant inserts and registered storage transitions invalidate the display. Existing immutable-schema fallback retains original row fingerprints.
++
++```mermaid
++flowchart LR
++  C[COA/item click] --> P[Drawer parent cancellation]
++  P --> G[Bounded request-local GET]
++  G --> V[Fresh rights + exact version metadata]
++  V --> W[Existing worker or verified result]
++  W -->|202 + advisory progress| G
++  W -->|200 + exact totals| D[Current drawer only]
++  C -->|replace or close| X[Cancel previous GET/wait/journal]
++```
++
++Evidence: [detail timeout recovery](../reviews/CLOSING_DETAIL_TIMEOUT_20261222.md). The signed engineering receipt does not certify official SAP report matching or Finance approval.
++<!-- /CLOSING_DETAIL_TIMEOUT_20261222 -->

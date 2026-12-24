@@ -1,0 +1,148 @@
+--- a/faros-app/app/Services/Closing/ClosingPnlNamePolicy.php
++++ b/faros-app/app/Services/Closing/ClosingPnlNamePolicy.php
+@@ -16,7 +16,7 @@
+         $rules = config('closing.pnl_name_rules', []);
+         if (! is_array($rules)) { throw new DomainException('CLOSING_PNL_NAME_POLICY_INVALID'); }
+         $rule = $rules[$source->id] ?? null;
+-        if ($rule === null) { return null; }
++        if ($rule === null) { return $this->globalDefault($source); }
+         if (! is_array($rule) || ! $source->is_active) { throw new DomainException('CLOSING_PNL_NAME_POLICY_INVALID'); }
+         foreach (['sap_data_source_id' => $source->id, 'company_id' => $source->company_id, 'source_version' => $source->version,
+             'environment' => $source->environment, 'company_db' => $source->company_db] as $key => $value) {
+@@ -34,6 +34,34 @@
+         }
+ 
+         return $rule;
++    }
++
++    /** Global authorization is dynamic; account data and identity never cross sources. */
++    private function globalDefault(SapDataSource $source): ?array
++    {
++        $rule = config('closing.pnl_name_default', []);
++        if (! is_array($rule)) { throw new DomainException('CLOSING_PNL_NAME_DEFAULT_INVALID'); }
++        if ($rule === []) { return null; }
++        if (! $source->is_active || ! $source->company_id || ! $source->id || $source->version < 1 || trim($source->company_db ?? '') === '') {
++            throw new DomainException('CLOSING_PNL_NAME_POLICY_SOURCE_CHANGED');
++        }
++        if (($rule['algorithm'] ?? null) !== self::ALGORITHM || ($rule['scope'] ?? null) !== 'all_registered_and_future_companies'
++            || ($rule['environments'] ?? null) !== ['Testing', 'Production']
++            || ! in_array($source->environment, $rule['environments'], true)
++            || ! is_string($rule['finance_reference'] ?? null) || trim($rule['finance_reference']) === '') {
++            throw new DomainException('CLOSING_PNL_NAME_DEFAULT_INVALID');
++        }
++        $event = AuditEvent::find($rule['audit_id'] ?? '');
++        $definition = array_diff_key($rule, ['audit_id' => true]);
++        if (! $event || $event->action !== 'closing.pnl_name_default_configured' || $event->entity_id !== 'pnl_names'
++            || $event->company_id !== null || ($event->after_data['checksum'] ?? null) !== hash('sha256', json_encode($definition, JSON_THROW_ON_ERROR))
++            || ! app(AuditTrailService::class)->authenticate($event->id)) {
++            throw new DomainException('CLOSING_PNL_NAME_DEFAULT_UNVERIFIED');
++        }
++
++        return ['sap_data_source_id' => $source->id, 'company_id' => $source->company_id, 'source_version' => $source->version,
++            'environment' => $source->environment, 'company_db' => $source->company_db, 'algorithm' => self::ALGORITHM,
++            'finance_reference' => $rule['finance_reference'], 'audit_id' => $rule['audit_id'], 'policy_origin' => 'global_default'];
+     }
+ 
+     /** Existing explicit per-account decisions win over source-wide name semantics. */
+--- a/faros-app/config/closing.php
++++ b/faros-app/config/closing.php
+@@ -28,6 +28,8 @@
+         ],
+     ],
+     'profiles' => [],
++    // One audited deployment default covers existing and future company/source rows.
++    'pnl_name_default' => json_decode(env('APP_ENV') === 'testing' ? '[]' : env('FAROS_CLOSING_PNL_NAME_DEFAULT', '[]'), true),
+     // Explicit user/Finance authorization, authenticated and bound to one SAP source.
+     'pnl_name_rules' => json_decode(env('APP_ENV') === 'testing' ? '[]' : env('FAROS_CLOSING_PNL_NAME_RULES', '[]'), true),
+     // Private deployment configuration, with signed exact-source Finance evidence.
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -677,6 +677,88 @@
+         Http::assertNothingSent();
+     }
+ 
++    private function configuredGlobalPnlNames(): array
++    {
++        $definition = ['algorithm' => \App\Services\Closing\ClosingPnlNamePolicy::ALGORITHM,
++            'scope' => 'all_registered_and_future_companies', 'environments' => ['Testing', 'Production'],
++            'finance_reference' => 'SYNTHETIC GLOBAL USER AUTHORIZATION'];
++        $id = app(AuditTrailService::class)->append('closing', 'closing.pnl_name_default_configured', 'closing_policy', 'pnl_names',
++            $this->actor->id, after: ['checksum' => hash('sha256', json_encode($definition, JSON_THROW_ON_ERROR)), 'status' => 'SYNTHETIC_GLOBAL_DEFAULT']);
++
++        return $definition + ['audit_id' => $id];
++    }
++
++    public function test_global_name_default_covers_existing_and_later_created_companies_without_source_whitelists(): void
++    {
++        config(['closing.pnl_name_default' => $this->configuredGlobalPnlNames(), 'closing.pnl_name_rules' => []]);
++        $future = $this->member('CLOSE_FUTURE'); // Created after the global policy, without registering its ID in that policy.
++        $ids = []; $revenues = [];
++        foreach ([$this->members[0], $this->members[1], $future] as $member) {
++            $s = $member['s']; config(['closing.profiles.'.$s->id => null]);
++            $policy = app(\App\Services\Closing\ClosingPnlNamePolicy::class)->forSource($s);
++            $this->assertSame('global_default', $policy['policy_origin']);
++            foreach (['company_id', 'environment', 'company_db'] as $field) { $this->assertSame($s->$field, $policy[$field]); }
++            $this->assertSame($s->id, $policy['sap_data_source_id']);
++            $this->assertSame($s->version, $policy['source_version']);
++            $r = $this->get($this->url('/closing', 'profit-loss', ['company_ids' => [$s->company_id]]))->assertOk()->viewData('report');
++            $this->assertTrue($r['plReady']);
++            $this->assertSame('cogs', $r['catalog']['source:'.$s->id.':COGS']['group']);
++            $ids[] = $s->company_id; $revenues[] = $r['metrics']['revenue'];
++        }
++        $all = $this->get($this->url('/closing', 'profit-loss', ['company_ids' => $ids]))->assertOk()->viewData('report');
++        $this->assertTrue($all['plReady']);
++        $this->assertSame(\App\Services\Closing\ClosingDecimal::sum($revenues), $all['metrics']['revenue']);
++        Http::assertNothingSent();
++    }
++
++    public function test_global_name_default_does_not_merge_same_coa_hierarchies_and_keeps_explicit_overrides(): void
++    {
++        config(['closing.pnl_name_default' => $this->configuredGlobalPnlNames()]);
++        $resolver = app(\App\Services\Closing\ClosingPnlNamePolicy::class);
++        foreach ([$this->members[0]['s'], $this->members[1]['s']] as $index => $source) {
++            $policy = $resolver->forSource($source);
++            $accounts = ['PARENT' => ['name' => $index ? 'BEBAN USAHA' : 'BEBAN LAIN LAIN', 'parent' => null, 'type' => 'at_Other', 'group' => null],
++                'SAME_CODE' => ['name' => 'Beban Entertainment', 'parent' => 'PARENT', 'type' => 'at_Expenses', 'group' => null]];
++            [$resolved] = $resolver->resolve($accounts, ['accounts' => [], 'pl_name_policy' => $policy]);
++            $this->assertSame($index ? 'operating_expense' : 'nonoperating', $resolved['SAME_CODE']['group']);
++        }
++        $s = $this->members[0]['s'];
++        config(['closing.pnl_name_rules' => [$s->id => $this->configuredPnlNameRule($s)]]);
++        $this->assertArrayNotHasKey('policy_origin', $resolver->forSource($s)); // An explicit source rule wins.
++        $s->version++;
++        $this->expectExceptionMessage('CLOSING_PNL_NAME_POLICY_SOURCE_CHANGED');
++        $resolver->forSource($s); // Global default cannot conceal a stale explicit source rule.
++    }
++
++    public function test_global_name_default_rejects_unsigned_tampered_and_invalid_configuration(): void
++    {
++        $rule = $this->configuredGlobalPnlNames(); $s = $this->members[0]['s'];
++        foreach (['audit_id' => (string)Str::uuid(), 'finance_reference' => 'FORGED', 'scope' => 'all', 'environments' => ['Testing']] as $field => $value) {
++            config(['closing.pnl_name_default' => array_replace($rule, [$field => $value])]);
++            try { app(\App\Services\Closing\ClosingPnlNamePolicy::class)->forSource($s); $this->fail('Unverified global policy accepted'); }
++            catch (\DomainException $e) { $this->assertContains($e->getMessage(), ['CLOSING_PNL_NAME_DEFAULT_INVALID', 'CLOSING_PNL_NAME_DEFAULT_UNVERIFIED']); }
++        }
++        config(['closing.pnl_name_default' => $rule]); $s->is_active = false;
++        $this->expectExceptionMessage('CLOSING_PNL_NAME_POLICY_SOURCE_CHANGED');
++        app(\App\Services\Closing\ClosingPnlNamePolicy::class)->forSource($s);
++    }
++
++    public function test_global_name_default_covers_production_without_granting_report_access(): void
++    {
++        config(['closing.pnl_name_default' => $this->configuredGlobalPnlNames()]);
++        $test = $this->members[0]['s'];
++        $production = SapDataSource::create(['company_id' => $test->company_id, 'environment' => 'Production',
++            'company_db' => 'SYNTHETIC_NEW_PRODUCTION', 'base_url' => $test->base_url,
++            'credential_reference' => (string)Str::uuid(), 'version' => 1, 'is_active' => true]);
++        $p = app(\App\Services\Closing\ClosingPnlNamePolicy::class)->forSource($production);
++        $this->assertSame('Production', $p['environment']);
++        $this->assertSame('SYNTHETIC_NEW_PRODUCTION', $p['company_db']);
++        $this->assertSame($production->id, $p['sap_data_source_id']);
++        $this->revoke('closing.profit_loss.view');
++        $this->get($this->url('/closing', 'profit-loss', ['company_ids' => [$test->company_id]]))->assertForbidden();
++        Http::assertNothingSent();
++    }
++
+     private function configuredPnlNameRule(SapDataSource $source): array
+     {
+         $definition = ['sap_data_source_id' => $source->id, 'company_id' => $source->company_id, 'source_version' => $source->version,

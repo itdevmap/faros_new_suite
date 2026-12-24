@@ -1,0 +1,126 @@
+{
+    "at": "2026-12-18T13:39:25+00:00",
+    "source_id": 3,
+    "plan_only": true,
+    "snapshot_id": "72ecd90c-3b93-402f-8145-97821098ef51",
+    "largest_size_query_plan": [
+        {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "sap_snapshot_rows",
+            "partitions": null,
+            "type": "ref",
+            "possible_keys": "sap_rows_snapshot_object_id",
+            "key": "sap_rows_snapshot_object_id",
+            "key_len": "402",
+            "ref": "const,const",
+            "rows": 5898,
+            "filtered": 100,
+            "Extra": null
+        },
+        {
+            "id": 1,
+            "select_type": "SIMPLE",
+            "table": "closing_payload_size",
+            "partitions": null,
+            "type": "eq_ref",
+            "possible_keys": "PRIMARY",
+            "key": "PRIMARY",
+            "key_len": "256",
+            "ref": "func",
+            "rows": 1,
+            "filtered": 100,
+            "Extra": "Using where"
+        }
+    ],
+    "bounded_key_count": 100,
+    "bounded_key_plans": {
+        "sap_rows_snapshot_object_id": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "sap_snapshot_rows",
+                "partitions": null,
+                "type": "ref",
+                "possible_keys": "sap_rows_snapshot_object_id",
+                "key": "sap_rows_snapshot_object_id",
+                "key_len": "402",
+                "ref": "const,const",
+                "rows": 5898,
+                "filtered": 50,
+                "Extra": "Using where"
+            },
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "closing_payload_size",
+                "partitions": null,
+                "type": "eq_ref",
+                "possible_keys": "PRIMARY",
+                "key": "PRIMARY",
+                "key_len": "256",
+                "ref": "func",
+                "rows": 1,
+                "filtered": 100,
+                "Extra": "Using where"
+            }
+        ],
+        "sap_rows_snapshot_object_key": [
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "sap_snapshot_rows",
+                "partitions": null,
+                "type": "range",
+                "possible_keys": "sap_rows_snapshot_object_key",
+                "key": "sap_rows_snapshot_object_key",
+                "key_len": "916",
+                "ref": null,
+                "rows": 100,
+                "filtered": 100,
+                "Extra": "Using index condition; Using MRR"
+            },
+            {
+                "id": 1,
+                "select_type": "SIMPLE",
+                "table": "closing_payload_size",
+                "partitions": null,
+                "type": "eq_ref",
+                "possible_keys": "PRIMARY",
+                "key": "PRIMARY",
+                "key_len": "256",
+                "ref": "func",
+                "rows": 1,
+                "filtered": 100,
+                "Extra": "Using where"
+            }
+        ]
+    },
+    "columns": [
+        {
+            "TABLE_NAME": "evidence_payload_versions",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "char(64)",
+            "COLLATION_NAME": "utf8mb4_unicode_ci"
+        },
+        {
+            "TABLE_NAME": "evidence_payload_versions",
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "COLLATION_NAME": "utf8mb4_unicode_ci"
+        },
+        {
+            "TABLE_NAME": "sap_snapshot_rows",
+            "COLUMN_NAME": "id",
+            "COLUMN_TYPE": "bigint unsigned",
+            "COLLATION_NAME": null
+        },
+        {
+            "TABLE_NAME": "sap_snapshot_rows",
+            "COLUMN_NAME": "payload",
+            "COLUMN_TYPE": "longtext",
+            "COLLATION_NAME": "utf8mb4_unicode_ci"
+        }
+    ],
+    "audit_id": "1fe79f5c-f003-4a63-b7ba-0bc750aec287"
+}

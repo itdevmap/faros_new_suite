@@ -1,0 +1,53 @@
+{
+    "at_wib": "2026-12-23T15:16:48+07:00",
+    "mode": "resume",
+    "workers": {
+        "dashboard": {
+            "worker": {
+                "running": true,
+                "queues": [
+                    "reconciliation_dashboard"
+                ]
+            },
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            },
+            "reload": "RESTART_REQUESTED"
+        },
+        "display": {
+            "worker": {
+                "running": true,
+                "queues": [
+                    "reconciliation_display"
+                ]
+            },
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            },
+            "reload": "DRAINING_CURRENT_JOB"
+        },
+        "sap": {
+            "worker": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "queues": [
+                    "sap"
+                ]
+            },
+            "supervisor": {
+                "running": true,
+                "locked": true,
+                "state": "running",
+                "failures": 0
+            },
+            "reload": "RESTART_REQUESTED"
+        }
+    }
+}
