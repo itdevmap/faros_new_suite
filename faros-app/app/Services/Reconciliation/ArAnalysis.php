@@ -22,7 +22,21 @@ class ArAnalysis
         return array_keys($tokens);
     }
     public function hash(array $p):string{return app(MatchingEvidence::class)->hash($p);}
-    public function code():string{return hash('sha256',implode('',array_map(fn($p)=>hash_file('sha256',__DIR__.'/'.$p),['ArAnalysis.php','ArPortfolio.php','ArReadiness.php','ArRecommendations.php','ArReconciliation.php','ArApplicationDates.php','ArSourceGraph.php','DocumentSettlement.php','PaymentInstruments.php','FinancialEvidenceProjection.php','DocumentEvidenceScope.php','DocumentAnalysisPeriod.php','InvoiceSourceReferences.php','DocumentSourceFacts.php','DownPaymentEvidence.php','DownPaymentSettlement.php','DocumentExposure.php','AnalysisResultRecords.php'])));}
+    private const CODE_FILES = [
+        'ArAnalysis.php', 'ArPortfolio.php', 'ArReadiness.php', 'ArRecommendations.php',
+        'ArReconciliation.php', 'ArApplicationDates.php', 'ArSourceGraph.php',
+        'DocumentSettlement.php', 'PaymentInstruments.php', 'FinancialEvidenceProjection.php',
+        'DocumentEvidenceScope.php', 'DocumentAnalysisPeriod.php', 'InvoiceSourceReferences.php',
+        'DocumentSourceFacts.php', 'DownPaymentEvidence.php', 'DownPaymentSettlement.php',
+        'DocumentExposure.php', 'AnalysisResultRecords.php',
+    ];
+
+    public function code(): string
+    {
+        return \App\Support\SourceCodeFingerprint::files(
+            array_map(fn ($file) => __DIR__.'/'.$file, self::CODE_FILES),
+        );
+    }
     public function inputHash(string $snapshotId, string $cutoff, string $currency, int $sourceVersion, ?DocumentAnalysisPeriod $period = null, ?string $code = null): string
     {
         $scope = [app(PublicationIdentity::class)->key(SapSnapshot::findOrFail($snapshotId)), $cutoff, $currency, $sourceVersion, $code ?? $this->code()];

@@ -9,7 +9,7 @@ use App\Support\OperationalDashboard;
 use DomainException;
 use Illuminate\Support\Facades\{Cache, Crypt, DB};
 
-/** Encrypted, version-bound display prepared by the existing reconciliation worker. */
+/** Encrypted, version-bound display; inline page reads also support cold caches. */
 class DashboardDisplayProjection
 {
     public function read(string $kind, User $actor, array $input, bool $prepare = false, ?string $expectedScope = null): array
@@ -18,7 +18,7 @@ class DashboardDisplayProjection
         $input['company_ids']=array_map('intval',$input['company_ids']);sort($input['company_ids']);
         foreach(['source_id','sla_hours'] as $field){if(isset($input[$field]))$input[$field]=(int)$input[$field];}
         $this->authorize($kind, $actor, $input);
-        if($prepare&&in_array($kind,['financial','components'],true)&&($kind==='components'||config('v2.ar_workspace')||config('v2.ap_workspace'))){
+        if(!\App\Support\InlineDisplayRead::active()&&$prepare&&in_array($kind,['financial','components'],true)&&($kind==='components'||config('v2.ar_workspace')||config('v2.ap_workspace'))){
             // Commit the native component-view audit before the expensive cash
             // report transaction. Otherwise its global audit lock blocks pages.
             $component=DB::transaction(function()use($kind,$actor,$input,$expectedScope){
@@ -52,7 +52,8 @@ class DashboardDisplayProjection
             }
             $key = 'faros:dashboard:display:'.$scope;
             $cache = Cache::store('file');
-            if ($cached = $this->cached($key, $scope)) {
+            $inline = \App\Support\InlineDisplayRead::active();
+            if (($cached = $this->cached($key, $scope)) && (! $inline || $cached['status'] === 'READY')) {
                 if (!$prepare && in_array($kind, ['financial','bank_consolidation'], true) && $cached['status'] === 'FAILED'
                     && ($last = $this->lastVerifiedDisplay($actor, $key, $scope,$input['company_ids'],$kind))) {
                     return $last + ['refresh_error' => true];
@@ -62,13 +63,13 @@ class DashboardDisplayProjection
                     return array_replace($partial, ['status' => 'REFRESHING', 'refresh_error' => true]);
                 }
                 if ($kind === 'financial' && $cached['status'] === 'READY') { app(ManagementReports::class)->scope($actor, $cached['data']['analysis']['access_company_ids']??$input['company_ids']); }
-                if ($kind === 'financial' && !empty($cached['pending_documents'])) {
+                if (! $inline && $kind === 'financial' && !empty($cached['pending_documents'])) {
                     $cached['status']='PREPARING';app(\App\Services\Reconciliation\DashboardRuntime::class)->ensure();
                     app(\App\Services\Reconciliation\DisplayRuntime::class)->ensure();
                 }
                 return $cached;
             }
-            if (!$prepare && ($kind === 'bank_consolidation' || config('v2.dashboard_async_display')
+            if (!$inline && !$prepare && ($kind === 'bank_consolidation' || config('v2.dashboard_async_display')
                 || (in_array($kind, ['financial', 'components'], true) && config('v2.financial_dashboard_async_display')))) {
                 if (config('queue.default') === 'sync') { return ['status' => 'WORKER_REQUIRED', 'data' => null, 'prepared_at' => null]; }
                 $this->queue($kind, $actor, $input, $scope);
@@ -91,15 +92,15 @@ class DashboardDisplayProjection
             $lock = $cache->lock($key.':build', 480);
             if (!$lock->get()) { return ['status' => 'PREPARING', 'data' => null, 'prepared_at' => null]; }
             try {
-                if ($old = $this->cached($key, $scope)) { return $old; }
+                if (($old = $this->cached($key, $scope)) && (! $inline || $old['status'] === 'READY')) { return $old; }
                 if ($kind === 'bank_consolidation') {
                     $data = app(BankBalanceConsolidation::class)->build($actor, $input);
                 } elseif ($kind === 'portfolio') {
-                    $data = app(DashboardDocumentPortfolio::class)->read($actor, $input, true);
+                    $data = app(DashboardDocumentPortfolio::class)->read($actor, $input, ! $inline);
                 } else {
                     $analysis = app(ManagementReports::class)->calculate($actor, $input);
                     $data = ['analysis' => $analysis, 'dashboard' => app(OperationalDashboard::class)
-                        ->build($actor, $analysis, $input, (bool) config('v2.dashboard_async_display'))];
+                        ->build($actor, $analysis, $input, ! $inline && (bool) config('v2.dashboard_async_display'))];
                     // AR/AP may still be preparing independently. Do not freeze a
                     // temporary empty panel into the completed financial display.
                     foreach ($data['dashboard']['document_portfolio'] ?? [] as $portfolio) {
@@ -107,7 +108,7 @@ class DashboardDisplayProjection
                     }
                 }
                 $pendingDocuments=false;
-                if($kind==='financial')foreach($data['dashboard']['document_portfolio']??[] as $portfolio){
+                if(!$inline&&$kind==='financial')foreach($data['dashboard']['document_portfolio']??[] as $portfolio){
                     $pendingDocuments=$pendingDocuments||in_array('ANALYSIS_PENDING',$portfolio['issues']??[],true);
                 }
                 $value = ['scope' => $scope, 'status' => 'READY', 'data' => $data, 'prepared_at' => gmdate('c'), 'verified_at' => time(), 'pending_documents'=>$pendingDocuments];
@@ -135,7 +136,7 @@ class DashboardDisplayProjection
                 'reports.view', 'bank.match.view', 'bank.statement.view', 'ar.view', 'ap.view',
                 'working_capital.view', 'testing.workflow.single_actor',
             ]);
-        $dependencies = ['dashboard-posting-range-v1', $kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
+        $dependencies = ['dashboard-posting-range-v1', \App\Support\InlineDisplayRead::active() ? 'inline-display-v1' : 'queued-display', $kind, app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
                 $actor->id, $input, $rights, in_array($kind,['portfolio','components'],true)?$input['cutoff']:now('Asia/Jakarta')->toDateString(), config('v2'), config('sap.local_currencies'), config('weekly_workspace'), config('parsing'), config('intake'),
                 app(DashboardDisplayVersion::class)->read($kind==='components'?'portfolio':$kind, $input)];
         if (($workspace = $this->workspaceScope($kind)) !== null) {

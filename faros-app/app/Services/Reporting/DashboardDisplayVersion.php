@@ -92,7 +92,8 @@ class DashboardDisplayVersion
                     ->select('id')->selectSub(DB::table('audit_events')->select('sequence')->whereColumn('entity_id', $module.'_analysis_runs.id')->where('action', $module.'.analysis_queued')->orderByDesc('sequence')->limit(1), 'request_sequence')->orderByDesc('request_sequence')->first();
                 if ($run) { $selected[] = $run->id; }
             }
-            $parts[$module.'_results'] = $this->digest($module.'_document_results', app(\App\Services\Reconciliation\AnalysisResultRecords::class)->rows($module)->whereIn($module.'_analysis_run_id', $selected));
+            $parts[$module.'_results'] = $this->digest($module.'_document_results', app(\App\Services\Reconciliation\BoundedEvidenceQuery::class)
+                ->documents($module, $selected, columns: ['id', $module.'_analysis_run_id', 'family', 'source_key']));
         }
         $parts['publication_proofs'] = $this->digest('audit_events', DB::table('audit_events')->whereIn('entity_id', $entities)
             ->whereIn('action', ['sync.completed', 'sync.coverage', 'ar.analysis_queued', 'ar.analysis_completed', 'ap.analysis_queued', 'ap.analysis_completed']));
@@ -117,15 +118,13 @@ class DashboardDisplayVersion
             // DISTINCT prevents derived merging: materialize this identity set
             // once, rather than executing an IN/UNION per unrelated audit row.
             $entitySet=DB::query()->fromSub($auditEntities,'audit_candidates')->select('evidence_entity')->distinct();
-            $proofs = DB::table('audit_events');
-            $parts['workflow_proofs'] = $this->digest('audit_events', $proofs->where(function ($q) {
-                foreach (['recon.', 'cash.', 'statement.', 'parse.', 'scan.', 'import.', 'intake.', 'matching.', 'ar.', 'ap.', 'bank.gl_opening_', 'approval.', 'testing.workflow_exception_used'] as $prefix) {
-                    $q->orWhere('action', 'like', $prefix.'%');
-                }
-            })->where('action', 'not like', '%viewed')->whereNotIn('action',['ar.analysis_started','ap.analysis_started'])
-                ->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereIn('entity_id', $entities)
+            $proofs = app(DisplayAuditQuery::class);
+            $workflow = ($this->guards['audit'] ?? false)
+                ? $proofs->sequences($companies, $entities, clone $entitySet)
+                : $proofs->actions()->where(fn ($q) => $q->whereIn('company_id', $companies)->orWhereNull('company_id')->orWhereIn('entity_id', $entities)
                     ->orWhereExists(DB::query()->fromSub($entitySet, 'display_entities')->selectRaw('1')
-                        ->whereColumn('display_entities.evidence_entity', 'audit_events.entity_id'))));
+                        ->whereColumn('display_entities.evidence_entity', 'audit_events.entity_id')));
+            $parts['workflow_proofs'] = $this->digest('audit_events', $workflow);
             // File-backed opening evidence and original uploads must invalidate a
             // display when removed/changed, even without a business DB mutation.
             foreach (DB::table('statement_imports')->whereIn('company_id', $companies)->pluck('private_path') as $path) {

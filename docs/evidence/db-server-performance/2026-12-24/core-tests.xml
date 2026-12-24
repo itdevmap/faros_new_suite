@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="5" assertions="54" errors="2" failures="0" skipped="0" time="24.002785">
+    <testsuite name="Tests\Feature\BoundedEvidenceQueryTest" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\BoundedEvidenceQueryTest.php" tests="2" assertions="12" errors="2" failures="0" skipped="0" time="19.065923">
+      <testsuite name="Tests\Feature\BoundedEvidenceQueryTest::test_bounded_reads_preserve_shared_facts_aggregates_and_later_or_predicates" tests="2" assertions="12" errors="2" failures="0" skipped="0" time="19.065923">
+        <testcase name="test_bounded_reads_preserve_shared_facts_aggregates_and_later_or_predicates with data set #0" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\BoundedEvidenceQueryTest.php" line="28" class="Tests\Feature\BoundedEvidenceQueryTest" classname="Tests.Feature.BoundedEvidenceQueryTest" assertions="6" time="16.629355">
+          <error type="Illuminate\Database\QueryException">Tests\Feature\BoundedEvidenceQueryTest::test_bounded_reads_preserve_shared_facts_aggregates_and_later_or_predicates with data set #0&#13;
+Illuminate\Database\QueryException: SQLSTATE[42S22]: Column not found: 1054 Unknown column 'outstanding_amount' in 'field list' (Connection: mysql, Host: 127.0.0.1, Port: 3306, Database: faros_stabilization_testing, SQL: select sum(`outstanding_amount`) as `aggregate` from `ar_logical_document_results` where `ar_analysis_run_id` in (a034de02-68b2-4dbf-956b-6c06a96a246f, b2600866-2ace-47bc-aa29-63bf5f7742b2))
+&#13;
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:433
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:3640
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:3624
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4140
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4101
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\BoundedEvidenceQueryTest.php:50</error>
+        </testcase>
+        <testcase name="test_bounded_reads_preserve_shared_facts_aggregates_and_later_or_predicates with data set #1" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\BoundedEvidenceQueryTest.php" line="28" class="Tests\Feature\BoundedEvidenceQueryTest" classname="Tests.Feature.BoundedEvidenceQueryTest" assertions="6" time="2.436568">
+          <error type="Illuminate\Database\QueryException">Tests\Feature\BoundedEvidenceQueryTest::test_bounded_reads_preserve_shared_facts_aggregates_and_later_or_predicates with data set #1&#13;
+Illuminate\Database\QueryException: SQLSTATE[42S22]: Column not found: 1054 Unknown column 'outstanding_amount' in 'field list' (Connection: mysql, Host: 127.0.0.1, Port: 3306, Database: faros_stabilization_testing, SQL: select sum(`outstanding_amount`) as `aggregate` from `ap_logical_document_results` where `ap_analysis_run_id` in (655749cb-b4f2-410b-91c6-3a1df398f945, 2c523ea3-3fc8-4de1-9e62-d57845b056cc))
+&#13;
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:433
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:3640
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:3624
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4140
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4101
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\BoundedEvidenceQueryTest.php:50</error>
+        </testcase>
+      </testsuite>
+    </testsuite>
+    <testsuite name="Tests\Feature\SharedAnalysisRecordsTest" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedAnalysisRecordsTest.php" tests="2" assertions="30" errors="0" failures="0" skipped="0" time="2.976356">
+      <testsuite name="Tests\Feature\SharedAnalysisRecordsTest::test_identical_results_share_facts_across_runs_and_snapshots" tests="2" assertions="30" errors="0" failures="0" skipped="0" time="2.976356">
+        <testcase name="test_identical_results_share_facts_across_runs_and_snapshots with data set #0" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedAnalysisRecordsTest.php" line="52" class="Tests\Feature\SharedAnalysisRecordsTest" classname="Tests.Feature.SharedAnalysisRecordsTest" assertions="15" time="1.842198"/>
+        <testcase name="test_identical_results_share_facts_across_runs_and_snapshots with data set #1" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SharedAnalysisRecordsTest.php" line="52" class="Tests\Feature\SharedAnalysisRecordsTest" classname="Tests.Feature.SharedAnalysisRecordsTest" assertions="15" time="1.134159"/>
+      </testsuite>
+    </testsuite>
+    <testsuite name="Tests\Feature\SmartBankMatchingV2Test" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php" tests="1" assertions="12" errors="0" failures="0" skipped="0" time="1.960505">
+      <testcase name="test_identical_candidates_share_physical_rows_after_explicit_reevaluation" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\SmartBankMatchingV2Test.php" line="71" class="Tests\Feature\SmartBankMatchingV2Test" classname="Tests.Feature.SmartBankMatchingV2Test" assertions="12" time="1.960505"/>
+    </testsuite>
+  </testsuite>
+</testsuites>

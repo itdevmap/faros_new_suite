@@ -1,0 +1,1664 @@
+{
+    "stage": "before",
+    "remote_database": true,
+    "provenance": "Existing authorized scope. DB READ ONLY. Audit append, queue and worker launch suppressed only in profiler. Isolated temporary presentation cache. No external HTTP.",
+    "samples": [
+        {
+            "module": "dashboard",
+            "tab": null,
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 28550.53,
+            "render_ms": 9373.72,
+            "wall_ms": 38033.34,
+            "html_bytes": 41884,
+            "phase": null,
+            "stats": {
+                "queries": 604,
+                "query_ms": 24150.729999999996,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.75
+                    },
+                    "permissions": {
+                        "queries": 34,
+                        "ms": 32.620000000000005
+                    },
+                    "companies": {
+                        "queries": 6,
+                        "ms": 4.949999999999999
+                    },
+                    "sap_data_sources": {
+                        "queries": 55,
+                        "ms": 41.84
+                    },
+                    "user_company_access": {
+                        "queries": 15,
+                        "ms": 14.65
+                    },
+                    "information_schema": {
+                        "queries": 1,
+                        "ms": 5.15
+                    },
+                    "migrations": {
+                        "queries": 4,
+                        "ms": 3.5800000000000005
+                    },
+                    "reconciliation_snapshots": {
+                        "queries": 2,
+                        "ms": 55.959999999999994
+                    },
+                    "holding_payment_links": {
+                        "queries": 2,
+                        "ms": 77.50999999999999
+                    },
+                    "reconciliation_cases": {
+                        "queries": 3,
+                        "ms": 49.87
+                    },
+                    "cash_workflows": {
+                        "queries": 2,
+                        "ms": 72.22
+                    },
+                    "sap_snapshots": {
+                        "queries": 8,
+                        "ms": 8.26
+                    },
+                    "sap_sync_runs": {
+                        "queries": 14,
+                        "ms": 13.850000000000001
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.68
+                    },
+                    "ar_analysis_runs": {
+                        "queries": 3,
+                        "ms": 202.34
+                    },
+                    "audit_events": {
+                        "queries": 80,
+                        "ms": 4563.369999999996
+                    },
+                    "ar_logical_document_results": {
+                        "queries": 1,
+                        "ms": 73.01
+                    },
+                    "ap_analysis_runs": {
+                        "queries": 3,
+                        "ms": 173.51
+                    },
+                    "ap_logical_document_results": {
+                        "queries": 1,
+                        "ms": 28.35
+                    },
+                    "bank_accounts": {
+                        "queries": 42,
+                        "ms": 34.60999999999999
+                    },
+                    "bank_transactions": {
+                        "queries": 15,
+                        "ms": 17.279999999999998
+                    },
+                    "bank_statements": {
+                        "queries": 6,
+                        "ms": 64.82000000000001
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 29,
+                        "ms": 50.779999999999994
+                    },
+                    "bank_allocations": {
+                        "queries": 3,
+                        "ms": 3.7199999999999998
+                    },
+                    "bank_transfer_legs": {
+                        "queries": 1,
+                        "ms": 0.9
+                    },
+                    "cash_snapshots": {
+                        "queries": 34,
+                        "ms": 97.29000000000002
+                    },
+                    "cash_plan_lines": {
+                        "queries": 1,
+                        "ms": 0.85
+                    },
+                    "cash_actual_classifications": {
+                        "queries": 1,
+                        "ms": 20.89
+                    },
+                    "ar_settlements": {
+                        "queries": 1,
+                        "ms": 13.45
+                    },
+                    "ap_settlements": {
+                        "queries": 1,
+                        "ms": 6.52
+                    },
+                    "ar_allocation_claims": {
+                        "queries": 1,
+                        "ms": 17.61
+                    },
+                    "ap_allocation_claims": {
+                        "queries": 1,
+                        "ms": 1.26
+                    },
+                    "bank_match_current": {
+                        "queries": 3,
+                        "ms": 15.370000000000001
+                    },
+                    "bank_match_results": {
+                        "queries": 1,
+                        "ms": 55.68
+                    },
+                    "bank_matching_runs": {
+                        "queries": 1,
+                        "ms": 1.41
+                    },
+                    "statement_imports": {
+                        "queries": 7,
+                        "ms": 62.800000000000004
+                    },
+                    "statement_parse_runs": {
+                        "queries": 6,
+                        "ms": 23.25
+                    },
+                    "statement_corrections": {
+                        "queries": 6,
+                        "ms": 14.700000000000001
+                    },
+                    "statement_expectation_rules": {
+                        "queries": 1,
+                        "ms": 10.39
+                    },
+                    "approval_workflows": {
+                        "queries": 1,
+                        "ms": 27.39
+                    },
+                    "approval_workflow_versions": {
+                        "queries": 1,
+                        "ms": 10.99
+                    },
+                    "approval_steps": {
+                        "queries": 1,
+                        "ms": 1.21
+                    },
+                    "approval_policy_bindings": {
+                        "queries": 1,
+                        "ms": 15.82
+                    },
+                    "statement_transaction_links": {
+                        "queries": 1,
+                        "ms": 1.09
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 15,
+                        "ms": 16909.27
+                    },
+                    "sap_snapshot_rows": {
+                        "queries": 62,
+                        "ms": 113.45000000000002
+                    },
+                    "evidence_payload_versions": {
+                        "queries": 124,
+                        "ms": 1134.8299999999997
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.63
+                    }
+                }
+            }
+        },
+        {
+            "module": "dashboard",
+            "tab": null,
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 5508.87,
+            "render_ms": 78.97,
+            "wall_ms": 5592.88,
+            "html_bytes": 41884,
+            "phase": null,
+            "stats": {
+                "queries": 99,
+                "query_ms": 5436.599999999999,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.74
+                    },
+                    "permissions": {
+                        "queries": 23,
+                        "ms": 19.78
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.8999999999999995
+                    },
+                    "sap_data_sources": {
+                        "queries": 4,
+                        "ms": 3.04
+                    },
+                    "user_company_access": {
+                        "queries": 14,
+                        "ms": 13.209999999999999
+                    },
+                    "information_schema": {
+                        "queries": 1,
+                        "ms": 5.27
+                    },
+                    "migrations": {
+                        "queries": 2,
+                        "ms": 1.69
+                    },
+                    "reconciliation_snapshots": {
+                        "queries": 2,
+                        "ms": 12.83
+                    },
+                    "holding_payment_links": {
+                        "queries": 2,
+                        "ms": 13.34
+                    },
+                    "reconciliation_cases": {
+                        "queries": 2,
+                        "ms": 44.58
+                    },
+                    "cash_workflows": {
+                        "queries": 2,
+                        "ms": 1.65
+                    },
+                    "sap_snapshots": {
+                        "queries": 2,
+                        "ms": 1.53
+                    },
+                    "sap_sync_runs": {
+                        "queries": 1,
+                        "ms": 0.73
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.57
+                    },
+                    "ar_analysis_runs": {
+                        "queries": 3,
+                        "ms": 108.23
+                    },
+                    "audit_events": {
+                        "queries": 4,
+                        "ms": 2118.87
+                    },
+                    "ar_logical_document_results": {
+                        "queries": 1,
+                        "ms": 1483.5
+                    },
+                    "ap_analysis_runs": {
+                        "queries": 3,
+                        "ms": 81.06
+                    },
+                    "ap_logical_document_results": {
+                        "queries": 1,
+                        "ms": 799.83
+                    },
+                    "bank_accounts": {
+                        "queries": 1,
+                        "ms": 9.3
+                    },
+                    "bank_transactions": {
+                        "queries": 1,
+                        "ms": 2.58
+                    },
+                    "bank_statements": {
+                        "queries": 1,
+                        "ms": 9.04
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 1,
+                        "ms": 1.12
+                    },
+                    "bank_allocations": {
+                        "queries": 1,
+                        "ms": 0.77
+                    },
+                    "bank_transfer_legs": {
+                        "queries": 1,
+                        "ms": 0.73
+                    },
+                    "cash_snapshots": {
+                        "queries": 1,
+                        "ms": 24.68
+                    },
+                    "cash_plan_lines": {
+                        "queries": 1,
+                        "ms": 0.91
+                    },
+                    "cash_actual_classifications": {
+                        "queries": 1,
+                        "ms": 20.88
+                    },
+                    "ar_settlements": {
+                        "queries": 1,
+                        "ms": 13.47
+                    },
+                    "ap_settlements": {
+                        "queries": 1,
+                        "ms": 1.44
+                    },
+                    "ar_allocation_claims": {
+                        "queries": 1,
+                        "ms": 1.32
+                    },
+                    "ap_allocation_claims": {
+                        "queries": 1,
+                        "ms": 7.7
+                    },
+                    "bank_match_current": {
+                        "queries": 1,
+                        "ms": 1.79
+                    },
+                    "bank_match_results": {
+                        "queries": 1,
+                        "ms": 414.66
+                    },
+                    "bank_matching_runs": {
+                        "queries": 1,
+                        "ms": 96.79
+                    },
+                    "statement_imports": {
+                        "queries": 2,
+                        "ms": 13.78
+                    },
+                    "statement_parse_runs": {
+                        "queries": 1,
+                        "ms": 13.21
+                    },
+                    "statement_corrections": {
+                        "queries": 1,
+                        "ms": 10.73
+                    },
+                    "statement_expectation_rules": {
+                        "queries": 1,
+                        "ms": 1.21
+                    },
+                    "approval_workflows": {
+                        "queries": 1,
+                        "ms": 48.64
+                    },
+                    "approval_workflow_versions": {
+                        "queries": 1,
+                        "ms": 10.88
+                    },
+                    "approval_steps": {
+                        "queries": 1,
+                        "ms": 1.03
+                    },
+                    "approval_policy_bindings": {
+                        "queries": 1,
+                        "ms": 15.93
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.66
+                    }
+                }
+            }
+        },
+        {
+            "module": "statements",
+            "tab": "Email Inbox",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 3458.86,
+            "render_ms": 0.01,
+            "wall_ms": 3465.62,
+            "html_bytes": 40288,
+            "phase": null,
+            "stats": {
+                "queries": 69,
+                "query_ms": 140.8400000000001,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.65
+                    },
+                    "permissions": {
+                        "queries": 25,
+                        "ms": 21.019999999999992
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.83
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.52
+                    },
+                    "user_company_access": {
+                        "queries": 20,
+                        "ms": 18.28
+                    },
+                    "bank_accounts": {
+                        "queries": 4,
+                        "ms": 38.400000000000006
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 4.43
+                    },
+                    "mailbox_connections": {
+                        "queries": 2,
+                        "ms": 17.389999999999997
+                    },
+                    "mail_fetch_runs": {
+                        "queries": 1,
+                        "ms": 1.47
+                    },
+                    "gmail_inbox_messages": {
+                        "queries": 1,
+                        "ms": 5.47
+                    },
+                    "credit_card_accounts": {
+                        "queries": 1,
+                        "ms": 24.15
+                    },
+                    "bank_statements": {
+                        "queries": 1,
+                        "ms": 0.86
+                    },
+                    "statement_approvals": {
+                        "queries": 1,
+                        "ms": 0.78
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 1,
+                        "ms": 0.71
+                    },
+                    "audit_events": {
+                        "queries": 1,
+                        "ms": 0.61
+                    },
+                    "users": {
+                        "queries": 2,
+                        "ms": 1.27
+                    }
+                }
+            }
+        },
+        {
+            "module": "statements",
+            "tab": "Email Inbox",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 111.78,
+            "render_ms": 0.01,
+            "wall_ms": 116.91,
+            "html_bytes": 40288,
+            "phase": null,
+            "stats": {
+                "queries": 69,
+                "query_ms": 55.84000000000002,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.59
+                    },
+                    "permissions": {
+                        "queries": 25,
+                        "ms": 19.13
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 3.0700000000000003
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.56
+                    },
+                    "user_company_access": {
+                        "queries": 20,
+                        "ms": 16.080000000000002
+                    },
+                    "bank_accounts": {
+                        "queries": 4,
+                        "ms": 4.279999999999999
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 1.37
+                    },
+                    "mailbox_connections": {
+                        "queries": 2,
+                        "ms": 1.81
+                    },
+                    "mail_fetch_runs": {
+                        "queries": 1,
+                        "ms": 1.1
+                    },
+                    "gmail_inbox_messages": {
+                        "queries": 1,
+                        "ms": 0.69
+                    },
+                    "credit_card_accounts": {
+                        "queries": 1,
+                        "ms": 1.02
+                    },
+                    "bank_statements": {
+                        "queries": 1,
+                        "ms": 0.85
+                    },
+                    "statement_approvals": {
+                        "queries": 1,
+                        "ms": 0.62
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 1,
+                        "ms": 0.74
+                    },
+                    "audit_events": {
+                        "queries": 1,
+                        "ms": 0.77
+                    },
+                    "users": {
+                        "queries": 2,
+                        "ms": 1.1600000000000001
+                    }
+                }
+            }
+        },
+        {
+            "module": "statements",
+            "tab": "Review & Approval",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 48.53,
+            "render_ms": 252.29,
+            "wall_ms": 305.3,
+            "html_bytes": 26802,
+            "phase": null,
+            "stats": {
+                "queries": 60,
+                "query_ms": 66.78000000000002,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.59
+                    },
+                    "permissions": {
+                        "queries": 22,
+                        "ms": 15.959999999999997
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.72
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.2
+                    },
+                    "user_company_access": {
+                        "queries": 18,
+                        "ms": 15.25
+                    },
+                    "bank_accounts": {
+                        "queries": 4,
+                        "ms": 4.300000000000001
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 20.79
+                    },
+                    "mailbox_connections": {
+                        "queries": 1,
+                        "ms": 0.79
+                    },
+                    "bank_statements": {
+                        "queries": 1,
+                        "ms": 0.94
+                    },
+                    "statement_approvals": {
+                        "queries": 1,
+                        "ms": 0.64
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 1,
+                        "ms": 0.71
+                    },
+                    "audit_events": {
+                        "queries": 1,
+                        "ms": 0.64
+                    },
+                    "users": {
+                        "queries": 2,
+                        "ms": 1.25
+                    }
+                }
+            }
+        },
+        {
+            "module": "statements",
+            "tab": "Review & Approval",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 26.72,
+            "render_ms": 57.8,
+            "wall_ms": 89.18,
+            "html_bytes": 26802,
+            "phase": null,
+            "stats": {
+                "queries": 60,
+                "query_ms": 44.84,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.57
+                    },
+                    "permissions": {
+                        "queries": 22,
+                        "ms": 15.260000000000005
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.67
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.3200000000000003
+                    },
+                    "user_company_access": {
+                        "queries": 18,
+                        "ms": 14.09
+                    },
+                    "bank_accounts": {
+                        "queries": 4,
+                        "ms": 4.2700000000000005
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 1.01
+                    },
+                    "mailbox_connections": {
+                        "queries": 1,
+                        "ms": 0.87
+                    },
+                    "bank_statements": {
+                        "queries": 1,
+                        "ms": 0.76
+                    },
+                    "statement_approvals": {
+                        "queries": 1,
+                        "ms": 0.56
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 1,
+                        "ms": 0.68
+                    },
+                    "audit_events": {
+                        "queries": 1,
+                        "ms": 0.61
+                    },
+                    "users": {
+                        "queries": 2,
+                        "ms": 1.17
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Matching",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 10057.7,
+            "render_ms": 4009.59,
+            "wall_ms": 14072,
+            "html_bytes": 81174,
+            "phase": null,
+            "stats": {
+                "queries": 200,
+                "query_ms": 10088.310000000007,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.53
+                    },
+                    "permissions": {
+                        "queries": 38,
+                        "ms": 31.47
+                    },
+                    "companies": {
+                        "queries": 3,
+                        "ms": 1.6800000000000002
+                    },
+                    "sap_data_sources": {
+                        "queries": 6,
+                        "ms": 5.11
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.489999999999998
+                    },
+                    "bank_accounts": {
+                        "queries": 12,
+                        "ms": 11.96
+                    },
+                    "audit_events": {
+                        "queries": 46,
+                        "ms": 696.99
+                    },
+                    "sap_snapshots": {
+                        "queries": 6,
+                        "ms": 6.21
+                    },
+                    "bank_transactions": {
+                        "queries": 4,
+                        "ms": 4.09
+                    },
+                    "sap_sync_runs": {
+                        "queries": 7,
+                        "ms": 6.37
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 8,
+                        "ms": 16.31
+                    },
+                    "bank_statements": {
+                        "queries": 2,
+                        "ms": 2.29
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 1.04
+                    },
+                    "statement_parse_runs": {
+                        "queries": 1,
+                        "ms": 2.03
+                    },
+                    "statement_corrections": {
+                        "queries": 1,
+                        "ms": 0.6
+                    },
+                    "statement_transaction_links": {
+                        "queries": 1,
+                        "ms": 1.15
+                    },
+                    "bank_match_current": {
+                        "queries": 2,
+                        "ms": 18.59
+                    },
+                    "bank_match_results": {
+                        "queries": 3,
+                        "ms": 120.08
+                    },
+                    "bank_match_candidate_links": {
+                        "queries": 15,
+                        "ms": 193.06
+                    },
+                    "bank_matching_runs": {
+                        "queries": 4,
+                        "ms": 26.509999999999998
+                    },
+                    "reconciliation_cases": {
+                        "queries": 2,
+                        "ms": 16.35
+                    },
+                    "bank_allocation_reservations": {
+                        "queries": 3,
+                        "ms": 103.91
+                    },
+                    "bank_allocations": {
+                        "queries": 5,
+                        "ms": 6.859999999999999
+                    },
+                    "migrations": {
+                        "queries": 3,
+                        "ms": 2.3
+                    },
+                    "bank_logical_match_candidates": {
+                        "queries": 2,
+                        "ms": 8101.139999999999
+                    },
+                    "evidence_payload_versions": {
+                        "queries": 4,
+                        "ms": 108.13
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 4,
+                        "ms": 467.88
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.61
+                    },
+                    "reconciliation_tasks": {
+                        "queries": 1,
+                        "ms": 124.02
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.55
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Matching",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 947.93,
+            "render_ms": 120.46,
+            "wall_ms": 1074.22,
+            "html_bytes": 81174,
+            "phase": null,
+            "stats": {
+                "queries": 200,
+                "query_ms": 804.3199999999996,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.49
+                    },
+                    "permissions": {
+                        "queries": 38,
+                        "ms": 30.910000000000004
+                    },
+                    "companies": {
+                        "queries": 3,
+                        "ms": 1.8000000000000003
+                    },
+                    "sap_data_sources": {
+                        "queries": 6,
+                        "ms": 4.91
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.100000000000001
+                    },
+                    "bank_accounts": {
+                        "queries": 12,
+                        "ms": 11.290000000000001
+                    },
+                    "audit_events": {
+                        "queries": 46,
+                        "ms": 242.20999999999995
+                    },
+                    "sap_snapshots": {
+                        "queries": 6,
+                        "ms": 7.19
+                    },
+                    "bank_transactions": {
+                        "queries": 4,
+                        "ms": 4.5
+                    },
+                    "sap_sync_runs": {
+                        "queries": 7,
+                        "ms": 6.640000000000001
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 8,
+                        "ms": 11.31
+                    },
+                    "bank_statements": {
+                        "queries": 2,
+                        "ms": 2.35
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 1.26
+                    },
+                    "statement_parse_runs": {
+                        "queries": 1,
+                        "ms": 2.22
+                    },
+                    "statement_corrections": {
+                        "queries": 1,
+                        "ms": 0.94
+                    },
+                    "statement_transaction_links": {
+                        "queries": 1,
+                        "ms": 1.32
+                    },
+                    "bank_match_current": {
+                        "queries": 2,
+                        "ms": 3.55
+                    },
+                    "bank_match_results": {
+                        "queries": 3,
+                        "ms": 4.9
+                    },
+                    "bank_match_candidate_links": {
+                        "queries": 15,
+                        "ms": 131.33000000000004
+                    },
+                    "bank_matching_runs": {
+                        "queries": 4,
+                        "ms": 5.13
+                    },
+                    "reconciliation_cases": {
+                        "queries": 2,
+                        "ms": 1.63
+                    },
+                    "bank_allocation_reservations": {
+                        "queries": 3,
+                        "ms": 61.34
+                    },
+                    "bank_allocations": {
+                        "queries": 5,
+                        "ms": 6.93
+                    },
+                    "migrations": {
+                        "queries": 3,
+                        "ms": 2.5
+                    },
+                    "bank_logical_match_candidates": {
+                        "queries": 2,
+                        "ms": 218.86
+                    },
+                    "evidence_payload_versions": {
+                        "queries": 4,
+                        "ms": 4.85
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 4,
+                        "ms": 21.03
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.91
+                    },
+                    "reconciliation_tasks": {
+                        "queries": 1,
+                        "ms": 1.34
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.58
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Bank-to-GL",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 88.69,
+            "render_ms": 706.09,
+            "wall_ms": 800.11,
+            "html_bytes": 35734,
+            "phase": null,
+            "stats": {
+                "queries": 77,
+                "query_ms": 80.83,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.58
+                    },
+                    "permissions": {
+                        "queries": 33,
+                        "ms": 27.090000000000003
+                    },
+                    "companies": {
+                        "queries": 3,
+                        "ms": 1.88
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.23
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.77
+                    },
+                    "bank_accounts": {
+                        "queries": 4,
+                        "ms": 3.8299999999999996
+                    },
+                    "audit_events": {
+                        "queries": 8,
+                        "ms": 7.560000000000001
+                    },
+                    "sap_snapshots": {
+                        "queries": 2,
+                        "ms": 2.13
+                    },
+                    "sap_sync_runs": {
+                        "queries": 2,
+                        "ms": 1.58
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 2,
+                        "ms": 3.6500000000000004
+                    },
+                    "migrations": {
+                        "queries": 2,
+                        "ms": 1.8199999999999998
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 2,
+                        "ms": 16.55
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.6
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.56
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Bank-to-GL",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 78.83,
+            "render_ms": 65.5,
+            "wall_ms": 147.87,
+            "html_bytes": 35734,
+            "phase": null,
+            "stats": {
+                "queries": 77,
+                "query_ms": 78.24,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.36
+                    },
+                    "permissions": {
+                        "queries": 33,
+                        "ms": 25.240000000000002
+                    },
+                    "companies": {
+                        "queries": 3,
+                        "ms": 1.83
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.19
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.530000000000001
+                    },
+                    "bank_accounts": {
+                        "queries": 4,
+                        "ms": 3.7199999999999998
+                    },
+                    "audit_events": {
+                        "queries": 8,
+                        "ms": 7.319999999999999
+                    },
+                    "sap_snapshots": {
+                        "queries": 2,
+                        "ms": 1.9700000000000002
+                    },
+                    "sap_sync_runs": {
+                        "queries": 2,
+                        "ms": 1.54
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 2,
+                        "ms": 3.3099999999999996
+                    },
+                    "migrations": {
+                        "queries": 2,
+                        "ms": 1.6
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 2,
+                        "ms": 17.08
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.78
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.77
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Selisih & Issue",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 44335.69,
+            "render_ms": 1188.65,
+            "wall_ms": 45528.69,
+            "html_bytes": 30473,
+            "phase": null,
+            "stats": {
+                "queries": 371,
+                "query_ms": 26547.740000000005,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.56
+                    },
+                    "permissions": {
+                        "queries": 30,
+                        "ms": 52.069999999999986
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 12.64
+                    },
+                    "sap_data_sources": {
+                        "queries": 6,
+                        "ms": 12.190000000000001
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.560000000000004
+                    },
+                    "bank_accounts": {
+                        "queries": 11,
+                        "ms": 10.059999999999999
+                    },
+                    "audit_events": {
+                        "queries": 50,
+                        "ms": 550.61
+                    },
+                    "sap_snapshots": {
+                        "queries": 8,
+                        "ms": 9.620000000000001
+                    },
+                    "sap_sync_runs": {
+                        "queries": 17,
+                        "ms": 18.22
+                    },
+                    "migrations": {
+                        "queries": 3,
+                        "ms": 2.77
+                    },
+                    "evidence_read_generations": {
+                        "queries": 2,
+                        "ms": 24.619999999999997
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 2,
+                        "ms": 3.24
+                    },
+                    "bank_statements": {
+                        "queries": 2,
+                        "ms": 3.2199999999999998
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 1.02
+                    },
+                    "statement_parse_runs": {
+                        "queries": 1,
+                        "ms": 2.18
+                    },
+                    "statement_corrections": {
+                        "queries": 1,
+                        "ms": 0.67
+                    },
+                    "statement_transaction_links": {
+                        "queries": 2,
+                        "ms": 2.02
+                    },
+                    "bank_transactions": {
+                        "queries": 1,
+                        "ms": 2.8
+                    },
+                    "bank_allocations": {
+                        "queries": 2,
+                        "ms": 17.77
+                    },
+                    "bank_match_current": {
+                        "queries": 1,
+                        "ms": 1.97
+                    },
+                    "bank_match_results": {
+                        "queries": 1,
+                        "ms": 3.36
+                    },
+                    "bank_matching_runs": {
+                        "queries": 1,
+                        "ms": 1.36
+                    },
+                    "bank_match_candidate_links": {
+                        "queries": 109,
+                        "ms": 146.69000000000005
+                    },
+                    "bank_allocation_reservations": {
+                        "queries": 1,
+                        "ms": 113.78
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 17,
+                        "ms": 20276.850000000002
+                    },
+                    "sap_snapshot_rows": {
+                        "queries": 27,
+                        "ms": 68.71000000000001
+                    },
+                    "evidence_payload_versions": {
+                        "queries": 54,
+                        "ms": 1214.7800000000002
+                    },
+                    "ar_logical_document_results": {
+                        "queries": 1,
+                        "ms": 3366.87
+                    },
+                    "ap_logical_document_results": {
+                        "queries": 1,
+                        "ms": 615.95
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.58
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Selisih & Issue",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 462.44,
+            "render_ms": 59.03,
+            "wall_ms": 525.79,
+            "html_bytes": 30473,
+            "phase": null,
+            "stats": {
+                "queries": 60,
+                "query_ms": 478.82999999999987,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.6
+                    },
+                    "permissions": {
+                        "queries": 23,
+                        "ms": 18.77
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.87
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.2
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.729999999999999
+                    },
+                    "bank_accounts": {
+                        "queries": 3,
+                        "ms": 20.93
+                    },
+                    "audit_events": {
+                        "queries": 7,
+                        "ms": 393.66999999999996
+                    },
+                    "sap_snapshots": {
+                        "queries": 1,
+                        "ms": 0.97
+                    },
+                    "sap_sync_runs": {
+                        "queries": 2,
+                        "ms": 1.63
+                    },
+                    "migrations": {
+                        "queries": 1,
+                        "ms": 0.84
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 24.91
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.71
+                    }
+                }
+            }
+        },
+        {
+            "module": "ar",
+            "tab": "Dashboard AR",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 19821.99,
+            "render_ms": 9115.26,
+            "wall_ms": 28941.49,
+            "html_bytes": 47133,
+            "phase": null,
+            "stats": {
+                "queries": 109,
+                "query_ms": 687.1100000000002,
+                "tables": {
+                    "other": {
+                        "queries": 4,
+                        "ms": 2.62
+                    },
+                    "permissions": {
+                        "queries": 20,
+                        "ms": 15.239999999999998
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.54
+                    },
+                    "sap_data_sources": {
+                        "queries": 5,
+                        "ms": 4.4799999999999995
+                    },
+                    "migrations": {
+                        "queries": 4,
+                        "ms": 3.88
+                    },
+                    "user_company_access": {
+                        "queries": 25,
+                        "ms": 21.150000000000002
+                    },
+                    "information_schema": {
+                        "queries": 2,
+                        "ms": 3.3
+                    },
+                    "sap_snapshots": {
+                        "queries": 4,
+                        "ms": 4.57
+                    },
+                    "sap_sync_runs": {
+                        "queries": 7,
+                        "ms": 7.180000000000001
+                    },
+                    "ar_analysis_runs": {
+                        "queries": 2,
+                        "ms": 1.72
+                    },
+                    "reconciliation_cases": {
+                        "queries": 3,
+                        "ms": 18.1
+                    },
+                    "ar_exception_tasks": {
+                        "queries": 3,
+                        "ms": 33.949999999999996
+                    },
+                    "ar_allocation_claims": {
+                        "queries": 2,
+                        "ms": 32.96
+                    },
+                    "evidence_read_generations": {
+                        "queries": 2,
+                        "ms": 6.65
+                    },
+                    "audit_events": {
+                        "queries": 17,
+                        "ms": 521.86
+                    },
+                    "ar_logical_document_results": {
+                        "queries": 4,
+                        "ms": 6.29
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.62
+                    }
+                }
+            }
+        },
+        {
+            "module": "ar",
+            "tab": "Dashboard AR",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 170.4,
+            "render_ms": 82.56,
+            "wall_ms": 257.35,
+            "html_bytes": 47109,
+            "phase": null,
+            "stats": {
+                "queries": 62,
+                "query_ms": 51.930000000000014,
+                "tables": {
+                    "other": {
+                        "queries": 4,
+                        "ms": 2.63
+                    },
+                    "permissions": {
+                        "queries": 19,
+                        "ms": 15
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.7
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.15
+                    },
+                    "migrations": {
+                        "queries": 2,
+                        "ms": 1.52
+                    },
+                    "user_company_access": {
+                        "queries": 18,
+                        "ms": 14.450000000000001
+                    },
+                    "information_schema": {
+                        "queries": 1,
+                        "ms": 1.49
+                    },
+                    "sap_snapshots": {
+                        "queries": 1,
+                        "ms": 0.96
+                    },
+                    "sap_sync_runs": {
+                        "queries": 2,
+                        "ms": 1.54
+                    },
+                    "ar_analysis_runs": {
+                        "queries": 1,
+                        "ms": 0.86
+                    },
+                    "reconciliation_cases": {
+                        "queries": 1,
+                        "ms": 1.15
+                    },
+                    "ar_exception_tasks": {
+                        "queries": 1,
+                        "ms": 0.59
+                    },
+                    "ar_allocation_claims": {
+                        "queries": 1,
+                        "ms": 0.61
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 2.91
+                    },
+                    "audit_events": {
+                        "queries": 2,
+                        "ms": 2.77
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.6
+                    }
+                }
+            }
+        },
+        {
+            "module": "ap",
+            "tab": "Dashboard AP",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 572.43,
+            "render_ms": 1080.78,
+            "wall_ms": 1657.69,
+            "html_bytes": 47489,
+            "phase": null,
+            "stats": {
+                "queries": 109,
+                "query_ms": 350.3800000000001,
+                "tables": {
+                    "other": {
+                        "queries": 4,
+                        "ms": 2.3800000000000003
+                    },
+                    "permissions": {
+                        "queries": 20,
+                        "ms": 14.369999999999997
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.57
+                    },
+                    "sap_data_sources": {
+                        "queries": 5,
+                        "ms": 3.9299999999999997
+                    },
+                    "migrations": {
+                        "queries": 4,
+                        "ms": 3.8899999999999997
+                    },
+                    "user_company_access": {
+                        "queries": 25,
+                        "ms": 21.049999999999997
+                    },
+                    "information_schema": {
+                        "queries": 2,
+                        "ms": 3.2
+                    },
+                    "sap_snapshots": {
+                        "queries": 4,
+                        "ms": 3.33
+                    },
+                    "sap_sync_runs": {
+                        "queries": 7,
+                        "ms": 5.84
+                    },
+                    "ap_analysis_runs": {
+                        "queries": 2,
+                        "ms": 1.6600000000000001
+                    },
+                    "reconciliation_cases": {
+                        "queries": 3,
+                        "ms": 3
+                    },
+                    "ap_exception_tasks": {
+                        "queries": 3,
+                        "ms": 34.160000000000004
+                    },
+                    "ap_allocation_claims": {
+                        "queries": 2,
+                        "ms": 34.82
+                    },
+                    "evidence_read_generations": {
+                        "queries": 2,
+                        "ms": 5.220000000000001
+                    },
+                    "audit_events": {
+                        "queries": 17,
+                        "ms": 206.19
+                    },
+                    "ap_logical_document_results": {
+                        "queries": 4,
+                        "ms": 4.21
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.56
+                    }
+                }
+            }
+        },
+        {
+            "module": "ap",
+            "tab": "Dashboard AP",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 108.58,
+            "render_ms": 71.87,
+            "wall_ms": 184.65,
+            "html_bytes": 47489,
+            "phase": null,
+            "stats": {
+                "queries": 62,
+                "query_ms": 51.67,
+                "tables": {
+                    "other": {
+                        "queries": 4,
+                        "ms": 2.78
+                    },
+                    "permissions": {
+                        "queries": 19,
+                        "ms": 14.54
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.51
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.14
+                    },
+                    "migrations": {
+                        "queries": 2,
+                        "ms": 1.4700000000000002
+                    },
+                    "user_company_access": {
+                        "queries": 18,
+                        "ms": 14.86
+                    },
+                    "information_schema": {
+                        "queries": 1,
+                        "ms": 1.49
+                    },
+                    "sap_snapshots": {
+                        "queries": 1,
+                        "ms": 0.91
+                    },
+                    "sap_sync_runs": {
+                        "queries": 2,
+                        "ms": 1.5
+                    },
+                    "ap_analysis_runs": {
+                        "queries": 1,
+                        "ms": 0.86
+                    },
+                    "reconciliation_cases": {
+                        "queries": 1,
+                        "ms": 1.18
+                    },
+                    "ap_exception_tasks": {
+                        "queries": 1,
+                        "ms": 0.71
+                    },
+                    "ap_allocation_claims": {
+                        "queries": 1,
+                        "ms": 0.7
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 2.57
+                    },
+                    "audit_events": {
+                        "queries": 2,
+                        "ms": 2.84
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.61
+                    }
+                }
+            }
+        }
+    ],
+    "peak_bytes": 81788928
+}

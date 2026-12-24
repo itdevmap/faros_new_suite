@@ -88,9 +88,9 @@ Tab **Temuan** menampilkan mutasi yang sudah cocok penuh dengan jurnal SAP dan m
 
 Pilih rentang tanggal melalui **Periode** di header atas. Pada panel Temuan, pilih rekening dan **Invoice** AR atau AP untuk menyaring hasil. Kedua form mempertahankan periode serta scope yang aktif. **Periode tersedia** memilih periode rekening koran yang tercakup snapshot SAP dan memperbarui periode di header.
 
-Temuan memeriksa mutasi bank yang sudah cocok penuh pada periode pilihan. Saat ada mutasi yang berpotensi menghasilkan temuan, worker tampilan menyiapkan bukti snapshot dan analisis AR/AP yang diperlukan. Tab memeriksa hasil secara berkala selama terlihat dan langsung mengecek lagi saat pengguna kembali. Gangguan sementara seperti sesi sedang sibuk dicoba ulang. Tabel diperbarui otomatis ketika bukti siap, dengan rekening, rentang, dan filter invoice yang sedang diedit tetap terlihat. Tombol **Muat ulang temuan** tersedia untuk pemeriksaan manual.
+Temuan memeriksa mutasi bank yang sudah cocok penuh pada periode pilihan. Cache dingin dibangun langsung dari bukti lokal terverifikasi dalam request; membuka halaman tidak mengirim job atau mengaktifkan worker. Flag `FAROS_BANK_ASYNC_DISPLAY` tetap berlaku untuk tampilan bank lainnya dan tidak menunda tab Temuan. Penanda job persiapan lama tidak menghalangi hasil langsung. Filter, pagination, tautan invoice/mutasi dan respons parsial tetap mengikuti scope yang sama.
 
-Persiapan Temuan memakai worker pembacaan ringan dengan batas PHP 256 MiB. Ringkasan Dashboard diprioritaskan di antrean yang sama. Snapshot yang melampaui anggaran bawaan diteruskan sekali ke worker tampilan berkapasitas penuh. Pemeriksaan semua baris sumber tetap berlaku.
+Analisis AR/AP yang belum tersedia atau bukti yang tidak lolos pemeriksaan tetap dilaporkan sesuai keadaan sumber; membuka Temuan tidak membuat analisis, rematch atau alokasi. Anggaran memori tetap diperiksa dan kegagalan ditampilkan sebagai pesan yang dapat ditindaklanjuti, tanpa memindahkan request ke worker secara otomatis.
 
 Temuan dapat memakai kembali bukti snapshot yang sudah diperiksa saat menyiapkan tampilan Matching atau Bank-to-GL, selama rekening dan publikasi SAP sama. Sistem tetap memeriksa identitas sumber, cakupan tanggal, perubahan baris, dan izin pengguna sebelum menampilkan hasil.
 

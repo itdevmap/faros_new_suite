@@ -9,6 +9,8 @@
 | `faros:reconciliation:work --matching-only` | Worker khusus antrean `v2.matching_queue`, terpisah dari analisis AR/AP dan batch approval |
 | `faros:reconciliation:work` | Queue matching dan batch untuk analisis, matching, proyeksi dan finalisasi sesuai guard |
 
+Dashboard Keuangan, Konsolidasi Saldo Bank, dan Temuan membaca bukti lokal/cache langsung tanpa antrean tampilan. GET halaman/status tersebut tidak memanggil ensure worker atau memulai analisis AR/AP. Job warm-up dan queue dashboard/display existing dipertahankan untuk kompatibilitas pekerjaan lama serta jalur bank lain; worker tidak menjadi prasyarat menampilkan ketiga halaman ini. Sinkronisasi, parsing, matching dan analisis AR/AP untuk menghasilkan bukti baru tetap menggunakan worker.
+
 Recovery SAP, intake dan parsing terdaftar setiap lima menit. Pemeriksaan enqueue Gmail terdaftar tiap menit ketika sync diaktifkan. Enqueue per mailbox tetap mematuhi readiness, interval dan scope. Matching dapat dipicu oleh publikasi evidence atau tindakan manual. Jadwal polling SAP transaksi mandiri tidak ditemukan.
 
 Worker memakai lock, heartbeat dan kebijakan timeout/retry. Sesuaikan `retry_after` database agar melebihi timeout worker. Proses scheduler harus menunjuk runtime dan database yang sama dengan worker.

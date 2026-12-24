@@ -142,27 +142,25 @@ class BankBalanceConsolidationTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_pending_consolidation_queues_full_work_before_showing_totals_or_export(): void
+    public function test_cold_consolidation_builds_totals_and_export_without_worker_jobs(): void
     {
         Queue::fake();
         config(['queue.default' => 'database']);
         $this->extra();
-        $this->mock(\App\Services\Reconciliation\BankBalanceOverview::class)->shouldNotReceive('read');
-
         $query = ['cutoff' => '2026-11-02', 'currency' => 'IDR'];
         $this->actingAs($this->maker);
-        $page = $this->get(route('dashboard.bank-consolidation', $query));
-        $page->assertOk()->assertDontSee('Unduh CSV');
-        $this->assertNull($page->viewData('model'));
+        $page = $this->get(route('dashboard.bank-consolidation', $query))->assertOk()->assertSee('Unduh CSV');
+        $this->assertSame(2, $page->viewData('model')['account_count']);
+        $this->assertSame('READY', $page->viewData('status'));
         $this->getJson(route('dashboard.bank-consolidation', $query + ['refresh' => 1]))
-            ->assertOk()->assertJsonPath('status', 'PREPARING')
-            ->assertJsonPath('revision', null);
-        $this->get(route('dashboard.bank-consolidation', $query + ['format' => 'csv']))->assertConflict();
-        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class, fn ($job) => $job->kind === 'bank_consolidation');
+            ->assertOk()->assertJsonPath('status', 'READY');
+        $this->get(route('dashboard.bank-consolidation', $query + ['format' => 'csv']))
+            ->assertOk()->assertDownload('faros-bank-consolidation-2026-11-02.csv');
+        Queue::assertNothingPushed();
         Http::assertNothingSent();
     }
 
-    public function test_source_selected_page_and_worker_use_the_same_consolidation_version(): void
+    public function test_source_selected_consolidation_reads_consistent_cold_and_warm_versions(): void
     {
         Queue::fake();
         config(['queue.default' => 'database']);
@@ -176,17 +174,13 @@ class BankBalanceConsolidationTest extends TestCase
             'context_company_id' => $this->company->id,
             'return_page' => 'dashboard-bank',
         ])->assertRedirect(route('dashboard.bank-consolidation'));
-        $this->get(route('dashboard.bank-consolidation', ['cutoff' => '2026-11-02']))->assertOk();
-        $job = Queue::pushed(\App\Jobs\WarmDashboardDisplay::class)->sole();
-
-        // The queued process has neither the browser session nor its financial filters.
-        request()->attributes->remove('faros.context');
-        request()->attributes->remove('faros.scope_financial');
-        $value = app(DashboardDisplayProjection::class)->read(
-            $job->kind, $this->maker, $job->input, prepare: true, expectedScope: $job->version,
-        );
-        $this->assertSame('READY', $value['status']);
-        $this->assertSame(1, $value['data']['account_count']);
+        $url = route('dashboard.bank-consolidation', ['cutoff' => '2026-11-02']);
+        $first = $this->get($url)->assertOk();
+        $second = $this->get($url)->assertOk();
+        $this->assertSame('READY', $first->viewData('status'));
+        $this->assertSame(1, $first->viewData('model')['account_count']);
+        $this->assertSame($first->viewData('revision'), $second->viewData('revision'));
+        Queue::assertNothingPushed();
         Http::assertNothingSent();
     }
 
@@ -232,20 +226,18 @@ class BankBalanceConsolidationTest extends TestCase
     {
         Queue::fake();config(['queue.default'=>'database']);
         $this->extra(['environment'=>'Production']);$this->extra(['currency_code'=>'USD']);
-        $this->mock(BankBalanceConsolidation::class)->makePartial()->shouldNotReceive('build');
         $response=$this->actingAs($this->maker)->get(route('dashboard.bank-consolidation',[
             'company_id'=>$this->company->id,'environment'=>'Testing','cutoff'=>'2026-11-01','currency'=>'IDR']));
-        $response->assertOk()->assertSee('data-d2-company-pending',false)->assertSee($this->company->company_code)
-            ->assertSee('Bukti saldo sedang diperiksa')->assertSee('data-d2-retry',false)
-            ->assertDontSee('0 / 0 rekening tepat cut-off')->assertDontSee('format=csv',false);
-        $this->assertNull($response->viewData('model'));
+        $response->assertOk()->assertSee($this->company->company_code)
+            ->assertDontSee('Bukti saldo sedang diperiksa')->assertDontSee('data-d2-company-pending',false);
+        $this->assertSame('READY', $response->viewData('status'));
+        $this->assertNull($response->viewData('model')['groups']['IDR']['verified']);
         $this->assertMatchesRegularExpression('/Total Rekening Aktif<\/h2><strong>2<\/strong>/', $response->getContent());
-        $response->assertDontSee('0 rekening · dikecualikan dari saldo valid');
         $summary=$response->viewData('accountSummary');
         $this->assertSame(2,(int)$summary->sum('account_count'));
         $this->assertSame(1,(int)$summary->where('currency_code','IDR')->sum('account_count'));
         $this->assertSame([$this->company->id],$summary->pluck('company_id')->unique()->all());
-        Queue::assertPushed(\App\Jobs\WarmDashboardDisplay::class);
+        Queue::assertNothingPushed();
         Http::assertNothingSent();
     }
     public function test_refresh_reports_worker_state_without_returning_financial_payload(): void

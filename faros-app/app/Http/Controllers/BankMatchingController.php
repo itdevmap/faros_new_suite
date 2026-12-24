@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Jobs\WarmBankIssueEvidence;
 use App\Services\Sap\SapLocalCurrency;
 use App\Models\ApprovedStatementSnapshot;
 use App\Models\BankAccount;
@@ -19,7 +18,6 @@ use App\Services\AuditTrailService;
 use App\Services\Reconciliation\BankCommandCenter;
 use App\Services\Reconciliation\BankDocumentIssues;
 use App\Services\Reconciliation\BankMatchingState;
-use App\Services\Reconciliation\DashboardRuntime;
 use App\Services\Reconciliation\MatchingEvidence;
 use App\Services\Reconciliation\ReconciliationTasks;
 use App\Services\Reconciliation\ReconciliationWorkflow;
@@ -42,6 +40,15 @@ class BankMatchingController extends Controller
     }
 
     public function center(Request $r, array $definition, string $tab = 'Command Center', bool $dashboard = false)
+    {
+        if ($dashboard || $tab === 'Selisih & Issue') {
+            return \App\Support\InlineDisplayRead::run(fn () => $this->renderCenter($r, $definition, $tab, $dashboard));
+        }
+
+        return $this->renderCenter($r, $definition, $tab, $dashboard);
+    }
+
+    private function renderCenter(Request $r, array $definition, string $tab, bool $dashboard)
     {
         abort_unless(config('v2.command_center'), 404);
         $centerInput=$r->query();
@@ -167,45 +174,14 @@ class BankMatchingController extends Controller
             'period_end' => $until,
             'invoice_module' => $invoiceModule,
         ];
-        $job = new WarmBankIssueEvidence($request->user()->id, $account->id, $snapshot->id, $from, $until, $invoiceModule);
-        $pending = fn () => $scope + [
-            'snapshot' => $snapshot,
-            'reloadUrl' => route('workspace.show', ['module' => 'bank'] + $query + $filters).'#selisih-bank-sap',
-        ];
         try {
-            $preparing = config('v2.bank_async_display') && $job->isPreparing();
             $findings = app(BankDocumentIssues::class)->displayInvoiceLinks(
                 $request->user(), $account, $snapshot, $from, $until, $invoiceModule,
-                deferEvidence: (bool) config('v2.bank_async_display'),
-                cacheOnly: $preparing,
+                deferEvidence: false,
+                cacheOnly: false,
             );
-            if ($findings === null) {
-                return $pending();
-            }
         } catch (DomainException $error) {
-            if ($error->getMessage() !== BankDocumentIssues::EVIDENCE_PENDING) {
-                return $scope + ['message' => OperationMessage::forCode($error->getMessage())];
-            }
-
-            $messageCode = $job->preparationError();
-            if ($messageCode !== null || config('queue.default') !== 'database') {
-                return $scope + ['message' => OperationMessage::forCode($messageCode ?? 'BANK_ISSUE_PREPARATION_FAILED')];
-            }
-
-            try {
-                if ($job->markQueued()) {
-                    $runtime = app(DashboardRuntime::class);
-                    dispatch($job)->onQueue($runtime->findingsQueue())->afterCommit();
-                    $runtime->ensure();
-                }
-            } catch (\Throwable) {
-                $job->clearPreparation();
-                report(new \RuntimeException('BANK_ISSUE_PREPARATION_FAILED'));
-
-                return $scope + ['message' => OperationMessage::forCode('BANK_ISSUE_PREPARATION_FAILED')];
-            }
-
-            return $pending();
+            return $scope + ['message' => OperationMessage::forCode($error->getMessage())];
         }
         $items = $findings['items'];
         if ($selectedTransaction) {

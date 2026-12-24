@@ -59,7 +59,7 @@ class DashboardSharedResultsVersionTest extends TestCase
                 }
                 $previous[$kind] = $version;
             }
-            $this->assertTrue(collect($queries)->contains(fn ($sql) => str_contains($sql, $module.'_logical_document_results')));
+            $this->assertTrue(collect($queries)->contains(fn ($sql) => str_contains($sql, $module.'_analysis_row_links')));
             $this->assertFalse(collect($queries)->contains(fn ($sql) => str_contains($sql, 'force index ('.$module.'_doc_identity)')));
         }
         $this->give($this->maker, 'finance_accounting_manager');

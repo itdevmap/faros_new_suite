@@ -44,7 +44,7 @@ $overdueNote = trim(($overduePartial ? 'Subtotal diketahui. ' : '')
         $summary['due_soon_count'] ? $summary['due_soon_count'].' jatuh tempo dalam 7 hari' : null,
     ])));
 @endphp
-<link rel="stylesheet" href="{{ asset('css/ar-workspace.css') }}?v={{ filemtime(public_path('css/ar-workspace.css')) }}">
+<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/ar-workspace.css') }}">
 <div class="ar-v2-workspace ar-panel-layout" data-ar-tab="{{ $tab }}" data-ar-workspace data-canonical-page="ar" data-page-contract="faros.ar.v2">
 <section class="v3-page-header ar-heading"><span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="users" :size="32"/></span><div class="v3-heading-copy"><h1>Rekonsiliasi AR</h1><x-ui.workspace-heading-info><small class="ar-heading-context">{{ $environment }} · {{ $verifiedSourceCount ?? count($runs) }}/{{ $sources->count() }} sumber dianalisis · Cut-off {{ $cutoff }} · {{ $currency }}</small></x-ui.workspace-heading-info></div><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang AR"><x-ui.icon name="sync" :size="18"/></button></section>
 @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif

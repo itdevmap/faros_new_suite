@@ -1,0 +1,290 @@
+[
+    {
+        "module": "ar",
+        "kind": "view",
+        "pass": 0,
+        "ms": 1297.31,
+        "rows": 2369,
+        "parity": true
+    },
+    {
+        "module": "ar",
+        "kind": "bounded",
+        "pass": 0,
+        "ms": 291.65,
+        "rows": 2369,
+        "parity": true
+    },
+    {
+        "module": "ar",
+        "kind": "view",
+        "pass": 1,
+        "ms": 73.95,
+        "rows": 2369,
+        "parity": true
+    },
+    {
+        "module": "ar",
+        "kind": "bounded",
+        "pass": 1,
+        "ms": 68.95,
+        "rows": 2369,
+        "parity": true
+    },
+    {
+        "module": "ar",
+        "kind": "view",
+        "pass": 2,
+        "ms": 74.22,
+        "rows": 2369,
+        "parity": true
+    },
+    {
+        "module": "ar",
+        "kind": "bounded",
+        "pass": 2,
+        "ms": 70.77,
+        "rows": 2369,
+        "parity": true
+    },
+    {
+        "module": "ar",
+        "kind": "bounded_plan",
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "PRIMARY",
+                "table": "<derived2>",
+                "type": "ALL",
+                "key": null,
+                "rows": "45075",
+                "Extra": "Using filesort"
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "l",
+                "type": "range",
+                "key": "PRIMARY",
+                "rows": "3",
+                "Extra": "Using where"
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "s",
+                "type": "eq_ref",
+                "key": "PRIMARY",
+                "rows": "1",
+                "Extra": ""
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "context",
+                "type": "eq_ref",
+                "key": "PRIMARY",
+                "rows": "1",
+                "Extra": ""
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "origin",
+                "type": "ref",
+                "key": "ar_analysis_runs_company_id_foreign",
+                "rows": "6",
+                "Extra": "Using where"
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "j",
+                "type": "ALL",
+                "key": null,
+                "rows": "40",
+                "Extra": "Table function: json_table; Using where"
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "<derived3>",
+                "type": "ref",
+                "key": "key0",
+                "rows": "58",
+                "Extra": "Using where"
+            },
+            {
+                "id": 3,
+                "select_type": "DERIVED",
+                "table": "ar_document_results",
+                "type": "index",
+                "key": "ar_doc_identity",
+                "rows": "5822",
+                "Extra": "Using index"
+            },
+            {
+                "id": 4,
+                "select_type": "UNION",
+                "table": "r",
+                "type": "range",
+                "key": "ar_doc_identity",
+                "rows": "3157",
+                "Extra": "Using where; Using index"
+            },
+            {
+                "id": 5,
+                "select_type": "MATERIALIZED",
+                "table": "legacy_link",
+                "type": "index",
+                "key": "ar_analysis_row_links_row_set_id_foreign",
+                "rows": "3",
+                "Extra": "Using index"
+            }
+        ]
+    },
+    {
+        "module": "ap",
+        "kind": "view",
+        "pass": 0,
+        "ms": 674,
+        "rows": 551,
+        "parity": true
+    },
+    {
+        "module": "ap",
+        "kind": "bounded",
+        "pass": 0,
+        "ms": 53.96,
+        "rows": 551,
+        "parity": true
+    },
+    {
+        "module": "ap",
+        "kind": "view",
+        "pass": 1,
+        "ms": 27.66,
+        "rows": 551,
+        "parity": true
+    },
+    {
+        "module": "ap",
+        "kind": "bounded",
+        "pass": 1,
+        "ms": 13.65,
+        "rows": 551,
+        "parity": true
+    },
+    {
+        "module": "ap",
+        "kind": "view",
+        "pass": 2,
+        "ms": 28.17,
+        "rows": 551,
+        "parity": true
+    },
+    {
+        "module": "ap",
+        "kind": "bounded",
+        "pass": 2,
+        "ms": 14.78,
+        "rows": 551,
+        "parity": true
+    },
+    {
+        "module": "ap",
+        "kind": "bounded_plan",
+        "plan": [
+            {
+                "id": 1,
+                "select_type": "PRIMARY",
+                "table": "<derived2>",
+                "type": "ALL",
+                "key": null,
+                "rows": "18309",
+                "Extra": "Using filesort"
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "l",
+                "type": "range",
+                "key": "PRIMARY",
+                "rows": "3",
+                "Extra": "Using where"
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "s",
+                "type": "eq_ref",
+                "key": "PRIMARY",
+                "rows": "1",
+                "Extra": ""
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "context",
+                "type": "eq_ref",
+                "key": "PRIMARY",
+                "rows": "1",
+                "Extra": ""
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "origin",
+                "type": "ref",
+                "key": "ap_analysis_runs_company_id_foreign",
+                "rows": "6",
+                "Extra": "Using where"
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "j",
+                "type": "ALL",
+                "key": null,
+                "rows": "40",
+                "Extra": "Table function: json_table; Using where"
+            },
+            {
+                "id": 2,
+                "select_type": "DERIVED",
+                "table": "<derived3>",
+                "type": "ref",
+                "key": "key0",
+                "rows": "24",
+                "Extra": "Using where"
+            },
+            {
+                "id": 3,
+                "select_type": "DERIVED",
+                "table": "ap_document_results",
+                "type": "index",
+                "key": "ap_doc_identity",
+                "rows": "2488",
+                "Extra": "Using index"
+            },
+            {
+                "id": 4,
+                "select_type": "UNION",
+                "table": "r",
+                "type": "range",
+                "key": "ap_doc_identity",
+                "rows": "396",
+                "Extra": "Using where; Using index"
+            },
+            {
+                "id": 5,
+                "select_type": "MATERIALIZED",
+                "table": "legacy_link",
+                "type": "index",
+                "key": "ap_analysis_row_links_row_set_id_foreign",
+                "rows": "3",
+                "Extra": "Using index"
+            }
+        ]
+    }
+]

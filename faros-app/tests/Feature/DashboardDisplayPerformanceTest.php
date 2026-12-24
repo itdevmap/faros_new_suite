@@ -53,16 +53,20 @@ class DashboardDisplayPerformanceTest extends TestCase
         $this->assertSame($expected,$reader->read($this->maker,$this->input()));
     }
 
-    public function test_unsigned_result_index_change_cannot_reuse_old_amount(): void
+    public function test_sealed_result_index_rejects_unsigned_changes_and_keeps_verified_amount(): void
     {
         $run=$this->analyze();$projection=app(DashboardDisplayProjection::class);
         $old=$projection->read('portfolio',$this->maker,$this->input(),true);$this->assertSame('100000.0000',$old['data']['ar']['display_amount']);
-        try { ArDocumentResult::where('ar_analysis_run_id',$run->id)->where('family','Invoices')->update(['open_amount'=>'1.0000']);$this->fail('SQL immutability guard must refuse index updates'); }
+        // Eloquent uses the logical view after shared-record migration. Exercise
+        // the physical immutable rows and sealed membership instead of editing that view.
+        try { DB::table('ar_document_results')->where('ar_analysis_run_id',$run->id)->where('family','Invoices')->update(['open_amount'=>'1.0000']);$this->fail('SQL immutability guard must refuse index updates'); }
         catch (\Illuminate\Database\QueryException $e) { $this->assertSame('45000',$e->errorInfo[0]); }
         $row=(array)DB::table('ar_document_results')->where('ar_analysis_run_id',$run->id)->where('family','Invoices')->first();
-        $row['id']=(string)Str::uuid();$row['source_key']='999999';DB::table('ar_document_results')->insert($row);
+        $row['id']=(string)Str::uuid();$row['source_key']='999999';
+        try { DB::table('ar_document_results')->insert($row);$this->fail('Sealed publication must refuse extra rows'); }
+        catch (\Illuminate\Database\QueryException $e) { $this->assertSame('45000',$e->errorInfo[0]); }
         $new=$projection->read('portfolio',$this->maker,$this->input(),true);
-        $this->assertNotSame($old['scope'],$new['scope']);$this->assertNull($new['data']['ar']['display_amount']);$this->assertContains('ANALYSIS_UNVERIFIED',$new['data']['ar']['issues']);
+        $this->assertSame($old['scope'],$new['scope']);$this->assertSame('100000.0000',$new['data']['ar']['display_amount']);
     }
 
     public function test_new_pending_analysis_invalidates_completed_display_and_never_falls_back(): void
@@ -91,20 +95,20 @@ class DashboardDisplayPerformanceTest extends TestCase
         $next=$projection->read('portfolio',$this->maker,$this->input());$this->assertSame('PREPARING',$next['status']);$this->assertNull($next['data']);
     }
 
-    public function test_financial_dashboard_get_never_runs_heavy_calculation_on_cold_cache(): void
+    public function test_financial_dashboard_get_builds_a_cold_display_without_worker_jobs(): void
     {
-        $this->analyze();$this->partialMock(ManagementReports::class)->shouldNotReceive('calculate');
+        $this->analyze();
         $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id])->assertRedirect();
         $before=$this->financeCounts();
-        $response=$this->get('/dashboard?mode=operational&monitoring=0')->assertOk()->assertSee('data-dashboard-display-pending',false)->assertSee('data-dashboard-display-message',false);
-        $this->assertSame('PREPARING',$response->viewData('dashboardDisplay')['status']);
+        $response=$this->get('/dashboard?mode=operational&monitoring=0')->assertOk()->assertDontSee('data-dashboard-display-pending',false);
+        $this->assertSame('READY',$response->viewData('dashboardDisplay')['status']);
         $response->assertDontSee('Coba periksa kembali')->assertDontSee('Ringkasan parsial')->assertDontSee('Lihat Semua (0)');
-        $priorityQueue = app(\App\Services\Reconciliation\DashboardRuntime::class)->queues()[0];
-        $this->assertNull($response->viewData('analysis'));Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='financial'&&$job->queue===$priorityQueue);
-        Queue::assertPushed(WarmDashboardDisplay::class,fn($job)=>$job->kind==='components'&&$job->queue===app(\App\Services\Reconciliation\DashboardRuntime::class)->summaryQueue());
+        $this->assertNotNull($response->viewData('analysis'));
+        Queue::assertNotPushed(WarmDashboardDisplay::class);
+        Queue::assertNotPushed(\App\Jobs\WarmBankWorkspaceProjection::class);
         $this->assertSame($before,$this->financeCounts());
 
-        $this->getJson('/dashboard?display_status=1&summary_only=1')->assertOk()->assertJson(['status' => 'PREPARING']);
+        $this->getJson('/dashboard?display_status=1&summary_only=1')->assertOk()->assertJson(['status' => 'READY']);
     }
 
     public function test_worker_required_does_not_synchronously_fall_back(): void
@@ -131,7 +135,7 @@ class DashboardDisplayPerformanceTest extends TestCase
         Queue::assertPushed(WarmDashboardDisplay::class, fn ($job) => $job->kind === 'financial');
     }
 
-    public function test_financial_dashboard_worker_preserves_the_selected_source_and_does_not_start_new_analysis(): void
+    public function test_inline_financial_dashboard_preserves_the_selected_source_and_does_not_start_new_analysis(): void
     {
         config(['v2.dashboard_async_display' => false, 'v2.financial_dashboard_async_display' => true]);
         $otherSource = $this->source->replicate();
@@ -142,18 +146,10 @@ class DashboardDisplayPerformanceTest extends TestCase
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
         $url = '/dashboard?cutoff=2026-11-02';
 
-        $this->get($url)->assertOk()->assertSee('data-dashboard-display-pending', false);
-        $job = Queue::pushed(WarmDashboardDisplay::class, fn ($job) => $job->kind === 'financial')->sole();
-        $this->assertSame($this->source->id, $job->workspaceScope['source_id']);
-        request()->attributes->remove('faros.context');
-        request()->attributes->remove('faros.scope_financial');
-        $job->handle();
-        $this->assertFalse(request()->attributes->has('faros.context'));
-        $this->assertFalse(request()->attributes->has('faros.scope_financial'));
-
         $dashboard = $this->get($url)->assertOk()->viewData('dashboardDisplay');
         $this->assertSame('READY', $dashboard['status']);
         $this->assertSame([$this->source->id], array_column($dashboard['data']['analysis']['banks'], 'source_id'));
+        Queue::assertNotPushed(WarmDashboardDisplay::class);
         Queue::assertNotPushed(\App\Jobs\AnalyzeReceivables::class);
     }
 

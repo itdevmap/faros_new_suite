@@ -1,0 +1,2160 @@
+{
+    "stage": "explain",
+    "remote_database": true,
+    "provenance": "Existing authorized scope. DB READ ONLY. Audit append, queue and worker launch suppressed only in profiler. Isolated temporary presentation cache. No external HTTP.",
+    "samples": [
+        {
+            "module": "dashboard",
+            "tab": null,
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 20524.28,
+            "render_ms": 3538.76,
+            "wall_ms": 24113.48,
+            "html_bytes": 41884,
+            "phase": "ready",
+            "stats": {
+                "queries": 604,
+                "query_ms": 15033.329999999996,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 1.11
+                    },
+                    "permissions": {
+                        "queries": 34,
+                        "ms": 33.33
+                    },
+                    "companies": {
+                        "queries": 6,
+                        "ms": 4.53
+                    },
+                    "sap_data_sources": {
+                        "queries": 55,
+                        "ms": 43.989999999999995
+                    },
+                    "user_company_access": {
+                        "queries": 15,
+                        "ms": 15.04
+                    },
+                    "information_schema": {
+                        "queries": 1,
+                        "ms": 5.42
+                    },
+                    "migrations": {
+                        "queries": 4,
+                        "ms": 3.0599999999999996
+                    },
+                    "reconciliation_snapshots": {
+                        "queries": 2,
+                        "ms": 22.89
+                    },
+                    "holding_payment_links": {
+                        "queries": 2,
+                        "ms": 17.54
+                    },
+                    "reconciliation_cases": {
+                        "queries": 3,
+                        "ms": 32.73
+                    },
+                    "cash_workflows": {
+                        "queries": 2,
+                        "ms": 39.6
+                    },
+                    "sap_snapshots": {
+                        "queries": 8,
+                        "ms": 8.09
+                    },
+                    "sap_sync_runs": {
+                        "queries": 14,
+                        "ms": 14.39
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 1.4
+                    },
+                    "ar_analysis_runs": {
+                        "queries": 3,
+                        "ms": 92.14
+                    },
+                    "audit_events": {
+                        "queries": 80,
+                        "ms": 3899.259999999998
+                    },
+                    "ar_logical_document_results": {
+                        "queries": 1,
+                        "ms": 302.2
+                    },
+                    "ap_analysis_runs": {
+                        "queries": 3,
+                        "ms": 69.16999999999999
+                    },
+                    "ap_logical_document_results": {
+                        "queries": 1,
+                        "ms": 28.64
+                    },
+                    "bank_accounts": {
+                        "queries": 42,
+                        "ms": 62.000000000000014
+                    },
+                    "bank_transactions": {
+                        "queries": 15,
+                        "ms": 80.87000000000003
+                    },
+                    "bank_statements": {
+                        "queries": 6,
+                        "ms": 37.51
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 29,
+                        "ms": 87.59000000000002
+                    },
+                    "bank_allocations": {
+                        "queries": 3,
+                        "ms": 24.52
+                    },
+                    "bank_transfer_legs": {
+                        "queries": 1,
+                        "ms": 0.81
+                    },
+                    "cash_snapshots": {
+                        "queries": 34,
+                        "ms": 102.49000000000001
+                    },
+                    "cash_plan_lines": {
+                        "queries": 1,
+                        "ms": 0.77
+                    },
+                    "cash_actual_classifications": {
+                        "queries": 1,
+                        "ms": 0.89
+                    },
+                    "ar_settlements": {
+                        "queries": 1,
+                        "ms": 21.74
+                    },
+                    "ap_settlements": {
+                        "queries": 1,
+                        "ms": 1.62
+                    },
+                    "ar_allocation_claims": {
+                        "queries": 1,
+                        "ms": 0.9
+                    },
+                    "ap_allocation_claims": {
+                        "queries": 1,
+                        "ms": 0.65
+                    },
+                    "bank_match_current": {
+                        "queries": 3,
+                        "ms": 51.53
+                    },
+                    "bank_match_results": {
+                        "queries": 1,
+                        "ms": 317.93
+                    },
+                    "bank_matching_runs": {
+                        "queries": 1,
+                        "ms": 83.33
+                    },
+                    "statement_imports": {
+                        "queries": 7,
+                        "ms": 84.13
+                    },
+                    "statement_parse_runs": {
+                        "queries": 6,
+                        "ms": 82.36999999999999
+                    },
+                    "statement_corrections": {
+                        "queries": 6,
+                        "ms": 21.880000000000003
+                    },
+                    "statement_expectation_rules": {
+                        "queries": 1,
+                        "ms": 0.88
+                    },
+                    "approval_workflows": {
+                        "queries": 1,
+                        "ms": 39.16
+                    },
+                    "approval_workflow_versions": {
+                        "queries": 1,
+                        "ms": 10.95
+                    },
+                    "approval_steps": {
+                        "queries": 1,
+                        "ms": 1.14
+                    },
+                    "approval_policy_bindings": {
+                        "queries": 1,
+                        "ms": 15.44
+                    },
+                    "statement_transaction_links": {
+                        "queries": 1,
+                        "ms": 48.38
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 15,
+                        "ms": 7829.410000000001
+                    },
+                    "sap_snapshot_rows": {
+                        "queries": 62,
+                        "ms": 111.58
+                    },
+                    "evidence_payload_versions": {
+                        "queries": 124,
+                        "ms": 1277.7
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.63
+                    }
+                }
+            }
+        },
+        {
+            "module": "dashboard",
+            "tab": null,
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 2544.87,
+            "render_ms": 58.3,
+            "wall_ms": 2607.23,
+            "html_bytes": 41884,
+            "phase": "ready",
+            "stats": {
+                "queries": 99,
+                "query_ms": 2429.7900000000004,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.57
+                    },
+                    "permissions": {
+                        "queries": 23,
+                        "ms": 19.3
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.6700000000000004
+                    },
+                    "sap_data_sources": {
+                        "queries": 4,
+                        "ms": 2.6799999999999997
+                    },
+                    "user_company_access": {
+                        "queries": 14,
+                        "ms": 11.919999999999998
+                    },
+                    "information_schema": {
+                        "queries": 1,
+                        "ms": 5.26
+                    },
+                    "migrations": {
+                        "queries": 2,
+                        "ms": 1.71
+                    },
+                    "reconciliation_snapshots": {
+                        "queries": 2,
+                        "ms": 2.09
+                    },
+                    "holding_payment_links": {
+                        "queries": 2,
+                        "ms": 17.950000000000003
+                    },
+                    "reconciliation_cases": {
+                        "queries": 2,
+                        "ms": 14.770000000000001
+                    },
+                    "cash_workflows": {
+                        "queries": 2,
+                        "ms": 1.51
+                    },
+                    "sap_snapshots": {
+                        "queries": 2,
+                        "ms": 1.4
+                    },
+                    "sap_sync_runs": {
+                        "queries": 1,
+                        "ms": 0.65
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.65
+                    },
+                    "ar_analysis_runs": {
+                        "queries": 3,
+                        "ms": 80.33
+                    },
+                    "audit_events": {
+                        "queries": 4,
+                        "ms": 1408.99
+                    },
+                    "ar_logical_document_results": {
+                        "queries": 1,
+                        "ms": 291.28
+                    },
+                    "ap_analysis_runs": {
+                        "queries": 3,
+                        "ms": 70.97
+                    },
+                    "ap_logical_document_results": {
+                        "queries": 1,
+                        "ms": 28.02
+                    },
+                    "bank_accounts": {
+                        "queries": 1,
+                        "ms": 4.68
+                    },
+                    "bank_transactions": {
+                        "queries": 1,
+                        "ms": 2.57
+                    },
+                    "bank_statements": {
+                        "queries": 1,
+                        "ms": 1.26
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 1,
+                        "ms": 0.88
+                    },
+                    "bank_allocations": {
+                        "queries": 1,
+                        "ms": 0.73
+                    },
+                    "bank_transfer_legs": {
+                        "queries": 1,
+                        "ms": 0.7
+                    },
+                    "cash_snapshots": {
+                        "queries": 1,
+                        "ms": 22.75
+                    },
+                    "cash_plan_lines": {
+                        "queries": 1,
+                        "ms": 0.99
+                    },
+                    "cash_actual_classifications": {
+                        "queries": 1,
+                        "ms": 20.49
+                    },
+                    "ar_settlements": {
+                        "queries": 1,
+                        "ms": 13.54
+                    },
+                    "ap_settlements": {
+                        "queries": 1,
+                        "ms": 6.53
+                    },
+                    "ar_allocation_claims": {
+                        "queries": 1,
+                        "ms": 0.67
+                    },
+                    "ap_allocation_claims": {
+                        "queries": 1,
+                        "ms": 0.92
+                    },
+                    "bank_match_current": {
+                        "queries": 1,
+                        "ms": 1.89
+                    },
+                    "bank_match_results": {
+                        "queries": 1,
+                        "ms": 270.91
+                    },
+                    "bank_matching_runs": {
+                        "queries": 1,
+                        "ms": 65.53
+                    },
+                    "statement_imports": {
+                        "queries": 2,
+                        "ms": 12.139999999999999
+                    },
+                    "statement_parse_runs": {
+                        "queries": 1,
+                        "ms": 12.86
+                    },
+                    "statement_corrections": {
+                        "queries": 1,
+                        "ms": 0.9
+                    },
+                    "statement_expectation_rules": {
+                        "queries": 1,
+                        "ms": 0.82
+                    },
+                    "approval_workflows": {
+                        "queries": 1,
+                        "ms": 11.76
+                    },
+                    "approval_workflow_versions": {
+                        "queries": 1,
+                        "ms": 10.98
+                    },
+                    "approval_steps": {
+                        "queries": 1,
+                        "ms": 1.19
+                    },
+                    "approval_policy_bindings": {
+                        "queries": 1,
+                        "ms": 0.75
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.63
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Matching",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 9282.21,
+            "render_ms": 5099.39,
+            "wall_ms": 14386.41,
+            "html_bytes": 81174,
+            "phase": "preparing",
+            "stats": {
+                "queries": 200,
+                "query_ms": 8968.7,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.59
+                    },
+                    "permissions": {
+                        "queries": 38,
+                        "ms": 33.449999999999996
+                    },
+                    "companies": {
+                        "queries": 3,
+                        "ms": 2.2600000000000002
+                    },
+                    "sap_data_sources": {
+                        "queries": 6,
+                        "ms": 5.73
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 11.440000000000001
+                    },
+                    "bank_accounts": {
+                        "queries": 12,
+                        "ms": 20.639999999999997
+                    },
+                    "audit_events": {
+                        "queries": 46,
+                        "ms": 772.7499999999998
+                    },
+                    "sap_snapshots": {
+                        "queries": 6,
+                        "ms": 8.09
+                    },
+                    "bank_transactions": {
+                        "queries": 4,
+                        "ms": 19.570000000000004
+                    },
+                    "sap_sync_runs": {
+                        "queries": 7,
+                        "ms": 8.17
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 8,
+                        "ms": 15.589999999999996
+                    },
+                    "bank_statements": {
+                        "queries": 2,
+                        "ms": 2.32
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 1.15
+                    },
+                    "statement_parse_runs": {
+                        "queries": 1,
+                        "ms": 2.07
+                    },
+                    "statement_corrections": {
+                        "queries": 1,
+                        "ms": 0.67
+                    },
+                    "statement_transaction_links": {
+                        "queries": 1,
+                        "ms": 49.35
+                    },
+                    "bank_match_current": {
+                        "queries": 2,
+                        "ms": 11.63
+                    },
+                    "bank_match_results": {
+                        "queries": 3,
+                        "ms": 126
+                    },
+                    "bank_match_candidate_links": {
+                        "queries": 15,
+                        "ms": 108.78000000000002
+                    },
+                    "bank_matching_runs": {
+                        "queries": 4,
+                        "ms": 30.38
+                    },
+                    "reconciliation_cases": {
+                        "queries": 2,
+                        "ms": 10.6
+                    },
+                    "bank_allocation_reservations": {
+                        "queries": 3,
+                        "ms": 107.58
+                    },
+                    "bank_allocations": {
+                        "queries": 5,
+                        "ms": 6.889999999999999
+                    },
+                    "migrations": {
+                        "queries": 3,
+                        "ms": 2.51
+                    },
+                    "bank_logical_match_candidates": {
+                        "queries": 2,
+                        "ms": 7222.47
+                    },
+                    "evidence_payload_versions": {
+                        "queries": 4,
+                        "ms": 133.72
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 4,
+                        "ms": 177.64999999999998
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.56
+                    },
+                    "reconciliation_tasks": {
+                        "queries": 1,
+                        "ms": 75.51
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.58
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Matching",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 963.52,
+            "render_ms": 125.77,
+            "wall_ms": 1093.69,
+            "html_bytes": 81174,
+            "phase": "preparing",
+            "stats": {
+                "queries": 200,
+                "query_ms": 849.4399999999997,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.58
+                    },
+                    "permissions": {
+                        "queries": 38,
+                        "ms": 29.580000000000002
+                    },
+                    "companies": {
+                        "queries": 3,
+                        "ms": 1.9300000000000002
+                    },
+                    "sap_data_sources": {
+                        "queries": 6,
+                        "ms": 4.77
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.65
+                    },
+                    "bank_accounts": {
+                        "queries": 12,
+                        "ms": 10.24
+                    },
+                    "audit_events": {
+                        "queries": 46,
+                        "ms": 255.18
+                    },
+                    "sap_snapshots": {
+                        "queries": 6,
+                        "ms": 5.870000000000001
+                    },
+                    "bank_transactions": {
+                        "queries": 4,
+                        "ms": 4.050000000000001
+                    },
+                    "sap_sync_runs": {
+                        "queries": 7,
+                        "ms": 6.51
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 8,
+                        "ms": 10.67
+                    },
+                    "bank_statements": {
+                        "queries": 2,
+                        "ms": 2.37
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 1.13
+                    },
+                    "statement_parse_runs": {
+                        "queries": 1,
+                        "ms": 2.48
+                    },
+                    "statement_corrections": {
+                        "queries": 1,
+                        "ms": 0.67
+                    },
+                    "statement_transaction_links": {
+                        "queries": 1,
+                        "ms": 54.61
+                    },
+                    "bank_match_current": {
+                        "queries": 2,
+                        "ms": 3.24
+                    },
+                    "bank_match_results": {
+                        "queries": 3,
+                        "ms": 5.23
+                    },
+                    "bank_match_candidate_links": {
+                        "queries": 15,
+                        "ms": 107.52
+                    },
+                    "bank_matching_runs": {
+                        "queries": 4,
+                        "ms": 4.4399999999999995
+                    },
+                    "reconciliation_cases": {
+                        "queries": 2,
+                        "ms": 1.9000000000000001
+                    },
+                    "bank_allocation_reservations": {
+                        "queries": 3,
+                        "ms": 39.13
+                    },
+                    "bank_allocations": {
+                        "queries": 5,
+                        "ms": 30.95
+                    },
+                    "migrations": {
+                        "queries": 3,
+                        "ms": 2.5
+                    },
+                    "bank_logical_match_candidates": {
+                        "queries": 2,
+                        "ms": 225.28
+                    },
+                    "evidence_payload_versions": {
+                        "queries": 4,
+                        "ms": 4.66
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 4,
+                        "ms": 19.96
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 0.85
+                    },
+                    "reconciliation_tasks": {
+                        "queries": 1,
+                        "ms": 1.69
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.8
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Selisih & Issue",
+            "pass": 0,
+            "status": 200,
+            "controller_ms": 25687.58,
+            "render_ms": 558.3,
+            "wall_ms": 26251.59,
+            "html_bytes": 30473,
+            "phase": "ready",
+            "stats": {
+                "queries": 371,
+                "query_ms": 23225.760000000017,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.6
+                    },
+                    "permissions": {
+                        "queries": 30,
+                        "ms": 57.24999999999999
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 30.21
+                    },
+                    "sap_data_sources": {
+                        "queries": 6,
+                        "ms": 11.950000000000001
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.47
+                    },
+                    "bank_accounts": {
+                        "queries": 11,
+                        "ms": 9.57
+                    },
+                    "audit_events": {
+                        "queries": 50,
+                        "ms": 537.4300000000001
+                    },
+                    "sap_snapshots": {
+                        "queries": 8,
+                        "ms": 7.91
+                    },
+                    "sap_sync_runs": {
+                        "queries": 17,
+                        "ms": 15.94
+                    },
+                    "migrations": {
+                        "queries": 3,
+                        "ms": 3.1100000000000003
+                    },
+                    "evidence_read_generations": {
+                        "queries": 2,
+                        "ms": 23.54
+                    },
+                    "approved_statement_snapshots": {
+                        "queries": 2,
+                        "ms": 3.34
+                    },
+                    "bank_statements": {
+                        "queries": 2,
+                        "ms": 3.19
+                    },
+                    "statement_imports": {
+                        "queries": 1,
+                        "ms": 1.25
+                    },
+                    "statement_parse_runs": {
+                        "queries": 1,
+                        "ms": 2.03
+                    },
+                    "statement_corrections": {
+                        "queries": 1,
+                        "ms": 0.74
+                    },
+                    "statement_transaction_links": {
+                        "queries": 2,
+                        "ms": 2.06
+                    },
+                    "bank_transactions": {
+                        "queries": 1,
+                        "ms": 2.52
+                    },
+                    "bank_allocations": {
+                        "queries": 2,
+                        "ms": 24.08
+                    },
+                    "bank_match_current": {
+                        "queries": 1,
+                        "ms": 2.4
+                    },
+                    "bank_match_results": {
+                        "queries": 1,
+                        "ms": 3.47
+                    },
+                    "bank_matching_runs": {
+                        "queries": 1,
+                        "ms": 1.22
+                    },
+                    "bank_match_candidate_links": {
+                        "queries": 109,
+                        "ms": 94.03999999999995
+                    },
+                    "bank_allocation_reservations": {
+                        "queries": 1,
+                        "ms": 77.95
+                    },
+                    "sap_snapshot_row_links": {
+                        "queries": 17,
+                        "ms": 17256.609999999997
+                    },
+                    "sap_snapshot_rows": {
+                        "queries": 27,
+                        "ms": 64.99
+                    },
+                    "evidence_payload_versions": {
+                        "queries": 54,
+                        "ms": 1157.91
+                    },
+                    "ar_logical_document_results": {
+                        "queries": 1,
+                        "ms": 3182.41
+                    },
+                    "ap_logical_document_results": {
+                        "queries": 1,
+                        "ms": 636.97
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.6
+                    }
+                }
+            }
+        },
+        {
+            "module": "bank",
+            "tab": "Selisih & Issue",
+            "pass": 1,
+            "status": 200,
+            "controller_ms": 422.21,
+            "render_ms": 59.79,
+            "wall_ms": 486,
+            "html_bytes": 30473,
+            "phase": "ready",
+            "stats": {
+                "queries": 60,
+                "query_ms": 439.5899999999999,
+                "tables": {
+                    "other": {
+                        "queries": 1,
+                        "ms": 0.59
+                    },
+                    "permissions": {
+                        "queries": 23,
+                        "ms": 18.06
+                    },
+                    "companies": {
+                        "queries": 4,
+                        "ms": 2.93
+                    },
+                    "sap_data_sources": {
+                        "queries": 3,
+                        "ms": 2.29
+                    },
+                    "user_company_access": {
+                        "queries": 13,
+                        "ms": 10.94
+                    },
+                    "bank_accounts": {
+                        "queries": 3,
+                        "ms": 17.13
+                    },
+                    "audit_events": {
+                        "queries": 7,
+                        "ms": 348.19
+                    },
+                    "sap_snapshots": {
+                        "queries": 1,
+                        "ms": 0.98
+                    },
+                    "sap_sync_runs": {
+                        "queries": 2,
+                        "ms": 1.8800000000000001
+                    },
+                    "migrations": {
+                        "queries": 1,
+                        "ms": 1.04
+                    },
+                    "evidence_read_generations": {
+                        "queries": 1,
+                        "ms": 34.89
+                    },
+                    "users": {
+                        "queries": 1,
+                        "ms": 0.67
+                    }
+                }
+            }
+        }
+    ],
+    "plans": [
+        {
+            "id": "fa03a42baf3496472eaaf3ec9c46a67e52348e8e3ceccce62c86e1bc40f87823",
+            "ms": 17216.94,
+            "sql_shape": "select sap_snapshot_rows.object_type, SUM(CASE WHEN sap_snapshot_rows.payload LIKE '?' THEN COALESCE(evidence_payload_size.plain_bytes * 2 + 512,2147483647) ELSE (CASE WHEN sap_snapshot_rows.payload LIKE '?' THEN CASE WHEN SUBSTRING_INDEX(SUBSTRING_INDEX(sap_snapshot_rows.payload, '?', 3), '?', -1) REGEXP '?' AND CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(sap_snapshot_rows.payload, '?', 3), '?', -1) AS UNSIGNED) <= 20971520 THEN CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(sap_snapshot_rows.payload, '?', 3), '?', -1) AS UNSIGNED) * 2 + 512 ELSE 2147483647 END ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END) END) AS encrypted_bytes, MAX(CASE WHEN sap_snapshot_rows.payload LIKE '?' THEN COALESCE(evidence_payload_size.plain_bytes * 2 + 512,2147483647) ELSE (CASE WHEN sap_snapshot_rows.payload LIKE '?' THEN CASE WHEN SUBSTRING_INDEX(SUBSTRING_INDEX(sap_snapshot_rows.payload, '?', 3), '?', -1) REGEXP '?' AND CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(sap_snapshot_rows.payload, '?', 3), '?', -1) AS UNSIGNED) <= 20971520 THEN CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(sap_snapshot_rows.payload, '?', 3), '?', -1) AS UNSIGNED) * 2 + 512 ELSE 2147483647 END ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END) END) AS largest, MAX(CASE WHEN sap_snapshot_rows.payload LIKE '?' THEN COALESCE(OCTET_LENGTH(evidence_payload_size.payload),2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END) AS stored_largest from (select r.id, r.sap_data_source_id, r.company_id, r.environment, r.company_db, r.object_type, r.source_key, r.posting_date, r.version_hash, r.payload, l.sap_snapshot_id, j.row_order from `sap_snapshot_row_links` as `l` inner join `sap_snapshot_row_sets` as `s` on `s`.`id` = `l`.`row_set_id` inner join JSON_TABLE(s.row_ids, '?' COLUMNS(row_order FOR ORDINALITY, source_row_id BIGINT PATH '?')) j on TRUE = TRUE inner join `sap_snapshot_rows` as `r` on `r`.`id` = `j`.`source_row_id` where `l`.`sap_snapshot_id` = ?) as `sap_snapshot_rows` left join `evidence_payload_versions` as `evidence_payload_size` on `evidence_payload_size`.`id` = SUBSTRING(sap_snapshot_rows.payload,12,64) and `sap_snapshot_rows`.`payload` like ? where `sap_snapshot_id` = ? group by `sap_snapshot_rows`.`object_type`",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "l",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,sap_snapshot_row_links_row_set_id_foreign",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "const",
+                    "rows": "11",
+                    "Extra": "Using where; Using temporary; Using filesort"
+                },
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "s",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "256",
+                    "ref": "faros_new_suite_dummy.l.row_set_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "j",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "40",
+                    "Extra": "Table function: json_table; Using where"
+                },
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "r",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "8",
+                    "ref": "*any*.j.source_row_id",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "evidence_payload_size",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "256",
+                    "ref": "func",
+                    "rows": "1",
+                    "Extra": "Using where"
+                }
+            ]
+        },
+        {
+            "id": "fecebd9c9e48dc9b236552e405915e3b1f5371f9be522b9666dfeb2c7b387935",
+            "ms": 7112.1,
+            "sql_shape": "select count(*) as `aggregate` from `bank_logical_match_candidates` as `bank_match_candidates` where `bank_match_result_id` = ? and `rank` <= ?",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "9981",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "l",
+                    "type": "index",
+                    "possible_keys": "PRIMARY,bank_candidate_link_rank,bank_match_candidate_links_candidate_id_foreign",
+                    "key": "bank_candidate_link_rank",
+                    "key_len": "148",
+                    "ref": null,
+                    "rows": "3650",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "c",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,v2_candidate_economic_unique,v2_candidate_paging",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.l.candidate_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,v2_result_identity,v2_result_tx_fk,bank_match_results_sap_data_source_id_foreign,v2_result_scope",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.c.bank_match_result_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,v2_result_identity,v2_result_tx_fk,bank_match_results_sap_data_source_id_foreign,v2_result_scope",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.l.bank_match_result_id",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin_run",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,v2_matching_generation",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.origin.bank_matching_run_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context_run",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,v2_matching_generation",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.context.bank_matching_run_id",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 3,
+                    "select_type": "UNION",
+                    "table": "c",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "6331",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 4,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "l",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,bank_candidate_link_rank",
+                    "key": "bank_candidate_link_rank",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.c.bank_match_result_id",
+                    "rows": "4",
+                    "Extra": "Using index"
+                }
+            ]
+        },
+        {
+            "id": "618d29329de694d12e444a939e5b0c0bf9ff530ffd05d9075b143e2a9a27c0ee",
+            "ms": 3478.4,
+            "sql_shape": "select COUNT(*) AS total, MAX(sequence) AS last_sequence from `audit_events` where (`action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ?) and `action` not like ? and `action` not in (?, ?) and (`company_id` in (?) or `company_id` is null or `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) or exists (select 1 from (select distinct `evidence_entity` from ((select CAST(id AS CHAR(128)) AS evidence_entity from `companies` where `id` in (?)) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `bank_accounts` where (`company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `bank_transactions` where `bank_account_id` in (select `id` from `bank_accounts` where `company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `bank_statements` where `bank_account_id` in (select `id` from `bank_accounts` where `company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `approved_statement_snapshots` where `bank_account_id` in (select `id` from `bank_accounts` where `company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `bank_allocations` where (`reconciliation_snapshot_id` in (select `id` from `reconciliation_snapshots` where `company_id` in (?)) or `bank_transaction_id` in (select `id` from `bank_transactions` where `bank_account_id` in (select `id` from `bank_accounts` where `company_id` in (?))))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `reconciliation_cases` where (`company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `reconciliation_snapshots` where (`company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `cash_workflows` where (`company_id` in (?) or `counterparty_company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `cash_snapshots` where (`company_id` in (?) or `counterparty_company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `cash_plan_lines` where `reconciliation_snapshot_id` in (select `id` from `reconciliation_snapshots` where `company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `cash_actual_classifications` where (`company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `ar_settlements` where (`company_id` in (?) or `reconciliation_snapshot_id` in (select `id` from `reconciliation_snapshots` where `company_id` in (?)))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `ap_settlements` where (`company_id` in (?) or `reconciliation_snapshot_id` in (select `id` from `reconciliation_snapshots` where `company_id` in (?)))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `ar_allocation_claims` where (`company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `ap_allocation_claims` where (`company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `holding_payment_links` where (`company_id` in (?) or `reconciliation_snapshot_id` in (select `id` from `reconciliation_snapshots` where `company_id` in (?)))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `bank_match_results` where `id` in (select `bank_match_result_id` from `bank_match_current` where `company_id` in (?) and `bank_match_result_id` is not null)) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `bank_matching_runs` where `id` in (select `bank_matching_run_id` from `bank_match_results` where `id` in (select `bank_match_result_id` from `bank_match_current` where `company_id` in (?) and `bank_match_result_id` is not null))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `statement_imports` where `bank_account_id` in (select `id` from `bank_accounts` where `company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `statement_parse_runs` where `statement_import_id` in (select `id` from `statement_imports` where `company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `statement_corrections` where `bank_statement_id` in (select `id` from `bank_statements` where `company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `statement_expectation_rules` where (`company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `approval_workflows` where (`company_id` in (?))) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `approval_workflow_versions`) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `approval_steps`) union all (select CAST(id AS CHAR(128)) AS evidence_entity from `approval_policy_bindings` where (`company_id` in (?)))) as `audit_candidates`) as `display_entities` where `display_entities`.`evidence_entity` = `audit_events`.`entity_id`)) limit 1",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "audit_events",
+                    "type": "range",
+                    "possible_keys": "audit_events_company_id_occurred_at_index,audit_events_action_index,v2_audit_entity_action_sequence,v2_audit_action_sequence_company",
+                    "key": "audit_events_action_index",
+                    "key_len": "386",
+                    "ref": null,
+                    "rows": "35295",
+                    "Extra": "Using index condition; Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "MATERIALIZED",
+                    "table": "<derived3>",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "2822",
+                    "Extra": ""
+                },
+                {
+                    "id": 3,
+                    "select_type": "DERIVED",
+                    "table": "<derived4>",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "2822",
+                    "Extra": "Using temporary"
+                },
+                {
+                    "id": 4,
+                    "select_type": "DERIVED",
+                    "table": "companies",
+                    "type": "const",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 5,
+                    "select_type": "UNION",
+                    "table": "bank_accounts",
+                    "type": "ref",
+                    "possible_keys": "bank_accounts_company_id_environment_account_hash_unique",
+                    "key": "bank_accounts_company_id_environment_account_hash_unique",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "6",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 6,
+                    "select_type": "UNION",
+                    "table": "bank_accounts",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,bank_accounts_company_id_environment_account_hash_unique",
+                    "key": "bank_accounts_company_id_environment_account_hash_unique",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "6",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 6,
+                    "select_type": "UNION",
+                    "table": "bank_transactions",
+                    "type": "ref",
+                    "possible_keys": "bank_transactions_bank_account_id_fingerprint_unique,v2_bank_tx_account_window",
+                    "key": "bank_transactions_bank_account_id_fingerprint_unique",
+                    "key_len": "8",
+                    "ref": "faros_new_suite_dummy.bank_accounts.id",
+                    "rows": "85",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 8,
+                    "select_type": "UNION",
+                    "table": "bank_accounts",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,bank_accounts_company_id_environment_account_hash_unique",
+                    "key": "bank_accounts_company_id_environment_account_hash_unique",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "6",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 8,
+                    "select_type": "UNION",
+                    "table": "bank_statements",
+                    "type": "ref",
+                    "possible_keys": "statement_account_period",
+                    "key": "statement_account_period",
+                    "key_len": "8",
+                    "ref": "faros_new_suite_dummy.bank_accounts.id",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 10,
+                    "select_type": "UNION",
+                    "table": "bank_accounts",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,bank_accounts_company_id_environment_account_hash_unique",
+                    "key": "bank_accounts_company_id_environment_account_hash_unique",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "6",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 10,
+                    "select_type": "UNION",
+                    "table": "approved_statement_snapshots",
+                    "type": "ref",
+                    "possible_keys": "approved_statement_period",
+                    "key": "approved_statement_period",
+                    "key_len": "8",
+                    "ref": "faros_new_suite_dummy.bank_accounts.id",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 12,
+                    "select_type": "UNION",
+                    "table": "bank_allocations",
+                    "type": "index",
+                    "possible_keys": null,
+                    "key": "bank_alloc_pair_unique",
+                    "key_len": "806",
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using where; Using index"
+                },
+                {
+                    "id": 14,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "bank_transactions",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,bank_transactions_bank_account_id_fingerprint_unique,bank_tx_scope_date,v2_bank_tx_account_window",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "func",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 14,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "bank_accounts",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,bank_accounts_company_id_environment_account_hash_unique,bank_accounts_sap_data_source_id_foreign,bank_accounts_bank_id_foreign",
+                    "key": "PRIMARY",
+                    "key_len": "8",
+                    "ref": "faros_new_suite_dummy.bank_transactions.bank_account_id",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 13,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "reconciliation_snapshots",
+                    "type": "unique_subquery",
+                    "possible_keys": "PRIMARY,reconciliation_snapshots_company_id_module_cutoff_index",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "func",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 16,
+                    "select_type": "UNION",
+                    "table": "reconciliation_cases",
+                    "type": "ref",
+                    "possible_keys": "reconciliation_cases_company_id_module_cutoff_index",
+                    "key": "reconciliation_cases_company_id_module_cutoff_index",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 17,
+                    "select_type": "UNION",
+                    "table": "reconciliation_snapshots",
+                    "type": "ref",
+                    "possible_keys": "reconciliation_snapshots_company_id_module_cutoff_index",
+                    "key": "reconciliation_snapshots_company_id_module_cutoff_index",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 18,
+                    "select_type": "UNION",
+                    "table": "cash_workflows",
+                    "type": "ALL",
+                    "possible_keys": "cash_workflows_counterparty_company_id_foreign,cash_workflow_scope",
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 19,
+                    "select_type": "UNION",
+                    "table": "cash_snapshots",
+                    "type": "ALL",
+                    "possible_keys": "cash_snapshots_counterparty_company_id_foreign,cash_snapshot_scope",
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 20,
+                    "select_type": "UNION",
+                    "table": "reconciliation_snapshots",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,reconciliation_snapshots_company_id_module_cutoff_index",
+                    "key": "reconciliation_snapshots_company_id_module_cutoff_index",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 20,
+                    "select_type": "UNION",
+                    "table": "cash_plan_lines",
+                    "type": "ref",
+                    "possible_keys": "cash_plan_lines_reconciliation_snapshot_id_foreign",
+                    "key": "cash_plan_lines_reconciliation_snapshot_id_foreign",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.reconciliation_snapshots.id",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 22,
+                    "select_type": "UNION",
+                    "table": "cash_actual_classifications",
+                    "type": "ref",
+                    "possible_keys": "cash_actual_classifications_company_id_foreign",
+                    "key": "cash_actual_classifications_company_id_foreign",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 23,
+                    "select_type": "UNION",
+                    "table": "ar_settlements",
+                    "type": "ALL",
+                    "possible_keys": "ar_settlements_company_id_sap_data_source_id_cutoff_index",
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 24,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "reconciliation_snapshots",
+                    "type": "unique_subquery",
+                    "possible_keys": "PRIMARY,reconciliation_snapshots_company_id_module_cutoff_index",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "func",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 25,
+                    "select_type": "UNION",
+                    "table": "ap_settlements",
+                    "type": "ALL",
+                    "possible_keys": "ap_settlements_company_id_sap_data_source_id_cutoff_index",
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 26,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "reconciliation_snapshots",
+                    "type": "unique_subquery",
+                    "possible_keys": "PRIMARY,reconciliation_snapshots_company_id_module_cutoff_index",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "func",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 27,
+                    "select_type": "UNION",
+                    "table": "ar_allocation_claims",
+                    "type": "ref",
+                    "possible_keys": "ar_allocation_claims_company_id_foreign",
+                    "key": "ar_allocation_claims_company_id_foreign",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 28,
+                    "select_type": "UNION",
+                    "table": "ap_allocation_claims",
+                    "type": "ref",
+                    "possible_keys": "ap_allocation_claims_company_id_foreign",
+                    "key": "ap_allocation_claims_company_id_foreign",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 29,
+                    "select_type": "UNION",
+                    "table": "holding_payment_links",
+                    "type": "ALL",
+                    "possible_keys": "holding_payment_links_company_id_foreign",
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 30,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "reconciliation_snapshots",
+                    "type": "unique_subquery",
+                    "possible_keys": "PRIMARY,reconciliation_snapshots_company_id_module_cutoff_index",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "func",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 31,
+                    "select_type": "UNION",
+                    "table": "bank_match_current",
+                    "type": "ALL",
+                    "possible_keys": "v2_current_result_fk,v2_current_scope",
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "257",
+                    "Extra": "Using where; Start temporary"
+                },
+                {
+                    "id": 31,
+                    "select_type": "UNION",
+                    "table": "bank_match_results",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.bank_match_current.bank_match_result_id",
+                    "rows": "1",
+                    "Extra": "End temporary"
+                },
+                {
+                    "id": 33,
+                    "select_type": "UNION",
+                    "table": "bank_matching_runs",
+                    "type": "index",
+                    "possible_keys": "PRIMARY",
+                    "key": "bank_matching_runs_sap_data_source_id_foreign",
+                    "key_len": "8",
+                    "ref": null,
+                    "rows": "40",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 33,
+                    "select_type": "UNION",
+                    "table": "<subquery34>",
+                    "type": "eq_ref",
+                    "possible_keys": "distinct_key",
+                    "key": "distinct_key",
+                    "key_len": "144",
+                    "ref": "func",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 34,
+                    "select_type": "MATERIALIZED",
+                    "table": "bank_match_current",
+                    "type": "ALL",
+                    "possible_keys": "v2_current_result_fk,v2_current_scope",
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "257",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 34,
+                    "select_type": "MATERIALIZED",
+                    "table": "bank_match_results",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,v2_result_identity",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.bank_match_current.bank_match_result_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 36,
+                    "select_type": "UNION",
+                    "table": "bank_accounts",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,bank_accounts_company_id_environment_account_hash_unique",
+                    "key": "bank_accounts_company_id_environment_account_hash_unique",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "6",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 36,
+                    "select_type": "UNION",
+                    "table": "statement_imports",
+                    "type": "ref",
+                    "possible_keys": "import_account_checksum_unique",
+                    "key": "import_account_checksum_unique",
+                    "key_len": "8",
+                    "ref": "faros_new_suite_dummy.bank_accounts.id",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 38,
+                    "select_type": "UNION",
+                    "table": "statement_imports",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,import_scope_status",
+                    "key": "import_scope_status",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 38,
+                    "select_type": "UNION",
+                    "table": "statement_parse_runs",
+                    "type": "ref",
+                    "possible_keys": "parse_request_unique",
+                    "key": "parse_request_unique",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.statement_imports.id",
+                    "rows": "2",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 40,
+                    "select_type": "UNION",
+                    "table": "bank_statements",
+                    "type": "ref",
+                    "possible_keys": "PRIMARY,statement_scope_status",
+                    "key": "statement_scope_status",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 40,
+                    "select_type": "UNION",
+                    "table": "statement_corrections",
+                    "type": "ref",
+                    "possible_keys": "statement_corrections_bank_statement_id_version_unique",
+                    "key": "statement_corrections_bank_statement_id_version_unique",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.bank_statements.id",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 42,
+                    "select_type": "UNION",
+                    "table": "statement_expectation_rules",
+                    "type": "ref",
+                    "possible_keys": "statement_expectation_rules_company_id_foreign",
+                    "key": "statement_expectation_rules_company_id_foreign",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 43,
+                    "select_type": "UNION",
+                    "table": "approval_workflows",
+                    "type": "ref",
+                    "possible_keys": "approval_workflow_code,approval_workflow_scope",
+                    "key": "approval_workflow_code",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 44,
+                    "select_type": "UNION",
+                    "table": "approval_workflow_versions",
+                    "type": "index",
+                    "possible_keys": null,
+                    "key": "approval_workflow_versions_creator_id_foreign",
+                    "key_len": "8",
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 45,
+                    "select_type": "UNION",
+                    "table": "approval_steps",
+                    "type": "index",
+                    "possible_keys": null,
+                    "key": "approval_steps_required_role_id_foreign",
+                    "key_len": "8",
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 46,
+                    "select_type": "UNION",
+                    "table": "approval_policy_bindings",
+                    "type": "ref",
+                    "possible_keys": "approval_policy_bindings_company_id_foreign",
+                    "key": "approval_policy_bindings_company_id_foreign",
+                    "key_len": "8",
+                    "ref": "const",
+                    "rows": "1",
+                    "Extra": "Using index"
+                }
+            ]
+        },
+        {
+            "id": "eca31c99229894546e27538779ffe333d2464378d2306450831899ae9ad02af5",
+            "ms": 3182.41,
+            "sql_shape": "select `id`, `index_hash`, `payload_hash` from `ar_logical_document_results` as `ar_document_results` where `ar_analysis_run_id` = ? order by `id` asc",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "5942",
+                    "Extra": "Using where; Using filesort"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "l",
+                    "type": "index",
+                    "possible_keys": "PRIMARY,ar_analysis_row_links_row_set_id_foreign",
+                    "key": "ar_analysis_row_links_row_set_id_foreign",
+                    "key_len": "256",
+                    "ref": null,
+                    "rows": "3",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "s",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "256",
+                    "ref": "faros_new_suite_dummy.l.row_set_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ar_analysis_runs_company_id_foreign,ar_run_scope",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.l.analysis_run_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "j",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "40",
+                    "Extra": "Table function: json_table; Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "r",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ar_doc_identity,ar_doc_status,ar_doc_customer,ar_doc_due,ar_doc_date,ar_doc_run_scan",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "*any*.j.result_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ar_analysis_runs_company_id_foreign,ar_run_scope",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.r.ar_analysis_run_id",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 3,
+                    "select_type": "UNION",
+                    "table": "r",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "5822",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 4,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "l",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.r.ar_analysis_run_id",
+                    "rows": "1",
+                    "Extra": ""
+                }
+            ]
+        },
+        {
+            "id": "dfeffd44ecd29f12cbc28f02a6f2de2d38cf130693a925f30625f208169216f3",
+            "ms": 636.97,
+            "sql_shape": "select `id`, `index_hash`, `payload_hash` from `ap_logical_document_results` as `ap_document_results` where `ap_analysis_run_id` = ? order by `id` asc",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "2608",
+                    "Extra": "Using where; Using filesort"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "l",
+                    "type": "index",
+                    "possible_keys": "PRIMARY,ap_analysis_row_links_row_set_id_foreign",
+                    "key": "ap_analysis_row_links_row_set_id_foreign",
+                    "key_len": "256",
+                    "ref": null,
+                    "rows": "3",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "s",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "256",
+                    "ref": "faros_new_suite_dummy.l.row_set_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ap_analysis_runs_company_id_foreign,ap_run_scope",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.l.analysis_run_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "j",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "40",
+                    "Extra": "Table function: json_table; Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "r",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ap_doc_identity,ap_doc_status,ap_doc_supplier,ap_doc_due,ap_doc_date,ap_doc_run_scan",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "*any*.j.result_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ap_analysis_runs_company_id_foreign,ap_run_scope",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.r.ap_analysis_run_id",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 3,
+                    "select_type": "UNION",
+                    "table": "r",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "2488",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 4,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "l",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.r.ap_analysis_run_id",
+                    "rows": "1",
+                    "Extra": ""
+                }
+            ]
+        },
+        {
+            "id": "e7f8a688d4cdaf2c87d00b8f73e7ec556e02424d6cefc91598596a0722fbfefb",
+            "ms": 342.4,
+            "sql_shape": "select `sequence` from `audit_events` where `company_id` = ? and (`action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ? or `action` like ?) order by `sequence` desc limit 1",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "audit_events",
+                    "type": "index",
+                    "possible_keys": "audit_events_company_id_occurred_at_index,audit_events_action_index,v2_audit_entity_action_sequence,v2_audit_action_sequence_company",
+                    "key": "audit_events_sequence_unique",
+                    "key_len": "8",
+                    "ref": null,
+                    "rows": "1",
+                    "Extra": "Using where"
+                }
+            ]
+        },
+        {
+            "id": "f954e2885f6fea12e381ce3f3b9336860260eef4e61e6bbe8e9b63bf9f4683f5",
+            "ms": 317.93,
+            "sql_shape": "select SHA2(JSON_ARRAY(`id`,`bank_matching_run_id`,`bank_transaction_id`,`company_id`,`sap_data_source_id`,`environment`,`matching_status`,`reason_code`,`candidate_count`,SHA2(`payload`,256),`content_hash`,`created_at`),256) AS digest from `bank_match_results` where `id` in (select `bank_match_result_id` from `bank_match_current` where `company_id` in (?) and `bank_match_result_id` is not null) order by `id` asc",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "bank_match_current",
+                    "type": "ALL",
+                    "possible_keys": "v2_current_result_fk,v2_current_scope",
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "257",
+                    "Extra": "Using where; Start temporary; Using temporary; Using filesort"
+                },
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "bank_match_results",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.bank_match_current.bank_match_result_id",
+                    "rows": "1",
+                    "Extra": "End temporary"
+                }
+            ]
+        },
+        {
+            "id": "1882a62645abb502bd5fcb21ce30057d8c55f83eaa6d0375d70d2e97ea56a496",
+            "ms": 302.2,
+            "sql_shape": "select `id`, `ar_analysis_run_id`, `family`, `source_key` from `ar_logical_document_results` as `ar_document_results` where `ar_analysis_run_id` in (?, ?, ?, ?) order by `ar_analysis_run_id` asc, `family` asc, `source_key` asc",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "5942",
+                    "Extra": "Using where; Using filesort"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "l",
+                    "type": "index",
+                    "possible_keys": "PRIMARY,ar_analysis_row_links_row_set_id_foreign",
+                    "key": "ar_analysis_row_links_row_set_id_foreign",
+                    "key_len": "256",
+                    "ref": null,
+                    "rows": "3",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "s",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "256",
+                    "ref": "faros_new_suite_dummy.l.row_set_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ar_analysis_runs_company_id_foreign,ar_run_scope",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.l.analysis_run_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "j",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "40",
+                    "Extra": "Table function: json_table; Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "r",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ar_doc_identity,ar_doc_status,ar_doc_customer,ar_doc_due,ar_doc_date,ar_doc_run_scan",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "*any*.j.result_id",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY,ar_analysis_runs_company_id_foreign,ar_run_scope",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.r.ar_analysis_run_id",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 3,
+                    "select_type": "UNION",
+                    "table": "r",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "5822",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 4,
+                    "select_type": "DEPENDENT SUBQUERY",
+                    "table": "l",
+                    "type": "eq_ref",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "144",
+                    "ref": "faros_new_suite_dummy.r.ar_analysis_run_id",
+                    "rows": "1",
+                    "Extra": ""
+                }
+            ]
+        },
+        {
+            "id": "cd47f2e804a0e8695f2c7117d4802e7005e7ce067e9ea411513b204b422ebc76",
+            "ms": 217.05,
+            "sql_shape": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "3295",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "proof",
+                    "type": "eq_ref",
+                    "possible_keys": "audit_events_sequence_unique",
+                    "key": "audit_events_sequence_unique",
+                    "key_len": "8",
+                    "ref": "latest_proof.latest_sequence",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "audit_events",
+                    "type": "range",
+                    "possible_keys": "audit_events_action_index,v2_audit_entity_action_sequence,v2_audit_action_sequence_company",
+                    "key": "v2_audit_entity_action_sequence",
+                    "key_len": "773",
+                    "ref": null,
+                    "rows": "3295",
+                    "Extra": "Using where; Using index"
+                }
+            ]
+        },
+        {
+            "id": "1ac5f9b76c900b32efd9351bad7a7827932b297cea390cc835ddd80cb4d58066",
+            "ms": 206.03,
+            "sql_shape": "select `proof`.* from `audit_events` as `proof` inner join (select entity_id,MAX(sequence) AS latest_sequence from `audit_events` where `action` = ? and `entity_id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) group by `entity_id`) as `latest_proof` on `proof`.`sequence` = `latest_proof`.`latest_sequence`",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "possible_keys": null,
+                    "key": null,
+                    "key_len": null,
+                    "ref": null,
+                    "rows": "2793",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "proof",
+                    "type": "eq_ref",
+                    "possible_keys": "audit_events_sequence_unique",
+                    "key": "audit_events_sequence_unique",
+                    "key_len": "8",
+                    "ref": "latest_proof.latest_sequence",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "audit_events",
+                    "type": "range",
+                    "possible_keys": "audit_events_action_index,v2_audit_entity_action_sequence,v2_audit_action_sequence_company",
+                    "key": "v2_audit_entity_action_sequence",
+                    "key_len": "773",
+                    "ref": null,
+                    "rows": "2793",
+                    "Extra": "Using where; Using index"
+                }
+            ]
+        },
+        {
+            "id": "1d6590aa0c386da079dd6d2a8a0eefaa5134099f2125ec2026a2e5cd4a3e6c6e",
+            "ms": 174.81,
+            "sql_shape": "select * from `evidence_payload_versions` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "evidence_payload_versions",
+                    "type": "range",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "256",
+                    "ref": null,
+                    "rows": "256",
+                    "Extra": "Using where"
+                }
+            ]
+        },
+        {
+            "id": "3c66041b05ce71b9543800fa18a0d1e81ad9d40b162eec49d41354a8e32b2acf",
+            "ms": 162.41,
+            "sql_shape": "select * from `evidence_payload_versions` where `id` in (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "plan": [
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "evidence_payload_versions",
+                    "type": "range",
+                    "possible_keys": "PRIMARY",
+                    "key": "PRIMARY",
+                    "key_len": "256",
+                    "ref": null,
+                    "rows": "236",
+                    "Extra": "Using where"
+                }
+            ]
+        }
+    ],
+    "peak_bytes": 81788928
+}

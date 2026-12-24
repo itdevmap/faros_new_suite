@@ -12,6 +12,11 @@ class BankConsolidationController extends Controller
 {
     public function index(Request $request)
     {
+        return \App\Support\InlineDisplayRead::run(fn () => $this->renderIndex($request));
+    }
+
+    private function renderIndex(Request $request)
+    {
         $data = $request->validate(['company_id' => 'nullable|integer|min:1', 'source_id' => 'nullable|integer|min:1',
             'environment' => ['nullable', Rule::in(['Testing','Production'])],
             'cutoff' => 'nullable|date_format:Y-m-d|before_or_equal:today', 'currency' => 'nullable|regex:/^[A-Z]{3}$/D',
@@ -40,7 +45,7 @@ class BankConsolidationController extends Controller
         }
         $companies = Company::whereIn('id', $allowed)->orderBy('company_code')->get();
         // Account metadata is cheap and authorized independently of financial proof.
-        // Keep the workspace useful while the worker verifies monetary values.
+        // Counts and monetary proof use the same authorized request scope.
         $accountSummary = BankAccount::whereIn('company_id',$ids)->where('environment',$input['environment'])->where('is_active',true)
             ->when($input['source_id'],fn($q,$id)=>$q->where('sap_data_source_id',$id))
             ->selectRaw('company_id, currency_code, COUNT(*) AS account_count')->groupBy('company_id','currency_code')->get();

@@ -10,6 +10,20 @@ use Illuminate\Support\Facades\DB;
 
 class AccessControl
 {
+    /** One fresh batch for presentation. Commands continue to use authorize/lockForMutation. */
+    public function menuCapabilities(User $user, array $permissions): array
+    {
+        $global = $this->activePermissions($user)->where('permissions.is_global', true)
+            ->whereIn('permissions.code', $permissions)->distinct()->pluck('permissions.code')->flip();
+        $scopes = $this->companyScopes($user, $permissions);
+        $capabilities = [];
+        foreach ($permissions as $permission) {
+            $capabilities[$permission] = ['global' => $global->has($permission), 'companies' => $scopes[$permission]];
+        }
+
+        return $capabilities;
+    }
+
     public function allows(User $user, string $code, ?int $companyId = null): bool
     {
         return $this->permissionQuery($user, $code)->where(function (Builder $allowed) use ($user, $code, $companyId) {

@@ -1,5 +1,7 @@
 # Database dan evidence
 
+Optimasi pembacaan DB server 24 Desember memakai filter run/result di dalam UNION logical records, proyeksi identitas tanpa payload, serta pembacaan audit melalui indeks existing. Tidak ada perubahan schema atau histori. Batas kompatibilitas, pengukuran dingin/hangat dan bukti kesetaraan tersedia pada [audit query dan render](../reviews/db-server-query-performance-2026-12-24.md).
+
 **IMPLEMENTED** dengan MySQL 8, Eloquent dan migrasi. Versi yang sudah terpasang harus diperiksa per deployment.
 
 | Area | Tabel dan relasi |

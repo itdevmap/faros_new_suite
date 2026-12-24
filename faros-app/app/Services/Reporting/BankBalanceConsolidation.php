@@ -81,7 +81,7 @@ class BankBalanceConsolidation
                 ->orderByDesc('period_end')->orderByDesc('publication_sequence')->orderByDesc('captured_at')->first();
             if (!$snapshot) { continue; }
             try {
-                // The consolidation worker authenticates one snapshot per source.
+                // Authenticate one local snapshot per source in this read.
                 // The overview still computes the balance at the exact report date.
                 $overview = app(BankBalanceOverview::class)->read($actor, $snapshot->id, $snapshot->period_end, $input['cutoff'], prepareBalances: true);
                 $sync[$source->id] = $snapshot->captured_at;

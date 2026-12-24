@@ -22,6 +22,16 @@ class ManagementReportController extends Controller
 {
     public function page(Request $r, ?string $report = null)
     {
+        if ($report === null && ($r->boolean('bank_difference_status')
+            || ($r->query('tab', 'Ringkasan') === 'Ringkasan' && ! $r->boolean('details')))) {
+            return \App\Support\InlineDisplayRead::run(fn () => $this->renderPage($r, $report));
+        }
+
+        return $this->renderPage($r, $report);
+    }
+
+    private function renderPage(Request $r, ?string $report)
+    {
         $svc = app(ManagementReports::class);
         $ids = app(AccessControl::class)->companyIds($r->user(), 'reports.view');
         if (! $ids) {
@@ -63,8 +73,7 @@ class ManagementReportController extends Controller
                         'Cache-Control' => 'private, no-store',
                     ]);
                 }
-                if ($tab === 'Ringkasan' && !$r->boolean('details')
-                    && (config('v2.dashboard_async_display') || config('v2.financial_dashboard_async_display'))) {
+                if ($tab === 'Ringkasan' && !$r->boolean('details')) {
                     $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('financial', $r->user(), $input);
                     $analysis = $dashboardDisplay['data']['analysis'] ?? null;
                     $displayStatus = $r->boolean('display_status');

@@ -22,6 +22,7 @@ class BankWorkspaceProjection
 
     public function read(User $actor, int $accountId, string $snapshotId, string $cutoff, bool $dailyOnly = false, bool $deferBuild = false, bool $partnerOnly = false, bool $documentsOnly = false, bool $linesOnly = false, ?string $expectedScope = null): array
     {
+        $deferBuild = $deferBuild && ! \App\Support\InlineDisplayRead::active();
         $account = BankAccount::whereKey($accountId)->where('is_active', true)->firstOrFail();
         app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
         $reader = app(SnapshotEvidence::class);

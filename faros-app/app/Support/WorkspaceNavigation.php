@@ -6,6 +6,7 @@ use App\Http\Controllers\AdministrationController;
 use App\Http\Controllers\MasterDataController;
 use App\Services\AccessControl;
 use App\Services\Intake\CreditCardDocuments;
+use App\Services\Reporting\BankBalanceConsolidation;
 use App\Services\Reporting\ReportRegistry;
 use Illuminate\Http\Request;
 
@@ -15,11 +16,13 @@ class WorkspaceNavigation
     {
         $user = $request->user();
         $access = app(AccessControl::class);
-        $cards = (bool) $access->companyIds($user, CreditCardDocuments::VIEW);
-        $intake = $access->allows($user, 'admin.companies') || $access->allows($user, 'admin.email')
-            || $access->allows($user, 'bank.statement.view') || $access->companyIds($user, 'bank.statement.view') || $cards;
+        $capabilities = $access->menuCapabilities($user, [CreditCardDocuments::VIEW, 'admin.companies', 'admin.email',
+            'bank.statement.view', 'bank.match.view', 'ar.view', 'ap.view', 'working_capital.view', 'sap.view']);
+        $canView = fn (string $permission) => $capabilities[$permission]['global'] || $capabilities[$permission]['companies'];
+        $cards = (bool) $capabilities[CreditCardDocuments::VIEW]['companies'];
+        $intake = $capabilities['admin.companies']['global'] || $capabilities['admin.email']['global']
+            || $canView('bank.statement.view') || $cards;
         $active = $this->active($request, $module, $reportCenter);
-        $canView = fn (string $permission) => $access->allows($user, $permission) || $access->companyIds($user, $permission);
         $workspace = fn (string $key) => route('workspace.show', ['module' => $key]
             + ($operational && in_array($key, ['statements', 'bank', 'ar', 'ap', 'working-capital'], true) ? ['mode' => 'operational'] : []));
         $items = [
@@ -34,7 +37,7 @@ class WorkspaceNavigation
             'administration' => ['Otorisasi & Audit', 'shield', $workspace('administration'), (bool) app(AdministrationController::class)->allowedTabs($user)],
             'master-data' => [config('faros.modules.master-data.label'), config('faros.modules.master-data.icon'), $workspace('master-data'), (bool) MasterDataController::allowedTabs($user)],
             'dashboard-bank' => ['Konsolidasi Saldo Bank', 'bank', route('dashboard.bank-consolidation'),
-                app(\App\Services\Reporting\BankBalanceConsolidation::class)->allowed($user)],
+                app(BankBalanceConsolidation::class)->allowed($user)],
         ];
 
         $groups = [];

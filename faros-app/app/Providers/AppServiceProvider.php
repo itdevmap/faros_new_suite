@@ -23,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(\App\Services\Sap\CurrentSapDocuments::class);
         $this->app->scoped(\App\Services\Reconciliation\AnalysisResultRecords::class);
         $this->app->scoped(\App\Services\Reconciliation\BankCandidateRecords::class);
+        $this->app->scoped(\App\Services\Reconciliation\BoundedEvidenceQuery::class);
         $this->app->scoped(\App\Services\EvidencePayloadStore::class);
         $this->app->scoped(\App\Services\Reconciliation\ArMatchedReviewEvidence::class);
         $this->app->scoped(\App\Services\Reconciliation\BankDisplayReadScope::class);
@@ -39,6 +40,10 @@ class AppServiceProvider extends ServiceProvider
         // a handler's catch/failure path. Reservation renewal uses independent PDO.
         \Illuminate\Support\Facades\DB::connection()->beforeExecuting(fn()=>app(\App\Services\ManagedJobLease::class)->pulse());
         \Illuminate\Support\Facades\DB::listen(function ($event) {
+            if (preg_match('/^\s*(ALTER|CREATE|DROP|RENAME|TRUNCATE)\b/i', $event->sql)
+                && app()->resolved(\App\Services\Reconciliation\BoundedEvidenceQuery::class)) {
+                app(\App\Services\Reconciliation\BoundedEvidenceQuery::class)->forgetSchema();
+            }
             app(\App\Services\Reconciliation\BankDisplayReadScope::class)->query($event->sql);
             app(\App\Services\ManagedJobLease::class)->query((float)$event->time);
             if (app()->bound('faros.request.timing')) {

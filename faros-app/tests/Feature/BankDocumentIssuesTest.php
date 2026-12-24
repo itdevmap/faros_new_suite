@@ -123,45 +123,35 @@ class BankDocumentIssuesTest extends TestCase
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
         $url = str_replace('Selisih+%26+Issue', 'Temuan', $this->issuesUrl()).'&invoice_module=ap';
         if ($deferEvidence) {
+            $originalQueue = config('queue.default');
+            $originalBankAsync = config('v2.bank_async_display');
             config(['v2.bank_async_display' => true, 'queue.default' => 'database']);
             Queue::fake();
-            DB::enableQueryLog();
-            try {
-                $this->get($url)->assertOk()->assertSee('Bukti SAP sedang diperiksa')
-                    ->assertSee('Muat ulang temuan')
-                    ->assertDontSee('0 temuan')
-                    ->assertDontSee('Tidak ada invoice Open yang memenuhi kriteria pada filter ini.');
-                $this->assertFalse(collect(DB::getQueryLog())->contains(
-                    fn ($query) => str_contains($query['query'], 'sap_snapshot_rows'),
-                ));
-            } finally {
-                DB::disableQueryLog();
-            }
-            Queue::assertPushedOn(app(\App\Services\Reconciliation\DashboardRuntime::class)->findingsQueue(), WarmBankIssueEvidence::class);
-            $queued = Queue::pushed(WarmBankIssueEvidence::class)->sole();
-            $this->assertSame($this->maker->id, $queued->actorId);
-            $this->assertSame($this->sap->id, $queued->snapshotId);
-            $this->assertSame('ap', $queued->invoiceModule);
-
-            app(BankIssueSnapshot::class)->read($this->account, $this->sap, $queued->until);
-            $this->get($url)->assertOk()->assertSee('Bukti SAP sedang diperiksa')
-                ->assertDontSee('Invoice AP #26110001');
-            $this->get($url, ['X-Faros-Bank-Issues' => '1'])->assertNoContent();
-            $queued->handle(app(BankDocumentIssues::class));
-            $prepared = app(BankDocumentIssues::class)->displayInvoiceLinks(
-                $this->maker, $this->account, $this->sap, $queued->from, $queued->until, 'ap', cacheOnly: true,
-            );
-            $this->assertNotNull($prepared);
-            $this->assertCount(1, $prepared['items']);
-            $this->assertNull(app(BankDocumentIssues::class)->displayInvoiceLinks(
-                $this->maker, $this->account, $this->sap, $queued->from, $queued->until, 'ar', cacheOnly: true,
-            ));
-            $queued->markQueued();
-            $this->get($url, ['X-Faros-Bank-Issues' => '1'])->assertOk()
-                ->assertSee('Invoice AP #26110001')->assertDontSee('v3-sidebar')
-                ->assertSee('data-bank-issue-result', false)
+            $dashboardRuntime = $this->partialMock(\App\Services\Reconciliation\DashboardRuntime::class);
+            $dashboardRuntime->shouldNotReceive('ensure');
+            $displayRuntime = $this->partialMock(\App\Services\Reconciliation\DisplayRuntime::class);
+            $displayRuntime->shouldNotReceive('ensure');
+            $this->get($url)->assertOk()->assertSee('Invoice AP #26110001')
                 ->assertDontSee('data-bank-issue-pending', false);
-            $queued->clearPreparation();
+            Queue::assertNothingPushed();
+            // A legacy warm-up marker must not hold this page in a worker wait.
+            $queued = new WarmBankIssueEvidence($this->maker->id, $this->account->id, $this->sap->id, '2026-11-01', '2026-11-03', 'ap');
+            $queued->markQueued();
+            try {
+                $this->get($url, ['X-Faros-Bank-Issues' => '1'])->assertOk()
+                    ->assertSee('Invoice AP #26110001')->assertDontSee('v3-sidebar')
+                    ->assertSee('data-bank-issue-result', false)
+                    ->assertDontSee('data-bank-issue-pending', false);
+                Queue::assertNothingPushed();
+            } finally {
+                $queued->clearPreparation();
+            }
+            $dashboardRuntime->mockery_verify();
+            $displayRuntime->mockery_verify();
+            // Subsequent links intentionally open the ordinary Matching/AR/AP workspaces.
+            $this->app->forgetInstance(\App\Services\Reconciliation\DashboardRuntime::class);
+            $this->app->forgetInstance(\App\Services\Reconciliation\DisplayRuntime::class);
+            config(['queue.default' => $originalQueue, 'v2.bank_async_display' => $originalBankAsync]);
         }
         $response = $this->get($url)
             ->assertOk()->assertSee('Temuan Rekonsiliasi Bank')

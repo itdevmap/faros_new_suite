@@ -35,18 +35,17 @@ class DashboardVersionEfficiencyTest extends TestCase
         $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q,'from `evidence_read_generations`')));
         $this->mock(DashboardVersionGuards::class)->shouldReceive('read')->andReturn(['sap'=>false,'audit'=>false,'ar'=>false,'ap'=>false]);
         $queries=[]; $this->version();
-        $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q,'from `sap_snapshot_rows`')));
+        $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q,'from `sap_snapshot_rows`') || str_contains($q,'from `sap_snapshot_row_links`')));
     }
 
-    public function test_parent_generation_catches_insert_with_malformed_child_namespace(): void
+    public function test_sealed_membership_rejects_insert_with_malformed_child_namespace(): void
     {
         $before=$this->version();
         $other=Company::create(array_replace($this->company->getAttributes(),['id'=>null,'company_code'=>'GEN_'.bin2hex(random_bytes(4))]));
         $row=(array)DB::table('sap_snapshot_rows')->where('sap_snapshot_id',$this->sap->id)->first();
         unset($row['id']); $row['source_key']='MALFORMED_'.Str::uuid(); $row['company_id']=$other->id; $row['environment']='Production';
-        DB::table('sap_snapshot_rows')->insert($row);
-        $this->assertSame($this->source->id,(int)DB::table('evidence_read_generations')->orderByDesc('id')->value('sap_data_source_id'));
-        $this->assertNotSame($before,$this->version());
+        $this->refused(fn()=>DB::table('sap_snapshot_rows')->insert($row));
+        $this->assertSame($before,$this->version());
     }
 
     public function test_lossless_storage_transition_invalidates_display(): void

@@ -12,6 +12,10 @@ powershell -ExecutionPolicy Bypass -File .\START_FAROS_APP.ps1
 
 Buka `http://127.0.0.1:8871`. Launcher memakai konfigurasi privat aplikasi dan bind loopback. SAP digunakan untuk membaca dokumen bisnis. Simulasi payment IP/OP dibatasi ke QA.
 
+Dashboard Keuangan, Konsolidasi Saldo Bank dan Temuan membaca bukti lokal langsung serta memakai cache tanpa menunggu worker tampilan. Worker tetap diperlukan untuk menghasilkan data baru melalui intake, sinkronisasi SAP, matching dan analisis AR/AP. Lihat [dashboard](docs/modules/dashboard.md) dan [rekonsiliasi bank](docs/modules/bank-reconciliation.md).
+
+Optimasi DB server membatasi query histori sejak cabang UNION, membaca metadata tanpa payload besar dan menggabungkan pemeriksaan izin menu. Pengukuran, hasil 123 tes regresi serta batas akses pertama tersedia pada [audit query dan render 24 Desember](docs/reviews/db-server-query-performance-2026-12-24.md).
+
 Login menggunakan **NIK dan password**. Administrator mengisi NIK asli melalui **Otorisasi & Audit → Pengguna → Atur NIK**; akun yang NIK-nya belum diisi masih dapat menggunakan email sementara. Lihat [panduan akun dan login](docs/modules/authorization-audit.md).
 
 | Direktori | Isi |

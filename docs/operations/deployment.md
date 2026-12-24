@@ -2,6 +2,10 @@
 
 Launcher root memenuhi penggunaan lokal pada loopback. Untuk hosting tetap, gunakan web server yang didukung dengan document root `faros-app/public`, HTTPS, storage privat, akses user proses minimum dan pengamanan MySQL. Siapkan konfigurasi worker dan scheduler terkelola pada environment/database yang benar.
 
+Deploy PHP/Blade bersama file `faros-app/public/css` dan `public/js` dari commit yang sama. Jika hosting memisahkan public_html dari source aplikasi, salin aset ke document root yang benar-benar dilayani, bukan hanya memperbarui folder public pada checkout source. Stylesheet layout V3 serta workspace AR/AP memakai URL versi isi file, sehingga perubahan CSS mendapat URL baru walaupun timestamp deployment dipertahankan. Ini tidak memperbarui isi file server yang belum ikut di-deploy. Setelah deployment template, `php artisan view:clear` cukup untuk membersihkan Blade lama; tidak perlu menghapus cache finansial atau mengulang sync untuk perbaikan CSS. Jika CDN/proxy mengabaikan query versi, invalidasi aset di lapisan itu mengikuti konfigurasi hosting.
+
+Versi source analisis AR dihitung dari byte beberapa file PHP. Checkout yang sama bisa mempunyai byte CRLF/LF berbeda walaupun Git melaporkannya bersih. Ikuti .gitattributes saat menyiapkan release dan verifikasi profil source sebelum memindahkan hasil analisis antarmesin. Pesan AR_ANALYSIS_CODE_CHANGED berarti hasil lama tidak diterima sebagai analisis untuk versi sekarang; memperbarui CSS tidak menyelesaikannya. Jangan mengubah hash bukti/guard agar data tampil. Jalankan analisis baru melalui workflow berizin setelah source dan cakupan data server sudah konsisten. [Audit remote merging dan pemuatan aset](../evidence/asset-deployment-parity/2026-12-24/verification.md).
+
 | Waktu | Pemeriksaan |
 |---|---|
 | Sebelum rilis | Back up database, storage privat, kunci dan definisi/definer trigger secara aman. Buktikan restore pada salinan terisolasi. Tinjau dependency dan migrasi yang relevan |

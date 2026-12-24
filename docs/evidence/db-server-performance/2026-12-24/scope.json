@@ -1,0 +1,44 @@
+﻿{
+    "scope":  [
+                  "Measure connection and query round trips on configured database without business writes",
+                  "Optimize repeated authorization and schema reads without weakening revocation",
+                  "Profile data retrieval and Blade separately across Dashboard, documents, bank and AR/AP",
+                  "Run isolated correctness/security/performance regressions and verify rendering"
+              ],
+    "acceptance":  [
+                       "Quantified before/after query counts and timings",
+                       "Same scoped financial result",
+                       "Fresh authorization after changes",
+                       "No live SAP calls or financial mutation"
+                   ],
+    "rollback":  "Back up each owned file before editing, preserve current dirty workerless-display and frontend deployment changes",
+    "baseline_git":  "Existing changes on 2026-12-24 retained",
+    "backup":  "C:\\Users\\ITS-ST~1\\AppData\\Local\\Temp\\faros-query-opt-before-r5lb9ak0",
+    "owned":  [
+                  "app/Models/Builders/DocumentResultBuilder.php",
+                  "app/Services/Reconciliation/BoundedEvidenceQuery.php",
+                  "app/Services/Reporting/DashboardDisplayVersion.php",
+                  "app/Services/Reporting/DisplayAuditQuery.php",
+                  "app/Providers/AppServiceProvider.php",
+                  "app/Services/AccessControl.php",
+                  "app/Support/WorkspaceNavigation.php",
+                  "tests/Feature/BoundedEvidenceQueryTest.php",
+                  "tests/Feature/DisplayAuditQueryTest.php",
+                  "tests/Feature/MenuCapabilitiesTest.php",
+                  "tests/Feature/DashboardSharedResultsVersionTest.php",
+                  "tests/Feature/DashboardVersionEfficiencyTest.php",
+                  "scripts/database-render-profile.php",
+                  "scripts/database-query-parity.php",
+                  "scripts/database-audit-read-plan.php",
+                  "README.md",
+                  "docs/HANDOVER_LOG.md",
+                  "docs/modules/dashboard.md",
+                  "docs/technical/database.md",
+                  "docs/reviews/db-server-query-performance-2026-12-24.md"
+              ],
+    "chosen_changes":  [
+                           "Bind requested run IDs before UNION materialization, preserve exact origin/context joins",
+                           "Avoid encrypted payload columns in metadata-only digests",
+                           "Batch only presentation authorization, keep command authorization fresh"
+                       ]
+}

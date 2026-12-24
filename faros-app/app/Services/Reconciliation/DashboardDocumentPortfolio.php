@@ -34,9 +34,11 @@ class DashboardDocumentPortfolio
     }
     public function read(User $actor,array $input,bool $prepare=false):array
     {
+        $inline = \App\Support\InlineDisplayRead::active();
+        if ($inline) { $prepare = false; }
         $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','period_start'=>'nullable|date_format:Y-m-d|before_or_equal:cutoff','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])->validate();
         $f['company_ids']=array_map('intval',$f['company_ids']);
-        if(!$prepare&&config('v2.dashboard_async_display')){
+        if(!$inline&&!$prepare&&config('v2.dashboard_async_display')){
             $authorized=true;
             foreach($f['company_ids'] as $id)foreach(['ar','ap'] as $module)if(config('v2.'.$module.'_workspace')&&!app(AccessControl::class)->allows($actor,$module.'.view',$id))$authorized=false;
             if($authorized){

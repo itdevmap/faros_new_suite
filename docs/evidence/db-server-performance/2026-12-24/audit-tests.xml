@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="9" assertions="85" errors="1" failures="1" skipped="0" time="31.003004">
+    <testsuite name="Tests\Feature\DisplayAuditQueryTest" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DisplayAuditQueryTest.php" tests="1" assertions="9" errors="0" failures="0" skipped="0" time="5.068999">
+      <testcase name="test_indexed_union_keeps_exact_audit_scope_and_deduplicates_overlaps" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DisplayAuditQueryTest.php" line="16" class="Tests\Feature\DisplayAuditQueryTest" classname="Tests.Feature.DisplayAuditQueryTest" assertions="9" time="5.068999"/>
+    </testsuite>
+    <testsuite name="Tests\Feature\DashboardVersionEfficiencyTest" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php" tests="6" assertions="26" errors="1" failures="1" skipped="0" time="9.530769">
+      <testcase name="test_installed_contract_avoids_raw_row_scan_but_old_schema_falls_back" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php" line="29" class="Tests\Feature\DashboardVersionEfficiencyTest" classname="Tests.Feature.DashboardVersionEfficiencyTest" assertions="6" time="2.636689">
+        <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\DashboardVersionEfficiencyTest::test_installed_contract_avoids_raw_row_scan_but_old_schema_falls_back&#13;
+Failed asserting that false is true.
+&#13;
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php:38</failure>
+      </testcase>
+      <testcase name="test_parent_generation_catches_insert_with_malformed_child_namespace" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php" line="41" class="Tests\Feature\DashboardVersionEfficiencyTest" classname="Tests.Feature.DashboardVersionEfficiencyTest" assertions="1" time="1.607786">
+        <error type="Illuminate\Database\QueryException">Tests\Feature\DashboardVersionEfficiencyTest::test_parent_generation_catches_insert_with_malformed_child_namespace&#13;
+Illuminate\Database\QueryException: SQLSTATE[45000]: &lt;&lt;Unknown error&gt;&gt;: 1644 SAP_PUBLICATION_MEMBERSHIP_SEALED (Connection: mysql, Host: 127.0.0.1, Port: 3306, Database: faros_stabilization_testing, SQL: insert into `sap_snapshot_rows` (`sap_snapshot_id`, `sap_data_source_id`, `company_id`, `environment`, `company_db`, `object_type`, `source_key`, `posting_date`, `version_hash`, `payload`) values (9ffb2a1d-de80-4d61-8464-f01d89822b28, 16728, 18687, Production, SYNTHETIC_FINANCE_QA, ChartOfAccounts, MALFORMED_37a1e8d6-16ad-4539-82f3-a1f3195ce084, ?, b2cb590f966900b0f86ec7edf346dbb7155465e1df0de3f2061db32742557c53, FAROS:EPV1:2732a660a9a347aabbdc5905dcb3e1deea50ddf8a5f4f71a2407709d7f32de5d))
+&#13;
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:864
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Connection.php:820
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\MySqlConnection.php:44
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\vendor\laravel\framework\src\Illuminate\Database\Query\Builder.php:4231
+C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php:47</error>
+      </testcase>
+      <testcase name="test_lossless_storage_transition_invalidates_display" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php" line="52" class="Tests\Feature\DashboardVersionEfficiencyTest" classname="Tests.Feature.DashboardVersionEfficiencyTest" assertions="3" time="2.022185"/>
+      <testcase name="test_actual_sql_contracts_reject_evidence_mutation" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php" line="62" class="Tests\Feature\DashboardVersionEfficiencyTest" classname="Tests.Feature.DashboardVersionEfficiencyTest" assertions="9" time="0.848769"/>
+      <testcase name="test_pending_payload_bytes_are_bound_while_start_progress_is_stable" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php" line="79" class="Tests\Feature\DashboardVersionEfficiencyTest" classname="Tests.Feature.DashboardVersionEfficiencyTest" assertions="5" time="1.668125"/>
+      <testcase name="test_absent_migration_contract_never_enables_fast_path" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardVersionEfficiencyTest.php" line="90" class="Tests\Feature\DashboardVersionEfficiencyTest" classname="Tests.Feature.DashboardVersionEfficiencyTest" assertions="2" time="0.747214"/>
+    </testsuite>
+    <testsuite name="Tests\Feature\DashboardSharedResultsVersionTest" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardSharedResultsVersionTest.php" tests="2" assertions="50" errors="0" failures="0" skipped="0" time="16.403236">
+      <testsuite name="Tests\Feature\DashboardSharedResultsVersionTest::test_dashboard_versions_include_shared_results_without_physical_index_hints" tests="2" assertions="50" errors="0" failures="0" skipped="0" time="16.403236">
+        <testcase name="test_dashboard_versions_include_shared_results_without_physical_index_hints with data set #0" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardSharedResultsVersionTest.php" line="31" class="Tests\Feature\DashboardSharedResultsVersionTest" classname="Tests.Feature.DashboardSharedResultsVersionTest" assertions="25" time="9.158905"/>
+        <testcase name="test_dashboard_versions_include_shared_results_without_physical_index_hints with data set #1" file="C:\laragon\www\Validation and gatekeep\faros_new_suite\faros-app\tests\Feature\DashboardSharedResultsVersionTest.php" line="31" class="Tests\Feature\DashboardSharedResultsVersionTest" classname="Tests.Feature.DashboardSharedResultsVersionTest" assertions="25" time="7.244331"/>
+      </testsuite>
+    </testsuite>
+  </testsuite>
+</testsuites>
