@@ -69,7 +69,7 @@ class ManagedWorkerSupervisor
         $pulse=function(string $state)use($path,&$child,&$failures){file_put_contents($path.'.supervisor.json',json_encode(['pid'=>getmypid(),'heartbeat'=>$this->now(),'state'=>$state,'child_pid'=>$child?->isRunning()?$child->getPid():null,'failures'=>count($failures)]),LOCK_EX);};
         try{
             $pulse('starting');
-            while(!is_file($path.'.stop')){
+            while(!is_file($path.'.stop') && !\App\Support\RuntimePause::paused($path)){
                 $workerLock=fopen($path.'.lock','c+');$free=flock($workerLock,LOCK_EX|LOCK_NB);if($free)flock($workerLock,LOCK_UN);fclose($workerLock);
                 if(!$free){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
                 $childKind = $kind;

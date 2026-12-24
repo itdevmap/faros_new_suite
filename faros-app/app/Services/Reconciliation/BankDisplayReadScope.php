@@ -16,7 +16,7 @@ class BankDisplayReadScope
     private int $level = 0;
     private int $connection = 0;
 
-    public function run(callable $read, int $attempts = 1): mixed
+    public function run(callable $read, int $attempts = 3): mixed
     {
         if ($this->active) { return $read(); }
         return DB::transaction(function () use ($read) {

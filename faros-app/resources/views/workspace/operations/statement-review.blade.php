@@ -30,15 +30,15 @@
         default => 'Dokumen Sumber & OCR',
     }"
     icon="statement" :disclosure="$compactApproval"
-    :open="($selectedImport?->scan_status === 'clean' && ! $selectedStatement) || request()->filled('pdf_page') || $errors->any() || $parseError !== null">
+    :open="($selectedImport?->hasAcceptedSecurity() && ! $selectedStatement) || request()->filled('pdf_page') || $errors->any() || $parseError !== null">
     @if($selectedImport)
     <p class="ops-note">Dokumen #{{ substr($selectedImport->id,0,8) }} · {{ strtoupper($selectedImport->format) }} · {{ $selectedImport->environment }} · SHA {{ substr($selectedImport->checksum,0,16) }}…</p>
-    @if($selectedImport->scan_status !== 'clean')
+    @if(! $selectedImport->hasAcceptedSecurity())
         <p class="control-feedback error">Dokumen masih dikarantina/ditolak. Parsing dan preview memerlukan scanner yang berhasil.</p>
     @elseif(! $compactApproval)
         <a class="control-link" href="{{ route('intake.download',$selectedImport->id) }}">Download dokumen asli privat</a>
     @endif
-    @if($selectedImport->format==='pdf'&&$selectedImport->scan_status==='clean')
+    @if($selectedImport->format==='pdf'&&$selectedImport->hasAcceptedSecurity())
     <div class="ops-pdf-preview" data-private-preview>
         <p role="status" data-preview-loading>Memuat gambar halaman dari dokumen asli…</p>
         <img src="{{ route('parsing.preview',['import'=>$selectedImport->id,'page'=>$pdfPage]) }}" alt="Halaman {{ $pdfPage }} dari dokumen sumber terpilih" @if($compactApproval) loading="lazy" @endif data-private-pdf-image>
@@ -63,7 +63,7 @@
         @if(in_array($selectedImport->format,['xlsx','xls'],true))<label>Worksheet Excel (nomor tab)<input type="number" name="mapping[sheet]" min="1" max="20" value="{{ $parseRuns->first()?->mapping['sheet']??1 }}" required></label>@endif
         <label>Urutan tanggal {{ strtoupper($selectedImport->format) }}<select name="mapping[date_order]"><option value="auto" @selected(($parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto'))==='auto')>Otomatis jika tidak ambigu</option><option value="dmy" @selected(($parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto'))==='dmy')>Hari / Bulan / Tahun (DD/MM/YYYY)</option><option value="mdy" @selected(($parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto'))==='mdy')>Bulan / Hari / Tahun (MM/DD/YYYY)</option><option value="ymd" @selected(($parseRuns->first()?->mapping['date_order']??config('parsing.default_date_order','auto'))==='ymd')>Tahun / Bulan / Hari (YYYY-MM-DD)</option></select></label>
         <p class="control-caption">Pilih urutan yang dikonfirmasi dari sumber jika tanggal ambigu. Pilihan dicatat pada riwayat parsing; nilai rekening, periode dan saldo tetap diperiksa.</p>
-        <button type="submit" class="control-button control-primary" data-pending-label="Mengenali dokumen..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved')>Baca {{ in_array($selectedImport->format,['xlsx','xls'],true)?'Excel':'CSV' }} Otomatis & Tampilkan Preview</button>
+        <button type="submit" class="control-button control-primary" data-pending-label="Mengenali dokumen..." @disabled(!$canParse||!$selectedImport->hasAcceptedSecurity()||$selectedStatement?->status==='approved')>Baca {{ in_array($selectedImport->format,['xlsx','xls'],true)?'Excel':'CSV' }} Otomatis & Tampilkan Preview</button>
     </form>
     @if($selectedImport->format==='csv' && ($accounts??collect())->firstWhere('id',$selectedImport->bank_account_id)?->bank_code==='MAYBANK' && !isset($parseRuns->first()?->mapping['layout']))
     <details class="ops-details" @if($parseRuns->first()?->error_code==='PARSER_MAPPING_REQUIRED') open @endif data-maybank-layout>
@@ -73,7 +73,7 @@
             <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><input type="hidden" name="mapping[mode]" value="auto"><input type="hidden" name="mapping[layout]" value="maybank_23_v1">
             <p class="control-caption">Urutan kolom (dihitung dari 1): rekening 1, mata uang 4, periode 5–6, saldo awal/akhir 9–10, tanggal transaksi 13, uraian 15, debit/kredit 17–18, saldo berjalan 23.</p>
             <label><input type="checkbox" name="mapping[layout_confirmed]" value="1" required> Saya memastikan arti kolom ini sesuai dokumen MAYBANK saya.</label>
-            <button type="submit" class="control-button control-primary" data-pending-label="Memeriksa layout MAYBANK..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved')>Konfirmasi Mapping &amp; Proses MAYBANK</button>
+            <button type="submit" class="control-button control-primary" data-pending-label="Memeriksa layout MAYBANK..." @disabled(!$canParse||!$selectedImport->hasAcceptedSecurity()||$selectedStatement?->status==='approved')>Konfirmasi Mapping &amp; Proses MAYBANK</button>
         </form>
     </details>
     @endif
@@ -88,7 +88,7 @@
             <label>Tanggal awal unduhan<input type="date" name="mapping[period][start]" value="{{ old('mapping.period.start',$selectedEvidence['result']['period_confirmation']['start']??'') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
             <label>Tanggal akhir unduhan<input type="date" name="mapping[period][end]" value="{{ old('mapping.period.end',$selectedEvidence['result']['period_confirmation']['end']??'') }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
             <label class="ops-period-consent"><input type="checkbox" name="mapping[period][confirmed]" value="1" required> Saya memastikan periode ini sesuai pilihan unduhan bank.</label>
-            <button type="submit" class="control-button control-primary" data-pending-label="Memvalidasi ulang..." @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement->status==='approved')>Simpan Periode & Validasi Ulang</button>
+            <button type="submit" class="control-button control-primary" data-pending-label="Memvalidasi ulang..." @disabled(!$canParse||!$selectedImport->hasAcceptedSecurity()||$selectedStatement->status==='approved')>Simpan Periode & Validasi Ulang</button>
         </form>
         <p class="control-caption">Konfirmasi tercatat sebagai bukti tambahan beserta pengguna dan waktu. Dokumen asli tetap utuh; review dan approval tetap terpisah.</p>
     </details>
@@ -106,7 +106,7 @@
         <label>Sheet Excel<input type="number" name="mapping[sheet]" min="1" max="20" value="1"></label>
         <label>Mode PDF<select name="mapping[pdf_mode]"><option value="auto">Text layer, OCR jika diperlukan</option><option value="ocr">OCR seluruh halaman</option></select></label>
         @foreach(['date'=>'Tanggal','reference'=>'Referensi','description'=>'Deskripsi','debit'=>'Debit','credit'=>'Kredit','balance'=>'Saldo','native_id'=>'ID transaksi bank (opsional)'] as $key=>$label)<label>Header {{ $label }}<input name="mapping[columns][{{ $key }}]" maxlength="80" placeholder="Otomatis dari header sumber"></label>@endforeach
-        <button type="submit" class="control-button control-primary" @disabled(!$canParse||$selectedImport->scan_status!=='clean'||$selectedStatement?->status==='approved') data-pending-label="Mengantrekan…">Jalankan Parsing</button>
+        <button type="submit" class="control-button control-primary" @disabled(!$canParse||!$selectedImport->hasAcceptedSecurity()||$selectedStatement?->status==='approved') data-pending-label="Mengantrekan…">Jalankan Parsing</button>
     </form><p class="control-caption">Mapping membaca source, tidak menetapkan bukti verified. Header rekening, mata uang, saldo awal/akhir harus ada dalam dokumen. Untuk CSV atau Excel tanpa periode, gunakan konfirmasi periode unduhan yang tercatat di atas. Layout PDF yang belum dikenali tetap perlu perbaikan, bukan dianggap lengkap.</p></details>
     @else<p class="ops-empty">Belum ada dokumen dalam scope. Upload dokumen dan selesaikan pemeriksaan malware untuk memulai parsing.</p>@endif
 </x-ui.statement-review-section>

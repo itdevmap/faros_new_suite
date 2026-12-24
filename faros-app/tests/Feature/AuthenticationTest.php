@@ -35,7 +35,12 @@ class AuthenticationTest extends TestCase
 
     public function test_login_form_is_accessible_and_does_not_offer_public_registration(): void
     {
-        $this->get('/login')->assertOk()->assertSee('for="email"', false)->assertSee('for="password"', false)->assertSee('name="_token"', false)->assertDontSee('Daftar akun');
+        $response = $this->get('/login')->assertOk()->assertSee('for="nik"', false)->assertSee('for="password"', false)->assertSee('name="_token"', false)->assertDontSee('Daftar akun');
+        if ($directory = getenv('FAROS_NIK_BROWSER_OUTPUT')) {
+            $html = preg_replace('~<script\b[^>]*>.*?</script>~si', '', $response->getContent());
+            $html = preg_replace('~<input[^>]*name="_token"[^>]*>|<meta[^>]*name="csrf-token"[^>]*>~i', '', $html);
+            file_put_contents($directory.'/login.synthetic.html', $html);
+        }
         $this->get('/register')->assertNotFound();
     }
 
@@ -137,7 +142,7 @@ class AuthenticationTest extends TestCase
 
     public function test_missing_and_array_credentials_are_validation_errors(): void
     {
-        $this->post('/login', [])->assertSessionHasErrors(['email', 'password']);
+        $this->post('/login', [])->assertSessionHasErrors(['nik', 'password']);
         $this->post('/login', ['email' => ['invalid'], 'password' => ['invalid']])->assertSessionHasErrors(['email', 'password']);
         $this->assertGuest();
     }

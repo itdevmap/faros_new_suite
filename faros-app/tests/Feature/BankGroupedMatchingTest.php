@@ -104,6 +104,13 @@ class BankGroupedMatchingTest extends TestCase
 
         $this->assertSame([], app(BankMatchingGroupLabels::class)->read($this->account, [$first->bank_transaction_id, $second->bank_transaction_id]));
 
+        $selection = $this->actingAs($this->maker)->getJson(route('bank.allocation.documents', [
+            'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02',
+            'bank_transaction_id' => $first->bank_transaction_id, 'manual' => 1, 'group_candidate' => $one->id,
+        ]))->assertOk()->assertJsonCount(2, 'group_selection')->assertJsonCount(2, 'group_banks')->json();
+        $this->assertCount(1, array_unique(array_column($selection['group_selection'], 'document_id')));
+        $this->assertEqualsCanonicalizing(['80000.0000', '120000.0000'], array_column($selection['group_selection'], 'amount'));
+
         $glView = app(BankGlAnalysis::class)->read($this->maker, $this->account, $this->sap->id, '2026-11-02');
         $mutations = collect($glView['pairs']['rows'])->keyBy('id');
         foreach ([$this->tx[0], $this->tx[1]] as $transaction) {
@@ -124,12 +131,14 @@ class BankGroupedMatchingTest extends TestCase
         $case = app(ReconciliationWorkflow::class)->createBank($this->maker, [
             'kind' => 'matching', 'bank_account_id' => $this->account->id, 'sap_snapshot_id' => $this->sap->id,
             'cutoff' => '2026-11-02', 'request_key' => (string) Str::uuid(),
-            'manual_allocations' => array_map(fn ($tx) => [
-                'bank_transaction_id' => $tx->id, 'document_id' => $gl['id'], 'amount' => $tx->credit_amount,
-            ], [$this->tx[0], $this->tx[1]]),
+            'manual_allocations' => $selection['group_selection'],
             'manual_evidence' => ['note' => 'Bukti setor sintetis menghubungkan dua mutasi dengan satu jurnal.'],
         ]);
         $this->assertSame('MATCHED', $first->fresh()->matching_status);
+        $this->getJson(route('bank.allocation.documents', [
+            'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02',
+            'bank_transaction_id' => $first->bank_transaction_id, 'manual' => 1, 'group_candidate' => $one->id,
+        ]))->assertUnprocessable();
         $snapshot = $this->approvedCase($case);
         $this->assertCount(2, $snapshot->payload['allocations']);
         $this->assertSame('200000.0000', $engine->glConsumed($this->source->id, $lines['2:0']));
@@ -148,6 +157,53 @@ class BankGroupedMatchingTest extends TestCase
         $this->assertStringNotContainsString('120.000', $block[1]);
         $this->assertStringContainsString('Group Match', $detail->getContent());
         $this->assertSame('2 mutasi → 1 GL', app(BankMatchingGroupLabels::class)->read($this->account, [$receipt->id])[$receipt->id]['detail']);
+    }
+
+    public function test_group_selection_http_save_completes_every_member_without_batch_approval(): void
+    {
+        config(['bank_matching.group_engine' => 'general', 'bank_matching.general_grouping.auto_match_evidence' => 'manual_only']);
+        $this->objects['JournalEntries'][1] = $this->journal(2, '2026-11-01', 'Synthetic grouped receipt', 'GROUP', ['200000'], true);
+        $this->runMatching();
+        $state = BankMatchCurrent::findOrFail($this->tx[0]->id);
+        $candidate = BankMatchCandidate::where('bank_match_result_id', $state->bank_match_result_id)->where('document_type', 'GROUP_PROPOSAL')->firstOrFail();
+        $scope = ['account_id' => $this->account->id, 'snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02',
+            'bank_transaction_id' => $state->bank_transaction_id, 'manual' => 1, 'group_candidate' => $candidate->id];
+        $selection = $this->actingAs($this->maker)->getJson(route('bank.allocation.documents', $scope))->assertOk()->json('group_selection');
+        $this->assertCount(2, $selection);
+        $response = $this->postJson(route('bank.create'), ['kind' => 'matching', 'bank_account_id' => $this->account->id,
+            'sap_snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02', 'request_key' => (string) Str::uuid(),
+            'manual_allocations' => $selection])->assertOk();
+        foreach ([$this->tx[0], $this->tx[1]] as $tx) {
+            $saved = BankMatchCurrent::findOrFail($tx->id);
+            $this->assertSame('MATCHED', $saved->matching_status);
+            $this->assertSame('ALLOCATED', $saved->workflow_status);
+        }
+        $case = \App\Models\ReconciliationCase::findOrFail($state->fresh()->reconciliation_case_id);
+        $this->assertSame('matched', $case->status);
+        $this->assertNull($case->approver_id);
+        $this->assertSame(2, $this->reservations()->count());
+        $this->get($response->json('redirect'))->assertOk()->assertSee('Group Match')->assertSee('Hasil Alokasi SAP')
+            ->assertDontSee('Batch Approval')->assertDontSee('Review alokasi manual')->assertDontSee('id="bank-review-approval"', false);
+    }
+
+    public function test_many_to_many_candidate_selects_all_mutations_and_journals_together(): void
+    {
+        config(['bank_matching.group_engine' => 'general', 'bank_matching.general_grouping.auto_match_evidence' => 'manual_only']);
+        $this->objects['JournalEntries'][1] = $this->journal(2, '2026-11-01', 'Synthetic grouped receipt A', 'GROUP', ['100000'], true);
+        $this->objects['JournalEntries'][] = $this->journal(60, '2026-11-01', 'Synthetic grouped receipt B', 'GROUP', ['100000'], true);
+        $this->runMatching();
+        $state = BankMatchCurrent::findOrFail($this->tx[0]->id);
+        $candidate = BankMatchCandidate::where('bank_match_result_id', $state->bank_match_result_id)->get()
+            ->first(fn ($row) => ($row->payload['group']['basis'] ?? null) === 'many_to_many');
+        $this->assertNotNull($candidate);
+        $selection = $this->actingAs($this->maker)->getJson(route('bank.allocation.documents', [
+            'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02',
+            'bank_transaction_id' => $state->bank_transaction_id, 'manual' => 1, 'group_candidate' => $candidate->id,
+        ]))->assertOk()->assertJsonCount(2, 'group_banks')->json();
+        $this->assertCount(2, array_unique(array_column($selection['group_selection'], 'document_id')));
+        $totals = collect($selection['group_selection'])->groupBy('bank_transaction_id')->map(fn ($rows) => Decimal::sum($rows->pluck('amount')->all()));
+        $this->assertEqualsCanonicalizing(['80000.0000', '120000.0000'], $totals->values()->all());
+        $this->assertSame(0, $this->reservations()->count());
     }
 
     public function test_one_receipt_can_reserve_two_journals_with_a_proven_shared_reference(): void

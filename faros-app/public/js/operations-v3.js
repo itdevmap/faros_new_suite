@@ -3,7 +3,7 @@ import {mountBankGlOpening} from './bank-gl-opening.js';
 import {mountWeeklyWorkspace} from './weekly-workspace.js';
 import {mount as mountBankGl} from './bank-gl.js?v=20261222-account-names';
 import {mountAllocationEditor} from './allocation-editor.js';
-import {mountBankDocuments} from './bank-multiple-allocation.js?v=20261222-matching-review';
+import {mountBankDocuments} from './bank-multiple-allocation.js?v=20261223-group-selection';
 import {mountBankWorkbench} from './bank-workbench.js?v=20261222-request-recovery';
 import {mountBankWorker} from './bank-worker.js';
 import {mountBankSummary} from './bank-summary-refresh.js';
@@ -137,7 +137,8 @@ function mountBankPanels(root) {
         button.dataset.candidateMounted = 'true';
         button.addEventListener('click', () => {
             const documents = root.querySelector('[data-bank-document-allocation]');
-            if (documents) { documents.dispatchEvent(new CustomEvent('bank:use-candidate', {detail: {glKey: button.dataset.glKey}})); return; }
+            if (documents) { documents.dispatchEvent(new CustomEvent('bank:use-candidate', {detail: {glKey: button.dataset.glKey, groupCandidate: button.dataset.groupCandidateId}})); return; }
+            if (button.dataset.groupCandidateId) return;
             const rows = root.querySelector('[data-allocation-rows]');
             let row = [...rows.children].find(r => !r.querySelector('input[name$="[amount]"]').value);
             if (!row) { root.querySelector('[data-add-allocation]').click(); row = rows.lastElementChild; }

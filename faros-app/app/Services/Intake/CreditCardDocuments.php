@@ -53,7 +53,8 @@ class CreditCardDocuments
             set_time_limit($budget);
         }
         $checksum = hash_file('sha256', $path);
-        if (! is_string($checksum) || app(MalwareScanner::class)->scan($path) !== 'clean') {
+        $scanStatus = app(MalwareScanner::class)->scan($path);
+        if (! is_string($checksum) || ! \App\Support\MalwareScanPolicy::accepts($scanStatus)) {
             throw new DomainException('CARD_SCAN_REJECTED');
         }
         $packet = app(CreditCardParser::class)->read($path, $format);
@@ -61,7 +62,7 @@ class CreditCardDocuments
             throw new DomainException('CARD_SOURCE_CHANGED');
         }
 
-        return DB::transaction(function () use ($actor, $card, $access, $checksum, $format, $packet, $mailbox, $message, $attachment, $anchorVersion) {
+        return DB::transaction(function () use ($actor, $card, $access, $checksum, $format, $packet, $mailbox, $message, $attachment, $anchorVersion, $scanStatus) {
             $access->lockForMutation($actor, self::UPLOAD, $card->company_id);
             $current = CreditCardAccount::where('is_active', true)->lockForUpdate()->findOrFail($card->id);
             if ($current->version !== $card->version) {
@@ -109,11 +110,11 @@ class CreditCardDocuments
             }
 
             $id = (string) Str::uuid();
-            $auditId = app(AuditTrailService::class)->append('credit_cards', 'card.document_scanned', 'credit_card_statement', $id,
+            $auditId = app(AuditTrailService::class)->append('credit_cards', $scanStatus === 'skipped' ? 'card.document_scan_skipped' : 'card.document_scanned', 'credit_card_statement', $id,
                 $actor->id, $current->company_id, after: [
                     'checksum' => $this->hash([$checksum, $packet]),
-                    'status' => 'clean', 'environment' => $current->environment,
-                ]);
+                    'status' => $scanStatus, 'environment' => $current->environment,
+                ] + ($scanStatus === 'skipped' ? ['reason_code' => 'MALWARE_SCAN_DISABLED'] : []));
             $statement = new CreditCardStatement([
                 'credit_card_account_id' => $current->id, 'bank_id' => $bank->id, 'company_id' => $current->company_id,
                 'sap_data_source_id' => $source?->id, 'source_version' => $source?->version, 'company_db' => $source?->company_db,
@@ -304,7 +305,11 @@ class CreditCardDocuments
     private function trustedPacket(CreditCardStatement $s): array
     {
         $packet = $s->source_evidence;
-        $this->verifyEvent($s, $s->intake_audit_id, $this->hash([$s->source_checksum, $packet]), ['card.document_scanned']);
+        $actions = ['card.document_scanned'];
+        if (! \App\Support\MalwareScanPolicy::enabled()) {
+            $actions[] = 'card.document_scan_skipped';
+        }
+        $this->verifyEvent($s, $s->intake_audit_id, $this->hash([$s->source_checksum, $packet]), $actions);
 
         return $packet;
     }

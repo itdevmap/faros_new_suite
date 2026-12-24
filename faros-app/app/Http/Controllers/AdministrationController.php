@@ -143,7 +143,7 @@ class AdministrationController extends Controller
 
     public function createUser(Request $request): RedirectResponse
     {
-        return $this->change($request, 'Pengguna', 'user_create', fn () => app(SecurityAdministration::class)->user($request->user(), $request->only('name', 'email', 'password')));
+        return $this->change($request, 'Pengguna', 'user_create', fn () => app(SecurityAdministration::class)->user($request->user(), $request->only('name', 'email', 'nik', 'password')));
     }
 
     public function userNik(Request $request, int $user): RedirectResponse

@@ -22,7 +22,7 @@
         <div class="bank-summary-copy"><header><h2>{{ $card['title'] }}</h2></header>
         <strong class="bank-summary-value">{{ $bformat($bc[$card['key']]) }}@if($bs['verified']) <span>transaksi</span>@endif</strong>
         @if($bs['verified'])<p><b>{{ $bpercent($bc[$card['key']]) }}%</b> dari {{ $bformat($btotal) }} transaksi</p>@else<p>Menunggu bukti status yang sah</p>@endif
-        @if($card['key']==='matched' && $bc['finalized'])<small data-bank-finalized-count>{{ $bformat($bc['finalized']) }} selesai / approved FAROS</small>@endif</div>
+        </div>
     </article>
     @endforeach
     @if(isset($bs['movement_overview']))

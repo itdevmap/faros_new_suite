@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MalwareScanPolicy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -14,6 +15,11 @@ class StatementImport extends Model
     protected $guarded = [];
 
     protected $hidden = ['original_filename', 'private_path', 'source_message_hash', 'source_attachment_hash'];
+
+    public function hasAcceptedSecurity(): bool
+    {
+        return MalwareScanPolicy::accepts($this->scan_status);
+    }
 
     public function latestParseRun(): HasOne
     {

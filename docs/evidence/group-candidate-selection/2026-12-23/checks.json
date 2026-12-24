@@ -1,0 +1,28 @@
+{
+  "date": "2026-12-23",
+  "scope": "Universal group candidate presentation and unsaved manual allocation selection. No operational rematch, financial save, approval or migration.",
+  "root_cause": "Native group candidates skipped the allocation button; older group_allocations candidates disabled the single-GL button. The editor's candidate action only resolved one GL for the current mutation.",
+  "implementation": {
+    "presentation": "One Kandidat Grup partial for both stored payload shapes, all accounts and companies; neutral generic group descriptions.",
+    "selection": "One existing catalog HTTP request returns every authorized group document, bank member and exact proposed amount.",
+    "editor": "One action opens the existing manual editor and fills all legs together, supports shared GL/documents across mutations, remains editable and unsaved until Simpan Alokasi.",
+    "guards": "Current result/candidate membership, original evidence authentication, source/company/environment/currency/date bindings, per-document permission, workflow and current source capacities. Invalid or stale groups are refused.",
+    "existing_choices": "Atomic merge, duplicate click idempotency, preservation of conflicting unsaved input and failed/source-switched responses.",
+    "financial_workflow": "Existing matching, reservation, save, review and approval engines unchanged. No bank/account/company/name/amount-specific matching condition added."
+  },
+  "verification": {
+    "phpunit": "PASS, 4 targeted feature tests / 76 assertions on isolated faros_stabilization_testing. General and legacy 1:N, native N:1, N:M, source staleness, forged candidate, exhausted capacity, active-case refusal, and real manual-save/approval compatibility using synthetic fixtures.",
+    "browser": "PASS, 16 checks with native Chromium, actual operations-v3.js and bank-multiple-allocation.js, synthetic catalog responses only. No runtime JS errors. No operational application endpoint contacted.",
+    "browser_detail": "browser.json",
+    "screenshot": "group-editor.png (synthetic editor fixture; locally retained and ignored per repository image policy)",
+    "php_syntax": "PASS, changed controller, operation messages and new service; feature tests also compiled/executed",
+    "javascript_syntax": "PASS, changed editor/operations/control scripts and test module",
+    "pint": "PASS, new BankGroupCandidateSelection service",
+    "diff_check": "PASS, scoped tracked implementation/test changes"
+  },
+  "limitations": [
+    "No authenticated operational browser journey or rematch performed; opening a live workbench can start matching automatically.",
+    "A historical result marked stale still requires the user's rematch before it may be selected. Existing approved/manual case outcomes are retained.",
+    "No full test suite or unrelated Bank-to-GL changes were run or rewritten."
+  ]
+}

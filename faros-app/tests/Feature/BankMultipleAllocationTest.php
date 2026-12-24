@@ -64,7 +64,7 @@ class BankMultipleAllocationTest extends TestCase
             'tab' => 'Matching', 'account_id' => $this->account->id,
             'snapshot_id' => $this->sap->id, 'cutoff' => '2026-11-02',
             'bank_transaction_id' => $this->tx[0]->id, 'case_id' => $c->id,
-        ]))->assertOk()->assertSee('Review alokasi manual')->assertSee('data-bank-allocation-status', false);
+        ]))->assertOk()->assertDontSee('Review alokasi manual')->assertSee('data-bank-allocation-status', false);
         $this->assertSame($c->id, $w->createBank($this->maker, $input)->id);
         $snapshot = $this->approvedCase($c);
         $this->assertSame(1, BankAllocation::where('reconciliation_snapshot_id', $snapshot->id)->count());
@@ -185,24 +185,22 @@ class BankMultipleAllocationTest extends TestCase
         $this->partialMock(SnapshotEvidence::class, fn ($mock) => $mock->shouldReceive('readBank')->once()
             ->with($this->sap->id, $this->account->id, '2026-11-02')->passthru());
         $response = $this->post('/bank/cases', $fields)->assertRedirect()->assertSessionHasNoErrors()->assertSessionMissing('control_error');
+        $this->app->forgetInstance(SnapshotEvidence::class); // The one-read expectation covers this save, not later page requests.
         $this->assertStringNotContainsString('case_id=', $response->headers->get('Location'));
         $case = ReconciliationCase::where('company_id', $this->company->id)->sole();
-        $this->assertSame('submitted', $case->status);
+        $this->assertSame('matched', $case->status);
         $this->assertSame('200000.0000', $case->payload['allocations'][0]['amount']);
         $this->assertCount(2, $case->payload['document_evidence']);
         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
         $match = BankMatchCurrent::findOrFail($this->tx[0]->id);
         $this->assertSame('MATCHED', $match->matching_status);
-        $this->assertSame('IN_REVIEW', $match->workflow_status);
-        $this->get($response->headers->get('Location'))->assertOk()->assertSee('id="bank-batch-approval"', false)
+        $this->assertSame('ALLOCATED', $match->workflow_status);
+        $this->get($response->headers->get('Location'))->assertOk()->assertDontSee('id="bank-batch-approval"', false)
             ->assertSee('data-bank-allocation-breakdown', false)->assertSee('AR-12010')->assertSee('AR-12011')
-            ->assertSee('JE 2:0')->assertSee('Rp 120.000')->assertSee('Rp 80.000')->assertSee('Menunggu review')
+            ->assertSee('JE 2:0')->assertSee('Rp 120.000')->assertSee('Rp 80.000')->assertDontSee('Menunggu review')
             ->assertDontSee('id="bank-review-approval"', false);
         $previousLink = $response->headers->get('Location').'&matching_status=MATCHED';
-        $corrected = $this->get($previousLink)->assertRedirect()->headers->get('Location');
-        $this->assertStringNotContainsString('matching_status=', $corrected);
-        $this->assertStringContainsString($this->tx[0]->id, $corrected);
-        $this->get($corrected)->assertOk()->assertSee('data-bank-allocation-breakdown', false);
+        $this->get($previousLink)->assertOk()->assertSee('data-bank-allocation-breakdown', false);
     }
 
     public function test_manual_allocation_can_be_reviewed_and_approved_through_independent_batches(): void
@@ -250,7 +248,7 @@ class BankMultipleAllocationTest extends TestCase
         $this->assertSame('150000.0000', app(BankReconciliation::class)->bankConsumed($id));
     }
 
-    public function test_manual_draft_waits_for_verified_snapshot_and_reuses_it_until_storage_changes(): void
+    public function test_manual_save_waits_for_verified_snapshot_and_reuses_the_sealed_source(): void
     {
         config(['v2.bank_async_display' => true, 'queue.default' => 'database', 'v2.batch_actions' => true]);
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id])->assertRedirect();
@@ -271,14 +269,19 @@ class BankMultipleAllocationTest extends TestCase
         $this->partialMock(SnapshotEvidence::class, fn ($mock) => $mock->shouldNotReceive('readBank'));
         $response = $this->postJson('/bank/cases', $input)->assertOk()->assertJsonStructure(['redirect']);
         $this->assertStringNotContainsString('case_id=', $response->json('redirect'));
-        $this->assertSame('submitted', $cases->sole()->status);
+        $this->assertSame('matched', $cases->sole()->status);
 
         $unexpected = (array) DB::table('sap_snapshot_rows')->where('sap_snapshot_id', $this->sap->id)->first();
         unset($unexpected['id']);
         $unexpected['source_key'] = 'REGRESSION_ONLY_ADDITIONAL_ROW';
-        DB::table('sap_snapshot_rows')->insert($unexpected);
-        $this->postJson('/bank/cases', array_replace($input, ['request_key' => (string) Str::uuid()]))
-            ->assertStatus(202)->assertJsonPath('pending', true);
+        try {
+            DB::table('sap_snapshot_rows')->insert($unexpected);
+            $this->fail('A sealed publication accepted another source row.');
+        } catch (\Illuminate\Database\QueryException $e) {
+            $this->assertSame('45000', $e->errorInfo[0]);
+            $this->assertStringContainsString('SAP_PUBLICATION_MEMBERSHIP_SEALED', $e->errorInfo[2]);
+        }
+        $this->postJson('/bank/cases', $input)->assertOk();
         $this->assertSame(1, $cases->count());
     }
 

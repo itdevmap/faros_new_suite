@@ -10,7 +10,7 @@
         <label>Pemeriksaan
             <select name="status">
                 <option value="">Semua status</option>
-                @foreach(['quarantined' => 'Karantina', 'ready' => 'Lulus scan', 'rejected' => 'Ditolak'] as $status => $label)
+                @foreach(['quarantined' => 'Karantina', 'ready' => 'Siap diproses', 'rejected' => 'Ditolak'] as $status => $label)
                     <option value="{{ $status }}" @selected(($filters['status'] ?? '') === $status)>{{ $label }}</option>
                 @endforeach
             </select>

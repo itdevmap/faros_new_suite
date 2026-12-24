@@ -2,9 +2,13 @@
 
 **IMPLEMENTED** untuk role, user, menu/action permission, company access, approval policy dan audit trail.
 
-**Persiapan NIK (23 Desember 2026).** Migrasi `2026_12_23_000001_add_nik_to_users` dan pengaturan **Atur NIK** pada tab Pengguna disiapkan di source. NIK disimpan sebagai teks nullable/unik agar nol di depan utuh; assignment memerlukan `admin.users` dan tercatat pada audit tanpa nilai NIK mentah. Kolom disembunyikan dari serialisasi umum. Form tidak menyimpan NIK pada flashed input. Sebelum migrasi, tab Pengguna tetap berfungsi dan pengaturan NIK belum aktif.
+**Login NIK (24 Desember 2026).** Form login memakai NIK. Administrator mengelola NIK melalui **Otorisasi & Audit → Pengguna → Atur NIK** atau saat membuat pengguna. NIK disimpan sebagai teks unik maksimal 64 karakter; angka nol di depan dipertahankan, spasi tepi dibuang, huruf dinormalisasi menjadi huruf besar. Format menerima huruf/angka di awal lalu huruf, angka, titik, garis bawah, garis miring, atau minus. Tidak ada asumsi NIK harus 16 digit.
 
-Definisi NIK karyawan/KTP dan daftar pemetaan akun existing masih menunggu pengguna. Migrasi operasional dan pergantian login belum dijalankan; login email tetap berlaku agar akun lama tidak terkunci. Tidak ada nomor NIK buatan atau perubahan password, role maupun company grant. Ini persiapan schema/pengelolaan identitas, bukan klaim login NIK sudah aktif.
+Akun tanpa NIK masih dapat masuk dengan email melalui kolom yang sama. Form email lama juga diterima untuk akun tanpa NIK. Setelah NIK disimpan, login menggunakan NIK dan password existing; email akun tersebut tidak lagi menjadi identitas login. Password, role maupun company grant tidak diubah. Pembuatan akun dari UI meminta NIK; service tetap menerima pemanggil lama tanpa NIK selama transisi. Akun baru dengan NIK duplikat dibatalkan seluruhnya, termasuk penciptaan user.
+
+Migrasi aditif `2026_12_23_000001_add_nik_to_users` telah diterapkan pada database FAROS terkonfigurasi yang diverifikasi pada 24 Desember 2026: kolom dan indeks unik tersedia, jumlah pengguna tetap 8. Dalam instruksi lanjutan, pengguna mengizinkan identitas berurutan mulai `00001`; kedelapan akun existing kemudian memperoleh NIK `00001`–`00008` mengikuti urutan ID. Ini nomor login yang disetujui pengguna, bukan klaim nomor identitas pemerintah. Tidak ada generator otomatis untuk pengguna baru. [Verifikasi assignment](../evidence/nik-login/2026-12-24/sequential-assignment.md).
+
+Deployment lain perlu menerapkan migrasi exact tersebut. Assignment memerlukan `admin.users` dan diaudit tanpa nilai NIK mentah; kolom tersembunyi dari serialisasi umum dan tidak disimpan sebagai flashed input. Sebelum migrasi, email akun lama tetap dapat dipakai dan pengaturan NIK menampilkan petunjuk migrasi. [Verifikasi dan panduan deployment](../evidence/nik-login/2026-12-24/verification.md).
 
 Izin lihat, mutasi dan approve dipisah. Company grant, source, status user dan versi tetap diperiksa pada server. Matriks approval mendukung binding dan versi. Tahapan baru memerlukan aktor independen. Signature lama dipertahankan untuk histori.
 

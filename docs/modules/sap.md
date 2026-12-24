@@ -6,6 +6,21 @@ Daftarkan sumber berizin dengan company, endpoint dan CompanyDB, lalu jalankan t
 
 Halaman Koneksi SAP dapat menampilkan dan menguji sumber terdaftar melalui pemilih sumber lokal. Sinkronisasi mengikuti sumber global yang dipilih.
 
+## Worker & Scheduler
+
+Administrator dengan izin global `admin.companies` memperoleh panel **Worker & Scheduler** pada halaman Koneksi SAP & Sync, termasuk tab Sync Periode. Setiap baris mempunyai **Aktifkan** dan **Hentikan**:
+
+| Baris | Proses yang dikelola |
+|---|---|
+| Dokumen | Intake, parsing dan email |
+| SAP | Sinkronisasi, saldo awal GL dan discovery SAP |
+| Rekonsiliasi | Worker utama, matching, display dan dashboard |
+| Scheduler FAROS | Jadwal Laravel FAROS yang sudah terdaftar |
+
+Status diperiksa ulang setiap lima detik tanpa memuat ulang halaman. Siaga berarti penjaga sehat menunggu pekerjaan. Aktivasi baru ditampilkan sebagai Sedang diaktifkan sampai heartbeat dan lock mengonfirmasi pemilik proses. Hentikan bersifat kooperatif: pekerjaan aktif diselesaikan, antrean tidak dihapus dan pause disimpan agar polling/auto-ensure tidak mengaktifkannya kembali. Tunggu penghentian selesai sebelum mengaktifkan lagi. Panel monitoring SAP existing tetap tersedia; pengguna SAP tanpa izin global tidak memperoleh kontrol lintas perusahaan.
+
+Scheduler dapat dijalankan oleh proses terkelola dari panel, atau mendeteksi tick cron/schedule:work existing. Hentikan mematikan eksekusi jadwal FAROS melalui guard aplikasi, tanpa menghapus cron atau service OS. Tick yang sedang berjalan ditunggu; managed scheduler dan cron menggunakan mutex per jadwal/menit pada database cache. [Operasi dan persyaratan server](../technical/background-jobs.md#kontrol-proses-dari-halaman-sync), [hasil verifikasi](../evidence/runtime-controls/2026-12-24/verification.md).
+
 Test Koneksi membaca mata uang lokal CompanyDB dari SAP dan menyimpan nilai terverifikasi pada audit sumber dan versi yang sama. Worker dan halaman keuangan memakai bukti tersebut. Mapping `FAROS_SAP_LOCAL_CURRENCIES_JSON` tetap dapat dibaca untuk sumber lama yang belum punya bukti. Jika mata uang belum tersedia, sync masih dapat menyimpan snapshot dan AR/AP menunggu verifikasi sumber. Dashboard dan Command Center memakai periode snapshot bank terbaru pada scope terpilih ketika periode dan statement approved belum tersedia.
 
 Administrator SAP dapat memilih mode **Aktif** atau **Nonaktif** di **Pengaturan verifikasi TLS** untuk sumber terpilih. Verifikasi aktif secara default. Mode Nonaktif tetap memakai HTTPS dan melewati pemeriksaan sertifikat dan nama host. Setiap perubahan tercatat di audit trail dan memerlukan **Test Connection** ulang pada sumber aktif. Untuk memverifikasi sertifikat dari CA internal, sediakan berkas CA lewat `FAROS_SAP_CA_FILE` di server FAROS.

@@ -104,7 +104,7 @@ class StatementParsing
 
     public function ready(StatementImport $source): BankAccount
     {
-        if ($source->scan_status !== 'clean' || $source->status !== 'ready' || $source->scan_checksum !== $source->checksum) {
+        if (! $source->hasAcceptedSecurity() || $source->status !== 'ready' || $source->scan_checksum !== $source->checksum) {
             throw new DomainException('PARSER_SOURCE_NOT_CLEAN');
         }
         app(StatementIntake::class)->assertCleanEvidence($source);

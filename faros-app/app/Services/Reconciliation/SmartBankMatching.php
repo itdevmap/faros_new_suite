@@ -326,6 +326,13 @@ class SmartBankMatching
                     $remaining = D::sub($bank['amount'], $used);
                     $previous = BankMatchCurrent::whereKey($tx->id)->lockForUpdate()->first();
                     if ($previous) { app(BankMatchingState::class)->verify($previous); }
+                    if ($previous?->workflow_status === 'ALLOCATED') {
+                        $recorded = ReconciliationCase::findOrFail($previous->reconciliation_case_id);
+                        app(ReconciliationWorkflow::class)->integrity($recorded);
+                        if ($recorded->status !== 'matched') { throw new DomainException('BANK_MATCH_STATE_INTEGRITY'); }
+                        $currentRun->increment('processed');
+                        return;
+                    }
                     if ($previous?->workflow_status === 'ON_HOLD') {
                         $this->persistResult($actor, $run, $account, $tx, $bank, [], 'NEEDS_REVIEW', 'HUMAN_HOLD_REVIEW', [], $previous);
                         $currentRun->increment('processed');

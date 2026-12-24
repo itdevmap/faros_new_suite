@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="csrf-token" content="">
+<meta name="faros-login-url" content="/login?expired=1">
+<meta name="faros-view-budget-ms" content="1000">
+<title>Rekonsiliasi Bank · FAROS</title>
+<link rel="icon" href="http://127.0.0.1:8872/favicon.ico?v=1797650814" type="image/x-icon">
+<link rel="stylesheet" href="/css/faros.css?v=1797393363"><link rel="stylesheet" href="/css/premium.css">
+<link rel="stylesheet" href="/css/responsive-workspace.css?v=1797647352">
+<link rel="stylesheet" href="/css/dashboard-v3.css?v=1797842637">
+<link rel="stylesheet" href="/css/workspace-geometry.css?v=1797842609">
+<link rel="stylesheet" href="/css/workspace-spacing.css?v=1798002124">
+
+
+</head><body class="premium-page">
+<a class="skip-link" href="#main-content">Lewati ke konten</a>
+<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard v3-control v3-operations"  data-control-v3 data-operations-v3 data-control-module="/js/control-v3.js?v=1798019331" >
+
+<link rel="stylesheet" href="/css/bank-v3.css"><link rel="stylesheet" href="/css/control-v3.css"><link rel="stylesheet" href="/css/operations-v3.css"><link rel="stylesheet" href="/css/workspace-parity.css?v=1797588108"><link rel="stylesheet" href="/css/canonical-pages.css?v=1797588593">
+<link rel="stylesheet" href="/css/workspace-shell.css?v=1797922312">
+<link rel="stylesheet" href="/css/reconciliation-v2.css?v=1797586639"><aside id="v3-sidebar" class="v3-sidebar" aria-label="Navigasi utama" data-geometry="sidebar">
+    <a class="v3-brand" href="http://127.0.0.1:8872/dashboard?mode=operational" data-premium-nav aria-label="FAROS Dashboard"><svg class="v3-brand-symbol" width="34" height="52" viewBox="0 0 52 72" aria-hidden="true"><path d="m20 19-9 47 29-7-7-40Z" fill="#a4ebbd"/><path d="m16 42 20-16 2 10-24 18Z" fill="#09663f"/><path d="M16 13h20v9H16z" fill="#d8f4c4"/><path d="m12 13 14-10 14 10Z" fill="#7cca93"/><path d="M26 3V0M7 69l40-11" stroke="#d1f5d6" stroke-width="2"/></svg><span><strong>FAROS<sup>®</sup></strong><small>Finance Reconciliation &amp;<br>Working Capital Suite</small></span></a>
+    <nav id="v3-primary-nav" aria-label="Menu FAROS">
+                                                    <div class="v3-nav-group" data-nav-group="utama" role="group" aria-labelledby="nav-group-utama">
+                <span class="v3-nav-section" id="nav-group-utama">Utama</span>
+                                    <a class="v3-nav" href="http://127.0.0.1:8872/dashboard?mode=operational" data-nav-item="dashboard" data-premium-nav title="Dashboard" aria-label="Dashboard" >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 10 9-7 9 7 M5 9v12h5v-7h4v7h5V9"/></svg>
+<span>Dashboard</span>
+                    </a>
+                            </div>
+                                            <div class="v3-nav-group" data-nav-group="rekonsiliasi" role="group" aria-labelledby="nav-group-rekonsiliasi">
+                <span class="v3-nav-section" id="nav-group-rekonsiliasi">Rekonsiliasi</span>
+                                    <a class="v3-nav" href="http://127.0.0.1:8872/workspace/statements?mode=operational" data-nav-item="statements" data-premium-nav title="Dokumen Bank" aria-label="Dokumen Bank" >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"/></svg>
+<span>Dokumen Bank</span>
+                    </a>
+                                    <a class="v3-nav active" href="http://127.0.0.1:8872/workspace/bank?mode=operational" data-nav-item="bank" data-premium-nav title="Rekonsiliasi Bank" aria-label="Rekonsiliasi Bank"  aria-current="page" >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>
+<span>Rekonsiliasi Bank</span>
+                    </a>
+                                    <a class="v3-nav" href="http://127.0.0.1:8872/workspace/ar?mode=operational" data-nav-item="ar" data-premium-nav title="Rekonsiliasi AR" aria-label="Rekonsiliasi AR" >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M3 20v-2a5 5 0 0 1 10 0v2 M16 14a5 5 0 0 1 5 5 M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0 M16 3a3 3 0 0 1 0 6"/></svg>
+<span>Rekonsiliasi AR</span>
+                    </a>
+                                    <a class="v3-nav" href="http://127.0.0.1:8872/workspace/ap?mode=operational" data-nav-item="ap" data-premium-nav title="Rekonsiliasi AP" aria-label="Rekonsiliasi AP" >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M14 6c0 2-3 3-6 3S2 8 2 6s3-3 6-3 6 1 6 3z M2 6v5c0 2 3 3 6 3 M2 11v5c0 2 3 3 6 3 M22 12c0 2-3 3-6 3s-6-1-6-3 3-3 6-3 6 1 6 3z M10 12v6c0 2 3 3 6 3s6-1 6-3v-6"/></svg>
+<span>Rekonsiliasi AP</span>
+                    </a>
+                            </div>
+                                                                    <div class="v3-nav-group" data-nav-group="integrasi" role="group" aria-labelledby="nav-group-integrasi">
+                <span class="v3-nav-section" id="nav-group-integrasi">Konfigurasi &amp; Integrasi</span>
+                                    <a class="v3-nav" href="http://127.0.0.1:8872/workspace/sap" data-nav-item="sap" data-premium-nav title="Koneksi SAP &amp; Sync" aria-label="Koneksi SAP &amp; Sync" >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M16 16h5v5"/></svg>
+<span>Koneksi SAP &amp; Sync</span>
+                    </a>
+                            </div>
+                                            <div class="v3-nav-group" data-nav-group="administrasi" role="group" aria-labelledby="nav-group-administrasi">
+                <span class="v3-nav-section" id="nav-group-administrasi">Administrasi &amp; Master Data</span>
+                                    <a class="v3-nav" href="http://127.0.0.1:8872/workspace/master-data" data-nav-item="master-data" data-premium-nav title="Master Data" aria-label="Master Data" >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 6c0 2-4 3-8 3S4 8 4 6s4-3 8-3 8 1 8 3z M4 6v6c0 2 4 3 8 3s8-1 8-3V6 M4 12v6c0 2 4 3 8 3s8-1 8-3v-6"/></svg>
+<span>Master Data</span>
+                    </a>
+                            </div>
+                    </nav>
+</aside>
+<button class="v3-sidebar-scrim" type="button" data-v3-sidebar-scrim aria-label="Tutup navigasi" tabindex="-1" hidden></button>
+<div class="v3-workspace">
+    <header class="v3-topbar v3-topbar-pinned" data-geometry="topbar">
+    <button class="v3-icon-button v3-sidebar-toggle" type="button" data-v3-sidebar-toggle aria-controls="v3-sidebar" aria-expanded="true" aria-label="Ciutkan navigasi" title="Ciutkan navigasi">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M3 6h18 M3 12h18 M3 18h18"/></svg>
+    </button>
+
+    <div class="v3-context">
+        <button class="v3-icon-button v3-context-trigger" type="button" data-v3-context-toggle aria-expanded="false" aria-controls="v3-context-panel" title="Perusahaan dan sumber" aria-label="Perusahaan dan sumber">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 6c0 2-4 3-8 3S4 8 4 6s4-3 8-3 8 1 8 3z M4 6v6c0 2 4 3 8 3s8-1 8-3V6 M4 12v6c0 2 4 3 8 3s8-1 8-3v-6"/></svg>
+            <span>Sumber</span>
+        </button>
+        <div class="v3-context-panel" id="v3-context-panel">
+            <form method="post" action="http://127.0.0.1:8872/context/source" class="v3-global-source" data-global-source data-source-revision="" data-source-company="" data-source-id="">
+    <input type="hidden" name="_token" value="" autocomplete="off">    <input type="hidden" name="return_page" value="workspace">
+    <input type="hidden" name="return_module" value="bank">    <input type="hidden" name="return_tab" value="Matching">    <label class="v3-context-select"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>
+<span>Perusahaan</span><select name="context_company_id" aria-label="Perusahaan global"><option value="">Semua yang diizinkan</option><option value="18205" >FINANCE_QA</option></select></label>
+    <label class="v3-context-select"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 6c0 2-4 3-8 3S4 8 4 6s4-3 8-3 8 1 8 3z M4 6v6c0 2 4 3 8 3s8-1 8-3V6 M4 12v6c0 2 4 3 8 3s8-1 8-3v-6"/></svg>
+<span>Sumber</span><select name="source_choice" aria-label="Sumber global" data-v3-source required>
+        
+        <option value="faros" selected>FAROS · Semua sumber</option>        <option value="sap:16410" data-company="18205" >SAP SYNTHETIC_FINANCE_QA</option>    </select></label>
+    <button class="v3-global-apply" type="submit" data-pending-label="Menerapkan…">Terapkan</button>
+</form>
+                    </div>
+
+                    <details class="v3-workspace-period" data-workspace-period >
+    <summary class="ar-period-trigger v3-period-trigger" aria-label="Periode November 2026" title="Periode November 2026">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="v3-period-calendar"><path d="M4 5h16v16H4z M4 10h16 M8 2v6 M16 2v6 M8 14h2 M14 14h2 M8 18h2"/></svg>
+<span class="v3-period-copy"><span data-date-filter-prefix>Periode</span><strong data-date-filter-label>November 2026</strong></span>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="v3-period-chevron"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <form method="post" action="http://127.0.0.1:8872/context/period" class="v3-period-popover">
+        <input type="hidden" name="_token" value="" autocomplete="off">        <input type="hidden" name="module" value="bank">
+        <input type="hidden" name="tab" value="Matching">
+                                    <input type="hidden" name="account_id" value="19398">
+                                                <input type="hidden" name="snapshot_id" value="49a75619-ed66-4a70-a45f-d71bfdec0552">
+                            <fieldset class="v3-period-modes" data-period-modes>
+    <legend>Pilih periode</legend>
+    <label><input type="radio"  name="period_mode"  value="month" data-period-mode="month" checked> Bulanan</label>
+    <label><input type="radio"  name="period_mode"  value="range" data-period-mode="range" > Rentang tanggal</label>
+</fieldset>
+<div class="v3-period-month">
+    <label>Bulan<input type="month"  name="month"  value="2026-11"  max="2026-12"  data-period-month></label>
+</div>
+<div class="v3-period-range" data-period-range>
+    <label>Dari<input type="date"  name="from"  value="2026-11-01"  max="2026-12-23"  data-period-from></label>
+    <label>Sampai<input type="date"  name="to"  value="2026-11-02"  max="2026-12-23"  data-period-until></label>
+</div>
+                <label class="v3-period-pin"><input type="checkbox" name="pinned" value="1" checked> Sematkan periode</label>
+        <div class="control-actions">
+            <button type="submit" name="action" value="apply" class="control-button control-primary">Terapkan</button>
+                            <button type="submit" name="action" value="release" class="control-button" formnovalidate>Lepas sematan</button>
+                    </div>
+    </form>
+</details>
+                    </div>
+
+    <div class="v3-top-actions">
+        <span class="v3-sap-state">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 11v6 M12 7v1 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>
+            <span>SAP belum terhubung</span>
+        </span>
+        <button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber" title="Keterangan sumber">
+            <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5z M10 21h4"/></svg>
+        </button>
+        <div class="v3-profile">
+            <button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil Hank Gleichner">
+                <span class="v3-avatar" aria-hidden="true">H</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <div id="v3-profile-menu" class="v3-popover v3-profile-menu" hidden>
+                <div class="v3-profile-identity">
+                    <span class="v3-avatar" aria-hidden="true">H</span>
+                    <div>
+                        <strong>Hank Gleichner</strong>
+                        <span class="v3-profile-session">Sesi aktif</span>
+                    </div>
+                </div>
+                                    <nav class="v3-profile-links" aria-label="Pintasan profil">
+                                                    <a href="http://127.0.0.1:8872/dashboard?mode=operational"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M4 20V10h3v10 M10 20V5h3v15 M16 20V2h3v18"/></svg>
+Dashboard Keuangan</a>
+                                                                            <a href="http://127.0.0.1:8872/workspace/bank?mode=operational"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>
+Rekonsiliasi Bank</a>
+                                                                            <a href="http://127.0.0.1:8872/workspace/statements?mode=operational"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"/></svg>
+Dokumen Bank</a>
+                                            </nav>
+                                <form class="v3-profile-logout" method="post" action="http://127.0.0.1:8872/logout" data-pending-form>
+                    <input type="hidden" name="_token" value="" autocomplete="off">                    <button type="submit" data-pending-label="Keluar…"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M10 4H4v16h6 M9 12h12 m-4-4 4 4-4 4"/></svg>
+Keluar dari FAROS</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</header>
+    <div class="premium-notice v3-notice" data-preview-notice hidden><p>Data dan dokumen mengikuti perusahaan, sumber, dan izin pengguna.</p></div>
+    <div class="premium-request-state v3-request-state" role="status" aria-live="polite" data-request-status hidden></div>
+    <main id="main-content" class="v3-main" tabindex="-1">
+        <link rel="stylesheet" href="/css/bank-workspace.css?v=1797648956">
+<div class="bank-workspace" data-canonical-page="bank" data-page-contract="faros.financial.v3.1" data-bank-workspace>
+    <section class="v3-page-header ops-heading">
+        <span class="v3-page-symbol" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>
+</span>
+        <div class="v3-heading-copy">
+            <h1>Rekonsiliasi Bank</h1>
+            <details class="v3-heading-info">
+    <summary title="Keterangan halaman" aria-label="Keterangan halaman"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M12 11v6 M12 7v1 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>
+</summary>
+    <div class="v3-heading-info-panel"><p>Pencocokan mutasi, monitoring, investigasi, dan laporan berdasarkan bukti FAROS dan SAP.</p>
+                <span class="control-data-label">DATA OPERASIONAL FAROS ? Testing ? Cut-off 2026-11-02</span></div>
+</details>
+        </div>
+        <button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M16 16h5v5"/></svg>
+</button>
+    </section>
+
+    <nav class="control-tabs ops-tabs bank-workspace-tabs" aria-label="Rekonsiliasi Bank" data-bank-workspace-tabs>
+                                <a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Matching&amp;account_id=19398&amp;snapshot_id=49a75619-ed66-4a70-a45f-d71bfdec0552&amp;cutoff=2026-11-02&amp;period_start=2026-10-31&amp;period_end=2026-11-02&amp;environment=Testing"  aria-current="page" >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg>
+<span>Matching</span>
+            </a>
+                                <a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Bank-to-GL&amp;account_id=19398&amp;snapshot_id=49a75619-ed66-4a70-a45f-d71bfdec0552&amp;cutoff=2026-11-02&amp;period_start=2026-10-31&amp;period_end=2026-11-02&amp;environment=Testing" >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M14 6c0 2-3 3-6 3S2 8 2 6s3-3 6-3 6 1 6 3z M2 6v5c0 2 3 3 6 3 M2 11v5c0 2 3 3 6 3 M22 12c0 2-3 3-6 3s-6-1-6-3 3-3 6-3 6 1 6 3z M10 12v6c0 2 3 3 6 3s6-1 6-3v-6"/></svg>
+<span>Bank-to-GL</span>
+            </a>
+                                <a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Selisih%20%26%20Issue&amp;account_id=19398&amp;snapshot_id=49a75619-ed66-4a70-a45f-d71bfdec0552&amp;cutoff=2026-11-02&amp;period_start=2026-10-31&amp;period_end=2026-11-02&amp;environment=Testing" >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m12 3 10 18H2z M12 9v5 M12 17v1"/></svg>
+<span>Temuan</span>
+            </a>
+                                <a data-premium-nav href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Laporan&amp;account_id=19398&amp;snapshot_id=49a75619-ed66-4a70-a45f-d71bfdec0552&amp;cutoff=2026-11-02&amp;period_start=2026-10-31&amp;period_end=2026-11-02&amp;environment=Testing" >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"/></svg>
+<span>Laporan</span>
+            </a>
+            </nav>
+
+    <div class="bank-workspace-content" data-bank-tab-content="Matching">
+        <p class="control-feedback" role="status">Alokasi tersimpan. Status matching sudah diperbarui.</p>                            <link rel="stylesheet" href="/css/bank-summary.css?v=1797481605">
+<div class="bank-summary-wrap" >
+<section class="bank-summary" aria-label="Ringkasan rekonsiliasi rekening dan periode terpilih" data-bank-summary data-summary-total="2" data-summary-verified="true">
+        <article class="bank-summary-card green" data-summary-card="matched" data-count="1">
+        <span class="bank-summary-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0 m-13 0 3 3 5-6"/></svg>
+</span>
+        <div class="bank-summary-copy"><header><h2>Matched</h2></header>
+        <strong class="bank-summary-value">1 <span>transaksi</span></strong>
+        <p><b>50,0%</b> dari 2 transaksi</p>        </div>
+    </article>
+        <article class="bank-summary-card amber" data-summary-card="review" data-count="0">
+        <span class="bank-summary-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M16 16l5 5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg>
+</span>
+        <div class="bank-summary-copy"><header><h2>Perlu Review</h2></header>
+        <strong class="bank-summary-value">0 <span>transaksi</span></strong>
+        <p><b>0,0%</b> dari 2 transaksi</p>        </div>
+    </article>
+        <article class="bank-summary-card red" data-summary-card="unmatched" data-count="1">
+        <span class="bank-summary-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg></span>
+        <div class="bank-summary-copy"><header><h2>Unmatched</h2></header>
+        <strong class="bank-summary-value">1 <span>transaksi</span></strong>
+        <p><b>50,0%</b> dari 2 transaksi</p>        </div>
+    </article>
+            <article class="bank-summary-card amber bank-summary-difference" data-summary-card="difference" data-all-account-movement data-difference="0.0000">
+    <span class="bank-summary-icon" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M14 6c0 2-3 3-6 3S2 8 2 6s3-3 6-3 6 1 6 3z M2 6v5c0 2 3 3 6 3 M2 11v5c0 2 3 3 6 3 M22 12c0 2-3 3-6 3s-6-1-6-3 3-3 6-3 6 1 6 3z M10 12v6c0 2 3 3 6 3s6-1 6-3v-6"/></svg>
+</span>
+    <div class="bank-summary-copy">
+        <header><h2>Selisih Mutasi Neto Bank–GL</h2></header>
+        <p><strong>1/1</strong> rekening punya bukti</p>
+                <div class="bank-movement-total" data-movement-currency="IDR">
+            <strong class="bank-summary-value"><span class="faros-amount">Rp 0</span></strong>
+            <small>Total &middot; IDR &middot; 01–02 Nov 2026</small>
+                    </div>
+                            </div>
+</article>
+    </section>
+<details class="bank-summary-details" data-bank-summary-details>
+    <summary>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M14 6c0 2-3 3-6 3S2 8 2 6s3-3 6-3 6 1 6 3z M2 6v5c0 2 3 3 6 3 M2 11v5c0 2 3 3 6 3 M22 12c0 2-3 3-6 3s-6-1-6-3 3-3 6-3 6 1 6 3z M10 12v6c0 2 3 3 6 3s6-1 6-3v-6"/></svg>
+        <span>Rincian selisih mutasi neto Bank–GL</span>
+                    <span class="bank-summary-detail-count">1 rekening</span>
+            </summary>
+    <div class="bank-summary-card bank-movement-detail">
+                            <ul class="bank-movement-accounts workspace-compact-scroll" aria-label="Selisih mutasi neto seluruh rekening" tabindex="0">
+                    <li data-movement-account="19398">
+                                <a class="bank-summary-link bank-movement-account" data-premium-nav aria-label="Lihat Bank-to-GL QA_BANK rekening ••••001234" href="http://127.0.0.1:8872/workspace/bank?mode=operational&amp;tab=Bank-to-GL&amp;environment=Testing&amp;account_id=19398&amp;snapshot_id=49a75619-ed66-4a70-a45f-d71bfdec0552&amp;cutoff=2026-11-02&amp;statement_snapshot_id=556529c9-e208-420a-b8ac-df12a1fe7493">
+                                    <span class="bank-movement-identity"><span class="bank-movement-bank">QA_BANK</span><span class="bank-movement-number">••••001234</span><span class="bank-movement-arrow" aria-hidden="true">↗</span></span>
+                    <b class="bank-movement-amount"><span class="faros-amount">Rp 0</span></b>
+                    <small class="bank-movement-period">IDR · 01–02 Nov 2026 </small>
+                </a>            </li>
+                </ul>
+        <div class="bank-movement-note"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg><small>Subtotal hanya menjumlah rekening dengan periode dan mata uang yang sama. Bukti belum lengkap tetap ditampilkan.</small></div>
+                <p class="bank-summary-scope">Mutasi rekening terpilih 31 Okt 2026 – 02 Nov 2026; tidak dibatasi pencarian, status, atau halaman daftar. Matched mencakup alokasi yang dicadangkan; approval tetap ditampilkan terpisah.</p>
+        <p class="bank-summary-scope">Kartu selisih Bank–GL mencakup rekening pada perusahaan dan sumber SAP terpilih.  Angkanya mengikuti mutasi neto pada periode bukti, sedangkan saldo akhir diperiksa di Bank-to-GL.</p>
+    </div>
+</details>
+</div>
+
+<p class="control-feedback" role="note"><strong>SKENARIO SINTETIS TESTING</strong> · Bukti kontrak uji lokal, bukan SAP atau bank live.</p>
+<link rel="stylesheet" href="/css/bank-workbench.css?v=1797915092">
+<div class="wb-grid" data-bank-workbench data-canonical-workspace="bank-matching"
+    data-period-start="2026-10-31" data-period-end="2026-11-02" data-environment="Testing"
+    data-candidate-enabled="1" data-candidate-url="http://127.0.0.1:8872/bank/matching-runs" data-candidate-need-request="1" data-candidate-run-state=""
+    data-auto-enabled="0"
+    data-auto-url="http://127.0.0.1:8872/bank/automation/request" data-account="19398" data-snapshot="49a75619-ed66-4a70-a45f-d71bfdec0552" data-cutoff="2026-11-02"
+    data-auto-need-request="0" data-auto-state="not_requested" data-auto-run=""
+        data-source-revision="">
+<div class="wb-operations">
+        <section class="wb-card bank-worker-panel" data-bank-worker data-state="unavailable" data-status-url="http://127.0.0.1:8872/bank/worker/status?account_id=19398" data-source-revision="" aria-labelledby="bank-worker-title">
+    <div class="bank-worker-copy">
+        <div class="bank-worker-heading"><h2 id="bank-worker-title"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M20 8a8 8 0 0 0-14-3L3 8 M3 3v5h5 M4 16a8 8 0 0 0 14 3l3-3 M16 16h5v5"/></svg>
+Status Proses Rekonsiliasi</h2><span class="control-pill " data-bank-worker-badge role="status">Belum siap</span></div>
+        <details>
+            <summary>Rincian proses</summary>
+            <p data-bank-worker-message role="status" aria-live="polite">Konfigurasi antrean belum siap. Minta administrator memeriksa konfigurasi sistem.</p>
+            <small data-bank-worker-checked>Terakhir diperiksa: 23 Dec 2026 17:13:01 WIB</small>
+            <p>Aktivasi melanjutkan antrean FAROS yang sudah tersimpan. Pencocokan dan approval mengikuti bukti serta hak akses masing-masing pekerjaan.</p>
+        </details>
+        <p data-bank-worker-feedback role="alert" hidden></p>
+    </div>
+    <div class="bank-worker-actions">
+                <form method="post" action="http://127.0.0.1:8872/bank/worker/start" data-bank-worker-start>
+            <input type="hidden" name="_token" value="" autocomplete="off"><input type="hidden" name="_source_revision" value="">
+            <input type="hidden" name="account_id" value="19398">
+            <input type="hidden" name="snapshot_id" value="49a75619-ed66-4a70-a45f-d71bfdec0552">
+            <input type="hidden" name="cutoff" value="2026-11-02">
+            <button type="submit" class="control-button control-primary" data-bank-worker-start-button disabled>Jalankan Proses</button>
+        </form>
+                <button type="button" class="control-button" data-bank-worker-refresh>Periksa Status</button>
+    </div>
+</section>
+</div>
+<section class="wb-card wb-list" aria-labelledby="wb-list-title">
+        <header class="wb-card-header"><div><h2 id="wb-list-title"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 8 9-5 9 5 M4 9h16 M6 10v8 M10 10v8 M14 10v8 M18 10v8 M3 21h18 M4 18h16"/></svg>
+ Daftar Mutasi Bank</h2><p>2 mutasi · Testing</p></div><a class="control-button" data-premium-nav href="http://127.0.0.1:8872/workspace/statements?mode=operational&amp;tab=Upload%20Manual">Impor Mutasi</a></header>
+    <form method="get" class="wb-search"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Matching"><input type="hidden" name="account_id" value="19398"><input type="hidden" name="snapshot_id" value="49a75619-ed66-4a70-a45f-d71bfdec0552"><input type="hidden" name="period_start" value="2026-10-31"><input type="hidden" name="period_end" value="2026-11-02"><label><span class="sr-only">Cari ID transaksi bank</span><input name="q" value="" maxlength="64" placeholder="Cari ID transaksi bank"></label><label><span class="sr-only">Filter status matching</span><select name="matching_status" aria-label="Filter status matching"><option value="">Semua status</option><option value="MATCHED" >Matched</option><option value="UNMATCHED" >Unmatched</option><option value="NEEDS_REVIEW" >Perlu Review</option><option value="PARTIAL_MATCH" >Sebagian</option><option value="ON_HOLD" >Ditahan</option></select></label><button type="submit" class="control-button">Terapkan</button></form>
+    <details class="canonical-source-filters wb-list-tools">
+    <summary>Rekening &amp; aturan <span>QA_BANK · ••••001234</span></summary>
+    <form method="get" class="control-filter"><input type="hidden" name="mode" value="operational"><input type="hidden" name="tab" value="Matching"><label>Rekening<select name="account_id"><option value="">Pilih rekening</option><option value="19398" selected>QA_BANK · ••••001234 · IDR · #18205</option></select></label><label>Snapshot SAP<select name="snapshot_id"><option value="">Pilih snapshot otomatis</option><option value="49a75619-ed66-4a70-a45f-d71bfdec0552" selected>#49a75619 · 2026-10-31 — 2026-11-02</option></select></label>                    <input type="hidden" name="cutoff" value="2026-11-02">
+    <input type="hidden" name="matching_status" value="">
+                <button type="submit" class="control-button control-primary">Terapkan</button></form>
+
+            <a class="control-button" data-premium-nav href="http://127.0.0.1:8872/bank/rules/16410">Aturan Matching</a>
+                            <form method="post" action="http://127.0.0.1:8872/bank/matching-runs" data-pending-form>
+                <input type="hidden" name="_token" value="" autocomplete="off"><input type="hidden" name="_source_revision" value="">
+                <input type="hidden" name="bank_account_id" value="19398">
+                <input type="hidden" name="sap_snapshot_id" value="49a75619-ed66-4a70-a45f-d71bfdec0552">
+                <input type="hidden" name="cutoff" value="2026-11-02">
+                <input type="hidden" name="period_start" value="2026-10-31">
+                <input type="hidden" name="period_end" value="2026-11-02">
+                <input type="hidden" name="request_key" value="652e7550-1df5-4e70-852f-fc3b5bd2bd25">
+                <button class="control-button control-primary" type="submit" data-pending-label="Mengantrekan…">Cari Kandidat SAP</button>
+            </form>
+                </details>
+    <div class="control-scroll wb-table-wrap workspace-compact-scroll" role="region" aria-labelledby="wb-list-title" tabindex="0"><table data-bank-transactions><thead><tr><th scope="col">Tanggal</th><th scope="col">Deskripsi Mutasi</th><th scope="col">Nominal</th><th scope="col">Status</th><th scope="col">Bukti Dokumen</th></tr></thead><tbody>
+                    <tr  class="canonical-selected-row" aria-selected="true"  data-transaction-status="MATCHED" data-bank-mutation="2039a95e-2354-4c9a-aed2-9e790d3d36bf">
+            <td>01 Nov 2026<small>REF01</small></td>
+            <td><a data-premium-nav class="control-link wb-transaction-link" href="http://127.0.0.1:8872/workspace/bank?tab=Matching&amp;account_id=19398&amp;snapshot_id=49a75619-ed66-4a70-a45f-d71bfdec0552&amp;cutoff=2026-11-02&amp;environment=Testing&amp;bank_transaction_id=2039a95e-2354-4c9a-aed2-9e790d3d36bf" title="TEST RECEIPT">TEST RECEIPT</a></td>
+            <td class="wb-positive"><span class="faros-amount">IDR  200.000</span></td>
+            <td><span class="wb-status green">Matched</span>
+                                <small data-bank-matching-processing>Pencocokan selesai</small>                            </td>
+            <td>
+                                    <a class="control-link wb-document-link" data-premium-nav data-bank-statement-evidence href="http://127.0.0.1:8872/workspace/statements?tab=Riwayat&amp;import_id=f1bc4d66-7c4b-4f39-8c29-34adb13b7db1&amp;document_detail=1&amp;company_id=18205&amp;account_id=19398&amp;environment=Testing&amp;statement_id=554c095e-726b-4441-be39-fcc31eeb43ea&amp;rows_page=1#statement-history-detail" aria-label="Buka bukti rekening koran di Riwayat Dokumen" title="Buka di Riwayat Dokumen">Buka</a>
+                            </td>
+        </tr>
+                    <tr  data-transaction-status="UNMATCHED" data-bank-mutation="22fd1b75-c2d2-49b1-9b2c-ffa5f7c83cd8">
+            <td>02 Nov 2026<small>REF02</small></td>
+            <td><a data-premium-nav class="control-link wb-transaction-link" href="http://127.0.0.1:8872/workspace/bank?tab=Matching&amp;account_id=19398&amp;snapshot_id=49a75619-ed66-4a70-a45f-d71bfdec0552&amp;cutoff=2026-11-02&amp;environment=Testing&amp;bank_transaction_id=22fd1b75-c2d2-49b1-9b2c-ffa5f7c83cd8" title="TEST PAYMENT">TEST PAYMENT</a></td>
+            <td class="wb-negative"><span class="faros-amount">IDR  -300.000</span></td>
+            <td><span class="wb-status neutral">Belum dianalisis</span>
+                                                            </td>
+            <td>
+                                    <a class="control-link wb-document-link" data-premium-nav data-bank-statement-evidence href="http://127.0.0.1:8872/workspace/statements?tab=Riwayat&amp;import_id=f1bc4d66-7c4b-4f39-8c29-34adb13b7db1&amp;document_detail=1&amp;company_id=18205&amp;account_id=19398&amp;environment=Testing&amp;statement_id=554c095e-726b-4441-be39-fcc31eeb43ea&amp;rows_page=1#statement-history-detail" aria-label="Buka bukti rekening koran di Riwayat Dokumen" title="Buka di Riwayat Dokumen">Buka</a>
+                            </td>
+        </tr>
+        </tbody></table></div>
+    <footer class="wb-list-footer">
+        <span>1–2 dari 2</span>
+                <form method="get">
+                            <input type="hidden" name="tab" value="Matching">                            <input type="hidden" name="account_id" value="19398">                            <input type="hidden" name="snapshot_id" value="49a75619-ed66-4a70-a45f-d71bfdec0552">                            <input type="hidden" name="cutoff" value="2026-11-02">                            <input type="hidden" name="environment" value="Testing">                        <label><span class="sr-only">Baris per halaman</span>
+                <select name="per_page" aria-label="Baris per halaman">
+                                            <option value="15" selected>15/halaman</option>
+                                            <option value="25" >25/halaman</option>
+                                            <option value="50" >50/halaman</option>
+                                    </select>
+            </label>
+            <button type="submit" class="control-button">Ubah</button>
+        </form>
+    </footer>
+</section>
+<section class="wb-card wb-detail" aria-labelledby="wb-detail-title">
+    <header class="wb-card-header"><h2 id="wb-detail-title"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="M5 3h14v18H5z M8 7h8 M8 11h8 M8 15h5"/></svg>
+ Detail Mutasi Bank</h2><div class="wb-detail-nav"><span class="wb-status green" data-selected-matching-status="MATCHED">Matched</span>        <span class="wb-arrow disabled" aria-disabled="true">‹</span>        <a data-premium-nav class="wb-arrow" aria-label="Transaksi berikutnya" href="http://127.0.0.1:8872/workspace/bank?tab=Matching&amp;account_id=19398&amp;snapshot_id=49a75619-ed66-4a70-a45f-d71bfdec0552&amp;cutoff=2026-11-02&amp;environment=Testing&amp;bank_transaction_id=22fd1b75-c2d2-49b1-9b2c-ffa5f7c83cd8">›</a>    </div></header>
+    <div class="wb-progress" data-auto-progress role="status" aria-live="polite" hidden><span class="premium-spinner" aria-hidden="true"></span><span data-auto-message>Memeriksa status pencocokan sistem…</span><button type="button" class="control-button" data-auto-retry hidden>Coba lagi</button></div>
+                <div class="wb-detail-hero">
+        <div>
+            <small>QA_BANK · ••••001234</small>
+            <h3>TEST RECEIPT</h3>
+        </div>
+        <strong class="wb-positive"><span class="faros-amount">IDR  200.000</span></strong>
+    </div>
+    <dl class="wb-facts">
+        <div><dt>Tanggal</dt><dd>01 Nov 2026</dd></div>
+        <div><dt>Arah</dt><dd>Dana masuk</dd></div>
+        <div><dt>No. referensi</dt><dd>REF01</dd></div>
+    </dl>
+                        <p class="wb-reason"  data-bank-matching-complete >Pencocokan selesai.</p>
+                    <section class="wb-box wb-system-allocation" data-bank-allocation-breakdown>
+            <h3><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 7 9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>
+ Hasil Alokasi SAP <span class="wb-status green" data-bank-allocation-status>Matched</span></h3>
+                                        <div class="wb-system-line">
+                    <strong>JE-2</strong>
+                    <span>JE 2:0 · Matched</span>
+                    <strong class="faros-amount">Rp 200.000</strong>
+                </div>
+                                                        <div class="wb-system-line"><strong>Total alokasi</strong><strong class="faros-amount">Rp 200.000</strong></div>
+                <div class="wb-system-line"><span>Sisa mutasi</span><strong class="faros-amount">Rp 0</strong></div>
+                                </section>
+                <section class="wb-box" data-bank-matched-relations>
+    <header>
+        <h3><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ><path d="m3 7 9-4 9 4-9 4z M3 12l9 4 9-4 M3 17l9 4 9-4"/></svg>
+ Relasi Dokumen SAP</h3>
+        <a class="control-link" data-premium-nav data-matching-findings-link href="http://127.0.0.1:8872/workspace/bank?tab=Selisih%20%26%20Issue&amp;company_id=18205&amp;source_id=16410&amp;environment=Testing&amp;account_id=19398&amp;period_start=2026-10-31&amp;period_end=2026-11-02&amp;bank_transaction_id=2039a95e-2354-4c9a-aed2-9e790d3d36bf#selisih-bank-sap">Lihat Temuan</a>
+    </header>
+                    <div class="wb-system-line">
+            <strong>JE 2</strong>
+            <span>Jurnal GL</span>
+            <button class="control-link" type="button" data-control-dialog="matching-journal-0" aria-controls="matching-journal-0" aria-haspopup="dialog">Rincian JE</button>
+        </div>
+        <dialog id="matching-journal-0" class="control-dialog wb-relations-dialog" aria-labelledby="matching-journal-0-title">
+            <header class="wb-system-line">
+                <h2 id="matching-journal-0-title">Relasi SAP · JE 2</h2>
+                <button class="control-button" type="button" data-control-close>Tutup</button>
+            </header>
+            <p>TEST RECEIPT</p>
+            <p><strong>01 Nov 2026</strong> · <span class="faros-amount">Rp 200.000</span></p>
+            <ul></ul>
+            <p class="control-caption">Debit dan kredit dalam mata uang lokal SAP</p>
+            <div class="control-scroll">
+                <table data-matching-journal-lines>
+                    <thead><tr><th scope="col">Baris</th><th scope="col">Akun GL</th><th scope="col">Debit</th><th scope="col">Kredit</th></tr></thead>
+                    <tbody>                        <tr><td>0</td>
+                            <td>BANK_GL · Nama akun belum tersedia</td>
+                            <td class="faros-amount">200.000</td>
+                            <td class="faros-amount">0</td></tr>
+                                            <tr><td>1</td>
+                            <td>AR_GL · Nama akun belum tersedia</td>
+                            <td class="faros-amount">0</td>
+                            <td class="faros-amount">200.000</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p><a class="control-link" data-premium-nav href="http://127.0.0.1:8872/workspace/bank?tab=Selisih%20%26%20Issue&amp;company_id=18205&amp;source_id=16410&amp;environment=Testing&amp;account_id=19398&amp;period_start=2026-10-31&amp;period_end=2026-11-02&amp;bank_transaction_id=2039a95e-2354-4c9a-aed2-9e790d3d36bf#selisih-bank-sap">Lihat Temuan untuk mutasi ini</a></p>
+        </dialog>
+            </section>
+                <div class="wb-recommendation-evidence">
+        <details id="wb-evidence" class="wb-box wb-evidence">
+        <summary>Bukti dan referensi</summary>
+        <dl>
+            <dt>Snapshot SAP</dt><dd>#49a75619 · 2026-10-31 – 2026-11-02</dd>
+            <dt>Cut-off bukti</dt><dd>2026-11-02</dd>
+            <dt>GL bank</dt><dd>BANK_GL · Nama akun belum tersedia
+</dd>
+            <dt>Sumber</dt><dd>Perusahaan #18205 · Sumber #16410 · Testing</dd>
+        </dl>
+        <a class="control-link" href="http://127.0.0.1:8872/intake/imports/f1bc4d66-7c4b-4f39-8c29-34adb13b7db1/download">Rekening koran asli ↗</a>    </details>
+    </div>
+        </section>
+</div>
+    </div>
+</div>
+<div class="canonical-toolbar" data-canonical-toolbar>
+<nav aria-label="Breadcrumb"><a href="http://127.0.0.1:8872/dashboard" data-premium-nav>FAROS</a><span aria-hidden="true">/</span><span>Rekonsiliasi Bank</span><span aria-hidden="true">/</span><span>Matching</span></nav>
+<button type="button" data-page-period aria-describedby="canonical-period-note">Periode · 2026-11-02</button><span id="canonical-period-note" data-period-note hidden>Halaman ini mengikuti filter dan tanggal dokumen. Tidak ada perubahan periode global otomatis.</span>
+<details><summary>Cari menu</summary><div class="canonical-menu-panel"><label>Cari navigasi<input type="search" data-menu-search placeholder="Contoh: bank, laporan" autocomplete="off"></label><a href="http://127.0.0.1:8872/dashboard?mode=operational" data-menu-result data-premium-nav>Dashboard</a> <a href="http://127.0.0.1:8872/dashboard/konsolidasi-saldo-bank" data-menu-result data-premium-nav>Konsolidasi Saldo Bank</a>  <a href="http://127.0.0.1:8872/workspace/statements?mode=operational" data-menu-result data-premium-nav>Dokumen Bank</a> <a href="http://127.0.0.1:8872/workspace/bank?mode=operational" data-menu-result data-premium-nav>Rekonsiliasi Bank</a> <a href="http://127.0.0.1:8872/workspace/ar?mode=operational" data-menu-result data-premium-nav>Rekonsiliasi AR</a> <a href="http://127.0.0.1:8872/workspace/ap?mode=operational" data-menu-result data-premium-nav>Rekonsiliasi AP</a>  <a href="http://127.0.0.1:8872/workspace/working-capital?mode=operational" data-menu-result data-premium-nav>Working Capital &amp; Budget Mingguan</a>  <a href="http://127.0.0.1:8872/workspace/sap" data-menu-result data-premium-nav>Koneksi SAP &amp; Sync</a>  <a href="http://127.0.0.1:8872/workspace/master-data" data-menu-result data-premium-nav>Master Data</a>  <p hidden data-menu-empty role="status">Menu tidak ditemukan.</p></div></details>
+</div>
+</main>
+    <div id="v3-reference-info" class="v3-reference-info" hidden><strong>UI-02 · Referensi V3</strong><p>docs/ui-reference/02-bank-reconciliation-premium.png · implementasi lokal berbasis Blade/CSS/SVG. Angka, status koneksi, actual dan approval mengikuti sumber yang tersedia, bukan isi ilustratif gambar.</p><button type="button" data-v3-reference-toggle>Tutup keterangan</button></div>
+</div><template data-date-filter-template>
+    <details class="v3-workspace-period v3-local-period" data-date-filter>
+        <summary class="v3-period-trigger" aria-label="Ubah periode">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="v3-period-calendar"><path d="M4 5h16v16H4z M4 10h16 M8 2v6 M16 2v6 M8 14h2 M14 14h2 M8 18h2"/></svg>
+<span class="v3-period-copy"><span data-date-filter-prefix>Periode</span><strong data-date-filter-label>Semua tanggal</strong></span>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="v3-period-chevron"><path d="m6 9 6 6 6-6"/></svg>
+        </summary>
+        <div class="v3-period-popover" data-date-filter-panel>
+            <fieldset class="v3-period-modes" data-period-modes>
+    <legend>Pilih periode</legend>
+    <label><input type="radio"  name="period_mode"  value="month" data-period-mode="month" checked> Bulanan</label>
+    <label><input type="radio"  name="period_mode"  value="range" data-period-mode="range" > Rentang tanggal</label>
+</fieldset>
+<div class="v3-period-month">
+    <label>Bulan<input type="month"  name="month"  value=""  data-period-month></label>
+</div>
+<div class="v3-period-range" data-period-range>
+    <label>Dari<input type="date"  name="from"  value=""  data-period-from></label>
+    <label>Sampai<input type="date"  name="to"  value=""  data-period-until></label>
+</div>
+            <div class="control-actions">
+                <button type="button" class="control-button control-primary v3-period-submit" data-date-filter-apply>Terapkan</button>
+            </div>
+        </div>
+    </details>
+</template>
+</div><div class="premium-toast" role="status" aria-live="polite" data-preview-toast hidden></div>
+</body></html>

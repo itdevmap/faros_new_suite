@@ -14,6 +14,7 @@ class ManagedWorkerLauncher extends SapWorkerLauncher
         $mutex=fopen($path.'.ensure.lock','c+');if(!$mutex)throw new \DomainException('WORKER_STORAGE_UNAVAILABLE');
         if(!flock($mutex,LOCK_EX|LOCK_NB)){fclose($mutex);return $service->state($kind);}
         try{
+            if (\App\Support\RuntimePause::paused($path)) return ['running'=>false,'state'=>'paused'];
             $supervisor=$service->state($kind);
             if($supervisor['running']||($supervisor['locked']??false))return $supervisor;
             $launch=$path.'.supervisor.launch';

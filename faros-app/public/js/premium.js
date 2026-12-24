@@ -60,6 +60,9 @@
     function bankPanelPatch(next) {
         const current = $('[data-bank-workbench]'), replacement = next.querySelector('[data-bank-workbench]');
         if (!current || !replacement) return null;
+        // An older mounted page may still contain retired panels outside the workbench.
+        // Replace the full workspace once so a partial detail update cannot retain them.
+        if (current.closest('[data-bank-workspace]')?.querySelector('#bank-batch-approval, #bank-review-approval, .bank-case-history')) return null;
         const scope = ['account', 'snapshot', 'cutoff', 'sourceRevision', 'periodStart', 'periodEnd', 'environment'];
         if (scope.some(key => !current.dataset[key] || current.dataset[key] !== replacement.dataset[key])) return null;
         if (!replacement.querySelector('.wb-list') || !replacement.querySelector('.wb-detail')) return null;

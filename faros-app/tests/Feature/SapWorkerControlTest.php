@@ -39,7 +39,7 @@ class SapWorkerControlTest extends TestCase
     protected function tearDown(): void
     {
         if (is_resource($this->workerLock)) { flock($this->workerLock, LOCK_UN); fclose($this->workerLock); }
-        foreach (['.lock', '.json', '.launch.lock', '.launch.json'] as $suffix) {
+        foreach (['.lock', '.json', '.launch.lock', '.launch.json', '.supervisor.lock'] as $suffix) {
             if (is_file($this->runtimePath.$suffix)) { unlink($this->runtimePath.$suffix); }
         }
         parent::tearDown();
@@ -178,7 +178,7 @@ class SapWorkerControlTest extends TestCase
     public function test_admin_panel_exists_on_all_tabs_and_native_post_redirects_safely(): void
     {
         foreach (config('faros.modules.sap.tabs') as $tab) {
-            $this->actingAs($this->admin)->get('/workspace/sap?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee('Worker Sinkronisasi SAP')->assertSee('data-worker-start', false)->assertSee('Periksa Status');
+            $this->actingAs($this->admin)->get('/workspace/sap?'.http_build_query(['tab' => $tab]))->assertOk()->assertSee('Worker Sinkronisasi SAP')->assertSee('data-runtime-processes', false)->assertSee('data-runtime-button="start"', false)->assertSee('data-runtime-button="stop"', false)->assertSee('Scheduler FAROS')->assertSee('Periksa Status');
         }
         $this->holdWorker();
         $this->post('/sap/worker/start', ['return_tab' => 'Riwayat'])->assertRedirect(route('workspace.show', ['module' => 'sap', 'tab' => 'Riwayat']))->assertSessionHas('status');

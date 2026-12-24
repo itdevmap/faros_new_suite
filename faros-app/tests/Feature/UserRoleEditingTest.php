@@ -94,6 +94,8 @@ class UserRoleEditingTest extends TestCase
 
     public function test_last_admin_is_protected_in_ui_and_direct_post(): void
     {
+        // Shared QA may already contain administrators; isolate this scenario inside the rolled-back transaction.
+        User::whereKeyNot($this->admin->id)->whereHas('roles', fn ($q) => $q->where('code', 'system_admin'))->update(['is_active' => false]);
         $adminRole=Role::where('code','system_admin')->sole(); $x=$this->controls($this->admin);
         $this->assertSame(1,$x->query("//td[@data-assigned-roles='{$this->admin->id}']//form[@data-revoke-role='{$adminRole->id}']/button[@disabled]")->length);
         $this->post('/control/users/'.$this->admin->id.'/roles',['role_id'=>$adminRole->id,'enabled'=>0])->assertRedirect()->assertSessionHas('control_error');

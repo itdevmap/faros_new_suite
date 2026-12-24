@@ -152,7 +152,7 @@ class StatementIntake
                     if($period!==null){
                         $periodService=app(\App\Services\Parsing\StatementUploadPeriod::class);$prior=$periodService->read($existing);
                         $selection=$periodService->record($actor,$existing,$period);
-                        if(($prior['event_id']??null)!==$selection['event_id'] && $existing->scan_status==='clean'){
+                        if(($prior['event_id']??null)!==$selection['event_id'] && $existing->hasAcceptedSecurity()){
                             app(StatementParsing::class)->request($actor,$existing->id,['request_key'=>(string)Uuid::uuid5(Uuid::NAMESPACE_URL,'faros:upload-period:'.$selection['event_id'])]);
                         }
                     }
@@ -212,8 +212,11 @@ class StatementIntake
 
     public function assertCleanEvidence(StatementImport $source): void
     {
-        $event = AuditEvent::where('module', 'intake')->where('action', 'import.scanned')->where('entity_type', 'statement_import')->where('entity_id', $source->id)->orderByDesc('sequence')->first();
-        if ($source->scan_status !== 'clean' || $source->status !== 'ready' || $source->scan_checksum !== $source->checksum || ! $source->scanned_at || ! $event || $event->actor_id !== $source->actor_id || $event->company_id !== $source->company_id || ($event->after_data['status'] ?? null) !== 'ready' || ($event->after_data['checksum'] ?? null) !== $source->checksum || ($event->after_data['version'] ?? null) !== $source->version || ! app(AuditTrailService::class)->authenticate($event->id)) {
+        $skipped = $source->scan_status === 'skipped';
+        $event = AuditEvent::where('module', 'intake')->where('action', $skipped ? 'import.scan_skipped' : 'import.scanned')->where('entity_type', 'statement_import')->where('entity_id', $source->id)->orderByDesc('sequence')->first();
+        if (! $source->hasAcceptedSecurity() || $source->status !== 'ready' || $source->scan_checksum !== $source->checksum
+            || ($skipped ? (! $source->scan_finished_at || $source->scanned_at !== null || ($event?->after_data['reason_code'] ?? null) !== 'MALWARE_SCAN_DISABLED') : ! $source->scanned_at)
+            || ! $event || $event->actor_id !== $source->actor_id || $event->company_id !== $source->company_id || ($event->after_data['status'] ?? null) !== 'ready' || ($event->after_data['checksum'] ?? null) !== $source->checksum || ($event->after_data['version'] ?? null) !== $source->version || ! app(AuditTrailService::class)->authenticate($event->id)) {
             throw new DomainException('INTAKE_SCAN_EVIDENCE_MISSING');
         }
     }
@@ -223,7 +226,7 @@ class StatementIntake
         $attempt = (string) Str::uuid();
         $i = DB::transaction(function () use ($id, $attempt) {
             $r = StatementImport::whereKey($id)->lockForUpdate()->firstOrFail();
-            if ($r->environment !== config('faros.data_partition') || in_array($r->scan_status, ['clean', 'infected'], true)) {
+            if ($r->environment !== config('faros.data_partition') || in_array($r->scan_status, ['clean', 'infected', 'skipped'], true)) {
                 return null;
             }
             if ($r->scan_status === 'scanning' && $r->scan_started_at?->gt(now('UTC')->subSeconds(config('intake.scan_lease_seconds')))) {
@@ -243,7 +246,7 @@ class StatementIntake
             $path = $this->privatePath($i);
             app(FileValidator::class)->inspect($path, 'document.'.$i->format);
             $result = app(MalwareScanner::class)->scan($path);
-            if (! in_array($result, ['clean', 'infected'], true)) {
+            if (! in_array($result, ['clean', 'infected', 'skipped'], true) || ($result === 'skipped' && \App\Support\MalwareScanPolicy::enabled())) {
                 throw new DomainException('INTAKE_SCAN_FAILED');
             }
             $this->privatePath($i);
@@ -253,8 +256,9 @@ class StatementIntake
                 if ($r->scan_status !== 'scanning' || $r->scan_attempt_id !== $attempt) {
                     return;
                 }
-                $r->update(['scan_status' => $result, 'status' => $result === 'clean' ? 'ready' : 'rejected', 'scan_checksum' => $i->checksum, 'scanned_at' => now('UTC'), 'scan_finished_at' => now('UTC'), 'error_code' => $result === 'infected' ? 'INTAKE_MALWARE_DETECTED' : null, 'version' => $r->version + 1]);
-                app(AuditTrailService::class)->append('intake', 'import.scanned', 'statement_import', $i->id, $actor->id, $i->company_id, after: ['status' => $r->status, 'checksum' => $i->checksum, 'version' => $r->version]);
+                $skipped = $result === 'skipped';
+                $r->update(['scan_status' => $result, 'status' => $result === 'infected' ? 'rejected' : 'ready', 'scan_checksum' => $i->checksum, 'scanned_at' => $skipped ? null : now('UTC'), 'scan_finished_at' => now('UTC'), 'error_code' => $result === 'infected' ? 'INTAKE_MALWARE_DETECTED' : null, 'version' => $r->version + 1]);
+                app(AuditTrailService::class)->append('intake', $skipped ? 'import.scan_skipped' : 'import.scanned', 'statement_import', $i->id, $actor->id, $i->company_id, after: ['status' => $r->status, 'checksum' => $i->checksum, 'version' => $r->version] + ($skipped ? ['reason_code' => 'MALWARE_SCAN_DISABLED'] : []));
             }, 3);
         } catch (\Throwable $e) {
             $this->scanFailed($id, $e instanceof DomainException && preg_match('/^INTAKE_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'INTAKE_SCAN_FAILED', $attempt);
@@ -265,7 +269,7 @@ class StatementIntake
     {
         DB::transaction(function () use ($id, $reason, $attempt) {
             $r = StatementImport::whereKey($id)->lockForUpdate()->first();
-            if (! $r || $r->environment !== config('faros.data_partition') || in_array($r->scan_status, ['clean', 'infected'], true) || ($attempt !== null && $r->scan_attempt_id !== $attempt)) {
+            if (! $r || $r->environment !== config('faros.data_partition') || in_array($r->scan_status, ['clean', 'infected', 'skipped'], true) || ($attempt !== null && $r->scan_attempt_id !== $attempt)) {
                 return;
             }
             // A failed duplicate queue delivery must not clobber another live scan attempt.
@@ -285,7 +289,7 @@ class StatementIntake
             app(AccessControl::class)->lockForMutation($actor, 'bank.statement.upload', $i->company_id);
             $r = StatementImport::whereKey($id)->lockForUpdate()->firstOrFail();
             $stale = $r->scan_status === 'scanning' && $r->scan_started_at?->lt(now('UTC')->subSeconds(config('intake.scan_lease_seconds')));
-            if ($r->scan_status !== 'blocked' && ! $stale) {
+            if ($r->scan_status !== 'blocked' && ! $stale && ! ($r->scan_status === 'skipped' && \App\Support\MalwareScanPolicy::enabled())) {
                 throw new DomainException('INTAKE_SCAN_NOT_RETRYABLE');
             }
             app(ScannerHealth::class)->assertReady();
@@ -303,7 +307,7 @@ class StatementIntake
         try {
             DB::transaction(function () use ($id) {
                 $i = StatementImport::whereKey($id)->lockForUpdate()->firstOrFail();
-                if ($i->scan_status !== 'clean' || $i->status !== 'ready' || StatementParseRun::where('statement_import_id', $id)->exists()) {
+                if (! $i->hasAcceptedSecurity() || $i->status !== 'ready' || StatementParseRun::where('statement_import_id', $id)->exists()) {
                     return;
                 }
                 $this->assertCleanEvidence($i);

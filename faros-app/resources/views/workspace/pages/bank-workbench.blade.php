@@ -13,17 +13,9 @@
     $wbSearchPending = in_array($wbLatestRun?->status, ['queued', 'running'], true);
     $wbReasonCode = $workbench['resultPayload']['reason_code'] ?? '';
     $wbManualCase = $wbState?->match_origin === 'MANUAL' && $wbState->reconciliation_case_id;
-    $wbBatchCase = ($workbench['manualAllocationCase'] ?? false) && config('v2.batch_actions');
     $wbAdvisoryGroup = $wbReasonCode === 'GROUP_EVIDENCE_REVIEW';
     $wbMatched = ($wbLabel['code'] ?? null) === 'MATCHED';
     $wbMatchingComplete = $wbLabel['matching_complete'] ?? false;
-    $wbReviewAvailable = ($wbManualCase || $wbBatchCase) && !in_array($wbState->workflow_status, ['ON_HOLD', 'RETURNED', 'REJECTED', 'FINALIZED'], true);
-    $wbCompletingAutomatically = $wbReviewAvailable && $workbench['automatic'] && $wbReasonCode === 'UNIQUE_EXACT_PROVISIONAL'
-        && !$wbLabel['stale'] && $workbench['autoState']['status'] !== 'blocked';
-    $wbCanOpenReview = !$wbBatchCase && $wbReviewAvailable && !$wbCompletingAutomatically && $wbState->reconciliation_case_id;
-    $wbCanAccept = ($workbench['acceptAllowed'] || ($wbReviewAvailable && !$wbCompletingAutomatically
-        && !$wbState->reconciliation_case_id && $abilities['create'] && !$wbLabel['stale']
-        && app(\App\Services\Reconciliation\BankConfidenceSelection::class)->provisional($wbReasonCode))) && ($abilities['submit'] ?? false) && !$wbMatchingComplete;
 @endphp
 <div class="wb-grid" data-bank-workbench data-canonical-workspace="bank-matching"
     data-period-start="{{ $start }}" data-period-end="{{ request('period_end', $cutoff) }}" data-environment="{{ $environment }}"
@@ -185,32 +177,19 @@
             $wbState?->workflow_status === 'ON_HOLD' => 'Pencocokan ditahan. Periksa alasan penahanan sebelum melanjutkan.',
             in_array($wbState?->workflow_status, ['RETURNED', 'REJECTED'], true) => 'Alokasi perlu diperbaiki sesuai hasil pemeriksaan.',
             $wbState?->workflow_status === 'FINALIZED' && $wbState->matching_status === 'DISCREPANCY' => 'Selisih telah dicatat. Alokasi manual baru dapat diajukan untuk mutasi ini.',
-            $wbState?->workflow_status === 'FINALIZED' && $wbState->matching_status === 'PARTIAL_MATCH' => 'Alokasi sebagian telah disetujui. Sisa mutasi masih terbuka.',
-            $wbState?->workflow_status === 'FINALIZED' => 'Pencocokan telah disetujui di FAROS.',
-            $wbManualCase && $wbState->workflow_status === 'DRAFT' => 'Alokasi manual perlu review.',
-            $wbManualCase && $wbState->workflow_status === 'IN_REVIEW' => 'Alokasi manual menunggu pemeriksaan bukti oleh reviewer.',
-            $wbManualCase && $wbState->workflow_status === 'PENDING_APPROVAL' => 'Alokasi manual selesai direview dan menunggu approval.',
+            $wbState?->workflow_status === 'FINALIZED' && $wbState->matching_status === 'PARTIAL_MATCH' => 'Alokasi sebagian tersimpan. Sisa mutasi masih terbuka.',
+            $wbState?->workflow_status === 'FINALIZED' => 'Pencocokan selesai.',
+            $wbManualCase => 'Alokasi manual tersimpan.',
             $wbReasonCode === 'UNIQUE_EXACT_PROVISIONAL' => 'Pasangan ditemukan. Periksa rincian alokasinya.',
             default => \App\Support\OperationMessage::forCode($wbReasonCode),
         } }}</p>
     @endif
-    @if($wbCompletingAutomatically)
-        <p class="wb-reason" role="status" data-bank-automatic-finalization>Alokasi sedang disiapkan untuk review.</p>
-    @endif
     @unless($workbench['selectedAllocations'] || $wbMatched)
         @include('workspace.pages.bank-allocation-actions')
     @endunless
-    @if($wbManualCase && !$wbBatchCase && $wbState->workflow_status === 'FINALIZED')
-        <div class="wb-decision-actions">
-            <a class="control-button" href="{{ request()->fullUrlWithQuery(['case_id'=>$wbState->reconciliation_case_id, 'case_evidence'=>1]) }}#bank-review-approval">Buka Bukti Alokasi</a>
-        </div>
-    @endif
     @if($workbench['selectedAllocations'] || $wbMatched)
         <section class="wb-box wb-system-allocation" data-bank-allocation-breakdown>
             <h3><x-ui.icon name="layers" :size="20"/> Hasil Alokasi SAP <span class="wb-status {{ in_array($wbLabel['allocation_label'], ['Matched', 'Disetujui'], true) ? 'green' : 'amber' }}" data-bank-allocation-status>{{ $wbLabel['allocation_label'] }}</span></h3>
-            @if($wbManualCase && !$wbBatchCase && $wbState->workflow_status !== 'FINALIZED')
-                <p>Alokasi manual memerlukan pemeriksaan bukti pembayaran dan referensi.</p>
-            @endif
             @if($wbMatched && $wbReasonCode === 'CAPACITY_EXACT_PROVISIONAL' && $wbState->workflow_status !== 'FINALIZED')
                 <p>Seluruh sisa mutasi tertutup.</p>
             @endif
@@ -267,13 +246,8 @@
         </header>
         <div class="workspace-compact-scroll" role="region" aria-label="Rekomendasi kandidat SAP" tabindex="0">
         @forelse($workbench['candidates'] as $candidate)
-            @if(isset($candidate->payload['group']))
-                @if(! $candidate->eligible)
-                    <article class="wb-recommendation" data-recommendation="{{ $candidate->id }}">
-                        <header><strong>{{ $wbState?->reconciliation_case_id ? 'Usulan grup awal' : 'Usulan grup · Perlu Review' }}</strong></header>
-                        @include('workspace.pages.bank-group-details', ['group' => $candidate->payload['group']])
-                    </article>
-                @endif
+            @if(isset($candidate->payload['group']) || isset($candidate->payload['group_allocations']))
+                @include('workspace.pages.bank-group-candidate')
                 @continue
             @endif
             @php
@@ -371,20 +345,6 @@
                         <p>Invoice DocNum {{ \App\Support\SapDocumentNumbers::paymentLink($workbench['documentNumbers'] ?? [], $link) }} · {{ $link['InvoiceType'] ?? 'Tipe belum tersedia' }} · {{ $link['SumApplied'] ?? 'Nilai belum tersedia' }}</p>
                     @endforeach
                 </details>
-                @if(!$wbAdvisoryGroup && ($abilities['submit'] ?? false) && $workbench['manualAllowed'] && app(\App\Services\Reconciliation\ManualBankCandidateReview::class)->supports($p))
-                    <details class="wb-manual-review">
-                        <summary>Review rekomendasi ini</summary>
-                        <p>Referensi otomatis belum cocok. Periksa dokumen asli sebelum mengajukan alokasi.</p>
-                        <form method="post" action="{{ route('bank.matching.manual', $workbench['result']->id) }}" data-pending-form data-manual-candidate-review>
-                            @include('workspace.pages.v2.source-fields')
-                            <input type="hidden" name="candidate_id" value="{{ $candidate->id }}">
-                            <input type="hidden" name="state_version" value="{{ $wbState->version }}">
-                            <input type="hidden" name="request_key" value="{{ \Illuminate\Support\Str::uuid() }}">
-                            <label><input type="checkbox" name="evidence_reviewed" value="1" required> Saya telah memeriksa bukti bank dan SAP.</label>
-                            <button type="submit" class="control-button control-primary" data-pending-label="Memeriksa bukti…">Ajukan review alokasi</button>
-                        </form>
-                    </details>
-                @endif
             </article>
         @empty
             <p class="ops-empty">{{ $wbSearchPending ? 'Pencarian bukti SAP sedang berlangsung.' : ($wbLatestRun?->status === 'completed' ? 'Belum ada kandidat terverifikasi untuk mutasi ini.' : 'Pencarian kandidat SAP untuk mutasi ini belum selesai.') }}</p>
@@ -402,7 +362,6 @@
             <dt>Sumber</dt><dd>Perusahaan #{{ $account->company_id }} · Sumber #{{ $account->sap_data_source_id }} · {{ $environment }}</dd>
         </dl>
         @if($document = $workbench['statementDocuments'][$selected->approved_statement_snapshot_id] ?? null)<a class="control-link" href="{{ route('intake.download',$document['import_id']) }}">Rekening koran asli ↗</a>@endif
-        @if($wbManualCase && !$wbCanOpenReview && !$wbBatchCase)<a class="control-link" href="{{ request()->fullUrlWithQuery(['case_id'=>$wbState->reconciliation_case_id]) }}#bank-review-approval">Buka kasus &amp; approval ↗</a>@endif
     </details>
     </div>
     @if($wbState?->workflow_status==='ON_HOLD')<p class="control-feedback">Transaksi ditahan. Hold harus ditangani melalui task/review yang berwenang; otomatisasi tidak membuka hold.</p>@endif

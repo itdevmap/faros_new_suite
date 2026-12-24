@@ -58,6 +58,7 @@
     @endif
 </x-ui.card>
 @endif
+@if($tab !== 'Matching')
 @include('workspace.pages.v2.batch-form')
 @php($manualBatchEvidence = $case && isset($case->payload['manual_allocations']) && config('v2.batch_actions'))
 @if($case && (!$manualBatchEvidence || request()->boolean('case_evidence')) && (!($workbench['labels'][$selected->id]['processed_automatically'] ?? false) || request()->boolean('case_evidence')))<x-ui.card :title="$manualBatchEvidence ? 'Bukti Alokasi Manual' : 'Review & Approval Actions'" icon="shield" id="bank-review-approval"><p><strong>Kasus #{{ substr($case->id,0,8) }}</strong> · {{ $case->status === 'draft' ? 'Perlu review' : \App\Support\OperationMessage::status($case->status) }} · versi {{ $case->version }} · hasil {{ $case->payload['result'] }}</p>@if($case->payload['kind']==='matching')<div class="control-scroll"><table><thead><tr><th>Transaksi Bank</th><th>Baris GL</th><th>Nominal</th></tr></thead><tbody>@foreach($case->payload['allocations'] as $allocation)<tr><td>{{ $allocation['bank_transaction_id'] }}</td><td>{{ $allocation['gl_key'] }}</td><td><span class="faros-amount">{{ isset($allocation['bank_amount']) && \App\Support\Decimal::cmp($case->payload['gl_evidence'][$allocation['gl_key']]['signed'], '0') < 0 ? \App\Support\Decimal::sub('0', $allocation['amount']) : $allocation['amount'] }}</span></td></tr>@endforeach</tbody></table></div>@endif
@@ -95,9 +96,10 @@
     </form>
 @endif
 </div><p class="control-caption">Snapshot diterbitkan setelah approval dan pemeriksaan kapasitas serta bukti terbaru.</p>@endunless</x-ui.card>@endif
+@endif
 @if($tab === 'Laporan')
     @include('workspace.pages.bank-case-history')
-@elseif($tab !== 'Bank-to-GL')
+@elseif(!in_array($tab, ['Bank-to-GL', 'Matching'], true))
     <details class="ops-details bank-case-history">
         <summary>Riwayat Kasus &amp; Snapshot</summary>
         @include('workspace.pages.bank-case-history')

@@ -17,7 +17,10 @@
         'receipt_components' => 'Nominal tiap setoran sama dengan rincian penerimaan SAP.',
         'combined_receipt' => 'Satu setoran berjumlah sama dengan gabungan penerimaan SAP pada tanggal yang sama.',
         'card_net_review' => 'Debit bank sama dengan pokok dan biaya SAP setelah dikurangi kredit kartu.',
-        default => 'Rincian bank dan jurnal menunjukkan nominal pokok serta biaya yang terkait.',
+        'one_to_many' => 'Satu mutasi dipasangkan dengan beberapa baris jurnal SAP.',
+        'many_to_one' => 'Beberapa mutasi dipasangkan dengan satu baris jurnal SAP.',
+        'many_to_many' => 'Beberapa mutasi dipasangkan dengan beberapa baris jurnal SAP.',
+        default => 'Rincian mutasi dan jurnal yang diusulkan dalam grup ini.',
     } }}</p>
     @if(($group['settlement_evidence'] ?? null) === 'shared_reference')
         <p>Referensi bank dan SAP sama untuk seluruh anggota grup.</p>

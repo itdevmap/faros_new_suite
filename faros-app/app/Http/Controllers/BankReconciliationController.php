@@ -69,6 +69,7 @@ class BankReconciliationController extends Controller
     {
         $f = $r->validate(['account_id' => ['required', 'integer'], 'snapshot_id' => ['required', 'uuid'], 'bank_transaction_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'q' => ['nullable', 'string', 'max:100'], 'type' => ['nullable', Rule::in(['AR', 'AP', 'IP', 'OP', 'JE', 'CM-AR', 'CM-AP'])], 'page' => ['nullable', 'integer', 'min:1', 'max:10000'], 'manual' => ['sometimes', 'boolean']]);
         $manual = $r->boolean('manual');
+        $groupCandidate = $r->validate(['group_candidate' => ['nullable', 'uuid']])['group_candidate'] ?? null;
         $journalDocument = $r->validate(['journal_document' => ['nullable', 'regex:/^[a-f0-9]{64}$/D']])['journal_document'] ?? null;
         try {
         $accounts = BankAccount::where('is_active', true);
@@ -118,8 +119,8 @@ class BankReconciliationController extends Controller
         $documents = $manual ? $catalog->manualCatalog($p['documents'], $account, $p['lines']) : $p['documents'];
         foreach ($documents as $row) {
             if (in_array($row['family'], ['Invoices', 'CreditNotes'], true) && !$canAr || in_array($row['family'], ['PurchaseInvoices', 'PurchaseCreditNotes'], true) && !$canAp) { continue; }
-            if (! empty($f['type']) && $row['type'] !== $f['type']) { continue; }
-            if (! empty($f['q']) && ! str_contains(mb_strtolower(implode(' ', [$row['document'], $row['source_key'], $row['partner'], $row['partner_name'] ?? '', $row['partner_type'] ?? '', $row['gl_key'], $row['parent_document'], $row['description'] ?? ''])), mb_strtolower(trim($f['q'])))) { continue; }
+            if ($groupCandidate === null && ! empty($f['type']) && $row['type'] !== $f['type']) { continue; }
+            if ($groupCandidate === null && ! empty($f['q']) && ! str_contains(mb_strtolower(implode(' ', [$row['document'], $row['source_key'], $row['partner'], $row['partner_name'] ?? '', $row['partner_type'] ?? '', $row['gl_key'], $row['parent_document'], $row['description'] ?? ''])), mb_strtolower(trim($f['q'])))) { continue; }
             $line = $p['lines'][$row['gl_key']] ?? null;
             $glRemaining = $line ? Decimal::sub($line['amount'], $glUsed[$row['gl_key']]) : '0.0000';
             $docRemaining = $row['amount'] === null ? '0.0000' : Decimal::sub($row['amount'], $used[$row['id']] ?? '0');
@@ -129,6 +130,12 @@ class BankReconciliationController extends Controller
             if ($manual) { $row['support_only_available'] = ($row['support_reference'] ?? false) || ($row['role'] === 'child' && ! $row['unavailable']); }
             if (Decimal::cmp($row['remaining'], '0') <= 0 && ! $row['unavailable']) { $row['unavailable'] = 'Kapasitas sumber sudah digunakan.'; }
             $rows[] = $row;
+        }
+        if ($groupCandidate !== null) {
+            $selection = app(\App\Services\Reconciliation\BankGroupCandidateSelection::class)->read($r->user(), $account, $tx, $groupCandidate, $p, $rows, $f['cutoff']);
+            return response()->json($selection + ['total' => count($selection['rows']), 'page' => 1, 'per_page' => max(1, count($selection['rows'])),
+                'bank_remaining' => Decimal::sub($bank['amount'], $engine->bankConsumed($tx->id)), 'bank_signed' => $bank['signed'],
+                'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'private, no-store');
         }
         usort($rows, fn ($a, $b) => ((bool) $a['unavailable'] <=> (bool) $b['unavailable']) ?: (($a['role'] !== 'child') <=> ($b['role'] !== 'child')) ?: strcmp($a['date'], $b['date']) ?: strcmp($a['document'], $b['document']));
         $page = (int) ($f['page'] ?? 1); $perPage = 15;
@@ -445,9 +452,7 @@ class BankReconciliationController extends Controller
         $caseQuery = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)
             ->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->orderByDesc('created_at');
         $cases = $bankToGl ? new LengthAwarePaginator([], 0, 10) : (clone $caseQuery)->paginate(10, ['*'], 'cases_page')->withQueryString();
-        $batchCases = $tab === 'Matching' && $account && config('v2.batch_actions')
-            ? (clone $caseQuery)->whereIn('status', ['draft', 'submitted', 'reviewed', 'changes_requested'])
-                ->paginate(25, ['id', 'status', 'version', 'cutoff'], 'batch_cases_page')->withQueryString() : null;
+        $batchCases = null;
         if (isset($f['case_id'])) {
             $case = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->findOrFail($f['case_id']);
             foreach ($case->payload['company_ids'] ?? [] as $company) {
@@ -504,7 +509,8 @@ class BankReconciliationController extends Controller
     {
         $input = $r->only('kind', 'bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key', 'allocations', 'document_allocations', 'allocation_bank_transaction_id', 'manual_allocations', 'manual_evidence', 'left', 'right');
         $manual = isset($input['manual_allocations']);
-        if ($manual) {
+        $directMatching = ($input['kind'] ?? null) === 'matching';
+        if ($directMatching) {
             abort_unless(config('v2.matching'), 404);
             $account = $r->validate(['bank_account_id' => 'required|integer|min:1'])['bank_account_id'];
             $accounts = BankAccount::where('is_active', true);
@@ -520,20 +526,19 @@ class BankReconciliationController extends Controller
                 $data = $r->validate(['original_snapshot_id' => 'required|uuid', 'reason' => 'required|string|min:5|max:500', 'request_key' => 'required|uuid']);
                 $case = $workflow->createBankReversal($r->user(), $data['original_snapshot_id'], $data['reason'], $data['request_key']);
             } else {
-                $case = $workflow->createBank($r->user(), $input, submitManual: $manual && config('v2.batch_actions'));
+                $case = $workflow->createBank($r->user(), $input, completeMatching: $directMatching);
             }
 
             $transfer = ($case->payload['kind'] ?? null) === 'transfer';
-            $batchManual = $manual && config('v2.batch_actions');
-            $url = route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => $transfer ? 'Bank-to-GL' : 'Matching', 'case_id' => $batchManual ? null : $case->id, 'account_id' => $case->bank_account_id, 'snapshot_id' => $case->sap_snapshot_id, 'cutoff' => $case->cutoff, 'environment' => $case->environment,
-                'bank_transaction_id' => $manual ? $case->payload['allocations'][0]['bank_transaction_id'] : null]);
+            $url = route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => $transfer ? 'Bank-to-GL' : 'Matching', 'case_id' => $directMatching ? null : $case->id, 'account_id' => $case->bank_account_id, 'snapshot_id' => $case->sap_snapshot_id, 'cutoff' => $case->cutoff, 'environment' => $case->environment,
+                'bank_transaction_id' => $directMatching ? $case->payload['allocations'][0]['bank_transaction_id'] : null]);
 
-            $target = $url.($transfer || ($manual && !$batchManual) ? '#bank-review-approval' : '');
+            $target = $url.($transfer ? '#bank-review-approval' : '');
             $message = ($case->payload['kind'] ?? null) === 'reversal' ? 'Draft pembalikan tersimpan. Kapasitas dilepas setelah approval independen.' : 'Alokasi tersimpan dan perlu review. Status pencocokan mengikuti pasangan dan sisa mutasi.';
-            if ($batchManual) {
-                $message = $case->status === 'submitted' ? 'Alokasi tersimpan dan masuk Batch Approval.' : 'Alokasi tersimpan. Ajukan melalui Batch Approval.';
+            if ($directMatching) {
+                $message = $case->payload['result'] === 'bank_manual_difference' ? 'Alokasi tersimpan. Selisih mutasi tetap ditampilkan.' : 'Alokasi tersimpan. Status matching sudah diperbarui.';
             }
-            if ($manual && $r->expectsJson()) {
+            if ($directMatching && $r->expectsJson()) {
                 $r->session()->flash('status', $message);
                 return response()->json(['redirect' => $target])->header('Cache-Control', 'private, no-store');
             }

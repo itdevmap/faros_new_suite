@@ -1,5 +1,8 @@
 <x-ui.card title="Detail Dokumen" icon="statement">
     <p>{{ $selected->issuer_code }} · {{ $selected->card?->name }} ••••{{ $selected->last_four }} · {{ $selected->currency_code }} · {{ $states[$selected->status] }}</p>
+    @if(\App\Models\AuditEvent::whereKey($selected->intake_audit_id)->where('action', 'card.document_scan_skipped')->exists())
+        <p class="control-caption">Antivirus dinonaktifkan</p>
+    @endif
     @if($selected->status === 'queued')<a href="{{ request()->fullUrl() }}#card-detail" class="control-link">Muat ulang status</a>@endif
     @if($evidenceError)
         <p class="control-feedback error" role="alert">{{ $messages['CARD_EVIDENCE_INVALID'] }}</p>

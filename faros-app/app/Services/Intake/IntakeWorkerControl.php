@@ -26,6 +26,13 @@ class IntakeWorkerControl
         $data['supervised']=$worker['supervised'];
         $data['can_start']=in_array($state,['stopped','running'],true) && !$worker['supervised'];
         if(!$runtime->scanner()['ready']){$data['can_start']=false;$data['message']='Scanner belum siap. Periksa antivirus sebelum mengaktifkan worker.';}
+        elseif (! \App\Support\MalwareScanPolicy::enabled()) { $data['message'] = 'Antivirus dinonaktifkan melalui konfigurasi server. Worker memproses validasi file dan parsing tanpa scan antivirus.'; }
+        if (\App\Support\RuntimePause::paused($runtime->path())) {
+            $data['state'] = $worker['running'] ? 'stopping' : 'paused';
+            $data['can_start'] = false;
+            $data['label'] = $worker['running'] ? 'Menyelesaikan pekerjaan' : 'Dinonaktifkan';
+            $data['message'] = 'Penghentian dikelola dari Worker & Scheduler. Antrean tetap tersimpan.';
+        }
         return $data;
     }
 
@@ -43,6 +50,7 @@ class IntakeWorkerControl
 
     private function startAccepted(?User $actor): array
     {
+        if (\App\Support\RuntimePause::paused(app(IntakeRuntime::class)->path())) return $this->status();
         app(ScannerHealth::class)->assertReady();
         $runtime = app(IntakeRuntime::class);
         $mutex = @fopen($runtime->path().'.launch.lock', 'c+');

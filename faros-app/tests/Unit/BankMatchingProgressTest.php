@@ -36,7 +36,7 @@ class BankMatchingProgressTest extends TestCase
         $state = new BankMatchCurrent(['workflow_status' => 'IN_REVIEW', 'match_origin' => 'MANUAL', 'reconciliation_case_id' => 'case']);
         $labels = (new BankMatchingProgress)->labels($state, 'MATCHED');
         $this->assertFalse($labels['processed_automatically']);
-        $this->assertTrue($labels['manual_review_required']);
+        $this->assertFalse($labels['manual_review_required']);
         $this->assertSame('Pencocokan selesai', $labels['processing_label']);
         $this->assertSame('Matched', $labels['allocation_label']);
         $state->workflow_status = 'PENDING_APPROVAL';

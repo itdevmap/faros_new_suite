@@ -3,6 +3,7 @@
 return [
     'max_bytes' => 10 * 1024 * 1024,
     'max_expanded_bytes' => 40 * 1024 * 1024,
+    'scanner_enabled' => env('FAROS_MALWARE_SCAN_ENABLED', true),
     'scanner_binary' => env('FAROS_CLAMSCAN_BINARY'),
     'scanner_database' => env('FAROS_CLAMAV_DATABASE'),
     'signature_max_age_hours' => 72,

@@ -49,6 +49,7 @@ Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--matc
     elseif($this->option('display-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DisplayRuntime::class));
     if(app(\App\Services\Reconciliation\ReconciliationRuntime::class) instanceof \App\Services\Reconciliation\DisplayRuntime)app(\App\Services\Reconciliation\ReconciliationRuntime::class)->prepareCapacity();
     $path = app(\App\Services\Reconciliation\ReconciliationRuntime::class)->path();
+    if (\App\Support\RuntimePause::paused($path)) { $this->info('Reconciliation paused from process controls.'); return 0; }
     $lock = fopen($path.'.lock', 'c+');
     if (! $lock || ! flock($lock, LOCK_EX | LOCK_NB)) {
         $this->info('Reconciliation worker already active.');
@@ -64,7 +65,7 @@ Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--matc
     app()->instance('faros.reconciliation.pulse',$pulse);
     Queue::looping(function () use ($pulse, $path) {
         $pulse();
-        if (is_file($path.'.stop')) {
+        if (is_file($path.'.stop') || \App\Support\RuntimePause::paused($path)) {
             app('queue.worker')->shouldQuit = true;
 
             return false;

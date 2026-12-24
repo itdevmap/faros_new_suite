@@ -192,12 +192,12 @@ class BankReservations
                 continue;
             }
             $change = ['workflow_status' => $current->workflow_status === 'ON_HOLD' ? 'ON_HOLD' : match ($case->status) {
-                'submitted' => 'IN_REVIEW', 'reviewed' => 'PENDING_APPROVAL', 'changes_requested' => 'RETURNED', 'rejected'=>'REJECTED', default => 'DRAFT',
+                'matched' => 'ALLOCATED', 'submitted' => 'IN_REVIEW', 'reviewed' => 'PENDING_APPROVAL', 'changes_requested' => 'RETURNED', 'rejected'=>'REJECTED', default => 'DRAFT',
             }, 'matching_status' => in_array($case->status,['changes_requested','rejected'],true) ? 'NEEDS_REVIEW' : $current->matching_status];
-            if ($case->status === 'submitted' && isset($case->payload['manual_allocations']) && $change['workflow_status'] !== 'ON_HOLD') {
+            if (($case->status === 'matched' || ($case->status === 'submitted' && isset($case->payload['manual_allocations']))) && $change['workflow_status'] !== 'ON_HOLD') {
                 // The submitted allocation is the source of status, independent of earlier recommendations.
                 $change['bank_match_result_id'] = null;
-                $change['matching_status'] = $case->payload['result'] === 'bank_manual_difference' ? 'NEEDS_REVIEW'
+                $change['matching_status'] = $case->payload['result'] === 'bank_manual_difference' ? ($case->status === 'matched' ? 'DISCREPANCY' : 'NEEDS_REVIEW')
                     : (D::cmp($case->payload['remaining'][$current->bank_transaction_id], '0') === 0 ? 'MATCHED' : 'PARTIAL_MATCH');
             }
             app(BankMatchingState::class)->save($actor, BankTransaction::findOrFail($current->bank_transaction_id), $change);

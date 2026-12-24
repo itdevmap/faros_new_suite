@@ -78,6 +78,90 @@ class BankGlOpeningEvidenceTest extends TestCase
         Http::assertSentCount(85); // login + 80 monthly windows Apr2020-Nov2026 + two first-date reads + logout
     }
 
+    private function openingReadFixture(): array
+    {
+        $e = app(SnapshotEvidence::class)->publishedContext($this->sap->id, ['JournalEntries','ChartOfAccounts'], '2026-11-02');
+        $run = (string) \Illuminate\Support\Str::uuid();
+        $key = (new \ReflectionMethod(BankGlOpeningEvidence::class, 'key'))->invoke(new BankGlOpeningEvidence, $this->sap->id);
+        $prefix = 'sap-bank-gl/'.hash('sha256', $key).'/'.$run;
+        $archive = \Illuminate\Support\Facades\Crypt::encryptString('{"synthetic_read_fixture":true}');
+        Storage::disk('local')->put($prefix.'/journals.enc', $archive);
+        $proof = ['basis'=>'first_journal_through_cutoff','company_id'=>$this->sap->company_id,
+            'source_id'=>$this->source->id,'source_version'=>$this->source->version,
+            'environment'=>$this->sap->environment,'company_db'=>$this->sap->company_db,
+            'snapshot_id'=>$this->sap->id,'snapshot_hash'=>$this->sap->content_hash,
+            'activity_start'=>app(\App\Services\Reconciliation\SapActivityWindow::class)->start($e),
+            'local_currency'=>app(\App\Services\Sap\SapLocalCurrency::class)->resolve($this->source),
+            'cutoff'=>$this->sap->period_end,'snapshot_cutoff'=>$this->sap->period_end,
+            'period_verified_through'=>$this->sap->period_end,'period_verified'=>true,
+            'archive'=>$prefix.'/journals.enc','archive_sha256'=>hash('sha256',$archive),
+            'balances'=>[$this->account->currency_code.'|'.$this->account->gl_account=>['opening'=>'1000000.0000']]];
+        $encrypted = \Illuminate\Support\Facades\Crypt::encryptString(json_encode($proof, JSON_THROW_ON_ERROR));
+        Storage::disk('local')->put($prefix.'/proof.enc', $encrypted);
+        app(\App\Services\AuditTrailService::class)->append('bank','bank.gl_opening_completed','sap_snapshot',
+            $this->sap->id,$this->maker->id,$this->sap->company_id,
+            after:['source_id'=>$this->source->id,'checksum'=>hash('sha256',$encrypted),'entity_ids'=>['run_id'=>$run]]);
+
+        return $e;
+    }
+
+    public function test_signed_sidecar_survives_storage_namespace_change_without_republishing(): void
+    {
+        $e = $this->openingReadFixture();
+        $expected = (new BankGlOpeningEvidence)->opening($e, $this->account);
+        $this->assertSame('1000000.0000', $expected);
+        $before = DB::table('audit_events')->count();
+        $files = Storage::disk('local')->allFiles();
+        $port = config('database.connections.mysql.port');
+        $service = new BankGlOpeningEvidence;
+        $oldKey = (new \ReflectionMethod($service, 'key'))->invoke($service, $this->sap->id);
+        // Same guarded QA target; only the serialized connection identity changes.
+        config(['database.connections.mysql.port' => is_string($port) ? (int) $port : (string) $port]);
+        try {
+            $this->assertNotSame($oldKey, (new \ReflectionMethod($service, 'key'))->invoke($service, $this->sap->id));
+            Http::swap(new \Illuminate\Http\Client\Factory); Http::preventStrayRequests();
+            $this->assertSame($expected, $service->opening($e, $this->account));
+            $this->assertSame($before, DB::table('audit_events')->count());
+            $this->assertSame($files, Storage::disk('local')->allFiles());
+            Http::assertNothingSent();
+        } finally {
+            config(['database.connections.mysql.port' => $port]);
+        }
+    }
+
+    public function test_relocated_proof_still_requires_the_original_snapshot_hash(): void
+    {
+        $e = $this->openingReadFixture();
+        $e['snapshot'] = clone $e['snapshot'];
+        $e['snapshot']->content_hash = str_repeat('0', 64);
+        $port = config('database.connections.mysql.port');
+        config(['database.connections.mysql.port' => is_string($port) ? (int) $port : (string) $port]);
+        try {
+            $this->expectExceptionMessage('SAP_BANK_GL_PROOF_INVALID');
+            (new BankGlOpeningEvidence)->opening($e, $this->account);
+        } finally {
+            config(['database.connections.mysql.port' => $port]);
+        }
+    }
+
+    public function test_relocated_archive_still_requires_its_original_bytes(): void
+    {
+        $e = $this->openingReadFixture();
+        foreach (Storage::disk('local')->allFiles() as $path) {
+            if (str_ends_with($path, '/journals.enc')) {
+                Storage::disk('local')->put($path, 'tampered-fixture');
+            }
+        }
+        $port = config('database.connections.mysql.port');
+        config(['database.connections.mysql.port' => is_string($port) ? (int) $port : (string) $port]);
+        try {
+            $this->expectExceptionMessage('SAP_BANK_GL_PROOF_INVALID');
+            (new BankGlOpeningEvidence)->opening($e, $this->account);
+        } finally {
+            config(['database.connections.mysql.port' => $port]);
+        }
+    }
+
     public function test_changed_period_or_duplicate_journals_never_publish_a_balance(): void
     {
         foreach ([['changed'=>true,'duplicate'=>false,'reason'=>'SAP_BANK_GL_PERIOD_CHANGED'], ['changed'=>false,'duplicate'=>true,'reason'=>'SAP_DUPLICATE_OR_INVALID_KEY']] as $case) {

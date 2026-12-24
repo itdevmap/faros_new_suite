@@ -226,7 +226,7 @@ class BankGlAnalysis
             ->where('module', 'bank')->where('bank_account_id', $account->id)->where('company_id', $account->company_id)
             ->where('sap_data_source_id', $account->sap_data_source_id)->where('environment', $account->environment)
             ->where('currency_code', $account->currency_code)->whereIn('sap_snapshot_id', app(PublicationIdentity::class)->ids(\App\Models\SapSnapshot::findOrFail($snapshotId)))
-            ->whereIn('status', ['draft', 'submitted', 'reviewed'])->get();
+            ->whereIn('status', ['draft', 'submitted', 'reviewed', 'matched'])->get();
         $events = app(MatchingEvidence::class)->latestRecords('matching.reservation_changed', $rows->modelKeys());
         $reservations = app(BankReservations::class);
         $workflow = app(ReconciliationWorkflow::class);

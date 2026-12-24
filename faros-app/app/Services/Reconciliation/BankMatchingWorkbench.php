@@ -70,10 +70,16 @@ class BankMatchingWorkbench
             $run = $result ? $runs->get($result->bank_matching_run_id) : null;
             $stale = $run && (!$matchingState->usesEvidence($run, $context, $referenceException)
                 || ($result->reason_code === 'GROUP_EXACT_PROVISIONAL' && $run->status !== 'completed'));
+            $manualChoice = $cases->get($state?->reconciliation_case_id);
+            if ($state?->match_origin === 'MANUAL' && isset($manualChoice->payload['manual_allocations'])
+                && in_array($manualChoice->status, ['draft', 'submitted', 'reviewed', 'matched'], true)) {
+                app(ReconciliationWorkflow::class)->integrity($manualChoice);
+                $stale = false;
+            }
             $status = $state?->matching_status ?? 'UNMATCHED';
             if ($state?->workflow_status === 'ON_HOLD') { $status = 'ON_HOLD'; }
             elseif ($stale && $state?->workflow_status !== 'FINALIZED') { $status = 'NEEDS_REVIEW'; }
-            $labels[$tx->id] = ['code' => $status, 'label' => match ($status) { 'MATCHED' => 'Matched', 'UNMATCHED' => 'Unmatched', 'PARTIAL_MATCH' => 'Sebagian', 'ON_HOLD' => 'Ditahan', default => 'Perlu Review' }, 'tone' => $status === 'MATCHED' ? 'green' : ($status === 'UNMATCHED' ? 'neutral' : 'amber'), 'stale' => (bool) $stale, 'workflow' => $state?->workflow_status ?? 'DRAFT'];
+            $labels[$tx->id] = ['code' => $status, 'label' => match ($status) { 'MATCHED' => 'Matched', 'UNMATCHED' => 'Unmatched', 'PARTIAL_MATCH' => 'Sebagian', 'DISCREPANCY' => 'Selisih', 'ON_HOLD' => 'Ditahan', default => 'Perlu Review' }, 'tone' => $status === 'MATCHED' ? 'green' : ($status === 'UNMATCHED' ? 'neutral' : 'amber'), 'stale' => (bool) $stale, 'workflow' => $state?->workflow_status ?? 'DRAFT'];
             $labels[$tx->id] += app(\App\Support\BankMatchingProgress::class)->labels($state, $status, (bool) $stale);
             $labels[$tx->id]['automatic_approved'] = $state?->workflow_status === 'FINALIZED' && $autoProofs->has($state->reconciliation_case_id) && $cases->get($state->reconciliation_case_id)?->status === 'approved';
             if ($status === 'UNMATCHED' && ! $result) { $labels[$tx->id]['label'] = 'Belum dianalisis'; }

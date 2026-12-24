@@ -150,9 +150,9 @@ class BankGlOpeningEvidence
                 $run = $event->after_data['entity_ids']['run_id'] ?? '';
                 if (! Str::isUuid($run) || $event->company_id !== $s->company_id || ! app(AuditTrailService::class)->authenticate($event->id)) { throw new DomainException('SAP_BANK_GL_PROOF_INVALID'); }
                 $prefix = 'sap-bank-gl/'.hash('sha256', $this->key($s->id)).'/'.$run;
-                $encrypted = Storage::disk('local')->get($prefix.'/proof.enc');
-                if (! is_string($encrypted) || ! hash_equals($event->after_data['checksum'] ?? '', hash('sha256', $encrypted))) { throw new DomainException('SAP_BANK_GL_PROOF_INVALID'); }
-                $p = json_decode(Crypt::decryptString($encrypted), true, 512, JSON_THROW_ON_ERROR);
+                $stored = app(GlOpeningArchive::class)->read($prefix, $run, $event->after_data['checksum'] ?? '');
+                $prefix = $stored['prefix'];
+                $p = $stored['payload'];
                 $archiveName=match($p['basis']??null) {
                     'native_local_coa_less_all_later_journals'=>'anchor-journals.enc',
                     'first_journal_through_cutoff'=>'journals.enc',

@@ -57,6 +57,50 @@ class BankGeneralMatchingRulesTest extends TestCase
         $this->assertSame('completed', $run->fresh()->status, $run->fresh()->error_code ?? '');
     }
 
+    public function test_group_candidate_selection_prefills_all_journals_without_saving_allocations(): void
+    {
+        config(['bank_matching.general_grouping.auto_match_evidence' => 'manual_only']);
+        $this->execute($this->queued());
+        $state = BankMatchCurrent::findOrFail($this->tx[1]->id);
+        $this->assertSame('NEEDS_REVIEW', $state->matching_status);
+        $candidate = BankMatchCandidate::where('bank_match_result_id', $state->bank_match_result_id)->where('document_type', 'GROUP_PROPOSAL')->firstOrFail();
+        $scope = ['account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
+            'bank_transaction_id' => $state->bank_transaction_id, 'cutoff' => '2026-11-02'];
+        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query($scope + ['tab' => 'Matching']))
+            ->assertOk()->assertSee('Gunakan grup untuk alokasi')->assertSee('data-group-candidate-id="'.$candidate->id.'"', false);
+        $selection = $this->getJson(route('bank.allocation.documents', $scope + ['manual' => 1, 'group_candidate' => $candidate->id]))
+            ->assertOk()->assertJsonCount(2, 'group_selection')->assertJsonCount(1, 'group_banks')->json();
+        $this->assertSame(['110000.0000', '190000.0000'], array_column($selection['group_selection'], 'amount'));
+        $this->assertEqualsCanonicalizing(['60:0', '61:0'], array_column($selection['rows'], 'gl_key'));
+        $this->assertNull($state->fresh()->reconciliation_case_id);
+        $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
+        $this->assertSame(0, BankAllocationReservation::where('bank_account_id', $this->account->id)->where('state', 'ACTIVE')->count());
+        $this->getJson(route('bank.allocation.documents', $scope + ['manual' => 1, 'group_candidate' => (string) Str::uuid()]))->assertNotFound();
+        $projection = app(\App\Services\Reconciliation\BankWorkspaceProjection::class)->read($this->maker, $this->account->id, $this->sap->id, '2026-11-02', documentsOnly: true);
+        $used = array_fill_keys(array_keys($projection['lines']), '0.0000');
+        $used['60:0'] = '110000.0000';
+        $this->partialMock(\App\Services\Reconciliation\BankAllocationDocuments::class)->shouldReceive('capacities')->once()->andReturn([$used, []]);
+        $this->getJson(route('bank.allocation.documents', $scope + ['manual' => 1, 'group_candidate' => $candidate->id]))->assertUnprocessable();
+    }
+
+    public function test_legacy_group_allocations_use_the_same_selection_path(): void
+    {
+        config(['bank_matching.group_engine' => 'legacy']);
+        $this->execute($this->queued());
+        $state = BankMatchCurrent::findOrFail($this->tx[1]->id);
+        $candidate = BankMatchCandidate::where('bank_match_result_id', $state->bank_match_result_id)->where('document_type', 'GROUP_PROPOSAL')->firstOrFail();
+        $this->assertArrayHasKey('group_allocations', $candidate->payload);
+        $this->assertArrayNotHasKey('group', $candidate->payload);
+        $scope = ['account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
+            'bank_transaction_id' => $state->bank_transaction_id, 'cutoff' => '2026-11-02'];
+        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query($scope + ['tab' => 'Matching']))
+            ->assertOk()->assertSee('Gunakan grup untuk alokasi');
+        $this->getJson(route('bank.allocation.documents', $scope + ['manual' => 1, 'group_candidate' => $candidate->id]))
+            ->assertOk()->assertJsonCount(2, 'group_selection');
+        $this->partialMock(\App\Services\Reconciliation\BankMatchingState::class)->shouldReceive('usesEvidence')->once()->andReturnFalse();
+        $this->getJson(route('bank.allocation.documents', $scope + ['manual' => 1, 'group_candidate' => $candidate->id]))->assertUnprocessable();
+    }
+
     public function test_general_outgoing_group_is_reserved_without_a_bank_card_or_company_specific_pattern(): void
     {
         $run = $this->queued();

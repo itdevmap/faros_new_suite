@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-23",
+  "request": "Remove Matching batch/review/approval flow; saving an allocation completes matching directly.",
+  "implementation": {
+    "scope": "All Matching HTTP save forms, including modern manual/document selections and the legacy GL form.",
+    "record": "Terminal case status matched, signed payload allocation_mode=direct_matching, matching workflow ALLOCATED, recon.matched audit; no policy binding, batch, reviewer/approver or approved financial snapshot created.",
+    "status": "Full allocation is MATCHED. Partial or signed differences retain their actual remainder/status and visible allocation destinations.",
+    "ui": "Matching omits batch, case review/approval, manual-review handoff controls and case-history panels; both V3 and fallback Matching templates are covered. Existing history stays in Reports.",
+    "navigation": "Optimized panel replacement falls back to whole-workspace replacement if a mounted older page still has retired panels outside the workbench.",
+    "reliability": "Original validation, scope permissions, statement/SAP evidence authentication, Decimal arithmetic, holds, capacities, idempotency and audit remain. Rematching preserves ALLOCATED decisions. Approval transition/batch requests reject recorded cases.",
+    "compatibility": "Legacy approved snapshots and internal historical approval workflows remain separate. No operational history was converted or deleted."
+  },
+  "verification": {
+    "qa_schema": "faros_stabilization_testing; dedicated QA identity; serialized runner and isolated storage",
+    "backend": "PASS, 21 tests / 255 assertions across BankDirectAllocationTest, BankMultipleAllocationTest and BankMatchingProgressTest; plus new group HTTP-save regression PASS, 1 test / 19 assertions (22 unique tests / 274 assertions).",
+    "coverage": "Modern/legacy saves, no approval binding, no fabricated snapshot, idempotency, full matching, partial and signed difference, scope/capacity denial, authenticated allocation detail, Bank-to-GL readability, rematch preservation, batch/transition rejection, sealed-publication mutation refusal, legacy approval compatibility.",
+    "browser": "PASS, 23 native Chromium checks at 1366x768, 1024x768 and 390x844 on actual synthetic QA Blade with real local CSS. App scripts and CSRF removed; only owned static HTTP requests. No operational browser login or business requests.",
+    "browser_detail": "browser.json",
+    "fixture": "matching.synthetic.html; synthetic financial data only, no CSRF tokens or application scripts",
+    "screenshots": ["matching-1366.png", "matching-1024.png", "matching-390.png"],
+    "syntax": "PASS, modified core PHP services/controller and premium.js; changed PHP test files also compiled/executed",
+    "pint": "PASS, new BankDirectAllocationTest",
+    "initial_failures_resolved": [
+      "Added a missing BankMatchCurrent import in the new task-completion branch.",
+      "Corrected test helper request() name and Builder count assertion.",
+      "Updated superseded review/UI/filter expectations; constrained one-read mock to the save request; recognized the existing sealed-publication trigger as the earlier mutation rejection.",
+      "Normalized the synthetic fixture favicon URL to the owned browser server."
+    ]
+  },
+  "operational_actions": {
+    "rematch": false,
+    "financial_save_or_approval": false,
+    "queue_restart_or_execution": false,
+    "migration_or_environment_change": false
+  },
+  "limitations": [
+    "No full repository suite or authenticated operational browser run was performed.",
+    "Existing historical draft/approval records remain intact; no bulk database conversion was performed.",
+    "Recording Matching does not claim an approved financial snapshot or change SAP payment status."
+  ]
+}

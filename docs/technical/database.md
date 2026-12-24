@@ -15,6 +15,19 @@
 
 Evidence mengikat company, source, partisi, currency dan identitas SAP sesuai domain. Persetujuan menggunakan hash, transaksi serta constraint/trigger sesuai migrasi. Aritmetika nominal memakai desimal. Gunakan akun migrator yang terpisah dan buktikan restore di lingkungan terisolasi.
 
+## Identitas pengguna NIK
+
+Migrasi aditif `2026_12_23_000001_add_nik_to_users` menambahkan kolom berikut tanpa mengisi nomor pengganti pada akun existing.
+
+| Kolom / indeks | Definisi dan fungsi |
+|---|---|
+| `users.nik` | `VARCHAR(64) NULL`; identitas login, disimpan sebagai teks agar nol di depan utuh. Service menormalisasi trim dan huruf besar. `NULL` berarti belum dipetakan dan email masih dapat digunakan. |
+| `users_nik_unique` | Unique index atas `nik`; mencegah dua akun memakai identitas yang sama. Beberapa akun tanpa NIK tetap diperbolehkan. |
+
+PK `users.id` dan seluruh FK role, company grant, session, audit maupun transaksi tetap sama; relasi/ERD existing tidak berubah. NIK bukan FK atau identitas transaksi finansial. Kolom tidak dapat diisi melalui mass assignment umum dan disembunyikan dari serialisasi User. Pemberian NIK saat membuat user berada dalam transaksi database yang sama sehingga penolakan duplikat tidak meninggalkan akun setengah jadi.
+
+Rollback aplikasi harus mempertahankan kolom dan data NIK yang sudah diisi. Jangan menjalankan `migrate:rollback` atau menjatuhkan kolom identitas sebagai rollback UI/autentikasi. [Panduan aktivasi dan verifikasi](../evidence/nik-login/2026-12-24/verification.md).
+
 Untuk run `period` kumulatif, kolom existing `sap_sync_runs.requested_start` memuat tanggal awal yang diminta sebelum perluasan. Kolom tersebut tetap menjadi awal aktivitas untuk mode open-items sebagaimana sebelumnya. Rentang efektif tetap pada `period_start`/`period_end`; idempotensi menggunakan tanggal awal asli sesuai mode. Tidak ada pengubahan snapshot lama atau penambahan tabel untuk perluasan periode.
 
 Sumber [migrasi](../../faros-app/database/migrations), [model](../../faros-app/app/Models) dan [SnapshotEvidence](../../faros-app/app/Services/Reconciliation/SnapshotEvidence.php).

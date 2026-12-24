@@ -44,7 +44,7 @@ class BankAllocationBreakdown
             app(BankReservations::class)->verify($reservation, $events->get($reservation->id));
             if ($reservation->reconciliation_case_id) {
                 $owner = $case?->id === $reservation->reconciliation_case_id ? $case : $otherCases->get($reservation->reconciliation_case_id);
-                if (! $owner || ! in_array($owner->status, ['draft', 'submitted', 'reviewed'], true)) {
+                if (! $owner || ! in_array($owner->status, ['draft', 'submitted', 'reviewed', 'matched'], true)) {
                     throw new DomainException('BANK_RESERVATION_INTEGRITY');
                 }
                 if (! isset($casePayloads[$owner->id])) {
@@ -56,11 +56,7 @@ class BankAllocationBreakdown
                 if (! $leg || Decimal::cmp($leg['amount'], $reservation->amount) !== 0) {
                     throw new DomainException('BANK_RESERVATION_INTEGRITY');
                 }
-                $phase = $state->match_origin === 'AUTO' ? 'Matched' : match ($owner->status) {
-                    'submitted' => 'Menunggu review',
-                    'reviewed' => 'Menunggu approval',
-                    default => 'Perlu Review',
-                };
+                $phase = $state->matching_status === 'MATCHED' ? 'Matched' : ($state->matching_status === 'DISCREPANCY' ? 'Selisih' : 'Sebagian');
                 $target = $reservation->bank_match_result_id === $state->bank_match_result_id ? $candidate : null;
                 $rows = array_merge($rows, $this->destinations($actor, $account, $transaction->id, $leg, $payload, $phase, $bankSign, $target));
             } elseif ($reservation->bank_match_result_id && $reservation->bank_match_result_id === $state->bank_match_result_id) {
@@ -68,6 +64,14 @@ class BankAllocationBreakdown
             }
         }
 
+        if ($case?->status === 'matched' && ($case->payload['result'] ?? null) === 'bank_manual_difference') {
+            app(ReconciliationWorkflow::class)->integrity($case);
+            foreach ($case->payload['allocations'] as $leg) {
+                if ($leg['bank_transaction_id'] === $transaction->id) {
+                    $rows = array_merge($rows, $this->destinations($actor, $account, $transaction->id, $leg, $case->payload, 'Selisih', $bankSign, null));
+                }
+            }
+        }
         return $rows;
     }
 

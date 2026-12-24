@@ -71,7 +71,7 @@ class IntakeRuntime
 
     public function scanner(): array
     {
-        $key = 'intake-health:'.hash('sha256', (string) config('intake.scanner_binary').'|'.config('intake.scanner_database'));
+        $key = 'intake-health:'.hash('sha256', (\App\Support\MalwareScanPolicy::enabled() ? 'enabled|' : 'disabled|').(string) config('intake.scanner_binary').'|'.config('intake.scanner_database'));
 
         return Cache::remember($key, 15, fn () => app(ScannerHealth::class)->check());
     }
@@ -84,15 +84,15 @@ class IntakeRuntime
             : $this->scanner();
         $unavailable = $i->scan_status === 'blocked' && preg_match('/^INTAKE_SCANNER_/', $i->error_code ?? '');
         $state = match ($i->scan_status) {
-            'scanning' => 'SCANNING','clean' => 'CLEAN','infected' => 'INFECTED','blocked' => $unavailable ? 'SCANNER_UNAVAILABLE' : 'SCAN_FAILED',default => ! $scanner['ready'] ? 'SCANNER_UNAVAILABLE' : 'PENDING_SCAN'
+            'skipped' => 'SCAN_DISABLED', 'scanning' => 'SCANNING','clean' => 'CLEAN','infected' => 'INFECTED','blocked' => $unavailable ? 'SCANNER_UNAVAILABLE' : 'SCAN_FAILED',default => ! $scanner['ready'] ? 'SCANNER_UNAVAILABLE' : 'PENDING_SCAN'
         };
-        $labels = ['PENDING_SCAN' => 'Menunggu scan', 'SCANNING' => 'Sedang diperiksa', 'CLEAN' => 'Bersih', 'INFECTED' => 'Berbahaya / ditolak', 'SCAN_FAILED' => 'Pemeriksaan gagal', 'SCANNER_UNAVAILABLE' => 'Scanner belum siap'];
+        $labels = ['SCAN_DISABLED' => 'Antivirus dinonaktifkan', 'PENDING_SCAN' => 'Menunggu scan', 'SCANNING' => 'Sedang diperiksa', 'CLEAN' => 'Bersih', 'INFECTED' => 'Berbahaya / ditolak', 'SCAN_FAILED' => 'Pemeriksaan gagal', 'SCANNER_UNAVAILABLE' => 'Scanner belum siap'];
         $reason = $i->error_code ?: (in_array($i->scan_status, ['pending', 'scanning'], true) && ! $scanner['ready'] ? $scanner['reason_code'] : null);
         $stale = $i->scan_status === 'scanning' && $i->scan_started_at?->lt(now('UTC')->subSeconds(config('intake.scan_lease_seconds')));
         $queue = match ($i->scan_status) {
             'pending' => $worker['running'] ? 'Mengantre' : 'Worker berhenti - antrean menunggu','scanning' => $stale ? 'Worker terputus / perlu retry' : 'Diproses worker',default => 'Selesai / dihentikan'
         };
-        $data = ['security_state' => $state, 'security_label' => $labels[$state], 'queue_status' => $queue, 'uploaded_at' => $i->created_at->copy()->timezone('Asia/Jakarta')->format('d M Y H:i:s'), 'scan_started_at' => $i->scan_started_at?->copy()->timezone('Asia/Jakarta')->format('d M Y H:i:s'), 'scan_finished_at' => $i->scan_finished_at?->copy()->timezone('Asia/Jakarta')->format('d M Y H:i:s'), 'reason_code' => $reason, 'error_message' => OperationMessage::forCode($reason), 'retry_ready' => (bool) $scanner['ready'] && ($i->scan_status === 'blocked' || $stale), 'poll' => in_array($i->scan_status, ['pending', 'scanning'], true), 'worker_running' => $worker['running']];
+        $data = ['security_state' => $state, 'security_label' => $labels[$state], 'queue_status' => $queue, 'uploaded_at' => $i->created_at->copy()->timezone('Asia/Jakarta')->format('d M Y H:i:s'), 'scan_started_at' => $i->scan_started_at?->copy()->timezone('Asia/Jakarta')->format('d M Y H:i:s'), 'scan_finished_at' => $i->scan_finished_at?->copy()->timezone('Asia/Jakarta')->format('d M Y H:i:s'), 'reason_code' => $reason, 'error_message' => OperationMessage::forCode($reason), 'retry_ready' => (bool) $scanner['ready'] && ($i->scan_status === 'blocked' || $stale || ($i->scan_status === 'skipped' && \App\Support\MalwareScanPolicy::enabled())), 'poll' => in_array($i->scan_status, ['pending', 'scanning'], true), 'worker_running' => $worker['running']];
         if ($withParser) {
             $run = StatementParseRun::where('statement_import_id', $i->id)->latest()->first();
             $data['parser_status'] = $run?->status;

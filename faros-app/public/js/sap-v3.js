@@ -1,4 +1,7 @@
+import {mountRuntimeProcesses} from './runtime-processes.js';
+
 export function mount(root){
+    mountRuntimeProcesses(root);
     mountWorker(root);
     const controller=new AbortController();let timer;
     const state=root.querySelector('[data-sap-poll-state]');

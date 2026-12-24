@@ -26,7 +26,7 @@ class IntakeWorkerSupervisor
             'pid'=>getmypid(),'heartbeat'=>time(),'state'=>$state,'child_pid'=>$child?->isRunning()?$child->getPid():null,'failures'=>count($failures)]),LOCK_EX);};
         try {
             $pulse('starting');
-            while(!is_file($path.'.stop')) {
+            while(!is_file($path.'.stop') && !\App\Support\RuntimePause::paused($path)) {
                 if($runtime->worker()['locked']){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
                 $child=$this->child($runtime);$child->start();
                 do{$pulse('running');$this->pause(500);}while($child->isRunning());

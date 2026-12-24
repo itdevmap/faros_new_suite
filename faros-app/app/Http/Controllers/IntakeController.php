@@ -343,7 +343,7 @@ class IntakeController extends Controller
     public function download(Request $r, string $import)
     {
         $i = $this->scoped($r, $import, 'bank.statement.view');
-        abort_unless($i->scan_status === 'clean' && $i->scan_checksum === $i->checksum, 409, 'Dokumen masih dikarantina atau ditolak.');
+        abort_unless($i->hasAcceptedSecurity() && $i->scan_checksum === $i->checksum, 409, 'Dokumen masih dikarantina atau ditolak.');
         try {
             app(StatementIntake::class)->assertCleanEvidence($i);
             $path = app(StatementIntake::class)->privatePath($i);

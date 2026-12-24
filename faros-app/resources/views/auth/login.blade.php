@@ -12,7 +12,7 @@
         @if($sessionExpired ?? false)<div class="alert" role="status">Sesi login berakhir. Silakan masuk kembali.</div>@endif
         <form method="post" action="{{ route('login.store') }}" data-pending-form>
             @csrf
-            <div class="form-field"><label for="email">Email</label><input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" required maxlength="254" autofocus @if($errors->has('email')) aria-invalid="true" @endif></div>
+            <div class="form-field"><label for="nik">NIK</label><input id="nik" name="nik" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254" autofocus placeholder="Masukkan NIK" aria-describedby="nik-login-help" @if($errors->has('nik') || $errors->has('email')) aria-invalid="true" @endif><small id="nik-login-help">Akun yang belum memiliki NIK dapat menggunakan email sementara.</small></div>
             <div class="form-field"><label for="password">Kata sandi</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="1024"></div>
             <button class="button button-primary login-submit" type="submit" data-pending-label="Memeriksa akun…">Masuk ke workspace <span aria-hidden="true">→</span></button>
         </form>

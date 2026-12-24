@@ -197,3 +197,5 @@ Artisan::command('faros:test-seed {action : create, list, status, cleanup, reset
 
     return 0;
 })->purpose('Manage synthetic FAROS business data on the existing isolated E2E database');
+
+require __DIR__.'/scheduler-runtime.php';

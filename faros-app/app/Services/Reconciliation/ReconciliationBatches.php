@@ -24,6 +24,7 @@ class ReconciliationBatches {
         if($cases->count()!==count($items)||$cases->pluck('sap_data_source_id')->unique()->count()!==1||$cases->pluck('module')->unique()->count()!==1||!in_array($cases->first()->module,['bank','ar','ap'],true)){throw new DomainException('RECON_BATCH_SCOPE');}
         $first=$cases->first();if($first->environment!==config('faros.data_partition')){throw new DomainException('RECON_BATCH_SCOPE');}$permission=$this->permission($first->module,$d['action']);
         app(AccessControl::class)->authorize($actor,$permission,$first->company_id);
+        if ($cases->contains(fn ($case) => $case->module === 'bank' && $case->status === 'matched')) { throw new DomainException('BANK_ALLOCATION_RECORDED'); }
         return DB::transaction(function()use($actor,$d,$items,$cases,$first,$permission){
             app(AccessControl::class)->lockForMutation($actor,$permission,$first->company_id);
             $source=SapDataSource::whereKey($first->sap_data_source_id)->lockForUpdate()->firstOrFail();

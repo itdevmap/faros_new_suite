@@ -2,6 +2,7 @@
     <div class="ops-review-document">
         <strong>{{ $selectedImport->original_filename ?: '#'.substr($selectedImport->id, 0, 8) }}</strong>
         <div class="ops-review-badges">
+            @if($selectedImport->scan_status === 'skipped')<span class="control-pill">Antivirus dinonaktifkan</span>@endif
             @if($selectedWorkflow)
                 <span class="ops-workflow-badge is-{{ $selectedWorkflow['tone'] }}">{{ $selectedWorkflow['label'] }}</span>
             @endif
@@ -14,7 +15,7 @@
             @endif
         </div>
     </div>
-    @if($selectedImport->scan_status === 'clean')
+    @if($selectedImport->hasAcceptedSecurity())
         <a class="control-button" href="{{ route('intake.download', $selectedImport->id) }}">Unduh dokumen asli</a>
     @else
         <span class="control-pill no">{{ $selectedImport->status === 'rejected' ? 'Dokumen ditolak' : 'Dokumen dikarantina' }}</span>

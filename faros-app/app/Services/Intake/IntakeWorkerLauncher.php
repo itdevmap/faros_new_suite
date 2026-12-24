@@ -9,6 +9,7 @@ class IntakeWorkerLauncher
 {
     public function launch(): void
     {
+        if (\App\Support\RuntimePause::paused(app(IntakeRuntime::class)->path())) return;
         $binary = $this->binary();
         if (! is_file($binary) || ! in_array(app()->environment(), ['local', 'testing', 'production'], true)) {
             throw new RuntimeException('INTAKE_WORKER_LAUNCH_UNAVAILABLE');

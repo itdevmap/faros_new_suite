@@ -12,6 +12,8 @@ powershell -ExecutionPolicy Bypass -File .\START_FAROS_APP.ps1
 
 Buka `http://127.0.0.1:8871`. Launcher memakai konfigurasi privat aplikasi dan bind loopback. SAP digunakan untuk membaca dokumen bisnis. Simulasi payment IP/OP dibatasi ke QA.
 
+Login menggunakan **NIK dan password**. Administrator mengisi NIK asli melalui **Otorisasi & Audit → Pengguna → Atur NIK**; akun yang NIK-nya belum diisi masih dapat menggunakan email sementara. Lihat [panduan akun dan login](docs/modules/authorization-audit.md).
+
 | Direktori | Isi |
 |---|---|
 | [faros-app](faros-app) | Source Laravel, Blade, database dan tes |

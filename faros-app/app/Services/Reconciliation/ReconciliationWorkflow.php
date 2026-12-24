@@ -4,6 +4,7 @@ namespace App\Services\Reconciliation;
 
 use App\Models\AuditEvent;
 use App\Models\BankAccount;
+use App\Models\BankMatchCurrent;
 use App\Models\BankTransaction;
 use App\Models\ReconciliationCase;
 use App\Models\ReconciliationSnapshot;
@@ -114,7 +115,7 @@ class ReconciliationWorkflow
         }, 3);
     }
 
-    public function createBank(User $actor, array $input, array $claimReservationIds = [], bool $submitManual = false): ReconciliationCase
+    public function createBank(User $actor, array $input, array $claimReservationIds = [], bool $submitManual = false, bool $completeMatching = false): ReconciliationCase
     {
         $manual = array_key_exists('manual_allocations', $input);
         $d = Validator::make($input, [
@@ -149,12 +150,13 @@ class ReconciliationWorkflow
         foreach ($companies as $company) {
             app(AccessControl::class)->authorize($actor, 'bank.match.create', $company);
         }
-        $submitManual = $manual && $submitManual && app(AccessControl::class)->allows($actor, 'bank.match.submit', $account->company_id);
+        $completeMatching = $d['kind'] === 'matching' && $completeMatching;
+        $submitManual = $manual && ! $completeMatching && $submitManual && app(AccessControl::class)->allows($actor, 'bank.match.submit', $account->company_id);
         $request = $d;
         unset($request['request_key']);
         $requestHash = app(SnapshotEvidence::class)->hash($request);
 
-        return $this->creation($actor, function () use ($actor, $d, $account, $companies, $requestHash, $claimReservationIds, $submitManual) {
+        return $this->creation($actor, function () use ($actor, $d, $account, $companies, $requestHash, $claimReservationIds, $submitManual, $completeMatching) {
             $this->locks($actor, 'bank.match.create', $companies);
             if ($submitManual) {
                 $this->locks($actor, 'bank.match.submit', $companies);
@@ -194,13 +196,20 @@ class ReconciliationWorkflow
                 if (! app(BankAllocationDocuments::class)->permission($actor, $account, $document)) { throw new AuthorizationException('BANK_DOCUMENT_PERMISSION'); }
             }
             if(\Illuminate\Support\Facades\Schema::hasTable('reconciliation_tasks')){app(ReconciliationTasks::class)->assertNotHeld($p['kind']==='transfer'?array_column($p['legs'],'id'):array_column($p['allocations'],'bank_transaction_id'));}
+            if ($completeMatching) { $p['allocation_mode'] = 'direct_matching'; }
             $p['request_hash'] = $requestHash;
             $p['namespace'] = ['module' => 'bank', 'company_id' => $s->company_id, 'sap_data_source_id' => $s->sap_data_source_id, 'environment' => $s->environment, 'company_db' => $s->company_db, 'sap_snapshot_id' => $s->id, 'bank_account_id' => $account->id, 'cutoff' => $d['cutoff'], 'currency_code' => $p['currency'], 'maker_id' => $actor->id];
-            $case = ReconciliationCase::create($p['namespace'] + ['id' => (string) Str::uuid(), 'payload' => $p, 'content_hash' => app(SnapshotEvidence::class)->hash($p), 'request_key' => $key, 'status' => 'draft', 'version' => 1]);
+            $case = ReconciliationCase::create($p['namespace'] + ['id' => (string) Str::uuid(), 'payload' => $p, 'content_hash' => app(SnapshotEvidence::class)->hash($p), 'request_key' => $key, 'status' => $completeMatching ? 'matched' : 'draft', 'version' => 1]);
             $this->event($case, $actor, 'created');
-            app(ApprovalPolicy::class)->bind($case, $actor);
+            if (! $completeMatching) { app(ApprovalPolicy::class)->bind($case, $actor); }
             if ($account->sap_data_source_id && app(BankReservations::class)->required($account->sap_data_source_id)) {
                 app(BankReservations::class)->case($actor, $case, $p, $claimReservationIds);
+            }
+            if ($completeMatching) {
+                app(BankReservations::class)->workflow($actor, $case);
+                $this->event($case, $actor, 'matched');
+                $completed = BankMatchCurrent::where('reconciliation_case_id', $case->id)->where('matching_status', 'MATCHED')->pluck('bank_transaction_id')->all();
+                if (\Illuminate\Support\Facades\Schema::hasTable('reconciliation_tasks')) { app(ReconciliationTasks::class)->closeFinalized($actor, $completed); }
             }
             if ($submitManual) {
                 // Policy binding and the capacity checks above run in this same transaction.
@@ -291,6 +300,9 @@ class ReconciliationWorkflow
                 $this->locks($actor, $permission, $companies);
                 $c = ReconciliationCase::whereKey($id)->lockForUpdate()->firstOrFail();
                 $this->integrity($c);
+                if ($c->module === 'bank' && $c->status === 'matched') {
+                    throw new DomainException('BANK_ALLOCATION_RECORDED');
+                }
                 $reversal = $c->module === 'bank' && ($c->payload['kind'] ?? null) === 'reversal';
                 if ($reversal && in_array($action, ['review', 'return', 'reject', 'approve'], true)
                     && ($actor->id === $c->maker_id || ($action === 'approve' && $actor->id === $c->reviewer_id))) {
@@ -450,13 +462,17 @@ class ReconciliationWorkflow
 
     public function integrity(ReconciliationCase $c): void
     {
+        if ($c->status === 'matched' && ($c->module !== 'bank' || ($c->payload['kind'] ?? null) !== 'matching' || ! isset($c->payload['allocations'])
+            || ($c->payload['allocation_mode'] ?? null) !== 'direct_matching' || $c->reviewer_id !== null || $c->approver_id !== null)) {
+            throw new DomainException('RECON_CASE_INTEGRITY');
+        }
         foreach ($c->payload['namespace'] ?? [] as $field => $value) {
             if ($c->getAttribute($field) !== $value) {
                 throw new DomainException('RECON_CASE_INTEGRITY');
             }
         }
         $hash = app(SnapshotEvidence::class)->hash($c->payload);
-        $events = AuditEvent::where('entity_id', $c->id)->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.returned', 'recon.rejected', 'recon.withdrawn', 'recon.approved'])->orderByDesc('sequence')->first();
+        $events = AuditEvent::where('entity_id', $c->id)->whereIn('action', ['recon.created', 'recon.matched', 'recon.submitted', 'recon.reviewed', 'recon.returned', 'recon.rejected', 'recon.withdrawn', 'recon.approved'])->orderByDesc('sequence')->first();
         if (! hash_equals($c->content_hash, $hash) || ! $events || ($events->after_data['checksum'] ?? null) !== $hash || ($events->after_data['version'] ?? null) !== $c->version || ($events->after_data['status'] ?? null) !== $c->status || ! app(AuditTrailService::class)->authenticate($events->id)) {
             throw new DomainException('RECON_CASE_INTEGRITY');
         }

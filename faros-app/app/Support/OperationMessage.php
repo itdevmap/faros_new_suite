@@ -57,6 +57,9 @@ class OperationMessage
             'GROUP_EVIDENCE_REVIEW' => 'Ada usulan grup. Periksa bukti hubungan, pilihan pasangan, dan kapasitas jurnal.',
             'BANK_MANUAL_ACTIVE_CASE' => 'Salah satu mutasi masih terikat kasus aktif. Buka kasus tersebut sebelum mengajukan alokasi baru.',
             'BANK_MATCH_GROUP_INTEGRITY' => 'Bukti grup tidak lengkap. Perbarui pencarian sebelum melanjutkan.',
+            'BANK_ALLOCATION_RECORDED' => 'Alokasi matching sudah tersimpan dan tidak memerlukan review atau approval.',
+            'BANK_GROUP_SELECTION_STALE' => 'Bukti grup sudah berubah. Perbarui pencarian kandidat sebelum menggunakan grup.',
+            'BANK_GROUP_SELECTION_UNAVAILABLE' => 'Sebagian anggota atau kapasitas grup tidak tersedia. Pilihan alokasi sebelumnya tetap tersimpan; periksa kandidat terbaru.',
             'BANK_MATCH_EVIDENCE_INTEGRITY' => 'Proses matching berhenti karena versi status pasangan dan bukti tersimpan tidak sama. Hasil ini belum selesai; jalankan ulang pencocokan setelah status diperbarui.',
             'EXACT_CAPACITY_EXHAUSTED' => 'Kapasitas kandidat exact sudah dipakai mutasi lain. Belum ada pasangan yang menutup seluruh sisa mutasi ini.',
             'EXACT_ASSIGNMENT_CHANGED' => 'Kapasitas atau bukti pasangan berubah saat matching berlangsung. Periksa mutasi ini sebelum melanjutkan.',
@@ -112,6 +115,7 @@ class OperationMessage
             'INTAKE_SCANNER_NOT_CONFIGURED' => 'Scanner malware belum dikonfigurasi. Dokumen tetap dikarantina; hubungi Admin.',
             'INTAKE_SCAN_FAILED','INTAKE_WORKER_FAILED','INTAKE_WORKER_STALE' => 'Pemeriksaan dokumen belum berhasil. Periksa worker/scanner lalu ulangi pemeriksaan.',
             'INTAKE_MALWARE_DETECTED' => 'Dokumen ditolak karena scanner mendeteksi malware. Gunakan sumber dokumen yang aman.',
+            'SAP_BANK_GL_PROOF_INVALID' => 'Berkas bukti saldo GL tidak ditemukan atau tidak cocok dengan bukti tersimpan. Pulihkan storage privat beserta arsip GL yang asli dari backup.',
             'INTAKE_SOURCE_MISSING' => 'Berkas asli rekening koran tidak ditemukan di storage privat aplikasi. Administrator perlu memulihkan berkas yang sesuai checksum dari backup untuk database ini.',
             'INTAKE_CHECKSUM_CHANGED','INTAKE_PATH_INVALID' => 'Integritas dokumen tidak sesuai saat diterima. Dokumen diblokir; periksa sumber berkas.',
             'INTAKE_TYPE_OR_SIZE' => 'Gunakan PDF, CSV, atau XLSX berukuran 1 byte sampai 10 MB.',
@@ -230,6 +234,7 @@ class OperationMessage
 
     public static function status(string $status): string
     {
+        if ($status === 'matched') { return 'Matched'; }
         return match ($status) {
             'open_evidenced' => 'Terbuka · bukti ledger lengkap','partially_settled' => 'Sebagian lunas · sisa terbukti','settled_evidenced' => 'Lunas dari bukti tersedia','partial_evidence' => 'Bukti parsial','unknown' => 'Belum dapat dipastikan','needs_evidence' => 'Perlu bukti tambahan','review_complete' => 'Review data selesai','balanced' => 'Seimbang pada cakupan bukti','difference' => 'Ada selisih',
             'quarantined' => 'Karantina','ready' => 'Siap diparsing','rejected' => 'Ditolak','queued' => 'Mengantre','running' => 'Diproses','completed' => 'Selesai','failed' => 'Gagal','draft' => 'Draft','submitted' => 'Menunggu Review','reviewed' => 'Menunggu Approval','approved' => 'Approved for Reconciliation','changes_requested' => 'Perlu Koreksi','superseded' => 'Diganti versi baru',default => $status

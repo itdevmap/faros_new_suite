@@ -154,12 +154,43 @@ export function mountBankDocuments(root) {
         feedback(); render();
         (picker.open ? picker : form).querySelector(`[data-ma-check="${key}"]`)?.focus({preventScroll:true});
     }
-    async function load({query = '', type = '', targetPage = 1, useGl = null} = {}) {
+    function applyGroupSelection(data) {
+        if (!Array.isArray(data.group_selection) || !data.group_selection.length || !Array.isArray(data.group_banks)) throw new Error('Rincian grup belum lengkap.');
+        const nextCatalog = new Map(catalog), nextBanks = new Map(banks), nextSelected = new Map(selected), seen = new Set();
+        for (const row of data.rows) nextCatalog.set(row.id, row);
+        for (const bank of data.group_banks) {
+            const signed = signedMoney(bank.signed), remaining = rawMoney(bank.remaining);
+            if (signed === null || remaining === null) throw new Error('Kapasitas mutasi grup belum tersedia.');
+            nextBanks.set(bank.id, {label:bank.label, signed, remaining});
+        }
+        for (const leg of data.group_selection) {
+            const key = `${leg.bank_transaction_id}|${leg.document_id}`, row = nextCatalog.get(leg.document_id), amount = rawMoney(leg.amount);
+            if (!row || row.unavailable || !nextBanks.has(leg.bank_transaction_id) || amount === null || amount <= 0n || seen.has(key)) throw new Error('Sebagian anggota grup tidak tersedia.');
+            seen.add(key);
+            if (nextSelected.has(key) && inputMoney(nextSelected.get(key)) !== amount) throw new Error('Nominal grup berbeda dari pilihan Anda. Hapus atau sesuaikan pilihan tersebut dahulu.');
+            nextSelected.set(key, formatMoney(amount));
+        }
+        if (nextSelected.size > 100) throw new Error('Maksimal 100 dokumen per alokasi.');
+        const glUsed = new Map(), docUsed = new Map();
+        for (const [key, input] of nextSelected) {
+            const row = nextCatalog.get(key.split('|')[1]), amount = inputMoney(input);
+            if (!row || amount === null) throw new Error('Periksa pilihan alokasi yang sudah Anda isi.');
+            glUsed.set(row.gl_key, (glUsed.get(row.gl_key) ?? 0n) + amount);
+            docUsed.set(row.id, (docUsed.get(row.id) ?? 0n) + amount);
+            if (rawMoney(row.gl_remaining) === null || rawMoney(row.remaining) === null || glUsed.get(row.gl_key) > rawMoney(row.gl_remaining) || docUsed.get(row.id) > rawMoney(row.remaining)) throw new Error('Grup bertabrakan dengan kapasitas pilihan alokasi Anda. Pilihan sebelumnya tetap tersimpan.');
+        }
+        // Commit all legs together only after the complete response and existing choices pass.
+        for (const [target, next] of [[catalog,nextCatalog],[banks,nextBanks],[selected,nextSelected]]) {
+            target.clear();for (const [key, value] of next) target.set(key, value);
+        }
+    }
+    async function load({query = '', type = '', targetPage = 1, useGl = null, groupCandidate = null} = {}) {
         controller?.abort(); controller = new AbortController();const own = ++requestId;
-        loading = true;feedback();$('[data-ma-loading]').hidden = false;form.setAttribute('aria-busy', 'true');render();
+        loading = true;feedback(groupCandidate ? 'Memuat anggota grup…' : '', false);$('[data-ma-loading]').hidden = false;form.setAttribute('aria-busy', 'true');render();
         const privateSearch = !!query;
         const url = new URL(privateSearch ? form.dataset.searchUrl : form.dataset.catalogUrl, location.origin);
         const parameters = new URLSearchParams({account_id:form.dataset.account,snapshot_id:form.dataset.snapshot,bank_transaction_id:bankId,cutoff:form.dataset.cutoff,type,page:String(targetPage),manual:'1'});
+        if (groupCandidate) parameters.set('group_candidate',groupCandidate);
         const options = {credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'}, signal:controller.signal};
         if (privateSearch) {
             parameters.set('q',query);parameters.set('_source_revision',form.dataset.sourceRevision);
@@ -200,6 +231,7 @@ export function mountBankDocuments(root) {
                 }
             } while (response.status === 202 && data.pending);
             if (!Array.isArray(data.rows)) throw new Error(data.message || 'Dokumen belum dapat dimuat. Periksa sumber dan hak akses.');
+            if (groupCandidate) applyGroupSelection(data);
             feedback();
             Object.assign(banks.get(bankId), {remaining:rawMoney(data.bank_remaining), signed:signedMoney(data.bank_signed)});
             page = data.page;totalPages = Math.max(1, Math.ceil(data.total / data.per_page));
@@ -335,7 +367,7 @@ export function mountBankDocuments(root) {
             disclosure.open = true;
             disclosure.querySelector('summary').focus();
         }
-        void load({query:event.detail.glKey,useGl:event.detail.glKey});
+        void load(event.detail.groupCandidate ? {groupCandidate:event.detail.groupCandidate} : {query:event.detail.glKey,useGl:event.detail.glKey});
     });
     form.addEventListener('submit', async event => {
         event.preventDefault();

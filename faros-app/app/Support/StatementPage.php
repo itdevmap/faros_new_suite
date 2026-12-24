@@ -96,12 +96,12 @@ class StatementPage
             $workflow = $data['workflowHistory'][$i->id]['state'] ?? null;
             $status = match (true) {
                 $workflow === 'changes_requested' => 'Perlu perbaikan',
-                $workflow === 'draft' && $i->scan_status === 'clean' => $data['workflowHistory'][$i->id]['action'] === 'submit' ? 'Siap diajukan' : 'Perlu pemeriksaan',
+                $workflow === 'draft' && $i->hasAcceptedSecurity() => $data['workflowHistory'][$i->id]['action'] === 'submit' ? 'Siap diajukan' : 'Perlu pemeriksaan',
                 $i->scan_status === 'blocked' => 'Scan terhambat',
                 $i->scan_status === 'scanning' => 'Sedang diperiksa',
                 $i->scan_status === 'pending' => 'Menunggu scan',
-                $i->scan_status === 'clean' && $i->latestParseRun?->status === 'failed' => 'Parsing gagal',
-                $i->scan_status === 'clean' && in_array($i->latestParseRun?->status, ['queued', 'running'], true) => 'Sedang diproses',
+                $i->hasAcceptedSecurity() && $i->latestParseRun?->status === 'failed' => 'Parsing gagal',
+                $i->hasAcceptedSecurity() && in_array($i->latestParseRun?->status, ['queued', 'running'], true) => 'Sedang diproses',
                 default => OperationMessage::status($i->status),
             };
             $messages[] = ['id' => $i->id, 'sender' => $i->source === 'gmail' ? 'Lampiran Gmail' : 'Upload manual', 'subject' => $i->original_filename ?? strtoupper($i->format).' #'.substr($i->id, 0, 8), 'received' => $i->created_at?->timezone('Asia/Jakarta')->format('d M Y H:i'), 'status' => $status, 'format' => strtoupper($i->format), 'url' => $url];

@@ -54,7 +54,7 @@ class StatementWorkflowView
             $access = app(AccessControl::class);
             $review = $access->companyIds($actor, 'bank.statement.review');
             $approve = $access->companyIds($actor, 'bank.statement.approve');
-            $imports->where('statement_imports.scan_status', 'clean')
+            $imports->whereIn('statement_imports.scan_status', \App\Support\MalwareScanPolicy::acceptedStatuses())
                 ->whereNotExists(fn ($runs) => $runs->selectRaw('1')->from('statement_parse_runs')
                     ->whereColumn('statement_parse_runs.statement_import_id', 'statement_imports.id')
                     ->whereIn('statement_parse_runs.status', ['queued', 'running']));
@@ -193,11 +193,11 @@ class StatementWorkflowView
                 $next .= $state === 'submitted' ? ' Gunakan akun reviewer yang berbeda dari maker.' : ' Gunakan approver yang berbeda dari maker dan reviewer.';
             } elseif (! app(AccessControl::class)->allows($actor, $permission, $s->company_id)) {
                 $next .= ' Akun Anda dapat memantau status; tindakan berikutnya memerlukan hak akses yang sesuai.';
-            } elseif ($import->scan_status === 'clean' && $s->evidence_status === 'validated_source') {
+            } elseif ($import->hasAcceptedSecurity() && $s->evidence_status === 'validated_source') {
                 $action = $state === 'submitted' ? 'review' : 'approve';
             }
         } elseif (in_array($state, ['draft', 'changes_requested'], true) && $s->maker_id === $actor->id
-            && $import->scan_status === 'clean' && $s->evidence_status === 'validated_source'
+            && $import->hasAcceptedSecurity() && $s->evidence_status === 'validated_source'
             && app(AccessControl::class)->allows($actor, 'bank.statement.upload', $s->company_id)) {
             $action = 'submit';
         }

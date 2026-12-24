@@ -90,7 +90,7 @@ class ReconciliationTasks
             if($state&&$state->workflow_status!=='FINALIZED'&&in_array($action,['hold','reopen'],true)){
                 app(BankMatchingState::class)->verify($state);$workflow='DRAFT';
                 if($changed->state==='ON_HOLD'){$workflow='ON_HOLD';}
-                elseif($state->reconciliation_case_id){$case=\App\Models\ReconciliationCase::findOrFail($state->reconciliation_case_id);app(ReconciliationWorkflow::class)->integrity($case);$workflow=match($case->status){'submitted'=>'IN_REVIEW','reviewed'=>'PENDING_APPROVAL','changes_requested'=>'RETURNED','rejected'=>'REJECTED','approved'=>'FINALIZED',default=>'DRAFT'};}
+                elseif($state->reconciliation_case_id){$case=\App\Models\ReconciliationCase::findOrFail($state->reconciliation_case_id);app(ReconciliationWorkflow::class)->integrity($case);$workflow=match($case->status){'submitted'=>'IN_REVIEW','reviewed'=>'PENDING_APPROVAL','changes_requested'=>'RETURNED','rejected'=>'REJECTED','approved'=>'FINALIZED','matched'=>'ALLOCATED',default=>'DRAFT'};}
                 elseif($state->bank_match_result_id){$result=BankMatchResult::findOrFail($state->bank_match_result_id);app(SmartBankMatching::class)->resultIntegrity($result);$workflow=app(BankConfidenceSelection::class)->provisional($result->reason_code)?'READY_FOR_REVIEW':'DRAFT';}
                 app(BankMatchingState::class)->save($actor,\App\Models\BankTransaction::findOrFail($task->bank_transaction_id),['workflow_status'=>$workflow]);
             }

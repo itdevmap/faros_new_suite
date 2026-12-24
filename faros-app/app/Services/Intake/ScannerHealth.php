@@ -2,6 +2,7 @@
 
 namespace App\Services\Intake;
 
+use App\Support\MalwareScanPolicy;
 use DomainException;
 use Symfony\Component\Process\Process;
 
@@ -19,6 +20,9 @@ class ScannerHealth
 
     public function check(bool $probe = true): array
     {
+        if (! MalwareScanPolicy::enabled()) {
+            return ['ready' => true, 'enabled' => false, 'mode' => 'disabled', 'reason_code' => null];
+        }
         $binary = config('intake.scanner_binary');
         if (! is_string($binary) || ! is_file($binary) || ! preg_match('~^(?:[A-Za-z]:[\\\\/]|/)~', $binary)) {
             return ['ready' => false, 'reason_code' => 'INTAKE_SCANNER_NOT_CONFIGURED'];

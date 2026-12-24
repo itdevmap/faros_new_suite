@@ -48,7 +48,8 @@ class BankWorkspaceSummary
                     $review = in_array($state->workflow_status, ['ON_HOLD', 'RETURNED', 'REJECTED'], true) || ($stale && $state->workflow_status !== 'FINALIZED');
                     if (! $review && $state->matching_status === 'MATCHED') {
                         $totals['matched']++;
-                        $totals[$state->workflow_status === 'FINALIZED' ? 'finalized' : 'pending_approval']++;
+                        if ($state->workflow_status === 'ALLOCATED') { $totals['allocated'] = ($totals['allocated'] ?? 0) + 1; }
+                        else { $totals[$state->workflow_status === 'FINALIZED' ? 'finalized' : 'pending_approval']++; }
                     } elseif (! $review && $state->matching_status === 'UNMATCHED') { $totals['unmatched']++; }
                     else { $totals['review']++; }
                     $known++;

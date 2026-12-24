@@ -23,6 +23,12 @@ class SapWorkerControl
         }
 
         $result=$this->present($state);
+        if (\App\Support\RuntimePause::paused($runtime->path())) {
+            $result['state'] = $worker['running'] ? 'stopping' : 'paused';
+            $result['can_start'] = false;
+            $result['label'] = $worker['running'] ? 'Menyelesaikan pekerjaan' : 'Dinonaktifkan';
+            $result['message'] = 'Penghentian dikelola dari Worker & Scheduler. Antrean tetap tersimpan.';
+        }
         $actor=\Illuminate\Support\Facades\Auth::user();
         if($actor&&app(AccessControl::class)->allows($actor,'sap.connection.manage')){
             $result['monitoring']=app(\App\Services\OperationalTelemetry::class)->infrastructure();

@@ -36,12 +36,22 @@ class SecurityAdministration
     public function user(User $actor, #[\SensitiveParameter] array $input): User
     {
         app(AccessControl::class)->authorize($actor, 'admin.users');
-        $input['email'] = mb_strtolower(trim($input['email'] ?? ''));
-        $data = Validator::make($input, ['name' => ['required', 'string', 'max:255'], 'email' => ['required', 'email', 'max:254', 'unique:users,email'], 'password' => ['required', 'string', Password::min(12)->mixedCase()->numbers(), 'max:72']])->validate();
+        if (is_string($input['email'] ?? null)) {
+            $input['email'] = mb_strtolower(trim($input['email']));
+        }
+        if (is_string($input['nik'] ?? null)) {
+            $input['nik'] = strtoupper(trim($input['nik']));
+        }
+        $data = Validator::make($input, ['name' => ['required', 'string', 'max:255'], 'email' => ['required', 'email', 'max:254', 'unique:users,email'], 'nik' => ['sometimes', 'nullable', 'string', 'max:64', 'regex:'.UserNik::PATTERN], 'password' => ['required', 'string', Password::min(12)->mixedCase()->numbers(), 'max:72']])->validate();
 
         return DB::transaction(function () use ($actor, $data) {
             app(AccessControl::class)->lockForMutation($actor, 'admin.users');
+            $nik = $data['nik'] ?? null;
+            unset($data['nik']);
             $user = User::create($data);
+            if ($nik !== null && $nik !== '') {
+                app(UserNik::class)->assign($actor, $user->id, ['nik' => $nik]);
+            }
             app(AuditTrailService::class)->append('security', 'user.created', 'user', $user->id, $actor->id, after: ['is_active' => true]);
 
             return $user;
