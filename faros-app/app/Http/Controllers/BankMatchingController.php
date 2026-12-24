@@ -310,11 +310,12 @@ class BankMatchingController extends Controller
             'period_end' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:period_start', 'before_or_equal:cutoff'],
         ]);
         try {
+            if ($r->boolean('automatic_candidate')) { $r->validate(['run_requested' => ['required', 'accepted']]); }
             $run = $r->expectsJson() && $r->boolean('automatic_candidate')
-                ? app(SmartBankMatching::class)->refresh($r->user(), $r->only('bank_account_id','sap_snapshot_id','cutoff'), $r->boolean('retry'))
-                : app(SmartBankMatching::class)->request($r->user(), $r->only('bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key'));
+                ? app(SmartBankMatching::class)->refresh($r->user(), $r->only('bank_account_id','sap_snapshot_id','cutoff','bank_transaction_id'), $r->boolean('retry'))
+                : app(SmartBankMatching::class)->request($r->user(), $r->only('bank_account_id', 'sap_snapshot_id', 'cutoff', 'request_key', 'bank_transaction_id'));
             if ($r->expectsJson()) { return response()->json(['id'=>$run->id,'status'=>$run->status,'status_url'=>route('bank.matching.status',$run->id),'wait_only'=>true,'source_revision'=>$r->attributes->get('faros.context')['revision']??null])->header('Cache-Control','private, no-store'); }
-            return redirect()->route('workspace.show', ['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $run->bank_account_id, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff] + $viewPeriod)->with('status', 'Pencarian kandidat mengantre. Hasil dan progres mengikuti worker; approval tetap terpisah.');
+            return redirect()->route('workspace.show', array_filter(['module' => 'bank', 'mode' => 'operational', 'tab' => 'Matching', 'account_id' => $run->bank_account_id, 'snapshot_id' => $run->sap_snapshot_id, 'cutoff' => $run->cutoff, 'bank_transaction_id' => $run->policy['bank_transaction_id'] ?? null]) + $viewPeriod)->with('status', 'Pencarian pasangan mengantre sesuai transaksi yang diminta.');
         } catch (DomainException $e) {
             if ($r->expectsJson()) {
                 if ($e->getMessage()==='BANK_MATCH_ALREADY_PENDING' && ($pending=app(SmartBankMatching::class)->pending((int)$r->input('bank_account_id'))) && in_array($pending->company_id,$this->ids($r),true)) {
@@ -352,6 +353,7 @@ class BankMatchingController extends Controller
     {
         abort_unless(config('v2.matching_workbench'), 404);
         $this->ids($r, 'bank.match.create');
+        $r->validate(['run_requested' => ['required', 'accepted']]);
         $d = $r->validate(['bank_account_id' => ['required', 'integer', 'min:1'], 'sap_snapshot_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'retry' => ['nullable', 'boolean']]);
         try {
             $run = app(\App\Services\Reconciliation\BankMatchingAutomation::class)->request($r->user(), (int) $d['bank_account_id'], $d['sap_snapshot_id'], $d['cutoff'], $r->boolean('retry'));
@@ -373,7 +375,6 @@ class BankMatchingController extends Controller
     {
         $d=$r->validate(['enabled'=>['required','boolean']]);
         app(\App\Services\Reconciliation\BankReferenceException::class)->configure($r->user(),(bool)$d['enabled']);
-        foreach(\App\Models\SapDataSource::where('is_active',true)->pluck('id') as $id){\App\Jobs\ProcessBankAutomationPublication::dispatch($id)->onQueue(config('v2.batch_queue','reconciliation_batches'))->afterCommit();}
         return back()->with('status',$d['enabled']?'Pengecualian referensi sementara aktif untuk seluruh sumber/perusahaan yang berwenang.':'Validasi referensi diaktifkan kembali. Hasil lama dipertahankan; pencarian baru memakai aturan referensi ketat.');
     }
 

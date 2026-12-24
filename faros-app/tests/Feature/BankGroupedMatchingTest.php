@@ -531,6 +531,26 @@ class BankGroupedMatchingTest extends TestCase
         $this->assertSame(0, BankAllocation::whereIn('bank_transaction_id', $members)->count());
     }
 
+    public function test_single_search_cannot_release_other_members_of_an_existing_bank_group(): void
+    {
+        $this->objects['JournalEntries'][1] = $this->journal(2, '2026-11-01', 'Terima transfer RSUD Dolopo', 'RECEIPT', ['80000', '120000'], true);
+        $this->runMatching();
+        $before = BankMatchCurrent::where('bank_account_id', $this->account->id)->orderBy('bank_transaction_id')->get()->map->getAttributes()->all();
+        $reservations = $this->reservations()->orderBy('id')->get()->map->getAttributes()->all();
+        try {
+            app(SmartBankMatching::class)->request($this->maker, [
+                'bank_account_id' => $this->account->id, 'sap_snapshot_id' => $this->sap->id,
+                'cutoff' => '2026-11-02', 'bank_transaction_id' => $this->tx[0]->id,
+                'request_key' => (string) Str::uuid(),
+            ]);
+            $this->fail('Single search changed a group owned by multiple transactions.');
+        } catch (\DomainException $error) {
+            $this->assertSame('BANK_MATCH_GROUP_SCOPE_REQUIRED', $error->getMessage());
+        }
+        $this->assertSame($before, BankMatchCurrent::where('bank_account_id', $this->account->id)->orderBy('bank_transaction_id')->get()->map->getAttributes()->all());
+        $this->assertSame($reservations, $this->reservations()->orderBy('id')->get()->map->getAttributes()->all());
+    }
+
     private function runMatching(): void
     {
         $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');

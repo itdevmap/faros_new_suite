@@ -2,9 +2,9 @@ export function mountBankWorkbench(root) {
     const page = root.querySelector('[data-bank-workbench]');
     if (!page || page.dataset.mounted) return;
     page.dataset.mounted = 'true';
-    const automatic = page.dataset.autoEnabled === '1';
+    const automatic = page.dataset.autoEnabled === '1' && !page.dataset.searchTransaction;
     const searchRun = page.dataset.searchRun;
-    const candidateOnly = page.dataset.autoEnabled !== '1' && page.dataset.candidateEnabled === '1';
+    const candidateOnly = !!page.dataset.searchTransaction || (page.dataset.autoEnabled !== '1' && page.dataset.candidateEnabled === '1');
     if (!automatic && !candidateOnly && !searchRun) return;
     const panel = page.querySelector('[data-auto-progress]');
     const message = page.querySelector('[data-auto-message]');
@@ -89,6 +89,8 @@ export function mountBankWorkbench(root) {
         active = true;
         show(candidateOnly ? 'Sistem membaca pihak pada mutasi dan mencari pasangan SAP sesuai sumber serta cut-off…' : 'Sistem mencari pasangan dan menghitung alokasi terverifikasi…');
         const body = new URLSearchParams({_token: document.querySelector('meta[name=csrf-token]').content, _source_revision: revision, bank_account_id: page.dataset.account, sap_snapshot_id: page.dataset.snapshot, cutoff: page.dataset.cutoff, retry: explicitRetry ? '1' : '0'});
+        body.set('run_requested', '1');
+        if (page.dataset.searchTransaction) body.set('bank_transaction_id', page.dataset.searchTransaction);
         if (candidateOnly) body.set('automatic_candidate', '1');
         try {
             const data = await request(candidateOnly ? page.dataset.candidateUrl : page.dataset.autoUrl, {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'}, body});
@@ -107,9 +109,7 @@ export function mountBankWorkbench(root) {
             void poll(statusUrl, statusWaitOnly);
         } else void start(retryExplicit);
     });
-    if (candidateOnly && page.dataset.candidateNeedRequest === '1') void start();
-    else if (candidateOnly && ['queued','running'].includes(page.dataset.candidateRunState) && page.dataset.autoRun) void poll(page.dataset.autoRun, true);
-    else if (!candidateOnly && page.dataset.autoNeedRequest === '1') void start();
+    if (candidateOnly && ['queued','running'].includes(page.dataset.candidateRunState) && page.dataset.autoRun) void poll(page.dataset.autoRun, true);
     else if (!candidateOnly && ['queued', 'preparing_review', 'approving'].includes(page.dataset.autoState) && page.dataset.autoRun) void poll(page.dataset.autoRun);
     else if (!candidateOnly && page.dataset.autoState === 'blocked') { retryExplicit = true; show('Approval otomatis tertahan. Periksa bukti, izin, hold, atau kebijakan sebelum mencoba lagi.', true); }
     else if (searchRun) void poll(searchRun, true);

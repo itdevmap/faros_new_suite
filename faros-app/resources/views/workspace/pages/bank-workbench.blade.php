@@ -24,6 +24,7 @@
     data-auto-url="{{ route('bank.automation.request') }}" data-account="{{ $account->id }}" data-snapshot="{{ $snapshot->id }}" data-cutoff="{{ $workbench['processingCutoff'] }}"
     data-auto-need-request="{{ $workbench['needRequest']?'1':'0' }}" data-auto-state="{{ $workbench['autoState']['status'] }}" data-auto-run="{{ $workbench['latest']?route('bank.matching.status',$workbench['latest']->id):'' }}"
     @if($wbSearchPending) data-search-run="{{ route('bank.matching.status', $wbLatestRun->id) }}" @endif
+    data-search-transaction="{{ $wbLatestRun?->policy['bank_transaction_id'] ?? '' }}"
     data-source-revision="{{ request()->attributes->get('faros.context')['revision']??'' }}">
 <div class="wb-operations">
     @if($workbench['referenceException']['definition']['enabled']??false)
@@ -60,7 +61,7 @@
     @if($account->sap_data_source_id)
         <a class="control-button" data-premium-nav href="{{ route('bank.rules', $account->sap_data_source_id) }}">Aturan Matching</a>
     @endif
-    @if($transactions->total() > 0 && !$workbench['automatic'] && !$wbSearchPending)
+    @if($transactions->total() > 0 && !$wbSearchPending)
         @if($abilities['create'] && ($environment !== 'Production' || config('sap.production_enabled') === true))
             <form method="post" action="{{ route('bank.matching.store') }}" data-pending-form>
                 @include('workspace.pages.v2.source-fields')
@@ -133,6 +134,19 @@
         <p class="control-feedback" role="status">{{ \App\Support\OperationMessage::forCode($wbLatestRun->error_code) }}</p>
     @endif
     @if($selected)
+    @if($abilities['create'] && !$wbSearchPending && $wbState?->matching_status !== 'MATCHED' && !$wbState?->reconciliation_case_id && !in_array($wbState?->workflow_status, ['ON_HOLD','RETURNED','REJECTED','FINALIZED','ALLOCATED'], true))
+    <form method="post" action="{{ route('bank.matching.store') }}" class="control-actions" data-pending-form data-bank-search-single>
+        @include('workspace.pages.v2.source-fields')
+        <input type="hidden" name="bank_account_id" value="{{ $account->id }}">
+        <input type="hidden" name="sap_snapshot_id" value="{{ $snapshot->id }}">
+        <input type="hidden" name="cutoff" value="{{ $workbench['processingCutoff'] }}">
+        <input type="hidden" name="period_start" value="{{ $start }}">
+        <input type="hidden" name="period_end" value="{{ $cutoff }}">
+        <input type="hidden" name="bank_transaction_id" value="{{ $selected->id }}">
+        <input type="hidden" name="request_key" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
+        <button type="submit" class="control-button" data-pending-label="Mengantrekan…">Cari pasangan transaksi ini</button>
+    </form>
+    @endif
     @php
         $dashboardAmounts = app(\App\Support\OperationalDashboard::class);
         $bankAmount = \App\Support\Decimal::sub($selected->credit_amount, $selected->debit_amount);
@@ -331,6 +345,7 @@
                                     'strong_reference' => 'Referensi cocok',
                                     'verified_relationship' => 'Hubungan dokumen terverifikasi',
                                     'invoice_payee_consistent' => 'Penerima transfer sesuai invoice',
+                                    'reference_exception_identity_proven' => 'Pihak atau penerima cocok meskipun referensi dikecualikan',
                                     'search_coverage_complete' => 'Cakupan pencarian lengkap',
                                     'group_sum_exact' => 'Total gabungan sama',
                                     'requires_manual_review' => 'Dapat diproses otomatis',

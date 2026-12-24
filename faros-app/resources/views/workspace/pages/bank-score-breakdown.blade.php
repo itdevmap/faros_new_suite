@@ -22,6 +22,7 @@
     Poin mitra bisnis tetap 0 karena nama/kode pihak pada bukti bank belum cocok secara unik dengan pihak pada kandidat SAP.
 @endif</p>
 @if(in_array($p['business_partner_verification']['status']??null,['ambiguous','conflict'],true))<p>Identitas pihak ambigu atau berbeda dari kandidat SAP; kandidat ini memerlukan review.</p>@endif
+@if(($p['hard_constraints']['reference_exception_identity_proven']??true) === false)<p>Nominal sama, tetapi pihak atau penerima belum terbukti cocok. Kandidat ini tidak dipasangkan otomatis meskipun skornya tinggi.</p>@endif
 @else
 <p>Usulan kelompok membutuhkan review manual; tidak memakai skor kandidat tunggal.</p>
 @endif

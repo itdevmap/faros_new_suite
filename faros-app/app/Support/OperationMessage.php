@@ -57,6 +57,7 @@ class OperationMessage
             'GROUP_EVIDENCE_REVIEW' => 'Ada usulan grup. Periksa bukti hubungan, pilihan pasangan, dan kapasitas jurnal.',
             'BANK_MANUAL_ACTIVE_CASE' => 'Salah satu mutasi masih terikat kasus aktif. Buka kasus tersebut sebelum mengajukan alokasi baru.',
             'BANK_MATCH_GROUP_INTEGRITY' => 'Bukti grup tidak lengkap. Perbarui pencarian sebelum melanjutkan.',
+            'BANK_MATCH_GROUP_SCOPE_REQUIRED' => 'Transaksi ini masih tergabung dengan mutasi lain. Lepas pasangan grup terlebih dahulu agar pencarian satu transaksi tidak mengubah mutasi lain.',
             'BANK_ALLOCATION_RECORDED' => 'Alokasi matching sudah tersimpan dan tidak memerlukan review atau approval.',
             'BANK_GROUP_SELECTION_STALE' => 'Bukti grup sudah berubah. Perbarui pencarian kandidat sebelum menggunakan grup.',
             'BANK_GROUP_SELECTION_UNAVAILABLE' => 'Sebagian anggota atau kapasitas grup tidak tersedia. Pilihan alokasi sebelumnya tetap tersimpan; periksa kandidat terbaru.',

@@ -89,15 +89,13 @@ class BankProductionCandidateReadTest extends TestCase
         }
     }
 
-    public function test_publication_can_match_production_without_requesting_single_actor_financial_approval():void
+    public function test_publication_waits_for_an_explicit_matching_request():void
     {
         config(['v2.automatic_approval'=>true]);$this->give($this->maker,'system_admin');
         $automation=app(BankMatchingAutomation::class);$automation->configure($this->maker,true);
         $this->assertFalse($automation->available($this->source->id));
         $automation->published($this->source->id,$this->account->id);
-        $run=BankMatchingRun::where('bank_account_id',$this->account->id)->sole();
-        app(SmartBankMatching::class)->execute($run->id);$this->assertSame('completed',$run->fresh()->status);
-        $this->assertDatabaseMissing('audit_events',['action'=>'matching.automation_requested','entity_id'=>$run->id]);
+        $this->assertSame(0,BankMatchingRun::where('bank_account_id',$this->account->id)->count());
         $this->assertSame(0,ReconciliationCase::where('sap_data_source_id',$this->source->id)->count());
         $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
     }

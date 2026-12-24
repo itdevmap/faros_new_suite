@@ -49,17 +49,18 @@ class BankPartnerAutomaticMatchingTest extends TestCase
         $this->objects['Invoices']=[['DocEntry'=>900,'DocDate'=>'2026-11-01','CardCode'=>'DUPLICATE_BP','CardName'=>'Test Receipt, PT.']];$this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');$r=$this->runMatching();
         $result=BankMatchResult::where('bank_matching_run_id',$r->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();$this->assertSame('NEEDS_REVIEW',$result->matching_status);$p=BankMatchCandidate::where('bank_match_result_id',$result->id)->firstOrFail()->payload;$this->assertFalse($p['hard_constraints']['bank_partner_consistent']);
     }
-    public function test_changed_cutoff_replaces_only_own_unclaimed_proposal_with_signed_history_preserved():void
+    public function test_changed_cutoff_preserves_matched_proposals_and_their_signed_history():void
     {
         $a=$this->runMatching();$old=BankMatchResult::where('bank_matching_run_id',$a->id)->orderBy('id')->pluck('content_hash','id')->all();$ids=BankAllocationReservation::whereIn('bank_match_result_id',array_keys($old))->pluck('id');$b=$this->runMatching('2026-11-03');
-        $this->assertNotSame($a->id,$b->id);$this->assertSame($old,BankMatchResult::whereIn('id',array_keys($old))->orderBy('id')->pluck('content_hash','id')->all());$this->assertSame(2,BankAllocationReservation::whereIn('id',$ids)->where('state','RELEASED')->count());$this->assertSame(2,BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count());
+        $this->assertNotSame($a->id,$b->id);$this->assertSame($old,BankMatchResult::whereIn('id',array_keys($old))->orderBy('id')->pluck('content_hash','id')->all());$this->assertSame(0,BankAllocationReservation::whereIn('id',$ids)->where('state','RELEASED')->count());$this->assertSame(2,BankAllocationReservation::where('bank_account_id',$this->account->id)->where('state','ACTIVE')->count());
+        $this->assertSame(0,$b->total);$this->assertSame(0,BankMatchResult::where('bank_matching_run_id',$b->id)->count());
         $this->assertSame(2,BankMatchCurrent::where('bank_account_id',$this->account->id)->where('matching_status','MATCHED')->where('workflow_status','READY_FOR_REVIEW')->count());
         foreach(BankAllocationReservation::where('bank_account_id',$this->account->id)->get() as $reservation)app(\App\Services\Reconciliation\BankReservations::class)->verify($reservation);
     }
     public function test_claimed_case_and_reservations_remain_owned_during_context_refresh():void
     {
         $a=$this->runMatching();$case=app(SmartBankMatching::class)->accept($this->maker,BankMatchResult::where('bank_matching_run_id',$a->id)->pluck('id')->all(),(string)Str::uuid());$before=BankMatchCurrent::where('reconciliation_case_id',$case->id)->pluck('content_hash','bank_transaction_id')->all();$b=$this->runMatching('2026-11-03');
-        $this->assertSame($before,BankMatchCurrent::where('reconciliation_case_id',$case->id)->pluck('content_hash','bank_transaction_id')->all());$this->assertSame(2,BankAllocationReservation::where('reconciliation_case_id',$case->id)->where('state','ACTIVE')->count());$this->assertSame(2,BankMatchResult::where('bank_matching_run_id',$b->id)->where('reason_code','HUMAN_CASE_IN_REVIEW')->count());
+        $this->assertSame($before,BankMatchCurrent::where('reconciliation_case_id',$case->id)->pluck('content_hash','bank_transaction_id')->all());$this->assertSame(2,BankAllocationReservation::where('reconciliation_case_id',$case->id)->where('state','ACTIVE')->count());$this->assertSame(0,BankMatchResult::where('bank_matching_run_id',$b->id)->count());
     }
     public function test_tampered_canonical_description_cannot_become_matching_evidence():void
     {
@@ -72,8 +73,8 @@ class BankPartnerAutomaticMatchingTest extends TestCase
     public function test_automatic_candidate_http_uses_revision_guard_and_idempotence_without_approval_directive():void
     {
         $this->actingAs($this->maker)->post('/context/source',['source_choice'=>'sap:'.$this->source->id]);$url='/workspace/bank?'.http_build_query(['mode'=>'operational','tab'=>'Matching','account_id'=>$this->account->id,'snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02']);
-        $page=$this->get($url)->assertOk()->assertSee('data-candidate-enabled="1"',false)->assertSee('data-candidate-need-request="1"',false);
-        preg_match('/data-source-revision="([^"]+)"/',$page->getContent(),$m);$data=$this->input()+['automatic_candidate'=>true,'_source_revision'=>$m[1]];
+        $page=$this->get($url)->assertOk()->assertSee('data-candidate-enabled="1"',false)->assertSee('data-candidate-need-request="0"',false);
+        preg_match('/data-source-revision="([^"]+)"/',$page->getContent(),$m);$data=$this->input()+['automatic_candidate'=>true,'run_requested'=>true,'_source_revision'=>$m[1]];
         $id=$this->postJson('/bank/matching-runs',$data)->assertOk()->assertJsonPath('wait_only',true)->json('id');$this->postJson('/bank/matching-runs',$data)->assertOk()->assertJsonPath('id',$id);
         $this->postJson('/bank/matching-runs',array_replace($data,['_source_revision'=>'STALE']))->assertStatus(409);
         $this->assertDatabaseMissing('audit_events',['action'=>'matching.automation_requested','entity_id'=>$id]);
@@ -125,7 +126,8 @@ class BankPartnerAutomaticMatchingTest extends TestCase
         $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
             'tab'=>'Matching', 'account_id'=>$this->account->id, 'snapshot_id'=>$this->sap->id,
             'cutoff'=>'2026-11-02', 'bank_transaction_id'=>$this->tx[1]->id,
-        ]))->assertOk()->assertSee('Penerima transfer cocok dengan Invoice AP #19001')->assertDontSee('0000000123');
+            'period_start'=>'2026-11-01', 'period_end'=>'2026-11-02',
+        ]))->assertOk()->assertSee('Invoice AP #19001')->assertSee('data-bank-allocation-status', false)->assertDontSee('0000000123');
 
         $graph=app(\App\Services\Reconciliation\BankCandidateGraph::class);
         $e=app(SnapshotEvidence::class)->readBank($this->sap->id,$this->account->id,'2026-11-02');

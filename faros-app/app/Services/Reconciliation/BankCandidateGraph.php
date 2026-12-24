@@ -163,6 +163,11 @@ class BankCandidateGraph
         }
         $parts['business_partner'] = $partnerVerification['matched'] ? $weights['business_partner'] : 0;
         if (($partnerResolution['status'] ?? 'unproven') !== 'unproven') { $constraints['bank_partner_consistent'] = $partnerVerification['compatible']; }
+        // Waiving a reference is not evidence that unrelated cash legs belong together.
+        // A high score or available capacity cannot substitute for a proven party/payee.
+        if ($waived) {
+            $constraints['reference_exception_identity_proven'] = $partnerVerification['matched'];
+        }
         $eligible = ! in_array(false, $constraints, true);
         $amount = D::cmp($bankRemaining, $glRemaining) < 0 ? $bankRemaining : $glRemaining;
         return $candidate + ['business_partner_verification'=>$partnerVerification, 'remaining' => $glRemaining, 'suggested_amount' => $amount, 'difference' => D::sub($bankRemaining, $glRemaining), 'date_distance' => $days, 'reference_verification' => ['matched' => $reference, 'waived' => $waived, 'exception_event_id' => $waived ? $referenceException['event_id'] : null], 'hard_constraints' => $constraints, 'eligible' => $eligible, 'confidence' => ['score' => array_sum($parts), 'components' => $parts, 'reasons' => array_merge($candidate['relationship_reasons'], $waived ? ['TEMPORARY_REFERENCE_EXCEPTION'] : [], array_keys(array_filter($constraints))), 'meaning' => 'Ranking aturan; eligibility dan approval diperiksa terpisah']];

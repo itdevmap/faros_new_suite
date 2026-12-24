@@ -3,7 +3,7 @@
 namespace App\Services\Reconciliation;
 
 use App\Jobs\FinalizeBankMatchingRun;
-use App\Models\{AuditEvent, BankAccount, BankMatchCandidate, BankMatchCurrent, BankMatchResult, BankMatchingRun, BankTransaction, ReconciliationCase, SapDataSource, SapSnapshot, User};
+use App\Models\{AuditEvent, BankAccount, BankMatchCandidate, BankMatchCurrent, BankMatchResult, BankMatchingRun, BankTransaction, ReconciliationCase, SapDataSource, User};
 use App\Services\{AccessControl, AuditTrailService};
 use App\Support\Decimal;
 use DomainException;
@@ -179,11 +179,6 @@ class BankMatchingAutomation
             app(AuditTrailService::class)->append('bank', $more ? 'matching.automation_progress' : 'matching.automation_completed', 'bank_matching_run', $runId, $actor->id, $run->company_id, after: ['checksum' => $run->content_hash, 'counts' => ['processed' => $next, 'total' => $run->total], 'entity_ids' => ['policy' => $policy['event']->id], 'status' => $more ? 'preparing_review' : 'completed']);
             if (!$more) app(BankMatchingReuse::class)->checkpoint($run);
             if ($more) { FinalizeBankMatchingRun::dispatch($runId, $next)->onQueue(config('v2.batch_queue', 'reconciliation_batches')); }
-            else {
-                $queued=app(MatchingEvidence::class)->event('matching.queued',$runId,$run->content_hash);
-                $newPublication=AuditEvent::where('sequence','>',$queued->sequence)->where(function($q)use($run){$q->where(function($q)use($run){$q->where('action','sync.completed')->whereIn('entity_id',SapSnapshot::select('id')->where('sap_data_source_id',$run->sap_data_source_id));})->orWhere(function($q)use($run){$q->where('action','statement.snapshot_completed')->whereIn('entity_id',\App\Models\ApprovedStatementSnapshot::select('id')->where('bank_account_id',$run->bank_account_id));});})->exists();
-                if($newPublication){\App\Jobs\ProcessBankAutomationPublication::dispatch($run->sap_data_source_id,$run->bank_account_id)->onQueue(config('v2.batch_queue','reconciliation_batches'));}
-            }
         } finally { $lock->release(); }
     }
 
@@ -259,25 +254,7 @@ class BankMatchingAutomation
 
     public function published(int $sourceId, ?int $accountId = null): void
     {
-        if (! config('v2.automatic_matching') || ! config('v2.matching')) { return; }
-        $policy = $this->policy();
-        if (!$policy || !$policy['definition']['enabled']) { return; }
-        $actor = User::findOrFail($policy['definition']['executor_id']);
-        $financialAutomatic = $this->available($sourceId);
-        foreach (BankAccount::where('sap_data_source_id', $sourceId)->where('is_active', true)->when($accountId, fn ($q) => $q->whereKey($accountId))->get() as $account) {
-            $statement = \App\Models\ApprovedStatementSnapshot::where('bank_account_id', $account->id)->orderByDesc('period_end')->first();
-            if (! $statement) { continue; }
-            $snapshot = SapSnapshot::withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])->inPublicationOrder()
-                ->where('sap_data_source_id', $sourceId)->where('company_id', $account->company_id)
-                ->where('environment', $account->environment)->where('period_start', '<=', $statement->period_start)
-                ->where('period_end', '>=', $statement->period_end)->first();
-            if ($snapshot) {
-                try {
-                    if ($financialAutomatic) { $this->request($actor, $account->id, $snapshot->id, $statement->period_end); }
-                    else { app(SmartBankMatching::class)->refresh($actor,['bank_account_id'=>$account->id,'sap_snapshot_id'=>$snapshot->id,'cutoff'=>$statement->period_end]); }
-                }
-                catch (DomainException|\Illuminate\Auth\Access\AuthorizationException $e) { app(AuditTrailService::class)->append('bank', 'matching.automation_publication_blocked', 'bank_account', $account->id, $actor->id, $account->company_id, after: ['reason_code' => 'AUTOMATION_SOURCE_NOT_READY']); }
-            }
-        }
+        // Drain legacy publication jobs without starting a new matching run.
+        // Matching starts only from an explicit user request, never from fresh evidence.
     }
 }

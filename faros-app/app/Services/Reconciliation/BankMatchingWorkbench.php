@@ -182,14 +182,10 @@ class BankMatchingWorkbench
         $autoState = $latest ? $automation->state($latest->id) : ['status' => 'not_requested'];
         $link = $latest ? \App\Models\AuditEvent::where('action', 'matching.automation_requested')->where('entity_id', $latest->id)->first() : null;
         if ($link && ! app(\App\Services\AuditTrailService::class)->authenticate($link->id)) { throw new DomainException('BANK_AUTOMATION_POLICY_INTEGRITY'); }
-        $reviewable = $visible->reject(fn ($tx) => $states->get($tx->id)?->reconciliation_case_id
-            || in_array($labels[$tx->id]['workflow'], ['FINALIZED', 'ON_HOLD', 'RETURNED', 'REJECTED'], true));
-        $needsAnalysis = $reviewable->contains(fn ($tx) => ! $states->get($tx->id)?->bank_match_result_id || $labels[$tx->id]['stale']);
-        $autoPolicyChanged = $link && ($link->after_data['entity_ids']['policy'] ?? null) !== $policy['event']->id
-            && $reviewable->isNotEmpty();
-        $needRequest = $automatic && ($needsAnalysis || $autoPolicyChanged);
+        // Opening a page, changing a filter or dismissing a pair never requests a run.
+        $needRequest = false;
         $candidateAutomatic = !$automatic && config('v2.matching') && ($account->environment!=='Production'||config('sap.production_enabled')===true) && app(AccessControl::class)->allows($actor,'bank.match.create',$account->company_id);
-        $needCandidateRequest = $candidateAutomatic && $needsAnalysis;
+        $needCandidateRequest = false;
         $statementDocuments = [];
         if ($visible->isNotEmpty() && app(AccessControl::class)->allows($actor, 'bank.statement.view', $account->company_id)) {
             // bankBatch already validated each visible mutation and its approved snapshot.

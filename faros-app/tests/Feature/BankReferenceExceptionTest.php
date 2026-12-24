@@ -34,6 +34,8 @@ class BankReferenceExceptionTest extends TestCase
 
     private function runWaived()
     {
+        $this->objects['IncomingPayments'][0]['DocType']='rCustomer';
+        $this->objects['IncomingPayments'][0]['CardName']='Test Receipt, PT.';
         $this->objects['JournalEntries'][1]['Reference']='DIFFERENT_REFERENCE';
         $this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');
         app(\App\Services\Reconciliation\BankReferenceException::class)->configure($this->maker,true);
@@ -48,7 +50,7 @@ class BankReferenceExceptionTest extends TestCase
         $before=$this->tx[0]->reference;$run=$this->runWaived();
         $result=BankMatchResult::where('bank_matching_run_id',$run->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();
         $p=\App\Models\BankMatchCandidate::where('bank_match_result_id',$result->id)->where('eligible',true)->sole()->payload;
-        $this->assertSame(90,$p['confidence']['score']);$this->assertSame(30,$p['confidence']['components']['reference']);
+        $this->assertSame(100,$p['confidence']['score']);$this->assertSame(30,$p['confidence']['components']['reference']);
         $this->assertFalse($p['reference_verification']['matched']);$this->assertTrue($p['reference_verification']['waived']);$this->assertTrue($p['hard_constraints']['strong_reference']);
         app(BankMatchingAutomation::class)->finalize($run->id);
         $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
@@ -66,9 +68,12 @@ class BankReferenceExceptionTest extends TestCase
         $tx=new \App\Models\BankTransaction(['credit_amount'=>'200000','debit_amount'=>'0','transaction_date'=>'2026-11-01','currency_code'=>'IDR','reference'=>'']);
         $candidate=['currency'=>'IDR','signed'=>'200000','date'=>'2026-11-01','references'=>[],'relationship_proven'=>true,'relationship_reasons'=>[]];$graph=app(\App\Services\Reconciliation\BankCandidateGraph::class);
         $strict=$graph->evaluate($tx,$candidate,'200000','200000','2026-11-03',true);$this->assertSame(60,$strict['confidence']['score']);$this->assertFalse($strict['eligible']);
-        $this->assertTrue($graph->evaluate($tx,$candidate,'200000','200000','2026-11-03',true,[],$exception)['eligible']);
-        foreach([['currency'=>'USD'],['signed'=>'-200000'],['date'=>'2026-11-09'],['relationship_proven'=>false]] as $change){$this->assertFalse($graph->evaluate($tx,array_replace($candidate,$change),'200000','200000','2026-11-03',true,[],$exception)['eligible']);}
-        foreach([['200000','100000',true],['0','200000',true],['200000','200000',false]] as [$bank,$gl,$coverage]){$this->assertFalse($graph->evaluate($tx,$candidate,$bank,$gl,'2026-11-03',$coverage,[],$exception)['eligible']);}
+        $this->assertFalse($graph->evaluate($tx,$candidate,'200000','200000','2026-11-03',true,[],$exception)['eligible']);
+        $candidate['business_partner_evidence']=['code'=>'QA_CUSTOMER','type'=>'customer'];
+        $resolution=['status'=>'matched','code'=>'QA_CUSTOMER','method'=>'normalized_full_name','matched_tokens'=>2];
+        $this->assertTrue($graph->evaluate($tx,$candidate,'200000','200000','2026-11-03',true,[],$exception,$resolution)['eligible']);
+        foreach([['currency'=>'USD'],['signed'=>'-200000'],['date'=>'2026-11-09'],['relationship_proven'=>false]] as $change){$this->assertFalse($graph->evaluate($tx,array_replace($candidate,$change),'200000','200000','2026-11-03',true,[],$exception,$resolution)['eligible']);}
+        foreach([['200000','100000',true],['0','200000',true],['200000','200000',false]] as [$bank,$gl,$coverage]){$this->assertFalse($graph->evaluate($tx,$candidate,$bank,$gl,'2026-11-03',$coverage,[],$exception,$resolution)['eligible']);}
     }
 
     public function test_temporary_display_awards_reference_points_without_changing_saved_candidate(): void
@@ -126,6 +131,10 @@ class BankReferenceExceptionTest extends TestCase
         $run=$this->runWaived();$old=BankMatchResult::where('bank_matching_run_id',$run->id)->where('bank_transaction_id',$this->tx[0]->id)->sole();$oldHash=$old->content_hash;
         app(\App\Services\Reconciliation\BankReferenceException::class)->configure($this->maker,false);
         try{app(BankMatchingAutomation::class)->finalize($run->id);$this->fail('Revoked exception used');}catch(DomainException $e){$this->assertSame('BANK_REFERENCE_EXCEPTION_CHANGED',$e->getMessage());}
+        // A changed policy still cannot silently replace an existing pair.
+        $current=BankMatchCurrent::findOrFail($this->tx[0]->id);
+        $this->assertSame('MATCHED',$current->matching_status);
+        app(SmartBankMatching::class)->dismiss($this->maker,$current->bank_match_result_id,$current->version);
         $next=app(BankMatchingAutomation::class)->request($this->maker,$this->account->id,$this->sap->id,'2026-11-03');app(SmartBankMatching::class)->execute($next->id);$this->assertSame('completed',$next->fresh()->status);
         $state=BankMatchCurrent::findOrFail($this->tx[0]->id);$this->assertSame('NEEDS_REVIEW',$state->matching_status);
         $p=\App\Models\BankMatchCandidate::where('bank_match_result_id',$state->bank_match_result_id)->where('economic_key',$this->source->id.':2:0')->sole()->payload;
@@ -183,7 +192,7 @@ class BankReferenceExceptionTest extends TestCase
 
     public function test_complete_window_limit_still_requires_review_with_exception(): void
     {
-        for($i=0;$i<201;$i++){$id=100+$i;$this->objects['JournalEntries'][]=['JdtNum'=>$id,'OriginalJournal'=>'ttJournalEntry','Original'=>$id,'UseAutoStorno'=>'tNO','StornoDate'=>null,'ReferenceDate'=>'2026-11-01','Reference'=>'UNRELATED_'.$id,'JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>(string)(1000+$i),'Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'EQUITY','Debit'=>'0','Credit'=>(string)(1000+$i)]]];}
+        for($i=0;$i<201;$i++){$id=100+$i;$this->objects['JournalEntries'][]=['JdtNum'=>$id,'OriginalJournal'=>'ttJournalEntry','Original'=>$id,'UseAutoStorno'=>'tNO','StornoDate'=>null,'ReferenceDate'=>'2026-11-01','Reference'=>'UNRELATED_'.$id,'JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>(string)(1000+$i),'Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'EQUITY','ShortName'=>'TEST_CUSTOMER','Debit'=>'0','Credit'=>(string)(1000+$i)]]];}
         $run=$this->runWaived();$state=BankMatchCurrent::findOrFail($this->tx[0]->id);$result=BankMatchResult::findOrFail($state->bank_match_result_id);
         $this->assertSame('NEEDS_REVIEW',$state->matching_status);$this->assertSame('CANDIDATE_LIMIT_REVIEW',$result->reason_code);$this->assertTrue($result->payload['candidate_search_truncated']);
     }
@@ -193,7 +202,9 @@ class BankReferenceExceptionTest extends TestCase
         $path=storage_path('app/private/runtime/qa-reference-'.Str::uuid().'.csv');
         file_put_contents($path,"#FAROS QA STATEMENT\n#Account: QA00001234\n#Currency: IDR\n#Period Start: 2026-11-03\n#Period End: 2026-11-03\n#Opening Balance: 900000\n#Closing Balance: 1000000\nDate,Reference,Description,Debit,Credit,Balance\n2026-11-03,REF03,TEST PARTIAL SOURCE,0,100000,1000000\n");
         try{$i=app(\App\Services\Intake\StatementIntake::class)->upload($this->maker,$this->account->id,$path,'synthetic-partial.csv');app(\App\Services\Intake\StatementIntake::class)->scan($i->id);$r=app(\App\Services\Parsing\StatementParsing::class)->request($this->maker,$i->id,['request_key'=>(string)Str::uuid()]);app(\App\Services\Parsing\StatementParsing::class)->execute($r->id);$s=\App\Models\BankStatement::where('statement_parse_run_id',$r->id)->sole();$w=app(\App\Services\Parsing\StatementWorkflow::class);$w->submit($this->maker,$s->id,$s->version);$s->refresh();$w->review($this->reviewer,$s->id,$s->version);$s->refresh();$w->approve($this->approver,$s->id,$s->version);}finally{unlink($path);}
-        $this->objects['JournalEntries'][]=['JdtNum'=>4,'OriginalJournal'=>'ttJournalEntry','Original'=>4,'UseAutoStorno'=>'tNO','StornoDate'=>null,'ReferenceDate'=>'2026-11-01','Reference'=>'RESIDUAL_REFERENCE','JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>'250000','Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'EQUITY','Debit'=>'0','Credit'=>'250000']]];
+        $this->objects['IncomingPayments'][0]['DocType']='rCustomer';
+        $this->objects['IncomingPayments'][0]['CardName']='Test Receipt, PT.';
+        $this->objects['JournalEntries'][]=['JdtNum'=>4,'OriginalJournal'=>'ttJournalEntry','Original'=>4,'UseAutoStorno'=>'tNO','StornoDate'=>null,'ReferenceDate'=>'2026-11-01','Reference'=>'RESIDUAL_REFERENCE','JournalEntryLines'=>[['Line_ID'=>0,'AccountCode'=>'BANK_GL','Debit'=>'250000','Credit'=>'0'],['Line_ID'=>1,'AccountCode'=>'EQUITY','ShortName'=>'TEST_CUSTOMER','Debit'=>'0','Credit'=>'250000']]];
         $this->objects['JournalEntries'][1]['Reference']='DIFFERENT_REFERENCE';$this->sap=$this->snapshot($this->objects,'2026-10-20','2026-11-03');
         $third=\App\Models\BankTransaction::where('bank_account_id',$this->account->id)->where('transaction_date','2026-11-03')->sole();
         $case=app(\App\Services\Reconciliation\ReconciliationWorkflow::class)->createBank($this->maker,array_replace($this->bankInput([['bank_transaction_id'=>$third->id,'gl_key'=>'4:0','amount'=>'50000']]),['cutoff'=>'2026-11-03']));$this->approvedCase($case);
@@ -206,7 +217,7 @@ class BankReferenceExceptionTest extends TestCase
     public function test_account_waits_for_preparation_before_another_matching_context(): void
     {
         $run=$this->runWaived();$this->assertSame($run->id,app(SmartBankMatching::class)->pending($this->account->id)->id);
-        $this->actingAs($this->maker)->postJson('/bank/automation/request',['bank_account_id'=>$this->account->id,'sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02'])->assertOk()->assertJsonPath('wait_only',true)->assertJsonPath('status','completed');
+        $this->actingAs($this->maker)->postJson('/bank/automation/request',['bank_account_id'=>$this->account->id,'sap_snapshot_id'=>$this->sap->id,'cutoff'=>'2026-11-02','run_requested'=>true])->assertOk()->assertJsonPath('wait_only',true)->assertJsonPath('status','completed');
         app(BankMatchingAutomation::class)->finalize($run->id);$this->assertNull(app(SmartBankMatching::class)->pending($this->account->id));
         $this->assertSame(0,BankAllocation::where('sap_data_source_id',$this->source->id)->count());
     }

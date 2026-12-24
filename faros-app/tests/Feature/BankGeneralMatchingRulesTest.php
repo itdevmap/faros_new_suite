@@ -132,6 +132,25 @@ class BankGeneralMatchingRulesTest extends TestCase
         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
     }
 
+    public function test_single_transaction_search_can_match_multiple_journals_without_changing_other_mutations(): void
+    {
+        $this->execute($this->queued());
+        $selected = BankMatchCurrent::findOrFail($this->tx[1]->id);
+        app(SmartBankMatching::class)->dismiss($this->maker, $selected->bank_match_result_id, $selected->version);
+        $other = BankMatchCurrent::findOrFail($this->tx[0]->id)->getAttributes();
+        $run = app(SmartBankMatching::class)->request($this->maker, [
+            'bank_account_id' => $this->account->id, 'sap_snapshot_id' => $this->sap->id,
+            'cutoff' => '2026-11-02', 'bank_transaction_id' => $this->tx[1]->id,
+            'request_key' => (string) Str::uuid(),
+        ]);
+        $this->execute($run);
+        $this->assertSame(1, $run->fresh()->total);
+        $this->assertSame(1, $run->fresh()->processed);
+        $this->assertSame('MATCHED', BankMatchCurrent::findOrFail($this->tx[1]->id)->matching_status);
+        $this->assertSame(['60:0', '61:0'], BankAllocationReservation::where('bank_transaction_id', $this->tx[1]->id)->where('state', 'ACTIVE')->orderBy('gl_key')->pluck('gl_key')->all());
+        $this->assertSame($other, BankMatchCurrent::findOrFail($this->tx[0]->id)->getAttributes());
+    }
+
     public function test_competing_exact_subsets_remain_review_with_no_capacity_reserved(): void
     {
         $run = $this->queued(['110000', '190000', '120000', '180000']);
@@ -271,6 +290,7 @@ class BankGeneralMatchingRulesTest extends TestCase
     {
         $first = $this->queued(reference: 'UNRELATED');
         $this->execute($first);
+        $before = BankMatchCurrent::findOrFail($this->tx[1]->id)->getAttributes();
         $second = $this->queued(reference: 'UNRELATED');
         $this->execute($second);
         $state = BankMatchCurrent::findOrFail($this->tx[1]->id);
@@ -281,5 +301,8 @@ class BankGeneralMatchingRulesTest extends TestCase
         $this->assertSame(['110000.0000', '190000.0000'], $rows->pluck('amount')->all());
         $this->assertSame([$state->bank_match_result_id], $rows->pluck('bank_match_result_id')->unique()->values()->all());
         $this->assertNull($state->reconciliation_case_id);
+        $this->assertSame($before, $state->getAttributes());
+        $this->assertSame(1, $second->fresh()->total);
+        $this->assertSame([$this->tx[0]->id], \App\Models\BankMatchResult::where('bank_matching_run_id', $second->id)->pluck('bank_transaction_id')->all());
     }
 }

@@ -69,18 +69,8 @@ class AppServiceProvider extends ServiceProvider
             $model::retrieved(fn ($row) => app(GlobalSourceContext::class)->guardCapture($row));
         }
         Gate::define('faros', fn (User $user, string $permission, ?int $companyId = null) => app(AccessControl::class)->allows($user, $permission, $companyId));
-        foreach ([\App\Models\SapSnapshot::class, \App\Models\ApprovedStatementSnapshot::class] as $publication) {
-            $publication::created(function ($row) {
-                if ($row->environment !== config('faros.data_partition') || ! config('v2.automatic_matching')) { return; }
-                if ($row instanceof \App\Models\SapSnapshot && \App\Models\SapSyncRun::whereKey($row->sap_sync_run_id)
-                    ->whereIn('coverage_mode', array_keys(\App\Services\Sap\SapSync::COA_DISCOVERY))->exists()) {
-                    return;
-                }
-                $accountId = $row instanceof \App\Models\ApprovedStatementSnapshot ? $row->bank_account_id : null;
-                $sourceId = $accountId ? \App\Models\BankAccount::find($accountId)?->sap_data_source_id : $row->sap_data_source_id;
-                if ($sourceId) { \App\Jobs\ProcessBankAutomationPublication::dispatch((int) $sourceId, $accountId)->onQueue(config('v2.batch_queue', 'reconciliation_batches'))->afterCommit(); }
-            });
-        }
+        // New SAP/statement evidence becomes available for the next explicit matching request.
+        // Publication itself must not dispatch a matching run.
         if ($this->app->environment('testing')) {
             TestDatabaseGuard::assertSafe(
                 $this->app->environment(),

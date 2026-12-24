@@ -4,7 +4,7 @@ import {mountWeeklyWorkspace} from './weekly-workspace.js';
 import {mount as mountBankGl} from './bank-gl.js?v=20261222-account-names';
 import {mountAllocationEditor} from './allocation-editor.js';
 import {mountBankDocuments} from './bank-multiple-allocation.js?v=20261223-group-selection';
-import {mountBankWorkbench} from './bank-workbench.js?v=20261222-request-recovery';
+import {mountBankWorkbench} from './bank-workbench.js?v=20261224-explicit-single';
 import {mountBankWorker} from './bank-worker.js';
 import {mountBankSummary} from './bank-summary-refresh.js';
 import {mountReportDisplay} from './report-display.js';
