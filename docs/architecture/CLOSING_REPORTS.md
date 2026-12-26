@@ -233,3 +233,8 @@ ClosingTrendSeries reuses existing authenticated whole-month ledger sums, with p
 <!-- CLOSING_TREND_CHART_20261223 -->
 Trend-only parent aggregation follows source COA parent identities, preserves direct postings and deduplicates ancestor keys. Unmapped report basis uses explicitly labeled gl_closing (raw debit-credit), with full history required and Finance mapping still UNMAPPED. Partial scopes expose company components while total remains N/A; complete mappings unchanged. Search catalog retains all authorized choices with100option DOM bound. Index async metadata shares request-only evidence memo; no source/ledger/schema change. Detail uses the same descendants/sign and exact report-total guard. Review ../reviews/CLOSING_TREND_CHART_20261223.md; manual ../guides/CLOSING_TREN_COA_GRAFIK.md.
 <!-- /CLOSING_TREND_CHART_20261223 -->
+
+
+<!-- CLOSING_COA_CATALOG_20261224 -->
+ClosingCoaCatalog provides authorized source-version/currency-qualified master identities independently of financial-history preparation. Complete original publication authentication and fresh mutation fences precede each encrypted bounded master-cache lookup; shared ClosingSource.accounts normalization retains exact report keys/policies. Pending/incomplete Trend index uses this catalog without adding financial sources/series or changing readiness. Existing Company -> SapDataSource -> completed SapSnapshot/rows/audit -> disposable catalog; separate full history -> financial report. No schema/ERD relation change. Review ../reviews/CLOSING_COA_CATALOG_20261224.md.
+<!-- /CLOSING_COA_CATALOG_20261224 -->

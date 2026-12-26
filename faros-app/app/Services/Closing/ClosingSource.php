@@ -31,30 +31,7 @@ class ClosingSource
                 if (($proof['coverage']['journal_collection_checked'] ?? false) !== true) {
                     throw new DomainException('JOURNAL_COVERAGE_UNPROVEN');
                 }
-                $accounts = [];
-                foreach ($this->rows($snapshot, 'ChartOfAccounts') as $p) {
-                    if (! is_string($p['Code'] ?? null) || $p['Code'] === '' || ! array_key_exists('Name', $p)
-                        || $p['Name'] !== null && ! is_string($p['Name'])) {
-                        throw new DomainException('COA_SHAPE_INVALID');
-                    }
-                    if (isset($accounts[$p['Code']])) {
-                        throw new DomainException('COA_DUPLICATE');
-                    }
-                    $mapping = $definition->account($p, $profile);
-                    // Materialize once so report and drill-down use identical resolved signs.
-                    $profile['accounts'][$p['Code']] = $mapping;
-                    $type = $p['AccountType'] ?? null;
-                    $basis = $mapping['basis'] ?? (in_array($type, ['at_Revenues', 'at_Expenses'], true) ? 'movement' : null);
-                    $sign = $mapping['sign'] ?? ($type === 'at_Revenues' ? -1 : ($type === 'at_Expenses' ? 1 : null));
-                    $accounts[$p['Code']] = ['code' => $p['Code'], 'name' => $p['Name'] === null || trim($p['Name']) === '' ? $p['Code'] : $p['Name'], 'name_missing' => $p['Name'] === null || trim($p['Name']) === '', 'parent' => $p['FatherAccountKey'] ?? null,
-                        'basis' => $basis, 'sign' => $sign, 'group' => $mapping['pl_group'] ?? null,
-                        'key' => isset($mapping['consolidation_key']) ? 'mapped:'.$mapping['consolidation_key'] : 'source:'.$source->id.':'.$p['Code'],
-                        'mapped' => isset($mapping['consolidation_key']), 'type' => $type, 'udf' => app(ClosingUdf::class)->facts($p),
-                        'cash_account' => $p['CashAccount'] ?? null, 'cash_group' => $p[config('closing.automatic_cash_flow.group_field')] ?? null];
-                }
-                if (! empty($profile['pl_name_policy'])) {
-                    [$accounts, $profile] = app(ClosingPnlNamePolicy::class)->resolve($accounts, $profile);
-                }
+                [$accounts, $profile] = $this->accounts($snapshot, $source, $profile);
                 $profile['cash_flow'] = app(ClosingCounterpartCashFlow::class)->resolve($profile['cash_flow'] ?? [], $accounts);
                 $members[] = compact('company', 'source', 'snapshot', 'profile', 'accounts', 'proof');
             } catch (DomainException $e) {
@@ -64,6 +41,37 @@ class ClosingSource
         }
 
         return compact('members', 'issues');
+    }
+
+    /** Shared authenticated COA normalization; caller must establish publication proof first. */
+    public function accounts(SapSnapshot $snapshot, SapDataSource $source, array $profile): array
+    {
+        $definition = app(ClosingDefinition::class);
+        $accounts = [];
+        foreach ($this->rows($snapshot, 'ChartOfAccounts') as $p) {
+            if (! is_string($p['Code'] ?? null) || $p['Code'] === '' || ! array_key_exists('Name', $p)
+                || $p['Name'] !== null && ! is_string($p['Name'])) {
+                throw new DomainException('COA_SHAPE_INVALID');
+            }
+            if (isset($accounts[$p['Code']])) {
+                throw new DomainException('COA_DUPLICATE');
+            }
+            $mapping = $definition->account($p, $profile);
+            // Materialize once so report and drill-down use identical resolved signs.
+            $profile['accounts'][$p['Code']] = $mapping;
+            $type = $p['AccountType'] ?? null;
+            $basis = $mapping['basis'] ?? (in_array($type, ['at_Revenues', 'at_Expenses'], true) ? 'movement' : null);
+            $sign = $mapping['sign'] ?? ($type === 'at_Revenues' ? -1 : ($type === 'at_Expenses' ? 1 : null));
+            $accounts[$p['Code']] = ['code' => $p['Code'], 'name' => $p['Name'] === null || trim($p['Name']) === '' ? $p['Code'] : $p['Name'], 'name_missing' => $p['Name'] === null || trim($p['Name']) === '', 'parent' => $p['FatherAccountKey'] ?? null,
+                'basis' => $basis, 'sign' => $sign, 'group' => $mapping['pl_group'] ?? null,
+                'key' => isset($mapping['consolidation_key']) ? 'mapped:'.$mapping['consolidation_key'] : 'source:'.$source->id.':'.$p['Code'],
+                'mapped' => isset($mapping['consolidation_key']), 'type' => $type, 'udf' => app(ClosingUdf::class)->facts($p),
+                'cash_account' => $p['CashAccount'] ?? null, 'cash_group' => $p[config('closing.automatic_cash_flow.group_field')] ?? null];
+        }
+        if (! empty($profile['pl_name_policy'])) {
+            [$accounts, $profile] = app(ClosingPnlNamePolicy::class)->resolve($accounts, $profile);
+        }
+        return [$accounts, $profile];
     }
 
     public function validateProfile(array $profile, SapDataSource $source): void

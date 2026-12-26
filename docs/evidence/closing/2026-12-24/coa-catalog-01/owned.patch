@@ -1,0 +1,315 @@
+--- a/faros-app/app/Http/Controllers/ClosingController.php
++++ b/faros-app/app/Http/Controllers/ClosingController.php
+@@ -97,7 +97,12 @@
+         try {
+             $read = function () use ($r, &$state): array {
+                 $state = $this->prepare($r);
+-                return app(ClosingDisplay::class)->read($r->user(), $state['input'], $state['scope']);
++                $display = app(ClosingDisplay::class)->read($r->user(), $state['input'], $state['scope']);
++                // Master choices do not depend on full historical-series preparation.
++                if ($state['input']['tab'] === 'coa-trend' && empty($display['value']['catalog'])) {
++                    $state['coaCatalog'] = app(\App\Services\Closing\ClosingCoaCatalog::class)->read($r->user(), $state['input'], $state['scope']);
++                }
++                return $display;
+             };
+             // Async display reads metadata/cache only. Reuse authenticated facts
+             // within this request; audits/render and full sync scans stay outside.
+@@ -111,7 +116,8 @@
+         }
+         $state['display'] = $display;
+         $state['report'] = $display['value'] ?? app(ClosingReport::class)->build(['members' => [], 'issues' => [['company' => 'Scope terpilih', 'code' => $display['code'] ?? $display['status']]]], array_replace($state['input'], ['coa' => []]));
+-        $this->audit($r, 'closing.viewed', $state, ['sources' => count($state['report']['sources']), 'issues' => count($state['report']['issues'])]);
++        if (isset($state['coaCatalog'])) { $state['report']['catalog'] = $state['coaCatalog']['catalog']; }
++        $this->audit($r, 'closing.viewed', $state, ['sources' => count($state['report']['sources']), 'issues' => count($state['report']['issues']), 'catalog_accounts' => count($state['report']['catalog'])], ['coa_masters' => $state['coaCatalog']['masters'] ?? []]);
+         $state += ['module' => 'closing', 'tab' => ClosingAccess::TABS[$state['input']['tab']], 'operational' => true, 'v2Workspace' => true, 'preview' => null,
+             'companies' => Company::whereIn('id', app(ClosingAccess::class)->companies($r->user(), $state['input']['tab']))->orderBy('company_code')->get(),
+             'canDetail' => ! array_diff($state['scope']['ids'], app(AccessControl::class)->companyIds($r->user(), 'closing.detail.view'))];
+--- a/faros-app/app/Services/Closing/ClosingSource.php
++++ b/faros-app/app/Services/Closing/ClosingSource.php
+@@ -31,30 +31,7 @@
+                 if (($proof['coverage']['journal_collection_checked'] ?? false) !== true) {
+                     throw new DomainException('JOURNAL_COVERAGE_UNPROVEN');
+                 }
+-                $accounts = [];
+-                foreach ($this->rows($snapshot, 'ChartOfAccounts') as $p) {
+-                    if (! is_string($p['Code'] ?? null) || $p['Code'] === '' || ! array_key_exists('Name', $p)
+-                        || $p['Name'] !== null && ! is_string($p['Name'])) {
+-                        throw new DomainException('COA_SHAPE_INVALID');
+-                    }
+-                    if (isset($accounts[$p['Code']])) {
+-                        throw new DomainException('COA_DUPLICATE');
+-                    }
+-                    $mapping = $definition->account($p, $profile);
+-                    // Materialize once so report and drill-down use identical resolved signs.
+-                    $profile['accounts'][$p['Code']] = $mapping;
+-                    $type = $p['AccountType'] ?? null;
+-                    $basis = $mapping['basis'] ?? (in_array($type, ['at_Revenues', 'at_Expenses'], true) ? 'movement' : null);
+-                    $sign = $mapping['sign'] ?? ($type === 'at_Revenues' ? -1 : ($type === 'at_Expenses' ? 1 : null));
+-                    $accounts[$p['Code']] = ['code' => $p['Code'], 'name' => $p['Name'] === null || trim($p['Name']) === '' ? $p['Code'] : $p['Name'], 'name_missing' => $p['Name'] === null || trim($p['Name']) === '', 'parent' => $p['FatherAccountKey'] ?? null,
+-                        'basis' => $basis, 'sign' => $sign, 'group' => $mapping['pl_group'] ?? null,
+-                        'key' => isset($mapping['consolidation_key']) ? 'mapped:'.$mapping['consolidation_key'] : 'source:'.$source->id.':'.$p['Code'],
+-                        'mapped' => isset($mapping['consolidation_key']), 'type' => $type, 'udf' => app(ClosingUdf::class)->facts($p),
+-                        'cash_account' => $p['CashAccount'] ?? null, 'cash_group' => $p[config('closing.automatic_cash_flow.group_field')] ?? null];
+-                }
+-                if (! empty($profile['pl_name_policy'])) {
+-                    [$accounts, $profile] = app(ClosingPnlNamePolicy::class)->resolve($accounts, $profile);
+-                }
++                [$accounts, $profile] = $this->accounts($snapshot, $source, $profile);
+                 $profile['cash_flow'] = app(ClosingCounterpartCashFlow::class)->resolve($profile['cash_flow'] ?? [], $accounts);
+                 $members[] = compact('company', 'source', 'snapshot', 'profile', 'accounts', 'proof');
+             } catch (DomainException $e) {
+@@ -64,6 +41,37 @@
+         }
+ 
+         return compact('members', 'issues');
++    }
++
++    /** Shared authenticated COA normalization; caller must establish publication proof first. */
++    public function accounts(SapSnapshot $snapshot, SapDataSource $source, array $profile): array
++    {
++        $definition = app(ClosingDefinition::class);
++        $accounts = [];
++        foreach ($this->rows($snapshot, 'ChartOfAccounts') as $p) {
++            if (! is_string($p['Code'] ?? null) || $p['Code'] === '' || ! array_key_exists('Name', $p)
++                || $p['Name'] !== null && ! is_string($p['Name'])) {
++                throw new DomainException('COA_SHAPE_INVALID');
++            }
++            if (isset($accounts[$p['Code']])) {
++                throw new DomainException('COA_DUPLICATE');
++            }
++            $mapping = $definition->account($p, $profile);
++            // Materialize once so report and drill-down use identical resolved signs.
++            $profile['accounts'][$p['Code']] = $mapping;
++            $type = $p['AccountType'] ?? null;
++            $basis = $mapping['basis'] ?? (in_array($type, ['at_Revenues', 'at_Expenses'], true) ? 'movement' : null);
++            $sign = $mapping['sign'] ?? ($type === 'at_Revenues' ? -1 : ($type === 'at_Expenses' ? 1 : null));
++            $accounts[$p['Code']] = ['code' => $p['Code'], 'name' => $p['Name'] === null || trim($p['Name']) === '' ? $p['Code'] : $p['Name'], 'name_missing' => $p['Name'] === null || trim($p['Name']) === '', 'parent' => $p['FatherAccountKey'] ?? null,
++                'basis' => $basis, 'sign' => $sign, 'group' => $mapping['pl_group'] ?? null,
++                'key' => isset($mapping['consolidation_key']) ? 'mapped:'.$mapping['consolidation_key'] : 'source:'.$source->id.':'.$p['Code'],
++                'mapped' => isset($mapping['consolidation_key']), 'type' => $type, 'udf' => app(ClosingUdf::class)->facts($p),
++                'cash_account' => $p['CashAccount'] ?? null, 'cash_group' => $p[config('closing.automatic_cash_flow.group_field')] ?? null];
++        }
++        if (! empty($profile['pl_name_policy'])) {
++            [$accounts, $profile] = app(ClosingPnlNamePolicy::class)->resolve($accounts, $profile);
++        }
++        return [$accounts, $profile];
+     }
+ 
+     public function validateProfile(array $profile, SapDataSource $source): void
+--- /dev/null
++++ b/faros-app/app/Services/Closing/ClosingCoaCatalog.php
+@@ -0,0 +1,89 @@
++<?php
++
++namespace App\Services\Closing;
++
++use App\Models\{Company, SapDataSource, SapSnapshot, SapSyncRun, User};
++use App\Services\Reconciliation\BankDisplayReadScope;
++use DomainException;
++use Illuminate\Contracts\Encryption\DecryptException;
++use Illuminate\Support\Facades\{Cache, Crypt};
++
++/** Master identities only. Never establishes historical coverage or financial readiness. */
++class ClosingCoaCatalog
++{
++    public function read(User $actor, array $input, array $scope): array
++    {
++        app(ClosingAccess::class)->authorize($actor, 'coa-trend', $scope['ids']);
++
++        return app(BankDisplayReadScope::class)->run(function () use ($input, $scope): array {
++            $catalog = []; $issues = []; $masters = [];
++            foreach (Company::whereIn('id', $scope['ids'])->where('is_active', true)->orderBy('company_code')->get() as $company) {
++                try {
++                    $sources = SapDataSource::where('company_id', $company->id)->where('environment', $scope['environment'])
++                        ->where('is_active', true)->when($scope['source_id'], fn ($q, $id) => $q->whereKey($id))->get();
++                    if ($sources->count() !== 1) { throw new DomainException($sources->isEmpty() ? 'SOURCE_MISSING' : 'SOURCE_AMBIGUOUS'); }
++                    $source = $sources->first();
++                    $profile = app(ClosingDefinition::class)->profile($source);
++                    $currency = app(ClosingFactStore::class)->currency($source) ?? config('sap.local_currencies.'.$source->id) ?? $profile['local_currency'] ?? null;
++                    if ($currency !== $input['currency']) { throw new DomainException('REPORT_CURRENCY_UNPROVEN'); }
++                    $runs = SapSyncRun::where('sap_data_source_id', $source->id)->where('source_version', $source->version)->where('status', 'completed')
++                        ->get(['id', 'object_types'])->filter(fn ($r) => ! array_diff(['ChartOfAccounts', 'JournalEntries'], $r->object_types))->pluck('id');
++                    $master = SapSnapshot::withClosingPublications()->where('sap_data_source_id', $source->id)->where('company_id', $company->id)
++                        ->where('environment', $source->environment)->where('company_db', $source->company_db)->whereIn('sap_sync_run_id', $runs)
++                        ->where('period_start', '<=', $input['end'])->where('period_end', '>=', $input['end'])->orderByDesc('captured_at')->orderByDesc('id')->first();
++                    if (! $master) { throw new DomainException('COA_MASTER_UNAVAILABLE'); }
++                    // Authenticate the complete original master publication, including
++                    // non-COA rows. Reuse requires the existing exact mutation fence.
++                    app(ClosingPublicationIntegrity::class)->read($master, $master->period_end);
++                    $accounts = $this->accounts($master, $source, $profile);
++                    foreach ($accounts as $a) {
++                        $old = $catalog[$a['key']] ?? null;
++                        if ($old && ($old['basis'] !== $a['basis'] || $old['sign'] !== $a['sign'] || $old['group'] !== $a['group'])) {
++                            throw new DomainException('CONSOLIDATION_MAPPING_CONFLICT');
++                        }
++                    }
++                    foreach ($accounts as $a) {
++                        $key = $a['key'];
++                        $catalog[$key] ??= ['key' => $key, 'code' => $a['code'], 'name' => $a['name'], 'basis' => $a['basis'], 'sign' => $a['sign'], 'group' => $a['group'], 'mapped' => $a['mapped'], 'companies' => [], 'udf' => [], 'gl_fallback' => $a['gl_fallback']];
++                        $catalog[$key]['companies'][$company->id] = $company->company_code;
++                        $catalog[$key]['udf'][$company->id] = $a['udf'] ?? [];
++                    }
++                    $masters[] = ['company' => $company->company_code, 'source_id' => $source->id, 'snapshot_id' => $master->id, 'captured_at' => $master->captured_at, 'accounts' => count($accounts)];
++                } catch (DomainException $e) {
++                    $issues[] = ['company' => $company->company_code, 'code' => $e->getMessage()];
++                }
++            }
++
++            return compact('catalog', 'issues', 'masters');
++        });
++    }
++
++    private function accounts(SapSnapshot $master, SapDataSource $source, array $profile): array
++    {
++        // Called ONLY after fresh ACL, source/currency and complete original proof.
++        // This cache avoids repeated COA decryption while a long report is pending.
++        $identity = [$master->id, $master->content_hash, $source->only(['id', 'company_id', 'version', 'environment', 'company_db']),
++            $profile, config('closing'), app()->environment(), config('database.connections.'.config('database.default'))['database'],
++            config('database.connections.'.config('database.default'))['host'], config('database.connections.'.config('database.default'))['port'],
++            hash('sha256', json_encode([config('app.key'), config('app.previous_keys')], JSON_THROW_ON_ERROR))];
++        foreach ([__FILE__, __DIR__.'/ClosingSource.php', __DIR__.'/ClosingDefinition.php', __DIR__.'/ClosingUdf.php', __DIR__.'/ClosingPnlNamePolicy.php', __DIR__.'/ClosingTrendAccounts.php'] as $file) {
++            $identity[] = hash_file('sha256', $file);
++        }
++        $digest = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
++        $cache = Cache::store(config('closing.catalog_cache_store', 'file'));
++        $key = 'faros:closing:coa-master:'.$digest;
++        $raw = $cache->get($key);
++        if (is_string($raw) && strlen($raw) <= 8 * 1024 * 1024) {
++            try {
++                $value = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR);
++                if (($value['digest'] ?? null) === $digest && is_array($value['accounts'] ?? null)) { return $value['accounts']; }
++            } catch (DecryptException|\JsonException) { /* Rebuild only from authenticated original rows below. */ }
++        }
++        [$accounts] = app(ClosingSource::class)->accounts($master, $source, $profile);
++        $accounts = app(ClosingTrendAccounts::class)->resolve($accounts);
++        $json = json_encode(['digest' => $digest, 'accounts' => $accounts], JSON_THROW_ON_ERROR);
++        if (strlen($json) <= 4 * 1024 * 1024) { $cache->put($key, Crypt::encryptString($json), 14400); }
++
++        return $accounts;
++    }
++}
+--- a/faros-app/resources/views/closing/index.blade.php
++++ b/faros-app/resources/views/closing/index.blade.php
+@@ -46,6 +46,9 @@
+ <div class="closing-filter-actions"><button type="submit" class="closing-primary">Terapkan</button><a href="{{ route('closing.index',['tab'=>$active]) }}">Reset</a></div>
+ <div class="closing-selected-tags" data-closing-tags aria-label="COA terpilih" aria-live="polite">@if($active==='coa-trend')@foreach($input['coa'] as $key)<span class="closing-tag">{{ isset($report['catalog'][$key])?$report['catalog'][$key]['code'].' · '.$report['catalog'][$key]['name']:$key }}</span>@endforeach @endif</div><p class="closing-filter-error" role="alert" data-closing-filter-error hidden></p>
+ </form>
++@if(isset($coaCatalog))
++<div class="closing-provenance" data-closing-coa-catalog-status><span>Master COA: {{ count($coaCatalog['catalog']) }} akun tersedia. Daftar akun dapat dipilih selama grafik disiapkan.</span><details><summary>Ketersediaan master per SBU</summary><ul>@foreach($coaCatalog['masters'] as $master)<li>{{ $master['company'] }}: {{ $master['accounts'] }} akun; sinkronisasi {{ \Carbon\CarbonImmutable::parse($master['captured_at'],'UTC')->setTimezone('Asia/Jakarta')->format('d M Y H:i') }} WIB.</li>@endforeach @foreach($coaCatalog['issues'] as $issue)<li>{{ $issue['company'] }}: {{ $issue['code']==='COA_MASTER_UNAVAILABLE'?'Master COA terverifikasi belum tersedia untuk periode ini.':ClosingSelection::message($issue['code']) }}</li>@endforeach</ul></details></div>
++@endif
+ @if($errors->any())<p class="closing-warning" role="alert">{{ $errors->first() }}</p>@endif
+ <div class="closing-provenance"><span><i></i> Sumber: snapshot SAP read-only · {{ $scope['environment'] }}</span><span>Periode {{ $input['start'] }} – {{ $input['end'] }}</span><details><summary>Sumber terverifikasi &amp; kelengkapan ({{ count($report['sources']) }}/{{ count($scope['ids']) }} SBU)</summary><ul>@foreach($report['sources'] as $source)<li>{{ $source['company'] }} · {{ $source['company_db'] }} · Sumber #{{ $source['source_id'] }} · snapshot {{ $source['snapshot_id'] }}<br>Sinkronisasi {{ \Carbon\CarbonImmutable::parse($source['captured_at'],'UTC')->setTimezone('Asia/Jakarta')->format('d M Y H:i') }} WIB · cakupan {{ $source['period_start'] }} – {{ $source['period_end'] }}</li>@endforeach @foreach($report['issues'] as $issue)<li>{{ $issue['company'] }}: {{ ClosingSelection::message($issue['code']) }}</li>@endforeach</ul></details></div>
+ @if($active!=='coa-trend')
+--- a/faros-app/tests/Feature/ClosingReportTest.php
++++ b/faros-app/tests/Feature/ClosingReportTest.php
+@@ -591,7 +591,7 @@
+     {
+         config(['closing.async_display' => true, 'queue.default' => 'database']);
+         $this->get($this->url('/closing', 'coa-trend', ['coa' => ['mapped:REV']]))->assertOk()
+-            ->assertSee('COA ditampilkan:')->assertSee('metadata COA belum tersedia')->assertSee('value="mapped:REV" checked', false);
++            ->assertSee('COA ditampilkan:')->assertSee('Pendapatan Penjualan')->assertDontSee('metadata COA belum tersedia')->assertSee('value="mapped:REV" checked', false);
+         config(['closing.async_display' => false]);
+         $this->get($this->url('/closing', 'coa-trend', ['coa' => ['mapped:REV']]))->assertOk()
+             ->assertSee('data-closing-applied-coa', false)->assertSee('COA ditampilkan:')->assertViewHas('report', fn ($r) => array_keys($r['series']) === ['mapped:REV']);
+@@ -2355,4 +2355,101 @@
+         }
+         Http::assertNothingSent();
+     }
++    public function test_pending_trend_keeps_authenticated_catalog_and_selected_names_without_financial_readiness(): void
++    {
++        config(['closing.async_display' => true, 'queue.default' => 'database']);
++        $this->mock(ClosingDisplay::class)->shouldReceive('read')->once()->andReturn(['status' => 'PREPARING', 'value' => null]);
++        $source = \Mockery::mock(ClosingSource::class)->makePartial();
++        $source->shouldNotReceive('load'); $source->shouldNotReceive('lines');
++        app()->instance(ClosingSource::class, $source);
++        $response = $this->get($this->url('/closing', 'coa-trend', ['start_month' => '2026-11', 'coa' => ['mapped:REV']]));
++        $response->assertOk()->assertSee('data-closing-coa-catalog-status', false)->assertSee('Pendapatan Penjualan')->assertSee('Menyiapkan laporan Closing');
++        $response->assertViewHas('display', fn ($v) => $v['status'] === 'PREPARING' && $v['value'] === null);
++        $r = $response->viewData('report');
++        $this->assertCount(6, $r['catalog']);
++        $this->assertCount(2, $r['catalog']['mapped:REV']['companies']);
++        $this->assertSame([], $r['sources']); $this->assertSame([], $r['series']);
++        $this->assertNull($r['metrics']['revenue']);
++        $this->assertSame(['mapped:REV'], $response->viewData('input')['coa']);
++        $this->assertCount(2, $response->viewData('coaCatalog')['masters']);
++        Http::assertNothingSent();
++    }
++
++    public function test_coa_catalog_is_independent_of_missing_older_journal_history_and_matches_report_keys(): void
++    {
++        $ids = array_map(fn ($m) => $m['c']->id, $this->members);
++        $scope = ['ids' => $ids, 'environment' => 'Testing', 'source_id' => null];
++        $input = ['tab' => 'coa-trend', 'start' => '2010-01-01', 'end' => '2026-11-30', 'currency' => 'IDR', 'coa' => []];
++        $catalog = app(\App\Services\Closing\ClosingCoaCatalog::class)->read($this->actor, $input, $scope);
++        $this->assertCount(6, $catalog['catalog']); $this->assertSame([], $catalog['issues']);
++        $data = app(ClosingSource::class)->load($scope, '2026-11-01', $input['end'], 'IDR', 'coa-trend');
++        $report = app(ClosingReport::class)->build($data, array_replace($input, ['start' => '2026-11-01']));
++        $this->assertSame($report['catalog'], $catalog['catalog']);
++        Http::assertNothingSent();
++    }
++
++    public function test_coa_catalog_rechecks_currency_environment_and_explicit_source_scope(): void
++    {
++        $m = $this->members[0]; $other = $this->members[1];
++        $scope = ['ids' => [$m['c']->id], 'environment' => 'Testing', 'source_id' => null];
++        $input = ['end' => '2026-11-30', 'currency' => 'IDR'];
++        $service = app(\App\Services\Closing\ClosingCoaCatalog::class);
++        $this->assertCount(6, $service->read($this->actor, $input, $scope)['catalog']);
++        foreach ([[$input + [], array_replace($scope, ['source_id' => $other['s']->id]), 'SOURCE_MISSING'],
++            [$input, array_replace($scope, ['environment' => 'Production']), 'SOURCE_MISSING'],
++            [array_replace($input, ['currency' => 'EUR']), $scope, 'REPORT_CURRENCY_UNPROVEN'],
++            [array_replace($input, ['end' => '2026-12-31']), $scope, 'COA_MASTER_UNAVAILABLE']] as [$i, $s, $code]) {
++            $value = $service->read($this->actor, $i, $s);
++            $this->assertSame([], $value['catalog']); $this->assertSame($code, $value['issues'][0]['code']);
++        }
++        Http::assertNothingSent();
++    }
++
++    public function test_coa_catalog_refuses_unsigned_master_append_without_hiding_other_company(): void
++    {
++        config(['closing.catalog_cache_store' => 'array']);
++        $scope = ['ids' => array_map(fn ($m) => $m['c']->id, $this->members), 'environment' => 'Testing', 'source_id' => null];
++        $this->assertCount(6, app(\App\Services\Closing\ClosingCoaCatalog::class)->read($this->actor, ['end' => '2026-11-30', 'currency' => 'IDR'], $scope)['catalog']);
++        $m = $this->members[0]; $p = ['Code' => 'UNSIGNED', 'Name' => 'Must not appear', 'AccountType' => 'at_Other'];
++        SapSnapshotRow::create(['sap_snapshot_id' => $m['snapshot']->id, 'sap_data_source_id' => $m['s']->id, 'company_id' => $m['c']->id, 'environment' => 'Testing', 'company_db' => $m['s']->company_db,
++            'object_type' => 'ChartOfAccounts', 'source_key' => 'UNSIGNED', 'version_hash' => hash('sha256', json_encode($p, JSON_THROW_ON_ERROR)), 'payload' => $p]);
++        $scope = ['ids' => array_map(fn ($m) => $m['c']->id, $this->members), 'environment' => 'Testing', 'source_id' => null];
++        $value = app(\App\Services\Closing\ClosingCoaCatalog::class)->read($this->actor, ['end' => '2026-11-30', 'currency' => 'IDR'], $scope);
++        $this->assertCount(1, $value['masters']); $this->assertCount(6, $value['catalog']);
++        $this->assertSame('RECON_SNAPSHOT_INTEGRITY', $value['issues'][0]['code']);
++        foreach ($value['catalog'] as $a) { $this->assertArrayNotHasKey($m['c']->id, $a['companies']); }
++        Http::assertNothingSent();
++    }
++
++    public function test_coa_catalog_permission_revocation_is_checked_before_master_reads(): void
++    {
++        $this->revoke('closing.coa_trend.view');
++        $this->mock(\App\Services\Closing\ClosingPublicationIntegrity::class)->shouldNotReceive('read');
++        $this->expectException(AuthorizationException::class);
++        app(\App\Services\Closing\ClosingCoaCatalog::class)->read($this->actor, ['end' => '2026-11-30', 'currency' => 'IDR'],
++            ['ids' => [$this->members[0]['c']->id], 'environment' => 'Testing', 'source_id' => null]);
++    }
++
++    public function test_coa_catalog_reuses_only_derived_master_after_fresh_original_proof_and_profile_checks(): void
++    {
++        config(['closing.catalog_cache_store' => 'array']);
++        $m = $this->members[0];
++        $scope = ['ids' => [$m['c']->id], 'environment' => 'Testing', 'source_id' => null];
++        $input = ['end' => '2026-11-30', 'currency' => 'IDR'];
++        $source = \Mockery::mock(ClosingSource::class)->makePartial();
++        $source->shouldReceive('accounts')->twice()->passthru();
++        app()->instance(ClosingSource::class, $source);
++        $integrity = new \App\Services\Closing\ClosingPublicationIntegrity;
++        $this->mock(\App\Services\Closing\ClosingPublicationIntegrity::class)->shouldReceive('read')->times(3)
++            ->andReturnUsing(fn (...$args) => $integrity->read(...$args));
++        $service = app(\App\Services\Closing\ClosingCoaCatalog::class);
++        $first = $service->read($this->actor, $input, $scope);
++        $this->assertSame($first, $service->read($this->actor, $input, $scope));
++        config(['closing.profiles.'.$m['s']->id.'.accounts.REV.consolidation_key' => 'CHANGED']);
++        $changed = $service->read($this->actor, $input, $scope);
++        $this->assertArrayHasKey('mapped:CHANGED', $changed['catalog']);
++        $this->assertArrayNotHasKey('mapped:REV', $changed['catalog']);
++        Http::assertNothingSent();
++    }
++
+ }

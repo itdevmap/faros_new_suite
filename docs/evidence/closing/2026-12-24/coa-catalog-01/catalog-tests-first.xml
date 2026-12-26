@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="Tests\Feature\ClosingReportTest" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" tests="5" assertions="41" errors="0" failures="1" skipped="0" time="25.656127">
+    <testcase name="test_pending_trend_keeps_authenticated_catalog_and_selected_names_without_financial_readiness" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="2359" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="16" time="21.364299"/>
+    <testcase name="test_coa_catalog_is_independent_of_missing_older_journal_history_and_matches_report_keys" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="2379" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="3" time="1.449785">
+      <failure type="PHPUnit\Framework\ExpectationFailedException">Tests\Feature\ClosingReportTest::test_coa_catalog_is_independent_of_missing_older_journal_history_and_matches_report_keys&#13;
+Failed asserting that two arrays are identical.
+--- Expected
++++ Actual
+@@ @@
+ Array &amp;0 [
+     'mapped:CASH' =&gt; Array &amp;1 [
+-        'key' =&gt; 'mapped:CASH',
+         'code' =&gt; 'CASH',
+         'name' =&gt; 'Kas',
+         'basis' =&gt; 'closing',
+         'sign' =&gt; 1,
+         'group' =&gt; null,
++        'key' =&gt; 'mapped:CASH',
+         'mapped' =&gt; true,
++        'gl_fallback' =&gt; false,
+         'companies' =&gt; Array &amp;2 [
+             25677 =&gt; 'CLOSE_A_IMS5J',
+             25678 =&gt; 'CLOSE_B_PGTSR',
+@@ @@
+                 'cash_group_id' =&gt; null,
+             ],
+         ],
+-        'gl_fallback' =&gt; false,
+     ],
+     'mapped:REV' =&gt; Array &amp;6 [
+-        'key' =&gt; 'mapped:REV',
+         'code' =&gt; 'REV',
+         'name' =&gt; 'Pendapatan Penjualan',
+         'basis' =&gt; 'movement',
+         'sign' =&gt; -1,
+         'group' =&gt; 'revenue',
++        'key' =&gt; 'mapped:REV',
+         'mapped' =&gt; true,
++        'gl_fallback' =&gt; false,
+         'companies' =&gt; Array &amp;7 [
+             25677 =&gt; 'CLOSE_A_IMS5J',
+             25678 =&gt; 'CLOSE_B_PGTSR',
+@@ @@
+                 'cash_group_id' =&gt; null,
+             ],
+         ],
+-        'gl_fallback' =&gt; false,
+     ],
+     'mapped:COGS' =&gt; Array &amp;11 [
+-        'key' =&gt; 'mapped:COGS',
+         'code' =&gt; 'COGS',
+         'name' =&gt; 'Harga Pokok',
+         'basis' =&gt; 'movement',
+         'sign' =&gt; 1,
+         'group' =&gt; 'cogs',
++        'key' =&gt; 'mapped:COGS',
+         'mapped' =&gt; true,
++        'gl_fallback' =&gt; false,
+         'companies' =&gt; Array &amp;12 [
+             25677 =&gt; 'CLOSE_A_IMS5J',
+             25678 =&gt; 'CLOSE_B_PGTSR',
+@@ @@
+                 'cash_group_id' =&gt; null,
+             ],
+         ],
+-        'gl_fallback' =&gt; false,
+     ],
+     'mapped:OP' =&gt; Array &amp;16 [
+-        'key' =&gt; 'mapped:OP',
+         'code' =&gt; 'OP',
+         'name' =&gt; 'Beban Operasional',
+         'basis' =&gt; 'movement',
+         'sign' =&gt; 1,
+         'group' =&gt; 'operating_expense',
++        'key' =&gt; 'mapped:OP',
+         'mapped' =&gt; true,
++        'gl_fallback' =&gt; false,
+         'companies' =&gt; Array &amp;17 [
+             25677 =&gt; 'CLOSE_A_IMS5J',
+             25678 =&gt; 'CLOSE_B_PGTSR',
+@@ @@
+                 'cash_group_id' =&gt; null,
+             ],
+         ],
+-        'gl_fallback' =&gt; false,
+     ],
+     'mapped:OTHER' =&gt; Array &amp;21 [
+-        'key' =&gt; 'mapped:OTHER',
+         'code' =&gt; 'OTHER',
+         'name' =&gt; 'Pendapatan Nonoperasional',
+         'basis' =&gt; 'movement',
+         'sign' =&gt; -1,
+         'group' =&gt; 'nonoperating',
++        'key' =&gt; 'mapped:OTHER',
+         'mapped' =&gt; true,
++        'gl_fallback' =&gt; false,
+         'companies' =&gt; Array &amp;22 [
+             25677 =&gt; 'CLOSE_A_IMS5J',
+             25678 =&gt; 'CLOSE_B_PGTSR',
+@@ @@
+                 'cash_group_id' =&gt; null,
+             ],
+         ],
+-        'gl_fallback' =&gt; false,
+     ],
+     'mapped:TAX' =&gt; Array &amp;26 [
+-        'key' =&gt; 'mapped:TAX',
+         'code' =&gt; 'TAX',
+         'name' =&gt; 'Pajak Penghasilan',
+         'basis' =&gt; 'movement',
+         'sign' =&gt; 1,
+         'group' =&gt; 'tax',
++        'key' =&gt; 'mapped:TAX',
+         'mapped' =&gt; true,
++        'gl_fallback' =&gt; false,
+         'companies' =&gt; Array &amp;27 [
+             25677 =&gt; 'CLOSE_A_IMS5J',
+             25678 =&gt; 'CLOSE_B_PGTSR',
+@@ @@
+                 'cash_group_id' =&gt; null,
+             ],
+         ],
+-        'gl_fallback' =&gt; false,
+     ],
+ ]
+&#13;
+C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php:2388</failure>
+    </testcase>
+    <testcase name="test_coa_catalog_rechecks_currency_environment_and_explicit_source_scope" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="2392" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="10" time="0.969297"/>
+    <testcase name="test_coa_catalog_refuses_unsigned_master_append_without_hiding_other_company" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="2409" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="10" time="1.087350"/>
+    <testcase name="test_coa_catalog_permission_revocation_is_checked_before_master_reads" file="C:\Users\ghear\Documents\BUSINESS CONTROL\PROJECT\faros_new_suite\faros-app\tests\Feature\ClosingReportTest.php" line="2422" class="Tests\Feature\ClosingReportTest" classname="Tests.Feature.ClosingReportTest" assertions="2" time="0.785396"/>
+  </testsuite>
+</testsuites>

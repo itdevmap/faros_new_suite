@@ -15,3 +15,8 @@ Akun induk mencakup posting langsung dan seluruh anak berdasarkan FatherAccountK
 Pemilih COA menampilkan100hasil awal agar tetap cepat. Pencarian mencakup seluruh katalog yang berhak diakses; pilihan tersimpan tetap ada saat pencarian diubah. Gunakan x untuk menghapus pilihan, lalu Terapkan untuk memperbarui grafik.
 
 Muat ulang halaman Closing agar markup perbaikan terbaca. Tidak perlu mengubah konfigurasi SAP atau mengosongkan cache sistem. [Bukti teknis](../reviews/CLOSING_TREND_CHART_20261223.md).
+
+
+## Daftar akun saat laporan disiapkan ? 24 Desember 2026
+
+Daftar COA kini dibaca dari master SAP terverifikasi tanpa menunggu seluruh histori jurnal. Saat muncul Menyiapkan laporan, COA tetap dapat dicari dan dipilih; kode/nama pilihan tetap terlihat setelah Terapkan. Caption Master COA menunjukkan jumlah akun dan sinkronisasi per SBU. Angka sumber laporan0/1 menunjukkan kesiapan laporan keuangan, bukan berarti master kosong. Bila master atau mata uang/sumber tidak tersedia, buka Ketersediaan master per SBU untuk alasan khusus. PTI menunggu koneksi yang ditunda. Sinkronisasi baru dapat memicu persiapan ulang grafik, tetapi tidak lagi mengosongkan pemilih akun.

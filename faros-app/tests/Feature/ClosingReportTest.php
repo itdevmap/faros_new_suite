@@ -591,7 +591,7 @@ class ClosingReportTest extends TestCase
     {
         config(['closing.async_display' => true, 'queue.default' => 'database']);
         $this->get($this->url('/closing', 'coa-trend', ['coa' => ['mapped:REV']]))->assertOk()
-            ->assertSee('COA ditampilkan:')->assertSee('metadata COA belum tersedia')->assertSee('value="mapped:REV" checked', false);
+            ->assertSee('COA ditampilkan:')->assertSee('Pendapatan Penjualan')->assertDontSee('metadata COA belum tersedia')->assertSee('value="mapped:REV" checked', false);
         config(['closing.async_display' => false]);
         $this->get($this->url('/closing', 'coa-trend', ['coa' => ['mapped:REV']]))->assertOk()
             ->assertSee('data-closing-applied-coa', false)->assertSee('COA ditampilkan:')->assertViewHas('report', fn ($r) => array_keys($r['series']) === ['mapped:REV']);
@@ -2355,4 +2355,101 @@ class ClosingReportTest extends TestCase
         }
         Http::assertNothingSent();
     }
+    public function test_pending_trend_keeps_authenticated_catalog_and_selected_names_without_financial_readiness(): void
+    {
+        config(['closing.async_display' => true, 'queue.default' => 'database']);
+        $this->mock(ClosingDisplay::class)->shouldReceive('read')->once()->andReturn(['status' => 'PREPARING', 'value' => null]);
+        $source = \Mockery::mock(ClosingSource::class)->makePartial();
+        $source->shouldNotReceive('load'); $source->shouldNotReceive('lines');
+        app()->instance(ClosingSource::class, $source);
+        $response = $this->get($this->url('/closing', 'coa-trend', ['start_month' => '2026-11', 'coa' => ['mapped:REV']]));
+        $response->assertOk()->assertSee('data-closing-coa-catalog-status', false)->assertSee('Pendapatan Penjualan')->assertSee('Menyiapkan laporan Closing');
+        $response->assertViewHas('display', fn ($v) => $v['status'] === 'PREPARING' && $v['value'] === null);
+        $r = $response->viewData('report');
+        $this->assertCount(6, $r['catalog']);
+        $this->assertCount(2, $r['catalog']['mapped:REV']['companies']);
+        $this->assertSame([], $r['sources']); $this->assertSame([], $r['series']);
+        $this->assertNull($r['metrics']['revenue']);
+        $this->assertSame(['mapped:REV'], $response->viewData('input')['coa']);
+        $this->assertCount(2, $response->viewData('coaCatalog')['masters']);
+        Http::assertNothingSent();
+    }
+
+    public function test_coa_catalog_is_independent_of_missing_older_journal_history_and_matches_report_keys(): void
+    {
+        $ids = array_map(fn ($m) => $m['c']->id, $this->members);
+        $scope = ['ids' => $ids, 'environment' => 'Testing', 'source_id' => null];
+        $input = ['tab' => 'coa-trend', 'start' => '2010-01-01', 'end' => '2026-11-30', 'currency' => 'IDR', 'coa' => []];
+        $catalog = app(\App\Services\Closing\ClosingCoaCatalog::class)->read($this->actor, $input, $scope);
+        $this->assertCount(6, $catalog['catalog']); $this->assertSame([], $catalog['issues']);
+        $data = app(ClosingSource::class)->load($scope, '2026-11-01', $input['end'], 'IDR', 'coa-trend');
+        $report = app(ClosingReport::class)->build($data, array_replace($input, ['start' => '2026-11-01']));
+        $this->assertSame($report['catalog'], $catalog['catalog']);
+        Http::assertNothingSent();
+    }
+
+    public function test_coa_catalog_rechecks_currency_environment_and_explicit_source_scope(): void
+    {
+        $m = $this->members[0]; $other = $this->members[1];
+        $scope = ['ids' => [$m['c']->id], 'environment' => 'Testing', 'source_id' => null];
+        $input = ['end' => '2026-11-30', 'currency' => 'IDR'];
+        $service = app(\App\Services\Closing\ClosingCoaCatalog::class);
+        $this->assertCount(6, $service->read($this->actor, $input, $scope)['catalog']);
+        foreach ([[$input + [], array_replace($scope, ['source_id' => $other['s']->id]), 'SOURCE_MISSING'],
+            [$input, array_replace($scope, ['environment' => 'Production']), 'SOURCE_MISSING'],
+            [array_replace($input, ['currency' => 'EUR']), $scope, 'REPORT_CURRENCY_UNPROVEN'],
+            [array_replace($input, ['end' => '2026-12-31']), $scope, 'COA_MASTER_UNAVAILABLE']] as [$i, $s, $code]) {
+            $value = $service->read($this->actor, $i, $s);
+            $this->assertSame([], $value['catalog']); $this->assertSame($code, $value['issues'][0]['code']);
+        }
+        Http::assertNothingSent();
+    }
+
+    public function test_coa_catalog_refuses_unsigned_master_append_without_hiding_other_company(): void
+    {
+        config(['closing.catalog_cache_store' => 'array']);
+        $scope = ['ids' => array_map(fn ($m) => $m['c']->id, $this->members), 'environment' => 'Testing', 'source_id' => null];
+        $this->assertCount(6, app(\App\Services\Closing\ClosingCoaCatalog::class)->read($this->actor, ['end' => '2026-11-30', 'currency' => 'IDR'], $scope)['catalog']);
+        $m = $this->members[0]; $p = ['Code' => 'UNSIGNED', 'Name' => 'Must not appear', 'AccountType' => 'at_Other'];
+        SapSnapshotRow::create(['sap_snapshot_id' => $m['snapshot']->id, 'sap_data_source_id' => $m['s']->id, 'company_id' => $m['c']->id, 'environment' => 'Testing', 'company_db' => $m['s']->company_db,
+            'object_type' => 'ChartOfAccounts', 'source_key' => 'UNSIGNED', 'version_hash' => hash('sha256', json_encode($p, JSON_THROW_ON_ERROR)), 'payload' => $p]);
+        $scope = ['ids' => array_map(fn ($m) => $m['c']->id, $this->members), 'environment' => 'Testing', 'source_id' => null];
+        $value = app(\App\Services\Closing\ClosingCoaCatalog::class)->read($this->actor, ['end' => '2026-11-30', 'currency' => 'IDR'], $scope);
+        $this->assertCount(1, $value['masters']); $this->assertCount(6, $value['catalog']);
+        $this->assertSame('RECON_SNAPSHOT_INTEGRITY', $value['issues'][0]['code']);
+        foreach ($value['catalog'] as $a) { $this->assertArrayNotHasKey($m['c']->id, $a['companies']); }
+        Http::assertNothingSent();
+    }
+
+    public function test_coa_catalog_permission_revocation_is_checked_before_master_reads(): void
+    {
+        $this->revoke('closing.coa_trend.view');
+        $this->mock(\App\Services\Closing\ClosingPublicationIntegrity::class)->shouldNotReceive('read');
+        $this->expectException(AuthorizationException::class);
+        app(\App\Services\Closing\ClosingCoaCatalog::class)->read($this->actor, ['end' => '2026-11-30', 'currency' => 'IDR'],
+            ['ids' => [$this->members[0]['c']->id], 'environment' => 'Testing', 'source_id' => null]);
+    }
+
+    public function test_coa_catalog_reuses_only_derived_master_after_fresh_original_proof_and_profile_checks(): void
+    {
+        config(['closing.catalog_cache_store' => 'array']);
+        $m = $this->members[0];
+        $scope = ['ids' => [$m['c']->id], 'environment' => 'Testing', 'source_id' => null];
+        $input = ['end' => '2026-11-30', 'currency' => 'IDR'];
+        $source = \Mockery::mock(ClosingSource::class)->makePartial();
+        $source->shouldReceive('accounts')->twice()->passthru();
+        app()->instance(ClosingSource::class, $source);
+        $integrity = new \App\Services\Closing\ClosingPublicationIntegrity;
+        $this->mock(\App\Services\Closing\ClosingPublicationIntegrity::class)->shouldReceive('read')->times(3)
+            ->andReturnUsing(fn (...$args) => $integrity->read(...$args));
+        $service = app(\App\Services\Closing\ClosingCoaCatalog::class);
+        $first = $service->read($this->actor, $input, $scope);
+        $this->assertSame($first, $service->read($this->actor, $input, $scope));
+        config(['closing.profiles.'.$m['s']->id.'.accounts.REV.consolidation_key' => 'CHANGED']);
+        $changed = $service->read($this->actor, $input, $scope);
+        $this->assertArrayHasKey('mapped:CHANGED', $changed['catalog']);
+        $this->assertArrayNotHasKey('mapped:REV', $changed['catalog']);
+        Http::assertNothingSent();
+    }
+
 }

@@ -97,7 +97,12 @@ class ClosingController extends Controller
         try {
             $read = function () use ($r, &$state): array {
                 $state = $this->prepare($r);
-                return app(ClosingDisplay::class)->read($r->user(), $state['input'], $state['scope']);
+                $display = app(ClosingDisplay::class)->read($r->user(), $state['input'], $state['scope']);
+                // Master choices do not depend on full historical-series preparation.
+                if ($state['input']['tab'] === 'coa-trend' && empty($display['value']['catalog'])) {
+                    $state['coaCatalog'] = app(\App\Services\Closing\ClosingCoaCatalog::class)->read($r->user(), $state['input'], $state['scope']);
+                }
+                return $display;
             };
             // Async display reads metadata/cache only. Reuse authenticated facts
             // within this request; audits/render and full sync scans stay outside.
@@ -111,7 +116,8 @@ class ClosingController extends Controller
         }
         $state['display'] = $display;
         $state['report'] = $display['value'] ?? app(ClosingReport::class)->build(['members' => [], 'issues' => [['company' => 'Scope terpilih', 'code' => $display['code'] ?? $display['status']]]], array_replace($state['input'], ['coa' => []]));
-        $this->audit($r, 'closing.viewed', $state, ['sources' => count($state['report']['sources']), 'issues' => count($state['report']['issues'])]);
+        if (isset($state['coaCatalog'])) { $state['report']['catalog'] = $state['coaCatalog']['catalog']; }
+        $this->audit($r, 'closing.viewed', $state, ['sources' => count($state['report']['sources']), 'issues' => count($state['report']['issues']), 'catalog_accounts' => count($state['report']['catalog'])], ['coa_masters' => $state['coaCatalog']['masters'] ?? []]);
         $state += ['module' => 'closing', 'tab' => ClosingAccess::TABS[$state['input']['tab']], 'operational' => true, 'v2Workspace' => true, 'preview' => null,
             'companies' => Company::whereIn('id', app(ClosingAccess::class)->companies($r->user(), $state['input']['tab']))->orderBy('company_code')->get(),
             'canDetail' => ! array_diff($state['scope']['ids'], app(AccessControl::class)->companyIds($r->user(), 'closing.detail.view'))];
