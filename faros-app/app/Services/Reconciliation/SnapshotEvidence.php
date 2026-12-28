@@ -130,26 +130,7 @@ class SnapshotEvidence
             }
         }
         $rowQuery = SapSnapshotRow::where('sap_snapshot_id', $s->id);
-        // Read encrypted-size metadata once, rather than rereading large payload
-        // pages for SUM, MAX and every object family before the authenticated scan.
-        // A small reference is not a small decoded document. Preserve decoder
-        // and aggregate memory guards using the original plaintext size plus
-        // conservative ciphertext/JSON overhead for compressed versions.
-        if (app(\App\Services\EvidencePayloadStore::class)->schemaReady()) {
-            $inlineSize=\App\Services\EvidencePayloadCodec::budgetSql('sap_snapshot_rows.payload');
-            $size="CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(evidence_payload_size.plain_bytes * 2 + 512,2147483647) ELSE ($inlineSize) END";
-            $sizes=(clone $rowQuery)->leftJoin('evidence_payload_versions as evidence_payload_size',function($join){
-                $join->on('evidence_payload_size.id','=',\Illuminate\Support\Facades\DB::raw('SUBSTRING(sap_snapshot_rows.payload,12,64)'))
-                    ->where('sap_snapshot_rows.payload', 'like', \App\Services\EvidencePayloadStore::PREFIX.'%');
-            })->selectRaw("sap_snapshot_rows.object_type, SUM($size) AS encrypted_bytes, MAX($size) AS largest, MAX(CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(OCTET_LENGTH(evidence_payload_size.payload),2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END) AS stored_largest")
-                ->groupBy('sap_snapshot_rows.object_type')->toBase()->get()->keyBy('object_type');
-        } else {
-            // A reference cannot be trusted until the storage migrations are complete.
-            $inlineSize = \App\Services\EvidencePayloadCodec::budgetSql('payload');
-            $size = "CASE WHEN payload LIKE 'FAROS:EPV1:%' THEN 2147483647 ELSE ($inlineSize) END";
-            $sizes = (clone $rowQuery)->selectRaw("object_type, SUM($size) AS encrypted_bytes, MAX($size) AS largest")
-                ->groupBy('object_type')->toBase()->get()->keyBy('object_type');
-        }
+        $sizes = app(SnapshotPayloadBudget::class)->read($s);
         $encryptedBytes = (int) $sizes->sum('encrypted_bytes');
         // Encrypted input, decrypted arrays and canonical JSON coexist during integrity checks.
         // Refuse before PDO buffers a payload larger than the web process can hold.

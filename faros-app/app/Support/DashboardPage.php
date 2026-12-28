@@ -10,6 +10,7 @@ class DashboardPage
     public function operational(array $dashboard, array $input): array
     {
         foreach ($dashboard['alerts'] as &$alert) {
+            if (isset($alert['display_reason'])) { continue; }
             $alert['display_reason'] = match ($alert['reason']) {
                 'CONTROL_NOT_SELECTED' => 'Pilih akun kontrol dari bukti sumber',
                 'BANK_MASTER_MISSING' => 'Lengkapi rekening bank dalam scope',
@@ -25,9 +26,9 @@ class DashboardPage
             'bank_card' => $this->bankCard($bank, $dashboard['bank_difference'], $input), 'ar_note' => $notes['ar'], 'ap_note' => $notes['ap'],
             'cash_note' => $dashboard['cash_balance'] === null ? 'Saldo terverifikasi belum tersedia pada cut-off; periksa cakupan rekening koran.' : 'Bukti saldo bank pada cut-off terpilih', 'average' => null, 'average_note' => 'Memerlukan rangkaian minggu aktual lengkap',
             'progress_note' => isset($dashboard['document_portfolio'])?'Closed SAP yang perlu dicek ikut dihitung dalam progres AR/AP. Approval Bank diperiksa terpisah.':'Bank: hasil matching dalam periode; approval final terpisah. AR/AP: cakupan control, bukan persentase invoice settled.',
-            'activity_note' => 'Jejak review FAROS; bukan ilustrasi atau klaim aktivitas SAP.', 'details_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'details' => 1])),
-            'alerts_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'tab' => 'Exceptions'])),
-            'activity_url' => route('dashboard', array_merge($input, ['mode' => 'operational', 'tab' => 'SLA'])),
+            'activity_note' => 'Jejak review FAROS; bukan ilustrasi atau klaim aktivitas SAP.', 'details_url' => route('management.findings', ManagementPage::query($input, 'Ringkasan')),
+            'alerts_url' => route('management.findings', ManagementPage::query($input)),
+            'activity_url' => route('management.findings', ManagementPage::query($input, 'SLA')),
         ]);
     }
 

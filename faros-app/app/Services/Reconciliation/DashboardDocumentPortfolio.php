@@ -78,11 +78,12 @@ class DashboardDocumentPortfolio
 
     private function module(User $actor,array $f,string $module,bool $prepare=false):array
     {
-        $out=$this->empty($module);$out['enabled']=true;
+        $out=$this->empty($module);$out['enabled']=true;$out['source_summaries']=[];
         $period = $this->period($f);
         $sources=SapDataSource::whereIn('company_id',$f['company_ids'])->where('environment',$f['environment'])->where('is_active',true)->when($f['source_id']??null,fn($q,$id)=>$q->whereKey($id))->orderBy('id')->limit(101)->get();
         if($sources->count()>100)throw new DomainException('DASHBOARD_SOURCE_LIMIT');
         $out['expected_sources']=$sources->count();
+        $out['source_scopes']=$sources->map(fn ($source) => ['company_id'=>$source->company_id,'source_id'=>$source->id])->all();
         if(!$sources->count()||array_diff($f['company_ids'],$sources->pluck('company_id')->all()))$out['issues'][]='SOURCE_MISSING';
         $runClass=$module==='ar'?ArAnalysisRun::class:ApAnalysisRun::class;$service=app($module==='ar'?ArAnalysis::class:ApAnalysis::class);$family=$module==='ar'?'Invoices':'PurchaseInvoices';$table=$module.'_document_results';$runColumn=$module.'_analysis_run_id';$unclassified=0;
         foreach($sources as $source){
@@ -132,6 +133,9 @@ class DashboardDocumentPortfolio
                 $out['runs'][] = ['source_id'=>$source->id, 'company_id'=>$source->company_id, 'id'=>$sourceRun->id, 'snapshot_id'=>$snapshot->id];
                 $unclassified += (int) ($payloads[$sourceRun->id]['coverage']['unclassified_currency']['invoices'] ?? 0);
             }
+            $sourceCounts = ['documents','excluded','open_count','unknown','done','closed_unmatched','waiting','review','discrepancy','unmatched','partial_matches'];
+            $before = array_intersect_key($out, array_flip([...$sourceCounts, 'known_amount']));
+            $activeOpen = 0;
             foreach($rows as $row){
                 if ($period !== null) {
                     $windows = $plan[$row->$runColumn]['windows'] ?? [[$period->from, $period->to]];
@@ -140,10 +144,20 @@ class DashboardDocumentPortfolio
                 $v=$index[$row->id]??null;if(!$v)throw new DomainException('DASHBOARD_PORTFOLIO_INTEGRITY');$out['documents']++;$out['as_of'][]=$v['as_of'];if($row->open_amount===null)$out['strict_unknown']++;if($row->matching_status==='EXCLUDED'){$out['excluded']++;continue;}
                 $key=ClosedInvoiceStatus::matches($row->sap_status, $row->matching_status) ? 'closed_unmatched' : match($row->matching_status){'MATCHED'=>'done','PARTIAL_MATCH'=>'partial_matches','WAITING_SOURCE'=>'waiting','NEEDS_REVIEW'=>'review','DISCREPANCY'=>'discrepancy',default=>'unmatched'};$out[$key]++;
                 if($v['open']===null){$out['unknown']++;continue;}$out['known_amount']=D::add($out['known_amount'],$v['open']);if(D::cmp($v['open'],'0')<=0)continue;$out['open_count']++;
+                if ($row->sap_status === 'OPEN') { $activeOpen++; }
                 foreach($v['aging'] as $bucket=>$amount)$out['aging'][$bucket]=D::add($out['aging'][$bucket],$amount);
                 foreach(['overdue'=>'known_overdue','due_soon'=>'due_soon','due_today'=>'due_today','not_due'=>'future'] as $from=>$to)$out[$to]=D::add($out[$to],$v[$from]);
                 if(D::cmp($v['overdue'],'0')>0)$out['overdue_count']++;if(D::cmp($v['due_soon'],'0')>0)$out['due_soon_count']++;if(D::cmp($v['aging']['unknown'],'0')>0)$out['unknown_due']++;
             }
+            $sourceSummary = ['company_id'=>$source->company_id,'source_id'=>$source->id,'company_db'=>$source->company_db,'snapshot_id'=>$snapshot->id,'controls'=>[]];
+            foreach ($sourceCounts as $field) { $sourceSummary[$field] = $out[$field] - $before[$field]; }
+            $sourceSummary['open_count'] = $activeOpen;
+            foreach ($payloads as $payload) { array_push($sourceSummary['controls'], ...($payload['summary']['controls'] ?? [])); }
+            $sourceSummary['controls'] = array_values(array_unique(array_map('strval', $sourceSummary['controls'])));
+            sort($sourceSummary['controls'], SORT_STRING);
+            $sourceSummary['unclassified'] = array_sum(array_map(fn ($payload) => (int) ($payload['coverage']['unclassified_currency']['invoices'] ?? 0), $payloads));
+            $sourceSummary['amount'] = $sourceSummary['unknown'] || $sourceSummary['unclassified'] ? null : D::sub($out['known_amount'], $before['known_amount']);
+            $out['source_summaries'][$source->id] = $sourceSummary;
         }
         $out['as_of']=array_values(array_unique($out['as_of']));if(count($out['as_of'])>1)$out['issues'][]='EXTRACTION_DATES_DIFFER';if($unclassified)$out['issues'][]='CURRENCY_UNCLASSIFIED';$out['issues']=array_values(array_unique($out['issues']));
         $out['scope_complete']=!$out['issues']&&$out['expected_sources']>0&&$out['verified_sources']===$out['expected_sources'];

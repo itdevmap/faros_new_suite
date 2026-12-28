@@ -8,6 +8,27 @@ use DomainException;
 
 class MatchingEvidence
 {
+    /** Batch immutable order links inside the existing consistent display read. */
+    public function primeCandidateOrders(iterable $results): void
+    {
+        $ids = collect($results)->filter(fn ($result) => isset($result->payload['candidate_order']))->pluck('id');
+        foreach ($ids->chunk(256) as $chunk) {
+            $orders = \Illuminate\Support\Facades\DB::table('bank_match_candidate_links')->whereIn('bank_match_result_id', $chunk)
+                ->orderBy('rank')->get(['bank_match_result_id', 'candidate_id'])->groupBy('bank_match_result_id');
+            foreach ($chunk as $id) {
+                app(BankDisplayReadScope::class)->remember('candidate-order:'.$id,
+                    fn () => $orders->get($id, collect())->pluck('candidate_id')->all());
+            }
+        }
+    }
+
+    public function candidateOrder(string $resultId): array
+    {
+        return app(BankDisplayReadScope::class)->remember('candidate-order:'.$resultId,
+            fn () => \Illuminate\Support\Facades\DB::table('bank_match_candidate_links')
+                ->where('bank_match_result_id', $resultId)->orderBy('rank')->pluck('candidate_id')->all());
+    }
+
     /** Latest immutable proof per entity; preserve replay detection without loading its whole history. */
     public function latestRecords(string $action, iterable $ids): \Illuminate\Support\Collection
     {
@@ -45,7 +66,18 @@ class MatchingEvidence
     {
         // Optional raw record comes from latestRecords in this same read transaction.
         // Authenticate every signature; this is batching, never a persisted trust cache.
-        $event = $record ? (new AuditEvent)->newFromBuilder((array) $record) : app(\App\Services\AuditReadIndex::class)->prefer(AuditEvent::query(), 'audit_entity_action_sequence')->where('action', $action)->where('entity_id', $id)->orderByDesc('sequence')->first();
+        if ($record === null) {
+            $scope = app(BankDisplayReadScope::class);
+            $records = $scope->remember('latest-audit-records:'.$action, fn () => collect());
+            if (! $records->has($id)) {
+                $loaded = app(\App\Services\AuditReadIndex::class)->prefer(AuditEvent::query(), 'audit_entity_action_sequence')
+                    ->where('action', $action)->where('entity_id', $id)->orderByDesc('sequence')->first();
+                $records->put($id, $loaded ? (object) $loaded->getRawOriginal() : null);
+            }
+            $record = $records->get($id);
+        }
+        // Hydrate a fresh model each time so a caller cannot alter the memo.
+        $event = $record ? (new AuditEvent)->newFromBuilder((array) $record) : null;
         if (! $event || $event->action !== $action || $event->entity_id !== $id
             || ! hash_equals($event->after_data['checksum'] ?? '', $hash)
             || ! app(AuditTrailService::class)->authenticateRecord($event->getRawOriginal())) {

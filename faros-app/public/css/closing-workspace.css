@@ -1,0 +1,74 @@
+/* Closing uses the shared FAROS shell, cards, KPI and table components. */
+.closing-workspace { min-width: 0; }
+.closing-workspace .v3-page-header h1 { flex: none; }
+.closing-page-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 8px; margin-inline-start: auto; min-width: 0; }
+.closing-export-menu { position: relative; }
+.closing-export-menu > summary { list-style: none; cursor: pointer; }
+.closing-export-menu > summary::-webkit-details-marker { display: none; }
+.closing-export-options { position: absolute; z-index: 28; inset: calc(100% + 6px) 0 auto auto; width: 245px; padding: 6px; border: 1px solid var(--v3-border); border-radius: 8px; background: #fff; box-shadow: 0 5px 14px #123b2820; }
+.closing-export-options a { display: block; padding: 9px 10px; color: var(--v3-text); text-decoration: none; border-radius: 5px; font-size: 12px; }
+.closing-export-options a:hover { background: var(--v3-soft); }
+.closing-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; padding: 12px; margin-bottom: 12px; }
+.closing-filter label, .closing-decision-form label { display: grid; gap: 5px; min-width: 0; font-size: 12px; color: var(--v3-muted); }
+.closing-filter label { flex: 0 1 165px; }
+.closing-filter label:first-of-type { flex-basis: 190px; }
+.closing-filter .closing-currency { flex-basis: 90px; }
+.closing-filter :is(input, select), .closing-decision-form textarea { box-sizing: border-box; width: 100%; min-width: 0; min-height: 34px; padding: 7px 9px; border: 1px solid var(--v3-border); border-radius: 6px; background: #fff; font: inherit; color: var(--v3-text); }
+.closing-filter-scope { margin: 0 0 8px auto; font-size: 11px; color: var(--v3-muted); }
+.closing-snapshot-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--v3-border); border-radius: 8px; background: #fff; font-size: 12px; }
+.closing-snapshot-bar > span:last-child { margin-inline-start: auto; color: var(--v3-muted); }
+.closing-kpis { margin-bottom: 12px; }
+.closing-main-grid { display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(300px, 1fr); align-items: stretch; gap: 12px; margin-bottom: 12px; }
+.closing-workspace .v3-card { min-width: 0; }
+.closing-workspace .v3-card-heading h2 { white-space: normal; font-size: 16px; }
+.closing-context-label { font-size: 11px; color: var(--v3-muted); white-space: nowrap; }
+.closing-workspace :is(.control-scroll, .management-table) { max-width: 100%; overflow: auto; }
+.closing-workspace table { --responsive-table-min-width: 660px; width: 100%; border-collapse: collapse; font-size: 12px; }
+.closing-workspace :is(th, td) { padding: 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--v3-border); overflow-wrap: anywhere; }
+.closing-workspace th { font-size: 11px; font-weight: 600; color: var(--v3-text); background: #eaf4ee; }
+.closing-workspace td p { margin: 0 0 5px; }
+.closing-check-table th:first-child { width: 25%; }
+.closing-check-table th:nth-child(2) { width: 20%; }
+.closing-workspace td small { display: block; margin-top: 4px; font-size: 11px; color: var(--v3-muted); }
+.closing-result { display: inline-flex; align-items: center; padding: 4px 7px; border-radius: 5px; font-size: 11px; font-weight: 600; line-height: 1.3; }
+.closing-result.is-complete { color: #11663c; background: #e0f4e6; }
+.closing-result.is-pending { color: #8b5910; background: #fff2d9; }
+.closing-state { margin-top: 3px; font-size: 13px; }
+.closing-decision-description { margin: 9px 0 12px; font-size: 12px; color: var(--v3-muted); }
+.closing-metadata { margin: 0 0 12px; }
+.closing-metadata > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 12px; }
+.closing-metadata dt { color: var(--v3-muted); }
+.closing-metadata dd { margin: 0; text-align: right; font-weight: 600; }
+.closing-decision-form { padding-top: 12px; border-top: 1px solid var(--v3-border); }
+.closing-decision-form textarea { resize: vertical; }
+.closing-decision-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.closing-caption, .closing-empty { font-size: 12px; color: var(--v3-muted); line-height: 1.5; }
+.closing-caption { margin: 10px 0 0; }
+.closing-record { display: grid; gap: 5px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--v3-border); font-size: 12px; }
+.closing-record > span { font-size: 11px; color: var(--v3-muted); }
+.closing-record p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.closing-number { text-align: right !important; font-variant-numeric: tabular-nums; }
+.closing-workspace-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 10px 0; font-size: 11px; color: var(--v3-muted); }
+.monthly-closing-dialog { box-sizing: border-box; width: min(1160px, calc(100vw - 32px)); max-width: calc(100vw - 32px); max-height: 88dvh; padding: 12px; }
+.monthly-closing-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.monthly-closing-dialog h2 { margin: 0; font-size: 16px; }
+.monthly-closing-dialog .management-table { margin-top: 12px; max-height: 62dvh; }
+.monthly-closing-dialog th { position: sticky; top: 0; z-index: 1; }
+.monthly-closing-dialog .control-link { display: block; margin: 6px 0; }
+.monthly-closing-dialog form { margin: 0; }
+.monthly-closing-dialog .management-footnote { font-size: 12px; color: var(--v3-muted); line-height: 1.5; }
+@media (max-width: 1100px) {
+    .closing-main-grid { grid-template-columns: minmax(0, 1fr); }
+    .closing-metadata { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
+}
+@media (max-width: 760px) {
+    .closing-page-actions { gap: 5px; }
+    .closing-page-actions .control-button { padding-inline: 8px; font-size: 11px; }
+    .closing-action-label { display: none; }
+    .closing-filter { gap: 10px; padding: 10px; }
+    .closing-filter label:first-of-type { flex: 1 1 160px; }
+    .closing-filter-scope { width: 100%; margin: 0; }
+    .closing-metadata { grid-template-columns: minmax(0, 1fr); }
+    .closing-context-label { white-space: normal; text-align: right; }
+    .monthly-closing-dialog { padding: 10px; }
+}

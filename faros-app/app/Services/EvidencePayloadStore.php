@@ -186,6 +186,8 @@ class EvidencePayloadStore
         $ids=[];foreach($models as $model){$p=$model->getRawOriginal('payload');if(is_string($p)&&str_starts_with($p,self::PREFIX))$ids[]=substr($p,strlen(self::PREFIX));}
         if(!$ids)return;
         if($this->cachedBytes>8*1024*1024){$this->records=[];$this->cachedBytes=0;}
-        foreach(DB::table('evidence_payload_versions')->whereIn('id',array_unique($ids))->get() as $r){if(!isset($this->records[$r->id])){$this->cachedBytes+=strlen($r->payload);$this->records[$r->id]=$r;}}
+        $ids = array_values(array_diff(array_unique($ids), array_keys($this->records)));
+        if (! $ids) return;
+        foreach(DB::table('evidence_payload_versions')->whereIn('id',$ids)->get() as $r){$this->cachedBytes+=strlen($r->payload);$this->records[$r->id]=$r;}
     }
 }

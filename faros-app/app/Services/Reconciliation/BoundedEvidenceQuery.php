@@ -12,9 +12,12 @@ class BoundedEvidenceQuery
 {
     private array $columns = [];
 
+    private array $metadataIndexes = [];
+
     public function forgetSchema(): void
     {
         $this->columns = [];
+        $this->metadataIndexes = [];
     }
 
     private function columns(string $view): array
@@ -37,7 +40,6 @@ class BoundedEvidenceQuery
             return DB::table($table.' as '.$alias)->whereIn($field, $ids);
         }
         $columns ??= array_diff($this->columns($module.'_logical_document_results'), ['origin_run_id']);
-        $metadataOnly = $columns === ['id', $field, 'family', 'source_key'];
         $fields = [];
         foreach ($columns as $column) {
             if (! preg_match('/^[a-z_]+$/D', $column)) {
@@ -49,15 +51,18 @@ class BoundedEvidenceQuery
         $shared = DB::table($module.'_analysis_row_links as l')->whereIn('l.analysis_run_id', $ids)
             ->join($module.'_analysis_row_sets as s', 's.id', '=', 'l.row_set_id')
             ->join(DB::raw("JSON_TABLE(s.record_ids, '$[*]' COLUMNS(result_id CHAR(36) PATH '$')) j"), DB::raw('TRUE'), '=', DB::raw('TRUE'));
-        if ($metadataOnly) {
-            // A covering identity index avoids random reads of encrypted LOB
-            // pages. DISTINCT keeps the small projection from being merged
-            // back into a clustered-table lookup by the MariaDB optimizer.
-            $metadata = DB::table($table)->useIndex($module.'_doc_identity')->select($columns)->distinct();
-            $shared->joinSub($metadata, 'r', 'r.id', '=', 'j.result_id');
-        } else {
-            $shared->join($table.' as r', 'r.id', '=', 'j.result_id');
+        $metadataOnly = $columns === ['id', $field, 'family', 'source_key'];
+        // Membership already restricts the selected parent runs. Fetch each
+        // referenced record by its primary key instead of materializing a
+        // DISTINCT identity index for the entire history, across every company.
+        // Explicit metadata columns still exclude encrypted payloads.
+        $physical = $table.' as r';
+        if ($metadataOnly && ($this->metadataIndexes[$module] ??= Schema::hasIndex($table, $module.'_display_identity_lookup'))) {
+            // This ID-first covering index avoids reading encrypted payload pages
+            // for each identity. Every namespace join below is still required.
+            $physical = DB::raw($table.' as r USE INDEX ('.$module.'_display_identity_lookup)');
         }
+        $shared->join($physical, 'r.id', '=', 'j.result_id');
         $shared->join($module.'_analysis_runs as origin', 'origin.id', '=', 'r.'.$field)
             ->join($module.'_analysis_runs as context', function ($join) {
                 $join->on('context.id', '=', 'l.analysis_run_id');

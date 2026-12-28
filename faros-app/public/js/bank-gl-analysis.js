@@ -1,8 +1,10 @@
 import {mountBankGlOpening} from './bank-gl-opening.js';
 import {mountBankSummary} from './bank-summary-refresh.js';
 import {createDisplayPoller} from './display-poller.js';
+import {mountBankTraceExport} from './bank-gl-trace-export.js?v=20261228';
 
 export function mountBankGlAnalysis(root) {
+    mountBankTraceExport(root);
     let box = root.querySelector('[data-bank-gl-pending]');
     if (!box || box.dataset.polling) return;
     box.dataset.polling = 'true';
@@ -55,6 +57,7 @@ export function mountBankGlAnalysis(root) {
         const oldSummary = root.querySelector('.bank-summary-wrap'), nextSummary = page.querySelector('.bank-summary-wrap');
         if (oldSummary && nextSummary) oldSummary.replaceWith(nextSummary);
         box.replaceWith(next); box = next;
+        mountBankTraceExport(root);
         for (const [key, left, top] of scrollPositions) {
             box.querySelector(`[data-gl-scroll="${CSS.escape(key)}"]`)?.scrollTo(left, top);
         }

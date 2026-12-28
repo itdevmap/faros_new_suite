@@ -146,7 +146,7 @@ class SmartBankMatching
         if (! hash_equals($result->content_hash, app(MatchingEvidence::class)->hash($p)) || $p['company_id'] !== $result->company_id || $p['source_id'] !== $result->sap_data_source_id || $p['environment'] !== $result->environment || $p['bank_transaction_id'] !== $result->bank_transaction_id || $p['run_id'] !== $result->bank_matching_run_id || $p['matching_status'] !== $result->matching_status || $p['reason_code'] !== $result->reason_code || count($p['candidate_hashes']) !== $result->candidate_count) { throw new DomainException('BANK_MATCH_RESULT_INTEGRITY'); }
         app(MatchingEvidence::class)->event('matching.evaluated', $result->id, $result->content_hash, $event);
         if (isset($p['candidate_order'])) {
-            $order = DB::table('bank_match_candidate_links')->where('bank_match_result_id', $result->id)->orderBy('rank')->pluck('candidate_id')->all();
+            $order = app(MatchingEvidence::class)->candidateOrder($result->id);
             if ($order !== $p['candidate_order'] || $order !== array_keys($p['candidate_hashes'])) {
                 throw new DomainException('BANK_MATCH_CANDIDATE_ORDER_INTEGRITY');
             }

@@ -1,0 +1,31 @@
+{
+    "scope": "Synthetic algorithms only; includes index construction, excludes SQL/snapshot/HTTP. No financial job execution or database access.",
+    "runtime": "PHP 8.5.12",
+    "repeats": 3,
+    "ap_journal_lookup": {
+        "shape": "1000 OP keys, 10000 journals; duplicate journals retained",
+        "before": {"median_ms": 938.670, "runs_ms": [935.6391, 938.6701, 944.7801]},
+        "after": {"median_ms": 1.301, "runs_ms": [1.2761, 1.3008, 1.6902]},
+        "before_result_hash": "8694d1849597f88886e886d476e9769cf4bfae30b7155fe35c148963c5b187c7",
+        "after_result_hash": "8694d1849597f88886e886d476e9769cf4bfae30b7155fe35c148963c5b187c7",
+        "equivalent": true
+    },
+    "source_applications": {
+        "shape": "2000 applications, 500 source keys, 2000 edge lookups on one synthetic invoice",
+        "before": {"median_ms": 311.793, "runs_ms": [307.9332, 311.7934, 314.6441]},
+        "after": {"median_ms": 8.500, "runs_ms": [7.8739, 8.4999, 8.6673]},
+        "before_result_hash": "428b4da051d941bb438b19d9e31fa2f8272f7c5b5dc9a3bc03040f093c0da5f5",
+        "after_result_hash": "428b4da051d941bb438b19d9e31fa2f8272f7c5b5dc9a3bc03040f093c0da5f5",
+        "equivalent": true
+    },
+    "bank_grouping": {
+        "shape": "1 bank row, 2000 same-day GL rows; configured pool limit remains 24, truncated search remains advisory",
+        "before": {"median_ms": 1150.538, "runs_ms": [1139.6718, 1150.5375, 1181.2605]},
+        "after": {"median_ms": 36.662, "runs_ms": [36.5358, 36.6618, 36.8300]},
+        "before_result_hash": "560fa5170f4e415867f54b3913aa8d90a8eabd6aa93bee5ff0a92dea819c71f8",
+        "after_result_hash": "560fa5170f4e415867f54b3913aa8d90a8eabd6aa93bee5ff0a92dea819c71f8",
+        "equivalent": true
+    },
+    "peak_allocated_mib": 18,
+    "limitations": "Fixture benchmark only. Not application page latency, not production load, not a cold database/snapshot benchmark. Timings depend on data shape."
+}

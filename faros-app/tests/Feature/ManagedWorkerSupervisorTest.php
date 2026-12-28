@@ -37,6 +37,9 @@ class ManagedWorkerSupervisorTest extends TestCase
                 return $kind === 'dashboard' ? app(ReconciliationRuntime::class) : parent::runtime($kind);
             }
             protected function child(string $kind):Process{$this->children++;$this->childKinds[]=$kind;return new Process([PHP_BINARY,'-r','exit('.$this->exit.');'],timeout:5);}
+            // Lifecycle/circuit fixtures simulate ready reconciliation work.
+            // Queue-idle behavior is covered separately, without consuming jobs.
+            protected function hasReadWork(array $queues): bool { return $queues === ['bank_matching', 'reconciliation_batches'] || parent::hasReadWork($queues); }
             protected function pause(int $milliseconds):void{$this->waits[]=$milliseconds;if($this->release){($this->release)();$this->release=null;}if($this->stopAfter&&$this->children>=$this->stopAfter)file_put_contents($this->testPath.'.stop','stop');usleep(1000);}
         };
     }

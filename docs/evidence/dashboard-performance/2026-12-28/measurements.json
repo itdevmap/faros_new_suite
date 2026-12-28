@@ -1,0 +1,601 @@
+{
+    "scope": "Original Dashboard controller, ApplyGlobalSource middleware and Blade; separate CLI PHP process; existing authorized current DB scope; SELECT-only profiling transaction. Audit append, HTTP, queue and worker launches suppressed in profiler only. Temporary presentation cache; no QA DB or financial job execution.",
+    "runtime": "PHP 8.5.12",
+    "database_buffer_flushed": false,
+    "original_source_projection_retained": true,
+    "samples": {
+        "dashboard-baseline-final": [
+            {
+                "pass": 0,
+                "status": 200,
+                "controller_ms": 41851.01,
+                "render_ms": 3802.88,
+                "wall_ms": 45995.79,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 42,
+                "queries": 221,
+                "sql_ms": 29647.35
+            },
+            {
+                "pass": 1,
+                "status": 200,
+                "controller_ms": 352.75,
+                "render_ms": 48.9,
+                "wall_ms": 407.77,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 44,
+                "queries": 159,
+                "sql_ms": 168.17
+            },
+            {
+                "pass": 2,
+                "status": 200,
+                "controller_ms": 348.89,
+                "render_ms": 50.01,
+                "wall_ms": 403.04,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 44,
+                "queries": 159,
+                "sql_ms": 164.63
+            }
+        ],
+        "dashboard-staged": [
+            {
+                "pass": 0,
+                "status": 200,
+                "controller_ms": 7149,
+                "render_ms": 82.57,
+                "wall_ms": 7294.4,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 40,
+                "queries": 154,
+                "sql_ms": 6081.3
+            },
+            {
+                "pass": 1,
+                "status": 200,
+                "controller_ms": 304.96,
+                "render_ms": 47.38,
+                "wall_ms": 357.11,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 42,
+                "queries": 149,
+                "sql_ms": 148.21
+            },
+            {
+                "pass": 2,
+                "status": 200,
+                "controller_ms": 289.49,
+                "render_ms": 44.38,
+                "wall_ms": 337.81,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 42,
+                "queries": 149,
+                "sql_ms": 145.73
+            }
+        ],
+        "dashboard-verified": [
+            {
+                "pass": 0,
+                "status": 200,
+                "controller_ms": 903.1,
+                "render_ms": 99.41,
+                "wall_ms": 1022.63,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 40,
+                "queries": 156,
+                "sql_ms": 385.29
+            },
+            {
+                "pass": 1,
+                "status": 200,
+                "controller_ms": 919.71,
+                "render_ms": 65.22,
+                "wall_ms": 989.36,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 42,
+                "queries": 151,
+                "sql_ms": 658.84
+            },
+            {
+                "pass": 2,
+                "status": 200,
+                "controller_ms": 348.29,
+                "render_ms": 52.08,
+                "wall_ms": 404.47,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 42,
+                "queries": 151,
+                "sql_ms": 185.41
+            }
+        ],
+        "dashboard-final": [
+            {
+                "pass": 0,
+                "status": 200,
+                "controller_ms": 412.05,
+                "render_ms": 54.31,
+                "wall_ms": 474.39,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 40,
+                "queries": 156,
+                "sql_ms": 163.77
+            },
+            {
+                "pass": 1,
+                "status": 200,
+                "controller_ms": 299.9,
+                "render_ms": 49.72,
+                "wall_ms": 353.66,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 42,
+                "queries": 151,
+                "sql_ms": 150.28
+            },
+            {
+                "pass": 2,
+                "status": 200,
+                "controller_ms": 304.74,
+                "render_ms": 43.66,
+                "wall_ms": 352.46,
+                "html_bytes": 41937,
+                "phase": "ready",
+                "peak_mib": 42,
+                "queries": 151,
+                "sql_ms": 153.27
+            }
+        ]
+    },
+    "parity": {
+        "workflow": {
+            "identical": true,
+            "cases": 3,
+            "exceptions": 3
+        },
+        "display_source_tokens": {
+            "identical": true,
+            "changed_files": 6,
+            "unknown_edits_invalidate": true
+        },
+        "ar": {
+            "selected_runs": 1,
+            "rows": 352,
+            "identical": true
+        },
+        "ap": {
+            "selected_runs": 1,
+            "rows": 158,
+            "identical": true
+        }
+    },
+    "plans": {
+        "ar": {
+            "before": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "key": null,
+                    "rows": "716",
+                    "Extra": "Using filesort"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "l",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "s",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin",
+                    "type": "ref",
+                    "key": "ar_analysis_runs_company_id_foreign",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "j",
+                    "type": "ALL",
+                    "key": null,
+                    "rows": "40",
+                    "Extra": "Table function: json_table; Using where; Using join buffer (flat, BNL join)"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "<derived3>",
+                    "type": "ref",
+                    "key": "key0",
+                    "rows": "10",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 3,
+                    "select_type": "DERIVED",
+                    "table": "ar_document_results",
+                    "type": "index",
+                    "key": "ar_doc_identity",
+                    "rows": "313",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 4,
+                    "select_type": "UNION",
+                    "table": "r",
+                    "type": "ref",
+                    "key": "ar_doc_identity",
+                    "rows": "313",
+                    "Extra": "Using where; Using index"
+                },
+                {
+                    "id": 5,
+                    "select_type": "MATERIALIZED",
+                    "table": "legacy_link",
+                    "type": "index",
+                    "key": "ar_analysis_row_links_row_set_id_foreign",
+                    "rows": "1",
+                    "Extra": "Using index"
+                }
+            ],
+            "after": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "key": null,
+                    "rows": "353",
+                    "Extra": "Using filesort"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "l",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "s",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin",
+                    "type": "ref",
+                    "key": "ar_analysis_runs_company_id_foreign",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "j",
+                    "type": "ALL",
+                    "key": null,
+                    "rows": "40",
+                    "Extra": "Table function: json_table; Using where; Using join buffer (flat, BNL join)"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "r",
+                    "type": "ref",
+                    "key": "ar_display_identity_lookup",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 3,
+                    "select_type": "UNION",
+                    "table": "r",
+                    "type": "ref",
+                    "key": "ar_doc_identity",
+                    "rows": "313",
+                    "Extra": "Using where; Using index"
+                },
+                {
+                    "id": 4,
+                    "select_type": "MATERIALIZED",
+                    "table": "legacy_link",
+                    "type": "index",
+                    "key": "ar_analysis_row_links_row_set_id_foreign",
+                    "rows": "1",
+                    "Extra": "Using index"
+                }
+            ]
+        },
+        "ap": {
+            "before": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "key": null,
+                    "rows": "579",
+                    "Extra": "Using filesort"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "l",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "s",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin",
+                    "type": "ref",
+                    "key": "ap_analysis_runs_company_id_foreign",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "j",
+                    "type": "ALL",
+                    "key": null,
+                    "rows": "40",
+                    "Extra": "Table function: json_table; Using where; Using join buffer (flat, BNL join)"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "<derived3>",
+                    "type": "ref",
+                    "key": "key0",
+                    "rows": "10",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 3,
+                    "select_type": "DERIVED",
+                    "table": "ap_document_results",
+                    "type": "index",
+                    "key": "ap_doc_identity",
+                    "rows": "158",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 4,
+                    "select_type": "UNION",
+                    "table": "r",
+                    "type": "ref",
+                    "key": "ap_doc_identity",
+                    "rows": "158",
+                    "Extra": "Using where; Using index"
+                },
+                {
+                    "id": 5,
+                    "select_type": "MATERIALIZED",
+                    "table": "legacy_link",
+                    "type": "index",
+                    "key": "ap_analysis_row_links_row_set_id_foreign",
+                    "rows": "1",
+                    "Extra": "Using index"
+                }
+            ],
+            "after": [
+                {
+                    "id": 1,
+                    "select_type": "PRIMARY",
+                    "table": "<derived2>",
+                    "type": "ALL",
+                    "key": null,
+                    "rows": "198",
+                    "Extra": "Using filesort"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "l",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "s",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "context",
+                    "type": "const",
+                    "key": "PRIMARY",
+                    "rows": "1",
+                    "Extra": ""
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "origin",
+                    "type": "ref",
+                    "key": "ap_analysis_runs_company_id_foreign",
+                    "rows": "1",
+                    "Extra": "Using where"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "j",
+                    "type": "ALL",
+                    "key": null,
+                    "rows": "40",
+                    "Extra": "Table function: json_table; Using where; Using join buffer (flat, BNL join)"
+                },
+                {
+                    "id": 2,
+                    "select_type": "DERIVED",
+                    "table": "r",
+                    "type": "ref",
+                    "key": "ap_display_identity_lookup",
+                    "rows": "1",
+                    "Extra": "Using index"
+                },
+                {
+                    "id": 3,
+                    "select_type": "UNION",
+                    "table": "r",
+                    "type": "ref",
+                    "key": "ap_doc_identity",
+                    "rows": "158",
+                    "Extra": "Using where; Using index"
+                },
+                {
+                    "id": 4,
+                    "select_type": "MATERIALIZED",
+                    "table": "legacy_link",
+                    "type": "index",
+                    "key": "ap_analysis_row_links_row_set_id_foreign",
+                    "rows": "1",
+                    "Extra": "Using index"
+                }
+            ]
+        },
+        "audit": [
+            [
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "audit_events",
+                    "type": "range",
+                    "key": "audit_company_action_sequence",
+                    "rows": "2",
+                    "Extra": "Using where; Using index for group-by"
+                }
+            ],
+            [
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "audit_events",
+                    "type": "range",
+                    "key": "audit_company_action_sequence",
+                    "rows": "2",
+                    "Extra": "Using where; Using index for group-by"
+                }
+            ],
+            [
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "audit_events",
+                    "type": "range",
+                    "key": "audit_company_action_sequence",
+                    "rows": "2",
+                    "Extra": "Using where; Using index for group-by"
+                }
+            ],
+            [
+                {
+                    "id": 1,
+                    "select_type": "SIMPLE",
+                    "table": "audit_events",
+                    "type": "range",
+                    "key": "audit_company_action_sequence",
+                    "rows": "2",
+                    "Extra": "Using where; Using index for group-by"
+                }
+            ]
+        ]
+    },
+    "tests": {
+        "staged_pure_unit": {
+            "tests": 99,
+            "assertions": 823,
+            "status": "passed"
+        },
+        "installed_targeted_unit": {
+            "tests": 16,
+            "assertions": 92,
+            "status": "passed"
+        }
+    },
+    "limitations": [
+        "Baseline first request and final requests have different DB/OS cache warmth. Do not interpret first-before versus final as a controlled cold-start speedup.",
+        "Final figures exclude login/session middleware, network/browser timing and view-audit writes. No claim that all cold reads or snapshot rebuilds finish below one second.",
+        "Exact-source compatibility applies to this performance release only; unknown edits and original data/ACL/version changes still invalidate caches."
+    ]
+}

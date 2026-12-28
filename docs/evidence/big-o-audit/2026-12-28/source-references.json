@@ -1,0 +1,138 @@
+{
+  "method": "Static audit of current working tree; no application, database or worker execution. Line references validated against current source. Formula bounds and limitations in report.",
+  "references": {
+    "ap_payment_journal_scan": {
+      "file": "app/Services/Reconciliation/ApAnalysis.php",
+      "line": 184,
+      "marker": "$journals=array_values(array_filter($e['objects']['JournalEntries']"
+    },
+    "ar_payment_journal_index": {
+      "file": "app/Services/Reconciliation/ArAnalysis.php",
+      "line": 159,
+      "marker": "$receiptJournals = [];"
+    },
+    "bank_general_grouping": {
+      "file": "app/Services/Reconciliation/BankGeneralGrouping.php",
+      "line": 19,
+      "marker": "public function proposals("
+    },
+    "bank_subsets": {
+      "file": "app/Services/Reconciliation/BankGeneralGrouping.php",
+      "line": 152,
+      "marker": "private function subsets("
+    },
+    "bank_assignment": {
+      "file": "app/Services/Reconciliation/BankCandidateAssignment.php",
+      "line": 10,
+      "marker": "public function plan("
+    },
+    "document_display_fingerprint": {
+      "file": "app/Services/Reconciliation/DocumentWorkspaceDisplay.php",
+      "line": 120,
+      "marker": "private function fingerprint("
+    },
+    "ar_relation_scan": {
+      "file": "app/Services/Reconciliation/ArSourceGraph.php",
+      "line": 17,
+      "marker": "$apps = array_values(array_filter($i['applications']"
+    },
+    "ap_relation_scan": {
+      "file": "app/Services/Reconciliation/ApSourceGraph.php",
+      "line": 17,
+      "marker": "$apps = array_values(array_filter($i['applications']"
+    },
+    "source_scan": {
+      "file": "app/Services/Reconciliation/SnapshotEvidence.php",
+      "line": 111,
+      "marker": "public function read(string"
+    },
+    "gl_pairs": {
+      "file": "app/Services/Reconciliation/BankGlAnalysis.php",
+      "line": 272,
+      "marker": "private function pairs("
+    },
+    "gl_pagination": {
+      "file": "app/Services/Reconciliation/BankGlAnalysis.php",
+      "line": 412,
+      "marker": "private function page("
+    },
+    "dashboard_version": {
+      "file": "app/Services/Reporting/DashboardDisplayVersion.php",
+      "line": 15,
+      "marker": "public function read("
+    },
+    "dashboard_summary": {
+      "file": "app/Services/Reporting/DashboardSummary.php",
+      "line": 16,
+      "marker": "public function read("
+    },
+    "closing": {
+      "file": "app/Services/Reporting/MonthlyClosing.php",
+      "line": 51,
+      "marker": "public function check("
+    },
+    "parser": {
+      "file": "app/Services/Parsing/StatementParser.php",
+      "line": 13,
+      "marker": "public function parse("
+    },
+    "statement_validation": {
+      "file": "app/Services/Parsing/StatementValidation.php",
+      "line": 12,
+      "marker": "public function check("
+    },
+    "statement_corrections": {
+      "file": "app/Services/Parsing/StatementEvidence.php",
+      "line": 14,
+      "marker": "public function check("
+    },
+    "partner_match": {
+      "file": "app/Services/Reconciliation/BankPartnerNameMatcher.php",
+      "line": 28,
+      "marker": "public function resolve("
+    },
+    "candidate_bucket": {
+      "file": "app/Services/Reconciliation/SmartBankMatching.php",
+      "line": 436,
+      "marker": "foreach($found as $key)"
+    },
+    "ar_no_candidates": {
+      "file": "app/Services/Reconciliation/ArAnalysis.php",
+      "line": 215,
+      "marker": "$invoice['recommendations'] = [];"
+    },
+    "ap_no_candidates": {
+      "file": "app/Services/Reconciliation/ApAnalysis.php",
+      "line": 214,
+      "marker": "$invoice['recommendations'] = [];"
+    },
+    "downpayment_funding": {
+      "file": "app/Services/Reconciliation/DownPaymentSettlement.php",
+      "line": 146,
+      "marker": "private function requestFunding("
+    },
+    "analysis_persistence": {
+      "file": "app/Services/Reconciliation/AnalysisResultRecords.php",
+      "line": 72,
+      "marker": "public function store("
+    },
+    "intake_list": {
+      "file": "app/Http/Controllers/IntakeController.php",
+      "line": 32,
+      "marker": "public function page("
+    },
+    "general_group_config": {
+      "file": "config/bank_matching.php",
+      "line": 21,
+      "marker": "'general_grouping' => ["
+    },
+    "ar_summary": {
+      "file": "app/Services/Reconciliation/ArWorkspace.php",
+      "line": 142,
+      "marker": "$allInvoices=(clone $invoices)"
+    }
+  },
+  "default_group_subsets_sizes_2_to_4_of_24": 12926,
+  "application_changed": false,
+  "financial_jobs_run": false
+}

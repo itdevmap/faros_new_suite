@@ -10,7 +10,7 @@ final class ViewLoadBudget
 {
     public const MILLISECONDS = 1000;
 
-    public const MODULES = ['statements', 'bank', 'ar', 'ap', 'sap', 'master-data', 'administration', 'working-capital'];
+    public const MODULES = ['statements', 'bank', 'ar', 'ap', 'closing', 'sap', 'master-data', 'administration', 'working-capital'];
 
     private const PENDING = [
         'data-dashboard-display-pending', 'data-bank-difference-pending="1"',
@@ -35,6 +35,7 @@ final class ViewLoadBudget
 
         return match ($request->route()?->getName()) {
             'dashboard' => $request->boolean('details') ? 'dashboard.details' : 'dashboard.main',
+            'management.findings' => 'dashboard.details',
             'dashboard.bank-consolidation' => 'dashboard.bank-consolidation',
             'workspace.show' => $request->attributes->get('faros.view'),
             default => null,

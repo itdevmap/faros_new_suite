@@ -45,6 +45,7 @@ class BankMatchingWorkbench
         $payloads = [];
         if ($results->isNotEmpty()) {
             $events = app(MatchingEvidence::class)->latestRecords('matching.evaluated', $results->keys());
+            app(MatchingEvidence::class)->primeCandidateOrders($results);
             $matching = app(SmartBankMatching::class);
             foreach ($results as $result) {
                 $event = $events->get($result->id);

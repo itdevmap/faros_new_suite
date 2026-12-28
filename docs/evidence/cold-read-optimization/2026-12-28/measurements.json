@@ -1,0 +1,370 @@
+{
+  "scope": [
+    "Dokumen Bank",
+    "Rekonsiliasi Bank",
+    "Rekonsiliasi AR",
+    "Rekonsiliasi AP",
+    "Dashboard"
+  ],
+  "method": "Existing authorized active DB, financial reads inside READ ONLY transactions. Queue fake, audit append and worker launcher suppressed only in diagnostic process. No QA DB or financial commands. Remote DB buffer cache was not flushed.",
+  "final_cache_state": "Existing encrypted source projection and precompiled views retained; new PHP process, two reads per view. Not a fully empty source-projection benchmark.",
+  "baseline": [
+    {
+      "module": "dashboard",
+      "tab": null,
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 9325.21,
+      "phase": "preparing",
+      "peak_mib": 42,
+      "queries": 221,
+      "sql_ms": 1613.13
+    },
+    {
+      "module": "dashboard",
+      "tab": null,
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 450.5,
+      "phase": "preparing",
+      "peak_mib": 44,
+      "queries": 158,
+      "sql_ms": 160.1
+    },
+    {
+      "module": "statements",
+      "tab": "Email Inbox",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 5608.25,
+      "phase": "ready",
+      "peak_mib": 44,
+      "queries": 60,
+      "sql_ms": 277.97
+    },
+    {
+      "module": "statements",
+      "tab": "Email Inbox",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 99.76,
+      "phase": "ready",
+      "peak_mib": 44,
+      "queries": 60,
+      "sql_ms": 47.42
+    },
+    {
+      "module": "statements",
+      "tab": "Review & Approval",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 655.61,
+      "phase": "ready",
+      "peak_mib": 44,
+      "queries": 51,
+      "sql_ms": 135.26
+    },
+    {
+      "module": "statements",
+      "tab": "Review & Approval",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 120.97,
+      "phase": "ready",
+      "peak_mib": 44,
+      "queries": 51,
+      "sql_ms": 50.28
+    },
+    {
+      "module": "bank",
+      "tab": "Matching",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 155335.67,
+      "phase": "ready",
+      "peak_mib": 92,
+      "queries": 341,
+      "sql_ms": 147287.03
+    },
+    {
+      "module": "bank",
+      "tab": "Matching",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 622.21,
+      "phase": "ready",
+      "peak_mib": 76,
+      "queries": 226,
+      "sql_ms": 319.01
+    },
+    {
+      "module": "bank",
+      "tab": "Bank-to-GL",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 7734.39,
+      "phase": "ready",
+      "peak_mib": 78,
+      "queries": 252,
+      "sql_ms": 5923.49
+    },
+    {
+      "module": "bank",
+      "tab": "Bank-to-GL",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 636.3,
+      "phase": "ready",
+      "peak_mib": 78,
+      "queries": 252,
+      "sql_ms": 251.99
+    },
+    {
+      "module": "bank",
+      "tab": "Selisih & Issue",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 14528.67,
+      "phase": "ready",
+      "peak_mib": 78,
+      "queries": 222,
+      "sql_ms": 13781.94
+    },
+    {
+      "module": "bank",
+      "tab": "Selisih & Issue",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 112.38,
+      "phase": "ready",
+      "peak_mib": 74,
+      "queries": 50,
+      "sql_ms": 47.34
+    },
+    {
+      "module": "ar",
+      "tab": "Dashboard AR",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 27447.36,
+      "phase": "ready",
+      "peak_mib": 76,
+      "queries": 132,
+      "sql_ms": 22735.36
+    },
+    {
+      "module": "ar",
+      "tab": "Dashboard AR",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 225.5,
+      "phase": "ready",
+      "peak_mib": 76,
+      "queries": 64,
+      "sql_ms": 76.71
+    },
+    {
+      "module": "ap",
+      "tab": "Dashboard AP",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 1694.37,
+      "phase": "ready",
+      "peak_mib": 76,
+      "queries": 127,
+      "sql_ms": 312.58
+    },
+    {
+      "module": "ap",
+      "tab": "Dashboard AP",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 196.33,
+      "phase": "ready",
+      "peak_mib": 76,
+      "queries": 60,
+      "sql_ms": 52.43
+    }
+  ],
+  "final": [
+    {
+      "module": "statements",
+      "tab": "Email Inbox",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 832.17,
+      "phase": "ready",
+      "peak_mib": 32,
+      "queries": 60,
+      "sql_ms": 652.74
+    },
+    {
+      "module": "statements",
+      "tab": "Email Inbox",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 87.55,
+      "phase": "ready",
+      "peak_mib": 32,
+      "queries": 60,
+      "sql_ms": 42.24
+    },
+    {
+      "module": "bank",
+      "tab": "Matching",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 17567.44,
+      "phase": "ready",
+      "peak_mib": 56,
+      "queries": 224,
+      "sql_ms": 16337.19
+    },
+    {
+      "module": "bank",
+      "tab": "Matching",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 471.26,
+      "phase": "ready",
+      "peak_mib": 58,
+      "queries": 224,
+      "sql_ms": 194.87
+    },
+    {
+      "module": "bank",
+      "tab": "Bank-to-GL",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 7691.44,
+      "phase": "ready",
+      "peak_mib": 60,
+      "queries": 146,
+      "sql_ms": 7179.64
+    },
+    {
+      "module": "bank",
+      "tab": "Bank-to-GL",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 490.69,
+      "phase": "ready",
+      "peak_mib": 60,
+      "queries": 146,
+      "sql_ms": 152.38
+    },
+    {
+      "module": "bank",
+      "tab": "Selisih & Issue",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 4461.07,
+      "phase": "ready",
+      "peak_mib": 58,
+      "queries": 52,
+      "sql_ms": 4344.36
+    },
+    {
+      "module": "bank",
+      "tab": "Selisih & Issue",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 87.24,
+      "phase": "ready",
+      "peak_mib": 56,
+      "queries": 52,
+      "sql_ms": 44.91
+    },
+    {
+      "module": "ar",
+      "tab": "Dashboard AR",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 6074.25,
+      "phase": "ready",
+      "peak_mib": 58,
+      "queries": 130,
+      "sql_ms": 5288.63
+    },
+    {
+      "module": "ar",
+      "tab": "Dashboard AR",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 211.72,
+      "phase": "ready",
+      "peak_mib": 60,
+      "queries": 64,
+      "sql_ms": 49.75
+    },
+    {
+      "module": "ap",
+      "tab": "Dashboard AP",
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 2046.1,
+      "phase": "ready",
+      "peak_mib": 60,
+      "queries": 126,
+      "sql_ms": 1810.31
+    },
+    {
+      "module": "ap",
+      "tab": "Dashboard AP",
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 199.74,
+      "phase": "ready",
+      "peak_mib": 60,
+      "queries": 61,
+      "sql_ms": 45.13
+    },
+    {
+      "module": "dashboard",
+      "tab": null,
+      "pass": 0,
+      "status": 200,
+      "wall_ms": 3174.5,
+      "phase": "ready",
+      "peak_mib": 60,
+      "queries": 221,
+      "sql_ms": 2592.2
+    },
+    {
+      "module": "dashboard",
+      "tab": null,
+      "pass": 1,
+      "status": 200,
+      "wall_ms": 438.34,
+      "phase": "ready",
+      "peak_mib": 60,
+      "queries": 159,
+      "sql_ms": 149.71
+    }
+  ],
+  "tests": {
+    "pure_unit_tests": 48,
+    "assertions": 162,
+    "qa_database_access": false,
+    "matching_or_analysis_run": false
+  },
+  "limitations": [
+    "Initial complete source authentication remains expensive; empty source projection was observed at 69?115 seconds during optimization. A universal cold-start one-second target is not achieved.",
+    "Timing varies with remote DB I/O and memory pressure. Host reported approximately 3.85 GiB RAM and 0.38 GiB available."
+  ],
+  "active_runtime_verification": {
+    "supervisors_reloaded_cooperatively_while_queues_empty": 5,
+    "matching_or_analysis_requested": false,
+    "native_display_job_completed": true,
+    "display_supervisor_after_job": "idle",
+    "display_jobs_remaining": 0,
+    "recent_failed_jobs": 0,
+    "signed_preparation_event_authenticated": true,
+    "native_prepared_bank_read": {
+      "status": "READY",
+      "elapsed_ms": 597.37,
+      "peak_mib": 38,
+      "allocation_evidence_ready": true
+    }
+  }
+}

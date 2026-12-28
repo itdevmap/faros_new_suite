@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 /** Read model only. Reuses authenticated cash lines and final allocations, never publishes matches. */
 class BankGlAnalysis
 {
-    public function read(User $actor, BankAccount $account, string $snapshotId, string $cutoff, ?string $statementId=null, array $pages=[], bool $deferBuild=false, ?string $periodStart=null): ?array
+    public function read(User $actor, BankAccount $account, string $snapshotId, string $cutoff, ?string $statementId=null, array $pages=[], bool $deferBuild=false, ?string $periodStart=null, bool $exportTrace=false): ?array
     {
         $access = app(AccessControl::class);
         $access->authorize($actor, 'bank.match.view', $account->company_id);
@@ -21,7 +21,7 @@ class BankGlAnalysis
         ];
         $preparedAt=null;$refreshing=false;
         $scope = app(BankDisplayReadScope::class);
-        $analysis=$scope->run(function()use($scope,$actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,$periodStart,$visible,&$preparedAt,&$refreshing){
+        $analysis=$scope->run(function()use($scope,$actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,$periodStart,$visible,$exportTrace,&$preparedAt,&$refreshing){
             $engine=app(BankReconciliation::class);
             $context=app(SnapshotEvidence::class)->publishedContext($snapshotId,['JournalEntries','ChartOfAccounts'],$cutoff);
             $engine->account($account->id,$context);
@@ -81,7 +81,8 @@ class BankGlAnalysis
             $traceFlow = $pages['trace_flow'] ?? null;
             $traceStatus = $pages['trace_status'] ?? null;
             $traceSearch = $pages['trace_search'] ?? null;
-            $result['trace'] = $this->page($trace->rows($rows, $bank, $lines, $traceFlow, $traceStatus, $traceSearch), (int) ($pages['pair_page'] ?? 1))
+            $traceRows = $trace->rows($rows, $bank, $lines, $traceFlow, $traceStatus, $traceSearch);
+            $result['trace'] = ($exportTrace ? ['rows' => $traceRows, 'total' => count($traceRows)] : $this->page($traceRows, (int) ($pages['pair_page'] ?? 1)))
                 + ['flow' => $traceFlow, 'status' => $traceStatus, 'search' => $traceSearch];
             $result['trace'] += $trace->journalDetails($actor, $account, $context['snapshot'], $cutoff, $result['trace'], $visible, $deferBuild);
             return $result;
@@ -127,6 +128,7 @@ class BankGlAnalysis
         $matchingState->verifyMany($states);
         $results=\App\Models\BankMatchResult::whereIn('id',$states->pluck('bank_match_result_id')->filter())->get()->keyBy('id');
         $resultEvents=app(MatchingEvidence::class)->latestRecords('matching.evaluated',$results->keys());
+        app(MatchingEvidence::class)->primeCandidateOrders($results);
         $runs=\App\Models\BankMatchingRun::whereIn('id',$results->pluck('bank_matching_run_id')->unique())->get()->keyBy('id');
         $engine=app(SmartBankMatching::class);foreach($runs as $run)$engine->runIntegrity($run);
         $reference=app(BankReferenceException::class)->current();$out=$constraints=$provisionalResults=$reviewCandidateHashes=$groupResults=$groupReviews=[];

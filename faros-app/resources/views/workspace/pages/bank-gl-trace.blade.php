@@ -11,10 +11,26 @@
     }
     $traceAccountNames = app(\App\Support\GlAccountLabel::class)->names(auth()->user(), $traceAccountCodes, $account->sap_data_source_id, $snapshot?->id);
     $traceAccountLabel = fn ($code) => filled($code) ? $code.' · '.($traceAccountNames[$code] ?? 'Nama akun belum tersedia') : '—';
+    $canExportTrace = app(\App\Services\AccessControl::class)->allows(auth()->user(), 'reports.export', $account->company_id);
+    $traceExportReady = !in_array($trace['state'], ['pending', 'unavailable'], true) && empty($ga['refreshing']);
+    $traceExportQuery = \Illuminate\Support\Arr::except($gbase + $traceFilters, ['module', 'mode', 'tab']);
 @endphp
 <x-ui.card title="Pasangan mutasi bank dan SAP GL" icon="layers" class="bank-gl-matches" id="bank-gl-trace">
     <x-slot:action>
-        <span class="bank-gl-count" data-gl-paired-bank>{{ $ga['paired_bank_count'] }} dari {{ $ga['bank_allocation']['total'] }} mutasi punya pasangan</span>
+        <div class="bank-gl-export-actions">
+            <span class="bank-gl-count" data-gl-paired-bank>{{ $ga['paired_bank_count'] }} dari {{ $ga['bank_allocation']['total'] }} mutasi punya pasangan</span>
+            @if($canExportTrace)
+                <button type="button" class="control-button" data-bank-gl-copy
+                    data-copy-url="{{ route('bank.gl-trace.export', $traceExportQuery + ['format' => 'tsv']) }}"
+                    @disabled(!$traceExportReady) title="Salin seluruh baris sesuai filter, termasuk halaman berikutnya">Salin tabel</button>
+                @if($traceExportReady)
+                    <a class="control-button" href="{{ route('bank.gl-trace.export', $traceExportQuery + ['format' => 'csv']) }}" download
+                        title="Unduh seluruh baris sesuai filter, termasuk halaman berikutnya">Unduh CSV</a>
+                @else
+                    <button type="button" class="control-button" disabled title="Tunggu rincian jurnal selesai dimuat">Unduh CSV</button>
+                @endif
+            @endif
+        </div>
     </x-slot:action>
 
     <form method="GET" action="{{ route('workspace.show', ['module' => 'bank']) }}#bank-gl-trace" class="bank-gl-trace-controls">
@@ -37,6 +53,18 @@
             <a class="control-link" href="{{ route('workspace.show', $gbase) }}#bank-gl-trace">Reset filter</a>
         @endif
     </form>
+    @if($canExportTrace)
+        <p class="control-caption" data-bank-gl-copy-status role="status" aria-live="polite" hidden></p>
+        <dialog class="control-dialog" data-bank-gl-copy-dialog aria-labelledby="bank-gl-copy-title">
+            <h2 id="bank-gl-copy-title">Salin tabel Bank-to-GL</h2>
+            <p>Salin teks yang dipilih, lalu tempel ke Excel atau spreadsheet.</p>
+            <textarea class="bank-gl-copy-text" data-bank-gl-copy-text readonly aria-label="Isi tabel untuk disalin" spellcheck="false"></textarea>
+            <div class="control-actions">
+                <button type="button" class="control-button" data-bank-gl-copy-select>Pilih semua</button>
+                <form method="dialog"><button type="submit" class="control-button">Tutup</button></form>
+            </div>
+        </dialog>
+    @endif
     @if($trace['flow'])
         <div class="bank-gl-trace-filter">
             <strong>Selisih {{ strtolower($flowLabels[$trace['flow']]) }} {{ $gm($ga['movement'][$trace['flow'].'_difference']) }}</strong>

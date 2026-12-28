@@ -60,9 +60,9 @@ class BankMonitoringProjection {
     public function read($states,$transactions,$accounts,string $start,string $end):array
     {
         // A broader signed company epoch only causes conservative extra invalidations; payload scope remains exact.
-        $event=AuditEvent::where('action','matching.state_changed')->whereIn('company_id',$accounts->pluck('company_id')->unique())->orderByDesc('sequence')->first();
+        $event=$this->latestCompanyEvent('matching.state_changed',$accounts->pluck('company_id')->unique());
         if($event&&!app(AuditTrailService::class)->authenticate($event->id)){throw new DomainException('BANK_MATCH_EVIDENCE_INTEGRITY');}
-        $statementEvent=AuditEvent::where('action','statement.approved')->whereIn('company_id',$accounts->pluck('company_id')->unique())->orderByDesc('sequence')->first();
+        $statementEvent=$this->latestCompanyEvent('statement.approved',$accounts->pluck('company_id')->unique());
         if($statementEvent&&!app(AuditTrailService::class)->authenticate($statementEvent->id)){throw new DomainException('BANK_MATCH_EVIDENCE_INTEGRITY');}
         $namespace=['schema'=>'bank-monitor-v3','runtime'=>app()->environment().'|'.config('database.connections.mysql.database'),'period'=>[$start,$end],'accounts'=>$accounts->map(fn($a)=>$a->only(['id','company_id','sap_data_source_id','environment','version','currency_code','gl_account']))->sortBy('id')->values()->all()];
         $scope=app(MatchingEvidence::class)->hash($namespace);$epoch=app(MatchingEvidence::class)->hash([$event?->event_hash??'NO_SIGNED_STATE',$statementEvent?->event_hash??'NO_SIGNED_STATEMENT']);
@@ -96,6 +96,18 @@ class BankMonitoringProjection {
             $cache->put($key,$json,60);return $p;
         });
     }
+    /** Per-company index heads avoid a backwards scan through unrelated audit events. */
+    private function latestCompanyEvent(string $action, iterable $companies): ?AuditEvent
+    {
+        $ids = collect($companies)->unique()->values()->all();
+        if ($ids === []) { return null; }
+        $query = \Illuminate\Support\Facades\DB::table('audit_events')->where('action', $action)->whereIn('company_id', $ids);
+        $heads = app(\App\Services\AuditReadIndex::class)->prefer($query, 'audit_company_action_sequence')
+            ->groupBy('company_id')->selectRaw('MAX(sequence) AS sequence')->get();
+        $sequence = $heads->max('sequence');
+        return $sequence === null ? null : AuditEvent::where('sequence', $sequence)->where('action', $action)->whereIn('company_id', $ids)->first();
+    }
+
     private function signature(array $payload):string
     {
         return hash_hmac('sha256','FAROS_MONITOR_V1|'.app(MatchingEvidence::class)->hash($payload),config('app.key'));

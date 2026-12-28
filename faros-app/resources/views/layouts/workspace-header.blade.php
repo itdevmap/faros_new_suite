@@ -12,6 +12,14 @@
     $canOpenDashboard = $access->companyIds($user, 'reports.view');
     $canOpenBank = $isOperational && $access->companyIds($user, 'bank.match.view');
     $workspacePeriod = isset($tab) ? request()->attributes->get('faros.workspace_period') : null;
+    $findingsInput = $dashboardPage['input'] ?? (($isManagement ?? false) ? ($input ?? []) : []);
+    $findingsInput += array_filter([
+        'company_ids' => !empty($globalState['company_id']) ? [(int) $globalState['company_id']] : null,
+        'source_id' => $globalState['source_id'] ?? null,
+        'environment' => config('faros.data_partition'),
+        'period_start' => $workspacePeriod['from'] ?? request('period_start', request('date_from')),
+        'cutoff' => $workspacePeriod['to'] ?? request('period_end', request('date_to', request('cutoff'))),
+    ], fn ($value) => $value !== null && $value !== '');
 @endphp
 <header @class(['v3-topbar', 'v3-topbar-pinned' => $workspacePeriod['pinned'] ?? false]) data-geometry="topbar">
     <button class="v3-icon-button v3-sidebar-toggle" type="button" data-v3-sidebar-toggle aria-controls="v3-sidebar" aria-expanded="true" aria-label="Ciutkan navigasi" title="Ciutkan navigasi">
@@ -70,9 +78,10 @@
             <x-ui.icon name="info" :size="17"/>
             <span>{{ $sourceStatus }}</span>
         </span>
-        <button class="v3-icon-button" type="button" data-alerts-toggle aria-expanded="false" aria-label="Keterangan sumber" title="Keterangan sumber">
-            <x-ui.icon name="bell" :size="23"/>
-        </button>
+        @if($canOpenDashboard)
+            <a class="v3-icon-button" href="{{ route('management.findings', \App\Support\ManagementPage::query($findingsInput)) }}" data-premium-nav
+                aria-label="Buka Temuan dan Tindak Lanjut" title="Temuan & Tindak Lanjut"><x-ui.icon name="bell" :size="23"/></a>
+        @endif
         <div class="v3-profile">
             <button type="button" class="v3-profile-button" data-v3-profile-toggle aria-expanded="false" aria-controls="v3-profile-menu" aria-label="Profil {{ $user->name }}">
                 <span class="v3-avatar" aria-hidden="true">{{ $initial }}</span>

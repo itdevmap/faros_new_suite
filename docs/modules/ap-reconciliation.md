@@ -66,3 +66,7 @@ Nomor dokumen di tampilan memakai DocNum. Relasi pembayaran dan invoice menyeles
 ## Versi operasional dan histori
 
 Sejak 22 Desember 2026, publikasi dan hasil identik memakai versi/referensi bersama dengan indeks current terpisah. Refresh otomatis dapat memakai hasil existing bila seluruh input dan guard tetap sesuai. Input, kebijakan, cut-off atau kapasitas berubah tetap memerlukan validasi baru. Histori finansial tidak dihapus. Lihat [lifecycle data aktif](../architecture/operational-data-lifecycle.md) dan [relasi database](../technical/database.md).
+
+## Optimasi penelusuran relasi - 28 Desember 2026
+
+OP memakai indeks JE yang dibangun sekali, tetap menyimpan JE ganda untuk pemeriksaan ambiguity. Source graph memakai indeks aplikasi per invoice; jumlah nominal, strict key, cutoff dan relasi DP/CM/JE/IR tetap sama. Rilis performance exact yang lolos uji parity dapat memakai identitas analisis sebelumnya; perubahan dependency berikutnya tetap membatalkan versi. [Detail, kompleksitas dan benchmark sintetis](../reviews/reconciliation-algorithm-optimization-2026-12-28.md). Tidak menjalankan analisis atau mengubah histori aktif.

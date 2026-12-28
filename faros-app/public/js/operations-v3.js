@@ -1,4 +1,5 @@
-import {mountBankGlAnalysis} from './bank-gl-analysis.js?v=20261222-current-data';
+import {mountBankGlAnalysis} from './bank-gl-analysis.js?v=20261228-export';
+import {mountManagementFindings} from './management-findings.js?v=20261228';
 import {mountBankGlOpening} from './bank-gl-opening.js';
 import {mountWeeklyWorkspace} from './weekly-workspace.js';
 import {mount as mountBankGl} from './bank-gl.js?v=20261222-account-names';
@@ -164,6 +165,7 @@ function mountBankPanels(root) {
 }
 
 export function mount(root){
+    mountManagementFindings(root);
     mountStatementDialogs(root);
     mountDocumentWorkspace(root);
     mountBankConsolidation(root);

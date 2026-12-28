@@ -37,6 +37,12 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/reports', [ReportCenterController::class, 'capture'])->name('reports.capture');
     Route::get('/reports/{report}', [ReportCenterController::class, 'index'])->whereUuid('report')->name('reports.show');
     Route::get('/reports/{report}/export/{format}', [ReportCenterController::class, 'export'])->whereUuid('report')->whereIn('format', ['xlsx', 'pdf', 'print'])->name('reports.export');
+    Route::get('/management/temuan', [ManagementReportController::class, 'findings'])->name('management.findings');
+    Route::post('/management/closing', [ManagementReportController::class, 'closePeriod'])->middleware('throttle:10,1')->name('management.closing');
+    Route::get('/management/closing/export', [ManagementReportController::class, 'exportClosing'])->middleware('throttle:20,1')->name('management.closing.export');
+    Route::post('/management/closing/checks', [ManagementReportController::class, 'captureClosingCheck'])->middleware('throttle:10,1')->name('management.closing.capture');
+    Route::post('/management/closing/analysis/{module}/{source}', [ManagementReportController::class, 'prepareClosingAnalysis'])
+        ->whereIn('module', ['ar', 'ap'])->whereNumber('source')->middleware('throttle:10,1')->name('management.closing.analysis');
     Route::post('/management/reports', [ManagementReportController::class, 'capture'])->name('management.capture');
     Route::get('/management/reports/{report}', [ManagementReportController::class, 'show'])->whereUuid('report')->name('management.show');
     Route::get('/management/reports/{report}/export', [ManagementReportController::class, 'export'])->whereUuid('report')->name('management.export');
@@ -97,6 +103,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::post('/bank/gl-opening', [BankReconciliationController::class, 'prepareGlOpening'])->name('bank.gl-opening.prepare');
     Route::get('/bank/gl-opening/{snapshot}', [BankReconciliationController::class, 'glOpeningStatus'])->whereUuid('snapshot')->name('bank.gl-opening.status');
     Route::get('/bank/workspace-summary', [BankReconciliationController::class, 'summary'])->name('bank.workspace.summary');
+    Route::get('/bank/gl-trace/export', [BankReconciliationController::class, 'exportTrace'])->name('bank.gl-trace.export');
     Route::post('/bank/allocation-documents/search', [BankReconciliationController::class, 'allocationDocuments'])->name('bank.allocation.documents.search');
     Route::post('/bank/cases', [BankReconciliationController::class, 'create'])->name('bank.create');
     Route::post('/bank/handoffs', [BankReconciliationController::class, 'handoff'])->name('bank.handoff');

@@ -1,0 +1,61 @@
+{
+  "scope": {
+    "company": "SMA",
+    "period_start": "2026-12-01",
+    "cutoff": "2026-12-22"
+  },
+  "verification": {
+    "active_database_read_only": true,
+    "qa_database_access": false,
+    "financial_actions_executed": false
+  },
+  "legacy_report": {
+    "notes": 11,
+    "bank_cash_evidence_not_final": 109,
+    "completed_matching_notes": 3,
+    "control_filter_not_selected": 2,
+    "bank_evidence_gaps": 6
+  },
+  "authoritative_bank_progress": {
+    "matched": 109,
+    "total": 109,
+    "finalized": 0
+  },
+  "document_portfolio": {
+    "AR": {
+      "status": "AVAILABLE",
+      "verified_sources": 1,
+      "issues": []
+    },
+    "AP": {
+      "status": "AVAILABLE",
+      "verified_sources": 1,
+      "issues": []
+    }
+  },
+  "bank_documents": {
+    "statement_accounts": 1,
+    "statement_period_start": "2026-12-01",
+    "statement_period_end": "2026-12-10",
+    "other_active_accounts_without_statement": 5,
+    "statement_schedules_not_configured": 6
+  },
+  "conclusions": [
+    "The legacy report's cash-finalization count does not mean transactions are unmatched.",
+    "Matched workflow cases are completed matching, not actionable matching findings.",
+    "Missing report control filters do not prove missing AR/AP invoice analysis.",
+    "Six bank evidence gaps are confirmed; overdue obligations cannot be established without configured schedules.",
+    "Presentation classification changes preserve original reports, financial evidence and approvals."
+  ],
+  "current_operational_findings": {
+    "AR_control_accounts": 6,
+    "AP_control_accounts": 3,
+    "AR_open_invoices": 62,
+    "AP_open_invoices": 39,
+    "bank_evidence_gaps": 6,
+    "finding_rows": 8,
+    "dashboard_alert_groups": 3,
+    "control_selection": "All accounts from authenticated existing analysis; no arbitrary single-account default",
+    "analyses_or_matching_executed": false
+  }
+}

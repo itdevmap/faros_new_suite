@@ -119,7 +119,9 @@ class DocumentWorkspaceDisplay
 
     private function fingerprint(string $module, User $actor, array $filters): string
     {
-        $access=app(AccessControl::class);$companies=$access->companyIds($actor,$module.'.view');
+        $access = app(AccessControl::class);
+        $rights = $access->companyScopes($actor, array_map(fn ($right) => $module.'.'.$right, ['view', 'reconcile', 'submit', 'review', 'approve']));
+        $companies = $rights[$module.'.view'];
         if(!$companies)$access->authorize($actor,$module.'.view');
         if(!empty($filters['company_id'])&&!in_array((int)$filters['company_id'],$companies,true))abort(403);
         $companies=!empty($filters['company_id'])?[(int)$filters['company_id']]:$companies;
@@ -153,12 +155,12 @@ class DocumentWorkspaceDisplay
         // proof changes this stamp. Mutable parent/run state stays fully bound.
         $auditGuarded = app(\App\Services\Reporting\DashboardVersionGuards::class)->read()['audit'];
         if ($auditGuarded) {
-            app(\App\Services\AuditReadIndex::class)->prefer($proofs, 'v2_audit_action_sequence_company');
+            app(\App\Services\AuditReadIndex::class)->prefer($proofs, 'audit_company_action_sequence');
         }
         $parts['proofs'] = $auditGuarded
             ? ['append-only-audit-v1', (array) $proofs->selectRaw('COUNT(*) AS total, MAX(sequence) AS last_sequence')->first()]
             : $this->stamp($proofs, ['sequence', 'event_hash']);
-        $rights=[];foreach(['view','reconcile','submit','review','approve'] as $r)$rights[$r]=$access->companyIds($actor,$module.'.'.$r);
+        $rights = array_combine(['view', 'reconcile', 'submit', 'review', 'approve'], array_values($rights));
         $files=[];foreach(['Services','Models','Support','Casts'] as $dir)if(is_dir(app_path($dir)))foreach(app(\App\Support\DisplayCodeDependencies::class)->directory($dir) as $path=>$file)$files[$path]=$file['hash'];ksort($files);
         return hash('sha256', serialize([app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'), $actor->id, $module, $sources->toArray(), $parts, $rights, $files, config('v2'), config('intake'), config('sap.local_currencies')]));
     }

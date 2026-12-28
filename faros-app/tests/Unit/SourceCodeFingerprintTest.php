@@ -4,6 +4,7 @@ namespace Tests\Unit;
 
 use App\Services\Reconciliation\ApAnalysis;
 use App\Services\Reconciliation\ArAnalysis;
+use App\Support\AnalysisCodeVersion;
 use App\Support\SourceCodeFingerprint;
 use DomainException;
 use InvalidArgumentException;
@@ -109,9 +110,34 @@ class SourceCodeFingerprintTest extends TestCase
             $crlf[] = $this->source(str_replace("\n", "\r\n", $bytes));
         }
         $expected = (new $class)->code();
-        $this->assertSame($expected, SourceCodeFingerprint::files($lf));
-        $this->assertSame($expected, SourceCodeFingerprint::files($crlf));
+        $module = $class === ArAnalysis::class ? 'ar' : 'ap';
+        $this->assertSame($expected, AnalysisCodeVersion::resolve($module, SourceCodeFingerprint::files($lf)));
+        $this->assertSame($expected, AnalysisCodeVersion::resolve($module, SourceCodeFingerprint::files($crlf)));
         file_put_contents($crlf[0], file_get_contents($crlf[0])."\r\n// source changed\r\n");
-        $this->assertNotSame($expected, SourceCodeFingerprint::files($crlf));
+        $this->assertNotSame($expected, AnalysisCodeVersion::resolve($module, SourceCodeFingerprint::files($crlf)));
+    }
+
+    public function test_unknown_releases_and_modules_cannot_reuse_a_previous_version(): void
+    {
+        $unknown = hash('sha256', 'unrecognized source change');
+        foreach (['ar', 'ap', 'unknown'] as $module) {
+            $this->assertSame($unknown, AnalysisCodeVersion::resolve($module, $unknown));
+        }
+        $map = (new ReflectionClass(AnalysisCodeVersion::class))->getConstant('EQUIVALENT');
+        foreach ($map as $module => $versions) {
+            foreach ($versions as $current => $previous) {
+                $this->assertSame($previous, AnalysisCodeVersion::resolve($module, $current));
+                $this->assertSame($current, AnalysisCodeVersion::resolve('unknown', $current));
+                $changed = hash('sha256', $current.'changed');
+                $this->assertSame($changed, AnalysisCodeVersion::resolve($module, $changed));
+            }
+        }
+    }
+
+    public function test_parity_release_preserves_the_previous_complete_analysis_identity(): void
+    {
+        $baseline = json_decode(file_get_contents(dirname(__DIR__).'/Fixtures/AlgorithmParity/baseline.json'), true, flags: JSON_THROW_ON_ERROR);
+        $this->assertSame($baseline['analysis_versions']['ar'], (new ArAnalysis)->code());
+        $this->assertSame($baseline['analysis_versions']['ap'], (new ApAnalysis)->code());
     }
 }

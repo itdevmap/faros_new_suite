@@ -95,8 +95,12 @@ class DashboardDisplayVersion
             $parts[$module.'_results'] = $this->digest($module.'_document_results', app(\App\Services\Reconciliation\BoundedEvidenceQuery::class)
                 ->documents($module, $selected, columns: ['id', $module.'_analysis_run_id', 'family', 'source_key']));
         }
-        $parts['publication_proofs'] = $this->digest('audit_events', DB::table('audit_events')->whereIn('entity_id', $entities)
-            ->whereIn('action', ['sync.completed', 'sync.coverage', 'ar.analysis_queued', 'ar.analysis_completed', 'ap.analysis_queued', 'ap.analysis_completed']));
+        $publicationProofs = app(\App\Services\AuditReadIndex::class)->prefer(
+            DB::table('audit_events')->whereIn('entity_id', $entities)
+                ->whereIn('action', ['sync.completed', 'sync.coverage', 'ar.analysis_queued', 'ar.analysis_completed', 'ap.analysis_queued', 'ap.analysis_completed']),
+            'audit_entity_action_sequence',
+        );
+        $parts['publication_proofs'] = $this->digest('audit_events', $publicationProofs);
 
         if ($kind === 'financial') {
             // Include both sides of related workflow evidence; calculations still

@@ -1,0 +1,688 @@
+{
+  "method": "Authorized existing active source, original controllers and Blade. DB READ ONLY; no QA, financial jobs or provider HTTP. Audit append/queue/worker launch suppressed only inside profiler. One shared isolated display cache retained across before/after, fresh PHP process each batch, no DB buffer flush. Pass 0 is measured separately, not excluded from raw evidence. Three repeat reads summarized by median, not SLA.",
+  "summary": [
+    {
+      "module": "bank",
+      "tab": "Matching",
+      "before": {
+        "queries": 224,
+        "sql_median_ms": 231.97,
+        "sql_range_ms": [
+          228.64,
+          247.38
+        ],
+        "page_median_ms": 515.89,
+        "page_range_ms": [
+          513.56,
+          529.98
+        ]
+      },
+      "after": {
+        "queries": 207,
+        "sql_median_ms": 188.41,
+        "sql_range_ms": [
+          177.87,
+          1114.02
+        ],
+        "page_median_ms": 479.1,
+        "page_range_ms": [
+          456.42,
+          1388.13
+        ]
+      }
+    },
+    {
+      "module": "bank",
+      "tab": "Bank-to-GL",
+      "before": {
+        "queries": 146,
+        "sql_median_ms": 174.79,
+        "sql_range_ms": [
+          174.38,
+          178.79
+        ],
+        "page_median_ms": 500.18,
+        "page_range_ms": [
+          496.27,
+          505.74
+        ]
+      },
+      "after": {
+        "queries": 146,
+        "sql_median_ms": 154.21,
+        "sql_range_ms": [
+          148.71,
+          155.1
+        ],
+        "page_median_ms": 475.21,
+        "page_range_ms": [
+          465.05,
+          479.18
+        ]
+      }
+    },
+    {
+      "module": "bank",
+      "tab": "Selisih & Issue",
+      "before": {
+        "queries": 52,
+        "sql_median_ms": 53.15,
+        "sql_range_ms": [
+          50.89,
+          56.23
+        ],
+        "page_median_ms": 92.77,
+        "page_range_ms": [
+          88.78,
+          112.26
+        ]
+      },
+      "after": {
+        "queries": 52,
+        "sql_median_ms": 43.89,
+        "sql_range_ms": [
+          42.47,
+          44.65
+        ],
+        "page_median_ms": 83.8,
+        "page_range_ms": [
+          81.37,
+          126.2
+        ]
+      }
+    },
+    {
+      "module": "ar",
+      "tab": "Dashboard AR",
+      "before": {
+        "queries": 64,
+        "sql_median_ms": 54.77,
+        "sql_range_ms": [
+          53.91,
+          56.58
+        ],
+        "page_median_ms": 175.82,
+        "page_range_ms": [
+          173.46,
+          187.78
+        ]
+      },
+      "after": {
+        "queries": 59,
+        "sql_median_ms": 45.66,
+        "sql_range_ms": [
+          45.37,
+          47.93
+        ],
+        "page_median_ms": 199.41,
+        "page_range_ms": [
+          170.77,
+          211.17
+        ]
+      }
+    },
+    {
+      "module": "ap",
+      "tab": "Dashboard AP",
+      "before": {
+        "queries": 61,
+        "sql_median_ms": 51.3,
+        "sql_range_ms": [
+          50.86,
+          51.79
+        ],
+        "page_median_ms": 173.55,
+        "page_range_ms": [
+          171.82,
+          186.35
+        ]
+      },
+      "after": {
+        "queries": 56,
+        "sql_median_ms": 39.51,
+        "sql_range_ms": [
+          38.89,
+          41.41
+        ],
+        "page_median_ms": 166.65,
+        "page_range_ms": [
+          160.56,
+          175.04
+        ]
+      }
+    }
+  ],
+  "samples": {
+    "latency-before": [
+      {
+        "module": "bank",
+        "tab": "Matching",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 11988.68,
+        "render_ms": 1276.54,
+        "wall_ms": 13280.54,
+        "peak_mib": 72,
+        "queries": 230,
+        "sql_ms": 12283.41
+      },
+      {
+        "module": "bank",
+        "tab": "Matching",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 435.45,
+        "render_ms": 90.1,
+        "wall_ms": 529.98,
+        "peak_mib": 62,
+        "queries": 224,
+        "sql_ms": 247.38
+      },
+      {
+        "module": "bank",
+        "tab": "Matching",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 417.61,
+        "render_ms": 94.13,
+        "wall_ms": 515.89,
+        "peak_mib": 62,
+        "queries": 224,
+        "sql_ms": 231.97
+      },
+      {
+        "module": "bank",
+        "tab": "Matching",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 419.1,
+        "render_ms": 89.34,
+        "wall_ms": 513.56,
+        "peak_mib": 62,
+        "queries": 224,
+        "sql_ms": 228.64
+      },
+      {
+        "module": "bank",
+        "tab": "Bank-to-GL",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 9964.2,
+        "render_ms": 601.61,
+        "wall_ms": 10570.53,
+        "peak_mib": 64,
+        "queries": 146,
+        "sql_ms": 10157.17
+      },
+      {
+        "module": "bank",
+        "tab": "Bank-to-GL",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 395.07,
+        "render_ms": 106.86,
+        "wall_ms": 505.74,
+        "peak_mib": 64,
+        "queries": 146,
+        "sql_ms": 178.79
+      },
+      {
+        "module": "bank",
+        "tab": "Bank-to-GL",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 388.15,
+        "render_ms": 103.9,
+        "wall_ms": 496.27,
+        "peak_mib": 66,
+        "queries": 146,
+        "sql_ms": 174.79
+      },
+      {
+        "module": "bank",
+        "tab": "Bank-to-GL",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 396.7,
+        "render_ms": 99.47,
+        "wall_ms": 500.18,
+        "peak_mib": 66,
+        "queries": 146,
+        "sql_ms": 174.38
+      },
+      {
+        "module": "bank",
+        "tab": "Selisih & Issue",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 4324.21,
+        "render_ms": 63.99,
+        "wall_ms": 4392.13,
+        "peak_mib": 62,
+        "queries": 52,
+        "sql_ms": 4318.86
+      },
+      {
+        "module": "bank",
+        "tab": "Selisih & Issue",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 39.18,
+        "render_ms": 45.26,
+        "wall_ms": 88.78,
+        "peak_mib": 62,
+        "queries": 52,
+        "sql_ms": 50.89
+      },
+      {
+        "module": "bank",
+        "tab": "Selisih & Issue",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 45.15,
+        "render_ms": 62.54,
+        "wall_ms": 112.26,
+        "peak_mib": 62,
+        "queries": 52,
+        "sql_ms": 56.23
+      },
+      {
+        "module": "bank",
+        "tab": "Selisih & Issue",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 42.93,
+        "render_ms": 45.5,
+        "wall_ms": 92.77,
+        "peak_mib": 62,
+        "queries": 52,
+        "sql_ms": 53.15
+      },
+      {
+        "module": "ar",
+        "tab": "Dashboard AR",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 4430.72,
+        "render_ms": 102.35,
+        "wall_ms": 4537.26,
+        "peak_mib": 64,
+        "queries": 130,
+        "sql_ms": 4089.09
+      },
+      {
+        "module": "ar",
+        "tab": "Dashboard AR",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 108.7,
+        "render_ms": 75.29,
+        "wall_ms": 187.78,
+        "peak_mib": 64,
+        "queries": 64,
+        "sql_ms": 53.91
+      },
+      {
+        "module": "ar",
+        "tab": "Dashboard AR",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 94.64,
+        "render_ms": 74.74,
+        "wall_ms": 173.46,
+        "peak_mib": 64,
+        "queries": 64,
+        "sql_ms": 54.77
+      },
+      {
+        "module": "ar",
+        "tab": "Dashboard AR",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 96.7,
+        "render_ms": 75.19,
+        "wall_ms": 175.82,
+        "peak_mib": 64,
+        "queries": 64,
+        "sql_ms": 56.58
+      },
+      {
+        "module": "ap",
+        "tab": "Dashboard AP",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 1680.93,
+        "render_ms": 93.17,
+        "wall_ms": 1777.96,
+        "peak_mib": 64,
+        "queries": 126,
+        "sql_ms": 1548.56
+      },
+      {
+        "module": "ap",
+        "tab": "Dashboard AP",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 103.68,
+        "render_ms": 78.82,
+        "wall_ms": 186.35,
+        "peak_mib": 64,
+        "queries": 61,
+        "sql_ms": 50.86
+      },
+      {
+        "module": "ap",
+        "tab": "Dashboard AP",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 92.65,
+        "render_ms": 76.73,
+        "wall_ms": 173.55,
+        "peak_mib": 64,
+        "queries": 61,
+        "sql_ms": 51.79
+      },
+      {
+        "module": "ap",
+        "tab": "Dashboard AP",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 91.07,
+        "render_ms": 75.9,
+        "wall_ms": 171.82,
+        "peak_mib": 64,
+        "queries": 61,
+        "sql_ms": 51.3
+      }
+    ],
+    "latency-after": [
+      {
+        "module": "bank",
+        "tab": "Matching",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 21534.78,
+        "render_ms": 988.84,
+        "wall_ms": 22532.53,
+        "peak_mib": 50,
+        "queries": 207,
+        "sql_ms": 22038.76
+      },
+      {
+        "module": "bank",
+        "tab": "Matching",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 1303.74,
+        "render_ms": 80.72,
+        "wall_ms": 1388.13,
+        "peak_mib": 58,
+        "queries": 207,
+        "sql_ms": 1114.02
+      },
+      {
+        "module": "bank",
+        "tab": "Matching",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 368.95,
+        "render_ms": 83.28,
+        "wall_ms": 456.42,
+        "peak_mib": 58,
+        "queries": 207,
+        "sql_ms": 177.87
+      },
+      {
+        "module": "bank",
+        "tab": "Matching",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 380.87,
+        "render_ms": 94.52,
+        "wall_ms": 479.1,
+        "peak_mib": 58,
+        "queries": 207,
+        "sql_ms": 188.41
+      },
+      {
+        "module": "bank",
+        "tab": "Bank-to-GL",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 10868.41,
+        "render_ms": 594.83,
+        "wall_ms": 11467.03,
+        "peak_mib": 60,
+        "queries": 146,
+        "sql_ms": 10978.94
+      },
+      {
+        "module": "bank",
+        "tab": "Bank-to-GL",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 379.48,
+        "render_ms": 91.76,
+        "wall_ms": 475.21,
+        "peak_mib": 62,
+        "queries": 146,
+        "sql_ms": 154.21
+      },
+      {
+        "module": "bank",
+        "tab": "Bank-to-GL",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 382.81,
+        "render_ms": 93.06,
+        "wall_ms": 479.18,
+        "peak_mib": 62,
+        "queries": 146,
+        "sql_ms": 155.1
+      },
+      {
+        "module": "bank",
+        "tab": "Bank-to-GL",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 372.24,
+        "render_ms": 89.29,
+        "wall_ms": 465.05,
+        "peak_mib": 64,
+        "queries": 146,
+        "sql_ms": 148.71
+      },
+      {
+        "module": "bank",
+        "tab": "Selisih & Issue",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 2935.55,
+        "render_ms": 66.76,
+        "wall_ms": 3006.14,
+        "peak_mib": 60,
+        "queries": 52,
+        "sql_ms": 2931.94
+      },
+      {
+        "module": "bank",
+        "tab": "Selisih & Issue",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 34.97,
+        "render_ms": 87.87,
+        "wall_ms": 126.2,
+        "peak_mib": 60,
+        "queries": 52,
+        "sql_ms": 43.89
+      },
+      {
+        "module": "bank",
+        "tab": "Selisih & Issue",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 35.59,
+        "render_ms": 42.19,
+        "wall_ms": 81.37,
+        "peak_mib": 60,
+        "queries": 52,
+        "sql_ms": 42.47
+      },
+      {
+        "module": "bank",
+        "tab": "Selisih & Issue",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 37.92,
+        "render_ms": 42.25,
+        "wall_ms": 83.8,
+        "peak_mib": 60,
+        "queries": 52,
+        "sql_ms": 44.65
+      },
+      {
+        "module": "ar",
+        "tab": "Dashboard AR",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 5227.07,
+        "render_ms": 95.1,
+        "wall_ms": 5326.25,
+        "peak_mib": 60,
+        "queries": 120,
+        "sql_ms": 4908.51
+      },
+      {
+        "module": "ar",
+        "tab": "Dashboard AR",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 115.96,
+        "render_ms": 79.85,
+        "wall_ms": 199.41,
+        "peak_mib": 62,
+        "queries": 59,
+        "sql_ms": 45.37
+      },
+      {
+        "module": "ar",
+        "tab": "Dashboard AR",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 132.09,
+        "render_ms": 74.87,
+        "wall_ms": 211.17,
+        "peak_mib": 62,
+        "queries": 59,
+        "sql_ms": 47.93
+      },
+      {
+        "module": "ar",
+        "tab": "Dashboard AR",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 91.31,
+        "render_ms": 75.34,
+        "wall_ms": 170.77,
+        "peak_mib": 62,
+        "queries": 59,
+        "sql_ms": 45.66
+      },
+      {
+        "module": "ap",
+        "tab": "Dashboard AP",
+        "pass": 0,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 2448.11,
+        "render_ms": 82.63,
+        "wall_ms": 2534.68,
+        "peak_mib": 62,
+        "queries": 116,
+        "sql_ms": 2302.63
+      },
+      {
+        "module": "ap",
+        "tab": "Dashboard AP",
+        "pass": 1,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 99.42,
+        "render_ms": 71.89,
+        "wall_ms": 175.04,
+        "peak_mib": 62,
+        "queries": 56,
+        "sql_ms": 38.89
+      },
+      {
+        "module": "ap",
+        "tab": "Dashboard AP",
+        "pass": 2,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 83,
+        "render_ms": 74.17,
+        "wall_ms": 160.56,
+        "peak_mib": 62,
+        "queries": 56,
+        "sql_ms": 41.41
+      },
+      {
+        "module": "ap",
+        "tab": "Dashboard AP",
+        "pass": 3,
+        "status": 200,
+        "phase": "ready",
+        "controller_ms": 83.09,
+        "render_ms": 80.17,
+        "wall_ms": 166.65,
+        "peak_mib": 62,
+        "queries": 56,
+        "sql_ms": 39.51
+      }
+    ]
+  },
+  "verification": {
+    "pure_unit_tests": 52,
+    "assertions": 167,
+    "permission_sets_equivalent": true,
+    "database_buffer_pool_mib": 128,
+    "database_config_changed": false
+  }
+}

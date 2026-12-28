@@ -28,14 +28,14 @@ class ArAnalysis
         'DocumentSettlement.php', 'PaymentInstruments.php', 'FinancialEvidenceProjection.php',
         'DocumentEvidenceScope.php', 'DocumentAnalysisPeriod.php', 'InvoiceSourceReferences.php',
         'DocumentSourceFacts.php', 'DownPaymentEvidence.php', 'DownPaymentSettlement.php',
-        'DocumentExposure.php', 'AnalysisResultRecords.php',
+        'DocumentExposure.php', 'AnalysisResultRecords.php', 'SourceApplicationIndex.php',
     ];
 
     public function code(): string
     {
-        return \App\Support\SourceCodeFingerprint::files(
+        return \App\Support\AnalysisCodeVersion::resolve('ar', \App\Support\SourceCodeFingerprint::files(
             array_map(fn ($file) => __DIR__.'/'.$file, self::CODE_FILES),
-        );
+        ));
     }
     public function inputHash(string $snapshotId, string $cutoff, string $currency, int $sourceVersion, ?DocumentAnalysisPeriod $period = null, ?string $code = null): string
     {

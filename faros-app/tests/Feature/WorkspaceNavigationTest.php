@@ -30,7 +30,7 @@ class WorkspaceNavigationTest extends TestCase
 
         $response = $this->get('/workspace/statements?tab=Dokumen%20Kartu%20Kredit')->assertOk()->assertViewHas('tab', 'Kartu Kredit');
         $this->assertSame(['utama', 'rekonsiliasi', 'integrasi', 'administrasi'], $this->attributes($response, '//*[@data-nav-group]', 'data-nav-group'));
-        $this->assertSame(['statements', 'bank', 'ar', 'ap'], $this->attributes($response, '//*[@data-nav-group="rekonsiliasi"]//*[@data-nav-item]', 'data-nav-item'));
+        $this->assertSame(['statements', 'bank', 'ar', 'ap', 'closing'], $this->attributes($response, '//*[@data-nav-group="rekonsiliasi"]//*[@data-nav-item]', 'data-nav-item'));
         $this->assertSame(['administration', 'master-data'], $this->attributes($response, '//*[@data-nav-group="administrasi"]//*[@data-nav-item]', 'data-nav-item'));
         $this->assertSame(['statements'], $this->attributes($response, '//nav//*[@data-nav-item and @aria-current="page"]', 'data-nav-item'));
         $hiddenSidebarUrls = [

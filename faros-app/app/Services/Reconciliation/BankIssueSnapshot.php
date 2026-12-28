@@ -58,7 +58,7 @@ class BankIssueSnapshot
             'run' => $context['run']->getAttributes(),
             'code' => array_map(
                 fn ($class) => hash_file('sha256', (new ReflectionClass($class))->getFileName()),
-                [self::class, SnapshotEvidence::class, BankFinancialProjection::class, FinancialEvidenceProjection::class],
+                [self::class, SnapshotEvidence::class, SnapshotPayloadBudget::class, BankFinancialProjection::class, FinancialEvidenceProjection::class],
             ),
         ]);
         $cache = Cache::store('file');

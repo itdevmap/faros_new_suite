@@ -298,10 +298,6 @@
         $('[data-preview-toast]').hidden = true;
         const link = target.closest('a[data-premium-nav]');
         if (link && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && event.button === 0) { event.preventDefault(); navigate(link.href); return; }
-        if (target.matches('[data-alerts-toggle]')) {
-            const notice = $('[data-preview-notice]'); notice.hidden = !notice.hidden;
-            target.setAttribute('aria-expanded', String(!notice.hidden));
-        }
         if (target.matches('[data-refresh-preview]')) navigate(location.href, false, true);
         if (target.matches('[data-retry-preview]') && retryUrl) navigate(retryUrl, true, true);
     });

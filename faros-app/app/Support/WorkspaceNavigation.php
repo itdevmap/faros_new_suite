@@ -17,7 +17,9 @@ class WorkspaceNavigation
         $user = $request->user();
         $access = app(AccessControl::class);
         $capabilities = $access->menuCapabilities($user, [CreditCardDocuments::VIEW, 'admin.companies', 'admin.email',
-            'bank.statement.view', 'bank.match.view', 'ar.view', 'ap.view', 'working_capital.view', 'sap.view']);
+            'bank.statement.view', 'bank.match.view', 'ar.view', 'ap.view', 'reports.view', 'working_capital.view', 'sap.view']);
+        $closingCompanies = array_intersect(...array_map(fn ($right) => $capabilities[$right]['companies'],
+            ['reports.view', 'bank.statement.view', 'bank.match.view', 'ar.view', 'ap.view']));
         $canView = fn (string $permission) => $capabilities[$permission]['global'] || $capabilities[$permission]['companies'];
         $cards = (bool) $capabilities[CreditCardDocuments::VIEW]['companies'];
         $intake = $capabilities['admin.companies']['global'] || $capabilities['admin.email']['global']
@@ -30,6 +32,7 @@ class WorkspaceNavigation
             'bank' => [config('faros.modules.bank.label'), 'bank', $workspace('bank'), $canView('bank.match.view')],
             'ar' => [config('faros.modules.ar.label'), 'users', $workspace('ar'), $canView('ar.view')],
             'ap' => [config('faros.modules.ap.label'), 'coins', $workspace('ap'), $canView('ap.view')],
+            'closing' => [config('faros.modules.closing.label'), config('faros.modules.closing.icon'), $workspace('closing'), (bool) $closingCompanies],
             'statements' => [config('faros.modules.statements.label'), 'statement', $workspace('statements'), (bool) $intake],
             'working-capital' => ['Working Capital & Budget Mingguan', 'chart', $workspace('working-capital'), $canView('working_capital.view')],
             'reports' => ['Laporan', 'chart', route('reports.index'), (bool) app(ReportRegistry::class)->available($user)],
@@ -59,6 +62,9 @@ class WorkspaceNavigation
 
     private function active(Request $request, ?string $module, bool $reportCenter): ?string
     {
+        if ($module === 'closing' || ($request->routeIs('management.*') && $request->query('tab') === 'Closing Readiness')) {
+            return 'closing';
+        }
         if ($reportCenter || $request->routeIs('reports.*')) {
             return 'reports';
         }

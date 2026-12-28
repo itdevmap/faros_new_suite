@@ -18,3 +18,5 @@ Versi source analisis AR dihitung dari byte beberapa file PHP. Checkout yang sam
 Gunakan [konfigurasi](configuration.md), [background jobs](../technical/background-jobs.md), [keamanan](../technical/security.md) dan [troubleshooting](troubleshooting.md).
 
 Saat menyalin database dengan nama berbeda, sertakan dokumen privat pada disk `statements`: `storage/app/private/bank-documents/<DB_DATABASE>/`. Nama folder mengikuti database tujuan, sedangkan path relatif setiap import tetap sama. Menyalin SQL saja tidak membawa rekening koran. Verifikasi checksum file terhadap import dan bukti scan aslinya, pertahankan kunci yang diperlukan, dan pastikan berkas dapat dibaca proses web serta worker. Jangan mengaktifkan fallback otomatis ke storage database lain.
+
+Optimasi 28 Desember menambahkan indeks ukuran payload dan indeks audit perusahaan. Terapkan migrasi rilis serta `php artisan faros:ui:warm`, pertahankan cache/storage yang masih valid, lalu reload supervisor secara kooperatif setelah job selesai. [Schema, hasil pengukuran dan rollback](../reviews/cold-read-performance-2026-12-28.md).

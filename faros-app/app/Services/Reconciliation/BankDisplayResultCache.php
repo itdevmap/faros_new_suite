@@ -43,15 +43,16 @@ class BankDisplayResultCache
         if ($view === 'findings') {
             array_push($prefixes, 'ar.analysis_', 'ap.analysis_');
         }
-        // Stop at the newest relevant event using the ordered sequence index;
-        // MAX with these action predicates aggregates the entire company history.
-        $ledger = DB::table('audit_events')->where('company_id', $account->company_id)
+        // A reverse sequence scan reads the full audit history if no recent
+        // matching action exists. Aggregate the covering company/action index.
+        $ledgerQuery = DB::table('audit_events')->where('company_id', $account->company_id)
             ->whereNotIn('action', ['matching.workspace_viewed', 'statement.viewed', 'statement.page_viewed'])
             ->where(function ($query) use ($prefixes) {
                 foreach ($prefixes as $prefix) {
                     $query->orWhere('action', 'like', $prefix.'%');
                 }
-            })->orderByDesc('sequence')->value('sequence');
+            });
+        $ledger = app(\App\Services\AuditReadIndex::class)->prefer($ledgerQuery, 'audit_company_action_sequence')->max('sequence');
         $rows = app(EvidencePayloadStore::class)->schemaReady()
             ? DB::table('evidence_read_generations')->where('sap_data_source_id', $account->sap_data_source_id)
                 ->whereIn('module', $view === 'findings' ? ['sap', 'ar', 'ap'] : ['sap'])->max('id')

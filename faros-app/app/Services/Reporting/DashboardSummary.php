@@ -15,7 +15,7 @@ class DashboardSummary
 {
     public function read(User $actor, array $input): array
     {
-        return InlineDisplayRead::run(function () use ($actor, $input) {
+        return app(BankDisplayReadScope::class)->run(fn () => InlineDisplayRead::run(function () use ($actor, $input) {
             $analysis = app(ManagementReports::class)->dashboardActivity($actor, $input);
             $analysis['banks'] = BankAccount::whereIn('company_id', $input['company_ids'])
                 ->where('environment', $input['environment'])->where('currency_code', $input['currency'])->where('is_active', true)
@@ -48,6 +48,6 @@ class DashboardSummary
             return ['status' => $portfolio['status'], 'prepared_at' => $portfolio['prepared_at'],
                 'data' => ['analysis' => $analysis, 'dashboard' => $dashboard],
                 'summary' => true, 'partial' => $portfolio['status'] !== 'READY'];
-        });
+        }));
     }
 }

@@ -24,6 +24,7 @@ class ManagedWorkerSupervisor
             'display' => ['--display-only', '--stop-when-empty'],
             'dashboard' => ['--dashboard-only', '--stop-when-empty'],
             'dashboard-summary' => ['--dashboard-summary-only', '--stop-when-empty'],
+            'sap', 'reconciliation' => ['--stop-when-empty'],
             default => [],
         };
         $memory = $kind === 'dashboard-summary' ? DashboardRuntime::SUMMARY_MEMORY_MIB : 512;
@@ -34,7 +35,7 @@ class ManagedWorkerSupervisor
     protected function pause(int $milliseconds): void { usleep($milliseconds*1000); }
     protected function now(): int { return time(); }
 
-    private function hasReadWork(array $queues): bool
+    protected function hasReadWork(array $queues): bool
     {
         $connection = config('queue.connections.database');
         $now = $this->now();
@@ -73,12 +74,18 @@ class ManagedWorkerSupervisor
                 $workerLock=fopen($path.'.lock','c+');$free=flock($workerLock,LOCK_EX|LOCK_NB);if($free)flock($workerLock,LOCK_UN);fclose($workerLock);
                 if(!$free){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
                 $childKind = $kind;
-                if(in_array($kind,['matching','display','dashboard'],true)){
+                if(in_array($kind,['sap','reconciliation','matching','display','dashboard'],true)){
                     $dashboard = $kind === 'dashboard' ? app(DashboardRuntime::class) : null;
                     $lightWork = $dashboard && $this->hasReadWork($dashboard->lightQueues());
                     if ($lightWork) {
                         $childKind = 'dashboard-summary';
-                    } elseif (! $this->hasReadWork($kind === 'matching' ? app(\App\Services\Reconciliation\MatchingRuntime::class)->queues() : ($dashboard?->queues() ?? [config('v2.display_queue', 'reconciliation_display')]))) {
+                    } elseif (! $this->hasReadWork(match ($kind) {
+                        'sap' => ['sap'],
+                        'reconciliation' => ['bank_matching', 'reconciliation_batches'],
+                        'matching' => app(\App\Services\Reconciliation\MatchingRuntime::class)->queues(),
+                        'dashboard' => $dashboard->queues(),
+                        default => [config('v2.display_queue', 'reconciliation_display')],
+                    })) {
                         $pulse('idle');
                         $this->pause(2000);
                         continue;

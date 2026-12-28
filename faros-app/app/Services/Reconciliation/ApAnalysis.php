@@ -30,13 +30,14 @@ class ApAnalysis
         'FinancialEvidenceProjection.php', 'DocumentEvidenceScope.php', 'DocumentAnalysisPeriod.php',
         'InvoiceSourceReferences.php', 'DocumentSourceFacts.php', 'DownPaymentEvidence.php',
         'DownPaymentSettlement.php', 'DocumentExposure.php', 'AnalysisResultRecords.php',
+        'SourceApplicationIndex.php', 'PaymentJournalIndex.php',
     ];
 
     public function code(): string
     {
-        return \App\Support\SourceCodeFingerprint::files(
+        return \App\Support\AnalysisCodeVersion::resolve('ap', \App\Support\SourceCodeFingerprint::files(
             array_map(fn ($file) => __DIR__.'/'.$file, self::CODE_FILES),
-        );
+        ));
     }
     public function inputHash(string $snapshotId, string $cutoff, string $currency, int $sourceVersion, ?DocumentAnalysisPeriod $period = null, ?string $code = null): string
     {
@@ -157,6 +158,7 @@ class ApAnalysis
             $invoices[(string)$key]=['family'=>'PurchaseInvoices','source_key'=>(string)$key,'doc_num'=>(string)($i['DocNum']??$key),'card_code'=>$row['card_code'],'card_name'=>$i['CardName']??$row['card_code'],'posting_date'=>$row['posting_date'],'due_date'=>$row['due_date'],'currency'=>$currency,'control_account'=>$row['control_account'],'document_total'=>$row['document_total'],'open_amount'=>$row['open_amount'],'residual_upper_bound'=>$row['residual_upper_bound'],'applied_amount'=>$row['known_applied'],'unapplied_amount'=>null,'sap_status'=>$cancelled?'CANCELED':match($i['DocumentStatus']??null){'bost_Open'=>'OPEN','bost_Close'=>'CLOSED',default=>'UNKNOWN'},'sap_status_basis'=>'Current SAP extraction; not historical Internal Reconciliation','matching_status'=>$matching,'evidence_status'=>$cancelled?'excluded':$row['status'],'aging_bucket'=>$this->bucket($row['due_date'],$cutoff),'score'=>null,'reasons'=>$row['reasons'],'applications'=>$row['applications'],'cancelled'=>$cancelled,'sap_cancellation_document'=>($i['CancelStatus']??null)==='csCancellation','source_header'=>$header,'reading_conflicts'=>$cancelled?[]:array_values($row['reading_conflicts']??[]),'references'=>array_values(array_filter([(string)($i['DocNum']??''),$i['NumAtCard']??null]))];
         }
         $linksByPayment=[];foreach($invoices as $invoice){foreach($invoice['applications'] as $application){if($application['kind']==='payment')$linksByPayment[$application['source_key']][$application['key']]=$application+['invoice_key'=>$invoice['source_key']];}}
+        $paymentJournals = new PaymentJournalIndex($e['objects']['JournalEntries'], 'ttVendorPayment');
         $payments=[];$excludedAccountPayments=0;$excludedCustomerPayments=0;
         foreach($e['objects']['VendorPayments'] as $p){
             if(($p['DocCurrency']??null)!==$currency||substr($p['DocDate']??'',0,10)>$cutoff){continue;}if(($p['DocType']??null)==='rAccount'&&isset($p['PaymentInvoices'])&&$p['PaymentInvoices']===[]){$excludedAccountPayments++;continue;}if(($p['DocType']??null)==='rCustomer'&&isset($p['PaymentInvoices'])&&!array_filter($p['PaymentInvoices'],fn($line)=>in_array((string)($line['InvoiceType']??''),['18','it_PurchaseInvoice'],true))){$excludedCustomerPayments++;continue;}$key=(string)$p['DocEntry'];$links=[];
@@ -181,7 +183,7 @@ class ApAnalysis
                 }catch(DomainException){$known=false;}
             }
             foreach($expectedByTarget as $target=>$expected){$targetLinks=array_filter($links,fn($x)=>$x['invoice_key']===(string)$target);$actual=D::sum(array_map(fn($link)=>$link['cash_amount']??$link['amount'],$targetLinks));if(!isset($invoices[$target])||D::cmp($actual,$expected)!==0){$known=false;}}
-            $journals=array_values(array_filter($e['objects']['JournalEntries'],fn($j)=>($j['OriginalJournal']??null)==='ttVendorPayment'&&(string)($j['Original']??'')===$key));
+            $journals=$paymentJournals->forPayment($key);
             if(count($journals)!==1){$known=false;}else{$j=$journals[0];$credit='0.0000';try{foreach($j['JournalEntryLines']??[] as $line){if(($line['ShortName']??null)===($p['CardCode']??null)){$credit=D::add($credit,app(ApSourceSettlement::class)->lineSigned($line,$currency,$localCurrency));}}if($total===null||D::cmp($credit,D::add($total,D::sub($settlementApplied,$applied)))!==0||substr($j['ReferenceDate']??'',0,10)!==substr($p['DocDate'],0,10)||($j['UseAutoStorno']??null)!=='tNO'||!array_key_exists('StornoDate',$j)||!empty($j['StornoDate'])){$known=false;}}catch(DomainException){$known=false;}}
             if($total!==null&&D::cmp($applied,$total)>0){throw new DomainException('AP_PAYMENT_OVERAPPLIED');}$available=$known?D::sub($total,$applied):null;
             $payments[$key]=['family'=>'VendorPayments','source_key'=>$key,'doc_num'=>(string)($p['DocNum']??$key),'card_code'=>$p['CardCode']??'','card_name'=>$p['CardName']??($p['CardCode']??''),'posting_date'=>substr($p['DocDate'],0,10),'due_date'=>null,'currency'=>$currency,'control_account'=>null,'document_total'=>$total,'open_amount'=>null,'applied_amount'=>$applied,'unapplied_amount'=>$available,'sap_status'=>($p['Cancelled']??null)==='tYES'?'CANCELED':(($p['Cancelled']??null)==='tNO'?'ACTIVE':'UNKNOWN'),'matching_status'=>$known?(D::cmp($available,'0')===0?'MATCHED':(D::cmp($applied,'0')>0?'PARTIAL_MATCH':'UNMATCHED')):(($p['Cancelled']??null)==='tNO'?'WAITING_SOURCE':'NEEDS_REVIEW'),'evidence_status'=>$known?'source_verified':'unknown','aging_bucket'=>'unknown','score'=>null,'reasons'=>$known?[]:['PAYMENT_TOTAL_COVERAGE_UNPROVEN'],'applications'=>array_values($links),'references'=>array_values(array_filter([$p['Reference1']??null,$p['Reference2']??null,$p['TransferReference']??null,$p['CounterReference']??null]))];

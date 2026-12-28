@@ -51,7 +51,7 @@ class ApplyGlobalSource
             'master-data/kartu', 'master-data/kartu/*', 'master-data/coa-discovery', 'master-data/coa-discovery/*', 'credit-card-documents/*', 'intake/*', 'parsing/*',
             'statements/*', 'bank/*', 'documents/*', 'reconciliation/*', 'working-capital/*', 'capital/*', 'cash/*',
             'gmail/*', 'control/approval/*', 'control/approval-policies', 'control/approval-policies/*', 'sap/runs/*', 'sap/sources/*/sync')
-            || in_array($module, ['statements', 'bank', 'ar', 'ap', 'working-capital', 'master-data'], true);
+            || in_array($module, ['statements', 'bank', 'ar', 'ap', 'closing', 'working-capital', 'master-data'], true);
         $request->attributes->set('faros.scope_financial', $financial);
         // Legacy GET links resolve to the same page. A former simulation write is refused.
         if (! $request->isMethod('GET') && $request->input('mode') === 'preview') {
@@ -87,7 +87,7 @@ class ApplyGlobalSource
                 return response('Halaman memakai sumber lama. Muat ulang sebelum menyimpan.', 409);
             }
             if ($request->isMethod('GET')) {
-                if ($request->is('reports/*', 'management/*') || ($request->is('reports') && $request->input('kind') === 'working_capital')) {
+                if ($module === 'closing' || $request->is('reports/*', 'management/*') || ($request->is('reports') && $request->input('kind') === 'working_capital')) {
                     unset($expected['source_id']);
                     $request->query->remove('source_id');
                 }

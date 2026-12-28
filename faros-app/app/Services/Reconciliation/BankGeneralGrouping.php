@@ -16,6 +16,8 @@ class BankGeneralGrouping
 
     private array $competition;
 
+    private array $localCompetition = [];
+
     public function proposals(BankAccount $account, array $lines, iterable $transactions, array $policy, array $competition = []): array
     {
         $this->visited = 0;
@@ -45,12 +47,23 @@ class BankGeneralGrouping
         }
         ksort($bank);
         ksort($journals);
+        $this->localCompetition = [];
+        foreach (['bank' => $bank, 'gl' => $journals] as $side => $rows) {
+            foreach ($rows as $row) {
+                $this->localCompetition[$side][D::of($row['signed'])][$row['date']] = true;
+            }
+            foreach ($this->localCompetition[$side] ?? [] as $amount => $dates) {
+                $dates = array_keys($dates);
+                sort($dates, SORT_STRING);
+                $this->localCompetition[$side][$amount] = $dates;
+            }
+        }
         $groups = [];
         if ($policy['one_to_many']) {
             foreach ($bank as $row) {
                 $pool = $this->pool($journals, $row);
                 foreach ($this->subsets($pool, $row['amount']) as $members) {
-                    $this->add($groups, [$row], $members, 'one_to_many', $bank, $journals);
+                    $this->add($groups, [$row], $members, 'one_to_many');
                 }
             }
         }
@@ -58,7 +71,7 @@ class BankGeneralGrouping
             foreach ($journals as $row) {
                 $pool = $this->pool($bank, $row);
                 foreach ($this->subsets($pool, $row['amount']) as $members) {
-                    $this->add($groups, $members, [$row], 'many_to_one', $bank, $journals);
+                    $this->add($groups, $members, [$row], 'many_to_one');
                 }
             }
         }
@@ -84,7 +97,7 @@ class BankGeneralGrouping
                         if (! $this->step()) {
                             break 2;
                         }
-                        $this->add($groups, $members, $targets, 'many_to_many', $bank, $journals);
+                        $this->add($groups, $members, $targets, 'many_to_many');
                     }
                 }
             }
@@ -121,10 +134,23 @@ class BankGeneralGrouping
 
     private function pool(array $rows, array $anchor): array
     {
-        $pool = array_filter($rows, fn ($row) => D::cmp($row['signed'], '0') === D::cmp($anchor['signed'], '0')
-            && D::cmp($row['amount'], $anchor['amount']) < 0 && $this->withinDates([$row, $anchor]));
+        $pool = [];
+        $sign = D::cmp($anchor['signed'], '0');
+        foreach ($rows as $row) {
+            if (D::cmp($row['signed'], '0') !== $sign
+                || D::cmp($row['amount'], $anchor['amount']) >= 0 || ! $this->withinDates([$row, $anchor])) {
+                continue;
+            }
+            // One extra eligible row proves truncation. Keep the same first
+            // max_pool rows in ID order and the same incomplete-search guard.
+            if (count($pool) === $this->policy['max_pool']) {
+                $this->complete = false;
+                break;
+            }
+            $pool[] = $row;
+        }
 
-        return $this->limit($pool);
+        return $pool;
     }
 
     private function limit(array $rows): array
@@ -188,7 +214,7 @@ class BankGeneralGrouping
         return $span <= $this->policy['date_tolerance_days'];
     }
 
-    private function add(array &$groups, array $bank, array $gl, string $basis, array $allBank, array $allGl): void
+    private function add(array &$groups, array $bank, array $gl, string $basis): void
     {
         if (! $this->withinDates([...$bank, ...$gl])) {
             return;
@@ -218,14 +244,10 @@ class BankGeneralGrouping
         }
         $direct = false;
         foreach ($bank as $row) {
-            foreach ($allGl as $line) {
-                $direct = $direct || D::cmp($row['signed'], $line['signed']) === 0 && $this->withinDates([$row, $line]);
-            }
+            $direct = $direct || $this->localCompetitor($row, 'gl');
         }
         foreach ($gl as $row) {
-            foreach ($allBank as $line) {
-                $direct = $direct || D::cmp($row['signed'], $line['signed']) === 0 && $this->withinDates([$row, $line]);
-            }
+            $direct = $direct || $this->localCompetitor($row, 'bank');
         }
         foreach ($bank as $row) {
             $direct = $direct || $this->competes($row, 'gl');
@@ -251,6 +273,29 @@ class BankGeneralGrouping
             $groups[$key]['settlement_evidence'] = $sharedReference && $basis !== 'many_to_many' ? 'shared_reference' : 'unique_balance';
             $groups[$key]['allocation_method'] = $basis === 'many_to_many' ? 'canonical_capacity_order' : 'full_components';
         }
+    }
+
+    /** Source dates are ISO posting dates. Only the nearest dates can qualify. */
+    private function localCompetitor(array $row, string $side): bool
+    {
+        $dates = $this->localCompetition[$side][D::of($row['signed'])] ?? [];
+        $low = 0;
+        $high = count($dates);
+        while ($low < $high) {
+            $mid = intdiv($low + $high, 2);
+            if ($dates[$mid] < $row['date']) {
+                $low = $mid + 1;
+            } else {
+                $high = $mid;
+            }
+        }
+        foreach ([$low, $low - 1] as $offset) {
+            if (isset($dates[$offset]) && $this->withinDates([$row, ['date' => $dates[$offset]]])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function competes(array $row, string $side): bool

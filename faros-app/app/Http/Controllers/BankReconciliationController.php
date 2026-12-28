@@ -26,6 +26,45 @@ use Illuminate\Validation\Rule;
 
 class BankReconciliationController extends Controller
 {
+    public function exportTrace(Request $request)
+    {
+        return $this->page($request, config('faros.modules.bank'), 'Bank-to-GL');
+    }
+
+    private function traceExportResponse(Request $request, BankAccount $account, array $analysis, string $format)
+    {
+        app(AuditTrailService::class)->append('reports', 'reports.bank_gl_exported', 'bank_account', $account->id,
+            $request->user()->id, $account->company_id, after: [
+                'environment' => $account->environment, 'source_id' => $account->sap_data_source_id,
+                'counts' => ['rows' => $analysis['trace']['total']],
+                'description' => 'Bank-to-GL '.$format.'; '.implode(' - ', $analysis['comparison']['window']),
+            ]);
+        $export = app(\App\Support\BankGlTraceExport::class);
+        $headers = ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff'];
+        if ($format === 'tsv') {
+            $stream = fopen('php://temp', 'w+');
+            try {
+                $export->write($stream, $analysis['trace'], $account->currency_code, "\t");
+                rewind($stream);
+
+                return response(stream_get_contents($stream), 200, $headers + ['Content-Type' => 'text/tab-separated-values; charset=UTF-8']);
+            } finally {
+                fclose($stream);
+            }
+        }
+        $filename = 'faros-bank-to-gl-'.$account->id.'-'.implode('_', $analysis['comparison']['window']).'.csv';
+
+        return response()->streamDownload(function () use ($export, $analysis, $account) {
+            $stream = fopen('php://output', 'w');
+            try {
+                fwrite($stream, "\xEF\xBB\xBF");
+                $export->write($stream, $analysis['trace'], $account->currency_code);
+            } finally {
+                fclose($stream);
+            }
+        }, $filename, $headers + ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
     public function prepareGlOpening(Request $r)
     {
         $data=$r->validate(['snapshot_id'=>'required|uuid','account_id'=>'required|integer|min:1','balance_date'=>'nullable|date_format:Y-m-d|before_or_equal:today']);
@@ -257,6 +296,8 @@ class BankReconciliationController extends Controller
         }
         $f = $r->validate(['environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
         $bankToGl = $tab === 'Bank-to-GL';
+        $traceExport = $bankToGl && $r->routeIs('bank.gl-trace.export')
+            ? $r->validate(['format' => ['required', Rule::in(['csv', 'tsv'])]])['format'] : null;
         if ($tab === 'Matching' || $bankToGl) {
             $f += \App\Http\BankMatchingPeriod::filters($r);
             if (isset($f['period_end'])) {
@@ -268,6 +309,10 @@ class BankReconciliationController extends Controller
         $account = isset($f['account_id']) ? $accounts->firstWhere('id', (int) $f['account_id']) : $accounts->first();
         if (isset($f['account_id']) && ! $account) {
             abort(404);
+        }
+        if ($traceExport) {
+            abort_unless($account, 409, 'Pilih rekening dengan bukti Bank-to-GL sebelum mengekspor.');
+            $access->authorize($r->user(), 'reports.export', $account->company_id);
         }
         $snapshotScope = $account ? SapSnapshot::where('sap_data_source_id', $account->sap_data_source_id)
             ->where('company_id', $account->company_id)->where('environment', $environment) : null;
@@ -403,7 +448,7 @@ class BankReconciliationController extends Controller
                             'trace_flow' => $pages['gl_trace_flow'] ?? null,
                             'trace_status' => $pages['gl_trace_status'] ?? null,
                             'trace_search' => $pages['gl_trace_search'] ?? null,
-                        ], deferBuild: $deferDisplay, periodStart: $bankGlRange[0] ?? null,
+                        ], deferBuild: $deferDisplay, periodStart: $bankGlRange[0] ?? null, exportTrace: $traceExport !== null,
                     );
                     $comparison=$bankGlAnalysis['comparison']??null;
                 } elseif (config('v2.matching_workbench') && config('v2.matching') && $tab === 'Matching') {
@@ -439,6 +484,14 @@ class BankReconciliationController extends Controller
                     $evidence = null;
                 }
             }
+        }
+        if ($traceExport) {
+            abort_unless($bankGlAnalysis && ! $bankGlPending && ! $error
+                && ! ($bankGlAnalysis['refreshing'] ?? false)
+                && ! in_array($bankGlAnalysis['trace']['state'] ?? null, ['pending', 'unavailable'], true),
+                409, 'Bukti Bank-to-GL belum siap diekspor. Tunggu rincian jurnal selesai dimuat, lalu coba lagi.');
+
+            return $this->traceExportResponse($r, $account, $bankGlAnalysis, $traceExport);
         }
         if ($bankGlPending && $r->header('X-Faros-Bank-GL') === '1') {
             return response()->noContent(headers: ['Cache-Control' => 'private, no-store']);

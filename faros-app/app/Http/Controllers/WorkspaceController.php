@@ -93,6 +93,7 @@ class WorkspaceController extends Controller
             'bank' => app(BankReconciliationController::class)->page($request, $definition, $tab),
             'ar' => app(ArWorkspaceController::class)->page($request, $definition, $tab),
             'ap' => app(ApWorkspaceController::class)->page($request, $definition, $tab),
+            'closing' => app(ManagementReportController::class)->closing($request),
             'working-capital' => app(WorkingCapitalController::class)->page($request, $definition, $tab),
             'sap' => app(SapController::class)->page($request, $definition, $tab),
             'administration' => app(AdministrationController::class)->page($request, $definition, $tab),

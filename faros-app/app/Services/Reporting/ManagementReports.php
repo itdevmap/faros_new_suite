@@ -71,6 +71,14 @@ class ManagementReports
         } else {
             app(ReportRegistry::class)->authorize($u, $kind, $p['company_ids']);
         }
+        $sourceId = Validator::make($input, ['source_id' => ['nullable', 'integer', 'min:1']])->validate()['source_id'] ?? null;
+        if ($sourceId !== null) {
+            $source = SapDataSource::findOrFail($sourceId);
+            if (!in_array($source->company_id, $p['company_ids'], true) || $source->environment !== $p['environment'] || !$source->is_active) {
+                throw new DomainException('REPORT_SOURCE_SCOPE');
+            }
+            $p['source_id'] = (int) $sourceId;
+        }
 
         return $p;
     }
@@ -303,7 +311,12 @@ class ManagementReports
         $accessMembers = array_values(array_unique($accessMembers));
         sort($accessMembers);
 
-        return ['access_company_ids' => $accessMembers, 'version' => 'MGMT10.1', 'parameters' => $p, 'captured_at' => $captured->format('Y-m-d H:i:s.u'), 'scope_note' => 'Active same-currency bank accounts and selected AR/AP control per active source only; no statutory/global closing certification. Workflow/capture state is current, financial cutoff is explicit.', 'companies' => $companies, 'banks' => $banks, 'documents' => $documents, 'exceptions' => $exceptions, 'sla' => $sla, 'totals' => $totals, 'ready_companies' => count(array_filter($companies, fn ($c) => $c['status'] === 'READY_IN_SELECTED_SCOPE'))];
+        $result = ['access_company_ids' => $accessMembers, 'version' => 'MGMT10.1', 'parameters' => $p, 'captured_at' => $captured->format('Y-m-d H:i:s.u'), 'scope_note' => 'Active same-currency bank accounts and selected AR/AP control per active source only; no statutory/global closing certification. Workflow/capture state is current, financial cutoff is explicit.', 'companies' => $companies, 'banks' => $banks, 'documents' => $documents, 'exceptions' => $exceptions, 'sla' => $sla, 'totals' => $totals, 'ready_companies' => count(array_filter($companies, fn ($c) => $c['status'] === 'READY_IN_SELECTED_SCOPE'))];
+        if ($kind === null) {
+            $result['operational_findings'] = app(OperationalFindings::class)->read($u, $p, report: $result);
+        }
+
+        return $result;
     }
 
     /** Signed local workflow activity; no SAP payload scan or full report calculation. */
@@ -327,21 +340,29 @@ class ManagementReports
         if ($cases->count() > 1000) {
             throw new DomainException('REPORT_WORKFLOW_LIMIT');
         }
-        foreach ($cases as $case) {
-            $this->caseProof($case);
+        $authorizedMembers = [];
+        foreach ($cases->chunk(50) as $batch) {
+            $histories = AuditEvent::whereIn('entity_id', $batch->modelKeys())
+                ->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.approved', 'recon.returned'])
+                ->orderBy('sequence')->get()->groupBy('entity_id');
+        foreach ($batch as $case) {
+            $events = $histories->get($case->id, collect());
+            $this->caseProof($case, $events->last());
             $payload = $case->payload;
             foreach ($payload['company_ids'] ?? [$case->company_id] as $member) {
-                if ($kind === null) {
-                    $this->scope($u, [(int) $member]);
-                } else {
-                    app(ReportRegistry::class)->authorize($u, $kind, [(int) $member]);
+                if (! isset($authorizedMembers[(int) $member])) {
+                    if ($kind === null) {
+                        $this->scope($u, [(int) $member]);
+                    } else {
+                        app(ReportRegistry::class)->authorize($u, $kind, [(int) $member]);
+                    }
+                    $authorizedMembers[(int) $member] = true;
                 }
                 $accessMembers[] = (int) $member;
             }
-            $events = AuditEvent::where('entity_id', $case->id)->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.approved', 'recon.returned'])->orderBy('sequence')->get();
             $timestamps = [];
             foreach ($events as $e) {
-                if (! app(AuditTrailService::class)->authenticate($e->id)) {
+                if (! app(AuditTrailService::class)->authenticateRecord($e->getRawOriginal())) {
                     throw new DomainException('REPORT_WORKFLOW_INTEGRITY');
                 }$timestamps[substr($e->action, 6)] = $e->occurred_at;
             }
@@ -353,14 +374,15 @@ class ManagementReports
                 $exceptions[] = ['company_id' => $case->company_id, 'module' => $case->module, 'entity_id' => $case->id, 'reason' => 'WORKFLOW_'.strtoupper($case->status)];
             }
         }
+        }
         return [$sla, $exceptions, $accessMembers];
     }
 
-    private function caseProof(ReconciliationCase $c): void
+    private function caseProof(ReconciliationCase $c, ?AuditEvent $last = null): void
     {
         app(ReconciliationWorkflow::class)->integrity($c);
-        $last = AuditEvent::where('entity_id', $c->id)->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.returned', 'recon.approved'])->orderByDesc('sequence')->first();
-        if (! $last || ! app(AuditTrailService::class)->authenticate($last->id) || $last->company_id !== $c->company_id) {
+        $last ??= AuditEvent::where('entity_id', $c->id)->whereIn('action', ['recon.created', 'recon.submitted', 'recon.reviewed', 'recon.returned', 'recon.approved'])->orderByDesc('sequence')->first();
+        if (! $last || ! app(AuditTrailService::class)->authenticateRecord($last->getRawOriginal()) || $last->company_id !== $c->company_id) {
             throw new DomainException('REPORT_WORKFLOW_INTEGRITY');
         }
     }
@@ -440,7 +462,27 @@ class ManagementReports
             $row = [$c['company_id'], $c['company_code'], $p['parameters']['currency'], $p['parameters']['cutoff'], $c['status'], $c['bank_balance'] ?? 'UNKNOWN', $c['ar_open'] ?? 'UNKNOWN', $c['ap_open'] ?? 'UNKNOWN', $c['exceptions']];
             $row = array_map(fn ($v) => preg_match('/^[\s]*[=+\-@\t\r]/u', (string) $v) ? "'".$v : (string) $v, $row);
             fputcsv($f, $row, ';', escape: '');
-        }rewind($f);
+        }
+        if (isset($p['closing'])) {
+            fputcsv($f, ['closing_internal', 'actor', 'captured_at_utc', 'notes', 'evidence_fingerprint'], ';', escape: '');
+            $status = ($p['closing']['record_type'] ?? 'closed') === 'closed' ? 'INTERNAL_PERIOD_CLOSED'
+                : (!empty($p['closing']['ready']) ? 'CHECKED_READY' : 'CHECKED_INCOMPLETE');
+            $values = [$status, $p['closing']['actor_name'], $p['captured_at'], $p['closing']['notes'], $p['closing']['fingerprint']];
+            fputcsv($f, array_map(fn ($value) => preg_match('/^[\s]*[=+\-@\t\r]/u', (string) $value) ? "'".$value : (string) $value, $values), ';', escape: '');
+        }
+        if (isset($p['operational_findings'])) {
+            fputcsv($f, ['section', 'company_id', 'module', 'source_id', 'control_accounts', 'documents', 'invoice_outstanding', 'open_invoices', 'reason'], ';', escape: '');
+            foreach ($p['operational_findings']['documents'] as $document) {
+                $row = ['invoice_analysis', $document['company_id'], $document['module'], $document['source_id'], implode(' | ', $document['controls']),
+                    $document['documents'] ?? 'UNKNOWN', $document['open_amount'] ?? 'UNKNOWN', $document['open_count'], $document['reason'] ?? ''];
+                fputcsv($f, array_map(fn ($value) => preg_match('/^[\s]*[=+\-@\t\r]/u', (string) $value) ? "'".$value : (string) $value, $row), ';', escape: '');
+            }
+            foreach ($p['operational_findings']['exceptions'] as $finding) {
+                $row = ['follow_up', $finding['company_id'], $finding['module'], $finding['source_id'] ?? '', '', '', '', $finding['count'] ?? '', $finding['reason']];
+                fputcsv($f, array_map(fn ($value) => preg_match('/^[\s]*[=+\-@\t\r]/u', (string) $value) ? "'".$value : (string) $value, $row), ';', escape: '');
+            }
+        }
+        rewind($f);
         $out = stream_get_contents($f);
         fclose($f);
 

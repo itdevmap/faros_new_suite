@@ -46,7 +46,8 @@ $opsAllowed = app(\App\Services\AccessControl::class)->allows(auth()->user(),'ad
 @if($isSap)<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/sap-v3.css') }}">@endif
 @if($isWc)<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/wc-operations.css') }}">@endif
 @if(!$isFinanceDashboard || $isV2Dashboard)<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/operations-v3.css') }}">@endif
-@if(($isManagement || request()->routeIs('management.show')) && !$isFinanceDashboard)<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/management-reports.css') }}">@endif
+@if(($isManagement || request()->routeIs('management.show')) && !$isFinanceDashboard && $layoutModule !== 'closing')<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/management-reports.css') }}">@endif
+@if($layoutModule === 'closing')<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/closing-workspace.css') }}">@endif
 @if(!$isFinanceDashboard)<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/workspace-parity.css') }}">@endif
 @if($isFinanceDashboard)<link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/premium-dashboard.css') }}">@endif
 <link rel="stylesheet" href="{{ \App\Support\FrontendAsset::url('css/canonical-pages.css') }}">
