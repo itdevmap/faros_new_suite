@@ -31,6 +31,7 @@ Artisan::command('faros:intake:work {--once} {--stop-when-empty} {--runtime-key=
 
         return 0;
     }
+    if(\App\Support\RuntimePause::paused($path)){flock($lock,LOCK_UN);fclose($lock);return 0;}
     if (is_file($path.'.stop')) {
         if($this->option('supervised')){flock($lock,LOCK_UN);fclose($lock);return 0;}
         unlink($path.'.stop');
@@ -39,7 +40,7 @@ Artisan::command('faros:intake:work {--once} {--stop-when-empty} {--runtime-key=
     DB::listen(static fn()=>$runtime->keepAlive());
     Queue::looping(function () use ($pulse, $path) {
         $pulse();
-        if (is_file($path.'.stop')) {
+        if (\App\Support\RuntimePause::paused($path) || is_file($path.'.stop')) {
             app('queue.worker')->shouldQuit = true;
 
             return false;

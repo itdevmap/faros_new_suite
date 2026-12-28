@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\GlobalSourceContext;
 use App\Services\TestDatabaseGuard;
+use Illuminate\Foundation\Console\ServeCommand;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -18,6 +19,16 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        if (PHP_OS_FAMILY === 'Windows' && $this->app->runningInConsole()) {
+            // Reloadable artisan serve filters the child environment. Symfony's
+            // Windows process pipes need the user's writable temporary directory.
+            ServeCommand::$passthroughVariables = array_values(array_unique([
+                ...ServeCommand::$passthroughVariables,
+                'TEMP',
+                'TMP',
+            ]));
+        }
+
         $this->app->scoped(\App\Services\EvidencePayloadStore::class);
         $this->app->scoped(\App\Services\Reconciliation\ArMatchedReviewEvidence::class);
         $this->app->scoped(\App\Services\Reconciliation\BankDisplayReadScope::class);

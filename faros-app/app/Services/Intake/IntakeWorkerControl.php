@@ -16,6 +16,7 @@ class IntakeWorkerControl
         $runtime = app(IntakeRuntime::class);
         $worker = $runtime->worker();
         $state = $worker['state'];
+        if (\App\Support\RuntimePause::paused($runtime->path())) { $state = ($worker['locked'] || $worker['supervised']) ? 'stopping' : 'paused'; }
         if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600 || app()->configurationIsCached()) {
             $state = 'unavailable';
         } elseif ($state === 'stopped' && $this->starting($runtime)) {
@@ -24,7 +25,7 @@ class IntakeWorkerControl
 
         $data=$this->present($state);
         $data['supervised']=$worker['supervised'];
-        $data['can_start']=in_array($state,['stopped','running'],true) && !$worker['supervised'];
+        $data['can_start']=in_array($state,['stopped','running'],true) && !$worker['supervised'] && !\App\Support\RuntimePause::paused($runtime->path());
         if(!$runtime->scanner()['ready']){$data['can_start']=false;$data['message']='Scanner belum siap. Periksa antivirus sebelum mengaktifkan worker.';}
         return $data;
     }
@@ -43,6 +44,7 @@ class IntakeWorkerControl
 
     private function startAccepted(?User $actor): array
     {
+        if (\App\Support\RuntimePause::paused(app(IntakeRuntime::class)->path())) { return $this->present('paused'); }
         app(ScannerHealth::class)->assertReady();
         $runtime = app(IntakeRuntime::class);
         $mutex = @fopen($runtime->path().'.launch.lock', 'c+');
@@ -112,10 +114,11 @@ class IntakeWorkerControl
             'running' => $state === 'running',
             'can_start' => $state === 'stopped',
             'label' => match ($state) {
-                'running' => 'Aktif', 'starting' => 'Sedang diaktifkan', 'restarting'=>'Pemulihan otomatis', 'stopping'=>'Sedang dihentikan',
+                'paused' => 'Dinonaktifkan administrator', 'running' => 'Aktif', 'starting' => 'Sedang diaktifkan', 'restarting'=>'Pemulihan otomatis', 'stopping'=>'Sedang dihentikan',
                 'unresponsive' => 'Perlu pemeriksaan', 'unavailable' => 'Belum siap', default => 'Tidak aktif',
             },
             'message' => match ($state) {
+                'paused' => 'Aktifkan kembali melalui panel Worker & Scheduler. Antrean tetap tersimpan.',
                 'running' => 'Worker siap memproses antrean scan dan parsing rekening koran.',
                 'starting' => 'Permintaan aktivasi diterima. Menunggu worker terhubung.',
                 'restarting'=>'Penjaga aktif; worker sedang dihidupkan kembali. Antrean tetap tersimpan.',

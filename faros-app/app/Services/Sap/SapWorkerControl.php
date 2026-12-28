@@ -22,6 +22,7 @@ class SapWorkerControl
             $state = 'starting';
         }
 
+        if (\App\Support\RuntimePause::paused($runtime->path())) { $state = ($worker['running'] || ($worker['locked'] ?? false)) ? 'stopping' : 'paused'; }
         $result=$this->present($state);
         $actor=\Illuminate\Support\Facades\Auth::user();
         if($actor&&app(AccessControl::class)->allows($actor,'sap.connection.manage')){
@@ -102,10 +103,11 @@ class SapWorkerControl
             'running' => $state === 'running',
             'can_start' => $state === 'stopped',
             'label' => match ($state) {
-                'running' => 'Aktif', 'starting' => 'Sedang diaktifkan',
+                'paused' => 'Dinonaktifkan administrator', 'running' => 'Aktif', 'starting' => 'Sedang diaktifkan',
                 'unresponsive' => 'Perlu pemeriksaan', 'unavailable' => 'Belum siap', default => 'Tidak aktif',
             },
             'message' => match ($state) {
+                'paused' => 'Aktifkan kembali melalui panel Worker & Scheduler. Antrean tetap tersimpan.',
                 'running' => 'Worker siap memproses antrean sinkronisasi SAP.',
                 'starting' => 'Permintaan aktivasi diterima. Menunggu worker terhubung.',
                 'unresponsive' => 'Proses masih terkunci tetapi statusnya tidak diperbarui. Hubungi administrator untuk pemeriksaan.',

@@ -24,6 +24,11 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
 });
 Route::middleware(['auth', 'active'])->group(function () {
+    Route::get('/system/processes', [\App\Http\Controllers\RuntimeProcessController::class, 'status'])
+        ->middleware('throttle:60,1')->name('runtime.processes.status');
+    Route::post('/system/processes/{process}/{action}', [\App\Http\Controllers\RuntimeProcessController::class, 'change'])
+        ->whereIn('process', ['intake', 'sap', 'reconciliation', 'closing', 'scheduler'])->whereIn('action', ['start', 'stop'])
+        ->middleware('throttle:20,1')->name('runtime.processes.change');
     Route::get('/context', [GlobalSourceController::class, 'index'])->name('context.index');
     Route::post('/context/source', [GlobalSourceController::class, 'update'])->name('context.update');
     Route::post('/logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');

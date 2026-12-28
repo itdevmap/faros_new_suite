@@ -101,7 +101,7 @@ class SnapshotEvidence
         // and aggregate memory guards using the original plaintext size plus
         // conservative ciphertext/JSON overhead for compressed versions.
         $size="CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(evidence_payload_size.plain_bytes * 2 + 512,2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END";
-        $sizes=(clone $rowQuery)->leftJoin('evidence_payload_versions as evidence_payload_size',function($join){
+        $sizes=$financial && $includeClosing ? app(\App\Services\Closing\ClosingPayloadSizes::class)->read($rowQuery) : (clone $rowQuery)->leftJoin('evidence_payload_versions as evidence_payload_size',function($join){
             $join->on('evidence_payload_size.id','=',\Illuminate\Support\Facades\DB::raw('SUBSTRING(sap_snapshot_rows.payload,12)'));
         })->selectRaw("sap_snapshot_rows.object_type, SUM($size) AS encrypted_bytes, MAX($size) AS largest, MAX(CASE WHEN sap_snapshot_rows.payload LIKE 'FAROS:EPV1:%' THEN COALESCE(OCTET_LENGTH(evidence_payload_size.payload),2147483647) ELSE OCTET_LENGTH(sap_snapshot_rows.payload) END) AS stored_largest")
             ->groupBy('sap_snapshot_rows.object_type')->toBase()->get()->keyBy('object_type');

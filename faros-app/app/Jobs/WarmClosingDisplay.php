@@ -15,7 +15,7 @@ class WarmClosingDisplay implements ShouldBeUnique, ShouldQueue
 
     public int $tries = 1;
 
-    public int $timeout = 540;
+    public int $timeout = 0;
 
     public int $uniqueFor = 600;
 

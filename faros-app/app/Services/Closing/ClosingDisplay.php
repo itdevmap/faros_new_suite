@@ -9,7 +9,7 @@ use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
 use App\Services\Reconciliation\BankDisplayReadScope;
-use App\Services\Reconciliation\DisplayRuntime;
+use App\Services\Reconciliation\ClosingRuntime;
 use App\Services\Reporting\DashboardVersionGuards;
 use DomainException;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -126,6 +126,7 @@ class ClosingDisplay
         $parts['publication_preparation'] = hash_file('sha256', __DIR__.'/ClosingPublicationPreparation.php');
         $parts['preparation_job'] = hash_file('sha256', app_path('Jobs/PrepareClosingPublication.php'));
         $parts['read_generation'] = hash_file('sha256', __DIR__.'/ClosingReadGeneration.php');
+        $parts['payload_sizes'] = hash_file('sha256', __DIR__.'/ClosingPayloadSizes.php');
         $parts['trend_accounts'] = hash_file('sha256', __DIR__.'/ClosingTrendAccounts.php');
         $parts['trend_series'] = hash_file('sha256', __DIR__.'/ClosingTrendSeries.php');
         $parts['cash_detail_projection'] = hash_file('sha256', __DIR__.'/ClosingCashDetailProjection.php');
@@ -141,12 +142,69 @@ class ClosingDisplay
         return hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR));
     }
 
+    private function pendingKey(User $actor, array $input, array $scope): string
+    {
+        return 'faros:closing:pending:'.hash('sha256', json_encode([$actor->id, $this->canonicalInput($input),
+            array_intersect_key($scope, array_flip(['ids', 'environment', 'source_id'])),
+            [app()->environment(), config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database')]], JSON_THROW_ON_ERROR));
+    }
+
+    protected function rememberPending(User $actor, array $input, array $scope, string $version): void
+    {
+        $key = $this->pendingKey($actor, $input, $scope);
+        Cache::store('file')->put($key, Crypt::encryptString(json_encode(['key' => $key, 'version' => $version, 'at' => time()], JSON_THROW_ON_ERROR)), 60);
+    }
+
+    /** Scheduling hints only. READY/FAILED responses still require the full fresh read. */
+    public function poll(User $actor, array $input, array $scope): array
+    {
+        app(ClosingAccess::class)->authorize($actor, $input['tab'], $scope['ids']);
+        $key = $this->pendingKey($actor, $input, $scope);
+        $cache = Cache::store('file');
+        $raw = $cache->get($key);
+        if (is_string($raw)) {
+            try {
+                $hint = json_decode(Crypt::decryptString($raw), true, flags: JSON_THROW_ON_ERROR);
+                if (($hint['key'] ?? null) === $key && ($hint['at'] ?? 0) <= time() && ($hint['at'] ?? 0) >= time() - 60
+                    && preg_match('/^[a-f0-9]{64}$/D', $hint['version'] ?? '')) {
+                    $displayKey = 'faros:closing:display:'.$hint['version'];
+                    if (! $cache->has($displayKey)) {
+                        return ['status' => 'PREPARING', 'value' => null] + $this->progress($displayKey);
+                    }
+                }
+            } catch (DecryptException|\JsonException) {
+                // Disposable hint corruption never bypasses a fresh source read.
+            }
+        }
+
+        return $this->read($actor, $input, $scope);
+    }
+
     public function read(User $actor, array $input, array $scope, string $kind = 'report', array $filter = [], bool $prepare = false, ?string $expected = null): array
     {
         $input = $this->canonicalInput($input);
         app(ClosingAccess::class)->authorize($actor, $input['tab'], $scope['ids'], $kind !== 'report');
         if (! config('closing.async_display')) {
             return $this->present(['status' => 'READY', 'value' => $this->calculate($input, $scope, $kind, $filter)], $input, $kind);
+        }
+        // Source preparation is advisory, independently authenticated work. Do
+        // not scan the entire report's generation history after every small
+        // preparation batch. No financial value can leave this pending path.
+        if ($prepare && $expected !== null && config('closing.publication_preparation', true)) {
+            try {
+                $progress = $this->preparePublications($actor, $input, $scope, $kind, $filter, $expected);
+                if ($progress !== null) {
+                    Cache::store('file')->put('faros:closing:display:'.$expected.':progress', Crypt::encryptString(json_encode($progress, JSON_THROW_ON_ERROR)), 900);
+
+                    return ['status' => 'PREPARING', 'value' => null] + $progress;
+                }
+            } catch (\Throwable $error) {
+                if ($error instanceof DomainException && $error->getMessage() === 'QUEUE_LEASE_LOST') {
+                    throw $error;
+                }
+                // Re-enter the canonical versioned failure path below. An
+                // advisory preflight failure must not create an endless wait.
+            }
         }
         // Only the short metadata read shares this transaction/memo. No source
         // payload scan, queue preparation or financial calculation is held here.
@@ -192,20 +250,22 @@ class ClosingDisplay
                 return ['status' => 'WORKER_REQUIRED', 'value' => null];
             }
             WarmClosingDisplay::dispatch($actor->id, $input, array_intersect_key($scope, array_flip(['ids', 'environment', 'source_id'])), $kind, $filter, $version)
-                ->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
-            app(DisplayRuntime::class)->ensure();
+                ->onQueue(config('closing.queue', 'closing_display'))->afterCommit();
+            app(ClosingRuntime::class)->ensure();
+            if ($kind === 'report') {
+                $this->rememberPending($actor, $input, $scope, $version);
+            }
 
             return ['status' => 'PREPARING', 'value' => null] + $this->progress($key);
         }
-        $lock = $cache->lock($key.':build', 570);
-        if (! $lock->get()) {
+        $lock = new ClosingWorkLock;
+        if (! $lock->acquire($key.':build')) {
             return ['status' => 'PREPARING', 'value' => null];
         }
         $previousPreparation = self::$preparation;
-        $started = $lastCheck = $this->ticks();
-        self::$preparation = function () use ($actor, $input, $scope, $kind, $filter, $version, $started, &$lastCheck): void {
+        $lastCheck = $this->ticks();
+        self::$preparation = function () use ($actor, $input, $scope, $kind, $filter, $version, &$lastCheck): void {
             $now = $this->ticks();
-            if ($now - $started > 480) { throw new DomainException('CLOSING_PREPARATION_TIMEOUT'); }
             if ($now - $lastCheck < 30) { return; }
             $lastCheck = $now;
             if (! hash_equals($version, $this->version($actor, $input, $scope, $kind, $filter))) {
@@ -245,6 +305,16 @@ class ClosingDisplay
                 throw $e;
             }
             $code = $e instanceof DomainException && preg_match('/^[A-Z0-9_]{1,80}$/D', $e->getMessage()) ? $e->getMessage() : 'CLOSING_PREPARATION_FAILED';
+            // Preserve a diagnostic without logging financial bindings, payloads
+            // or exception messages containing SQL/credentials.
+            \Illuminate\Support\Facades\Log::error('closing.preparation_failed', [
+                'reason_code' => $code,
+                'exception_class' => $e::class,
+                'file' => basename($e->getFile()),
+                'line' => $e->getLine(),
+                'sqlstate' => $e instanceof \Illuminate\Database\QueryException ? ($e->errorInfo[0] ?? null) : null,
+                'driver_code' => $e instanceof \Illuminate\Database\QueryException ? ($e->errorInfo[1] ?? null) : null,
+            ]);
             $failed = ['version' => $version, 'status' => 'FAILED', 'value' => null, 'verified_at' => time(), 'code' => $code];
             $cache->put($key, Crypt::encryptString(json_encode($failed)), 60);
             app(AuditTrailService::class)->append('closing', 'closing.display_failed', 'closing_report', actorId: $actor->id, after: ['checksum' => $version, 'reason_code' => $code]);
@@ -282,7 +352,7 @@ class ClosingDisplay
         return [];
     }
 
-    private function preparePublications(User $actor, array $input, array $scope, string $kind, array $filter, string $version): ?array
+    protected function preparePublications(User $actor, array $input, array $scope, string $kind, array $filter, string $version): ?array
     {
         [$total, $ready, $pending] = app(BankDisplayReadScope::class)->run(function () use ($scope, $input): array {
             $total = $ready = 0; $pending = [];
@@ -312,7 +382,7 @@ class ClosingDisplay
             unset($tasks);
         }
         \App\Jobs\PrepareClosingPublication::dispatch($actor->id, ['batch' => $batch], $input, array_intersect_key($scope, array_flip(['ids', 'environment', 'source_id'])), $kind, $filter, $version)
-            ->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
+            ->onQueue(config('closing.queue', 'closing_display'))->afterCommit();
 
         return ['phase' => 'SOURCE_PREPARATION', 'progress' => ['ready' => $ready, 'total' => $total]];
     }

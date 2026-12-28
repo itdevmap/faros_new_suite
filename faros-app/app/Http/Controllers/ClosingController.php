@@ -21,10 +21,19 @@ use Illuminate\Validation\ValidationException;
 
 class ClosingController extends Controller
 {
-    private function prepare(Request $r, bool $detail = false): array
+    private function prepare(Request $r, bool $detail = false, bool $status = false): array
     {
+        // Report preparation runs asynchronously; metadata reads must not be
+        // terminated by the web PHP default while the database is busy.
+        if (function_exists('set_time_limit')) {
+            set_time_limit(0);
+        }
+
         $access = app(ClosingAccess::class);
-        $tabs = array_filter(ClosingAccess::TABS, fn ($label, $key) => (bool) $access->companies($r->user(), $key), ARRAY_FILTER_USE_BOTH);
+        $statusOnly = $status && $r->filled('tab') && $r->filled('currency') && $r->filled('end_month');
+        // Status supplies the exact selected tab. Scope below freshly enforces
+        // that tab's rights; unrelated tab/catalog choices need not be rebuilt.
+        $tabs = $statusOnly ? ClosingAccess::TABS : array_filter(ClosingAccess::TABS, fn ($label, $key) => (bool) $access->companies($r->user(), $key), ARRAY_FILTER_USE_BOTH);
         if (! $tabs) {
             app(AccessControl::class)->authorize($r->user(), 'closing.view');
             abort(403);
@@ -65,7 +74,7 @@ class ClosingController extends Controller
         // verifies it against authenticated facts before cache access. Building
         // a second UI dropdown catalog here needlessly decrypted every source's
         // facts again; only the report/default-currency path needs that catalog.
-        $currencySources = $detail && isset($v['currency']) ? []
+        $currencySources = ($detail || $statusOnly) && isset($v['currency']) ? []
             : SapDataSource::whereIn('company_id', $scope['ids'])->where('environment', $scope['environment'])->where('is_active', true)->get();
         foreach ($currencySources as $source) {
             try {
@@ -127,8 +136,8 @@ class ClosingController extends Controller
 
     public function status(Request $r)
     {
-        $state = $this->prepare($r);
-        $display = app(ClosingDisplay::class)->read($r->user(), $state['input'], $state['scope']);
+        $state = $this->prepare($r, status: true);
+        $display = app(ClosingDisplay::class)->poll($r->user(), $state['input'], $state['scope']);
 
         return response()->json(['status' => $display['status'], 'code' => $display['code'] ?? null, 'phase' => $display['phase'] ?? null, 'progress' => $display['progress'] ?? null])->header('Cache-Control', 'private, no-store');
     }

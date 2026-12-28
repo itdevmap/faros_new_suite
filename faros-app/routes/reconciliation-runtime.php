@@ -37,13 +37,14 @@ Artisan::command('faros:reconciliation:health', function () {
     $state=['worker'=>app(\App\Services\Reconciliation\ReconciliationRuntime::class)->worker(),'enabled'=>(bool)config('v2.matching'),'batch_enabled'=>(bool)config('v2.batch_actions'),'connection'=>config('queue.default'),'retry_after'=>config('queue.connections.database.retry_after')];
     $this->line(json_encode($state));return $state['connection']==='database'&&$state['retry_after']>600?0:1;
 });
-Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--display-only} {--dashboard-only}', function () {
+Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--display-only} {--dashboard-only} {--closing-only}', function () {
     if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600) {
         $this->error('Database queue with retry_after > 600 required.');
 
         return 1;
     }
-    if($this->option('dashboard-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DashboardRuntime::class));
+    if($this->option('closing-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\ClosingRuntime::class));
+    elseif($this->option('dashboard-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DashboardRuntime::class));
     elseif($this->option('display-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DisplayRuntime::class));
     if(app(\App\Services\Reconciliation\ReconciliationRuntime::class) instanceof \App\Services\Reconciliation\DisplayRuntime)app(\App\Services\Reconciliation\ReconciliationRuntime::class)->prepareCapacity();
     $path = app(\App\Services\Reconciliation\ReconciliationRuntime::class)->path();
@@ -53,6 +54,7 @@ Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--disp
 
         return 0;
     }
+    if(\App\Support\RuntimePause::paused($path)){flock($lock,LOCK_UN);fclose($lock);return 0;}
     if (is_file($path.'.stop')) {
         unlink($path.'.stop');
     }
@@ -62,7 +64,7 @@ Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--disp
     app()->instance('faros.reconciliation.pulse',$pulse);
     Queue::looping(function () use ($pulse, $path) {
         $pulse();
-        if (is_file($path.'.stop')) {
+        if (\App\Support\RuntimePause::paused($path) || is_file($path.'.stop')) {
             app('queue.worker')->shouldQuit = true;
 
             return false;
@@ -74,7 +76,7 @@ Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--disp
     try {
         $pulse();
 
-        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => $this->option('dashboard-only')?config('v2.dashboard_queue','reconciliation_dashboard'):($this->option('display-only')?config('v2.display_queue','reconciliation_display'):'bank_matching,reconciliation_batches'), '--max-jobs'=>($this->option('display-only')||$this->option('dashboard-only'))?1:0, '--memory' => 384, '--max-time'=>3600, '--sleep' => 2, '--tries' => 1, '--timeout' => 600,
+        return Artisan::call('queue:work', ['connection' => 'database', '--queue' => $this->option('closing-only')?config('closing.queue','closing_display'):($this->option('dashboard-only')?config('v2.dashboard_queue','reconciliation_dashboard'):($this->option('display-only')?implode(',',array_unique([config('closing.queue','closing_display'),config('v2.display_queue','reconciliation_display')])):'bank_matching,reconciliation_batches')), '--max-jobs'=>($this->option('display-only')||$this->option('dashboard-only'))?1:0, '--memory' => 384, '--max-time'=>3600, '--sleep' => $this->option('closing-only')?1:2, '--tries' => 1, '--timeout' => $this->option('closing-only')?0:600,
             '--once' => (bool) $this->option('once'), '--stop-when-empty' => (bool) $this->option('stop-when-empty')], $this->output);
     } finally {
         app()->forgetInstance('faros.reconciliation.pulse');

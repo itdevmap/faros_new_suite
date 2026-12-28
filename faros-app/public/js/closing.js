@@ -102,20 +102,16 @@ export function mountClosing(root = document) {
             const timer = setTimeout(() => { controller.signal.removeEventListener('abort',stop); resolve(); },ms);
             if (controller.signal.aborted) stop(); else controller.signal.addEventListener('abort',stop,{once:true});
         });
-        let polls=0, failures=0, visibleWait=0, lastCheck=Date.now(), lastProgress=-1, progressAt=0, hasProgress=false;
+        let failures=0, visibleWait=0, lastCheck=Date.now(), lastProgress=-1, hasProgress=false;
         while (true) {
             cancelled();
             const now=Date.now();
             if (document.hidden) { lastCheck=now; await wait(1000); continue; }
             visibleWait+=now-lastCheck; lastCheck=now;
-            if (++polls>(hasProgress?150:60) || visibleWait>=(hasProgress?1800000:600000) || (hasProgress&&visibleWait-progressAt>=600000)) {
-                throw new Error('Persiapan belum selesai atau kemajuannya berhenti. Klik Cari untuk memeriksa kembali; periksa layanan worker bila berulang.');
-            }
-            // A request timeout cancels this GET only. The parent belongs to the
-            // selected drawer and is cancelled exclusively by navigation/close.
-            const request=new AbortController(), stop=()=>request.abort(); let timedOut=false, retry=false;
+            // The selected drawer owns cancellation. A busy database must not
+            // turn an active preparation into an elapsed-request failure.
+            const request=new AbortController(), stop=()=>request.abort(); let retry=false;
             controller.signal.addEventListener('abort',stop,{once:true});
-            const timer=setTimeout(()=>{timedOut=true;request.abort();},25000);
             try {
                 const response=await fetch(url+'?'+p,{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:request.signal});
                 cancelled();
@@ -133,14 +129,14 @@ export function mountClosing(root = document) {
                 if (response.status!==202) return data;
                 if (!['PREPARING','SUPERSEDED'].includes(data.status)) throw new Error('Status rincian tidak valid. Muat ulang laporan.');
                 if (data.phase==='SOURCE_PREPARATION' && Number.isInteger(data.progress?.ready) && Number.isInteger(data.progress?.total) && data.progress.ready>=0 && data.progress.total>0 && data.progress.ready<=data.progress.total && data.progress.ready>lastProgress) {
-                    lastProgress=data.progress.ready;progressAt=visibleWait;hasProgress=data.progress.ready>0;
+                    lastProgress=data.progress.ready;hasProgress=data.progress.ready>0;
                 }
                 failures=0;
             } catch (e) {
                 cancelled();
-                if (!timedOut && !retry && !(e instanceof TypeError)) throw e;
+                if (!retry && !(e instanceof TypeError)) throw e;
                 if (++failures>=3) throw new Error('Rincian tidak dapat diperiksa setelah tiga percobaan koneksi. Klik Cari untuk mencoba kembali.');
-            } finally { clearTimeout(timer); controller.signal.removeEventListener('abort',stop); }
+            } finally { controller.signal.removeEventListener('abort',stop); }
             await wait(visibleWait>=120000?15000:5000);
         }
     }
@@ -153,20 +149,19 @@ export function mountClosing(root = document) {
         preparing.dataset.closingPreparationStopped = status;
     }
     if (preparing) {
-        let polls=0, failures=0, visibleWait=0, lastCheck=Date.now(), lastProgress=-1, progressAt=0, hasProgress=false;
+        let failures=0, visibleWait=0, lastCheck=Date.now(), lastProgress=-1, hasProgress=false;
         const poll=async()=>{
             if(!page.isConnected)return;
             const now=Date.now();
             if(document.hidden){lastCheck=now;setTimeout(poll,5000);return;}
             visibleWait+=now-lastCheck;lastCheck=now;
-            // A valid cold preparation can outlive two minutes. Keep observing
-            // the bounded worker window; reduce polling while the read continues.
-            if(++polls>(hasProgress?150:60) || visibleWait>=(hasProgress?1800000:600000) || (hasProgress&&visibleWait-progressAt>=600000)){stopPreparation('Persiapan belum selesai atau kemajuannya berhenti. Gunakan Periksa kembali untuk melihat status terbaru; periksa layanan worker bila berulang.','WAIT_EXCEEDED');return;}
+            // Keep observing active preparation without an elapsed-time or poll
+            // ceiling. Context/error checks and reduced polling still apply.
             if(visibleWait>=120000&&!hasProgress)preparing.querySelector('[data-closing-preparing-message]').textContent='Verifikasi histori SAP masih berlangsung. Hasil akan muncul otomatis setelah selesai; Anda dapat tetap membuka halaman ini.';
-            const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+            const controller=new AbortController();
             try{
-                // One bounded status request per poll. Detail's 202 retry loop
-                // must not hide session redirects or retry a status indefinitely.
+                // Only one status request is active. Keep context/error checks
+                // while allowing slow database metadata reads to finish.
                 const response=await fetch(page.dataset.statusUrl+'?'+params(),{headers:{Accept:'application/json'},credentials:'same-origin',cache:'no-store',signal:controller.signal});
                 if(response.redirected || [401,403,409,419,422].includes(response.status)){
                     stopPreparation('Sesi, pilihan sumber, filter, atau hak akses berubah. Gunakan Periksa kembali dan terapkan ulang sumber yang berwenang.','CONTEXT_CHANGED');return;
@@ -186,14 +181,14 @@ export function mountClosing(root = document) {
                 }
                 if(!['PREPARING','SUPERSEDED'].includes(status.status))throw new Error('STATUS_INVALID');
                 if(status.phase==='SOURCE_PREPARATION' && Number.isInteger(status.progress?.ready) && Number.isInteger(status.progress?.total) && status.progress.ready>=0 && status.progress.total>0 && status.progress.ready<=status.progress.total){
-                    if(status.progress.ready>lastProgress){lastProgress=status.progress.ready;progressAt=visibleWait;hasProgress=status.progress.ready>0;}
+                    if(status.progress.ready>lastProgress){lastProgress=status.progress.ready;hasProgress=status.progress.ready>0;}
                     preparing.querySelector('[data-closing-preparing-message]').textContent='Menyiapkan sumber SAP: '+status.progress.ready+' dari '+status.progress.total+' publikasi selesai dipersiapkan. Hasil akan muncul otomatis setelah pemeriksaan laporan selesai.';
                 }
                 failures=0;
             }catch{
                 if(!page.isConnected)return;
                 if(++failures>=3){stopPreparation('Status laporan tidak dapat diperiksa setelah tiga percobaan. Gunakan Periksa kembali; periksa sesi dan layanan FAROS bila berulang.','STATUS_UNAVAILABLE');return;}
-            }finally{clearTimeout(timer);}
+            }
             setTimeout(poll,visibleWait>=120000?15000:5000);
         };
         setTimeout(poll,5000);

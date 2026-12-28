@@ -28,7 +28,7 @@ $controlTabs = app(\App\Http\Controllers\AdministrationController::class)->allow
 <script src="{{ asset('js/faros.js') }}" defer></script><script src="{{ asset('js/premium.js') }}" defer></script>
 </head><body class="premium-page">
 <a class="skip-link" href="#main-content">Lewati ke konten</a>
-<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ ($dashboard2??false)?' v3-bank-consolidation':'' }}{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ filemtime(public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
+<div id="premium-shell" data-ui-style="shared-v3" class="v3-dashboard{{ ($dashboard2??false)?' v3-bank-consolidation':'' }}{{ $isFinanceDashboard ? ' v3-finance-dashboard' : ' v3-control v3-operations' }}{{ $isV2Dashboard ? ' v3-control v3-operations' : '' }}{{ $isSap ? ' v3-sap' : '' }}" @if($arEnhanced??false) data-ar-premium @endif data-control-v3 data-operations-v3 data-control-module="{{ asset('js/control-v3.js') }}?v={{ hash_file('sha256', public_path('js/control-v3.js')) }}" @if($isSap) data-sap-v3 @endif>
 <link rel="stylesheet" href="{{ asset('css/dashboard-v3.css') }}">
 @if($isStatements)<link rel="stylesheet" href="{{ asset('css/statements-v3.css') }}">@endif
 @if($isBank)<link rel="stylesheet" href="{{ asset('css/bank-v3.css') }}">@endif
@@ -36,7 +36,7 @@ $controlTabs = app(\App\Http\Controllers\AdministrationController::class)->allow
 @if($isAp && !($apEnhanced??false))<link rel="stylesheet" href="{{ asset('css/ap-v3.css') }}">@endif
 @if($isWc)<link rel="stylesheet" href="{{ asset('css/wc-v3.css') }}">@endif
 @if(!$isFinanceDashboard || $isV2Dashboard)<link rel="stylesheet" href="{{ asset('css/control-v3.css') }}">@endif
-@if($isSap)<link rel="stylesheet" href="{{ asset('css/sap-v3.css') }}">@endif
+@if($isSap)<link rel="stylesheet" href="{{ asset('css/sap-v3.css') }}?v={{ hash_file('sha256', public_path('css/sap-v3.css')) }}">@endif
 @if($isWc)<link rel="stylesheet" href="{{ asset('css/wc-operations.css') }}">@endif
 @if(!$isFinanceDashboard || $isV2Dashboard)<link rel="stylesheet" href="{{ asset('css/operations-v3.css') }}">@endif
 @if(($isManagement || request()->routeIs('management.show')) && !$isFinanceDashboard)<link rel="stylesheet" href="{{ asset('css/management-reports.css') }}">@endif

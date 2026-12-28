@@ -11,9 +11,11 @@ class ManagedWorkerLauncher extends SapWorkerLauncher
     {
         if(!in_array(app()->environment(),['local','testing','production'],true)||config('queue.default')!=='database'||config('queue.connections.database.retry_after')<=600){throw new \DomainException('WORKER_CONFIGURATION_INVALID');}
         $service=app(ManagedWorkerSupervisor::class);$runtime=$service->runtime($kind);$path=$runtime->path();
+        if(\App\Support\RuntimePause::paused($path))return ['running'=>false,'state'=>'paused'];
         $mutex=fopen($path.'.ensure.lock','c+');if(!$mutex)throw new \DomainException('WORKER_STORAGE_UNAVAILABLE');
         if(!flock($mutex,LOCK_EX|LOCK_NB)){fclose($mutex);return $service->state($kind);}
         try{
+            if(\App\Support\RuntimePause::paused($path))return ['running'=>false,'state'=>'paused'];
             $supervisor=$service->state($kind);
             if($supervisor['running']||($supervisor['locked']??false))return $supervisor;
             $launch=$path.'.supervisor.launch';

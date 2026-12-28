@@ -21,16 +21,17 @@ class IntakeWorkerSupervisor
     {
         $runtime=app(IntakeRuntime::class);$path=$runtime->path();$lock=fopen($path.'.supervisor.lock','c+');
         if(!$lock||!flock($lock,LOCK_EX|LOCK_NB)){if($lock)fclose($lock);return 0;}
+        if(\App\Support\RuntimePause::paused($path)){flock($lock,LOCK_UN);fclose($lock);return 0;}
         $failures=[];$child=null;
         $pulse=function(string $state)use($path,&$child,&$failures){file_put_contents($path.'.supervisor.json',json_encode([
             'pid'=>getmypid(),'heartbeat'=>time(),'state'=>$state,'child_pid'=>$child?->isRunning()?$child->getPid():null,'failures'=>count($failures)]),LOCK_EX);};
         try {
             $pulse('starting');
-            while(!is_file($path.'.stop')) {
+            while(!\App\Support\RuntimePause::paused($path)&&!is_file($path.'.stop')) {
                 if($runtime->worker()['locked']){$pulse('waiting_existing_worker');$this->pause(1000);continue;}
                 $child=$this->child($runtime);$child->start();
                 do{$pulse('running');$this->pause(500);}while($child->isRunning());
-                if(is_file($path.'.stop'))break;
+                if(\App\Support\RuntimePause::paused($path)||is_file($path.'.stop'))break;
                 $exit=$child->getExitCode();
                 // A crash never replays failed deliveries: the database lease and job guards remain authoritative.
                 $failures=array_values(array_filter($failures,fn($at)=>time()-$at<600));
@@ -41,7 +42,7 @@ class IntakeWorkerSupervisor
                 $pulse($circuit?'failed':'restarting');
                 if($circuit)return 1;
                 $wait=$exit===0?1000:min(16000,1000*(2**count($failures)));
-                for($elapsed=0;$elapsed<$wait&&!is_file($path.'.stop');$elapsed+=500){$pulse('restarting');$this->pause(500);}
+                for($elapsed=0;$elapsed<$wait&&!\App\Support\RuntimePause::paused($path)&&!is_file($path.'.stop');$elapsed+=500){$pulse('restarting');$this->pause(500);}
             }
             $pulse('stopped');return 0;
         } finally {

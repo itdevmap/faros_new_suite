@@ -26,3 +26,8 @@ Database rollback: never drop populated immutable snapshots/audit. Dedicated mig
 
 
 Bank GL opening evidence (22 November2026): partial JournalEntries+COA sync now queues missing bank opening preparation where permitted. Existing snapshots use Bank-to-GL action. See [BANK_GL_BALANCE_SYNC.md](BANK_GL_BALANCE_SYNC.md) for Windows queue, resume, retry and private-evidence backup. Normal366day sync bound and Production gate retained.
+
+
+## Kontrol worker dan Scheduler ? 28 Desember 2026
+
+Administrator dapat mengaktifkan/menghentikan Dokumen, SAP, Rekonsiliasi, Closing dan Scheduler pada panel Worker & Scheduler di modul ini. Stop persisten dan menunggu pekerjaan aktif selesai. [Panduan lengkap](WORKER_CONTROLS.md).

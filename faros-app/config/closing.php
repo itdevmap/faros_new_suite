@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'queue' => env('FAROS_CLOSING_QUEUE', 'closing_display'),
     // Deployment settings. Source profiles override defaults; no sample Production COA.
     // See docs/guides/CLOSING.md for revision, evidence and safe change procedure.
     'defaults' => [

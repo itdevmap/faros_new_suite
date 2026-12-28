@@ -37,7 +37,7 @@ class ManagedWorkerSupervisorTest extends TestCase
         $service=new class extends ManagedWorkerSupervisor{public function commandFor(string $kind):string{return $this->child($kind)->getCommandLine();}};
         $display=$service->runtime('display');$this->assertInstanceOf(\App\Services\Reconciliation\DisplayRuntime::class,$display);
         $this->assertNotSame($service->runtime('reconciliation')->path(),$display->path());
-        $this->assertSame([config('v2.display_queue','reconciliation_display')],$display->worker()['queues']);
+        $this->assertSame(array_values(array_unique([config('closing.queue','closing_display'),config('v2.display_queue','reconciliation_display')])),$display->worker()['queues']);
         $this->assertStringContainsString('--display-only',$service->commandFor('display'));
         $this->assertStringNotContainsString('--display-only',$service->commandFor('reconciliation'));
         $this->assertTrue(\Illuminate\Support\Facades\Artisan::all()['faros:reconciliation:work']->getDefinition()->hasOption('display-only'));

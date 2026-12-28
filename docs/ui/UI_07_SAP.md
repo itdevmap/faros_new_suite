@@ -9,3 +9,6 @@ Sync Periode takes explicit date window and objects; duplicate request key is id
 Image07 composition: retained Sidebar/topbar, prominent source disclosure/four tabs, two setup/sync cards, lower history and three policy panels. Actual empty company/source/history replaces Connected/25 mock runs. Canonical mint palette reused. Six approved financial preview views/assets unchanged; screenshots compared in Phase03 evidence. Native forms have pending/disabled states and server errors. No frontend framework replaced.
 
 Database rollback: never drop populated immutable snapshots/audit. Dedicated migrator --phase=03 --testing --rollback-test-only tested only while empty; runtime DDL denied. Source rollback reverses Phase03-owned dispatch/routes/shared sap branch and new files after inspection, preserving Phase02. Phase03 source boundary backup was taken after implementation for later phase rollback; it is not a pre-Phase03 backup. No Git history available.
+
+
+28 Desember 2026: panel Worker & Scheduler pada lima kontrol runtime, khusus admin.companies, ditambahkan tanpa mengubah tab/navigasi SAP existing. Mobile memakai kartu agar kedua tombol selalu terlihat. Lihat [panduan](../guides/WORKER_CONTROLS.md) dan [verifikasi](../reviews/WORKER_CONTROLS_20261228.md).
