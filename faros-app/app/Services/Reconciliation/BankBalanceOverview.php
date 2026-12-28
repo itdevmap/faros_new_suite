@@ -11,10 +11,10 @@ use Illuminate\Support\Facades\DB;
 /** Display only: registered accounts of one authenticated company/source, at one date. */
 class BankBalanceOverview
 {
-    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate, ?string $statementId = null, bool $pairedOnly = false, bool $prepareBalances = false): array
+    public function read(User $actor, string $snapshotId, string $cutoff, string $balanceDate, ?string $statementId = null, bool $pairedOnly = false, bool $prepareBalances = false, ?string $currencyCode = null, ?string $movementFrom = null): array
     {
         $prepareBalances = ($prepareBalances || \App\Support\InlineDisplayRead::active()) && ! \App\Support\InlineDisplayRead::cacheOnly();
-        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate, $statementId, $pairedOnly, $prepareBalances) {
+        return DB::transaction(function () use ($actor, $snapshotId, $cutoff, $balanceDate, $statementId, $pairedOnly, $prepareBalances, $currencyCode, $movementFrom) {
             $reader = app(SnapshotEvidence::class);
             $context = $reader->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
             $snapshot = $context['snapshot'];
@@ -23,10 +23,14 @@ class BankBalanceOverview
             if ($balanceDate < $start || $balanceDate > $cutoff) {
                 throw new DomainException('BANK_COMPARISON_WINDOW');
             }
+            $movementFrom = $movementFrom !== null && $movementFrom >= $start && $movementFrom <= $balanceDate ? $movementFrom : null;
             $accounts = BankAccount::where('company_id', $snapshot->company_id)
                 ->where('sap_data_source_id', $snapshot->sap_data_source_id)
                 ->where('environment', $snapshot->environment)->where('is_active', true)->orderBy('id')->get();
             $mappingCounts = $accounts->pluck('gl_account')->filter()->map(fn ($code) => strtolower($code))->countBy();
+            if ($currencyCode !== null) {
+                $accounts = $accounts->where('currency_code', $currencyCode);
+            }
             $statements = ApprovedStatementSnapshot::whereIn('bank_account_id', $accounts->modelKeys())
                 ->where('company_id', $snapshot->company_id)->where('environment', $snapshot->environment)
                 ->where('period_end', $balanceDate)->orderByDesc('approved_at')->orderBy('id')->get()->groupBy('bank_account_id');
@@ -82,7 +86,7 @@ class BankBalanceOverview
                         $row['gl_status'] = 'Pemeriksaan saldo awal GL belum berhasil; lihat status pengambilan GL di atas';
                     }
                 }
-                if ($needGl && ($complete || $opening !== null) && $account->gl_account) {
+                if ($needGl && ($complete || $opening !== null) && $account->gl_account && ! ($currencyCode !== null && $row['shared_coa'])) {
                     $key = $currency.'|'.$account->gl_account;
                     if (! isset($gl[$key])) {
                         if ($prepareBalances && $balanceEvidence === null) {
@@ -96,16 +100,34 @@ class BankBalanceOverview
                             }
                         }
                         try {
+                            $fullLines = true;
                             if ($balanceEvidence !== null) {
                                 $evidence = $balanceEvidence;
                                 $evidence['objects']['JournalEntries'] = $balanceEvidence['balance_journals'][$account->gl_account] ?? [];
                                 $p = ['lines' => app(BankReconciliation::class)->lines($evidence, $account, $cutoff)];
                             } else {
-                                // Keep navigation on the existing prepared display route.
-                                $p = app(BankWorkspaceProjection::class)->read($actor, $account->id, $snapshotId, $cutoff, dailyOnly: true, deferBuild: true);
+                                $projection = app(BankWorkspaceProjection::class);
+                                $p = null;
+                                if ($movementFrom !== null) {
+                                    try {
+                                        $p = \App\Support\InlineDisplayRead::cached(fn () => $projection
+                                            ->read($actor, $account->id, $snapshotId, $cutoff, linesOnly: true, deferBuild: true));
+                                    } catch (DomainException $error) {
+                                        if ($error->getMessage() !== 'BANK_PROJECTION_PENDING') {
+                                            throw $error;
+                                        }
+                                    }
+                                }
+                                $fullLines = $p !== null;
+                                $p ??= $projection->read($actor, $account->id, $snapshotId, $cutoff, dailyOnly: true, deferBuild: true);
                             }
-                            $gl[$key] = ['balance' => D::add($opening??'0.0000', D::sum(array_column(array_filter($p['lines'], fn ($l) => $l['date'] <= $balanceDate), 'signed'))),
+                            $lines = array_filter($p['lines'], fn ($line) => $line['date'] <= $balanceDate);
+                            $balance = D::add($opening ?? '0.0000', D::sum(array_column($lines, 'signed')));
+                            $gl[$key] = ['balance' => $balance,
                                 'status' => !empty($p['refreshing']) ? 'Hasil terakhir terverifikasi '.$p['prepared_at'].'; pemeriksaan ulang berjalan' : 'Saldo awal dan mutasi GL terverifikasi', 'refreshing' => !empty($p['refreshing'])];
+                            if ($movementFrom !== null) {
+                                $gl[$key]['movement'] = $this->periodMovement($lines, $movementFrom, $balance, $fullLines);
+                            }
                         } catch (DomainException $e) {
                             $gl[$key] = ['balance' => null, 'status' => match ($e->getMessage()) {
                                 'BANK_PROJECTION_PENDING' => 'Menyiapkan saldo GL; muat ulang setelah worker selesai',
@@ -117,6 +139,9 @@ class BankBalanceOverview
                     $row['gl_balance'] = $gl[$key]['balance'];
                     $row['gl_status'] = $gl[$key]['status'];
                     $row['pending'] = !empty($gl[$key]['refreshing']) || str_starts_with($row['gl_status'], 'Menyiapkan saldo GL');
+                    if (isset($gl[$key]['movement'])) {
+                        $row['gl_movement'] = $gl[$key]['movement'];
+                    }
                 }
                 $groups[$currency][] = $row;
             }
@@ -134,6 +159,27 @@ class BankBalanceOverview
                 'source_id' => $snapshot->sap_data_source_id, 'environment' => $snapshot->environment,
                 'date' => $balanceDate, 'snapshot_cutoff' => $cutoff, 'groups' => $result];
         }, 3);
+    }
+
+    private function periodMovement(array $lines, string $from, string $closing, bool $fullLines): array
+    {
+        $net = $in = $out = '0.0000';
+        foreach ($lines as $line) {
+            if ($line['date'] < $from) {
+                continue;
+            }
+            $signed = $line['signed'];
+            $net = D::add($net, $signed);
+            if (D::cmp($signed, '0') < 0) {
+                $out = D::sub($out, $signed);
+            } else {
+                $in = D::add($in, $signed);
+            }
+        }
+
+        // Daily rows are net movements. They can prove opening, but cannot prove gross flow.
+        return ['opening' => D::sub($closing, $net), 'net' => $net,
+            'in' => $fullLines ? $in : null, 'out' => $fullLines ? $out : null];
     }
 
     /** Unknown values remain null; a shared COA contributes once per currency. */

@@ -92,31 +92,46 @@ class EvidencePayloadStore
             $plain=json_encode($model->payload,JSON_THROW_ON_ERROR);
             if(strlen($plain)>16*1024*1024)throw new DomainException('EVIDENCE_PAYLOAD_SIZE');
             $scope=$this->scope($model);$hash=hash('sha256',$plain);$id=hash('sha256',$scope.':'.$hash);
-            $records[$id]=['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'payload'=>app(EvidencePayloadCodec::class)->encode($plain, 16 * 1024 * 1024),'created_at'=>now('UTC')];
+            $records[$id]=['id'=>$id,'scope_hash'=>$scope,'payload_hash'=>$hash,'plain_bytes'=>strlen($plain),'plaintext'=>$plain];
             $pointers[(string)$model->getKey()]=self::PREFIX.$id;
         }
         if($records){
-            foreach(array_chunk(array_values($records),50) as $chunk)DB::table('evidence_payload_versions')->insertOrIgnore($chunk);
+            $stored = DB::table('evidence_payload_versions')->whereIn('id', array_keys($records))->get()->keyBy('id');
+            $missing = [];
+            foreach ($records as $id => $record) {
+                if (! $stored->has($id)) {
+                    $record['payload'] = app(EvidencePayloadCodec::class)->encode($record['plaintext'], 16 * 1024 * 1024);
+                    $record['created_at'] = now('UTC');
+                    unset($record['plaintext']);
+                    $missing[] = $record;
+                }
+            }
+            foreach (array_chunk($missing, 50) as $chunk) {
+                DB::table('evidence_payload_versions')->insertOrIgnore($chunk);
+                $stored = $stored->union(DB::table('evidence_payload_versions')->whereIn('id', array_column($chunk, 'id'))->get()->keyBy('id'));
+            }
             // Verify persisted records, including any concurrently deduplicated
             // version. Never assume insert-ignore established correct content.
             $this->records=[];$this->cachedBytes=0;
-            foreach(DB::table('evidence_payload_versions')->whereIn('id',array_keys($records))->get() as $r){$this->records[$r->id]=$r;$this->cachedBytes+=strlen($r->payload);}
+            foreach($stored as $r){$this->records[$r->id]=$r;$this->cachedBytes+=strlen($r->payload);}
             foreach($models as $model){$decoded=$this->get($model,$pointers[(string)$model->getKey()]);if(json_encode($decoded,JSON_THROW_ON_ERROR)!==json_encode($model->payload,JSON_THROW_ON_ERROR))throw new DomainException('EVIDENCE_PAYLOAD_CONFLICT');}
         }
         return $pointers;
     }
 
-    /** Bulk publication in input order through the existing database transaction. */
-    public function insertRows(Model $model, iterable $rows): void
+    /** Return persisted payload bytes, or null if a concurrent shared insert cannot be attributed exactly. */
+    public function insertRows(Model $model, iterable $rows, bool $reuseSharedOnly = false): ?int
     {
         $shared = config('performance.shared_payloads') && $this->schemaReady();
         $batch = [];
         $bytes = 0;
+        $storedBytes = 0;
         foreach ($rows as $row) {
             $plaintext = json_encode($row['payload'], JSON_THROW_ON_ERROR);
             unset($row['payload']);
             if ($batch && (count($batch) >= 100 || $bytes + strlen($plaintext) > 4 * 1024 * 1024)) {
-                $this->insertBatch($model, $batch, $shared);
+                $written = $this->insertBatch($model, $batch, $shared, $reuseSharedOnly);
+                $storedBytes = $storedBytes === null || $written === null ? null : $storedBytes + $written;
                 $batch = [];
                 $bytes = 0;
             }
@@ -124,13 +139,17 @@ class EvidencePayloadStore
             $bytes += strlen($plaintext);
         }
         if ($batch) {
-            $this->insertBatch($model, $batch, $shared);
+            $written = $this->insertBatch($model, $batch, $shared, $reuseSharedOnly);
+            $storedBytes = $storedBytes === null || $written === null ? null : $storedBytes + $written;
         }
+
+        return $storedBytes;
     }
 
-    private function insertBatch(Model $model, array $batch, bool $shared): void
+    private function insertBatch(Model $model, array $batch, bool $shared, bool $reuseSharedOnly): ?int
     {
         $rows = $versions = [];
+        $blobBytes = 0;
         foreach ($batch as [$entry, $plaintext]) {
             if (!$shared) {
                 $rows[] = $entry->getAttributes() + ['payload' => app(EvidencePayloadCodec::class)->encode($plaintext)];
@@ -150,7 +169,7 @@ class EvidencePayloadStore
             $stored = DB::table('evidence_payload_versions')->whereIn('id', array_keys($versions))->get()->keyBy('id');
             $missing = [];
             foreach ($versions as $id => $version) {
-                if (!$stored->has($id)) {
+                if (!$reuseSharedOnly && !$stored->has($id)) {
                     $plain = $version['plaintext'];
                     $missing[] = [
                         'id' => $id,
@@ -163,7 +182,12 @@ class EvidencePayloadStore
                 }
             }
             if ($missing) {
-                DB::table('evidence_payload_versions')->insertOrIgnore($missing);
+                $created = DB::table('evidence_payload_versions')->insertOrIgnore($missing);
+                $blobBytes = match ($created) {
+                    0 => 0,
+                    count($missing) => array_sum(array_map('strlen', array_column($missing, 'payload'))),
+                    default => null,
+                };
                 $stored = $stored->union(DB::table('evidence_payload_versions')
                     ->whereIn('id', array_column($missing, 'id'))->get()->keyBy('id'));
             }
@@ -171,6 +195,12 @@ class EvidencePayloadStore
             $this->records = $stored->all();
             try {
                 foreach ($batch as $index => [$entry, $plaintext]) {
+                    $id = substr($rows[$index]['payload'], strlen(self::PREFIX));
+                    if ($reuseSharedOnly && !$stored->has($id)) {
+                        // SAP document versions already share one physical row per exact version.
+                        $rows[$index]['payload'] = app(EvidencePayloadCodec::class)->encode($plaintext);
+                        continue;
+                    }
                     if ($this->get($entry, $rows[$index]['payload']) !== json_decode($plaintext, true, flags: JSON_THROW_ON_ERROR)) {
                         throw new DomainException('EVIDENCE_PAYLOAD_CONFLICT');
                     }
@@ -180,6 +210,8 @@ class EvidencePayloadStore
             }
         }
         DB::table($model->getTable())->insert($rows);
+
+        return $blobBytes === null ? null : $blobBytes + array_sum(array_map('strlen', array_column($rows, 'payload')));
     }
     public function prime(array $models):void
     {

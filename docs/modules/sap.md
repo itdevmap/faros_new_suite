@@ -52,3 +52,11 @@ Penyimpanan bersama tetap memakai deduplikasi per namespace sumber. Snapshot lam
 ## Versi operasional dan histori
 
 Sejak 22 Desember 2026, publikasi dan hasil identik memakai versi/referensi bersama dengan indeks current terpisah. Refresh otomatis dapat memakai hasil existing bila seluruh input dan guard tetap sesuai. Input, kebijakan, cut-off atau kapasitas berubah tetap memerlukan validasi baru. Histori finansial tidak dihapus. Lihat [lifecycle data aktif](../architecture/operational-data-lifecycle.md) dan [relasi database](../technical/database.md).
+
+### Penyimpanan per sinkronisasi — 28 Desember 2026
+
+Kolom **Records / Penyimpanan** pada tab **Riwayat** menampilkan jumlah versi baru, jumlah yang dipakai ulang, dan ukuran payload baru yang berhasil ditulis saat sync. Ukuran tersebut mencakup kolom payload terkompresi atau pointer baru serta blob bersama yang baru dibuat. Alokasi InnoDB, indeks, manifest, dan audit berada di luar angka ini. Hasil lama yang belum mencatat ukuran tampil sebagai **Ukuran belum tercatat**. Sync identik dapat mencatat **0 B payload baru**. Saat status berubah menjadi selesai, polling memperbarui angka dari audit publikasi yang sama dengan riwayat.
+
+Versi SAP baru yang sudah dideduplikasi sebagai satu baris fisik disimpan langsung dengan kompresi lossless yang sama. Jika payload bersama untuk isi itu sudah tersedia, FAROS memverifikasi dan memakai kembali referensinya. Maintenance SAP mengerjakan baris historis yang memenuhi syarat dan melewati snapshot yang sudah memakai referensi baris bersama. Penarikan kumulatif serta cakupan lintas bulan mengikuti konfigurasi existing.
+
+Pada fixture QA, sync identik kedua memakai ulang tujuh versi dengan 0 B payload baru. Kompresi dua snapshot historis identik menyimpan 14 baris logis dengan payload dan referensi total 3.856 B dari 5.612 B, turun sekitar 31%. Verifikasi ini mengukur data sintetis. [Hasil Chrome desktop dan ponsel](../evidence/sap-sync-storage/2026-12-28/results.json)

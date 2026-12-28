@@ -16,6 +16,9 @@ export function mount(root){
                 const badge=row.querySelector('[data-sap-status]');badge.textContent=data.status;badge.className='control-pill '+(data.status==='completed'?'yes':data.status==='failed'?'no':'');
                 row.querySelector('[data-sap-progress]').textContent=`${data.completed_objects}/${data.total_objects} objek`;
                 row.querySelector('[data-sap-error]').textContent=data.error_message||data.error_code||'';
+                row.querySelector('[data-sap-storage-bytes]').textContent = data.storage?.payload_label
+                    ? `${data.storage.payload_label} payload baru` : (data.status === 'completed' ? 'Ukuran belum tercatat' : '');
+                row.querySelector('[data-sap-storage-versions]').textContent = data.storage?.version_label ?? '';
                 if(['completed','failed'].includes(data.status))delete row.dataset.sapRun;
             }));
             state.textContent=root.querySelector('[data-sap-run]')?'Memantau progres aktual…':'Proses selesai. Hasil sesuai status server.';

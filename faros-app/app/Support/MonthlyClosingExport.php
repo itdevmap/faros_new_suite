@@ -50,10 +50,25 @@ class MonthlyClosingExport
                     $row['total'], $row['matched'], $row['pending'], ManagementPage::reason($row['reason'] ?? (empty($row['period_covered']) ? 'BANK_PERIOD_COVERAGE_MISSING' : null)),
                     implode(' | ', array_map(fn ($proof) => $proof['id'].':'.$proof['hash'], $row['statement_proofs'] ?? []))]);
             }
+            $write([]);
+            $write(['Rekening', 'Tanggal saldo', 'Mata uang', 'Saldo bank', 'Saldo SAP GL', 'Selisih bank - GL', 'Hasil', 'Keterangan', 'ID rekening koran', 'ID snapshot SAP']);
+            foreach ($paper['banks'] as $row) {
+                $balance = $row['balance'];
+                $write([$row['label'], $balance['date'], $p['currency'], $balance['bank'], $balance['gl'], $balance['difference'], $balance['status'],
+                    implode(' | ', array_filter([$balance['bank_note'], $balance['gl_note']])), $balance['statement_id'], $balance['snapshot_id']]);
+            }
+            $write([]);
+            $write(['Rekening', 'Komponen saldo', 'Bank', 'SAP GL', 'Pengaruh ke selisih', 'Keterangan']);
+            foreach ($paper['banks'] as $row) {
+                foreach ($row['bridge'] as $key => $component) {
+                    $write([$row['label'], $component['label'], $component['bank'], $component['gl'], $component['effect'],
+                        $key === 'opening' ? implode(' | ', $row['bridge_notes']) : '']);
+                }
+            }
         }
         if (in_array($section, ['all', 'documents'], true)) {
             $write([]);
-            $write(['Modul', 'Sumber', 'Database perusahaan', 'Analisis tersedia', 'Akun kontrol', 'Invoice', 'Outstanding', 'Invoice Open', 'Closed perlu diperiksa', 'Saldo belum terbukti', 'Selisih', 'Snapshot', 'Analisis', 'Keterangan']);
+            $write(['Modul', 'Sumber', 'Database perusahaan', 'Analisis tersedia', 'Akun kontrol', 'Invoice', 'Outstanding', 'Invoice Open', 'Closed perlu diperiksa', 'Saldo belum terbukti', 'Invoice berselisih', 'Snapshot', 'Analisis', 'Keterangan']);
             foreach ($paper['documents'] as $row) {
                 $write([strtoupper($row['module']), $row['source_id'], $row['company_db'], $row['available'] ? 'Ya' : 'Belum',
                     implode(' | ', $row['controls']), $row['documents'], $row['open_amount'], $row['open_count'], $row['closed_unmatched'],

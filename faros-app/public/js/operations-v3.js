@@ -164,6 +164,14 @@ function mountBankPanels(root) {
     }
 }
 
+export function mountBankWorkspaceContent(root) {
+    mountBankGlOpening(root);
+    mountBankGlAnalysis(root);
+    if (!root.querySelector('[data-bank-gl-pending]')) mountBankSummary(root);
+    mountBankGl(root);
+    mountBankPanels(root);
+}
+
 export function mount(root){
     mountManagementFindings(root);
     mountStatementDialogs(root);
@@ -176,11 +184,7 @@ export function mount(root){
         button.addEventListener('click', () => openGmailDetails(root.querySelector('#'+CSS.escape(button.dataset.gmailDialog))));
     });
     mountWeeklyWorkspace(root);
-    mountBankGlOpening(root);
-    mountBankGlAnalysis(root);
-    if (!root.querySelector('[data-bank-gl-pending]')) mountBankSummary(root);
-    mountBankGl(root);
-    mountBankPanels(root);
+    mountBankWorkspaceContent(root);
     root.addEventListener('faros:bank-panels-updated', () => mountBankPanels(root));
     const batchApproval = root.querySelector('#bank-batch-approval');
     if (batchApproval) {

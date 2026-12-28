@@ -116,7 +116,7 @@ class MonthlyClosingWorkpaperTest extends TestCase
         try {
             file_put_contents($path, $bytes);
             $book = (new Xlsx)->load($path);
-            $this->assertSame(['Ringkasan', 'Pemeriksaan', 'Rekening Bank', 'Piutang dan Utang', 'Referensi Bukti'], $book->getSheetNames());
+            $this->assertSame(['Ringkasan', 'Pemeriksaan', 'Rekening Bank', 'Selisih Saldo Bank', 'Pembentuk Selisih', 'Piutang dan Utang', 'Referensi Bukti'], $book->getSheetNames());
             $bank = $book->getSheetByName('Rekening Bank');
             $this->assertSame('=FORMULA', $bank->getCell('A4')->getValue());
             $this->assertSame('s', $bank->getCell('A4')->getDataType());
@@ -143,6 +143,40 @@ class MonthlyClosingWorkpaperTest extends TestCase
         $this->assertSame('Testing', $metadata['Environment']);
         $this->assertSame('Perlu dilengkapi', $metadata['Status']);
         $this->assertStringContainsString('Tidak menutup periode SAP', $metadata['Batas penggunaan']);
+    }
+
+    public function test_bank_difference_keeps_direction_and_preserves_legacy_fingerprint(): void
+    {
+        $check = $this->check();
+        $closing = new MonthlyClosing;
+        $legacy = $check['evidence'];
+        $check['evidence']['banks'][] = ['account_id' => 5];
+        $check['evidence']['banks'][] = ['account_id' => 6];
+        $check['evidence']['banks'][] = ['account_id' => 7];
+        $check['evidence']['bank_balances'] = [
+            3 => ['bank' => '90.0123', 'gl' => '100.0124'],
+            5 => ['bank' => '100.0124', 'gl' => '90.0123'],
+            6 => ['bank' => '0.0000', 'gl' => '0.0000'],
+            7 => ['bank' => '100.0000', 'gl' => null],
+        ];
+        $check['evidence']['bank_movements'] = [3 => [
+            'bank' => ['opening' => '97.0123', 'in' => '5.0000', 'out' => '12.0000', 'net' => '-7.0000'],
+            'gl' => ['opening' => '97.0124', 'in' => '10.0000', 'out' => '7.0000', 'net' => '3.0000'],
+        ]];
+        $page = (new MonthlyClosingPage)->present($check);
+        $this->assertSame(['-10.0001', '10.0001', '0.0000', null], array_column(array_column($page['paper']['banks'], 'balance'), 'difference'));
+        $this->assertSame(['comparable' => 3, 'with_difference' => 2, 'net' => '0.0000', 'absolute' => '20.0002'], $page['balances']);
+        $this->assertSame('Saldo bank lebih rendah', $page['paper']['banks'][0]['balance']['status']);
+        $this->assertSame(['-0.0001', '-5.0000', '-5.0000', '-10.0000', '-10.0001'], array_column($page['paper']['banks'][0]['bridge'], 'effect'));
+        $this->assertStringContainsString('-10.0001', (new MonthlyClosingExport)->csv($check, 'bank'));
+        $this->assertSame('-10.0001', (new MonthlyClosingReport)->tables($check)['bank_balances']['rows'][0][4]);
+        $this->assertSame('-5.0000', (new MonthlyClosingReport)->tables($check)['bank_bridge']['rows'][2][4]);
+
+        $legacyRecord = ['evidence' => $legacy, 'fingerprint' => $closing->fingerprint($legacy)];
+        $this->assertTrue($closing->matchesPrevious($legacyRecord, $legacy + ['bank_balances' => $check['evidence']['bank_balances']]));
+        $record = ['evidence' => $check['evidence'], 'fingerprint' => $closing->fingerprint($check['evidence'])];
+        $check['evidence']['bank_balances'][3]['gl'] = '200.0000';
+        $this->assertFalse($closing->matchesPrevious($record, $check['evidence']));
     }
 
     public function test_unknown_report_format_is_rejected_before_render_or_database_access(): void

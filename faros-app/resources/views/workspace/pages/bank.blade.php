@@ -1,6 +1,9 @@
 @extends('layouts.bank-workspace')
 
 @section('bank-content')
+@if($bankDeferred ?? false)
+@include('workspace.pages.bank-loading')
+@else
 @if(($periodCoverageWarning ?? false) && $tab !== 'Matching')
 <p class="control-feedback" role="status">Snapshot SAP belum mencakup seluruh rentang. Daftar mengikuti tanggal yang dipilih dan cakupan snapshot yang tersedia.</p>
 @endif
@@ -104,5 +107,6 @@
         <summary>Riwayat Kasus &amp; Snapshot</summary>
         @include('workspace.pages.bank-case-history')
     </details>
+@endif
 @endif
 @endsection

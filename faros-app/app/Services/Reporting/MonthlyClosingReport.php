@@ -27,6 +27,13 @@ class MonthlyClosingReport
         $paper = $check['workpaper'] ?? (new MonthlyClosing)->workpaper($check['evidence']);
         $date = fn ($value) => CarbonImmutable::parse($value)->locale('id')->translatedFormat('j M Y');
         $windows = fn ($values) => implode("\n", array_map(fn ($window) => $date($window['from']).' — '.$date($window['to']), $values));
+        $bridgeRows = [];
+        foreach ($paper['banks'] as $row) {
+            foreach ($row['bridge'] as $key => $component) {
+                $bridgeRows[] = [$row['label'], $component['label'], $component['bank'], $component['gl'], $component['effect'],
+                    $key === 'opening' ? implode("\n", $row['bridge_notes']) : ''];
+            }
+        }
 
         return [
             'checks' => ['title' => 'Pemeriksaan', 'headers' => ['Pemeriksaan', 'Modul', 'Hasil', 'Penjelasan'], 'money' => [],
@@ -34,7 +41,15 @@ class MonthlyClosingReport
             'bank' => ['title' => 'Rekening Bank', 'headers' => ['Rekening', 'Akun GL', 'Periode disetujui', 'Periode belum tersedia', 'Matched', 'Total mutasi', 'Belum Matched', 'Cakupan'], 'money' => [],
                 'rows' => array_map(fn ($row) => [$row['label'], $row['gl_account'] ?? null, $windows($row['periods']), $windows($row['missing_periods']),
                     $row['matched'], $row['total'], $row['pending'], ! empty($row['period_covered']) && empty($row['reason']) ? 'Lengkap' : 'Perlu dilengkapi'], $paper['banks'])],
-            'documents' => ['title' => 'Piutang dan Utang', 'headers' => ['Modul', 'Sumber', 'Akun kontrol', 'Invoice', 'Outstanding ('.$check['parameters']['currency'].')', 'Invoice Open', 'Closed perlu dicek', 'Saldo belum terbukti', 'Selisih'], 'money' => [4],
+            'bank_balances' => ['title' => 'Selisih Saldo Bank', 'section' => 'bank',
+                'headers' => ['Rekening', 'Tanggal saldo', 'Saldo bank', 'Saldo SAP GL', 'Selisih bank - GL', 'Hasil dan keterangan'],
+                'money' => [2, 3, 4], 'rows' => array_map(fn (array $row) => [$row['label'], $date($row['balance']['date']),
+                    $row['balance']['bank'], $row['balance']['gl'], $row['balance']['difference'],
+                    implode("\n", array_filter([$row['balance']['status'], $row['balance']['bank_note'], $row['balance']['gl_note']]))], $paper['banks'])],
+            'bank_bridge' => ['title' => 'Pembentuk Selisih', 'section' => 'bank',
+                'headers' => ['Rekening', 'Komponen saldo', 'Bank', 'SAP GL', 'Pengaruh ke selisih', 'Keterangan'],
+                'money' => [2, 3, 4], 'rows' => $bridgeRows],
+            'documents' => ['title' => 'Piutang dan Utang', 'headers' => ['Modul', 'Sumber', 'Akun kontrol', 'Invoice', 'Outstanding ('.$check['parameters']['currency'].')', 'Invoice Open', 'Closed perlu dicek', 'Saldo belum terbukti', 'Invoice berselisih'], 'money' => [4],
                 'rows' => array_map(fn ($row) => [strtoupper($row['module']), $row['company_db'], implode("\n", $row['controls']), $row['documents'], $row['open_amount'],
                     $row['open_count'], $row['closed_unmatched'], $row['unknown'], $row['discrepancy']], $paper['documents'])],
         ];
@@ -44,9 +59,14 @@ class MonthlyClosingReport
     {
         $paper = $check['workpaper'] ?? (new MonthlyClosing)->workpaper($check['evidence']);
         $rows = [];
+        $bankSnapshots = [];
         foreach ($paper['banks'] as $bank) {
             foreach ($bank['statement_proofs'] ?? [] as $proof) {
                 $rows[] = ['Rekening koran', $bank['label'], $proof['id'], $proof['hash']];
+            }
+            if ($bank['balance']['snapshot_id'] && ! isset($bankSnapshots[$bank['balance']['snapshot_id']])) {
+                $rows[] = ['Snapshot Bank GL', 'Sumber #'.$bank['source_id'], $bank['balance']['snapshot_id'], ''];
+                $bankSnapshots[$bank['balance']['snapshot_id']] = true;
             }
         }
         foreach ($paper['documents'] as $document) {
@@ -134,7 +154,7 @@ class MonthlyClosingReport
         $book->getDefaultStyle()->getFont()->setName('Calibri')->setSize(11);
         $datasets = [['title' => 'Ringkasan', 'headers' => ['Informasi', 'Nilai'], 'rows' => $this->metadata($check), 'money' => []]];
         foreach ($this->tables($check) as $key => $table) {
-            if ($section === 'all' || $section === $key) {
+            if ($section === 'all' || $section === ($table['section'] ?? $key)) {
                 $datasets[] = $table;
             }
         }

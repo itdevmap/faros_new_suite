@@ -14,6 +14,11 @@ class MonthlyClosingPage
         $paper = $check['workpaper'] ?? (new MonthlyClosing)->workpaper($check['evidence']);
         $passed = count(array_filter($check['checks'], fn ($row) => $row['passed']));
         $banks = count(array_filter($paper['banks'], fn ($row) => ! empty($row['period_covered']) && empty($row['reason'])));
+        $differences = array_filter(array_column(array_column($paper['banks'], 'balance'), 'difference'), fn ($value) => $value !== null);
+        $nonzero = array_filter($differences, fn ($value) => Decimal::cmp($value, '0') !== 0);
+        $balances = ['comparable' => count($differences), 'with_difference' => count($nonzero),
+            'net' => $differences ? Decimal::sum($differences) : null,
+            'absolute' => $differences ? Decimal::sum(array_map(Decimal::abs(...), $differences)) : null];
         $documents = [];
         foreach (['ar', 'ap'] as $module) {
             $rows = array_values(array_filter($paper['documents'], fn ($row) => $row['module'] === $module));
@@ -27,7 +32,7 @@ class MonthlyClosingPage
         $month = CarbonImmutable::parse($check['parameters']['period_start'])->locale('id')->translatedFormat('F Y');
 
         return ['paper' => $paper, 'passed' => $passed, 'total' => count($check['checks']),
-            'pending' => count($check['checks']) - $passed, 'banks_complete' => $banks,
+            'pending' => count($check['checks']) - $passed, 'banks_complete' => $banks, 'balances' => $balances,
             'documents' => $documents, 'state' => $state, 'closed' => $closed,
             'company' => $check['company_code'] ?? 'BU #'.$check['parameters']['company_ids'][0], 'month' => $month,
             'reference' => 'CL-'.str_replace('-', '', substr($check['parameters']['period_start'], 0, 7)).'-'

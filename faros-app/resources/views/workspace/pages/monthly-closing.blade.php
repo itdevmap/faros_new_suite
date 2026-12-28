@@ -68,6 +68,45 @@
         @endif
     </x-ui.card>
 </div>
+<x-ui.card title="Selisih Saldo Bank dan SAP GL" icon="bank" class="closing-bank-balances">
+    <x-slot:action><span class="closing-context-label">{{ $dateLabel($closingInput['cutoff']) }} · {{ $closingInput['currency'] }}</span></x-slot:action>
+    <dl class="closing-balance-totals">
+        <div><dt>Rekening bisa dibandingkan</dt><dd>{{ $page['balances']['comparable'] }} / {{ count($closingPaper['banks']) }}</dd></div>
+        <div><dt>Rekening berselisih</dt><dd>{{ $page['balances']['comparable'] ? $page['balances']['with_difference'] : 'Belum tersedia' }}</dd></div>
+        <div><dt>Selisih neto terverifikasi</dt><dd class="faros-amount">{{ $fmt($page['balances']['net']) }}</dd></div>
+        <div><dt>Jumlah selisih absolut</dt><dd class="faros-amount">{{ $fmt($page['balances']['absolute']) }}</dd></div>
+    </dl>
+    <div class="control-scroll" tabindex="0" role="region" aria-label="Rincian selisih saldo per rekening">
+        <table data-closing-bank-balances><thead><tr>
+            <th scope="col">Rekening / GL</th><th scope="col" class="closing-number">Saldo bank</th>
+            <th scope="col" class="closing-number">Saldo SAP GL</th><th scope="col" class="closing-number">Selisih bank − GL</th><th scope="col">Hasil</th>
+        </tr></thead><tbody>
+            @forelse($closingPaper['banks'] as $bank)
+                @php($balance = $bank['balance'])
+                <tr>
+                    <td>{{ $bank['label'] }}<small>{{ $bank['gl_account'] ?? 'GL belum dipetakan' }}</small></td>
+                    <td class="closing-number faros-amount">{{ $fmt($balance['bank']) }}</td>
+                    <td class="closing-number faros-amount">{{ $fmt($balance['gl']) }}</td>
+                    <td class="closing-number faros-amount">{{ $fmt($balance['difference']) }}</td>
+                    <td>
+                        <span class="closing-result {{ $balance['status'] === 'Seimbang' ? 'is-complete' : 'is-pending' }}">{{ $balance['status'] }}</span>
+                        @foreach(array_filter([$balance['bank_note'], $balance['gl_note']]) as $note)<small>{{ $note }}</small>@endforeach
+                        @if(!$report && !empty($bank['source_id']))
+                            <a class="control-link closing-balance-link" data-premium-nav href="{{ $closingModuleUrl('bank', [
+                                'tab' => 'Bank-to-GL', 'account_id' => $bank['account_id'],
+                                'snapshot_id' => $balance['snapshot_id'], 'statement_snapshot_id' => $balance['statement_id'],
+                            ]) }}">Telusuri Bank-to-GL</a>
+                        @endif
+                    </td>
+                </tr>
+            @empty<tr><td colspan="5">Belum ada rekening aktif pada mata uang ini.</td></tr>@endforelse
+        </tbody></table>
+    </div>
+    <p class="closing-caption">Total memakai rekening yang bisa dibandingkan. Jumlah absolut menjumlahkan besar selisih setiap rekening.</p>
+    @if($closingPaper['banks'])
+        @include('workspace.pages.monthly-closing-bank-bridge')
+    @endif
+</x-ui.card>
 <x-ui.card title="Ringkasan Bukti Piutang & Utang" icon="database" class="closing-portfolio">
     <x-slot:action><button type="button" class="control-link" data-control-dialog="closing-document-details" aria-haspopup="dialog">Rincian sumber →</button></x-slot:action>
     <div class="control-scroll"><table><thead><tr><th>Modul</th><th>Cakupan analisis</th><th>Outstanding ({{ $closingInput['currency'] }})</th><th>Keterangan</th></tr></thead><tbody>

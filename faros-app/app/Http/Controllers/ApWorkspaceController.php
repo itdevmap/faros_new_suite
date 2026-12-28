@@ -25,6 +25,7 @@ class ApWorkspaceController extends Controller {
         $this->enabled();$f=$this->filters($r);$f['balance_basis']??='snapshot';
         $f = \App\Http\WorkspacePeriod::documentFilters($r, 'ap', $f);
         \App\Http\WorkspacePeriod::rememberAnalysis($r, $f);
+        \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($r);
         $search = app(\App\Http\WorkspaceDocumentSearch::class)->query($r, 'ap', $f['search'] ?? null);
         $handoff = null;
         $handoffId = $r->validate(['handoff_id' => 'nullable|uuid'])['handoff_id'] ?? null;

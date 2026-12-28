@@ -1,6 +1,32 @@
 # Dashboard dan laporan
 
+## Halaman awal setelah login — 28 Desember 2026
+
+Dashboard memakai renderer, sidebar, header dan filter existing. GET awal memvalidasi izin/parameter lalu mengirim panel native dengan label **Memuat…**; belum membaca proyeksi keuangan, histori rekonsiliasi, temuan atau payload snapshot. Nilai belum diketahui tetap null. Setelah halaman sempat tampil, JavaScript meminta isi melalui GET `/dashboard?dashboard_content=1` dengan filter asli dan revisi sumber sesi yang sama. Tanggal yang tidak diberikan tetap diselesaikan reader existing menggunakan cutoff snapshot; tidak dipaksakan ke tanggal sintetis.
+
+Hanya isi Dashboard yang diperbarui; sidebar/header utama tetap hidup. Kontrol periode mengikuti hasil reader jika tidak sedang diedit. Respons sumber lama/navigasi dibuang; kegagalan menyediakan **Coba lagi**. Pemuatan awal tidak menyalakan polling Bank Difference bersamaan, tidak menjalankan matching atau analisis AR/AP, dan tidak memerlukan worker baru. Sesi awal disimpan sebelum pembacaan susulan memakai pelepasan lock display existing. Akses laporan dan scope tetap diverifikasi pada kedua GET; revisi sumber stale ditolak 409. Tautan tanpa JavaScript tersedia.
+
+Verifikasi lokal controller + middleware sumber + render Blade dalam transaksi READ ONLY DB aktif: halaman awal **450,26 ms**, 30 query izin/master (**26,23 ms SQL**), tanpa tabel snapshot/rekonsiliasi; isi penuh menyusul **28.131,15 ms**, 214 query (**27.206,45 ms SQL**) pada kondisi DB saat pengukuran. Angka ini bukan pengukuran login/network/server 248 dan bukan percepatan kalkulasi data penuh. **20 unit test / 112 assertion** lulus tanpa DB QA. Chrome terisolasi memeriksa 1366/1024/375 px, satu permintaan isi, tanpa reload, retry 503, penolakan respons sumber lama dan navigasi; tidak ada error JavaScript. Browser memakai replay tertunda dari HTML native hasil pembacaan terotorisasi, bukan UAT server deployment. [Evidence](../evidence/dashboard-progressive/2026-12-28/browser-results.json).
+
+Scope source: `ManagementReportController`, `WorkspaceController`, `dashboard-page.js`, pemanggilan versi asset pada `control-v3.js`, view Dashboard/portfolio dan marker kontrol periode header. Tidak ada migrasi, dependency, perubahan `.env`, aturan finansial atau deployment. Rollback dengan membalik patch pemuatan progresif beserta tesnya, tanpa reset histori/data. Perubahan lain yang sudah ada tetap dipertahankan.
+
 ## Closing internal bulanan - 28 Desember 2026
+
+### Rincian selisih saldo Bank dan SAP GL
+
+Panel **Selisih Saldo Bank dan SAP GL** menampilkan saldo rekening koran yang disetujui, saldo SAP GL terverifikasi, dan selisih bertanda per rekening pada cut-off Closing. Selisih dihitung dengan mengurangi saldo SAP GL dari saldo bank. Ringkasan memuat cakupan rekening, jumlah rekening berselisih, selisih neto, dan jumlah nilai absolut agar selisih yang saling menutup tetap terlihat. Tautan Bank-to-GL membawa rekening, rentang dan referensi bukti yang tersedia.
+
+Perbandingan memakai saldo akhir rekening koran pada tanggal yang sama dan proyeksi jurnal SAP lokal yang sudah disiapkan. Bila tanggal bukti berbeda, saldo awal SAP belum terverifikasi, atau satu akun GL dipakai beberapa rekening, selisih ditampilkan sebagai **Belum bisa dibandingkan** dengan keterangan yang sesuai. Angka pada rekening yang berhasil diverifikasi tetap tampil. Simpan Pemeriksaan merekam data tersebut pada snapshot Closing. Catatan lama menampilkan bahwa rincian saldo belum tercatat. Pratinjau cetak, laporan, CSV Bank, dan lembar Excel **Selisih Saldo Bank** memakai bukti yang sama. Kolom **Invoice berselisih** di laporan AR/AP berisi hitungan invoice.
+
+Verifikasi pada database QA terisolasi lulus 34 tes dengan 144 assertion. Skenario memeriksa nilai negatif, nol, saldo belum tersedia, riwayat pemeriksaan yang tersimpan, serta perubahan fingerprint. Chrome memeriksa tampilan desktop dan ponsel dari Blade QA beserta pratinjau laporan. [Bukti pemeriksaan browser](../evidence/monthly-closing/2026-12-28/bank-balances/browser-results.json)
+
+### Pembentuk selisih saldo per rekening
+
+Di panel selisih saldo, buka rincian rekening untuk melihat saldo awal, mutasi masuk, mutasi keluar, mutasi neto, dan saldo akhir. Kolom **Pengaruh ke selisih** memakai Bank dikurangi SAP GL untuk saldo dan penerimaan. Untuk mutasi keluar, kolom itu memakai SAP GL dikurangi Bank karena pengeluaran mengurangi saldo. Saldo akhir terbentuk dari saldo awal ditambah mutasi masuk dikurangi mutasi keluar. Mutasi neto adalah subtotal kedua arus.
+
+FAROS menggabungkan hari dari rekening koran approved yang membentuk rangkaian saldo kontinu. Hari yang tumpang tindih dihitung sekali jika saldo awal hari serta mutasinya sama. Rangkaian yang berlubang, tidak konsisten, atau tidak cocok dengan saldo akhir tetap kosong. Bukti SAP harus mencakup seluruh periode yang dibandingkan. Proyeksi harian SAP dapat membuktikan saldo awal dan mutasi neto. Angka masuk dan keluar memerlukan proyeksi baris jurnal yang sudah terverifikasi.
+
+Rincian disimpan bersama pemeriksaan dan masuk ke pratinjau, CSV Bank, dan lembar Excel **Pembentuk Selisih**. Catatan lama tetap menampilkan bukti yang tersimpan. [Bukti Chrome desktop dan ponsel](../evidence/monthly-closing/2026-12-28/bank-bridge/browser-results.json)
 
 ### Penyelarasan UI dan laporan formal
 

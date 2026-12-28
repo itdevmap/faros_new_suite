@@ -385,7 +385,7 @@ CSV;
 
     public function test_display_codes_can_read_shared_payloads_with_the_complete_source_namespace(): void
     {
-        config(['performance.shared_payloads' => true]);
+        config(['performance.shared_payloads' => true, 'sap.shared_document_versions' => false]);
         $snapshot = $this->publish([
             $this->row('_SYS_SHARED_BANK', 'QABANK 0123456789', ['FormatCode' => '110101']),
         ]);

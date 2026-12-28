@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\SapSnapshotRow;
 use App\Models\SapSyncRun;
+use App\Services\EvidencePayloadCodec;
+use App\Services\EvidencePayloadStore;
+use App\Services\EvidenceStorageMaintenance;
 use App\Services\Reconciliation\PublicationIdentity;
 use App\Services\Reconciliation\SnapshotEvidence;
 use App\Services\Sap\CurrentSapDocuments;
@@ -81,6 +84,93 @@ class SharedSapDocumentVersionsTest extends TestCase
         $old = app(SnapshotEvidence::class)->readFinancial($this->sap->id, array_keys($this->objects), $this->sap->period_end, current: false);
         $this->assertSame($old['objects'], $read['objects']);
         $this->assertSame(0, DB::table('sap_snapshot_rows')->where('sap_snapshot_id', $next->id)->count());
+    }
+
+    public function test_storage_metrics_are_signed_and_show_exact_writes_or_reuse_in_history(): void
+    {
+        config(['performance.shared_payloads' => true]);
+        $this->financeFixture();
+        $initial = $this->sap;
+        $physical = DB::table('sap_snapshot_rows')->where('sap_snapshot_id', $initial->id)->pluck('payload');
+        foreach ($physical as $payload) {
+            $this->assertStringStartsWith(EvidencePayloadCodec::PREFIX, $payload);
+        }
+        $bytes = $physical->sum(fn (string $payload) => strlen($payload));
+        $this->assertGreaterThan(0, $bytes);
+        $next = $this->snapshot();
+        $this->actingAs($this->maker)->getJson(route('sap.status', $initial->sap_sync_run_id))
+            ->assertOk()->assertJsonPath('storage.new_versions', $physical->count())
+            ->assertJsonPath('storage.reused_versions', 0)->assertJsonPath('storage.payload_bytes', $bytes);
+        $this->getJson(route('sap.status', $next->sap_sync_run_id))
+            ->assertOk()->assertJsonPath('storage.new_versions', 0)
+            ->assertJsonPath('storage.reused_versions', $physical->count())->assertJsonPath('storage.payload_bytes', 0);
+        $this->get(route('workspace.show', ['module' => 'sap', 'tab' => 'Riwayat', 'source_id' => $this->source->id]))
+            ->assertOk()->assertSee('0 B payload baru')->assertSee($physical->count().' dipakai ulang');
+
+        $dryRun = app(EvidenceStorageMaintenance::class)->compact('sap', 100, (string) (DB::table('sap_snapshot_rows')
+            ->where('sap_snapshot_id', $initial->id)->min('id') - 1));
+        $this->assertSame(0, $dryRun['selected']);
+        $this->actingAs($this->actor('finance_staff'))->getJson(route('sap.status', $next->sap_sync_run_id))->assertForbidden();
+    }
+
+    public function test_compaction_of_duplicate_legacy_payloads_is_smaller_and_preserves_original_snapshots(): void
+    {
+        config(['performance.shared_payloads' => false, 'sap.shared_document_versions' => false]);
+        $this->financeFixture();
+        $older = $this->sap;
+        $newer = $this->snapshot();
+        $rows = DB::table('sap_snapshot_rows')->whereIn('sap_snapshot_id', [$older->id, $newer->id]);
+        $before = (clone $rows)->pluck('payload')->sum(fn (string $payload) => strlen($payload));
+        $count = (clone $rows)->count();
+        $start = (string) ((clone $rows)->min('id') - 1);
+        $maintenance = app(EvidenceStorageMaintenance::class);
+        $dryRun = $maintenance->compact('sap', $count, $start);
+        $this->assertSame(0, $dryRun['converted']);
+        $this->assertSame($before, $dryRun['old_bytes']);
+        $this->assertSame($count, $maintenance->compact('sap', $count, $start, true)['converted']);
+
+        $pointers = (clone $rows)->pluck('payload');
+        $ids = $pointers->map(fn ($payload) => substr($payload, strlen(EvidencePayloadStore::PREFIX)))->unique()->values();
+        $this->assertSame(intdiv($count, 2), $ids->count());
+        $blobs = DB::table('evidence_payload_versions')->whereIn('id', $ids)->pluck('payload')->sum(fn (string $payload) => strlen($payload));
+        $this->assertLessThan($before, $blobs + $pointers->sum(fn (string $payload) => strlen($payload)));
+        $this->assertSame($count, (clone $rows)->count());
+        foreach ([$older, $newer] as $snapshot) {
+            $read = app(SnapshotEvidence::class)->readFinancial($snapshot->id, array_keys($this->objects), $snapshot->period_end, current: false);
+            $this->assertSame($snapshot->content_hash, $read['snapshot']->content_hash);
+        }
+    }
+
+    public function test_first_canonical_publication_reuses_preexisting_legacy_blobs(): void
+    {
+        config(['performance.shared_payloads' => true, 'sap.shared_document_versions' => false]);
+        $this->financeFixture();
+        $legacy = DB::table('sap_snapshot_rows')->where('sap_snapshot_id', $this->sap->id)->pluck('payload', 'source_key')->all();
+        config(['sap.shared_document_versions' => true]);
+        $next = $this->snapshot();
+        $canonical = DB::table('sap_snapshot_rows')->where('sap_snapshot_id', $next->id)->pluck('payload', 'source_key')->all();
+        $this->assertSame($legacy, $canonical);
+        foreach ($canonical as $pointer) {
+            $this->assertStringStartsWith(EvidencePayloadStore::PREFIX, $pointer);
+        }
+        $this->actingAs($this->maker)->getJson(route('sap.status', $next->sap_sync_run_id))
+            ->assertOk()->assertJsonPath('storage.payload_bytes', array_sum(array_map('strlen', $canonical)));
+    }
+
+    public function test_selected_sap_compaction_preserves_other_rows_and_the_snapshot(): void
+    {
+        config(['performance.shared_payloads' => false, 'sap.shared_document_versions' => false]);
+        $this->financeFixture();
+        $rows = SapSnapshotRow::where('sap_snapshot_id', $this->sap->id)->orderBy('id')->take(2)->get();
+        $target = $rows->last();
+        $other = $rows->first();
+        $maintenance = app(EvidenceStorageMaintenance::class);
+        $this->assertSame(1, $maintenance->compact('sap', 10, '0', true, sapRowIds: [$target->id])['converted']);
+        $this->assertStringStartsWith(EvidencePayloadStore::PREFIX, $target->fresh()->getRawOriginal('payload'));
+        $this->assertSame($other->getRawOriginal('payload'), $other->fresh()->getRawOriginal('payload'));
+        $this->assertSame($target->payload, $target->fresh()->payload);
+        $read = app(SnapshotEvidence::class)->readFinancial($this->sap->id, array_keys($this->objects), $this->sap->period_end, current: false);
+        $this->assertSame($this->sap->content_hash, $read['snapshot']->content_hash);
     }
 
     public function test_one_changed_document_adds_only_one_version_and_reverting_reuses_the_original(): void

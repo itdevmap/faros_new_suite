@@ -24,6 +24,8 @@ class WorkspaceController extends Controller
         }
         if (! $access->companyIds($request->user(), 'reports.view') && ! $request->boolean('details')
             && ! $request->boolean('bank_difference_status')
+            && ! $request->boolean('display_status')
+            && ! $request->boolean('dashboard_content')
             && ! $request->anyFilled(['tab', 'cutoff', 'period_start'])) {
             $today = now('Asia/Jakarta');
             $input = ['environment' => config('faros.data_partition'), 'currency' => 'IDR',
@@ -84,6 +86,9 @@ class WorkspaceController extends Controller
         abort_unless(in_array($tab, $validTabs, true), 404);
         ViewLoadBudget::register($request, $module, $tab);
         \App\Http\WorkspacePeriod::apply($request, $module, $tab);
+        if (! in_array($module, ['bank', 'ar', 'ap'], true)) {
+            \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($request);
+        }
 
         return match ($module) {
             'master-data' => app(MasterDataController::class)->page($request, $definition, $tab),

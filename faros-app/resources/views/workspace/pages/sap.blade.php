@@ -104,7 +104,38 @@ Hasil uji koneksi terpisah dari kelengkapan snapshot dan verifikasi keuangan.</s
 </x-ui.card>
 @endif
 <div class="sap-lower-grid"><x-ui.card title="Riwayat Sinkronisasi" icon="statement"><x-slot:action><a href="{{ route('workspace.show',['module'=>'sap','tab'=>'Riwayat','source_id'=>$selected?->id]) }}" data-premium-nav class="control-link">Lihat semua →</a></x-slot:action>
-<div class="control-scroll"><table class="sap-history"><thead><tr><th>Waktu (WIB)</th><th>Objek / Sumber</th><th>Periode</th><th>Records</th><th>Hasil / Progress</th></tr></thead><tbody>@forelse($runs as $run)<tr @if(in_array($run->status,['queued','running'])) data-sap-run="{{ route('sap.status',$run->id) }}" @endif><td>{{ $run->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }}<small>{{ substr($run->id,0,8) }}</small></td><td>{{ implode(', ',$run->object_types) }}<small>{{ $run->company_db }} · {{ $run->environment }}</small></td><td>{{ $run->period_start }}<small>{{ $run->period_end }}</small>@if($run->coverage_mode === 'period' && $run->requested_start)<small>Kumulatif · diminta sejak {{ $run->requested_start }}</small>@endif</td><td data-sap-count>{{ $run->fetched_count }}</td><td><span class="control-pill {{ $run->status==='completed'?'yes':($run->status==='failed'?'no':'') }}" data-sap-status>{{ $run->status }}</span><small data-sap-progress>{{ $run->completed_objects }}/{{ count($run->object_types) }} objek</small>@if($run->has_snapshot && !$run->has_active_snapshot)<small>Snapshot diarsipkan</small>@endif<small data-sap-error>{{ $run->error_code ? \App\Support\OperationMessage::forCode($run->error_code) : '' }}</small></td></tr>@empty<tr><td colspan="5" class="sap-empty">Belum ada sinkronisasi data bisnis. Uji koneksi tidak membuat snapshot.</td></tr>@endforelse</tbody></table></div><div class="control-pagination">{{ $runs->links() }}</div><p class="control-caption" data-sap-poll-state role="status">{{ $runs->contains(fn($r)=>in_array($r->status,['queued','running']))?'Memantau progres aktual…':'Riwayat sesuai database FAROS.' }}</p></x-ui.card>
+    <div class="control-scroll">
+        <table class="sap-history">
+            <thead><tr><th>Waktu (WIB)</th><th>Objek / Sumber</th><th>Periode</th><th>Records / Penyimpanan</th><th>Hasil / Progress</th></tr></thead>
+            <tbody>
+            @forelse($runs as $run)
+                @php($storage = $runStorage[$run->id] ?? null)
+                <tr @if(in_array($run->status, ['queued','running'])) data-sap-run="{{ route('sap.status', $run->id) }}" @endif>
+                    <td>{{ $run->created_at->timezone('Asia/Jakarta')->format('d M Y H:i') }}<small>{{ substr($run->id, 0, 8) }}</small></td>
+                    <td>{{ implode(', ', $run->object_types) }}<small>{{ $run->company_db }} · {{ $run->environment }}</small></td>
+                    <td>{{ $run->period_start }}<small>{{ $run->period_end }}</small>@if($run->coverage_mode === 'period' && $run->requested_start)<small>Kumulatif · diminta sejak {{ $run->requested_start }}</small>@endif</td>
+                    <td>
+                        <span data-sap-count>{{ $run->fetched_count }}</span>
+                        <small data-sap-storage-bytes>{{ isset($storage['payload_label']) ? $storage['payload_label'].' payload baru' : ($run->status === 'completed' ? 'Ukuran belum tercatat' : '') }}</small>
+                        <small data-sap-storage-versions>{{ $storage['version_label'] ?? '' }}</small>
+                    </td>
+                    <td>
+                        <span class="control-pill {{ $run->status === 'completed' ? 'yes' : ($run->status === 'failed' ? 'no' : '') }}" data-sap-status>{{ $run->status }}</span>
+                        <small data-sap-progress>{{ $run->completed_objects }}/{{ count($run->object_types) }} objek</small>
+                        @if($run->has_snapshot && !$run->has_active_snapshot)<small>Snapshot diarsipkan</small>@endif
+                        <small data-sap-error>{{ $run->error_code ? \App\Support\OperationMessage::forCode($run->error_code) : '' }}</small>
+                    </td>
+                </tr>
+            @empty
+                <tr><td colspan="5" class="sap-empty">Belum ada sinkronisasi data bisnis. Uji koneksi tidak membuat snapshot.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+    <div class="control-pagination">{{ $runs->links() }}</div>
+    <p class="control-caption">Ukuran mencakup payload baru yang disimpan saat sync, di luar indeks dan metadata database.</p>
+    <p class="control-caption" data-sap-poll-state role="status">{{ $runs->contains(fn ($run) => in_array($run->status, ['queued','running'])) ? 'Memantau progres aktual…' : '' }}</p>
+</x-ui.card>
 <aside class="sap-policy-panels"><section><x-ui.icon name="shield"/><div><h2>Kebijakan Read-only</h2><p>Objek bisnis hanya GET. POST digunakan untuk Login, Logout, dan pembacaan mata uang lokal. Nested path, batch, SQL dan redirect ditolak.</p></div></section><section><x-ui.icon name="layers"/><div><h2>Aturan Identitas Source</h2><p>Perusahaan, source, environment dan CompanyDB terpisah. Resync mempertahankan snapshot lama; cakupan rekonsiliasi internal harus dibuktikan.</p></div></section></aside></div>
 </div>
 @endsection

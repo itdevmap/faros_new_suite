@@ -73,9 +73,10 @@ export async function mount(root){
             (await import('./bank-summary-refresh.js?v=20261213-speed')).mountBankSummary(root);
         if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js?v=20261221-invoice-instant')).mount(root);
         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
-        if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js?v=20261221-summary-recovery')).mount(root);
-        if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
-        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261228-findings')).mount(root);
+        if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js?v=20261228-display-notices')).mount(root);
+        if(root.querySelector('[data-bank-page-deferred]'))(await import('./bank-page-display.js?v=20261228-display-notices')).mount(root);
+        if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js?v=storage-1')).mount(root);
+        if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261228-progressive-bank')).mount(root);
         if(root.querySelector('[data-report-center]'))(await import('./report-center.js')).mount(root);
         if(root.querySelector('[data-cash-operations]'))(await import('./wc-operations.js')).mount(root);
         root.dataset.ready='true';

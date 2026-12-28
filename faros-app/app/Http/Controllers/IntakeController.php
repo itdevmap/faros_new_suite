@@ -49,6 +49,7 @@ class IntakeController extends Controller
         $filters = $r->validate(['import_id' => ['nullable', 'uuid'], 'statement_id' => ['nullable', 'uuid'], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'pdf_page' => ['nullable', 'integer', 'min:1', 'max:50'], 'environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'company_id' => ['nullable', 'integer', 'min:1'], 'account_id' => ['nullable', 'integer', 'min:1'], 'status' => ['nullable', Rule::in(['quarantined', 'ready', 'rejected'])],
             'workflow_stage' => ['nullable', Rule::in([...array_keys(StatementWorkflowView::QUEUES), ...StatementWorkflowView::HISTORY_STAGES])]]);
         $environment = $filters['environment'] ?? (config('faros.data_partition'));
+        \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($r);
         if ($tab === 'Upload Manual') {
             $environment = MasterDataController::environment();
         }

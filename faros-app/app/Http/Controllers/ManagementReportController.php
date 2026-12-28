@@ -83,9 +83,15 @@ class ManagementReportController extends Controller
                 $input = $svc->parameters($r->user(), $input);
                 $source=$r->validate(['source_id'=>'nullable|integer|min:1'])['source_id']??null;
                 if($source)$input['source_id']=(int)$source;
-                if ($tab === 'Ringkasan' && !$r->boolean('details')) {
-                    \App\Http\Middleware\RecoverableStartSession::releaseForDisplayRead($r);
+                if ($tab === 'Ringkasan' && ! $r->boolean('details') && ! $bankStatus && ! $r->boolean('display_status')) {
+                    $r->validate(['dashboard_content' => 'sometimes|boolean', 'source_revision' => 'sometimes|string|max:100']);
+                    if (! $r->boolean('dashboard_content')) {
+                        \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($r);
+                        return $this->dashboardShell($r, $input);
+                    }
+                    abort_unless($r->filled('source_revision') && (string) $r->query('source_revision') === (string) ($r->attributes->get('faros.context')['revision'] ?? ''), 409);
                 }
+                \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($r);
                 if(!$r->filled('cutoff')&&!$r->filled('period_start')&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
                     $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),$input);
                     if($default){$input['cutoff']=$default;$input['period_start']=CarbonImmutable::parse($default)->startOfMonth()->toDateString();}
@@ -200,6 +206,34 @@ class ManagementReportController extends Controller
         $pageView = $closingView ? \App\Support\MonthlyClosingPage::VIEW : \App\Support\ManagementPage::VIEW;
 
         return view($pageView, compact('tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview', 'closing', 'workspaceModule'));
+    }
+
+    /** Render the existing workspace before reading any financial projections. */
+    private function dashboardShell(Request $request, array $input)
+    {
+        $dashboard = app(OperationalDashboard::class)->present(null, $input);
+        $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
+        $dashboardPage['meta']['bank_card']['value'] = 'Memuat…';
+        $dashboardPage['meta']['bank_card']['note'] = 'Memuat bukti bank pada sumber terpilih.';
+        $dashboardPage['meta']['progress_note'] = 'Memuat progres pada sumber terpilih; approval diperiksa terpisah.';
+        foreach (['ar', 'ap'] as $module) {
+            $dashboardPage['meta'][$module.'_note'] = 'Memuat saldo pada sumber terpilih.';
+            $dashboardPage['metrics']['document_portfolio'][$module] = [
+                'enabled' => (bool) config('v2.'.$module.'_workspace'), 'status' => 'LOADING',
+            ];
+        }
+        // Preserve absent dates: the normal reader still resolves its original snapshot cutoff.
+        $query = $request->only('company_ids', 'source_id', 'environment', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours');
+        $dashboardLoadUrl = route('dashboard', $query + ['dashboard_content' => 1,
+            'source_revision' => $request->attributes->get('faros.context')['revision'] ?? '']);
+
+        return response()->view(DashboardPage::VIEW, [
+            'dashboardPage' => $dashboardPage, 'dashboardDeferred' => true, 'dashboardLoadUrl' => $dashboardLoadUrl,
+            'dashboard' => $dashboard, 'dashboardDisplay' => null, 'dashboardWorkspace' => true,
+            'tab' => 'Ringkasan', 'input' => $input, 'error' => null, 'analysis' => null, 'report' => null,
+            'managementWorkspace' => true, 'operational' => true,
+            'preview' => ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()],
+        ], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function closePeriod(Request $request)

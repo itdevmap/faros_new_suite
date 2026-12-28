@@ -12,6 +12,7 @@ use App\Services\Sap\SapClient;
 use App\Services\Sap\SapLocalCurrency;
 use App\Services\Sap\SapRegistry;
 use App\Services\Sap\SapSync;
+use App\Services\Sap\SapSyncStorage;
 use App\Support\OperationMessage;
 use DomainException;
 use Illuminate\Http\Request;
@@ -39,6 +40,7 @@ class SapController extends Controller
                 'snapshot as has_active_snapshot',
                 'snapshot as has_snapshot' => fn ($q) => $q->withoutGlobalScope(SapSnapshot::ACTIVE_PUBLICATION),
             ])->orderByDesc('created_at')->paginate(5)->withQueryString();
+        $runStorage = app(SapSyncStorage::class)->forRuns($runs->getCollection());
         $companies = Company::where('is_active', true)->when(! $manage, fn ($q) => $q->whereIn('id', $ids))->orderBy('company_code')->limit(100)->get();
         $context = $request->attributes->get('faros.context');
         $withinContext = $selected && ($context['company_id'] ?? $selected->company_id) === $selected->company_id
@@ -94,7 +96,7 @@ class SapController extends Controller
         $module = 'sap';
         $preview = ['company' => $selected ? $companies->firstWhere('id', $selected->company_id)?->company_code ?? 'Sesuai scope' : 'Belum dipilih', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_sap_configuration'];
 
-        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue', 'sapWorker', 'canControlProcesses', 'runtimeProcesses'))->header('Cache-Control', 'private, no-store');
+        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'runStorage', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue', 'sapWorker', 'canControlProcesses', 'runtimeProcesses'))->header('Cache-Control', 'private, no-store');
     }
 
     public function partner(Request $request)
@@ -178,7 +180,10 @@ class SapController extends Controller
         }
         $row = SapSyncRun::query()->where('environment', config('faros.data_partition'))->when(! $access->allows($r->user(), 'sap.connection.manage'), fn ($q) => $q->whereIn('company_id', $ids))->findOrFail($run);
 
-        return response()->json(['id' => $row->id, 'status' => $row->status, 'fetched_count' => $row->fetched_count, 'completed_objects' => $row->completed_objects, 'total_objects' => count($row->object_types), 'error_code' => $row->error_code, 'error_message' => $row->error_code ? OperationMessage::forCode($row->error_code) : null]);
+        $storage = app(SapSyncStorage::class)->forRuns([$row])[$row->id] ?? null;
+
+        return response()->json(['id' => $row->id, 'status' => $row->status, 'fetched_count' => $row->fetched_count, 'completed_objects' => $row->completed_objects, 'total_objects' => count($row->object_types), 'error_code' => $row->error_code, 'error_message' => $row->error_code ? OperationMessage::forCode($row->error_code) : null, 'storage' => $storage])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     private function change(Request $r, string $tab, callable $callback, ?string $message = null)

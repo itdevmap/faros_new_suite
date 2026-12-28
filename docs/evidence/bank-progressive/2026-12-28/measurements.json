@@ -1,0 +1,62 @@
+{
+  "scope": "Local controller + global source middleware + native Blade; active DB READ ONLY; audit append, outbound HTTP and queue execution suppressed; no real matching or AR/AP analysis; not server HTTP/login latency",
+  "bank_initial_latest": {
+    "matching": {
+      "tab": "Matching",
+      "queries": 30,
+      "sql_ms": 2719.5,
+      "status": 200,
+      "milliseconds": 2855.04,
+      "bytes": 31170
+    },
+    "gl": {
+      "tab": "Bank-to-GL",
+      "queries": 33,
+      "sql_ms": 31.24,
+      "status": 200,
+      "milliseconds": 112.65,
+      "bytes": 30962
+    }
+  },
+  "earlier_initial_observations_ms": {
+    "matching_warm": 188.59,
+    "matching_under_db_pressure": 3691.51,
+    "bank_gl": 110.7,
+    "dashboard": 450.26,
+    "dashboard_recheck": 918.34
+  },
+  "native_full_read_observed_ms": {
+    "matching": 28694.3,
+    "bank_gl": 34209.17,
+    "findings": 575.07
+  },
+  "reader_parity": {
+    "frozen": {
+      "mode": "frozen",
+      "queries": 195,
+      "sql_ms": 23258.95,
+      "status": 200,
+      "milliseconds": 25779.48,
+      "bytes": 79211,
+      "business_contract_hash": "22993a99ce907606db9ee48758197bdf6a58949c319a30421ff45a35f005856e"
+    },
+    "current": {
+      "mode": "current",
+      "queries": 199,
+      "sql_ms": 410.72,
+      "status": 200,
+      "milliseconds": 774.7,
+      "bytes": 79211,
+      "business_contract_hash": "22993a99ce907606db9ee48758197bdf6a58949c319a30421ff45a35f005856e"
+    },
+    "identical_business_contract": true,
+    "timings_are_not_a_causal_comparison": "Sequential reads reuse DB pages; paired warm observations were 557.33 / 551.34 ms. DB pressure dominates variability."
+  },
+  "offline_tests": {
+    "passed": 39,
+    "assertions": 169,
+    "qa_db_access": false
+  },
+  "deployment": false,
+  "financial_commands": 0
+}

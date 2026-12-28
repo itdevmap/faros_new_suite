@@ -18,12 +18,12 @@ use DomainException;
 /** Current operational follow-up, kept separate from approved cash and GL-closing evidence. */
 class OperationalFindings
 {
-    public function read(User $actor, array $input, ?array $portfolio = null, array $report = []): array
+    public function read(User $actor, array $input, ?array $portfolio = null, array $report = [], bool $includeClosingBalances = false): array
     {
-        return app(BankDisplayReadScope::class)->run(fn () => $this->readScope($actor, $input, $portfolio, $report));
+        return app(BankDisplayReadScope::class)->run(fn () => $this->readScope($actor, $input, $portfolio, $report, $includeClosingBalances));
     }
 
-    private function readScope(User $actor, array $input, ?array $portfolio, array $report): array
+    private function readScope(User $actor, array $input, ?array $portfolio, array $report, bool $includeClosingBalances): array
     {
         foreach ($input['company_ids'] as $company) {
             app(AccessControl::class)->authorize($actor, 'reports.view', (int) $company);
@@ -36,8 +36,8 @@ class OperationalFindings
         }
         $portfolio ??= InlineDisplayRead::run(fn () => app(DashboardDocumentPortfolio::class)->read($actor, $input, prepare: false));
         $banks = $report['banks'] ?? [];
-        if (! $banks || array_filter($banks, fn ($bank) => ! array_key_exists('period_covered', $bank))) {
-            $banks = $this->bankCoverage($actor, $input);
+        if ($includeClosingBalances || ! $banks || array_filter($banks, fn ($bank) => ! array_key_exists('period_covered', $bank))) {
+            $banks = $this->bankCoverage($actor, $input, $includeClosingBalances);
         }
 
         return $this->compose($input, $portfolio, $banks, $report['exceptions'] ?? []);
@@ -149,7 +149,7 @@ class OperationalFindings
         return $alerts;
     }
 
-    private function bankCoverage(User $actor, array $input): array
+    private function bankCoverage(User $actor, array $input, bool $includeClosingBalances): array
     {
         foreach ($input['company_ids'] as $company) {
             foreach (['bank.match.view', 'bank.statement.view'] as $right) {
@@ -183,10 +183,19 @@ class OperationalFindings
             $rows = $statements->get($account->id, collect());
             $proofs = [];
             $gaps = $periods = [];
+            $closing = null;
+            $movement = $includeClosingBalances ? new BankStatementPeriodMovement($input['period_start'], $input['cutoff']) : null;
             $reason = $rows->isEmpty() ? 'CASH_STATEMENT_MISSING' : null;
             try {
                 foreach ($rows as $statement) {
-                    app(CashEvidence::class)->statement($statement);
+                    $payload = app(CashEvidence::class)->statement($statement);
+                    if ($movement && $payload['period_start'] === $statement->period_start && $payload['period_end'] === $statement->period_end) {
+                        $movement->add($payload);
+                    }
+                    if ($includeClosingBalances && $statement->period_end === $input['cutoff']
+                        && ($closing === null || $statement->approved_at > $closing['approved_at'])) {
+                        $closing = ['bank' => $payload['closing_balance'], 'statement_id' => $statement->id, 'approved_at' => $statement->approved_at];
+                    }
                     $proofs[] = ['id' => $statement->id, 'hash' => $statement->content_hash];
                     $from = max($statement->period_start, $input['period_start']);
                     $to = min($statement->period_end, $input['cutoff']);
@@ -205,7 +214,9 @@ class OperationalFindings
             $banks[] = ['account_id' => $account->id, 'company_id' => $account->company_id, 'source_id' => $account->sap_data_source_id,
                 'label' => $account->bank_code.' · ••••'.$account->last_six, 'gl_account' => $account->gl_account,
                 'period_covered' => ! $gaps && ! $reason, 'reason' => $reason, 'statement_proofs' => $proofs,
-                'periods' => $periods, 'missing_periods' => $gaps];
+                'periods' => $periods, 'missing_periods' => $gaps]
+                + ($closing && ! $reason ? ['at_cutoff' => ['bank' => $closing['bank'], 'statement_id' => $closing['statement_id'],
+                    'movement' => $movement->summarize($closing['bank'])]] : []);
         }
 
         return $banks;

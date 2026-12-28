@@ -277,6 +277,10 @@ class BankReconciliationController extends Controller
 
     public function page(Request $r, array $definition, string $tab)
     {
+        if (! in_array($tab, ['Matching', 'Bank-to-GL'], true)
+            || (config('v2.matching') && ! config('v2.matching_workbench') && $tab === 'Matching' && ! $r->boolean('legacy'))) {
+            \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($r);
+        }
         if (in_array($tab, ['Matching', 'Bank-to-GL', 'Selisih & Issue'], true)) {
             return app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn () => $this->pageRead($r, $definition, $tab));
         }
@@ -293,6 +297,18 @@ class BankReconciliationController extends Controller
         $ids = $access->companyIds($r->user(), 'bank.match.view');
         if (! $ids) {
             $access->authorize($r->user(), 'bank.match.view');
+        }
+        $displayRequest = $r->isMethod('GET') && $r->routeIs('workspace.show')
+            && in_array($tab, ['Matching', 'Bank-to-GL'], true) && ! $r->expectsJson();
+        if ($displayRequest) {
+            $r->validate(['bank_content' => 'sometimes|boolean', 'bank_source_revision' => 'sometimes|string|max:100']);
+            if ($r->boolean('bank_content')) {
+                abort_unless($r->filled('bank_source_revision') && $r->query('bank_source_revision') === ($r->attributes->get('faros.context')['revision'] ?? null), 409);
+                $r->attributes->set('faros.bank_content_read', true);
+                $r->query->remove('bank_content');
+                $r->query->remove('bank_source_revision');
+                $r->server->set('QUERY_STRING', http_build_query($r->query()));
+            }
         }
         $f = $r->validate(['environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
         $bankToGl = $tab === 'Bank-to-GL';
@@ -343,17 +359,12 @@ class BankReconciliationController extends Controller
         }
         $bankPeriodAlternative = null;
         $bankPeriodDefaulted = false;
-        if ($tab === 'Matching' && $account) {
+        $needsBankPeriodDefault = $tab === 'Matching' && $account && ! isset($f['snapshot_id']) && ! isset($f['cutoff']);
+        if ($needsBankPeriodDefault) {
             // A new SAP month must not hide the available bank statement.
             // Explicit periods remain exact and get a separate recovery link.
-            $lastBankDate = BankTransaction::where('company_id', $account->company_id)
-                ->where('bank_account_id', $account->id)->where('environment', $environment)
-                ->where('transaction_date', '<=', $f['cutoff'] ?? now('Asia/Jakarta')->toDateString())
-                ->max('transaction_date');
-            $bankPeriodAlternative = $lastBankDate ? $snapshots->first(fn ($s) =>
-                $s->period_start <= $lastBankDate && $s->period_end >= $lastBankDate) : null;
-            if (!isset($f['snapshot_id']) && !isset($f['cutoff'])
-                && $bankPeriodAlternative && $snapshot?->id !== $bankPeriodAlternative->id) {
+            $bankPeriodAlternative = $this->availableBankSnapshot($account, $snapshots, now('Asia/Jakarta')->toDateString());
+            if ($bankPeriodAlternative && $snapshot?->id !== $bankPeriodAlternative->id) {
                 $snapshot = $bankPeriodAlternative;
                 $bankPeriodDefaulted = true;
             }
@@ -379,11 +390,32 @@ class BankReconciliationController extends Controller
             && $snapshot->period_end >= $start && $snapshot->period_end < $cutoff) {
             $cutoff = $snapshot->period_end;
         }
+        $glKey = $r->validate(['gl_key' => ['nullable', 'regex:/^[0-9]{1,20}:[0-9]{1,10}$/D']])['gl_key'] ?? null;
+        $pages = $bankToGl ? $r->validate([
+            'bank_gl_page' => 'nullable|integer|min:1|max:2500',
+            'gl_gl_page' => 'nullable|integer|min:1|max:2500',
+            'day_gl_page' => 'nullable|integer|min:1|max:2500',
+            'pair_gl_page' => 'nullable|integer|min:1|max:2500',
+            'gl_trace_flow' => 'nullable|in:in,out',
+            'gl_trace_status' => ['nullable', Rule::in(array_keys(\App\Services\Reconciliation\BankGlTrace::STATUS_LABELS))],
+            'gl_trace_search' => 'nullable|string|max:100',
+        ]) : [];
+        if ($displayRequest && $account && $snapshot && ! $bankGlCoverageMissing
+            && ! $r->attributes->get('faros.bank_content_read') && ! $r->anyFilled(['bank_transaction_id', 'case_id'])
+            && $r->header('X-Faros-Bank-GL') !== '1') {
+            return $this->loadingPage($r, $definition, $tab, $account, $snapshot, $start, $cutoff, $environment, $f);
+        }
+        if ($tab === 'Matching' && $account && $snapshot && $cutoff >= $snapshot->period_start && $cutoff <= $snapshot->period_end) {
+            \App\Http\BankMatchingPeriod::remember($r, array_filter([
+                'account_id' => $account->id, 'snapshot_id' => $snapshot->id, 'cutoff' => $cutoff,
+                'period_start' => $f['period_start'] ?? null, 'period_end' => isset($f['period_end']) ? $cutoff : null,
+            ]));
+        }
+        \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($r);
         $transactionQuery = BankTransaction::whereIn('company_id', $ids)->where('environment', $environment)->where('bank_account_id', $account?->id ?? 0)->where('transaction_date', '<=', $cutoff)->when($snapshot, fn ($q) => $q->where('transaction_date', '>=', $snapshot->period_start))->when($f['q'] ?? null, fn ($q, $search) => $q->where('id', 'like', str_replace(['%', '_'], ['\\%', '\\_'], $search).'%'));
         if (isset($f['period_start'])) {
             $transactionQuery->where('transaction_date', '>=', $start);
         }
-        $glKey = $r->validate(['gl_key' => ['nullable', 'regex:/^[0-9]{1,20}:[0-9]{1,10}$/D']])['gl_key'] ?? null;
         $workbenchService = app(\App\Services\Reconciliation\BankMatchingWorkbench::class);
         $matchingState = app(BankMatchingState::class);
         $evidenceRuns = ($glKey !== null || ! empty($f['matching_status'])) && $account && $snapshot
@@ -418,6 +450,9 @@ class BankReconciliationController extends Controller
         $transactions = $bankToGl
             ? new LengthAwarePaginator([], 0, 15)
             : (clone $transactionQuery)->orderBy('transaction_date')->orderBy('id')->paginate((int) ($f['per_page'] ?? 15))->withQueryString();
+        if ($tab === 'Matching' && $account && ! $needsBankPeriodDefault && $transactions->total() === 0) {
+            $bankPeriodAlternative = $this->availableBankSnapshot($account, $snapshots, $f['cutoff'] ?? now('Asia/Jakarta')->toDateString());
+        }
         $selected ??= $transactions->first();
         $engine = app(BankReconciliation::class);
         $evidence = $error = $comparison = $case = $bankGlAnalysis = null;
@@ -429,15 +464,6 @@ class BankReconciliationController extends Controller
         if ($snapshot && $account && ! $bankGlCoverageMissing) {
             try {
                 if ($tab === 'Bank-to-GL') {
-                    $pages = $r->validate([
-                        'bank_gl_page' => 'nullable|integer|min:1|max:2500',
-                        'gl_gl_page' => 'nullable|integer|min:1|max:2500',
-                        'day_gl_page' => 'nullable|integer|min:1|max:2500',
-                        'pair_gl_page' => 'nullable|integer|min:1|max:2500',
-                        'gl_trace_flow' => 'nullable|in:in,out',
-                        'gl_trace_status' => ['nullable', Rule::in(array_keys(\App\Services\Reconciliation\BankGlTrace::STATUS_LABELS))],
-                        'gl_trace_search' => 'nullable|string|max:100',
-                    ]);
                     $evidence=app(SnapshotEvidence::class)->publishedContext($snapshot->id,['JournalEntries','ChartOfAccounts'],$cutoff);
                     $bankGlAnalysis = app(\App\Services\Reconciliation\BankGlAnalysis::class)->read(
                         $r->user(), $account, $snapshot->id, $cutoff, $f['statement_snapshot_id'] ?? null, [
@@ -507,7 +533,9 @@ class BankReconciliationController extends Controller
         $candidates = new LengthAwarePaginator(array_slice($allCandidates, ($page - 1) * 15, 15), count($allCandidates), 15, $page, ['path' => $r->url(), 'query' => $r->query(), 'pageName' => 'candidate_page']);
         $caseQuery = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)
             ->when($account, fn ($q) => $q->where('bank_account_id', $account->id))->orderByDesc('created_at');
-        $cases = $bankToGl ? new LengthAwarePaginator([], 0, 10) : (clone $caseQuery)->paginate(10, ['*'], 'cases_page')->withQueryString();
+        $cases = in_array($tab, ['Matching', 'Bank-to-GL'], true)
+            ? new LengthAwarePaginator([], 0, 10)
+            : (clone $caseQuery)->paginate(10, ['*'], 'cases_page')->withQueryString();
         $batchCases = null;
         if (isset($f['case_id'])) {
             $case = ReconciliationCase::where('module', 'bank')->whereIn('company_id', $ids)->where('environment', $environment)->findOrFail($f['case_id']);
@@ -546,6 +574,42 @@ class BankReconciliationController extends Controller
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
 
         return view(app(FinancialPage::class)->view('bank'), app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'preview', 'operational', 'accounts', 'account', 'snapshots', 'snapshot', 'start', 'cutoff', 'environment', 'transactions', 'selected', 'candidates', 'cases', 'batchCases', 'case', 'comparison', 'statementSnapshots', 'error', 'evidence', 'context', 'abilities', 'workbench', 'available', 'bankSummary', 'bankGlPending', 'bankGlAnalysis', 'bankGlRange', 'bankGlCoverageMissing', 'bankPeriodAlternative', 'bankPeriodDefaulted', 'periodCoverageWarning', 'glKey')));
+    }
+
+    private function availableBankSnapshot(BankAccount $account, \Illuminate\Support\Collection $snapshots, string $cutoff): ?SapSnapshot
+    {
+        $lastBankDate = BankTransaction::where('company_id', $account->company_id)
+            ->where('bank_account_id', $account->id)->where('environment', $account->environment)
+            ->where('transaction_date', '<=', $cutoff)->max('transaction_date');
+
+        return $lastBankDate ? $snapshots->first(fn ($snapshot) =>
+            $snapshot->period_start <= $lastBankDate && $snapshot->period_end >= $lastBankDate) : null;
+    }
+
+    private function loadingPage(Request $request, array $definition, string $tab, BankAccount $account, SapSnapshot $snapshot, string $start, string $cutoff, string $environment, array $filters)
+    {
+        // This stores only the authorized UI selection, never matching/evidence state.
+        if ($tab === 'Matching' && $cutoff >= $snapshot->period_start && $cutoff <= $snapshot->period_end) {
+            \App\Http\BankMatchingPeriod::remember($request, array_filter([
+                'account_id' => $account->id, 'snapshot_id' => $snapshot->id, 'cutoff' => $cutoff,
+                'period_start' => $filters['period_start'] ?? null, 'period_end' => isset($filters['period_end']) ? $cutoff : null,
+            ]));
+        }
+        $module = 'bank';
+        $operational = true;
+        $bankDeferred = true;
+        \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($request);
+        $preview = ['company' => 'Sesuai hak akses', 'as_of' => $cutoff];
+        $error = null;
+        $bankLoadUrl = route('workspace.show', ['module' => 'bank'] + array_replace($request->query(), [
+            'bank_content' => 1, 'bank_source_revision' => $request->attributes->get('faros.context')['revision'] ?? '',
+        ]));
+        // No transaction amounts or statuses are shown before their original proof checks.
+        $transactions = new LengthAwarePaginator([], 0, 15);
+        $data = app(FinancialPage::class)->operational(compact('definition', 'tab', 'module', 'operational',
+            'bankDeferred', 'bankLoadUrl', 'preview', 'error', 'account', 'snapshot', 'start', 'cutoff', 'environment', 'transactions'));
+
+        return response()->view(app(FinancialPage::class)->view('bank'), $data, 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function handoff(Request $r, \App\Services\Reconciliation\BankDocumentHandoff $handoffs)

@@ -12,7 +12,13 @@ $docNoun=$docModule==='ar'?'Piutang':'Utang';
 @endphp
 <x-ui.card :title="'Analisis '.strtoupper($docModule).' · '.$docNoun" :icon="$docModule==='ar'?'users':'coins'" :dot="$portfolioDots ?? false" :data-document-module="$docModule">
 <x-slot:action>@if($p['status']!=='NOT_AUTHORIZED')<a class="v3-text-button" data-premium-nav href="{{ $docLink() }}">Lihat Detail →</a>@endif</x-slot:action>
-@if($p['status']==='NOT_AUTHORIZED')<p class="dashboard-document-note">Hak akses {{ strtoupper($docModule) }} belum tersedia untuk seluruh perusahaan terpilih.</p>
+@if($p['status']==='LOADING')
+<div class="dashboard-document-metrics">
+@foreach(['Outstanding', 'Lewat jatuh tempo', 'Jatuh tempo 7 hari berikutnya'] as $metric)
+<a data-premium-nav href="{{ $docLink() }}"><span>{{ $metric }}</span><strong>Memuat…</strong></a>
+@endforeach
+</div>
+@elseif($p['status']==='NOT_AUTHORIZED')<p class="dashboard-document-note">Hak akses {{ strtoupper($docModule) }} belum tersedia untuk seluruh perusahaan terpilih.</p>
 @else
 <div class="dashboard-document-metrics">
 <a data-premium-nav href="{{ $docLink(['tab'=>$docModule==='ar'?'Outstanding AR':'Outstanding AP']) }}"><span>Outstanding</span><strong data-document-outstanding><span class="faros-amount">{{ $docMoney($p['display_amount']) }}</span></strong><small>{{ !$p['scope_complete']?'Jumlah invoice belum tersedia':($p['partial']?'Subtotal diketahui; total belum final':$p['open_count'].' invoice bersaldo positif') }}</small></a>

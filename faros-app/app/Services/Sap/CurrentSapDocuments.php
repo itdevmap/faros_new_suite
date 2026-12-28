@@ -175,7 +175,8 @@ class CurrentSapDocuments
             || $run->source_version !== $source->version) {
             throw new DomainException('SAP_CURRENT_PUBLICATION_SCOPE');
         }
-        $stats = ['records' => 0, 'new_versions' => 0, 'reused_versions' => 0, 'created' => 0, 'changed' => 0, 'unchanged' => 0, 'missing_in_coverage' => 0];
+        $stats = ['records' => 0, 'new_versions' => 0, 'reused_versions' => 0, 'payload_bytes' => 0,
+            'created' => 0, 'changed' => 0, 'unchanged' => 0, 'missing_in_coverage' => 0];
         $sets = array_fill_keys($run->object_types, []);
         $seen = [];
         $batch = [];
@@ -262,7 +263,8 @@ class CurrentSapDocuments
             }
         }
         if ($new) {
-            app(EvidencePayloadStore::class)->insertRows(new SapSnapshotRow, $new);
+            $written = app(EvidencePayloadStore::class)->insertRows(new SapSnapshotRow, $new, reuseSharedOnly: true);
+            $stats['payload_bytes'] = $stats['payload_bytes'] === null || $written === null ? null : $stats['payload_bytes'] + $written;
             $inserted = DB::table('sap_snapshot_rows')->where('sap_snapshot_id', $snapshot->id)
                 ->where(function ($query) use ($new) {
                     foreach (collect($new)->groupBy('object_type') as $object => $entries) {

@@ -24,7 +24,7 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [AuthenticatedSessionController::class, 'store'])->name('login.store');
 });
 Route::get('/gmail/callback', [GmailController::class, 'callback'])->middleware(['active', 'throttle:20,1'])->name('gmail.callback');
-Route::middleware(['auth', 'active'])->group(function () {
+Route::middleware(['auth', 'active', \App\Http\Middleware\ParallelDisplaySession::class])->group(function () {
     Route::get('/system/processes', [\App\Http\Controllers\RuntimeProcessController::class, 'status'])->middleware('throttle:60,1')->name('runtime.processes.status');
     Route::post('/system/processes/{process}/{action}', [\App\Http\Controllers\RuntimeProcessController::class, 'change'])
         ->whereIn('process', ['intake', 'sap', 'reconciliation', 'scheduler'])->whereIn('action', ['start', 'stop'])

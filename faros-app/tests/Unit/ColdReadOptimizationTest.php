@@ -280,4 +280,54 @@ class ColdReadOptimizationTest extends TestCase
         $this->assertSame(['old'], $evidence->candidateOrder('result-A'));
         $this->assertSame(['new'], $evidence->candidateOrder('result-A'));
     }
+
+    public function test_latest_proofs_use_one_consistent_head_and_sequence_batch_and_preserve_missing_entities(): void
+    {
+        $memo = collect();
+        $scope = Mockery::mock(BankDisplayReadScope::class);
+        $scope->shouldReceive('remember')->twice()->with('latest-audit-records:matching.test', Mockery::type('callable'))->andReturn($memo);
+        app()->instance(BankDisplayReadScope::class, $scope);
+        DB::shouldReceive('transaction')->once()->andReturnUsing(fn ($read) => $read());
+        $heads = Mockery::mock(Builder::class);
+        $proofs = Mockery::mock(Builder::class);
+        DB::shouldReceive('table')->with('audit_events')->twice()->andReturn($heads, $proofs);
+        $index = Mockery::mock(AuditReadIndex::class);
+        $index->shouldReceive('prefer')->once()->with($heads, 'audit_entity_action_sequence')->andReturn($heads);
+        app()->instance(AuditReadIndex::class, $index);
+        $heads->shouldReceive('selectRaw')->once()->with('entity_id,MAX(sequence) AS latest_sequence')->andReturnSelf();
+        $heads->shouldReceive('where')->once()->with('action', 'matching.test')->andReturnSelf();
+        $heads->shouldReceive('whereIn')->once()->with('entity_id', Mockery::on(fn ($ids) => $ids->all() === ['A', 'B', 'missing']))->andReturnSelf();
+        $heads->shouldReceive('groupBy')->once()->with('entity_id')->andReturnSelf();
+        $heads->shouldReceive('pluck')->once()->with('latest_sequence')->andReturn(collect([11, 22]));
+        $proofs->shouldReceive('whereIn')->once()->with('sequence', Mockery::on(fn ($ids) => $ids->all() === [11, 22]))->andReturnSelf();
+        $proofs->shouldReceive('get')->once()->withNoArgs()->andReturn(collect([
+            (object) ['entity_id' => 'B', 'sequence' => 22, 'after_data' => '{"checksum":"B"}'],
+            (object) ['entity_id' => 'A', 'sequence' => 11, 'after_data' => '{"checksum":"A"}'],
+        ]));
+        $evidence = new MatchingEvidence;
+        $loaded = $evidence->latestRecords('matching.test', ['A', 'B', 'missing', 'A']);
+        $this->assertSame(['A', 'B'], $loaded->keys()->all());
+        $this->assertSame('{"checksum":"A"}', $loaded['A']->after_data);
+        $this->assertTrue($memo->has('missing'));
+        $this->assertNull($memo->get('missing'));
+        $this->assertSame(['A', 'B'], $evidence->latestRecords('matching.test', ['B', 'missing', 'A'])->keys()->all());
+    }
+
+    public function test_empty_proof_heads_do_not_read_payloads_or_create_evidence(): void
+    {
+        $scope = Mockery::mock(BankDisplayReadScope::class);
+        $scope->shouldReceive('remember')->once()->andReturn(collect());
+        app()->instance(BankDisplayReadScope::class, $scope);
+        DB::shouldReceive('transaction')->once()->andReturnUsing(fn ($read) => $read());
+        $heads = Mockery::mock(Builder::class);
+        DB::shouldReceive('table')->once()->with('audit_events')->andReturn($heads);
+        $index = Mockery::mock(AuditReadIndex::class);
+        $index->shouldReceive('prefer')->once()->andReturn($heads);
+        app()->instance(AuditReadIndex::class, $index);
+        foreach (['selectRaw', 'where', 'whereIn', 'groupBy'] as $method) {
+            $heads->shouldReceive($method)->once()->andReturnSelf();
+        }
+        $heads->shouldReceive('pluck')->once()->andReturn(collect());
+        $this->assertSame([], (new MatchingEvidence)->latestRecords('matching.test', ['missing'])->all());
+    }
 }

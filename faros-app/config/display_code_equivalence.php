@@ -4,6 +4,10 @@
 // Release metadata stays outside app source fingerprints to avoid circular hashes.
 return [
     'files' => [
+        'Services/Reconciliation/MatchingEvidence.php' => [
+            '1816742b319ed07b4003f857a1ce0db730474062c5ff8344eaeb7f324fbd8f6c' => 'fccb6707c88078743e4870fc1e7f19e29943c80422cd7513a19e6ec47e689bef',
+            'ee29ee05547a79e79b3b57994e06db0da2e311eaa3ed1946542ca163b07a7633' => '29a3fad9e47f2ea5dc0ca60231bf2961f6e7062127963dab06cea334880daada',
+        ],
         'Services/Reconciliation/BoundedEvidenceQuery.php' => [
             'c5a6afef1bf7b70cb1e755f594ec4e4aca1a7080b0341421e777b1d1da4bfc0f' => '367de7edf1e4697da492f907787dc5f9520f631880c75ffc331c670034373a84',
             'a78a0deaba65e68ff9f5ef4389f2574829ed617b20694b8c23653299c41e8397' => 'bd1e0cca44ff3457ccd085dbfc9f3770341a5e3bff49fdfb7dab8c2aea849391',

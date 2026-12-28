@@ -7,13 +7,24 @@ use Illuminate\Support\Facades\DB;
 /** CLI-only lossless representation change. No document or approval deletion. */
 class EvidenceStorageMaintenance
 {
-    public function compact(string $kind,int $limit=100,string $after='0',bool $apply=false,int $days=90):array
+    public function compact(string $kind,int $limit=100,string $after='0',bool $apply=false,int $days=90,?array $sapRowIds=null):array
     {
         if(!app()->runningInConsole())throw new DomainException('STORAGE_MAINTENANCE_CLI_ONLY');
         $class=match($kind){'sap'=>SapSnapshotRow::class,'ar'=>ArDocumentResult::class,'ap'=>ApDocumentResult::class,default=>throw new DomainException('STORAGE_KIND')};
         $table=(new $class)->getTable();$q=DB::table($table)->where('payload','not like',EvidencePayloadStore::PREFIX.'%')->where('id','>',$after);
+        if ($sapRowIds !== null) {
+            if ($kind !== 'sap' || count($sapRowIds) > 1000) {
+                throw new DomainException('STORAGE_SELECTION_SCOPE');
+            }
+            $q->whereIn('id', $sapRowIds);
+        }
         $eligibleRuns=null;
-        if($kind!=='sap'){
+        if ($kind === 'sap') {
+            // New canonical snapshots deduplicate the entire row and compress it on ingestion.
+            $q->whereNotExists(fn ($snapshot) => $snapshot->selectRaw('1')->from('sap_snapshots')
+                ->whereColumn('sap_snapshots.id', 'sap_snapshot_rows.sap_snapshot_id')
+                ->where('sap_snapshots.coverage->document_storage', 'shared-row-sets-v1'));
+        } else {
             if($days<30)throw new DomainException('RETENTION_MINIMUM_30_DAYS');
             $eligibleRuns=$this->eligibleRuns($kind,$days);$q->whereIn($kind.'_analysis_run_id',$eligibleRuns);
         }

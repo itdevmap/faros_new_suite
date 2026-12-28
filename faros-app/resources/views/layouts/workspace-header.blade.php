@@ -51,7 +51,7 @@
                 $dashboardPeriodLabel = $dashboardFrom->translatedFormat('j M Y')
                     .($dashboardInput['period_start'] !== $dashboardInput['cutoff'] ? ' – '.$dashboardUntil->translatedFormat('j M Y') : '');
             @endphp
-            <details class="v3-workspace-period">
+            <details class="v3-workspace-period" data-dashboard-period-control>
             <summary class="v3-dashboard-period-trigger v3-period-trigger" data-dashboard-period-open aria-label="Ubah periode Dashboard: {{ $dashboardPeriodLabel }}" title="{{ $dashboardPeriodLabel }}">
                 <x-ui.period-trigger-content :label="$dashboardPeriodLabel" />
             </summary>

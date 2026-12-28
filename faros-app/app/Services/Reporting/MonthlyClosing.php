@@ -16,11 +16,13 @@ use App\Services\Reconciliation\ApAnalysis;
 use App\Services\Reconciliation\ApSourceSettlement;
 use App\Services\Reconciliation\ArAnalysis;
 use App\Services\Reconciliation\ArReconciliation;
+use App\Services\Reconciliation\BankBalanceOverview;
 use App\Services\Reconciliation\BankDisplayReadScope;
 use App\Services\Reconciliation\DashboardBankProgress;
 use App\Services\Reconciliation\DashboardDocumentPortfolio;
 use App\Services\Reconciliation\DocumentAnalysisResults;
 use App\Services\Reconciliation\SnapshotEvidence;
+use App\Support\Decimal;
 use App\Support\InlineDisplayRead;
 use Carbon\CarbonImmutable as C;
 use DomainException;
@@ -65,11 +67,12 @@ class MonthlyClosing
 
         return app(BankDisplayReadScope::class)->run(function () use ($actor, $p, $end, $today) {
             $portfolio = InlineDisplayRead::run(fn () => app(DashboardDocumentPortfolio::class)->read($actor, $this->portfolioInput($p), prepare: false));
-            $findings = app(OperationalFindings::class)->read($actor, $p, $portfolio);
+            $findings = app(OperationalFindings::class)->read($actor, $p, $portfolio, includeClosingBalances: true);
             $progress = app(DashboardBankProgress::class)->read($actor, $p, details: true);
             $sources = SapDataSource::where('company_id', $p['company_ids'][0])->where('environment', $p['environment'])
                 ->where('is_active', true)->orderBy('id')->get(['id', 'company_db', 'version'])->toArray();
-            $accounts = array_column($findings['banks'], 'account_id');
+            $banks = $findings['banks'];
+            $accounts = array_column($banks, 'account_id');
             $accountVersions = BankAccount::whereIn('id', $accounts)->orderBy('id')
                 ->get(['id', 'version', 'sap_data_source_id'])->toArray();
             $transactions = BankTransaction::where('company_id', $p['company_ids'][0])->where('environment', $p['environment'])
@@ -82,20 +85,25 @@ class MonthlyClosing
             $states = BankMatchCurrent::whereIn('bank_transaction_id', (clone $transactions)->select('id'))
                 ->where('company_id', $p['company_ids'][0])->where('environment', $p['environment'])
                 ->orderBy('bank_transaction_id')->get(['bank_transaction_id', 'content_hash', 'version'])->toArray();
+            [$balances, $movements] = $this->bankBalances($actor, $p, $banks, $sources);
+            foreach ($banks as &$bank) {
+                unset($bank['at_cutoff']);
+            }
+            unset($bank);
             $evidence = ['policy' => 'internal-closing-v1', 'parameters' => $p, 'month_end' => $end,
-                'sources' => $sources, 'banks' => $findings['banks'], 'bank_progress' => $progress, 'portfolio_scope' => 'all_invoices_at_cutoff',
+                'sources' => $sources, 'banks' => $banks, 'bank_progress' => $progress, 'portfolio_scope' => 'all_invoices_at_cutoff',
                 'bank_transactions' => $count, 'bank_states' => $states, 'account_versions' => $accountVersions,
                 'portfolio' => array_map(fn ($module) => array_intersect_key($module, array_flip([
                     'status', 'scope_complete', 'enabled', 'expected_sources', 'verified_sources', 'runs',
                     'source_summaries', 'unknown', 'closed_unmatched', 'discrepancy', 'strict_unknown', 'issues',
-                ])), $portfolio)];
+                ])), $portfolio), 'bank_balances' => $balances, 'bank_movements' => $movements];
             $checks = $this->evaluate($evidence, $today);
             $fingerprint = $this->fingerprint($evidence);
             $latest = ManagementReport::where('report_kind', self::KIND)->where('environment', $p['environment'])
                 ->where('currency_code', $p['currency'])->where('period_start', $p['period_start'])
                 ->whereJsonContains('member_company_ids', $p['company_ids'][0])->orderByDesc('captured_at')->orderByDesc('id')->first();
             $previous = $latest ? app(ManagementReports::class)->open($actor, $latest->id) : null;
-            $unchanged = $previous && hash_equals($previous['closing']['fingerprint'], $fingerprint);
+            $unchanged = $previous && $this->matchesPrevious($previous['closing'], $evidence);
             $history = ManagementReport::whereIn('report_kind', [self::KIND, self::CHECK_KIND])
                 ->where('environment', $p['environment'])->where('currency_code', $p['currency'])->where('period_start', $p['period_start'])
                 ->whereJsonContains('member_company_ids', $p['company_ids'][0])->orderByDesc('captured_at')->orderByDesc('id')
@@ -119,14 +127,91 @@ class MonthlyClosing
         });
     }
 
-    /** Derive display/export details only from the same evidence used by the readiness checks. */
+    private function bankBalances(User $actor, array $p, array $banks, array $sources): array
+    {
+        $sourceById = array_column($sources, null, 'id');
+        $ledgerBySource = [];
+        $balances = $movements = [];
+        foreach ($banks as $bank) {
+            $sourceId = $bank['source_id'] ?? null;
+            $source = $sourceId === null ? null : ($sourceById[$sourceId] ?? null);
+            if ($source && ! array_key_exists($sourceId, $ledgerBySource)) {
+                $ledgerBySource[$sourceId] = ['snapshot_id' => null, 'rows' => [], 'reason' => 'Snapshot SAP belum mencakup tanggal saldo.'];
+                $snapshot = SapSnapshot::where('company_id', $p['company_ids'][0])->where('sap_data_source_id', $sourceId)
+                    ->where('company_db', $source['company_db'])->where('environment', $p['environment'])
+                    ->where('period_start', '<=', $p['cutoff'])->where('period_end', '>=', $p['cutoff'])
+                    ->withRequiredObjects(['ChartOfAccounts', 'JournalEntries'])->inPublicationOrder()->first();
+                if ($snapshot) {
+                    $ledgerBySource[$sourceId]['snapshot_id'] = $snapshot->id;
+                    try {
+                        $overview = InlineDisplayRead::cached(fn () => app(BankBalanceOverview::class)
+                            ->read($actor, $snapshot->id, $snapshot->period_end, $p['cutoff'], currencyCode: $p['currency'], movementFrom: $p['period_start']));
+                        $ledgerBySource[$sourceId]['rows'] = array_column($overview['groups'][0]['rows'] ?? [], null, 'id');
+                        $ledgerBySource[$sourceId]['reason'] = 'Saldo SAP GL belum tersedia. Periksa bukti di Bank-to-GL.';
+                    } catch (DomainException) {
+                        $ledgerBySource[$sourceId]['reason'] = 'Bukti SAP pada tanggal saldo belum dapat diverifikasi.';
+                    }
+                }
+            }
+            $ledger = $source ? $ledgerBySource[$sourceId] : [];
+            $row = $ledger['rows'][$bank['account_id']] ?? [];
+            $bankAmount = $bank['at_cutoff']['bank'] ?? null;
+            $gl = empty($row['shared_coa']) ? ($row['gl_balance'] ?? null) : null;
+            $movements[$bank['account_id']] = [
+                'bank' => $bank['at_cutoff']['movement'] ?? null,
+                'gl' => $gl !== null ? ($row['gl_movement'] ?? null) : null,
+            ];
+            $balances[$bank['account_id']] = [
+                'date' => $p['cutoff'], 'bank' => $bankAmount, 'gl' => $gl,
+                'statement_id' => $bank['at_cutoff']['statement_id'] ?? null, 'snapshot_id' => $ledger['snapshot_id'] ?? null,
+                'bank_note' => $bankAmount === null ? 'Saldo rekening koran yang disetujui pada tanggal ini belum tersedia.' : null,
+                'gl_note' => match (true) {
+                    $gl !== null => null,
+                    ! $source => 'Pemetaan sumber SAP belum valid.',
+                    empty($bank['gl_account']) => 'Akun GL belum dipetakan.',
+                    ! empty($row['shared_coa']) => 'Akun GL dipakai beberapa rekening.',
+                    default => $ledger['reason'],
+                },
+            ];
+        }
+
+        return [$balances, $movements];
+    }
+
+    /** Derive display/export details from the captured evidence. */
     public function workpaper(array $evidence): array
     {
         $banks = $documents = [];
         foreach ($evidence['banks'] as $bank) {
             $progress = $evidence['bank_progress']['accounts'][$bank['account_id']] ?? [];
+            $balance = ($evidence['bank_balances'][$bank['account_id']] ?? []) + [
+                'date' => $evidence['parameters']['cutoff'], 'bank' => null, 'gl' => null, 'statement_id' => null,
+                'snapshot_id' => null, 'bank_note' => 'Rincian saldo belum tercatat.', 'gl_note' => null,
+            ];
+            $balance['difference'] = $balance['bank'] !== null && $balance['gl'] !== null
+                ? Decimal::sub($balance['bank'], $balance['gl']) : null;
+            $balance['status'] = $balance['difference'] === null ? 'Belum bisa dibandingkan' : match (Decimal::cmp($balance['difference'], '0')) {
+                0 => 'Seimbang', 1 => 'Saldo bank lebih tinggi', -1 => 'Saldo bank lebih rendah',
+            };
+            $movement = $evidence['bank_movements'][$bank['account_id']] ?? null;
+            $bridge = [];
+            foreach (['opening' => 'Saldo awal', 'in' => 'Mutasi masuk', 'out' => 'Mutasi keluar', 'net' => 'Mutasi neto', 'closing' => 'Saldo akhir'] as $key => $label) {
+                $left = $key === 'closing' ? $balance['bank'] : ($movement['bank'][$key] ?? null);
+                $right = $key === 'closing' ? $balance['gl'] : ($movement['gl'][$key] ?? null);
+                $bridge[$key] = ['label' => $label, 'bank' => $left, 'gl' => $right,
+                    'effect' => $left === null || $right === null ? null : ($key === 'out' ? Decimal::sub($right, $left) : Decimal::sub($left, $right))];
+            }
+            $notes = $movement === null ? ['Pembentuk selisih belum tercatat pada pemeriksaan ini.'] : array_values(array_filter([
+                $movement['bank'] === null ? 'Rangkaian saldo rekening koran untuk periode ini belum bisa dibuktikan.' : null,
+                match (true) {
+                    $movement['gl'] === null => 'Bukti saldo awal atau mutasi SAP GL belum mencakup periode ini.',
+                    $movement['gl']['in'] === null => 'Mutasi neto SAP GL terbukti. Rincian arus masuk dan keluar masih memerlukan baris jurnal.',
+                    default => null,
+                },
+            ]));
             $banks[] = $bank + ['label' => 'Rekening #'.$bank['account_id'], 'periods' => [], 'missing_periods' => [],
-                'total' => $progress['total'] ?? null, 'matched' => $progress['matched'] ?? null, 'pending' => $progress['pending'] ?? null];
+                'total' => $progress['total'] ?? null, 'matched' => $progress['matched'] ?? null, 'pending' => $progress['pending'] ?? null,
+                'balance' => $balance, 'bridge' => $bridge, 'bridge_notes' => $notes];
         }
         foreach (['ar', 'ap'] as $module) {
             $portfolio = $evidence['portfolio'][$module] ?? [];
@@ -206,6 +291,17 @@ class MonthlyClosing
         unset($evidence['parameters']['sla_hours'], $evidence['parameters']['ar_control'], $evidence['parameters']['ap_control']);
 
         return hash('sha256', json_encode($evidence, JSON_THROW_ON_ERROR));
+    }
+
+    public function matchesPrevious(array $record, array $currentEvidence): bool
+    {
+        foreach (['bank_balances', 'bank_movements'] as $detail) {
+            if (! array_key_exists($detail, $record['evidence'])) {
+                unset($currentEvidence[$detail]);
+            }
+        }
+
+        return hash_equals($record['fingerprint'], $this->fingerprint($currentEvidence));
     }
 
     public function assertClosable(array $check, string $expected): void

@@ -25,7 +25,9 @@
     $bankTabs = ['Matching' => 'search',
         'Selisih & Issue' => 'alert', 'Bank-to-GL' => 'coins', 'Laporan' => 'report'];
 @endphp
-<div class="bank-workspace" data-canonical-page="bank" data-page-contract="faros.financial.v3.1" data-bank-workspace>
+<div class="bank-workspace" data-canonical-page="bank" data-page-contract="faros.financial.v3.1" data-bank-workspace
+    data-bank-source-revision="{{ request()->attributes->get('faros.context')['revision'] ?? '' }}"
+    @if($bankDeferred ?? false) data-bank-page-deferred data-bank-load-url="{{ $bankLoadUrl }}" aria-busy="true" @endif>
     <section class="v3-page-header ops-heading">
         <span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="bank" :size="34"/></span>
         <div class="v3-heading-copy">
@@ -52,10 +54,10 @@
     </nav>
 
     <div class="bank-workspace-content" data-bank-tab-content="{{ $tab }}">
-        @if(session('status'))<p class="control-feedback" role="status">{{ session('status') }}</p>@endif
-        @if(session('control_error') || ($tab !== 'Bank-to-GL' && !empty($error)))<p class="control-feedback error" role="alert">{{ session('control_error') ?? $error }}</p>@endif
+        @if(session('status'))<p class="control-feedback" role="status" data-page-notice>{{ session('status') }}</p>@endif
+        @if(session('control_error') || ($tab !== 'Bank-to-GL' && !empty($error)))<p class="control-feedback error" role="alert" data-page-notice>{{ session('control_error') ?? $error }}</p>@endif
         @if($errors->any())
-            <div class="control-feedback error" role="alert">
+            <div class="control-feedback error" role="alert" data-page-notice>
                 Belum disimpan.
                 <ul>@foreach($errors->all() as $message)<li>{{ $message }}</li>@endforeach</ul>
             </div>
