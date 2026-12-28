@@ -37,8 +37,8 @@ class BankMatchingPeriod
     public static function filters(Request $request): array
     {
         $period = $request->validate([
-            'period_start' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'period_end' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'period_start' => ['nullable', 'date_format:Y-m-d', \App\Support\BusinessDate::notAfterToday()],
+            'period_end' => ['nullable', 'date_format:Y-m-d', \App\Support\BusinessDate::notAfterToday()],
         ]);
 
         if (isset($period['period_start'], $period['period_end'])) {

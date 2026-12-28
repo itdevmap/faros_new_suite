@@ -66,7 +66,7 @@ class BankMatchingController extends Controller
             // Bank monitoring follows available approved statements. AR/AP has its own SAP as-of date.
             $portfolioDefault=$default;
         }
-        if($dashboard&&$r->filled('cutoff')&&!$r->filled('period_end'))$centerInput['period_end']=$r->validate(['cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])['cutoff'];
+        if($dashboard&&$r->filled('cutoff')&&!$r->filled('period_end'))$centerInput['period_end']=$r->validate(['cutoff'=>'required|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday()])['cutoff'];
         try {$data = app(BankCommandCenter::class)->data($r->user(), $centerInput, $dashboard ? null : $tab);}
         catch(DomainException $e){return $this->blocked($e,$definition,$dashboard,$tab);}
         $data += ['definition' => $definition, 'tab' => $tab, 'module' => 'bank', 'operational' => true, 'v2Workspace' => true, 'dashboardWorkspace' => $dashboard, 'preview' => ['company' => 'Sesuai hak akses', 'as_of' => $data['end']]];
@@ -216,7 +216,7 @@ class BankMatchingController extends Controller
     {
         abort_unless(config('v2.matching'), 404);
         $ids = $this->ids($r);
-        $f = $r->validate(['account_id' => ['nullable', 'integer'], 'environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'PARTIAL_MATCH', 'UNMATCHED', 'DISCREPANCY', 'AMBIGUOUS', 'NEEDS_REVIEW', 'ON_HOLD'])], 'q' => ['nullable', 'string', 'max:64']]);
+        $f = $r->validate(['account_id' => ['nullable', 'integer'], 'environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', \App\Support\BusinessDate::notAfterToday()], 'period_start' => ['nullable', 'date_format:Y-m-d'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'PARTIAL_MATCH', 'UNMATCHED', 'DISCREPANCY', 'AMBIGUOUS', 'NEEDS_REVIEW', 'ON_HOLD'])], 'q' => ['nullable', 'string', 'max:64']]);
         $f = array_replace($f, \App\Http\BankMatchingPeriod::filters($r));
         if (isset($f['period_end'])) {
             $f['cutoff'] = $f['period_end'];
@@ -354,7 +354,7 @@ class BankMatchingController extends Controller
         abort_unless(config('v2.matching_workbench'), 404);
         $this->ids($r, 'bank.match.create');
         $r->validate(['run_requested' => ['required', 'accepted']]);
-        $d = $r->validate(['bank_account_id' => ['required', 'integer', 'min:1'], 'sap_snapshot_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'retry' => ['nullable', 'boolean']]);
+        $d = $r->validate(['bank_account_id' => ['required', 'integer', 'min:1'], 'sap_snapshot_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', \App\Support\BusinessDate::notAfterToday()], 'retry' => ['nullable', 'boolean']]);
         try {
             $run = app(\App\Services\Reconciliation\BankMatchingAutomation::class)->request($r->user(), (int) $d['bank_account_id'], $d['sap_snapshot_id'], $d['cutoff'], $r->boolean('retry'));
             return response()->json(['id' => $run->id, 'status_url' => route('bank.matching.status', $run->id), 'status' => $run->status, 'source_revision' => $r->attributes->get('faros.context')['revision'] ?? null])->header('Cache-Control', 'no-store, private');

@@ -1,5 +1,7 @@
 # Rekonsiliasi Bank
 
+Validasi tanggal tampilan Bank mengikuti kalender WIB yang sama dengan header. Batas tanggal dibuat dinamis tanpa mengubah timestamp UTC penyimpanan; besok tetap ditolak. Perbaikan 29 Desember 2026 mencakup penolakan HTTP 422 pagi hari saat tanggal WIB mendahului UTC. [Verifikasi Bank dan Closing serta batas scope](../reviews/business-date-validation-2026-12-29.md).
+
 ## Pemuatan halaman dan bukti — 28 Desember 2026
 
 Matching dan Bank-to-GL memakai pemuatan bertahap pada renderer native yang sama. GET awal memeriksa izin, rekening, metadata snapshot dan periode, lalu menampilkan panel existing dengan label **Memuat…**. Belum menampilkan nominal/status transaksi yang belum diverifikasi. Setelah paint, satu GET `bank_content=1` membaca isi lengkap melalui service, permission dan pemeriksaan bukti existing. Revisi sumber diperiksa ulang; parameter internal dibuang sebelum pembuatan link/pagination/export. Deep link transaksi/kasus, polling GL dan ekspor mempertahankan jalur existing. Temuan dan Laporan tidak diberi lapisan pemuatan baru.

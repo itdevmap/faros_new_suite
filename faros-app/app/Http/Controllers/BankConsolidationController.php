@@ -19,7 +19,7 @@ class BankConsolidationController extends Controller
     {
         $data = $request->validate(['company_id' => 'nullable|integer|min:1', 'source_id' => 'nullable|integer|min:1',
             'environment' => ['nullable', Rule::in(['Testing','Production'])],
-            'cutoff' => 'nullable|date_format:Y-m-d|before_or_equal:today', 'currency' => 'nullable|regex:/^[A-Z]{3}$/D',
+            'cutoff' => 'nullable|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday(), 'currency' => 'nullable|regex:/^[A-Z]{3}$/D',
             'q' => 'nullable|string|max:100', 'sort' => ['nullable',Rule::in(['company','accounts','verified','difference'])],
             'direction' => ['nullable',Rule::in(['asc','desc'])], 'status' => ['nullable',Rule::in(['VALID','REVIEW','PROVISIONAL','MISSING'])],
             'issue' => ['nullable',Rule::in(['difference','gl_missing'])],

@@ -67,7 +67,7 @@ class BankReconciliationController extends Controller
 
     public function prepareGlOpening(Request $r)
     {
-        $data=$r->validate(['snapshot_id'=>'required|uuid','account_id'=>'required|integer|min:1','balance_date'=>'nullable|date_format:Y-m-d|before_or_equal:today']);
+        $data=$r->validate(['snapshot_id'=>'required|uuid','account_id'=>'required|integer|min:1','balance_date'=>'nullable|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday()]);
         $account=BankAccount::where('is_active',true)->findOrFail($data['account_id']);
         app(AccessControl::class)->authorize($r->user(),'bank.match.view',$account->company_id);
         $snapshot=SapSnapshot::where('company_id',$account->company_id)->where('sap_data_source_id',$account->sap_data_source_id)->where('environment',$account->environment)->findOrFail($data['snapshot_id']);
@@ -93,7 +93,7 @@ class BankReconciliationController extends Controller
 
     private function summaryRead(Request $r)
     {
-        $f=$r->validate(['account_id'=>'required|integer|min:1','snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today','statement_snapshot_id'=>'nullable|uuid',
+        $f=$r->validate(['account_id'=>'required|integer|min:1','snapshot_id'=>'required|uuid','cutoff'=>'required|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday(),'statement_snapshot_id'=>'nullable|uuid',
             'period_start'=>'nullable|date_format:Y-m-d|before_or_equal:cutoff']);
         $account=BankAccount::where('is_active',true)->findOrFail($f['account_id']);
         app(AccessControl::class)->authorize($r->user(),'bank.match.view',$account->company_id);
@@ -106,7 +106,7 @@ class BankReconciliationController extends Controller
 
     public function allocationDocuments(Request $r)
     {
-        $f = $r->validate(['account_id' => ['required', 'integer'], 'snapshot_id' => ['required', 'uuid'], 'bank_transaction_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'], 'q' => ['nullable', 'string', 'max:100'], 'type' => ['nullable', Rule::in(['AR', 'AP', 'IP', 'OP', 'JE', 'CM-AR', 'CM-AP'])], 'page' => ['nullable', 'integer', 'min:1', 'max:10000'], 'manual' => ['sometimes', 'boolean']]);
+        $f = $r->validate(['account_id' => ['required', 'integer'], 'snapshot_id' => ['required', 'uuid'], 'bank_transaction_id' => ['required', 'uuid'], 'cutoff' => ['required', 'date_format:Y-m-d', \App\Support\BusinessDate::notAfterToday()], 'q' => ['nullable', 'string', 'max:100'], 'type' => ['nullable', Rule::in(['AR', 'AP', 'IP', 'OP', 'JE', 'CM-AR', 'CM-AP'])], 'page' => ['nullable', 'integer', 'min:1', 'max:10000'], 'manual' => ['sometimes', 'boolean']]);
         $manual = $r->boolean('manual');
         $groupCandidate = $r->validate(['group_candidate' => ['nullable', 'uuid']])['group_candidate'] ?? null;
         $journalDocument = $r->validate(['journal_document' => ['nullable', 'regex:/^[a-f0-9]{64}$/D']])['journal_document'] ?? null;
@@ -221,7 +221,7 @@ class BankReconciliationController extends Controller
     public function allocationMutations(Request $r)
     {
         $f = $r->validate([
-            'account_id' => 'required|integer|min:1', 'snapshot_id' => 'required|uuid', 'cutoff' => 'required|date_format:Y-m-d|before_or_equal:today',
+            'account_id' => 'required|integer|min:1', 'snapshot_id' => 'required|uuid', 'cutoff' => 'required|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday(),
             'page' => 'nullable|integer|min:1|max:10000', 'q' => 'nullable|string|max:64',
         ]);
         $accounts = BankAccount::where('is_active', true);
@@ -310,7 +310,7 @@ class BankReconciliationController extends Controller
                 $r->server->set('QUERY_STRING', http_build_query($r->query()));
             }
         }
-        $f = $r->validate(['environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
+        $f = $r->validate(['environment' => ['nullable', Rule::in([config('faros.data_partition')])], 'account_id' => ['nullable', 'integer', 'min:1'], 'snapshot_id' => ['nullable', 'uuid'], 'bank_transaction_id' => ['nullable', 'uuid'], 'case_id' => ['nullable', 'uuid'], 'statement_snapshot_id' => ['nullable', 'uuid'], 'cutoff' => ['nullable', 'date_format:Y-m-d', \App\Support\BusinessDate::notAfterToday()], 'candidate_page' => ['nullable', 'integer', 'min:1', 'max:2500'], 'q' => ['nullable', 'string', 'max:64'], 'matching_status' => ['nullable', Rule::in(['MATCHED', 'UNMATCHED', 'NEEDS_REVIEW', 'PARTIAL_MATCH', 'ON_HOLD'])], 'per_page' => ['nullable', Rule::in([15,25,50])], 'all_candidates' => ['nullable', 'boolean']]);
         $bankToGl = $tab === 'Bank-to-GL';
         $traceExport = $bankToGl && $r->routeIs('bank.gl-trace.export')
             ? $r->validate(['format' => ['required', Rule::in(['csv', 'tsv'])]])['format'] : null;
@@ -615,7 +615,7 @@ class BankReconciliationController extends Controller
     public function handoff(Request $r, \App\Services\Reconciliation\BankDocumentHandoff $handoffs)
     {
         $data = $r->validate(['bank_transaction_id' => 'required|uuid', 'module' => 'required|in:ar,ap',
-            'snapshot_id' => 'required|uuid', 'cutoff' => 'required|date_format:Y-m-d|before_or_equal:today']);
+            'snapshot_id' => 'required|uuid', 'cutoff' => 'required|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday()]);
         try {
             $handoff = $handoffs->open($r->user(), $data['bank_transaction_id'], $data['module'], $data['snapshot_id'], $data['cutoff']);
         } catch (DomainException $error) {

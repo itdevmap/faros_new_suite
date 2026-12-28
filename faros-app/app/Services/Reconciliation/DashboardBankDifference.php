@@ -17,7 +17,7 @@ class DashboardBankDifference
         $f = Validator::make($input, [
             'company_ids' => 'required|array|min:1|max:100', 'company_ids.*' => 'required|integer|min:1|distinct',
             'source_id' => 'nullable|integer|min:1', 'environment' => ['required', Rule::in(['Testing', 'Production'])],
-            'currency' => 'required|regex:/^[A-Z]{3}$/D', 'cutoff' => 'required|date_format:Y-m-d|before_or_equal:today',
+            'currency' => 'required|regex:/^[A-Z]{3}$/D', 'cutoff' => 'required|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday(),
             'balance_date_mode' => ['sometimes',Rule::in(['exact','latest_available'])],
         ])->validate();
         $empty = ['value' => null, 'total' => null, 'paired' => 0, 'accounts' => 0, 'partial' => false,

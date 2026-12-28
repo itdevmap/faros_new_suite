@@ -13,7 +13,7 @@ class DashboardBankProgress
 {
     public function read(User $actor, array $input, bool $details = false): array
     {
-        $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','period_start'=>'required|date_format:Y-m-d','cutoff'=>'required|date_format:Y-m-d|after_or_equal:period_start|before_or_equal:today'])->validate();
+        $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','period_start'=>'required|date_format:Y-m-d','cutoff'=>'required|date_format:Y-m-d|after_or_equal:period_start|'.\App\Support\BusinessDate::notAfterToday()])->validate();
         $out=['module'=>'bank','label'=>'Bank','icon'=>'bank','done'=>null,'total'=>null,'finalized'=>null,'unit'=>'mutasi matched · approval terpisah'];
         foreach($f['company_ids'] as $id) { foreach(['reports.view','bank.match.view','bank.statement.view'] as $right) { if(!app(AccessControl::class)->allows($actor,$right,(int)$id)) { return $out; } } }
         return DB::transaction(function() use($f,$out,$details) {

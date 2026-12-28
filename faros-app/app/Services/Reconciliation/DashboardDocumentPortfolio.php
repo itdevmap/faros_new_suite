@@ -36,7 +36,7 @@ class DashboardDocumentPortfolio
     {
         $inline = \App\Support\InlineDisplayRead::active();
         if ($inline) { $prepare = false; }
-        $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','period_start'=>'nullable|date_format:Y-m-d|before_or_equal:cutoff','cutoff'=>'required|date_format:Y-m-d|before_or_equal:today'])->validate();
+        $f=Validator::make($input,['company_ids'=>'required|array|min:1|max:100','company_ids.*'=>'required|integer|min:1|distinct','source_id'=>'nullable|integer|min:1','environment'=>['required',Rule::in(['Testing','Production'])],'currency'=>'required|regex:/^[A-Z]{3}$/D','period_start'=>'nullable|date_format:Y-m-d|before_or_equal:cutoff','cutoff'=>'required|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday()])->validate();
         $f['company_ids']=array_map('intval',$f['company_ids']);
         if(!$inline&&!$prepare&&config('v2.dashboard_async_display')){
             $authorized=true;

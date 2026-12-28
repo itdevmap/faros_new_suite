@@ -4,6 +4,12 @@ Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsi
 
 Path ini dipertahankan untuk tautan atau tooling lama.
 
+## 29 Desember 2026 - Bank dan Closing menolak tanggal WIB
+
+HTTP server mereproduksi 422 pada `period_end` Bank dan `cutoff` Closing: halaman memakai tanggal WIB, sedangkan validasi `today` masih UTC sebelum pukul 07.00 WIB. Helper batas kalender WIB diterapkan pada filter/controller Bank dan reader portfolio/progres yang dipakai Closing, tanpa mengubah timezone penyimpanan, layout, engine rekonsiliasi atau data. Besok tetap ditolak.
+
+89 tes / 331 assertion lulus; Pint helper/tes dan lint sembilan PHP terkait lulus. Native controller/Blade lokal dalam transaksi READ ONLY menghasilkan HTTP 200 untuk Matching dan Closing; Closing berisi pemeriksaan/bukti, bukan panel kosong. Tidak menjalankan matching, analisis atau menyimpan Closing; tidak mengakses DB QA, mengubah `.env`, migrasi, commit/push/deploy. Server belum menerima patch. [Scope, file, bukti dan rollback](reviews/business-date-validation-2026-12-29.md).
+
 ## 28 Desember 2026 - Sesi pembacaan banyak tab
 
 Mengatasi serialisasi sesi panjang saat pengguna membuka banyak tab dan refresh. GET pembacaan terdaftar kini menyimpan pilihan UI dalam checkpoint singkat lalu melepas owner lock; respons lama tidak memulihkan sumber, periode, autentikasi atau cookie yang sudah berubah. Sesi database memakai koneksi independen dari transaksi finansial. Pesan validasi dan navigasi digabungkan secara terbatas ke sesi terbaru; POST, login/logout dan perubahan sumber tetap diserialkan. Layout dan aturan rekonsiliasi tidak diubah.
