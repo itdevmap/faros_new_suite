@@ -132,3 +132,5 @@ require __DIR__.'/reconciliation-runtime.php';
 require __DIR__.'/sap-runtime.php';
 require __DIR__.'/managed-runtime.php';
 require __DIR__.'/evidence-maintenance.php';
+
+require __DIR__.'/scheduler-runtime.php';

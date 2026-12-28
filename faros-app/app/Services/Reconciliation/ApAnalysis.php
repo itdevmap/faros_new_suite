@@ -54,7 +54,7 @@ class ApAnalysis
             $e=app(SnapshotEvidence::class)->readDocuments($run->sap_snapshot_id,'ap',$run->cutoff);
             $data=$this->calculate($e,$run->cutoff,$run->currency_code);unset($e);
             DB::transaction(function()use($run,$actor,$data){
-                app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->lockForUpdate()->firstOrFail();
+                app(AccessControl::class)->lockForReadPublication($actor,'ap.reconcile',$run->company_id);SapDataSource::whereKey($run->sap_data_source_id)->sharedLock()->firstOrFail();
                 $current=ApAnalysisRun::whereKey($run->id)->lockForUpdate()->firstOrFail();if($current->status==='completed'){return;}
                 if($current->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','actor_id','cutoff','currency_code','input_hash'])!==$run->only(['company_id','sap_data_source_id','sap_snapshot_id','environment','company_db','source_version','actor_id','cutoff','currency_code','input_hash'])){throw new DomainException('AP_ANALYSIS_INTEGRITY');}
                 $this->context($current);$manifest=[];$suppliers=[];$portfolio=[];

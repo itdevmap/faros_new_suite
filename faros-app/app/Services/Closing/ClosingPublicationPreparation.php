@@ -19,7 +19,7 @@ class ClosingPublicationPreparation
             config('database.connections.mysql.host'), config('database.connections.mysql.port'), config('database.connections.mysql.database'),
             hash('sha256', json_encode([config('app.key'), config('app.previous_keys')], JSON_THROW_ON_ERROR))];
         $parts[] = app(BankDisplayReadScope::class)->remember('closing-preparation-code', fn () => array_map(fn ($path) => hash_file('sha256', $path),
-            [__FILE__, __DIR__.'/ClosingPublicationIntegrity.php', __DIR__.'/ClosingLedgerHistory.php', __DIR__.'/ClosingSource.php', __DIR__.'/ClosingJournalValidation.php', __DIR__.'/ClosingJournalBalancePolicy.php', __DIR__.'/ClosingDecimal.php', app_path('Services/Reconciliation/SnapshotEvidence.php')]));
+            [__FILE__, __DIR__.'/ClosingPublicationIntegrity.php', __DIR__.'/ClosingPayloadSizes.php', __DIR__.'/ClosingLedgerHistory.php', __DIR__.'/ClosingSource.php', __DIR__.'/ClosingJournalValidation.php', __DIR__.'/ClosingJournalBalancePolicy.php', __DIR__.'/ClosingDecimal.php', app_path('Services/Reconciliation/SnapshotEvidence.php')]));
 
         return ['snapshot_id' => $snapshot->id, 'source' => $identity, 'cutoff' => $cutoff, 'ledger' => $ledger, 'key' => 'faros:closing:publication-preparation:'.hash('sha256', json_encode($parts, JSON_THROW_ON_ERROR))];
     }
@@ -46,8 +46,8 @@ class ClosingPublicationPreparation
         $fresh = $this->task($snapshot, $source, $task['cutoff'], $task['ledger']);
         if (!hash_equals($task['key'], $fresh['key'])) { throw new DomainException('CLOSING_SOURCE_PREPARATION_SUPERSEDED'); }
         if ($this->state($task)['status'] === 'READY') { return; }
-        $lock = Cache::store('file')->lock($task['key'].':build', 540);
-        if (!$lock->get()) { return; }
+        $lock = new ClosingWorkLock;
+        if (!$lock->acquire($task['key'].':build')) { return; }
         try {
             app(BankDisplayReadScope::class)->run(function () use ($snapshot, $source, $task): void {
                 $proof = app(ClosingPublicationIntegrity::class)->read($snapshot, $task['cutoff']);

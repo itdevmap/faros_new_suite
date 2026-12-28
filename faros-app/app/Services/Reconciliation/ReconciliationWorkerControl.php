@@ -41,6 +41,7 @@ class ReconciliationWorkerControl
         } elseif ($supervisor['running'] || (is_file($path.'.supervisor.launch') && time() - filemtime($path.'.supervisor.launch') < 10)) {
             $state = 'starting';
         }
+        if (\App\Support\RuntimePause::paused($path) && $state !== 'stopping') { $state = $worker['running'] ? 'stopping' : 'paused'; }
         $canManage = app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
         return [
             'state' => $state, 'running' => in_array($state, ['running', 'unmanaged'], true),

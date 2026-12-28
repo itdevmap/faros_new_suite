@@ -310,7 +310,7 @@ class ClosingReportTest extends TestCase
 
     public static function preparationInterruptions(): array
     {
-        return ['obsolete version' => [false, 'SUPERSEDED'], 'bounded budget' => [true, 'FAILED']];
+        return ['obsolete version' => [false, 'SUPERSEDED'], 'long running unchanged version' => [true, 'READY']];
     }
 
     public function test_original_integrity_generation_reuse_avoids_raw_scans_and_checks_storage_transitions(): void
@@ -436,12 +436,12 @@ class ClosingReportTest extends TestCase
         $token = hash('sha256', (string) Str::uuid());
         $display = new class($token, $timeout) extends ClosingDisplay {
             private int $clockCalls = 0;
-            private int $versions = 0;
+            public ?string $knownVersion = null;
             public function __construct(private string $token, private bool $timeout) {}
             protected function ticks(): float { return $this->clockCalls++ === 0 ? 0 : ($this->timeout ? 481 : 31); }
             public function version(User $actor, array $input, array $scope, string $kind, array $filter): string
             {
-                return $this->versions++ === 0 || $this->timeout ? $this->token : hash('sha256', $this->token);
+                return $this->timeout ? $this->knownVersion : hash('sha256', $this->token);
             }
         };
         $m = $this->members[0];
@@ -450,17 +450,19 @@ class ClosingReportTest extends TestCase
         // The initial read now derives report/detail versions together; the
         // public version override above injects interruption at the checkpoint.
         $initialVersion = (new ClosingDisplay)->version($this->actor, $input, $scope, 'report', []);
+        $display->knownVersion = $initialVersion;
         $before = AuditEvent::whereIn('action', ['closing.display_prepared', 'closing.display_failed'])->count();
         $result = $display->read($this->actor, $input, $scope, 'report', [], true);
         $this->assertSame($status, $result['status']);
-        $this->assertNull($result['value']);
         $key = 'faros:closing:display:'.$initialVersion;
         if ($timeout) {
-            $this->assertSame('CLOSING_PREPARATION_TIMEOUT', $result['code']);
+            $this->assertIsArray($result['value']);
+            $this->assertArrayNotHasKey('code', $result);
             $this->assertTrue(Cache::store('file')->has($key));
             $this->assertSame($before + 1, AuditEvent::whereIn('action', ['closing.display_prepared', 'closing.display_failed'])->count());
             Cache::store('file')->forget($key);
         } else {
+            $this->assertNull($result['value']);
             $this->assertFalse(Cache::store('file')->has($key));
             $this->assertSame($before, AuditEvent::whereIn('action', ['closing.display_prepared', 'closing.display_failed'])->count());
         }

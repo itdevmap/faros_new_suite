@@ -14,7 +14,7 @@ class PrepareClosingPublication implements ShouldQueue, ShouldBeUnique
     use Queueable;
 
     public int $tries = 1;
-    public int $timeout = 540;
+    public int $timeout = 0;
     public int $uniqueFor = 600;
 
     public function __construct(public int $actorId, public array $task, public array $input, public array $scope, public string $kind, public array $filter, public string $version) {}
@@ -39,12 +39,12 @@ class PrepareClosingPublication implements ShouldQueue, ShouldBeUnique
                 }
                 if ((hrtime(true) - $started) / 1000000000 >= 45 && $i + 1 < count($tasks)) {
                     self::dispatch($this->actorId, ['batch' => array_slice($tasks, $i + 1)], $this->input, $this->scope, $this->kind, $this->filter, $this->version)
-                        ->onQueue(config('v2.display_queue', 'reconciliation_display'))->afterCommit();
+                        ->onQueue(config('closing.queue', 'closing_display'))->afterCommit();
                     break;
                 }
             }
             WarmClosingDisplay::dispatch($this->actorId, $this->input, $this->scope, $this->kind, $this->filter, $this->version)
-                ->onQueue(config('v2.display_queue', 'reconciliation_display'))->delay(1)->afterCommit();
+                ->onQueue(config('closing.queue', 'closing_display'))->delay(1)->afterCommit();
         } catch (\Throwable $e) {
             if ($e instanceof \DomainException && in_array($e->getMessage(), ['CLOSING_SOURCE_CHANGED', 'CLOSING_SOURCE_PREPARATION_SUPERSEDED'], true)) { return; }
             throw new \RuntimeException($e instanceof \DomainException && preg_match('/^[A-Z0-9_]{1,80}$/D', $e->getMessage()) ? $e->getMessage() : 'CLOSING_SOURCE_PREPARATION_FAILED');

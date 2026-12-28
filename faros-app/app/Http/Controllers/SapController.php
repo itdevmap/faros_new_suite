@@ -33,10 +33,12 @@ class SapController extends Controller
         $companies = Company::where('is_active', true)->when(! $manage, fn ($q) => $q->whereIn('id', $ids))->orderBy('company_code')->limit(100)->get();
         $canSync = $selected && $access->allows($request->user(), 'sap.sync.execute', $selected->company_id);
         $sapWorker = app(\App\Services\Sap\SapWorkerControl::class)->status();
+        $canControlProcesses = $access->allows($request->user(), 'admin.companies');
+        $runtimeProcesses = $canControlProcesses ? app(\App\Services\RuntimeProcessControl::class)->status() : null;
         $module = 'sap';
         $preview = ['company' => $selected ? $companies->firstWhere('id', $selected->company_id)?->company_code ?? 'Sesuai scope' : 'Belum dipilih', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_sap_configuration'];
 
-        return view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync', 'sapWorker'));
+        return view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'companies', 'canSync', 'sapWorker', 'canControlProcesses', 'runtimeProcesses'));
     }
 
     public function create(Request $r)

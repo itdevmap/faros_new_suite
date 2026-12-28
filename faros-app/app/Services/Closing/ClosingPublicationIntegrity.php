@@ -25,7 +25,7 @@ class ClosingPublicationIntegrity
             DB::table('audit_events')->where('entity_id', $snapshot->id)->whereIn('action', ['sync.completed', 'sync.coverage'])->orderBy('sequence')->get()->all(),
             $cutoff, app()->environment(), config('database.connections.'.config('database.default').'.host'), config('database.connections.'.config('database.default').'.port'), config('database.connections.'.config('database.default').'.database'),
             hash('sha256', json_encode([config('app.key'), config('app.previous_keys')], JSON_THROW_ON_ERROR))];
-        foreach ([__FILE__, __DIR__.'/ClosingReadGeneration.php', app_path('Services/Reconciliation/SnapshotEvidence.php'), app_path('Services/EvidencePayloadStore.php'), app_path('Casts/EvidencePayload.php'), app_path('Services/Reporting/DashboardVersionGuards.php')] as $path) { $identity[] = hash_file('sha256', $path); }
+        foreach ([__FILE__, __DIR__.'/ClosingReadGeneration.php', __DIR__.'/ClosingPayloadSizes.php', app_path('Services/Reconciliation/SnapshotEvidence.php'), app_path('Services/EvidencePayloadStore.php'), app_path('Casts/EvidencePayload.php'), app_path('Services/Reporting/DashboardVersionGuards.php')] as $path) { $identity[] = hash_file('sha256', $path); }
         // A verified publication can be reused only under the same installed
         // immutable-storage contract. The parent-bound append-only fence sees
         // EVERY original row, including unsigned noncash appends and storage

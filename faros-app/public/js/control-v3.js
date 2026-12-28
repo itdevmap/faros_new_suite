@@ -23,7 +23,7 @@ export async function mount(root){
         if(root.querySelector('[data-ar-workspace]'))(await import('./ar-workspace.js')).mount(root);
         if(root.querySelector('[data-v2-reconciliation]'))(await import('./reconciliation-v2.js')).mount(root);
         if(root.querySelector('[data-live-dashboard]'))(await import('./dashboard-page.js')).mount(root);
-        if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js')).mount(root);
+        if(root.hasAttribute('data-sap-v3'))(await import('./sap-v3.js?v=worker-controls-20261228')).mount(root);
         const closing=root.querySelector('[data-closing]');
         if(closing)(await import(closing.dataset.closingModule)).mountClosing(root);
         else if(root.hasAttribute('data-operations-v3'))(await import('./operations-v3.js?v=20261218-inline-planning')).mount(root);
