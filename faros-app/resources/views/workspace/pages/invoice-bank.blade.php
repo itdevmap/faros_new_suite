@@ -38,7 +38,7 @@
             <label>Sumber<select name="source_id" @disabled($sources->isEmpty())>@foreach($sources as $option)<option value="{{ $option->id }}" @selected($source?->id === $option->id)>{{ $option->company_db }}</option>@endforeach</select></label>
             <label>Jenis invoice<select name="document_module">@foreach(['all' => 'AR dan AP', 'ar' => 'Invoice AR', 'ap' => 'Invoice AP'] as $value => $label)<option value="{{ $value }}" @selected($f['document_module'] === $value)>{{ $label }}</option>@endforeach</select></label>
             <label>Hasil pemeriksaan<select name="resolution"><option value="ALL">Semua hasil</option>@foreach($resolutionLabels as $value => $label)<option value="{{ $value }}" @selected(($f['resolution'] ?? 'ALL') === $value)>{{ $label }}</option>@endforeach</select></label>
-            <label>Keterkaitan bank<select name="bank_status"><option value="ALL" @selected($f['bank_status'] === 'ALL')>Semua, tanpa pembatalan</option>@foreach($labels as $value => $label)<option value="{{ $value }}" @selected($f['bank_status'] === $value)>{{ $label }}</option>@endforeach</select></label>
+            <label>Keterkaitan bank<select name="bank_status"><option value="ALL" @selected($f['bank_status'] === 'ALL')>Semua, termasuk di luar periode (tanpa pembatalan)</option>@foreach($labels as $value => $label)<option value="{{ $value }}" @selected($f['bank_status'] === $value)>{{ $value === 'HAS_BANK' ? 'Ada pasangan bank pada periode' : $label }}</option>@endforeach</select></label>
             <label>Invoice / JE / Mitra<input type="search" name="q" maxlength="64" value="{{ $f['q'] ?? '' }}" placeholder="Cari nomor atau nama"></label>
             <button type="submit" class="control-button control-primary">Tampilkan</button>
         </form>
@@ -50,7 +50,7 @@
                 <tbody>@forelse($invoiceBank['rows'] ?? [] as $row)
                     @php($dialogId = 'invoice-bank-'.substr(hash('sha256', $row['module'].':'.$row['key']), 0, 16))
                     <tr><th scope="row"><button type="button" class="control-link" data-control-dialog="{{ $dialogId }}">{{ strtoupper($row['module']) }} {{ $number($row) }}</button>
-                        <small>{{ $row['date'] ?? 'Tanggal belum tersedia' }}</small>
+                        <small>Tgl invoice: {{ $row['date'] ?? 'Belum tersedia' }}</small>
                         @if(!$row['detail_available'])<small>Detail invoice belum tersedia</small>@endif
                         @if($row['reference_number'] !== null)<small>Referensi JE: {{ $row['reference_number'] }}</small>@endif</th>
                         <td>{{ $row['partner'] }}</td>

@@ -35,8 +35,7 @@ class InvoiceBankWorkspace
             'page' => 'nullable|integer|min:1|max:10000', 'per_page' => 'nullable|integer|in:15,25,50',
         ])->validate();
         abort_if(CarbonImmutable::parse($filters['period_start'])->diffInDays($filters['period_end']) > 365, 422, 'Pilih rentang maksimal satu tahun.');
-        $filters += ['environment' => config('faros.data_partition'), 'document_module' => 'all', 'bank_status' => 'ALL', 'page' => 1, 'per_page' => 15];
-        foreach (['environment' => config('faros.data_partition'), 'document_module' => 'all', 'bank_status' => 'ALL', 'page' => 1, 'per_page' => 15] as $field => $default) {
+        foreach (['environment' => config('faros.data_partition'), 'document_module' => 'all', 'bank_status' => 'HAS_BANK', 'page' => 1, 'per_page' => 15] as $field => $default) {
             $filters[$field] ??= $default;
         }
         $filters['resolution'] ??= 'ALL';
@@ -111,7 +110,9 @@ class InvoiceBankWorkspace
     public function present(array $data, array $filters): array
     {
         ['rows' => $rows, 'issues' => $issues, 'publications' => $publications] = $data;
-        $rows = array_values(array_filter($rows, fn ($row) => $filters['document_module'] === 'all' || $row['module'] === $filters['document_module']));
+        $rows = array_values(array_filter($rows, fn ($row) => ($filters['document_module'] === 'all' || $row['module'] === $filters['document_module'])
+            && ($filters['bank_status'] === 'ALL' ? $row['status'] !== 'CANCELED' : $row['status'] === $filters['bank_status'])
+        ));
         $counts = array_fill_keys(array_keys(InvoiceBankRelationGraph::STATUSES), 0);
         $resolutions = array_fill_keys(array_keys(InvoiceBankResolution::LABELS), 0);
         foreach ($rows as $row) {
@@ -119,9 +120,6 @@ class InvoiceBankWorkspace
             $resolutions[$row['resolution']['state']]++;
         }
         $filtered = array_values(array_filter($rows, function ($row) use ($filters) {
-            if ($filters['bank_status'] === 'ALL' ? $row['status'] === 'CANCELED' : $row['status'] !== $filters['bank_status']) {
-                return false;
-            }
             if (! empty($filters['currency']) && $row['currency'] !== $filters['currency']) {
                 return false;
             }

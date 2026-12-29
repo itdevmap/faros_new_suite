@@ -101,4 +101,32 @@ class InvoiceBankDisplayCacheTest extends TestCase
         $options['filters']['period_start'] = '2026-11-01';
         $this->assertNotSame($original, $cache->identity($actor, $options));
     }
+
+    public function test_bank_period_scope_applies_to_kpis_and_list_while_other_statuses_remain_accessible(): void
+    {
+        $rows = [];
+        foreach (['HAS_BANK', 'HAS_BANK', 'OUTSIDE', 'NO_BANK', 'CANCELED'] as $i => $status) {
+            $rows[] = ['module' => 'ar', 'key' => (string) $i, 'number' => (string) (1000 + $i), 'partner' => 'Partner',
+                'currency' => 'IDR', 'status' => $status, 'links' => [], 'outside' => [], 'suspected' => [],
+                'resolution' => ['state' => $i === 0 ? 'SOLVED' : ($status === 'CANCELED' ? 'CANCELED' : 'OPEN_BALANCE')]];
+        }
+        $data = ['rows' => $rows, 'issues' => [], 'publications' => []];
+        $filters = array_replace($this->options()['filters'], ['bank_status' => 'HAS_BANK']);
+        $reader = new InvoiceBankWorkspace;
+        $period = $reader->present($data, $filters);
+        $this->assertSame(2, $period['rows']->total());
+        $this->assertSame(2, array_sum($period['counts']));
+        $this->assertSame(1, $period['resolutions']['SOLVED']);
+        $this->assertSame(1, $period['resolutions']['OPEN_BALANCE']);
+
+        $all = $reader->present($data, array_replace($filters, ['bank_status' => 'ALL']));
+        $this->assertSame(4, $all['rows']->total());
+        $this->assertSame(4, array_sum($all['counts']));
+        foreach (['OUTSIDE', 'NO_BANK', 'CANCELED'] as $status) {
+            $result = $reader->present($data, array_replace($filters, ['bank_status' => $status]));
+            $this->assertSame(1, $result['rows']->total());
+            $this->assertSame($status, $result['rows']->items()[0]['status']);
+            $this->assertSame(1, $result['counts'][$status]);
+        }
+    }
 }

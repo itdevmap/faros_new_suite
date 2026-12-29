@@ -26,6 +26,10 @@ Menu tersendiri pada grup Rekonsiliasi, sesudah Rekonsiliasi AP dan sebelum Clos
 
 Periode header menyaring **tanggal mutasi bank**, bukan tanggal invoice. Invoice bulan lain tetap ditampilkan bila memiliki relasi sumber ke pasangan bank pada periode tersebut. Pilihan periode modul ini tidak menimpa preferensi periode invoice pada workspace AR/AP lama.
 
+Tampilan awal memakai **Ada pasangan bank pada periode**. Daftar, jumlah hasil dan KPI hanya menghitung dokumen dengan pasangan mutasi dalam periode header. Tanggal di bawah nomor dokumen diberi label **Tgl invoice** agar tidak tertukar dengan periode mutasi. Pilihan semua keterkaitan, pasangan di luar periode, belum ditemukan, rujukan perlu diperiksa dan bukti belum lengkap tetap tersedia melalui filter existing. Perubahan filter daftar menggunakan hasil terverifikasi/cache yang sama; tidak menjalankan matching baru.
+
+Verifikasi perubahan default: 30 unit test / 124 assertion lulus tanpa DB QA, termasuk pergantian periode, invoice bulan sebelumnya yang dibayar pada periode aktif, cache periode terpisah, scope KPI/daftar serta akses eksplisit ke status lain. Pembacaan halaman native dilakukan READ ONLY; tidak menjalankan matching atau mengubah alokasi.
+
 Pembaca memakai hasil Bank - JE/GL dan alokasi terverifikasi yang sudah tercatat. Identitas invoice ditelusuri melalui pembayaran, DP yang ditarik ke invoice, credit memo berbasis invoice dan JE asal invoice. Kesamaan nominal atau customer/supplier saja tidak membuat pasangan baru. Referensi manual JE dan Internal Reconciliation yang belum membuktikan jalurnya ditampilkan untuk pemeriksaan, bukan dianggap pelunasan.
 
 Jika detail invoice belum tersedia, baris rujukan tetap ditampilkan dari identitas yang tercatat pada JE/pembayaran: jenis AR/AP, DocNum bila tersedia, atau DocEntry bila hanya identitas internal yang diketahui. Nomor referensi bebas JE tidak diubah menjadi DocNum. Tanggal, nominal dan nama mitra yang tidak tersedia tidak ditebak. Satu pembayaran dapat mengacu ke beberapa invoice; nominal bank tidak dijumlahkan sebagai pelunasan masing-masing invoice.
