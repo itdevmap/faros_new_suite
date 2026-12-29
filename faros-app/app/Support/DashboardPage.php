@@ -7,6 +7,15 @@ class DashboardPage
 {
     public const VIEW = 'workspace.pages.dashboard';
 
+    public function bankMovements(?array $movements, array $input): array
+    {
+        return ['schema' => 'faros.dashboard.bank-movements.v1', 'page' => 'dashboard',
+            'metrics' => ['bank_movements' => $movements], 'input' => $input,
+            'meta' => ['details_url' => route('workspace.show', ['module' => 'bank',
+                'period_start' => $input['period_start'], 'period_end' => $input['cutoff'],
+                'environment' => $input['environment'], 'source_id' => $input['source_id'] ?? null])]];
+    }
+
     public function operational(array $dashboard, array $input): array
     {
         foreach ($dashboard['alerts'] as &$alert) {

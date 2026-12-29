@@ -1,5 +1,17 @@
 # Dashboard dan laporan
 
+## Dashboard Bank - 29 Desember 2026
+
+Dashboard utama sekarang menampilkan **Uang Masuk**, **Uang Keluar**, dan **Selisih Masuk - Keluar**, disertai tabel per bank dan rincian rekening. Jumlah berasal dari mutasi pada dokumen bank approved di periode terpilih. Setiap mata uang memiliki total sendiri. Transfer antar rekening tetap muncul pada kedua arus bruto. Selisih tersebut bukan saldo akhir rekening.
+
+Jalur Dashboard tidak lagi membaca portfolio/analisis AR/AP, snapshot SAP, kandidat, progres rekonsiliasi, aktivitas atau temuan lintas modul. Modul AR/AP, Closing, halaman Temuan, dan laporan tersimpan tetap menggunakan workflow masing-masing. Uraian Dashboard berbasis AR/AP pada bagian bertanggal sebelumnya merupakan histori implementasi.
+
+Filter perusahaan, sumber dan periode header serta pemuatan progresif dipertahankan. Otorisasi data memerlukan `reports.view` dan `bank.statement.view` pada perusahaan terkait; tautan Matching mengikuti `bank.match.view`. Sumber dan izin diverifikasi pada GET isi. Tidak ada filter atau navigasi baru.
+
+Mutasi kanonik diverifikasi melalui reader bukti existing, deduplikasi mengikuti fingerprint existing, dan overlap dokumen yang bertentangan ditolak. Rekening tanpa dokumen tidak ditampilkan sebagai nol. Nilai dari cakupan parsial tetap dapat terlihat dengan label subtotal; jumlah rekening tersedia dan hari dokumen memperjelas cakupan. Tidak ada konversi kurs atau penggabungan mata uang berbeda.
+
+101 unit tests / 374 assertions lulus; native Blade dan jumlah mutasi diverifikasi dalam transaksi READ ONLY database aktif. Chrome memeriksa desktop/laptop/ponsel, pemuatan progresif, retry, respons sumber lama dan pelestarian header/sidebar. Tidak mengakses DB QA, menjalankan matching/analisis, mengubah data, commit atau deploy. [Scope, hasil, batasan dan rollback](../reviews/bank-movement-dashboard-2026-12-29.md). [Tampilan hasil](../evidence/bank-dashboard/2026-12-29/dashboard-loaded.png).
+
 ## Halaman awal setelah login — 28 Desember 2026
 
 Dashboard memakai renderer, sidebar, header dan filter existing. GET awal memvalidasi izin/parameter lalu mengirim panel native dengan label **Memuat…**; belum membaca proyeksi keuangan, histori rekonsiliasi, temuan atau payload snapshot. Nilai belum diketahui tetap null. Setelah halaman sempat tampil, JavaScript meminta isi melalui GET `/dashboard?dashboard_content=1` dengan filter asli dan revisi sumber sesi yang sama. Tanggal yang tidak diberikan tetap diselesaikan reader existing menggunakan cutoff snapshot; tidak dipaksakan ke tanggal sintetis.

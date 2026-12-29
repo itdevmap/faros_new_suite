@@ -10,13 +10,14 @@ final class ViewLoadBudget
 {
     public const MILLISECONDS = 1000;
 
-    public const MODULES = ['statements', 'bank', 'ar', 'ap', 'closing', 'sap', 'master-data', 'administration', 'working-capital'];
+    public const MODULES = ['statements', 'bank', 'ar', 'ap', 'ar-ap-bank', 'closing', 'sap', 'master-data', 'administration', 'working-capital'];
 
     private const PENDING = [
         'data-dashboard-display-pending', 'data-bank-difference-pending="1"',
         'data-bank-gl-pending', 'data-bank-issue-pending', 'data-bank-summary-pending',
         'data-ar-analysis-pending', 'data-document-display="PREPARING"',
         'data-display-status="PREPARING"', 'data-display-status="REFRESHING"', 'data-display-status="WAITING_MEMORY"',
+        'data-invoice-bank-deferred',
     ];
 
     public static function register(Request $request, string $module, string $tab): void

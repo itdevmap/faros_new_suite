@@ -3,11 +3,13 @@
 namespace Tests\Unit;
 
 use App\Http\Controllers\ManagementReportController;
+use App\Http\Controllers\WorkspaceController;
 use App\Models\User;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
 use App\Services\Reconciliation\DashboardBankDifference;
 use App\Services\Reconciliation\DashboardDocumentPortfolio;
+use App\Services\Reporting\BankMovementDashboard;
 use App\Services\Reporting\DashboardDisplayProjection;
 use App\Services\Reporting\ManagementReports;
 use App\Services\Reporting\OperationalFindings;
@@ -58,6 +60,11 @@ class DashboardProgressiveLoadingTest extends TestCase
         $access = Mockery::mock(AccessControl::class);
         $access->shouldReceive('companyIds')->andReturn([1]);
         app()->instance(AccessControl::class, $access);
+        $bank = Mockery::mock(BankMovementDashboard::class);
+        $bank->shouldReceive('parameters')->andReturnUsing(fn ($actor, $input) => $input + [
+            'company_ids' => [1], 'environment' => 'Production', 'period_start' => '2026-12-01', 'cutoff' => '2026-12-18']);
+        $bank->shouldReceive('read')->andThrow(new \LogicException('BANK_READER_REACHED'));
+        app()->instance(BankMovementDashboard::class, $bank);
         $reports = Mockery::mock(ManagementReports::class);
         $reports->shouldReceive('parameters')->andReturnUsing(fn ($actor, $input) => $input);
         $reports->shouldNotReceive('calculate', 'open', 'rejected');
@@ -99,11 +106,13 @@ class DashboardProgressiveLoadingTest extends TestCase
         $response = (new ManagementReportController)->page($request);
         $this->assertSame(200, $response->getStatusCode());
         $this->assertTrue($this->viewData['dashboardDeferred']);
-        $this->assertNull($this->viewData['dashboardPage']['metrics']['ar']);
-        $this->assertNull($this->viewData['dashboardPage']['metrics']['ap']);
-        $this->assertSame('Memuat…', $this->viewData['dashboardPage']['meta']['bank_card']['value']);
+        $this->assertNull($this->viewData['dashboardPage']['metrics']['bank_movements']);
+        $this->assertArrayNotHasKey('ar', $this->viewData['dashboardPage']['metrics']);
+        $this->assertArrayNotHasKey('ap', $this->viewData['dashboardPage']['metrics']);
         parse_str(parse_url($this->viewData['dashboardLoadUrl'], PHP_URL_QUERY), $query);
-        $this->assertSame(['dashboard_content' => '1', 'source_revision' => 'current-source'], $query);
+        $this->assertSame('1', $query['dashboard_content']);
+        $this->assertSame('current-source', $query['source_revision']);
+        $this->assertSame('2026-12-01', $query['period_start']);
         $this->assertNull($request->attributes->get('faros.session_readonly_detached'));
     }
 
@@ -143,21 +152,50 @@ class DashboardProgressiveLoadingTest extends TestCase
         (new ManagementReportController)->page($this->request(['dashboard_content' => 1]));
     }
 
-    public function test_current_source_load_reaches_only_the_existing_financial_reader(): void
+    public function test_current_source_load_reaches_only_the_bank_movement_reader(): void
     {
         $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('FINANCIAL_READER_MUST_NOT_RUN');
+        $this->expectExceptionMessage('BANK_READER_REACHED');
         (new ManagementReportController)->page($this->request(['dashboard_content' => 1,
             'source_revision' => 'current-source', 'period_start' => '2026-12-01', 'cutoff' => '2026-12-18']));
     }
 
     public function test_report_permission_is_checked_before_rendering_shell(): void
     {
-        $access = Mockery::mock(AccessControl::class);
-        $access->shouldReceive('companyIds')->once()->andReturn([]);
-        $access->shouldReceive('authorize')->once()->andThrow(AuthorizationException::class);
-        app()->instance(AccessControl::class, $access);
+        $bank = Mockery::mock(BankMovementDashboard::class);
+        $bank->shouldReceive('parameters')->once()->andThrow(AuthorizationException::class);
+        $bank->shouldNotReceive('read');
+        app()->instance(BankMovementDashboard::class, $bank);
         $this->expectException(AuthorizationException::class);
         (new ManagementReportController)->page($this->request());
+    }
+
+    public function test_loaded_dashboard_contains_only_bank_movements(): void
+    {
+        $bank = Mockery::mock(BankMovementDashboard::class);
+        $bank->shouldReceive('parameters')->andReturnUsing(fn ($actor, $input) => $input + ['company_ids' => [1],
+            'environment' => 'Production', 'period_start' => '2026-12-01', 'cutoff' => '2026-12-18']);
+        $bank->shouldReceive('read')->once()->andReturn(['accounts' => [], 'banks' => [], 'totals' => []]);
+        app()->instance(BankMovementDashboard::class, $bank);
+        $response = (new WorkspaceController)->dashboard($this->request([
+            'dashboard_content' => 1, 'source_revision' => 'current-source', 'period_end' => '2026-12-18',
+        ]));
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertFalse($this->viewData['dashboardDeferred']);
+        $this->assertSame('2026-12-18', $this->viewData['dashboardPage']['input']['cutoff']);
+        $this->assertSame(['bank_movements'], array_keys($this->viewData['dashboardPage']['metrics']));
+    }
+
+    public function test_bank_read_failure_does_not_fall_back_to_invoice_or_sap_readers(): void
+    {
+        $bank = Mockery::mock(BankMovementDashboard::class);
+        $bank->shouldReceive('parameters')->andReturn(['company_ids' => [1], 'environment' => 'Production',
+            'period_start' => '2026-12-01', 'cutoff' => '2026-12-18']);
+        $bank->shouldReceive('read')->once()->andThrow(new \DomainException('BANK_MOVEMENT_LIMIT'));
+        app()->instance(BankMovementDashboard::class, $bank);
+        $response = (new ManagementReportController)->page($this->request(['dashboard_content' => 1, 'source_revision' => 'current-source']));
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertNotEmpty($this->viewData['error']);
+        $this->assertNull($this->viewData['dashboardPage']['metrics']['bank_movements']);
     }
 }

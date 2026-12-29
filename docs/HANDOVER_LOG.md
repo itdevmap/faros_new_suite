@@ -4,6 +4,12 @@ Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsi
 
 Path ini dipertahankan untuk tautan atau tooling lama.
 
+## 29 Desember 2026 - Dashboard dari mutasi bank
+
+Dashboard utama diganti menjadi uang masuk, uang keluar dan selisih, dengan agregat per bank, per rekening dan total per mata uang. Jalur halaman tidak membaca analisis invoice AR/AP, snapshot SAP, kandidat atau hasil matching. Dokumen approved dan mutasi kanonik tetap diverifikasi; overlap dideduplikasi, konflik ditolak, data parsial ditandai dan missing tidak dianggap nol. Filter/header/sidebar serta pemuatan progresif existing dipertahankan. Modul lain dan laporan/Closing tetap tersedia.
+
+101 unit tests / 374 assertions lulus tanpa DB QA. Native Blade READ ONLY pada DB aktif menghasilkan HTTP 200, nol query analisis AR/AP/SAP/matching, serta SUM/COUNT sesuai mutasi kanonik. Chrome desktop/laptop/ponsel lulus termasuk retry/stale response, tanpa POST finansial atau error JS. Pint, lint PHP dan sintaks ES module lulus. Tidak mengubah database, menjalankan matching/analisis, commit/push atau deploy. [Scope, file, evidence, batas dan rollback](reviews/bank-movement-dashboard-2026-12-29.md).
+
 ## 29 Desember 2026 - Bank dan Closing menolak tanggal WIB
 
 HTTP server mereproduksi 422 pada `period_end` Bank dan `cutoff` Closing: halaman memakai tanggal WIB, sedangkan validasi `today` masih UTC sebelum pukul 07.00 WIB. Helper batas kalender WIB diterapkan pada filter/controller Bank dan reader portfolio/progres yang dipakai Closing, tanpa mengubah timezone penyimpanan, layout, engine rekonsiliasi atau data. Besok tetap ditolak.
@@ -2892,3 +2898,10 @@ Setelah pengguna meminta penyesuaian database, FAROS memverifikasi skema aktif d
 Sebanyak 5.355 payload pada satu snapshot historis diganti menjadi referensi dalam 40 batch. Ukuran kolom payload terpilih turun dari 61.764.528 menjadi 401.625 byte, penghematan 58,52 MiB sebelum overhead metadata. Seluruh cadangan dan transisi cocok dengan bukti asli. Jumlah baris snapshot tetap 20.378. Seluruh publikasi sampel 1 November hingga 18 Desember lulus autentikasi ulang. Alokasi tabel InnoDB tetap sekitar 281 MiB. Statistik ruang bebas pada tabel meningkat dari 4 menjadi 9 MiB. Angka alokasi fisik dan ukuran payload terukur adalah dua hal yang berbeda. Operasi ini tanpa migrasi, rebuild tabel, penghapusan snapshot, atau sinkronisasi SAP baru.
 
 Seleksi maintenance kini dapat dibatasi pada daftar baris SAP yang dimiliki caller CLI. PutBatch memverifikasi ulang blob yang sudah ada tanpa kompresi ulang. Suite terfokus maintenance dan publikasi lulus 14 tes dengan 129 assertion. [Ringkasan verifikasi database](evidence/sap-sync-storage/2026-12-28/database-maintenance.json)
+
+
+## 29 Desember 2026 - Rekonsiliasi AR/AP - Bank terpisah
+
+Modul baru membaca relasi sumber invoice ke pasangan Bank - JE/GL yang sudah tercatat. Periode memakai tanggal mutasi bank; tanggal invoice tidak dibatasi periode tersebut. Rujukan tetap tampil bila detail invoice belum tersedia, dengan DocNum/DocEntry yang dibedakan secara eksplisit. Modal membuka informasi yang sudah dirender dan memberi tautan ke Matching. Izin Bank dan AR/AP wajib berada pada BU yang sama. Implementasi AR/AP lama, hasil matching, alokasi dan analisis tidak diubah. Tidak ada migrasi, job atau perubahan .env.
+
+Suite terpilih 126 tes / 456 assertion lulus. Chrome terisolasi di 1366/1024/375 px memeriksa satu GET pemuatan, modal langsung, menu lama, retry, sumber berubah dan overflow; tanpa POST finansial. Native READ ONLY HTTP 200 tanpa DML; kerangka hangat 94 ms dan data lengkap sekitar 8,7-13,7 detik. Belum merupakan SLA satu detik atau UAT server. Screenshot finansial tetap privat. Pint file baru, lint dan diff check lulus. Scope source, batasan dan rollback: [laporan](reviews/invoice-bank-reconciliation-2026-12-29.md) serta [panduan](modules/invoice-bank-reconciliation.md). Belum commit/push/deploy.

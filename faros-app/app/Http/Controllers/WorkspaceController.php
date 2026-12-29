@@ -2,11 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Services\AccessControl;
 use App\Services\Reconciliation\ApWorkspace;
 use App\Services\Reconciliation\ArWorkspace;
-use App\Support\DashboardPage;
-use App\Support\OperationalDashboard;
 use App\Support\StatementPage;
 use App\Support\ViewLoadBudget;
 use Illuminate\Http\RedirectResponse;
@@ -18,27 +15,11 @@ class WorkspaceController extends Controller
 {
     public function dashboard(Request $request)
     {
-        $access = app(AccessControl::class);
         if (! $request->filled('cutoff') && $request->filled('period_end')) {
             $request->query->set('cutoff', $request->query('period_end'));
         }
-        if (! $access->companyIds($request->user(), 'reports.view') && ! $request->boolean('details')
-            && ! $request->boolean('bank_difference_status')
-            && ! $request->boolean('display_status')
-            && ! $request->boolean('dashboard_content')
-            && ! $request->anyFilled(['tab', 'cutoff', 'period_start'])) {
-            $today = now('Asia/Jakarta');
-            $input = ['environment' => config('faros.data_partition'), 'currency' => 'IDR',
-                'cutoff' => $today->toDateString(), 'period_start' => $today->startOfMonth()->toDateString()];
-            $dashboard = app(OperationalDashboard::class)->present(null, $input);
-            $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
-            $dashboardWorkspace = $operational = true;
-            $error = $analysis = null;
 
-            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboardWorkspace', 'operational', 'error', 'analysis'));
-        }
-
-        return app(ManagementReportController::class)->page($request);
+        return app(BankDashboardController::class)->page($request);
     }
 
     public function show(Request $request, string $module): View|Response|RedirectResponse
@@ -98,6 +79,7 @@ class WorkspaceController extends Controller
             'bank' => app(BankReconciliationController::class)->page($request, $definition, $tab),
             'ar' => app(ArWorkspaceController::class)->page($request, $definition, $tab),
             'ap' => app(ApWorkspaceController::class)->page($request, $definition, $tab),
+            'ar-ap-bank' => app(InvoiceBankWorkspaceController::class)->page($request),
             'closing' => app(ManagementReportController::class)->closing($request),
             'working-capital' => app(WorkingCapitalController::class)->page($request, $definition, $tab),
             'sap' => app(SapController::class)->page($request, $definition, $tab),

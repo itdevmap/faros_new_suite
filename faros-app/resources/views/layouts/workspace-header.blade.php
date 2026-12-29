@@ -67,7 +67,7 @@
                     <label>Sampai<input type="date" name="cutoff" value="{{ old('cutoff', $dashboardInput['cutoff']) }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
                 </div>
                 <div class="control-actions"><button type="submit" class="v3-period-submit">Terapkan</button></div>
-                @if($dashboardPage['meta']['details_url'])<a href="{{ $dashboardPage['meta']['details_url'] }}" data-premium-nav>Laporan rinci</a>@endif
+                @if($dashboardPage['meta']['details_url'] && array_intersect((array) $canOpenBank, $dashboardInput['company_ids'] ?? []))<a href="{{ $dashboardPage['meta']['details_url'] }}" data-premium-nav>Laporan rinci</a>@endif
             </form>
             </details>
         @endif

@@ -18,12 +18,12 @@ class WorkspacePeriod
 
     public static function supports(string $module, string $tab): bool
     {
-        return in_array($module, ['ar', 'ap'], true) || ($module === 'bank' && in_array($tab, ['Matching', 'Bank-to-GL'], true));
+        return in_array($module, ['ar', 'ap', 'ar-ap-bank'], true) || ($module === 'bank' && in_array($tab, ['Matching', 'Bank-to-GL'], true));
     }
 
     public static function query(string $module, array $period): array
     {
-        return $module === 'bank'
+        return in_array($module, ['bank', 'ar-ap-bank'], true)
             ? ['period_start' => $period['from'], 'period_end' => $period['to']]
             : ['date_from' => $period['from'], 'date_to' => $period['to']];
     }
@@ -104,6 +104,21 @@ class WorkspacePeriod
 
     public static function apply(Request $request, string $module, string $tab): void
     {
+        if ($module === 'ar-ap-bank') {
+            $period = $request->session()->get(self::SESSION_KEY);
+            if (! ($period['pinned'] ?? false)) {
+                $period = $request->session()->get('faros.invoice_bank_period') ?? $period;
+            }
+            if ($request->anyFilled(['period_start', 'period_end'])) {
+                $request->attributes->set('faros.workspace_period', ['pinned' => $period['pinned'] ?? false]);
+            } else {
+                $period = isset($period['from'], $period['to']) ? $period : self::currentBankMonth();
+                $request->attributes->set('faros.workspace_period', $period);
+                $request->query->add(self::query($module, $period));
+            }
+
+            return;
+        }
         // Findings keeps its GET header contract; share only the initial date range.
         if ($module === 'bank' && $tab === 'Selisih & Issue') {
             if (! $request->anyFilled(['period_start', 'period_end', 'snapshot_id', 'cutoff', 'bank_transaction_id', 'case_id', 'document_period'])) {

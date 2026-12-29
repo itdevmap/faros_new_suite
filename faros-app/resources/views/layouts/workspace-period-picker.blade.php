@@ -3,8 +3,8 @@
     $periodModule = request()->route('module');
     $today = \Carbon\CarbonImmutable::today('Asia/Jakarta');
     $defaultDate = \Carbon\CarbonImmutable::parse($cutoff ?? $today->toDateString())->locale('id');
-    $from = $periodState['from'] ?? request()->query($periodModule === 'bank' ? 'period_start' : 'date_from');
-    $to = $periodState['to'] ?? request()->query($periodModule === 'bank' ? 'period_end' : 'date_to');
+    $from = $periodState['from'] ?? request()->query(in_array($periodModule, ['bank', 'ar-ap-bank'], true) ? 'period_start' : 'date_from');
+    $to = $periodState['to'] ?? request()->query(in_array($periodModule, ['bank', 'ar-ap-bank'], true) ? 'period_end' : 'date_to');
     if ($periodModule === 'bank' && $tab === 'Bank-to-GL' && $from === null && $to === null) {
         $comparisonWindow = $bankGlAnalysis['comparison']['window'] ?? null;
         $from = $comparisonWindow[0] ?? (isset($start, $cutoff) && $start <= $cutoff ? $start : null);

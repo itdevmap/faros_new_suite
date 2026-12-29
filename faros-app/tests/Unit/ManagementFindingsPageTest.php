@@ -35,7 +35,7 @@ class ManagementFindingsPageTest extends TestCase
         $this->assertSame([1], $data['company_ids']);
         $this->assertSame('2026-11-30', $data['cutoff']);
         $registry = require dirname(__DIR__, 2).'/config/faros.php';
-        $this->assertSame(['statements', 'bank', 'ar', 'ap', 'closing'], $registry['navigation']['rekonsiliasi']['items']);
+        $this->assertSame(['statements', 'bank', 'ar', 'ap', 'ar-ap-bank', 'closing'], $registry['navigation']['rekonsiliasi']['items']);
         $this->assertSame(['Closing Readiness'], $registry['modules']['closing']['tabs']);
     }
 

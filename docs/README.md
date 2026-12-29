@@ -7,7 +7,7 @@ Baca [README](../README.md) untuk mulai. Tabel ini menunjuk referensi utama per 
 | Arsitektur dan integrasi | [Arsitektur sistem](architecture/system-overview.md) |
 | Data aktif dan histori | [Versi bersama dan lifecycle rekonsiliasi](architecture/operational-data-lifecycle.md) |
 | Dashboard, laporan, Working Capital | [Dashboard](modules/dashboard.md), [Working Capital](modules/working-capital.md) |
-| Rekonsiliasi | [Bank](modules/bank-reconciliation.md), [AR](modules/ar-reconciliation.md), [AP](modules/ap-reconciliation.md) |
+| Rekonsiliasi | [Bank](modules/bank-reconciliation.md), [AR](modules/ar-reconciliation.md), [AP](modules/ap-reconciliation.md), [AR/AP - Bank](modules/invoice-bank-reconciliation.md) |
 | Dokumen dan inbox | [Rekening koran](modules/bank-statements.md), [Kartu Kredit](modules/credit-cards.md), [Gmail](modules/email.md) |
 | Koneksi, master, admin | [SAP](modules/sap.md), [Master Data](modules/master-data.md), [Otorisasi & Audit](modules/authorization-audit.md) |
 | Bukti permission dan CoA | [Inventaris & matriks role](reviews/faros-permission-inventory.md), [Finalisasi Account Discovery](reviews/permission-coa-discovery-finalization.md) |

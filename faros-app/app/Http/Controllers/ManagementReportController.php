@@ -7,11 +7,7 @@ use App\Models\Company;
 use App\Models\ManagementReport;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
-use App\Services\Reconciliation\BankDisplayReadScope;
-use App\Services\Reconciliation\DashboardBankDifference;
 use App\Services\Reporting\ManagementReports;
-use App\Support\DashboardPage;
-use App\Support\OperationalDashboard;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Http\Request;
@@ -40,13 +36,9 @@ class ManagementReportController extends Controller
 
     public function page(Request $r, ?string $report = null)
     {
-        if ($report === null && ($r->boolean('bank_difference_status')
-            || ($r->query('tab', 'Ringkasan') === 'Ringkasan' && ! $r->boolean('details')))) {
-            $limit = (int) ini_get('max_execution_time');
-            if (!app()->runningInConsole() && $limit > 0 && $limit < 90) { set_time_limit(90); }
-            return \App\Support\InlineDisplayRead::run(fn () => $this->renderPage($r, $report));
+        if ($report === null && $r->query('tab', 'Ringkasan') === 'Ringkasan' && ! $r->boolean('details')) {
+            return app(BankDashboardController::class)->page($r);
         }
-
         return $this->renderPage($r, $report);
     }
 
@@ -57,8 +49,6 @@ class ManagementReportController extends Controller
         if (! $ids) {
             app(AccessControl::class)->authorize($r->user(), 'reports.view');
         }$tab = $r->validate(['tab' => ['nullable', Rule::in(ManagementReports::TABS)], 'rows_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'history_page' => ['nullable', 'integer', 'min:1', 'max:1000']])['tab'] ?? 'Ringkasan';
-        $dashboardDisplay = null;
-        $bankStatus = $report === null && $r->boolean('bank_difference_status');
         $error = null;
         $analysis = null;
         $closing = null;
@@ -83,102 +73,26 @@ class ManagementReportController extends Controller
                 $input = $svc->parameters($r->user(), $input);
                 $source=$r->validate(['source_id'=>'nullable|integer|min:1'])['source_id']??null;
                 if($source)$input['source_id']=(int)$source;
-                if ($tab === 'Ringkasan' && ! $r->boolean('details') && ! $bankStatus && ! $r->boolean('display_status')) {
-                    $r->validate(['dashboard_content' => 'sometimes|boolean', 'source_revision' => 'sometimes|string|max:100']);
-                    if (! $r->boolean('dashboard_content')) {
-                        \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($r);
-                        return $this->dashboardShell($r, $input);
-                    }
-                    abort_unless($r->filled('source_revision') && (string) $r->query('source_revision') === (string) ($r->attributes->get('faros.context')['revision'] ?? ''), 409);
-                }
                 \App\Http\Middleware\RecoverableStartSession::checkpointForDisplayRead($r);
                 if(!$r->filled('cutoff')&&!$r->filled('period_start')&&(config('v2.ar_workspace')||config('v2.ap_workspace'))){
                     $default=app(\App\Services\Reconciliation\DashboardDocumentPortfolio::class)->defaultCutoff($r->user(),$input);
                     if($default){$input['cutoff']=$default;$input['period_start']=CarbonImmutable::parse($default)->startOfMonth()->toDateString();}
                 }
-                if ($bankStatus) {
-                    $revision = $r->attributes->get('faros.context')['revision'] ?? '';
-                    abort_unless(($r->query('source_revision') ?? '') === $revision, 409);
-                    $bank = app(BankDisplayReadScope::class)->run(fn () => \App\Support\InlineDisplayRead::defer(fn () => app(DashboardBankDifference::class)
-                        ->read($r->user(), array_replace($input, ['balance_date_mode' => 'latest_available']), auditView: false)));
-                    abort_if($bank['status'] === 'NOT_AUTHORIZED', 403);
-
-                    return response()->json(app(DashboardPage::class)->bankCard($bank, $bank['value'], $input), 200, [
-                        'Cache-Control' => 'private, no-store',
-                    ]);
-                }
                 if ($tab === 'Closing Readiness') {
                     $closing = app(\App\Services\Reporting\MonthlyClosing::class)->check($r->user(), $input);
                     $input = $closing['parameters'];
-                } elseif ($tab === 'Ringkasan' && !$r->boolean('details')) {
-                    $dashboardDisplay = app(\App\Services\Reporting\DashboardDisplayProjection::class)->read('summary', $r->user(), $input);
-                    $analysis = $dashboardDisplay['data']['analysis'] ?? null;
-                    $displayStatus = $r->boolean('display_status');
-                    // A ready report may still contain a deferred Bank-to-GL component.
-                    // Refresh that cheap, authorized component on status GETs as well
-                    // as page reads; never repeat the complete report calculation.
-                    if (empty($dashboardDisplay['summary']) && !($displayStatus && $r->boolean('summary_only'))
-                        && (empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']) || !empty($dashboardDisplay['data']['dashboard']['bank_difference_evidence']['pending']))) {
-                        $difference = app(\App\Services\Reconciliation\BankDisplayReadScope::class)->run(fn()=>\App\Support\InlineDisplayRead::defer(fn()=>app(\App\Services\Reconciliation\DashboardBankDifference::class)->read($r->user(),array_replace($input,['balance_date_mode'=>'latest_available']))));
-                        $dashboardDisplay['bank_evidence']=$difference;
-                        if (!empty($dashboardDisplay['data'])) {
-                            $dashboardDisplay['data']['dashboard']['bank_difference_evidence']=$difference;
-                            $dashboardDisplay['data']['dashboard']['bank_difference']=$difference['value'];
-                        }
-                    }
-                    $bank=$dashboardDisplay['bank_evidence']??$dashboardDisplay['data']['dashboard']['bank_difference_evidence']??null;
-                    $dashboardDisplay['bank_pending']=!empty($bank['pending']);
-                    $dashboardDisplay['bank_revision']=$bank ? hash('sha256',json_encode($bank,JSON_THROW_ON_ERROR)) : null;
-                    $dashboardDisplay['document_revision']=hash('sha256',json_encode($dashboardDisplay['data']['dashboard']['document_portfolio']??[],JSON_THROW_ON_ERROR));
-                    if ($displayStatus) {
-                        return response(json_encode(['status'=>$dashboardDisplay['status'],'prepared_at'=>$dashboardDisplay['prepared_at'] ?? null,
-                            'bank_pending'=>$dashboardDisplay['bank_pending'],'bank_revision'=>$dashboardDisplay['bank_revision'],
-                            'document_revision'=>$dashboardDisplay['document_revision']],JSON_THROW_ON_ERROR),200,
-                            ['Content-Type'=>'application/json','Cache-Control'=>'private, no-store']);
-                    }
                 } else {
                     $analysis = $svc->calculate($r->user(), $input);
                 }
             }
         } catch (DomainException $e) {
             $svc->rejected($r->user(), 'REPORT_CALCULATION_REFUSED');
-            abort_if($bankStatus, 422, 'Bank Difference belum dapat dihitung untuk filter ini.');
             $error = 'Laporan belum dapat dihitung: '.$e->getMessage().'. Periksa sumber dan hak akses terkait.';
         }
         $managementWorkspace = true;
         $operational = true;
         $preview = ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()];
         app(AuditTrailService::class)->append('reports', 'reports.viewed', 'management_workspace', null, $r->user()->id, after: ['environment' => $input['environment'], 'counts' => ['companies' => count($analysis['companies'] ?? [])]]);
-
-        if (! $report && $tab === 'Ringkasan' && ! $r->boolean('details')) {
-            $dashboardWorkspace = true;
-            $dashboard = $dashboardDisplay['data']['dashboard'] ?? app(OperationalDashboard::class)->build($r->user(), $analysis, $input, includeCash: false);
-            if (isset($dashboardDisplay['bank_evidence'])) {
-                $dashboard['bank_difference_evidence']=$dashboardDisplay['bank_evidence'];
-                $dashboard['bank_difference']=$dashboardDisplay['bank_evidence']['value'];
-            }
-            if (!empty($dashboardDisplay['partial']) && empty($dashboardDisplay['summary']) && config('v2.matching')) {
-                try { $dashboard['progress'][0]=app(\App\Services\Reconciliation\DashboardBankProgress::class)->read($r->user(),$input); }
-                catch (DomainException) {
-                    $dashboard['progress'][0]=app(OperationalDashboard::class)->present(null,$input)['progress'][0];
-                    $error='Bukti progres bank belum dapat diverifikasi. Periksa sumber dan status monitoring bank.';
-                }
-            }
-            try {
-                $findings = app(\App\Services\Reporting\OperationalFindings::class)->read($r->user(), $input,
-                    $dashboard['document_portfolio'] ?? null, $analysis ?? []);
-                $alerts = app(\App\Services\Reporting\OperationalFindings::class)->dashboardAlerts($findings['exceptions']);
-                $dashboard['alerts'] = array_slice($alerts, 0, 4);
-                $dashboard['alert_count'] = count($findings['exceptions']);
-            } catch (DomainException) {
-                $dashboard['alerts'] = [['company_id'=>$input['company_ids'][0], 'module'=>'scope', 'reason'=>'FINDINGS_UNVERIFIED',
-                    'display_reason'=>'Temuan belum dapat diverifikasi. Buka rincian untuk memeriksa sumber.', 'badge'=>'Periksa sumber']];
-                $dashboard['alert_count'] = null;
-            }
-            $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
-
-            return view(DashboardPage::VIEW, compact('dashboardPage', 'dashboard', 'dashboardDisplay', 'dashboardWorkspace', 'tab', 'input', 'error', 'analysis', 'report', 'managementWorkspace', 'operational', 'preview'));
-        }
 
         $closingCompany = $tab === 'Closing Readiness' && $report === null
             ? ($r->attributes->get('faros.context')['company_id'] ?? null) : null;
@@ -206,34 +120,6 @@ class ManagementReportController extends Controller
         $pageView = $closingView ? \App\Support\MonthlyClosingPage::VIEW : \App\Support\ManagementPage::VIEW;
 
         return view($pageView, compact('tab', 'companies', 'input', 'error', 'analysis', 'history', 'rows', 'canExport', 'report', 'managementWorkspace', 'operational', 'preview', 'closing', 'workspaceModule'));
-    }
-
-    /** Render the existing workspace before reading any financial projections. */
-    private function dashboardShell(Request $request, array $input)
-    {
-        $dashboard = app(OperationalDashboard::class)->present(null, $input);
-        $dashboardPage = app(DashboardPage::class)->operational($dashboard, $input);
-        $dashboardPage['meta']['bank_card']['value'] = 'Memuat…';
-        $dashboardPage['meta']['bank_card']['note'] = 'Memuat bukti bank pada sumber terpilih.';
-        $dashboardPage['meta']['progress_note'] = 'Memuat progres pada sumber terpilih; approval diperiksa terpisah.';
-        foreach (['ar', 'ap'] as $module) {
-            $dashboardPage['meta'][$module.'_note'] = 'Memuat saldo pada sumber terpilih.';
-            $dashboardPage['metrics']['document_portfolio'][$module] = [
-                'enabled' => (bool) config('v2.'.$module.'_workspace'), 'status' => 'LOADING',
-            ];
-        }
-        // Preserve absent dates: the normal reader still resolves its original snapshot cutoff.
-        $query = $request->only('company_ids', 'source_id', 'environment', 'currency', 'period_start', 'cutoff', 'ar_control', 'ap_control', 'sla_hours');
-        $dashboardLoadUrl = route('dashboard', $query + ['dashboard_content' => 1,
-            'source_revision' => $request->attributes->get('faros.context')['revision'] ?? '']);
-
-        return response()->view(DashboardPage::VIEW, [
-            'dashboardPage' => $dashboardPage, 'dashboardDeferred' => true, 'dashboardLoadUrl' => $dashboardLoadUrl,
-            'dashboard' => $dashboard, 'dashboardDisplay' => null, 'dashboardWorkspace' => true,
-            'tab' => 'Ringkasan', 'input' => $input, 'error' => null, 'analysis' => null, 'report' => null,
-            'managementWorkspace' => true, 'operational' => true,
-            'preview' => ['company' => 'Sesuai hak akses', 'as_of' => now('Asia/Jakarta')->toDateString()],
-        ], 200, ['Cache-Control' => 'private, no-store']);
     }
 
     public function closePeriod(Request $request)

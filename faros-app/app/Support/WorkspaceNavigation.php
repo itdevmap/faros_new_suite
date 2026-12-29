@@ -20,6 +20,8 @@ class WorkspaceNavigation
             'bank.statement.view', 'bank.match.view', 'ar.view', 'ap.view', 'reports.view', 'working_capital.view', 'sap.view']);
         $closingCompanies = array_intersect(...array_map(fn ($right) => $capabilities[$right]['companies'],
             ['reports.view', 'bank.statement.view', 'bank.match.view', 'ar.view', 'ap.view']));
+        $invoiceBankCompanies = array_intersect($capabilities['bank.match.view']['companies'],
+            array_unique([...$capabilities['ar.view']['companies'], ...$capabilities['ap.view']['companies']]));
         $canView = fn (string $permission) => $capabilities[$permission]['global'] || $capabilities[$permission]['companies'];
         $cards = (bool) $capabilities[CreditCardDocuments::VIEW]['companies'];
         $intake = $capabilities['admin.companies']['global'] || $capabilities['admin.email']['global']
@@ -32,6 +34,7 @@ class WorkspaceNavigation
             'bank' => [config('faros.modules.bank.label'), 'bank', $workspace('bank'), $canView('bank.match.view')],
             'ar' => [config('faros.modules.ar.label'), 'users', $workspace('ar'), $canView('ar.view')],
             'ap' => [config('faros.modules.ap.label'), 'coins', $workspace('ap'), $canView('ap.view')],
+            'ar-ap-bank' => [config('faros.modules.ar-ap-bank.label'), 'sync', $workspace('ar-ap-bank'), (bool) $invoiceBankCompanies],
             'closing' => [config('faros.modules.closing.label'), config('faros.modules.closing.icon'), $workspace('closing'), (bool) $closingCompanies],
             'statements' => [config('faros.modules.statements.label'), 'statement', $workspace('statements'), (bool) $intake],
             'working-capital' => ['Working Capital & Budget Mingguan', 'chart', $workspace('working-capital'), $canView('working_capital.view')],

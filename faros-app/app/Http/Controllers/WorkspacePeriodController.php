@@ -19,7 +19,7 @@ class WorkspacePeriodController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $context = $request->validate([
-            'module' => ['required', Rule::in(['bank', 'ar', 'ap'])],
+            'module' => ['required', Rule::in(['bank', 'ar', 'ap', 'ar-ap-bank'])],
             'tab' => ['required', 'string', 'max:80'],
             'action' => ['required', Rule::in(['apply', 'release'])],
             'account_id' => ['nullable', 'integer', 'min:1'],
@@ -31,6 +31,10 @@ class WorkspacePeriodController extends Controller
             'balance_basis' => ['nullable', Rule::in(['snapshot', 'cutoff'])],
         ]);
         $module = $context['module'];
+        if ($module === 'ar-ap-bank') {
+            // It has a bank-date filter, and must not overwrite the AR/AP invoice-date preference.
+            $context['snapshot_id'] = $context['cutoff'] = null;
+        }
         $tab = $context['tab'];
         abort_unless(WorkspacePeriod::supports($module, $tab) && in_array($tab, config('faros.modules.'.$module.'.tabs'), true), 404);
         $parameters = ['module' => $module, 'tab' => $tab] + array_filter(Arr::only($context, $module === 'bank'
@@ -38,7 +42,8 @@ class WorkspacePeriodController extends Controller
 
         if ($context['action'] === 'release') {
             $request->session()->put(WorkspacePeriod::SESSION_KEY, ['pinned' => false]);
-            if ($module !== 'bank') {
+            if ($module === 'ar-ap-bank') $request->session()->forget('faros.invoice_bank_period');
+            if (! in_array($module, ['bank', 'ar-ap-bank'], true)) {
                 $request->session()->forget(WorkspacePeriod::DOCUMENT_SESSION_KEY);
             }
 
@@ -64,10 +69,13 @@ class WorkspacePeriodController extends Controller
 
         $period = compact('mode', 'from', 'to') + ['pinned' => $request->boolean('pinned')];
         $request->session()->put(WorkspacePeriod::SESSION_KEY, $period['pinned'] ? $period : ['pinned' => false]);
-        if ($module !== 'bank') {
+        if (! in_array($module, ['bank', 'ar-ap-bank'], true)) {
             $request->session()->put(WorkspacePeriod::DOCUMENT_SESSION_KEY, $period);
-        } elseif ($period['pinned']) {
+        } elseif ($module === 'bank' && $period['pinned']) {
             $request->session()->forget(WorkspacePeriod::DOCUMENT_SESSION_KEY);
+        }
+        if ($module === 'ar-ap-bank') {
+            $request->session()->put('faros.invoice_bank_period', $period);
         }
 
         if ($module === 'bank' && isset($context['account_id'], $context['snapshot_id'])) {

@@ -12,7 +12,7 @@ return [
     'sidebar_hidden' => ['dashboard-bank', 'working-capital', 'reports', 'reference'],
     'navigation' => [
         'utama' => ['label' => 'Utama', 'items' => ['dashboard', 'dashboard-bank']],
-        'rekonsiliasi' => ['label' => 'Rekonsiliasi', 'items' => ['statements', 'bank', 'ar', 'ap', 'closing']],
+        'rekonsiliasi' => ['label' => 'Rekonsiliasi', 'items' => ['statements', 'bank', 'ar', 'ap', 'ar-ap-bank', 'closing']],
         'analisis' => ['label' => 'Analisis Keuangan', 'items' => ['working-capital', 'reports']],
         'integrasi' => ['label' => 'Konfigurasi & Integrasi', 'items' => ['sap']],
         'administrasi' => ['label' => 'Administrasi & Master Data', 'items' => ['administration', 'master-data']],
@@ -26,6 +26,7 @@ return [
             'tab_labels' => ['Selisih & Issue' => 'Temuan']],
         'ar' => ['label' => 'Rekonsiliasi AR', 'phase' => '07', 'tabs' => ArWorkspace::TABS],
         'ap' => ['label' => 'Rekonsiliasi AP', 'phase' => '08', 'tabs' => ApWorkspace::TABS],
+        'ar-ap-bank' => ['label' => 'Rekonsiliasi AR/AP - Bank', 'icon' => 'sync', 'tabs' => ['Invoice & Bank']],
         'closing' => ['label' => 'Closing', 'icon' => 'check-circle', 'tabs' => ['Closing Readiness']],
         'working-capital' => ['label' => 'Working Capital', 'phase' => '09', 'tabs' => ['Ringkasan', 'Saldo Cut-off', 'Budget Mingguan', 'Funding Holding', 'Budget vs Actual', 'Laporan']],
         'sap' => ['label' => 'Koneksi SAP & Sync', 'phase' => '03', 'tabs' => ['Data Source', 'Test Koneksi', 'Sync Periode', 'Riwayat']],

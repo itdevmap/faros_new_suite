@@ -5,11 +5,11 @@ Sidebar dan pencarian menu memakai daftar dari registry FAROS. Sidebar menampilk
 | Grup | Urutan menu |
 |---|---|
 | Utama | Dashboard |
-| Rekonsiliasi | Dokumen Bank, Rekonsiliasi Bank, Rekonsiliasi AR, Rekonsiliasi AP, Closing |
+| Rekonsiliasi | Dokumen Bank, Rekonsiliasi Bank, Rekonsiliasi AR, Rekonsiliasi AP, Rekonsiliasi AR/AP - Bank, Closing |
 | Konfigurasi & Integrasi | Koneksi SAP & Sync |
 | Administrasi & Master Data | Otorisasi & Audit, Master Data |
 
-**Closing** merupakan menu utama kelima pada grup Rekonsiliasi, tepat setelah Rekonsiliasi AP, dengan icon `check-circle` dari registry. URL `/workspace/closing` memakai panel closing dan service pemeriksaan yang sama; bukan implementasi paralel. Label halaman dan active state mengikuti Closing, termasuk ketika membuka catatan tersimpan. Menu terlihat jika terdapat satu BU yang sama dengan seluruh hak baca laporan, dokumen bank, matching bank, AR, dan AP. Hak menutup periode tetap diperiksa terpisah. Picker BU/periode, akses dari lonceng lama, Cari menu, tampilan responsif dan shell existing tetap digunakan. Route Closing ikut normalisasi sumber global dan pencatatan budget tampilan.
+**Closing** berada setelah Rekonsiliasi AR/AP - Bank pada grup Rekonsiliasi, dengan icon `check-circle` dari registry. URL `/workspace/closing` memakai panel closing dan service pemeriksaan yang sama; bukan implementasi paralel. Label halaman dan active state mengikuti Closing, termasuk ketika membuka catatan tersimpan. Menu terlihat jika terdapat satu BU yang sama dengan seluruh hak baca laporan, dokumen bank, matching bank, AR, dan AP. Hak menutup periode tetap diperiksa terpisah. Picker BU/periode, akses dari lonceng lama, Cari menu, tampilan responsif dan shell existing tetap digunakan. Route Closing ikut normalisasi sumber global dan pencatatan budget tampilan.
 
 Pintasan **Gambar Referensi** disembunyikan dari sidebar. Otorisasi & Audit membuka workspace dengan tab sesuai izin, termasuk Audit Trail. Master Data tetap satu entry dengan tab Bank, Rekening Bank, dan Kartu Kredit. Akses admin dan grant perusahaan menentukan tab yang tampil.
 
