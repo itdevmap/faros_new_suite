@@ -2,6 +2,18 @@
 
 Status: IMPLEMENTED pada source lokal, belum deploy.
 
+## Pemeriksaan saldo dan pemuatan daftar — 29 Desember 2026
+
+Daftar sekarang menampilkan nilai invoice, outstanding SAP, Open/Closed dan hasil pemeriksaan. **Selesai** memerlukan invoice Closed, saldo SAP terverifikasi nol, serta alokasi penuh pada baris Bank–GL yang berelasi. Kelengkapan komponen kas pembayaran dipakai sebagai pemeriksaan tambahan bila tersedia; field opsional yang belum diunduh tidak membatalkan pasangan Bank–GL yang sudah terbukti penuh. Alokasi parsial tetap perlu diperiksa. Status ini adalah penjelasan hasil baca, bukan approval atau posting SAP baru.
+
+Invoice Open dengan outstanding positif tetap ditandai **Masih outstanding**, sekalipun sudah memiliki relasi bank. Pembayaran yang telah masuk pada PaidToDate tidak dikurangi lagi dari saldo sumber. DP tidak dikurangi dua kali dari nilai neto SAP. Closed dengan saldo tidak konsisten, saldo tidak diketahui, detail invoice hilang, Open bersaldo nol dan belum adanya bukti bank mempunyai pesan tindak lanjut berbeda. Modal menyediakan akses ke invoice AR/AP atau Matching Bank existing.
+
+`InvoiceBankResolution` memakai algoritma saldo native ArPortfolio/ApPortfolio. Aplikasi pembayaran pada invoice dideduplikasi menurut identitas pembayaran, sehingga satu pembayaran dengan beberapa GL atau beberapa invoice tidak menggandakan nilai pelunasan. Outstanding yang tidak terbukti tetap kosong. Tanggal saldo per invoice tetap ditampilkan, termasuk ketika publikasi GL lebih baru daripada publikasi invoice.
+
+Satu pembacaan publikasi penuh melalui `InvoiceBankSourceContext` dipakai bersama selama request oleh AR, AP dan rekening bank. Hasil pemeriksaan lengkap disimpan memakai komponen cache file terenkripsi dan terkompresi existing (batas 4 MiB JSON / 512 KiB terkompresi). Cache terikat actor, izin, sumber, database, environment, periode, mata uang, versi kode dan data. Hak/sumber diperiksa ulang pada setiap GET. Identitas membaca digest baris mutable lengkap, generasi SAP yang dilindungi migrasi, audit relevan dan file sumber; skema lama tetap memakai fingerprint sumber. Tidak ada cache untuk tindakan matching/approval.
+
+Pagination, pencarian, jenis invoice dan filter hasil pemeriksaan menyaring hasil yang sama tanpa memverifikasi ulang payload snapshot saat versi tetap. JavaScript mengganti isi workspace melalui satu GET, menjaga sidebar/header, URL dan posisi halaman. Kegagalan mempertahankan data sebelumnya; respons sumber lama dibuang. Tidak ada data keuangan pada localStorage/sessionStorage baru. Ukuran yang melampaui batas cache tetap mengikuti pembacaan aman; persempit scope untuk volume tersebut.
+
 Menu tersendiri pada grup Rekonsiliasi, sesudah Rekonsiliasi AP dan sebelum Closing. URL `/workspace/ar-ap-bank` memakai registry, sidebar, header, picker periode, sumber global dan dialog FAROS existing. Modul AR dan AP sebelumnya tetap memakai implementasinya sendiri.
 
 ## Periode dan hubungan dokumen
@@ -25,12 +37,12 @@ Pengguna memerlukan `bank.match.view` dan `ar.view` atau `ap.view` pada BU yang 
 
 ## Implementasi dan batasan
 
-`InvoiceBankWorkspace` menangani akses, sumber dan pagination; `InvoiceBankExistingPairs` memverifikasi pasangan tercatat; `InvoiceBankRelationGraph` menyatukan identitas dokumen. Controller merender kerangka halaman lebih dahulu lalu melakukan satu GET untuk data. Tidak ada job matching/analisis/sinkronisasi yang dijalankan oleh halaman ini, migrasi baru, penambahan dependency atau perubahan `.env`.
+`InvoiceBankWorkspace` menangani akses, cache hasil dan pagination; `InvoiceBankExistingPairs` memverifikasi pasangan tercatat; `InvoiceBankRelationGraph` menyatukan identitas dokumen. Controller merender kerangka halaman lebih dahulu lalu melakukan satu GET untuk data. Tidak ada job matching/analisis/sinkronisasi yang dijalankan oleh halaman ini, migrasi baru, penambahan dependency atau perubahan `.env`.
 
 Publikasi terakhir dan publikasi asli hasil matching tetap diverifikasi. Cakupan mengikuti bukti yang tersimpan; invoice/relasi yang tidak pernah ditarik dan tidak memiliki identitas rujukan tidak dapat direkonstruksi. Identitas tersedia dapat ditampilkan meskipun rincian belum diunduh.
 
-Probe lokal READ ONLY menghasilkan HTTP 200 tanpa DML. Sampel kerangka siap sekitar 94 ms setelah proses hangat; pembacaan data beserta verifikasi publikasi sekitar 8,7–13,7 detik. Ini bukan klaim SLA satu detik dan belum merupakan pengukuran browser/server produksi. Optimasi pembacaan publikasi lintas histori masih dapat dilanjutkan tanpa melemahkan pemeriksaan bukti. Screenshot finansial disimpan privat di TEMP; repo hanya menyimpan laporan pemeriksaan tanpa PII.
+Probe lokal READ ONLY menghasilkan HTTP 200 tanpa DML. Sampel kerangka 100 ms; halaman kedua dari cache 217–232 ms dan 51 query, dibanding pembacaan semula 811 query. Cold build baru 380 query, sekitar 3,8–13,5 detik pada sampel lokal; akses pertama setelah perubahan sumber tetap memerlukan autentikasi bukti. Ini bukan SLA satu detik atau pengukuran server produksi. Screenshot finansial tetap privat di TEMP.
 
-Verifikasi terpilih: 126 tes / 456 assertion lulus, termasuk 25 tes modul ini. Chrome terisolasi pada 1366, 1024 dan 375 px memeriksa hydration, modal tanpa request tambahan, menu AR/AP lama, overflow, retry 503 dan pergantian sumber. Pengujian browser memakai replay HTML native READ ONLY, bukan transaksi operasional server. Pint file baru, pemeriksaan sintaks PHP/JavaScript dan diff check lulus. Tidak ada npm build/dependency frontend baru pada jalur aset native ini.
+Verifikasi terbaru bersama Dashboard: 150 tes / 540 assertion lulus. Chrome terisolasi pada 1366/1024/375 px memeriksa hydration, pagination satu GET tanpa reload shell, baris berubah, modal, kegagalan pagination dan sumber berubah. Pengujian browser memakai replay HTML native READ ONLY, bukan transaksi operasional server. Tidak memakai DB QA. [Hasil perbaikan](../reviews/invoice-bank-dashboard-refinement-2026-12-29.md).
 
 Rollback: lepaskan entri registry dan ekstensi navigasi/period/layout terkait modul, controller, tiga pembaca dan aset/view modul ini. Pertahankan perubahan Dashboard terpisah dan seluruh data/alokasi yang sudah ada. Tidak ada rollback database.

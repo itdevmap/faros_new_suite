@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Http\Controllers\BankDashboardController;
 use App\Http\Controllers\ManagementReportController;
 use App\Http\Controllers\WorkspaceController;
 use App\Models\User;
@@ -10,6 +11,7 @@ use App\Services\AuditTrailService;
 use App\Services\Reconciliation\DashboardBankDifference;
 use App\Services\Reconciliation\DashboardDocumentPortfolio;
 use App\Services\Reporting\BankMovementDashboard;
+use App\Services\Reporting\DashboardActivityPanel;
 use App\Services\Reporting\DashboardDisplayProjection;
 use App\Services\Reporting\ManagementReports;
 use App\Services\Reporting\OperationalFindings;
@@ -50,7 +52,7 @@ class DashboardProgressiveLoadingTest extends TestCase
             ->andReturnUsing(fn ($name, $query) => '/'.$name.'?'.http_build_query($query))->getMock());
         $factory = Mockery::mock(ResponseFactory::class);
         $factory->shouldReceive('view')->andReturnUsing(function ($view, $data, $status, $headers) {
-            $this->assertSame('workspace.pages.dashboard', $view);
+            $this->assertContains($view, ['workspace.pages.dashboard', 'workspace.pages.dashboard-activity']);
             $this->assertSame('private, no-store', $headers['Cache-Control']);
             $this->viewData = $data;
 
@@ -114,6 +116,16 @@ class DashboardProgressiveLoadingTest extends TestCase
         $this->assertSame('current-source', $query['source_revision']);
         $this->assertSame('2026-12-01', $query['period_start']);
         $this->assertNull($request->attributes->get('faros.session_readonly_detached'));
+    }
+
+    public function test_activity_fragment_is_a_separate_read_and_never_reloads_bank_totals(): void
+    {
+        $feed = Mockery::mock(DashboardActivityPanel::class);
+        $feed->shouldReceive('read')->once()->andReturn(['alerts' => [], 'activity' => [], 'alert_count' => 0]);
+        app()->instance(DashboardActivityPanel::class, $feed);
+        (new BankDashboardController)->page($this->request(['dashboard_activity' => 1, 'source_revision' => 'current-source']));
+        $this->assertArrayHasKey('feed', $this->viewData);
+        $this->assertArrayNotHasKey('dashboardPage', $this->viewData);
     }
 
     public function test_explicit_scope_and_period_survive_deferred_loading(): void

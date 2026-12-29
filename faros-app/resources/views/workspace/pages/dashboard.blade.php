@@ -1,5 +1,5 @@
 @extends('layouts.dashboard-v3')
-@section('title', 'Dashboard Bank')
+@section('title', 'Dashboard Keuangan FAROS')
 @section('content')
 @php
     $input = $dashboardPage['input'];
@@ -17,7 +17,7 @@
     data-dashboard-source-revision="{{ request()->attributes->get('faros.context')['revision'] ?? '' }}"
     @if($dashboardDeferred) data-dashboard-deferred data-dashboard-load-url="{{ $dashboardLoadUrl }}" aria-busy="true" @endif>
     <section class="v3-page-header" data-geometry="header">
-        <div class="v3-heading-copy"><h1>Dashboard Bank</h1><x-ui.workspace-heading-info><p>Uang masuk dan keluar dari mutasi pada dokumen bank yang disetujui, sesuai perusahaan, sumber, dan periode terpilih.</p></x-ui.workspace-heading-info></div>
+        <div class="v3-heading-copy"><h1><x-ui.icon name="chart"/> Dashboard Keuangan FAROS</h1><x-ui.workspace-heading-info><p>Uang masuk dan keluar dari dokumen bank yang disetujui, temuan yang memerlukan tindakan dan aktivitas pemeriksaan pada sumber terpilih.</p></x-ui.workspace-heading-info></div>
         <button type="button" class="v3-refresh dashboard-refresh" data-refresh-preview aria-label="Muat ulang Dashboard Bank">Muat ulang</button>
     </section>
     @if($dashboardDeferred)
@@ -52,6 +52,7 @@
             </table>
         </div>
     </x-ui.card>
+    @include('workspace.pages.dashboard-activity')
     <x-ui.card title="Rincian Rekening" icon="database" data-bank-movement-accounts>
         <div class="bank-dashboard-scroll" tabindex="0" role="region" aria-label="Mutasi per rekening bank">
             <table class="bank-dashboard-table">

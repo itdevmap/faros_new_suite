@@ -19,7 +19,7 @@ class InvoiceBankWorkspaceController extends Controller
         $request->server->set('QUERY_STRING', http_build_query($request->query()));
         $reader = app(InvoiceBankWorkspace::class);
         $options = $reader->options($request->user(), $request->only('company_id', 'source_id', 'environment', 'period_start', 'period_end',
-            'document_module', 'bank_status', 'currency', 'q', 'page', 'per_page'));
+            'document_module', 'bank_status', 'resolution', 'currency', 'q', 'page', 'per_page'));
         if ($sourceId = $request->attributes->get('faros.context')['source_id'] ?? null) {
             $options['sources'] = $options['sources']->where('id', $sourceId)->values();
         }

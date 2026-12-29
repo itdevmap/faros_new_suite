@@ -1,5 +1,6 @@
 import { createDisplayPoller } from './display-poller.js?v=20261219-bank-live';
 import { mountDateFilters } from './period-filters.js?v=20261222-shared-period';
+import { mount as mountActivity } from './dashboard-activity.js?v=20261229-business-dashboard';
 
 function mountDeferredDashboard(dashboard, root) {
     const href = location.href;
@@ -70,4 +71,5 @@ export function mount(root) {
         mountDeferredDashboard(dashboard, root);
         return;
     }
+    mountActivity(root);
 }

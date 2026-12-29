@@ -30,6 +30,7 @@ class InvoiceBankWorkspace
             'period_start' => ['required', 'date_format:Y-m-d', BusinessDate::notAfterToday()],
             'period_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:period_start', BusinessDate::notAfterToday()],
             'document_module' => 'nullable|in:all,ar,ap', 'bank_status' => ['nullable', Rule::in(['ALL', ...array_keys(InvoiceBankRelationGraph::STATUSES)])],
+            'resolution' => ['nullable', Rule::in(['ALL', ...array_keys(InvoiceBankResolution::LABELS)])],
             'currency' => 'nullable|regex:/^[A-Z]{3}$/D', 'q' => 'nullable|string|max:64',
             'page' => 'nullable|integer|min:1|max:10000', 'per_page' => 'nullable|integer|in:15,25,50',
         ])->validate();
@@ -38,6 +39,7 @@ class InvoiceBankWorkspace
         foreach (['environment' => config('faros.data_partition'), 'document_module' => 'all', 'bank_status' => 'ALL', 'page' => 1, 'per_page' => 15] as $field => $default) {
             $filters[$field] ??= $default;
         }
+        $filters['resolution'] ??= 'ALL';
         $rights = app(AccessControl::class)->companyScopes($actor, ['bank.match.view', 'ar.view', 'ap.view']);
         $visible = ['ar' => array_values(array_intersect($rights['bank.match.view'], $rights['ar.view'])),
             'ap' => array_values(array_intersect($rights['bank.match.view'], $rights['ap.view']))];
@@ -65,51 +67,81 @@ class InvoiceBankWorkspace
     {
         // Content requests arrive through options() again, with fresh rights and global source guards.
         return app(BankDisplayReadScope::class)->run(function () use ($actor, $options) {
-            ['filters' => $filters, 'source' => $source, 'visible' => $visible] = $options;
-            $rows = $issues = $publications = [];
-            if ($source) {
-                foreach (['ar', 'ap'] as $module) {
-                    if (! in_array($source->company_id, $visible[$module], true) || ! in_array($filters['document_module'], ['all', $module], true)) {
-                        continue;
-                    }
-                    try {
-                        $data = $this->module($actor, $source, $module, $filters);
-                        $rows = [...$rows, ...$data['rows']];
-                        $issues = [...$issues, ...$data['issues']];
-                        $publications[] = $data['publication'];
-                    } catch (DomainException|ModelNotFoundException|DecryptException) {
-                        $issues[] = strtoupper($module).': bukti sumber belum dapat diverifikasi. Periksa snapshot dan data referensi pada Koneksi SAP & Sync.';
-                    }
+            $identity = app(InvoiceBankDisplayCache::class)->identity($actor, $options);
+            $data = $identity ? app(BankDisplayResultCache::class)->read($identity) : null;
+            $hit = $data !== null;
+            if ($data === null) {
+                $data = $this->dataset($actor, $options);
+                $data['prepared_at'] = now('Asia/Jakarta')->format('d/m H:i');
+                if ($identity) {
+                    app(BankDisplayResultCache::class)->put($identity, $data);
                 }
             }
-            if (! empty($filters['currency'])) {
-                $rows = array_values(array_filter($rows, fn ($row) => $row['currency'] === $filters['currency']));
-            }
-            $counts = array_fill_keys(array_keys(InvoiceBankRelationGraph::STATUSES), 0);
-            foreach ($rows as $row) {
-                $counts[$row['status']]++;
-            }
-            $filtered = array_values(array_filter($rows, function ($row) use ($filters) {
-                if ($filters['bank_status'] === 'ALL' ? $row['status'] === 'CANCELED' : $row['status'] !== $filters['bank_status']) {
-                    return false;
-                }
-                if (! empty($filters['currency']) && $row['currency'] !== $filters['currency']) {
-                    return false;
-                }
-                $search = trim($filters['q'] ?? '');
-                $journals = array_column([...$row['links'], ...$row['outside'], ...$row['suspected']], 'journal');
 
-                return $search === '' || stripos(($row['number'] ?? '').' '.$row['key'].' '.implode(' ', $journals), $search) !== false;
-            }));
-            $priority = ['HAS_BANK' => 0, 'CHECK' => 1, 'UNVERIFIED' => 2, 'NO_BANK' => 3, 'OUTSIDE' => 4, 'CANCELED' => 5];
-            usort($filtered, fn ($a, $b) => [$priority[$a['status']], $a['module'], $a['number'] ?? $a['key']] <=> [$priority[$b['status']], $b['module'], $b['number'] ?? $b['key']]);
-            $page = (int) $filters['page'];
-            $perPage = (int) $filters['per_page'];
-            $paginator = new LengthAwarePaginator(array_slice($filtered, ($page - 1) * $perPage, $perPage), count($filtered), $perPage, $page,
-                ['path' => route('workspace.show', ['module' => 'ar-ap-bank']), 'query' => array_diff_key($filters, ['page' => true])]);
-
-            return ['rows' => $paginator, 'counts' => $counts, 'issues' => array_values(array_unique($issues)), 'publications' => $publications];
+            return $this->present($data, $options['filters']) + ['cache_hit' => $hit];
         });
+    }
+
+    protected function dataset(User $actor, array $options): array
+    {
+        ['filters' => $filters, 'source' => $source, 'visible' => $visible] = $options;
+        $rows = $issues = $publications = [];
+        if ($source) {
+            foreach (['ar', 'ap'] as $module) {
+                if (! in_array($source->company_id, $visible[$module], true)) {
+                    continue;
+                }
+                try {
+                    $data = $this->module($actor, $source, $module, $filters);
+                    $rows = [...$rows, ...$data['rows']];
+                    $issues = [...$issues, ...$data['issues']];
+                    $publications[] = $data['publication'];
+                } catch (DomainException|ModelNotFoundException|DecryptException) {
+                    $issues[] = strtoupper($module).': bukti sumber belum dapat diverifikasi. Periksa snapshot dan data referensi pada Koneksi SAP & Sync.';
+                }
+            }
+        }
+        if (! empty($filters['currency'])) {
+            $rows = array_values(array_filter($rows, fn ($row) => $row['currency'] === $filters['currency']));
+        }
+
+        return compact('rows', 'issues', 'publications');
+    }
+
+    public function present(array $data, array $filters): array
+    {
+        ['rows' => $rows, 'issues' => $issues, 'publications' => $publications] = $data;
+        $rows = array_values(array_filter($rows, fn ($row) => $filters['document_module'] === 'all' || $row['module'] === $filters['document_module']));
+        $counts = array_fill_keys(array_keys(InvoiceBankRelationGraph::STATUSES), 0);
+        $resolutions = array_fill_keys(array_keys(InvoiceBankResolution::LABELS), 0);
+        foreach ($rows as $row) {
+            $counts[$row['status']]++;
+            $resolutions[$row['resolution']['state']]++;
+        }
+        $filtered = array_values(array_filter($rows, function ($row) use ($filters) {
+            if ($filters['bank_status'] === 'ALL' ? $row['status'] === 'CANCELED' : $row['status'] !== $filters['bank_status']) {
+                return false;
+            }
+            if (! empty($filters['currency']) && $row['currency'] !== $filters['currency']) {
+                return false;
+            }
+            if (($filters['resolution'] ?? 'ALL') !== 'ALL' && $row['resolution']['state'] !== $filters['resolution']) {
+                return false;
+            }
+            $search = trim($filters['q'] ?? '');
+            $journals = array_column([...$row['links'], ...$row['outside'], ...$row['suspected']], 'journal');
+
+            return $search === '' || stripos(($row['number'] ?? '').' '.$row['key'].' '.$row['partner'].' '.implode(' ', $journals), $search) !== false;
+        }));
+        $priority = ['HAS_BANK' => 0, 'CHECK' => 1, 'UNVERIFIED' => 2, 'NO_BANK' => 3, 'OUTSIDE' => 4, 'CANCELED' => 5];
+        usort($filtered, fn ($a, $b) => [$priority[$a['status']], $a['module'], $a['number'] ?? $a['key']] <=> [$priority[$b['status']], $b['module'], $b['number'] ?? $b['key']]);
+        $page = (int) $filters['page'];
+        $perPage = (int) $filters['per_page'];
+        $paginator = new LengthAwarePaginator(array_slice($filtered, ($page - 1) * $perPage, $perPage), count($filtered), $perPage, $page,
+            ['path' => route('workspace.show', ['module' => 'ar-ap-bank']), 'query' => array_diff_key($filters, ['page' => true])]);
+
+        return ['rows' => $paginator, 'counts' => $counts, 'resolutions' => $resolutions, 'issues' => array_values(array_unique($issues)),
+            'publications' => $publications, 'prepared_at' => $data['prepared_at'] ?? null];
     }
 
     protected function module(User $actor, SapDataSource $source, string $module, array $filters): array
@@ -126,8 +158,13 @@ class InvoiceBankWorkspace
             throw new DomainException('INVOICE_BANK_SNAPSHOT_MISSING');
         }
         $cutoff = min($snapshot->period_end, CarbonImmutable::today('Asia/Jakarta')->toDateString());
-        $context = $invoiceSource ? app(SnapshotEvidence::class)->readDocuments($snapshot->id, $module, $cutoff)
-            : app(SnapshotEvidence::class)->publishedContext($snapshot->id, ['JournalEntries', 'ChartOfAccounts'], $cutoff) + ['objects' => []];
+        $bankSnapshot = SapSnapshot::where('sap_data_source_id', $source->id)->where('company_id', $source->company_id)
+            ->where('environment', $source->environment)->where('company_db', $source->company_db)
+            ->withRequiredObjects(['JournalEntries', 'ChartOfAccounts'])->where('period_start', '<=', CarbonImmutable::today('Asia/Jakarta')->toDateString())
+            ->inPublicationOrder()->first() ?? $snapshot;
+        $bankCutoff = min($bankSnapshot->period_end, CarbonImmutable::today('Asia/Jakarta')->toDateString());
+        $context = app(InvoiceBankSourceContext::class)->read($snapshot->id, $cutoff, current: $snapshot->id === $bankSnapshot->id);
+        $bankContext = $snapshot->id === $bankSnapshot->id ? $context : app(InvoiceBankSourceContext::class)->read($bankSnapshot->id, $bankCutoff);
         $accounts = BankAccount::where('company_id', $source->company_id)->where('sap_data_source_id', $source->id)
             ->where('environment', $source->environment)->where('is_active', true)
             ->when($filters['currency'] ?? null, fn ($q, $value) => $q->where('currency_code', $value))->orderBy('id')->limit(101)->get();
@@ -138,11 +175,22 @@ class InvoiceBankWorkspace
         if (! $invoiceSource) {
             $issues[] = strtoupper($module).': detail invoice belum tersedia. Identitas dari referensi JE yang memiliki pasangan bank tetap ditampilkan.';
         }
-        $objects = $context['objects'];
+        $objects = [];
+        foreach ([$bankContext, $context] as $publication) {
+            foreach ($publication['objects'] as $family => $items) {
+                $identity = $family === 'JournalEntries' ? 'JdtNum' : ($family === 'InternalReconciliations' ? 'ReconNum' : 'DocEntry');
+                foreach ($items as $item) {
+                    if (isset($item[$identity])) {
+                        $objects[$family][(string) $item[$identity]] ??= $item + ['_source_cutoff' => $publication['snapshot']->period_end];
+                    }
+                }
+            }
+        }
+        $objects = array_map('array_values', $objects);
         $complete = $accounts->isNotEmpty();
         foreach ($accounts as $account) {
             try {
-                $recorded = app(InvoiceBankExistingPairs::class)->read($actor, $account, $context, $cutoff, $filters['period_start']);
+                $recorded = app(InvoiceBankExistingPairs::class)->read($actor, $account, $bankContext, $bankCutoff, $filters['period_start']);
                 $pairs = [...$pairs, ...$recorded['pairs']];
                 foreach ($recorded['objects'] as $family => $items) {
                     $identity = $family === 'JournalEntries' ? 'JdtNum' : ($family === 'InternalReconciliations' ? 'ReconNum' : 'DocEntry');
@@ -162,12 +210,12 @@ class InvoiceBankWorkspace
         if ($accounts->isEmpty()) {
             $issues[] = 'Belum ada rekening bank aktif yang terhubung dengan sumber ini.';
         }
-        $this->journalReferences($snapshot, $objects, $pairs);
+        $this->journalReferences($bankSnapshot, $objects, $pairs);
         $rows = app(InvoiceBankRelationGraph::class)->build($module, $objects, $pairs, $filters['period_start'], $filters['period_end'],
-            $cutoff, app(SapLocalCurrency::class)->resolve($source), $complete);
+            $bankCutoff, app(SapLocalCurrency::class)->resolve($source), $complete);
 
         return ['rows' => $rows, 'issues' => $issues,
-            'publication' => ['module' => strtoupper($module), 'date' => $cutoff, 'snapshot_id' => $snapshot->id]];
+            'publication' => ['module' => strtoupper($module), 'date' => $cutoff, 'bank_date' => $bankCutoff, 'snapshot_id' => $snapshot->id]];
     }
 
     /** Read original JE document-number fields omitted from the common AR/AP projection. */

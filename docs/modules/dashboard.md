@@ -4,7 +4,11 @@
 
 Dashboard utama sekarang menampilkan **Uang Masuk**, **Uang Keluar**, dan **Selisih Masuk - Keluar**, disertai tabel per bank dan rincian rekening. Jumlah berasal dari mutasi pada dokumen bank approved di periode terpilih. Setiap mata uang memiliki total sendiri. Transfer antar rekening tetap muncul pada kedua arus bruto. Selisih tersebut bukan saldo akhir rekening.
 
-Jalur Dashboard tidak lagi membaca portfolio/analisis AR/AP, snapshot SAP, kandidat, progres rekonsiliasi, aktivitas atau temuan lintas modul. Modul AR/AP, Closing, halaman Temuan, dan laporan tersimpan tetap menggunakan workflow masing-masing. Uraian Dashboard berbasis AR/AP pada bagian bertanggal sebelumnya merupakan histori implementasi.
+KPI Dashboard tetap berbasis bank. **Temuan & Tindak Lanjut** dan **Aktivitas Terbaru** dikembalikan melalui GET terpisah setelah ringkasan bank tampil. Temuan menggunakan OperationalFindings yang sama dengan lonceng `/management/temuan`; aktivitas memakai histori workflow terautentikasi dan label bisnis tanpa UUID sebagai informasi utama. Feed dapat membaca portfolio AR/AP existing untuk temuan, tetapi tidak menambah KPI AR/AP atau menjalankan analisis baru. Modul AR/AP, Closing dan laporan tersimpan tetap menggunakan workflow masing-masing.
+
+Pemuatan awal dan `dashboard_content=1` tidak membaca portfolio/analisis invoice atau snapshot SAP. `dashboard_activity=1` memverifikasi ulang revisi sumber dan izin lintas modul pada BU yang sama, lalu mengembalikan fragmen panel. Gagal memuat feed tidak menghilangkan angka bank; Coba lagi hanya meminta feed. Kosong karena tidak ada temuan dibedakan dari akses atau bukti yang belum tersedia. Semua tautan temuan mempertahankan sumber, BU, mata uang dan periode. Tidak ada filter tanggal atau navigasi tambahan.
+
+Verifikasi perbaikan bersama AR/AP–Bank: **150 tes / 540 assertion** lulus. Probe READ ONLY: data bank 183 ms (52 query); feed 225–608 ms (50 query), tanpa DML. Chrome terisolasi desktop/laptop/ponsel memeriksa temuan nyata, tujuan lonceng, aktivitas, pemuatan terpisah dan retry feed. Angka ini sampel lokal, bukan SLA server. [Rincian, file dan batasan](../reviews/invoice-bank-dashboard-refinement-2026-12-29.md).
 
 Filter perusahaan, sumber dan periode header serta pemuatan progresif dipertahankan. Otorisasi data memerlukan `reports.view` dan `bank.statement.view` pada perusahaan terkait; tautan Matching mengikuti `bank.match.view`. Sumber dan izin diverifikasi pada GET isi. Tidak ada filter atau navigasi baru.
 

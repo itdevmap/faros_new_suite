@@ -43,11 +43,12 @@ class InvoiceBankExistingPairs
         $transactions = $transactions->only($states->keys()->all())->keyBy('id');
         $bank = $engine->bankBatch($transactions, $cutoff, useDisplayProof: true);
         // Keep every bank journal once, so the same authenticated pairs serve both AR and AP.
-        $context = app(SnapshotEvidence::class)->readBank($context['snapshot']->id, $account->id, $cutoff, current: false);
+        $context = ! empty($context['invoice_bank_full']) ? $context
+            : app(InvoiceBankSourceContext::class)->read($context['snapshot']->id, $cutoff, current: false);
         $contexts = [$context['snapshot']->id => $context];
         $gl = [];
         $load = function (string $snapshotId, string $limit) use (&$contexts, &$gl, $context, $account, $engine): array {
-            $evidence = $contexts[$snapshotId] ??= app(SnapshotEvidence::class)->readBank($snapshotId, $account->id, $limit, current: false);
+            $evidence = $contexts[$snapshotId] ??= app(InvoiceBankSourceContext::class)->read($snapshotId, $limit, current: false);
             if ($evidence['source']->id !== $context['source']->id || $evidence['source']->company_db !== $context['source']->company_db) {
                 throw new DomainException('BANK_CASE_NAMESPACE');
             }
@@ -150,9 +151,16 @@ class InvoiceBankExistingPairs
                 'date' => $bank[$id]['date'], 'currency' => $account->currency_code, 'account_id' => $account->id,
                 'account' => $account->bank_code.' - xxxx'.$account->last_four, 'signed' => $bank[$id]['signed'],
                 'evidence_snapshot_id' => $gl[$key]['evidence_snapshot_id'] ?? null,
+                'gl_amount' => $gl[$key]['amount'],
                 'description' => $transactions[$id]->description, 'amount' => '0.0000'];
             $rows[$identity]['amount'] = Decimal::add($rows[$identity]['amount'], $amount);
         }
+
+        foreach ($rows as &$row) {
+            $row['gl_remaining'] = Decimal::sub($gl[$row['gl_key']]['amount'], $glUsed[$row['gl_key']]);
+            $row['bank_remaining'] = Decimal::sub($bank[$row['bank_id']]['amount'], $bankUsed[$row['bank_id']]);
+        }
+        unset($row);
 
         return array_values($rows);
     }

@@ -21,7 +21,24 @@
 .bank-dashboard-table a { color: var(--v3-primary); text-decoration: underline; text-underline-offset: 3px; }
 .bank-dashboard-table .bank-dashboard-empty { padding: 26px 12px; text-align: center; color: #557368; }
 .bank-dashboard-note { margin: 0; line-height: 1.5; }
+.bank-dashboard-operations { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; gap: 12px; }
+.bank-dashboard-operations .v3-card { margin: 0; min-width: 0; }
+.bank-dashboard-feed-list { max-height: 300px; overflow: auto; }
+.bank-dashboard-finding { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--v3-border); }
+.bank-dashboard-finding > span { flex: 0 0 auto; padding: 3px 7px; border-radius: 5px; font-size: 11px; background: #fff2d5; color: #815009; }
+.bank-dashboard-finding div { flex: 1; min-width: 0; }
+.bank-dashboard-finding strong { font-size: 13px; font-weight: 600; line-height: 1.45; }
+.bank-dashboard-finding small, .bank-dashboard-activity-table small { display: block; margin-top: 4px; color: #597367; font-size: 11px; }
+.bank-dashboard-finding > svg { flex: 0 0 auto; width: 16px; height: 16px; color: var(--v3-primary); }
+.bank-dashboard-activity-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bank-dashboard-activity-table td { padding: 12px 0; border-bottom: 1px solid var(--v3-border); vertical-align: top; }
+.bank-dashboard-activity-table td:last-child { text-align: right; padding-left: 12px; color: #597367; font-size: 11px; white-space: nowrap; }
+.bank-dashboard-activity-table a { font-weight: 600; }
+.bank-dashboard-empty { padding: 18px 0; font-size: 13px; color: #597367; }
+[data-bank-dashboard] .v3-heading-copy h1 { display: flex; gap: 9px; align-items: center; }
+[data-bank-dashboard] .v3-heading-copy h1 svg { width: 24px; height: 24px; color: var(--v3-primary); flex: 0 0 auto; }
 @media (max-width: 760px) {
+    .bank-dashboard-operations { grid-template-columns: minmax(0, 1fr); }
     [data-bank-dashboard] .v3-kpis { grid-template-columns: minmax(0, 1fr); }
     [data-bank-dashboard] .v3-kpi { min-height: 88px; }
     .bank-dashboard-section-label { align-items: flex-start; flex-direction: column; gap: 4px; }

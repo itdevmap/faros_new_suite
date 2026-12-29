@@ -69,6 +69,8 @@ class InvoiceBankRelationGraph
                 $strong = $edge['checks'] !== [] && ! in_array(false, $edge['checks'], true)
                     && ! in_array($edgeFamily, ['JournalEntries', 'InternalReconciliations'], true);
                 $journalKeys = [];
+                $documentAmount = null;
+                $paymentCash = null;
                 if ($edgeFamily === 'JournalEntries') {
                     $journalKeys = [$edgeKey];
                     $strong = str_starts_with($edge['basis'], 'Invoice.TransNum')
@@ -90,6 +92,16 @@ class InvoiceBankRelationGraph
                     $matches = $indices[$edgeFamily][$edgeKey] ?? [];
                     if (count($matches) === 1) {
                         $target = $matches[0];
+                        if ($edgeFamily === $payment && $localCurrency) {
+                            try {
+                                $cash = [];
+                                foreach (['CashSum', 'TransferSum', 'CheckSum', 'CreditSum'] as $field) {
+                                    $cash[] = Decimal::of($target[($invoice['DocCurrency'] ?? '') === $localCurrency ? $field : $field.'FC'] ?? null, 'sap', false);
+                                }
+                                $paymentCash = Decimal::sum($cash);
+                            } catch (DomainException) { /* Missing cash breakdown cannot prove complete bank funding. */
+                            }
+                        }
                         if (app(DocumentSourceFacts::class)->excluded($target)) {
                             continue;
                         }
@@ -106,13 +118,14 @@ class InvoiceBankRelationGraph
                                 }
                                 try {
                                     $date = app(ArApplicationDates::class)->date($application, $target, $invoice);
-                                    $amount = $application['SumApplied'] ?? $application['AppliedFC'] ?? null;
-                                    $applicable = $date <= $cutoff && $amount !== null && Decimal::cmp(Decimal::of($amount, 'sap'), '0') > 0;
+                                    $amount = $localCurrency ? ($application[($invoice['DocCurrency'] ?? '') === $localCurrency ? 'SumApplied' : 'AppliedFC'] ?? null) : null;
+                                    $validApplication = $date <= $cutoff && $amount !== null && Decimal::cmp(Decimal::of($amount, 'sap'), '0') > 0;
+                                    if ($validApplication) {
+                                        $documentAmount = Decimal::add($documentAmount ?? '0', Decimal::of($amount, 'sap'));
+                                    }
+                                    $applicable = $applicable || $validApplication;
                                 } catch (DomainException) {
-                                    $applicable = false;
-                                }
-                                if ($applicable) {
-                                    break;
+                                    $strong = false;
                                 }
                             }
                             $strong = $strong && $applicable;
@@ -132,6 +145,12 @@ class InvoiceBankRelationGraph
                         }
                         $id = $pair['bank_id'].'|'.$pair['gl_key'];
                         $item = $pair + ['via' => $label, 'basis' => $edge['basis']];
+                        if ($documentAmount !== null) {
+                            $item += ['document_amount' => $documentAmount, 'document_family' => $edgeFamily, 'document_key' => $edgeKey];
+                        }
+                        if ($edgeFamily === $payment) {
+                            $item += ['payment_key' => $edgeKey, 'payment_cash' => $paymentCash];
+                        }
                         if ($pair['date'] < $from || $pair['date'] > $until) {
                             if ($strong) {
                                 $outside[$id] = $item;
@@ -157,6 +176,7 @@ class InvoiceBankRelationGraph
                 'date' => substr($invoice['DocDate'] ?? '', 0, 10), 'partner' => $invoice['CardName'] ?? $invoice['CardCode'] ?? '',
                 'currency' => $invoice['DocCurrency'] ?? '', 'total' => $facts['total'], 'total_basis' => $facts['total_basis'],
                 'sap_status' => $facts['document_status'], 'status' => $status, 'links' => array_values($links),
+                'resolution' => app(InvoiceBankResolution::class)->read($invoice, $module, $localCurrency, $invoice['_source_cutoff'] ?? $cutoff, array_values($links), array_values($outside)),
                 'outside' => array_values($outside), 'suspected' => array_values($suspected), 'references' => array_values($references)];
         }
 
@@ -224,6 +244,7 @@ class InvoiceBankRelationGraph
                     'detail_available' => false, 'reference_number' => $journal['Reference'] ?? null, 'source_date' => $cutoff,
                     'date' => null, 'partner' => 'Detail mitra belum tersedia', 'currency' => $pair['currency'],
                     'total' => null, 'total_basis' => null, 'sap_status' => 'UNKNOWN',
+                    'resolution' => app(InvoiceBankResolution::class)->read(null, $module, null, $cutoff, []),
                     'status' => $target['identified'] ? 'HAS_BANK' : 'CHECK', 'links' => [], 'outside' => [], 'suspected' => [], 'references' => []];
                 $id = $pair['bank_id'].'|'.$pair['gl_key'];
                 $missing[$key]['links'][$id] = $pair + ['via' => $target['via'], 'basis' => 'Identitas dari referensi JE / PaymentInvoices; detail invoice belum tersedia.'];
