@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Models\BankAccount;
 use App\Models\BankTransaction;
 use App\Services\Reconciliation\InvoiceBankExistingPairs;
+use App\Support\Decimal;
 use DomainException;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\IsolatedAlgorithmApplication;
@@ -50,6 +51,44 @@ class InvoiceBankExistingPairsTest extends TestCase
     {
         [$account, $transactions, $bank, $gl, $legs] = $this->fixture();
         $gl['200:0']['signed'] = '100.0000';
+        $this->expectExceptionMessage('BANK_DIRECTION_MISMATCH');
+        (new InvoiceBankExistingPairs)->normalize($account, $transactions, $bank, $gl, $legs);
+    }
+
+    public function test_verified_manual_offsets_use_the_complete_bank_net_in_both_directions(): void
+    {
+        foreach ([-1, 1] as $direction) {
+            [$account, $transactions, $bank] = $this->fixture();
+            $bank['bank-uuid']['amount'] = '50.0000';
+            $bank['bank-uuid']['signed'] = $direction < 0 ? '-50.0000' : '50.0000';
+            $gl = $legs = [];
+            foreach (['100', '-60', '10'] as $i => $net) {
+                $key = $i.':0';
+                $gl[$key] = ['signed' => $direction < 0 ? Decimal::sub('0', $net) : $net,
+                    'amount' => Decimal::abs($net), 'journal_key' => (string) $i];
+                $legs[] = ['bank_id' => 'bank-uuid', 'gl_key' => $key,
+                    'amount' => Decimal::abs($net), 'bank_amount' => $net];
+            }
+            foreach ([$legs, array_reverse($legs)] as $ordered) {
+                $rows = (new InvoiceBankExistingPairs)->normalize($account, $transactions, $bank, $gl, $ordered);
+                $this->assertCount(3, $rows);
+                $this->assertSame(['0.0000'], array_values(array_unique(array_column($rows, 'bank_remaining'))));
+                $this->assertSame(['0.0000'], array_values(array_unique(array_column($rows, 'gl_remaining'))));
+            }
+            $bank['bank-uuid']['amount'] = '49.0000';
+            try {
+                (new InvoiceBankExistingPairs)->normalize($account, $transactions, $bank, $gl, $legs);
+                $this->fail('Offsets must not bypass net bank capacity.');
+            } catch (DomainException $e) {
+                $this->assertSame('BANK_CAPACITY_EXCEEDED', $e->getMessage());
+            }
+        }
+    }
+
+    public function test_manual_offset_must_agree_with_the_verified_journal_direction(): void
+    {
+        [$account, $transactions, $bank, $gl, $legs] = $this->fixture();
+        $legs[0]['bank_amount'] = '-100';
         $this->expectExceptionMessage('BANK_DIRECTION_MISMATCH');
         (new InvoiceBankExistingPairs)->normalize($account, $transactions, $bank, $gl, $legs);
     }

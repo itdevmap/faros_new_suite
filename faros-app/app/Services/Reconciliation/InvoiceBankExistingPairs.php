@@ -107,7 +107,10 @@ class InvoiceBankExistingPairs
                 if (! in_array($allocation['phase'], ['Matched', 'Sebagian'], true)) {
                     continue;
                 }
-                $legs[] = ['bank_id' => $id, 'gl_key' => $allocation['gl_key'], 'amount' => Decimal::abs($allocation['amount'])];
+                $amount = Decimal::abs($allocation['amount']);
+                $legs[] = ['bank_id' => $id, 'gl_key' => $allocation['gl_key'], 'amount' => $amount,
+                    'bank_amount' => Decimal::cmp($allocation['amount'], '0') === Decimal::cmp($bank[$id]['signed'], '0')
+                        ? $amount : Decimal::sub('0', $amount)];
             }
         }
 
@@ -138,12 +141,15 @@ class InvoiceBankExistingPairs
                 throw new DomainException('INVOICE_BANK_PAIR_EVIDENCE_MISSING');
             }
             $amount = Decimal::of($leg['amount'], negative: false);
-            if (Decimal::cmp($amount, '0') <= 0 || Decimal::cmp($bank[$id]['signed'], '0') !== Decimal::cmp($gl[$key]['signed'], '0')) {
+            $bankAmount = Decimal::of($leg['bank_amount'] ?? $amount);
+            $expected = Decimal::cmp($bank[$id]['signed'], '0') === Decimal::cmp($gl[$key]['signed'], '0')
+                ? $amount : Decimal::sub('0', $amount);
+            if (Decimal::cmp($amount, '0') <= 0 || Decimal::cmp($bankAmount, $expected) !== 0) {
                 throw new DomainException('BANK_DIRECTION_MISMATCH');
             }
-            $bankUsed[$id] = Decimal::add($bankUsed[$id] ?? '0', $amount);
+            $bankUsed[$id] = Decimal::add($bankUsed[$id] ?? '0', $bankAmount);
             $glUsed[$key] = Decimal::add($glUsed[$key] ?? '0', $amount);
-            if (Decimal::cmp($bankUsed[$id], $bank[$id]['amount']) > 0 || Decimal::cmp($glUsed[$key], $gl[$key]['amount']) > 0) {
+            if (Decimal::cmp($glUsed[$key], $gl[$key]['amount']) > 0) {
                 throw new DomainException('BANK_CAPACITY_EXCEEDED');
             }
             $identity = $id.'|'.$key;
@@ -156,6 +162,13 @@ class InvoiceBankExistingPairs
             $rows[$identity]['amount'] = Decimal::add($rows[$identity]['amount'], $amount);
         }
 
+        // Manual allocations can combine opposite cash directions. Validate the
+        // complete bank net, while every GL leg still consumes its gross capacity.
+        foreach ($bankUsed as $id => $used) {
+            if (Decimal::cmp($used, '0') < 0 || Decimal::cmp($used, $bank[$id]['amount']) > 0) {
+                throw new DomainException('BANK_CAPACITY_EXCEEDED');
+            }
+        }
         foreach ($rows as &$row) {
             $row['gl_remaining'] = Decimal::sub($gl[$row['gl_key']]['amount'], $glUsed[$row['gl_key']]);
             $row['bank_remaining'] = Decimal::sub($bank[$row['bank_id']]['amount'], $bankUsed[$row['bank_id']]);

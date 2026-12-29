@@ -2,6 +2,12 @@
 
 Status: IMPLEMENTED pada source lokal, belum deploy.
 
+## Alokasi manual dengan arus berlawanan — 29 Desember 2026
+
+Pembaca pasangan menghitung kapasitas mutasi dari **neto** seluruh kaki alokasi manual yang sudah diverifikasi. Kaki jurnal dengan arah berlawanan menjadi pengurang; kapasitas setiap GL tetap diperiksa dari nominal bruto. Pemeriksaan kapasitas mutasi dilakukan setelah seluruh kaki dibaca agar urutan baris tidak mengubah hasil. Pasangan otomatis tanpa bukti alokasi manual tetap harus searah.
+
+Perbaikan ini menangani pesan umum “pasangan atau dokumen bank belum dapat diverifikasi” ketika alokasi neto sah sebelumnya ditolak sebagai `BANK_CAPACITY_EXCEEDED`. Tidak mengubah pasangan, reservasi, status, approval, atau data SAP. Verifikasi: 29 unit test / 101 assertion lulus tanpa DB QA, termasuk neto dua arah, urutan kaki, kelebihan kapasitas dan arah jurnal yang tidak sesuai. Pemeriksaan data operasional memakai transaksi READ ONLY.
+
 ## Pemeriksaan saldo dan pemuatan daftar — 29 Desember 2026
 
 Daftar sekarang menampilkan nilai invoice, outstanding SAP, Open/Closed dan hasil pemeriksaan. **Selesai** memerlukan invoice Closed, saldo SAP terverifikasi nol, serta alokasi penuh pada baris Bank–GL yang berelasi. Kelengkapan komponen kas pembayaran dipakai sebagai pemeriksaan tambahan bila tersedia; field opsional yang belum diunduh tidak membatalkan pasangan Bank–GL yang sudah terbukti penuh. Alokasi parsial tetap perlu diperiksa. Status ini adalah penjelasan hasil baca, bukan approval atau posting SAP baru.
