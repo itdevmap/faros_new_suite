@@ -3,7 +3,6 @@
 @section('content')
 @php
 $appliedSource = app(\App\Services\GlobalSourceContext::class)->current();
-$syncContextMatches = !$appliedSource || $appliedSource['mode'] !== 'operational' || ($selected && $appliedSource['environment'] === $selected->environment && (!$appliedSource['company_id'] || (int)$appliedSource['company_id'] === (int)$selected->company_id) && (!$appliedSource['source_id'] || (int)$appliedSource['source_id'] === (int)$selected->id));
 @endphp
 <div data-canonical-page="sap" data-page-contract="faros.configuration.v3.1">
 <section class="v3-page-header sap-heading"><span class="v3-page-symbol" aria-hidden="true"><x-ui.icon name="database" :size="33"/></span><div class="v3-heading-copy"><h1>SAP B1 — Setup Koneksi & Sinkronisasi</h1><x-ui.workspace-heading-info><p>Integrasi SAP Business One melalui Service Layer read-only, terpisah menurut sumber dan periode.</p></x-ui.workspace-heading-info></div><button type="button" class="v3-refresh" data-refresh-preview aria-label="Muat ulang konfigurasi SAP"><x-ui.icon name="sync" :size="18"/></button></section>
@@ -22,9 +21,8 @@ Hasil uji koneksi terpisah dari kelengkapan snapshot dan verifikasi keuangan.</s
 @if($errors->any())<div role="alert" class="control-feedback error">Data belum disimpan.<ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
 @include('workspace.pages.sap-worker')
-@if($tab==='Riwayat')@include('workspace.pages.sap-source-picker')@endif
-@if($tab!=='Riwayat')
-<div class="sap-setup-grid">
+@if(in_array($tab, ['Riwayat', 'Sync Periode'], true))@include('workspace.pages.sap-source-picker')@endif
+@if(in_array($tab, ['Data Source', 'Test Koneksi'], true))
 <x-ui.card title="Konfigurasi SAP Source" icon="bank"><x-slot:action><span class="control-pill {{ $selected?->last_test_at && $selected->is_active?'yes':'' }}">{{ $selected?->last_test_at && $selected->is_active?'Terhubung · metadata terbaca':'Belum terhubung' }}</span></x-slot:action>
 @include('workspace.pages.sap-source-picker')
 <p class="control-caption">Identitas source dikunci setelah registrasi. Kredensial disimpan terenkripsi dan tidak ditampilkan kembali.</p>
@@ -75,13 +73,9 @@ Hasil uji koneksi terpisah dari kelengkapan snapshot dan verifikasi keuangan.</s
 @unless($selected)<p class="control-caption sap-empty-source">Belum ada SAP source terdaftar. Buat perusahaan melalui <a href="{{ route('workspace.show',['module'=>'administration','tab'=>'Company Access']) }}" data-premium-nav>Otorisasi & Audit → Company Access</a> jika belum tersedia.</p>@endunless
 @if($tab==='Test Koneksi')<div class="control-policy-notes">Uji menyimpan mata uang lokal dari CompanyDB bersama verifikasi metadata. Isi username dan password di tab Data Source. Uji sukses bukan verifikasi independen identitas atau kelengkapan keuangan.</div>@endif
 </x-ui.card>
-<x-ui.card title="Sync Read-only berdasarkan periode" icon="sync"><p class="control-caption">Ambil data SAP ke MySQL FAROS sesuai objek dan periode.</p>
-<p class="control-caption" data-sap-period-limit>Maksimal 366 hari untuk sinkronisasi manual. Gunakan periode bertahap untuk riwayat yang lebih panjang.</p>
-@if(config('sap.cumulative_period_enabled'))<p class="control-caption">Periode lanjutan yang bersambung dengan data tersimpan otomatis ditarik sebagai cakupan kumulatif. Dokumen lama ikut diperbarui agar saldo dan status tetap sesuai penarikan terbaru.</p>@endif
-@if($selected)<form method="post" action="{{ route('sap.sync',$selected->id) }}" data-pending-form class="sap-sync-form">@csrf<input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">@else<div class="sap-sync-form" role="group" aria-label="Sinkronisasi memerlukan sumber terdaftar">@endif<fieldset @disabled(!$selected||!$canSync||!$withinContext||!$selected->last_test_at||!$selected->is_active||!app(\App\Services\Sap\SapPolicy::class)->environmentEnabled($selected->environment))><legend>Object Scope</legend><div class="sap-object-options">@foreach(config('sap.groups') as $group=>$objects)<label><input type="checkbox" name="groups[]" value="{{ $group }}" @checked(!in_array($group,['Down Payments','Deposits'],true))>{{ $group }}</label>@endforeach</div><div class="sap-dates"><label>Start Date<input type="date" name="period_start" required max="{{ now()->toDateString() }}"></label><label>End Date<input type="date" name="period_end" required max="{{ now()->toDateString() }}"></label></div><label class="sap-mode"><input type="radio" checked disabled>Manual Periode <small>Snapshot sesuai cakupan yang dipilih.</small></label><label class="sap-mode"><input type="radio" disabled>Incremental <small>Belum tersedia; validasi metadata perubahan historis diperlukan. Gunakan rentang periode eksplisit.</small></label><div class="sap-destination"><x-ui.icon name="database"/>MySQL FAROS — snapshot sumber terpilih</div><button type="submit" class="control-button control-primary" data-pending-label="Mengantrekan…"><x-ui.icon name="sync"/>Jalankan Sync Read-only</button></fieldset>@if($selected)</form>@else</div><p class="control-caption">Daftarkan sumber dan uji koneksi sebelum menjalankan sync.</p>@endif
-@if($selected && !$withinContext)<p class="control-caption" data-sap-global-mismatch>Pilih sumber terdaftar ini di Sumber Global untuk menjalankan sinkronisasi.</p>@elseif(!$canSync)<p class="control-caption">Sinkronisasi memerlukan operator dengan hak akses perusahaan.</p>@endif
-</x-ui.card>
-</div>
+@endif
+@if($tab === 'Sync Periode')
+    @include('workspace.pages.sap-sync-period')
 @endif
 @if($tab==='Data Source' && $canReadPartner)
 <x-ui.card title="Master Pelanggan dan Vendor SAP" icon="users">
@@ -103,6 +97,11 @@ Hasil uji koneksi terpisah dari kelengkapan snapshot dan verifikasi keuangan.</s
     @endif
 </x-ui.card>
 @endif
+@if($tab === 'Riwayat' && $canBrowseStored && $storedFilters)
+    <x-ui.card title="Snapshot Tersimpan" icon="database" id="sap-stored" class="sap-stored-card">
+        @include('workspace.pages.sap-stored-snapshot')
+    </x-ui.card>
+@endif
 <div class="sap-lower-grid"><x-ui.card title="Riwayat Sinkronisasi" icon="statement"><x-slot:action><a href="{{ route('workspace.show',['module'=>'sap','tab'=>'Riwayat','source_id'=>$selected?->id]) }}" data-premium-nav class="control-link">Lihat semua →</a></x-slot:action>
     <div class="control-scroll">
         <table class="sap-history">
@@ -123,6 +122,9 @@ Hasil uji koneksi terpisah dari kelengkapan snapshot dan verifikasi keuangan.</s
                         <span class="control-pill {{ $run->status === 'completed' ? 'yes' : ($run->status === 'failed' ? 'no' : '') }}" data-sap-status>{{ $run->status }}</span>
                         <small data-sap-progress>{{ $run->completed_objects }}/{{ count($run->object_types) }} objek</small>
                         @if($run->has_snapshot && !$run->has_active_snapshot)<small>Snapshot diarsipkan</small>@endif
+                        @if($canBrowseStored && $run->source_version === $selected->version && ($run->has_active_snapshot || in_array($run->status, ['queued', 'running'], true)))
+                            <div data-sap-open-snapshot @if($run->status !== 'completed') hidden @endif><small><a class="control-link" href="{{ route('workspace.show', ['module'=>'sap', 'tab'=>'Sync Periode', 'source_id'=>$selected->id, 'stored'=>'history', 'stored_run'=>$run->id]) }}#sap-stored">Buka snapshot</a></small></div>
+                        @endif
                         <small data-sap-error>{{ $run->error_code ? \App\Support\OperationMessage::forCode($run->error_code) : '' }}</small>
                     </td>
                 </tr>

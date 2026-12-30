@@ -38,6 +38,14 @@ Gunakan Sync Periode atau refresh scoped AR/AP. Lihat [lifecycle data](../busine
 
 Penarikan kumulatif memperbarui saldo/status dokumen lama. FAROS tidak menjumlahkan snapshot atau menggabungkan saldo native dari waktu ekstraksi berbeda. Dokumen yang sudah tidak dikembalikan sumber tidak disalin kembali dari snapshot lama. Pemilihan IR berdasarkan ID, CoA discovery, serta mode open-items AR/AP mempertahankan kontraknya. Gap tidak diklaim tercakup oleh perluasan otomatis. Batas halaman/record/buffer dan publikasi atomik tetap berlaku; kegagalan tidak menghapus snapshot sebelumnya. Pengaturan `FAROS_SAP_CUMULATIVE_PERIOD_ENABLED=false` mengembalikan sync periode independen.
 
+### Cek snapshot dan perbarui data dalam satu halaman
+
+Buka **Koneksi SAP & Sync → Sync Periode**, lalu pilih tanggal awal, cut-off, dan kelompok objek satu kali. **Lihat data tersimpan** mencari publikasi selesai yang terverifikasi, mencakup tanggal awal, dan berakhir tepat pada cut-off pilihan. Daftar objek menampilkan ID SAP serta tanggal posting dengan filter awalan ID.
+
+**Perbarui dari SAP** memakai pilihan yang sama untuk mengantrekan penarikan SAP dengan izin `sap.sync.execute`. Pantau progres pada halaman yang sama. **Buka snapshot** di riwayat tersedia setelah berhasil dan membuka publikasi terkait. Selama penarikan berjalan, snapshot yang sudah tersedia tetap menunjukkan waktu pengambilannya. Penarikan kumulatif membaca ulang periode agar koreksi, saldo, dan perubahan status dokumen lama ikut terbaca.
+
+**Lihat CoA tersimpan** menampilkan kode, nama, dan mata uang akun dari publikasi CoA terverifikasi menurut waktu ekstraksi terbaru. Saldo akun dikecualikan dari tampilan metadata. Pencarian snapshot dan CoA memakai izin `sap.view`, sumber dan versi sumber aktif dalam cakupan perusahaan, serta partisi yang dipilih. Membuka data tersimpan tidak memanggil SAP, membuat job, atau menambah snapshot.
+
 Verifikasi 11 Desember 2026 pada PTL (#4) membaca IDR melalui Test Koneksi dan menyelesaikan analisis AR/AP dari snapshot 1?11 Desember. Dashboard memperoleh saldo untuk 61 invoice AR dan 121 invoice AP. AR masih parsial sesuai kelengkapan evidence. Suite QA terfokus lulus 71 tes dengan 565 asersi. Tidak ada migrasi schema untuk penyimpanan metadata ini.
 
 Sumber [SAP Controller](../../faros-app/app/Http/Controllers/SapController.php), [SapPolicy](../../faros-app/app/Services/Sap/SapPolicy.php), [SapSync](../../faros-app/app/Services/Sap/SapSync.php), [config](../../faros-app/config/sap.php).

@@ -13,6 +13,8 @@ use App\Services\Sap\SapLocalCurrency;
 use App\Services\Sap\SapRegistry;
 use App\Services\Sap\SapSync;
 use App\Services\Sap\SapSyncStorage;
+use App\Services\Sap\StoredSapSnapshot;
+use App\Support\BusinessDate;
 use App\Support\OperationMessage;
 use DomainException;
 use Illuminate\Http\Request;
@@ -47,6 +49,29 @@ class SapController extends Controller
             && ($context['source_id'] ?? $selected->id) === $selected->id;
         $canSync = $selected && $access->allows($request->user(), 'sap.sync.execute', $selected->company_id);
         $canReadPartner = $withinContext && $selected->last_test_at && $selected->is_active && in_array($selected->company_id, $ids, true);
+        $canBrowseStored = $withinContext && in_array($selected->company_id, $ids, true);
+        $storedFilters = [];
+        $storedResult = $storedError = null;
+        if (in_array($tab, ['Sync Periode', 'Riwayat'], true) && $request->filled('stored')) {
+            abort_unless($canBrowseStored, 403);
+            $needsDates = $request->input('stored') === 'history' && ! $request->filled('stored_run');
+            $storedFilters = $request->validate([
+                'stored' => ['required', Rule::in(['history', 'coa'])],
+                'stored_run' => ['nullable', 'uuid'],
+                'stored_from' => [Rule::requiredIf($needsDates), 'nullable', 'date_format:Y-m-d', BusinessDate::notAfterToday()],
+                'stored_to' => [Rule::requiredIf($needsDates), 'nullable', 'date_format:Y-m-d', BusinessDate::notAfterToday(), 'after_or_equal:stored_from'],
+                'stored_groups' => ['nullable', 'array', 'max:'.count(config('sap.groups'))],
+                'stored_groups.*' => ['nullable', 'string', 'distinct', Rule::in(array_keys(config('sap.groups')))],
+                'stored_object' => ['nullable', Rule::in(array_keys(config('sap.objects')))],
+                'stored_key' => ['nullable', 'string', 'max:128'],
+                'stored_page' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            ]);
+            try {
+                $storedResult = app(StoredSapSnapshot::class)->browse($request->user(), $selected, $storedFilters);
+            } catch (DomainException) {
+                $storedError = 'Bukti snapshot ini belum dapat diverifikasi untuk sumber terpilih.';
+            }
+        }
         $lookup = $request->session()->get('sap.partner_lookup');
         $partner = $partnerLookup = null;
         if ($tab === 'Data Source' && $canReadPartner
@@ -96,7 +121,7 @@ class SapController extends Controller
         $module = 'sap';
         $preview = ['company' => $selected ? $companies->firstWhere('id', $selected->company_id)?->company_code ?? 'Sesuai scope' : 'Belum dipilih', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_sap_configuration'];
 
-        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'runStorage', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue', 'sapWorker', 'canControlProcesses', 'runtimeProcesses'))->header('Cache-Control', 'private, no-store');
+        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'runStorage', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'canBrowseStored', 'storedFilters', 'storedResult', 'storedError', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue', 'sapWorker', 'canControlProcesses', 'runtimeProcesses'))->header('Cache-Control', 'private, no-store');
     }
 
     public function partner(Request $request)
@@ -158,17 +183,42 @@ class SapController extends Controller
 
     public function sync(Request $r, int $source)
     {
-        if (! app(AccessControl::class)->companyIds($r->user(), 'sap.sync.execute')) {
-            app(AccessControl::class)->authorize($r->user(), 'sap.sync.execute');
-        }
+        $access = app(AccessControl::class);
+        $intent = $r->validate(['period_action' => ['sometimes', 'required', Rule::in(['stored', 'refresh'])]])['period_action'] ?? null;
+        $returnFilters = [];
+        $groupsRules = ['groups' => ['required', 'array', 'min:1', 'max:'.count(config('sap.groups'))], 'groups.*' => ['string', 'distinct', Rule::in(array_keys(config('sap.groups')))]];
 
         $input = $r->only('period_start', 'period_end', 'objects', 'request_key', 'reconciliation_ids');
-        if ($r->has('groups')) {
-            $data = $r->validate(['groups' => ['required', 'array', 'min:1', 'max:'.count(config('sap.groups'))], 'groups.*' => ['string', 'distinct', Rule::in(array_keys(config('sap.groups')))]]);
-            $input['objects'] = array_values(array_unique(array_merge(...array_map(fn ($group) => config('sap.groups')[$group], $data['groups']))));
+        if ($intent !== null) {
+            $selected = SapDataSource::where('environment', config('faros.data_partition'))->findOrFail($source);
+            $context = $r->attributes->get('faros.context');
+            abort_unless(($context['company_id'] ?? $selected->company_id) === $selected->company_id
+                && ($context['source_id'] ?? $source) === $source, 403);
+            $access->authorize($r->user(), $intent === 'stored' ? 'sap.view' : 'sap.sync.execute', $selected->company_id);
+
+            $period = $r->validate($groupsRules + [
+                'period_start' => ['required', 'date_format:Y-m-d'],
+                'period_end' => ['required', 'date_format:Y-m-d', 'after_or_equal:period_start', BusinessDate::notAfterToday()],
+            ]);
+            if ($access->allows($r->user(), 'sap.view', $selected->company_id)) {
+                $returnFilters = ['stored' => 'history', 'stored_from' => $period['period_start'],
+                    'stored_to' => $period['period_end'], 'stored_groups' => $period['groups']];
+            }
+            if ($intent === 'stored') {
+                return redirect()->route('workspace.show', ['module' => 'sap', 'tab' => 'Sync Periode', 'source_id' => $source] + $returnFilters, 303);
+            }
+        } elseif (! $access->companyIds($r->user(), 'sap.sync.execute')) {
+            $access->authorize($r->user(), 'sap.sync.execute');
         }
 
-        return $this->change($r, 'Riwayat', fn () => app(SapSync::class)->request($r->user(), $source, $input));
+        if ($r->has('groups')) {
+            $groups = $period['groups'] ?? $r->validate($groupsRules)['groups'];
+            $input['objects'] = array_values(array_unique(array_merge(...array_map(fn ($group) => config('sap.groups')[$group], $groups))));
+        }
+
+        return $this->change($r, $intent === 'refresh' ? 'Sync Periode' : 'Riwayat',
+            fn () => app(SapSync::class)->request($r->user(), $source, $input),
+            $intent === 'refresh' ? 'Pembaruan SAP masuk antrean. Pantau progres pada riwayat di bawah.' : null, $returnFilters);
     }
 
     public function status(Request $r, string $run)
@@ -186,12 +236,13 @@ class SapController extends Controller
             ->header('Cache-Control', 'private, no-store');
     }
 
-    private function change(Request $r, string $tab, callable $callback, ?string $message = null)
+    private function change(Request $r, string $tab, callable $callback, ?string $message = null, array $query = [])
     {
         $params = ['module' => 'sap', 'tab' => $tab];
         if ($r->route('source')) {
             $params['source_id'] = $r->route('source');
         }
+        $params += $query;
         try {
             $result = $callback();
             if ($result instanceof SapDataSource) {

@@ -19,6 +19,8 @@ export function mount(root){
                 row.querySelector('[data-sap-storage-bytes]').textContent = data.storage?.payload_label
                     ? `${data.storage.payload_label} payload baru` : (data.status === 'completed' ? 'Ukuran belum tercatat' : '');
                 row.querySelector('[data-sap-storage-versions]').textContent = data.storage?.version_label ?? '';
+                const snapshotLink = row.querySelector('[data-sap-open-snapshot]');
+                if (snapshotLink) snapshotLink.hidden = data.status !== 'completed';
                 if(['completed','failed'].includes(data.status))delete row.dataset.sapRun;
             }));
             state.textContent=root.querySelector('[data-sap-run]')?'Memantau progres aktual…':'Proses selesai. Hasil sesuai status server.';

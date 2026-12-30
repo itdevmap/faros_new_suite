@@ -4,6 +4,22 @@ Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsi
 
 Path ini dipertahankan untuk tautan atau tooling lama.
 
+## 30 Desember 2026 · Satu alur Sync Periode SAP
+
+Sync Periode menggunakan satu form untuk memilih periode dan kelompok objek. Tombol **Lihat data tersimpan** membuka publikasi lokal yang cocok, sedangkan **Perbarui dari SAP** mengantrekan penarikan kumulatif dan kembali ke halaman yang sama. Tanggal pilihan tetap terlihat dan setiap hasil tersimpan menunjukkan waktu ekstraksinya sendiri. **Buka snapshot** menuju Sync Periode dari daftar riwayat dan tersedia setelah polling mengonfirmasi proses selesai. CoA tersimpan dapat dilihat dari halaman yang sama.
+
+Pencarian memakai izin `sap.view`, pembaruan memakai izin `sap.sync.execute`, dan kedua aksi memeriksa sumber serta perusahaan dalam konteks aktif. Penarikan SAP tetap memakai pipeline publikasi dan idempotensi existing. QA MySQL lulus 65 tes dan 748 asersi, termasuk penolakan akses pembaruan, pengecekan tanpa job, duplikasi permintaan, dan regresi sync. Chrome memeriksa dua tindakan form pada desktop dan ponsel, serta tautan selesai menggunakan respons status mock lokal. Lint PHP, Pint file PHP baru, pemeriksaan sintaks JavaScript, dan `git diff --check` lulus. Pengujian memakai fixture QA tanpa penarikan SAP live. [Bukti visual QA](evidence/sap-unified-period/2026-12-30/results.json)
+
+Perubahan mencakup controller SAP, pembaca snapshot, partial Blade Sync Periode dan hasil, CSS/JS SAP, serta regresi form. Rollback hanya mengembalikan delta sumber pekerjaan ini tanpa perubahan database. [Panduan Sync Periode](modules/sap.md#cek-snapshot-dan-perbarui-data-dalam-satu-halaman)
+
+## 30 Desember 2026 · Snapshot SAP dan CoA tersimpan
+
+Tab Riwayat mempunyai panel Snapshot Tersimpan untuk mencari publikasi periode selesai dengan cut-off yang sama dan membuka publikasi tertentu dari daftar riwayat. Panel menampilkan ID SAP dan tanggal posting atau metadata akun CoA, dengan filter awalan dan paginasi. Pencarian berjalan tanpa panggilan SAP, job, atau publikasi baru. Izin `sap.view`, perusahaan, partisi, CompanyDB dan versi source diverifikasi. Jalur verifikasi historis dipakai oleh panel ini, sementara verifikasi snapshot operasional tetap memakai pemeriksaan publikasi terbaru sesuai pemanggilnya. Pembaruan otomatis berdasarkan perubahan provider belum termasuk tahap ini.
+
+Verifikasi pada MySQL QA terisolasi lulus 29 tes dan 243 asersi. Cakupan meliputi cut-off tepat, penolakan periode atau publikasi yang salah, isolasi akses, CoA tanpa saldo, nihil panggilan SAP/queue, sync kumulatif, pemilih sumber dan deduplikasi versi dokumen. Chrome memeriksa hasil Blade dari fixture QA pada 1366 × 900 dan 390 × 844. Lint empat file PHP, Pint pada file PHP baru, dan `git diff --check` lulus. Tidak ada migrasi, perubahan aset yang perlu dibangun, atau pengujian SAP live. [Bukti visual QA](evidence/sap-stored-snapshot/2026-12-30/results.json)
+
+Perubahan source mencakup SapController, StoredSapSnapshot, jalur metadata historis pada SnapshotEvidence, Blade SAP dan partial panel, CSS, serta tes. Rollback cukup mengembalikan delta pekerjaan ini tanpa rollback database. Cara pakai terkini terdapat pada [panduan modul SAP](modules/sap.md#cek-snapshot-dan-perbarui-data-dalam-satu-halaman).
+
 ## 29 Desember 2026 - Dashboard dari mutasi bank
 
 Dashboard utama diganti menjadi uang masuk, uang keluar dan selisih, dengan agregat per bank, per rekening dan total per mata uang. Jalur halaman tidak membaca analisis invoice AR/AP, snapshot SAP, kandidat atau hasil matching. Dokumen approved dan mutasi kanonik tetap diverifikasi; overlap dideduplikasi, konflik ditolak, data parsial ditandai dan missing tidak dianggap nol. Filter/header/sidebar serta pemuatan progresif existing dipertahankan. Modul lain dan laporan/Closing tetap tersedia.

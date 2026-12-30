@@ -40,7 +40,13 @@ class SnapshotEvidence
         return $context;
     }
 
-    private function publishedContextRead(string $id, array $objects, string $cutoff): array
+    /** Signed publication metadata for read-only historical views. */
+    public function historicalContext(string $id, array $objects, string $cutoff): array
+    {
+        return $this->publishedContextRead($id, $objects, $cutoff, current: false);
+    }
+
+    private function publishedContextRead(string $id, array $objects, string $cutoff, bool $current = true): array
     {
         $s = SapSnapshot::findOrFail($id);
         $source = SapDataSource::findOrFail($s->sap_data_source_id);
@@ -53,7 +59,9 @@ class SnapshotEvidence
         if (! $audit || ($audit->after_data['checksum'] ?? null) !== $s->content_hash || ! app(\App\Services\AuditTrailService::class)->authenticate($audit->id)) {
             throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
         }
-        $this->assertCurrent($s, $audit, $objects);
+        if ($current) {
+            $this->assertCurrent($s, $audit, $objects);
+        }
         $coverage = $s->coverage ?? [];
         $ca = AuditEvent::where('action', 'sync.coverage')->where('entity_id', $s->id)->first();
         if ($coverage && (! $ca || ($ca->after_data['checksum'] ?? null) !== $this->hash($coverage) || ! app(\App\Services\AuditTrailService::class)->authenticate($ca->id))) { throw new DomainException('RECON_COVERAGE_INTEGRITY'); }
