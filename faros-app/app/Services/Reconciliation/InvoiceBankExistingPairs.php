@@ -47,10 +47,14 @@ class InvoiceBankExistingPairs
             : app(InvoiceBankSourceContext::class)->read($context['snapshot']->id, $cutoff, current: false);
         $contexts = [$context['snapshot']->id => $context];
         $gl = [];
-        $load = function (string $snapshotId, string $limit) use (&$contexts, &$gl, $context, $account, $engine): array {
+        $loadedLines = [];
+        $load = function (string $snapshotId, string $limit) use (&$contexts, &$gl, &$loadedLines, $context, $account, $engine): array {
             $evidence = $contexts[$snapshotId] ??= app(InvoiceBankSourceContext::class)->read($snapshotId, $limit, current: false);
             if ($evidence['source']->id !== $context['source']->id || $evidence['source']->company_db !== $context['source']->company_db) {
                 throw new DomainException('BANK_CASE_NAMESPACE');
+            }
+            if (isset($loadedLines[$snapshotId][$limit])) {
+                return $evidence;
             }
             foreach ($engine->lines($evidence, $account, $limit) as $key => $line) {
                 if (isset($gl[$key]) && ($gl[$key]['signed'] !== $line['signed'] || $gl[$key]['date'] !== $line['date'])) {
@@ -58,6 +62,7 @@ class InvoiceBankExistingPairs
                 }
                 $gl[$key] ??= $line + ['evidence_snapshot_id' => $snapshotId];
             }
+            $loadedLines[$snapshotId][$limit] = true;
 
             return $evidence;
         };

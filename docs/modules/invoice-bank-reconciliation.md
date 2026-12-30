@@ -2,6 +2,28 @@
 
 Status: IMPLEMENTED pada source lokal, belum deploy.
 
+## Jalur cache per halaman dan versi data — 30 Desember 2026
+
+O(1) bukan batas seluruh rekonsiliasi: membentuk/memverifikasi dataset tetap minimal O(N), pencarian substring baru memindai hasil, dan jumlah hasil menentukan biaya ekspor. Jalur halaman yang sudah disiapkan kini membaca satu payload halaman terenkripsi (15/25/50 baris), tanpa dekripsi, filter atau sort seluruh dataset. Halaman lain untuk filter yang sama dipersiapkan pada pembentukan pertama. Actor, izin, sumber, periode, mata uang, pencarian, status, ukuran halaman serta versi data tetap membedakan key; paginator/link dibangun ulang pada request aktif. Halaman yang terlalu besar untuk batas cache existing tetap memakai jalur aman semula.
+
+Migrasi `2026_12_30_000001_add_invoice_bank_read_versions` menambahkan metadata versi invalidasi, bukan read model keuangan baru. Trigger INSERT/UPDATE/DELETE pada 19 dependensi meningkatkan versi sumber, perusahaan atau global dalam transaksi yang sama. Perubahan namespace OLD dan NEW keduanya membatalkan cache; event tampilan tidak meningkatkan versi audit. Versi tidak boleh dihapus, dipindah key, direset atau melompat. Kontrak instalasi dibekukan pada migrasi; aplikasi kembali ke digest penuh bila kontrak atau guard SAP belum lengkap. Lookup versi memakai empat key PK, independen dari jumlah invoice/mutasi; kompleksitas B-tree bergantung jumlah scope, bukan riwayat transaksi. Pemeriksaan izin dan hash berkas privat tetap dijalankan: ini bukan klaim semua I/O halaman O(1).
+
+Data dictionary: tabel `invoice_bank_read_versions`; `scope_key VARCHAR(80) PRIMARY KEY` menyimpan `source:<id>`, `company:<id>`, `global` atau marker kontrak; `revision BIGINT UNSIGNED` menyimpan urutan monoton. Tidak ada FK atau salinan nominal/PII; namespace valid tetap ditentukan pembaca sumber/izin existing. Trigger memakai hak migrator seperti guard existing; runtime memerlukan SELECT metadata dan tidak memerlukan DDL. Migrasi memerlukan CREATE TABLE/TRIGGER dan DROP TRIGGER pada database aplikasi. Install saat maintenance karena DDL mengambil metadata lock. Down melepaskan trigger dan tabel metadata saja; pembaca otomatis kembali ke digest penuh. Cache terverifikasi lama tidak dipakai lintas mode versi.
+
+Migrasi disiapkan di kode lokal; belum diterapkan pada database bersama saat dokumentasi ini ditulis. Tanpa migrasi, cache halaman tetap aktif, tetapi pemeriksaan perubahan database masih memindai digest existing. Tidak ada proses matching, analisis baru, perubahan pasangan/approval, atau migrasi aktif otomatis ketika membuka halaman.
+
+Verifikasi kode: 46 unit test / 178 assertion lulus tanpa DB QA. Tes memastikan pagination siap tidak membaca dataset penuh, cache berubah saat revisi berubah, periode/izin terpisah, empat key versi tetap, kontrak instalasi sama dan fallback aman. Pengujian ini belum membuktikan eksekusi trigger MySQL pada database aktif; penerapan dan pemeriksaan runtime versi merupakan langkah operasional tersendiri.
+
+## Pembacaan snapshot dan kejelasan nominal — 30 Desember 2026
+
+AR/AP–Bank mengaktifkan batch berdasarkan ukuran fisik tiap payload dari preflight existing. Satu dokumen besar dipisahkan dari dokumen kecil; urutan manifest, hash dokumen/publikasi, batas baris dan anggaran buffer tetap diperiksa. Ukuran yang tidak diketahui memakai satu baris. Format snapshot legacy tetap memakai pembacaan semula. Opsi ini hanya diaktifkan oleh `InvoiceBankSourceContext`; matching dan analisis AR/AP tidak mengaktifkannya. Baris GL untuk publikasi/cutoff yang sama digunakan ulang selama pembacaan rekening tersebut. Tidak ada perubahan schema, worker, alokasi atau data SAP.
+
+Probe native Laravel/Blade dengan database aktif READ ONLY menghasilkan 430 query pada pembacaan pertama, dibanding 804 query sebelumnya (turun 46,5%). Sampel waktu pertama 18,05 detik dibanding 29,84 detik; pengukuran jalur lama untuk parity berikutnya 33,59 detik menunjukkan variasi DB. Cache/pagination tetap 51 query, 0,28–0,49 detik pada sampel. Seluruh 1.025 baris dataset mempunyai hash keluaran identik antara batch lama dan baru; 120 baris memenuhi filter periode uji. Semua respons HTTP 200, tanpa issue dan tanpa DML. Ini pemeriksaan lokal dengan database terhubung, bukan benchmark HTTP server 248; cold read masih dipengaruhi ukuran publikasi dan beban database. Tidak menjanjikan cold read di bawah satu detik.
+
+43 unit test / 167 assertion lulus tanpa DB QA. Cakupan meliputi batas byte/baris, urutan dan duplikasi manifest, metadata ukuran hilang, hash canonical, alokasi neto, relasi lintas bulan, cache/izin dan pembayaran gabungan. Lint PHP dan Pint terarah diperiksa. Modal sekarang membedakan **Alokasi Bank–GL** dari **Aplikasi SAP ke invoice ini**: satu IP/OP dapat membayar beberapa invoice, sehingga total mutasi/GL bukan nominal pembayaran untuk masing-masing invoice. Nominal aplikasi tetap berasal dari `PaymentInvoices` yang sudah dibaca dan diverifikasi; tidak menambah query atau membuat pembagian berdasarkan tebakan.
+
+Rollback: nonaktifkan argumen `adaptiveBatches` pada `InvoiceBankSourceContext`, lalu pulihkan patch pembaca dan label. Hasil cache otomatis dibangun ulang saat fingerprint kode berubah. Tidak ada rollback database, histori atau matching.
+
 ## Alokasi manual dengan arus berlawanan — 29 Desember 2026
 
 Pembaca pasangan menghitung kapasitas mutasi dari **neto** seluruh kaki alokasi manual yang sudah diverifikasi. Kaki jurnal dengan arah berlawanan menjadi pengurang; kapasitas setiap GL tetap diperiksa dari nominal bruto. Pemeriksaan kapasitas mutasi dilakukan setelah seluruh kaki dibaca agar urutan baris tidak mengubah hasil. Pasangan otomatis tanpa bukti alokasi manual tetap harus searah.

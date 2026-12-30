@@ -9,6 +9,7 @@ use App\Models\SapSyncRun;
 use App\Services\AuditTrailService;
 use App\Services\EvidencePayloadStore;
 use App\Services\Reconciliation\SnapshotEvidence;
+use App\Services\Reconciliation\SnapshotPayloadBudget;
 use DomainException;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -59,7 +60,7 @@ class CurrentSapDocuments
     }
 
     /** Page small immutable IDs first; never filesort encrypted LONGTEXT for each hash-stream page. */
-    public function orderedRows(SapSnapshot $snapshot, string $object, int $batch): iterable
+    public function orderedRows(SapSnapshot $snapshot, string $object, int $batch, array $storedSizes = [], ?int $bufferBytes = null, ?int $maxRows = null): iterable
     {
         $set = DB::table('sap_snapshot_row_links as l')->join('sap_snapshot_row_sets as s', 's.id', '=', 'l.row_set_id')
             ->where('l.sap_snapshot_id', $snapshot->id)->where('l.object_type', $object)->first(['s.row_ids', 's.row_count', 's.object_type']);
@@ -80,7 +81,10 @@ class CurrentSapDocuments
             throw new DomainException('RECON_SNAPSHOT_INTEGRITY');
         }
         $ordinal = 0;
-        foreach (array_chunk($ids, max(1, $batch)) as $chunk) {
+        $batches = $storedSizes && $bufferBytes !== null
+            ? app(SnapshotPayloadBudget::class)->batches($ids, $storedSizes, $maxRows ?? $batch, $bufferBytes)
+            : array_chunk($ids, max(1, $batch));
+        foreach ($batches as $chunk) {
             $rows = SapSnapshotRow::withoutGlobalScopes()->whereIn('id', $chunk)->get()->keyBy('id');
             foreach ($chunk as $id) {
                 $row = $rows->get($id);

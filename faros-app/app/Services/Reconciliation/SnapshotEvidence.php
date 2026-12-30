@@ -108,7 +108,7 @@ class SnapshotEvidence
         return $this->read($id, ['JournalEntries', 'ChartOfAccounts'], $cutoff, financial: true, balanceAccounts: array_fill_keys($glAccounts, true));
     }
 
-    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null, ?DocumentEvidenceScope $documentScope = null, bool $retain = true, bool $coaDiscovery = false, ?array $balanceAccounts = null): array
+    public function read(string $id, array $objects, string $cutoff, bool $current = true, bool $financial = false, ?BankAccount $bankAccount = null, ?DocumentEvidenceScope $documentScope = null, bool $retain = true, bool $coaDiscovery = false, ?array $balanceAccounts = null, bool $adaptiveBatches = false): array
     {
         $s = SapSnapshot::findOrFail($id);
         $source = SapDataSource::findOrFail($s->sap_data_source_id);
@@ -130,7 +130,7 @@ class SnapshotEvidence
             }
         }
         $rowQuery = SapSnapshotRow::where('sap_snapshot_id', $s->id);
-        $sizes = app(SnapshotPayloadBudget::class)->read($s);
+        $sizes = app(SnapshotPayloadBudget::class)->read($s, retainRowSizes: $adaptiveBatches);
         $encryptedBytes = (int) $sizes->sum('encrypted_bytes');
         // Encrypted input, decrypted arrays and canonical JSON coexist during integrity checks.
         // Refuse before PDO buffers a payload larger than the web process can hold.
@@ -189,7 +189,9 @@ class SnapshotEvidence
             // LIMIT. This range index keeps the identical ascending-id hash order.
             if ($orderedIndex) { $objectRows->forceIndex('sap_rows_snapshot_object_id'); }
             $orderedRows = app(\App\Services\Sap\CurrentSapDocuments::class)->ready()
-                ? app(\App\Services\Sap\CurrentSapDocuments::class)->orderedRows($s, $object, $batch) : $objectRows->lazyById($batch);
+                ? app(\App\Services\Sap\CurrentSapDocuments::class)->orderedRows($s, $object, $batch,
+                    $adaptiveBatches ? ($sizes->get($object)->stored_row_bytes ?? []) : [],
+                    $adaptiveBatches ? $bufferBytes : null, $batchLimit) : $objectRows->lazyById($batch);
             foreach ($orderedRows as $row) {
                 // Reserve decoder headroom for the current family, not a large
                 // invoice row while processing small journal/payment records.

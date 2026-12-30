@@ -67,6 +67,9 @@ class InvoiceBankWorkspace
         // Content requests arrive through options() again, with fresh rights and global source guards.
         return app(BankDisplayReadScope::class)->run(function () use ($actor, $options) {
             $identity = app(InvoiceBankDisplayCache::class)->identity($actor, $options);
+            if ($identity && ($page = app(InvoiceBankPageCache::class)->read($identity, $options['filters'])) !== null) {
+                return $page + ['cache_hit' => true, 'page_cache_hit' => true];
+            }
             $data = $identity ? app(BankDisplayResultCache::class)->read($identity) : null;
             $hit = $data !== null;
             if ($data === null) {
@@ -77,7 +80,7 @@ class InvoiceBankWorkspace
                 }
             }
 
-            return $this->present($data, $options['filters']) + ['cache_hit' => $hit];
+            return $this->present($data, $options['filters'], $identity) + ['cache_hit' => $hit, 'page_cache_hit' => false];
         });
     }
 
@@ -107,7 +110,7 @@ class InvoiceBankWorkspace
         return compact('rows', 'issues', 'publications');
     }
 
-    public function present(array $data, array $filters): array
+    public function present(array $data, array $filters, ?array $cacheIdentity = null): array
     {
         ['rows' => $rows, 'issues' => $issues, 'publications' => $publications] = $data;
         $rows = array_values(array_filter($rows, fn ($row) => ($filters['document_module'] === 'all' || $row['module'] === $filters['document_module'])
@@ -138,8 +141,13 @@ class InvoiceBankWorkspace
         $paginator = new LengthAwarePaginator(array_slice($filtered, ($page - 1) * $perPage, $perPage), count($filtered), $perPage, $page,
             ['path' => route('workspace.show', ['module' => 'ar-ap-bank']), 'query' => array_diff_key($filters, ['page' => true])]);
 
-        return ['rows' => $paginator, 'counts' => $counts, 'resolutions' => $resolutions, 'issues' => array_values(array_unique($issues)),
+        $summary = ['counts' => $counts, 'resolutions' => $resolutions, 'issues' => array_values(array_unique($issues)),
             'publications' => $publications, 'prepared_at' => $data['prepared_at'] ?? null];
+        if ($cacheIdentity) {
+            app(InvoiceBankPageCache::class)->put($cacheIdentity, $filters, $filtered, $summary);
+        }
+
+        return ['rows' => $paginator] + $summary;
     }
 
     protected function module(User $actor, SapDataSource $source, string $module, array $filters): array

@@ -183,6 +183,9 @@ class InvoiceBankRelationGraphTest extends TestCase
         $rows = $this->build($objects);
         $this->assertSame(['HAS_BANK', 'HAS_BANK'], array_column($rows, 'status'));
         $this->assertSame(['bank-1', 'bank-1'], array_map(fn ($row) => $row['links'][0]['bank_id'], $rows));
+        $this->assertSame('100.0000', $rows[0]['links'][0]['document_amount']);
+        $this->assertSame('50.0000', $rows[1]['links'][0]['document_amount']);
+        $this->assertSame('100.0000', $rows[1]['links'][0]['amount']);
         $this->assertArrayNotHasKey('bank_paid_total', $rows[0]);
     }
 

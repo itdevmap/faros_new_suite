@@ -19,7 +19,7 @@ class SnapshotPayloadBudget
 
     private bool $coveringSizes = false;
 
-    public function read(SapSnapshot $snapshot): Collection
+    public function read(SapSnapshot $snapshot, bool $retainRowSizes = false): Collection
     {
         $sizes = collect();
         $shared = app(CurrentSapDocuments::class)->ready()
@@ -54,7 +54,7 @@ class SnapshotPayloadBudget
                         }
                         $ordered->push($row);
                     }
-                    $this->accumulate($sizes, $ordered, $storeReady);
+                    $this->accumulate($sizes, $ordered, $storeReady, $retainRowSizes);
                 }
             }
         }
@@ -71,7 +71,7 @@ class SnapshotPayloadBudget
             ->selectRaw("($inline) AS inline_bytes, OCTET_LENGTH(payload) AS stored_bytes");
     }
 
-    private function accumulate(Collection $sizes, Collection $rows, bool $storeReady): void
+    private function accumulate(Collection $sizes, Collection $rows, bool $storeReady, bool $retainRowSizes = false): void
     {
         // Joining the JSON manifest to compressed LONGTEXT makes MariaDB build
         // large temporary tables. Two bounded PRIMARY lookups avoid that join.
@@ -94,7 +94,31 @@ class SnapshotPayloadBudget
             $size->encrypted_bytes += $bytes;
             $size->largest = max($size->largest, $bytes);
             $size->stored_largest = max($size->stored_largest, $stored);
+            if ($retainRowSizes) {
+                $size->stored_row_bytes[(int) $row->id] = $stored;
+            }
             $sizes->put($row->object_type, $size);
+        }
+    }
+
+    /** Preserve manifest order; buffer at most the original byte budget and row cap. */
+    public function batches(array $ids, array $storedSizes, int $maxRows, int $bufferBytes): iterable
+    {
+        $batch = [];
+        $bytes = 0;
+        foreach ($ids as $id) {
+            // Missing size metadata is conservative: fetch that row by itself.
+            $cost = 2 * max(1, (int) ($storedSizes[$id] ?? max(1, $bufferBytes)));
+            if ($batch && (count($batch) >= max(1, $maxRows) || $bytes + $cost > $bufferBytes)) {
+                yield $batch;
+                $batch = [];
+                $bytes = 0;
+            }
+            $batch[] = $id;
+            $bytes += $cost;
+        }
+        if ($batch) {
+            yield $batch;
         }
     }
 }

@@ -5,6 +5,7 @@ namespace App\Services\Reconciliation;
 use App\Models\SapDataSource;
 use App\Models\User;
 use App\Services\Reporting\DashboardVersionGuards;
+use App\Services\Sap\CurrentSapDocuments;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -33,7 +34,7 @@ class InvoiceBankDisplayCache
         return [$key, $hash->hash($this->dependencies($source))];
     }
 
-    protected function dependencies(SapDataSource $source): array
+    protected function rowDependencies(SapDataSource $source): array
     {
         $columns = [];
         foreach (DB::table('information_schema.columns')->where('table_schema', DB::getDatabaseName())
@@ -83,6 +84,15 @@ class InvoiceBankDisplayCache
             });
         $parts['audit'] = $guards['audit'] ? $audit->selectRaw('COUNT(*) AS n, MAX(sequence) AS last_sequence')->first()
             : $this->digest($audit, $columns['audit_events']);
+
+        return $parts;
+    }
+
+    protected function dependencies(SapDataSource $source): array
+    {
+        $version = array_diff([...self::TABLES, 'audit_events', 'evidence_read_generations'], InvoiceBankReadVersion::TABLES)
+            ? null : app(InvoiceBankReadVersion::class)->read($source);
+        $parts = $version === null ? $this->rowDependencies($source) : ['indexed_revisions' => $version];
         foreach (DB::table('statement_imports')->where('company_id', $source->company_id)->pluck('private_path') as $path) {
             $file = Storage::disk('statements')->path($path);
             $parts['files'][$path] = is_file($file) ? hash_file('sha256', $file) : 'MISSING';
@@ -91,7 +101,8 @@ class InvoiceBankDisplayCache
             InvoiceBankResolution::class, InvoiceBankSourceContext::class, ArPortfolio::class, ApPortfolio::class,
             ArSourceGraph::class, ApSourceGraph::class, SnapshotEvidence::class, FinancialEvidenceProjection::class,
             BankReconciliation::class, BankGlAnalysis::class, BankAllocationBreakdown::class, BankMatchingState::class,
-            DocumentSourceFacts::class, DocumentExposure::class, ArApplicationDates::class] as $class) {
+            DocumentSourceFacts::class, DocumentExposure::class, ArApplicationDates::class, SnapshotPayloadBudget::class,
+            CurrentSapDocuments::class, InvoiceBankReadVersion::class, InvoiceBankPageCache::class] as $class) {
             $path = is_file($class) ? $class : (new \ReflectionClass($class))->getFileName();
             $parts['code'][$class] = hash('sha256', str_replace(["\r\n", "\r"], "\n", file_get_contents($path)));
         }

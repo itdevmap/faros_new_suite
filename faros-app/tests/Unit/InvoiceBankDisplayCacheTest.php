@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Models\SapDataSource;
 use App\Models\User;
 use App\Services\Reconciliation\BankDisplayReadScope;
+use App\Services\Reconciliation\BankDisplayResultCache;
 use App\Services\Reconciliation\InvoiceBankDisplayCache;
 use App\Services\Reconciliation\InvoiceBankWorkspace;
 use Illuminate\Cache\CacheManager;
@@ -71,10 +72,23 @@ class InvoiceBankDisplayCacheTest extends TestCase
         $options = $this->options();
         $first = $reader->read($actor, $options);
         $this->assertFalse($first['cache_hit']);
+        $this->assertFalse($first['page_cache_hit']);
+        $nativeCache = new BankDisplayResultCache;
+        $pagesOnly = Mockery::mock(BankDisplayResultCache::class)->makePartial();
+        $pagesOnly->shouldReceive('read')->andReturnUsing(function ($identity) use ($nativeCache) {
+            if (! str_starts_with($identity[0], 'faros:invoice-bank:page:')) {
+                throw new \LogicException('Prepared page must not read the full result.');
+            }
+
+            return $nativeCache->read($identity);
+        });
+        app()->instance(BankDisplayResultCache::class, $pagesOnly);
         $options['filters']['page'] = 2;
         $second = $reader->read($actor, $options);
         $this->assertTrue($second['cache_hit']);
+        $this->assertTrue($second['page_cache_hit']);
         $this->assertNotSame($first['rows']->items()[0]['key'], $second['rows']->items()[0]['key']);
+        app()->instance(BankDisplayResultCache::class, $nativeCache);
         $options['filters'] = array_replace($options['filters'], ['page' => 1, 'document_module' => 'ap', 'resolution' => 'SOLVED', 'q' => 'Partner']);
         $third = $reader->read($actor, $options);
         $this->assertTrue($third['cache_hit']);
