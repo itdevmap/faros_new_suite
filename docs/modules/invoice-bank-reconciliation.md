@@ -67,6 +67,10 @@ Pengguna memerlukan `bank.match.view` dan `ar.view` atau `ap.view` pada BU yang 
 3. Klik nomor invoice/rujukan untuk membuka detail yang sudah dirender; tidak ada permintaan baru hanya untuk membuka modal.
 4. Tautan mutasi dalam modal membuka Matching pada rekening, transaksi dan tanggal terkait.
 
+Tab **IP/OP Otomatis** memakai periode mutasi dari header. FAROS memilih rekening berizin dengan rekening koran approved terbaru yang tumpang tindih dengan periode tersebut. Pilih rekening lain dan klik **Periksa temuan** untuk membaca temuan dari snapshotnya. Draft, review, dan approval memakai izin FAROS. Pembatasan CompanyDB SAP dummy `Z` berlaku pada pengiriman API. [Alur pembayaran](../business-process/payment-workflow.md#usulan-ipop-dari-temuan)
+
+Panel **Riwayat IP/OP Terkonfirmasi SAP** menampilkan konfirmasi final yang disimpan dari hasil API. Penelusuran invoice, mutasi, nominal, dan JE memakai bukti pada usulan yang terikat ke konfirmasi. Pilihan periode untuk panel ini mengikuti waktu konfirmasi API. [Riwayat pembayaran](../business-process/payment-workflow.md#riwayat-ipop-terkonfirmasi-sap)
+
 ## Implementasi dan batasan
 
 `InvoiceBankWorkspace` menangani akses, cache hasil dan pagination; `InvoiceBankExistingPairs` memverifikasi pasangan tercatat; `InvoiceBankRelationGraph` menyatukan identitas dokumen. Controller merender kerangka halaman lebih dahulu lalu melakukan satu GET untuk data. Tidak ada job matching/analisis/sinkronisasi yang dijalankan oleh halaman ini, migrasi baru, penambahan dependency atau perubahan `.env`.

@@ -25,6 +25,22 @@ Route::middleware('guest')->group(function () {
 });
 Route::get('/gmail/callback', [GmailController::class, 'callback'])->middleware(['active', 'throttle:20,1'])->name('gmail.callback');
 Route::middleware(['auth', 'active', \App\Http\Middleware\ParallelDisplaySession::class])->group(function () {
+    Route::prefix('bank/z-payment-proposals')->name('bank.z-payments.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\ZPaymentProposalController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\ZPaymentProposalController::class, 'store'])->name('store');
+        Route::get('/{proposal}/payload-draft', [\App\Http\Controllers\ZPaymentProposalController::class, 'payloadDraft'])
+            ->whereUuid('proposal')->name('payload-draft');
+        Route::get('/{proposal}/cash-flows', [\App\Http\Controllers\ZPaymentProposalController::class, 'prepareIncoming'])
+            ->whereUuid('proposal')->middleware('throttle:20,1')->name('cash-flows');
+        Route::post('/{proposal}/submit', [\App\Http\Controllers\ZPaymentProposalController::class, 'submit'])
+            ->whereUuid('proposal')->name('submit');
+        Route::post('/{proposal}/submit/ip', [\App\Http\Controllers\ZPaymentProposalController::class, 'submit'])
+            ->whereUuid('proposal')->defaults('paymentType', 'ip')->name('submit.ip');
+        Route::post('/{proposal}/submit/op', [\App\Http\Controllers\ZPaymentProposalController::class, 'submit'])
+            ->whereUuid('proposal')->defaults('paymentType', 'op')->name('submit.op');
+        Route::post('/{proposal}/{action}', [\App\Http\Controllers\ZPaymentProposalController::class, 'transition'])
+            ->whereUuid('proposal')->whereIn('action', ['review', 'approve', 'cancel'])->name('transition');
+    });
     Route::get('/system/processes', [\App\Http\Controllers\RuntimeProcessController::class, 'status'])->middleware('throttle:60,1')->name('runtime.processes.status');
     Route::post('/system/processes/{process}/{action}', [\App\Http\Controllers\RuntimeProcessController::class, 'change'])
         ->whereIn('process', ['intake', 'sap', 'reconciliation', 'scheduler'])->whereIn('action', ['start', 'stop'])

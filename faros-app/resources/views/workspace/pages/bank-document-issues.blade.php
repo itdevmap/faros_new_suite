@@ -7,6 +7,9 @@
         $filterScope = request()->only('company_id', 'source_id');
     @endphp
     @if($issueAccount)
+        @if(Gate::allows('faros', ['ar.view', $issueAccount->company_id]) || Gate::allows('faros', ['ap.view', $issueAccount->company_id]))
+            <a class="control-button" href="{{ route('bank.z-payments.index', ['account_id' => $issueAccount->id, 'period_start' => $from, 'period_end' => $until]) }}">Usulan IP/OP</a>
+        @endif
         @if($documentIssues['selectedTransaction'] ?? null)
             <div class="control-filter" data-bank-findings-context>
                 <span>Temuan untuk mutasi #{{ substr($documentIssues['selectedTransaction']->id, 0, 8) }}</span>

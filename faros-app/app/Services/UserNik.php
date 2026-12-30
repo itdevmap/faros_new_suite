@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/** Privileged account identity assignment; never manufactures identifiers for existing users. */
+/** Reads and assigns FAROS account NIKs. */
 class UserNik
 {
     public const PATTERN = '~^[A-Za-z0-9][A-Za-z0-9._/-]{0,63}$~D';
@@ -18,6 +18,13 @@ class UserNik
     public function ready(): bool
     {
         return Schema::hasColumn('users', 'nik');
+    }
+
+    public function forAccount(User $user): ?string
+    {
+        $nik = $user->nik ?? null;
+
+        return is_string($nik) && preg_match(self::PATTERN, $nik) === 1 ? $nik : null;
     }
 
     public function assign(User $actor, int $userId, #[\SensitiveParameter] array $input): void

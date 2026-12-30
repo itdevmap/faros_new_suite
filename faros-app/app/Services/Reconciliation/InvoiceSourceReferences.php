@@ -87,6 +87,18 @@ class InvoiceSourceReferences
         return $keys;
     }
 
+    public function referencedPayments(array $invoice, string $paymentFamily): array
+    {
+        $payments = [];
+        foreach ($this->documentReferences($invoice) as [$family, $entry, $number]) {
+            if ($family === $paymentFamily) {
+                $payments[] = ['entry' => $entry, 'number' => $number];
+            }
+        }
+
+        return $payments;
+    }
+
     private function documentReferences(array $invoice): array
     {
         $references = [];

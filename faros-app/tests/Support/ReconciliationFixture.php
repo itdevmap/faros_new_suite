@@ -52,7 +52,7 @@ trait ReconciliationFixture
 
     protected array $objects;
 
-    protected function financeFixture(bool $browser = false, string $statementFixture = 'statement-valid.csv'): void
+    protected function financeFixture(bool $browser = false, string $statementFixture = 'statement-valid.csv', ?string $companyDb = null): void
     {
         Queue::fake();
         if (! $browser) {
@@ -71,7 +71,7 @@ trait ReconciliationFixture
         foreach ([$this->maker, $this->reviewer, $this->approver] as $u) {
             app(SecurityAdministration::class)->grantCompany($this->admin, $u->id, $this->company->id, true, $u->id === $this->approver->id);
         }
-        $this->source = app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => 'Testing', 'company_db' => 'SYNTHETIC_'.$code, 'base_url' => 'https://erp.example.invalid:50000/b1s/v2', 'credential_reference' => $code]);
+        $this->source = app(SapRegistry::class)->create($this->admin, ['company_id' => $this->company->id, 'environment' => 'Testing', 'company_db' => $companyDb ?? 'SYNTHETIC_'.$code, 'base_url' => 'https://erp.example.invalid:50000/b1s/v2', 'credential_reference' => $code]);
         app(SapRegistry::class)->credentials($this->admin, $this->source->id, 'synthetic-reader', 'synthetic-contract-only');
         $this->source->refresh();
         config(['sap.local_currencies.'.$this->source->id => 'IDR']);

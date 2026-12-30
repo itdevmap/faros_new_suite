@@ -79,7 +79,9 @@ class WorkspaceController extends Controller
             'bank' => app(BankReconciliationController::class)->page($request, $definition, $tab),
             'ar' => app(ArWorkspaceController::class)->page($request, $definition, $tab),
             'ap' => app(ApWorkspaceController::class)->page($request, $definition, $tab),
-            'ar-ap-bank' => app(InvoiceBankWorkspaceController::class)->page($request),
+            'ar-ap-bank' => $tab === 'IP/OP Otomatis'
+                ? app(ZPaymentProposalController::class)->workspace($request)
+                : app(InvoiceBankWorkspaceController::class)->page($request),
             'closing' => app(ManagementReportController::class)->closing($request),
             'working-capital' => app(WorkingCapitalController::class)->page($request, $definition, $tab),
             'sap' => app(SapController::class)->page($request, $definition, $tab),

@@ -45,6 +45,9 @@
         'currency' => $currency ?? null,
         'balance_basis' => $basis ?? null,
     ];
+    if ($periodModule === 'ar-ap-bank' && $tab === 'IP/OP Otomatis') {
+        $scope['account_id'] = ($account ?? null)?->id;
+    }
 @endphp
 <details class="v3-workspace-period" data-workspace-period @if($periodErrors) open @endif>
     <summary class="ar-period-trigger v3-period-trigger" aria-label="Periode {{ $periodLabel }}" title="Periode {{ $periodLabel }}">

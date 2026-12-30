@@ -17,6 +17,7 @@
         <x-ui.workspace-heading-info><p>Menelusuri invoice ke pasangan mutasi Bank dan JE/GL yang sudah tercatat. Periode mengikuti tanggal mutasi bank; tanggal invoice boleh di luar periode.</p></x-ui.workspace-heading-info></div>
         <button type="button" class="control-button" data-refresh-preview>Muat ulang</button>
     </section>
+    @include('workspace.pages.invoice-bank-tabs', ['periodFilters' => $f])
     @if($loading)
         <p class="control-feedback" role="status"><span data-invoice-bank-message>Memuat hubungan invoice dan mutasi bank...</span> <button type="button" class="control-button" data-invoice-bank-retry hidden>Coba lagi</button></p>
         <noscript><p><a href="{{ $invoiceBankLoadUrl }}">Tampilkan hasil pemeriksaan</a></p></noscript>

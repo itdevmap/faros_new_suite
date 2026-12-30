@@ -2,8 +2,8 @@
 namespace Tests\Feature;
 
 use App\Jobs\PrepareBankGlOpening;
-use App\Models\SapSnapshot;
-use App\Services\Reconciliation\{BankGlAnalysis, BankGlOpeningEvidence, SnapshotEvidence};
+use App\Models\{ApprovedStatementSnapshot, SapSnapshot};
+use App\Services\Reconciliation\{BankGlAnalysis, BankGlOpeningEvidence, BankReconciliation, SnapshotEvidence};
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\{DB, Http, Queue, Storage};
 use Tests\Support\ReconciliationFixture;
@@ -15,6 +15,7 @@ class BankGlOpeningEvidenceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['sap.cumulative_period_enabled' => false]);
         \Illuminate\Support\Facades\ParallelTesting::resolveTokenUsing(fn () => 'gl-opening-'.getmypid());
         Storage::fake('local');
         $this->financeFixture();
@@ -162,6 +163,38 @@ class BankGlOpeningEvidenceTest extends TestCase
         }
     }
 
+    public function test_invalid_opening_archive_keeps_verified_bank_and_gl_movements_available(): void
+    {
+        config(['v2.bank_async_display' => false]);
+        $this->openingReadFixture();
+        $disk = Storage::disk('local');
+        $archive = collect($disk->allFiles())->sole(fn ($path) => str_ends_with($path, '/journals.enc'));
+        $disk->delete($archive);
+
+        $page = $this->actingAs($this->maker)->getJson(route('workspace.show', [
+            'module' => 'bank', 'mode' => 'operational', 'tab' => 'Bank-to-GL', 'account_id' => $this->account->id,
+            'snapshot_id' => $this->sap->id, 'period_start' => '2026-11-01', 'period_end' => '2026-11-02',
+        ]))->assertOk();
+        $this->assertNull($page->viewData('error'));
+        $page->assertViewHas('bankGlAnalysis', fn ($analysis) => $analysis !== null);
+
+        $comparison = $page->viewData('bankGlAnalysis')['comparison'];
+        $this->assertSame('SAP_BANK_GL_PROOF_INVALID', $comparison['opening_reason_code']);
+        $this->assertSame('-100000.0000', $comparison['gl_movement']);
+        $this->assertSame('0.0000', $comparison['movement_difference']);
+        $this->assertFalse($comparison['history_complete']);
+        $this->assertNull($comparison['gl_closing']);
+        $this->assertNull($comparison['closing_difference']);
+        $page->assertSee('Bukti saldo awal GL belum dapat diverifikasi')
+            ->assertSee('Pasangan mutasi bank dan SAP GL')->assertSee('data-gl-line="2:0"', false);
+        Http::assertNothingSent();
+        Queue::assertNotPushed(PrepareBankGlOpening::class);
+
+        $statement = ApprovedStatementSnapshot::where('bank_statement_id', $this->statement->id)->sole();
+        $this->expectExceptionMessage('SAP_BANK_GL_PROOF_INVALID');
+        app(BankReconciliation::class)->compare($this->account->id, $this->sap->id, $statement->id, '2026-11-02');
+    }
+
     public function test_changed_period_or_duplicate_journals_never_publish_a_balance(): void
     {
         foreach ([['changed'=>true,'duplicate'=>false,'reason'=>'SAP_BANK_GL_PERIOD_CHANGED'], ['changed'=>false,'duplicate'=>true,'reason'=>'SAP_DUPLICATE_OR_INVALID_KEY']] as $case) {
@@ -235,12 +268,13 @@ class BankGlOpeningEvidenceTest extends TestCase
 
     public function test_stopped_worker_preserves_original_queue_identity_and_recovers_without_duplicate(): void
     {
+        config(['v2.bank_async_display' => false]);
         $s=app(BankGlOpeningEvidence::class);$state=$s->request($this->maker,$this->sap->id);
         $key=(new \ReflectionMethod($s,'key'))->invoke($s,$this->sap->id);
         $state['updated_at']=time()-1000;
         \Illuminate\Support\Facades\Cache::store('file')->put($key.':state',$state,3600);
         $this->assertSame('failed',$s->state($this->sap->id)['status']);
-        $this->actingAs($this->maker)->get('/workspace/bank?'.http_build_query([
+        $this->actingAs($this->maker)->getJson('/workspace/bank?'.http_build_query([
             'tab' => 'Bank-to-GL', 'account_id' => $this->account->id, 'snapshot_id' => $this->sap->id,
         ]))->assertOk()
             ->assertSee('Pengambilan saldo awal GL tertahan.')

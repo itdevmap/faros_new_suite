@@ -456,10 +456,20 @@ class BankReconciliation
             }
             $bankClosing = D::add($bankOpening, $bankMovement);
         }
-        $closing = app(BankGlOpeningEvidence::class)->closing($e, $a, $lines, $cutoff);
+        $openingProblem = [];
+        try {
+            $closing = app(BankGlOpeningEvidence::class)->closing($e, $a, $lines, $cutoff);
+        } catch (DomainException $error) {
+            if (! $useDisplayProof || $error->getMessage() !== 'SAP_BANK_GL_PROOF_INVALID') {
+                throw $error;
+            }
+            // The statement and journal movement are verified independently of the opening archive.
+            $closing = null;
+            $openingProblem = ['opening_reason_code' => $error->getMessage()];
+        }
         $full = $closing !== null;
 
-        return ['bank_movement' => $bankMovement, 'gl_movement' => $movement, 'movement_difference' => D::sub($bankMovement, $movement), 'bank_closing' => $bankClosing, 'gl_closing' => $closing, 'closing_difference' => $closing === null ? null : D::sub($bankClosing, $closing), 'history_complete' => $full, 'status' => $closing === null ? 'baseline_missing' : (D::cmp(D::sub($bankClosing, $closing), '0') === 0 ? 'balanced' : 'difference'), 'window' => [$start, $cutoff]];
+        return ['bank_movement' => $bankMovement, 'gl_movement' => $movement, 'movement_difference' => D::sub($bankMovement, $movement), 'bank_closing' => $bankClosing, 'gl_closing' => $closing, 'closing_difference' => $closing === null ? null : D::sub($bankClosing, $closing), 'history_complete' => $full, 'status' => $closing === null ? 'baseline_missing' : (D::cmp(D::sub($bankClosing, $closing), '0') === 0 ? 'balanced' : 'difference'), 'window' => [$start, $cutoff]] + $openingProblem;
     }
 
     public function confidence(BankTransaction $tx, array $gl): array

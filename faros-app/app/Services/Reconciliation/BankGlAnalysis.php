@@ -2,7 +2,7 @@
 
 namespace App\Services\Reconciliation;
 
-use App\Models\{ApprovedStatementSnapshot,BankAccount,BankAllocationReservation,BankStatement,BankTransaction,ReconciliationCase,User};
+use App\Models\{ApprovedStatementSnapshot,BankAccount,BankAllocationReservation,BankStatement,BankTransaction,ReconciliationCase,SapSnapshot,User};
 use App\Services\AccessControl;
 use App\Support\Decimal as D;
 use DomainException;
@@ -70,7 +70,7 @@ class BankGlAnalysis
             $offsets=$this->offsets($lines,$glUsed);
             $matching=$this->matchingReasons($account,$context,array_column($bankAllocation['open'],'id'),includeGroupReviews:true,displayCutoff:$cutoff);
             $finalRows = $bankEvidence['rows']->where('sap_data_source_id', $account->sap_data_source_id)->where('currency_code', $account->currency_code);
-            $recorded = $this->caseAllocations($account, $snapshotId, $bankAllocation['open'], $glAllocation['open']);
+            $recorded = $this->caseAllocations($account, $context['snapshot'], $bank, $lines, $bankAllocation['open'], $glAllocation['open']);
             $pairs = $this->pairs($bank, $lines, $finalRows, $bankAllocation['open'], $glAllocation['open'], $matching['provisional'], $recorded);
             $rows = $this->statementRows($tx, $bank, $lines, $pairs, $matching['group_reviews']);
             $result = ['statement_id'=>$statement->id,'cutoff'=>$cutoff,'currency'=>$account->currency_code,'comparison'=>$comparison,'movement'=>$movement,'offsets'=>$offsets,'matching_reasons'=>$matching['reasons'],'matching_constraints'=>$matching['constraints'],'daily'=>$this->page($daily,(int)($pages['day_page']??1)),'bank'=>$this->page($bankAllocation['open'],(int)($pages['bank_page']??1)),'gl'=>$this->page($glAllocation['open'],(int)($pages['gl_page']??1)),'pairs'=>$this->page($rows,(int)($pages['pair_page']??1)),'bank_allocation'=>array_diff_key($bankAllocation,['open'=>true]),'gl_allocation'=>array_diff_key($glAllocation,['open'=>true]),'allocation_basis'=>'Current authenticated finalized FAROS allocations; not historical SAP reconciliation','net_zero_only'=>D::cmp($comparison['movement_difference'],'0')===0&&($bankAllocation['open_count']>0||$glAllocation['open_count']>0||!$comparison['history_complete'])];
@@ -211,7 +211,7 @@ class BankGlAnalysis
         return $rows->all();
     }
 
-    private function caseAllocations(BankAccount $account, string $snapshotId, array $bankOpen, array $glOpen): array
+    private function caseAllocations(BankAccount $account, SapSnapshot $snapshot, array $bank, array $gl, array $bankOpen, array $glOpen): array
     {
         if (!$bankOpen || !$glOpen) {
             return [];
@@ -225,20 +225,30 @@ class BankGlAnalysis
             return [];
         }
 
+        $samePublications = array_fill_keys(app(PublicationIdentity::class)->ids($snapshot), true);
         $cases = ReconciliationCase::whereIn('id', $rows->pluck('reconciliation_case_id')->unique())
             ->where('module', 'bank')->where('bank_account_id', $account->id)->where('company_id', $account->company_id)
             ->where('sap_data_source_id', $account->sap_data_source_id)->where('environment', $account->environment)
-            ->where('currency_code', $account->currency_code)->whereIn('sap_snapshot_id', app(PublicationIdentity::class)->ids(\App\Models\SapSnapshot::findOrFail($snapshotId)))
+            ->where('currency_code', $account->currency_code)->where('company_db', $snapshot->company_db)
+            ->where(fn ($query) => $query->whereIn('sap_snapshot_id', array_keys($samePublications))->orWhere('status', 'matched'))
             ->whereIn('status', ['draft', 'submitted', 'reviewed', 'matched'])->get();
-        $events = app(MatchingEvidence::class)->latestRecords('matching.reservation_changed', $rows->modelKeys());
+        $evidence = app(MatchingEvidence::class);
+        $events = $evidence->latestRecords('matching.reservation_changed', $rows->modelKeys());
         $reservations = app(BankReservations::class);
         $workflow = app(ReconciliationWorkflow::class);
         $byCase = $rows->groupBy('reconciliation_case_id');
         $out = [];
         foreach ($cases as $case) {
             $workflow->integrity($case);
+            $historical = ! isset($samePublications[$case->sap_snapshot_id]);
+            if ($historical && ! $this->hasOriginalAllocationScope($case)) {
+                continue;
+            }
             $expected = collect($case->payload['allocations'])->groupBy('bank_transaction_id');
             foreach ($byCase[$case->id]->groupBy('bank_transaction_id') as $bankId => $legs) {
+                if ($historical && $evidence->hash($case->payload['bank_evidence'][$bankId] ?? []) !== $evidence->hash($bank[$bankId])) {
+                    continue;
+                }
                 $sourceLegs = $expected->get($bankId, collect())->keyBy('gl_key');
                 if ($sourceLegs->count() !== $legs->count()) {
                     throw new DomainException('BANK_RESERVATION_INTEGRITY');
@@ -256,6 +266,9 @@ class BankGlAnalysis
                     if (!isset($openGl[$row->gl_key]) || D::cmp($row->amount, $openGl[$row->gl_key]['remaining']) > 0) {
                         continue 2;
                     }
+                    if ($historical && $evidence->hash($case->payload['gl_evidence'][$row->gl_key] ?? []) !== $evidence->hash($gl[$row->gl_key])) {
+                        continue 2;
+                    }
                     $covered = D::add($covered, $leg['bank_amount'] ?? $row->amount);
                 }
                 if (D::cmp($covered, '0') <= 0 || D::cmp($covered, $openBank[$bankId]['remaining']) > 0) {
@@ -268,6 +281,25 @@ class BankGlAnalysis
         }
 
         return $out;
+    }
+
+    private function hasOriginalAllocationScope(ReconciliationCase $case): bool
+    {
+        return app(BankDisplayReadScope::class)->remember('direct-bank-allocation:'.$case->sap_snapshot_id.':'.$case->cutoff, function () use ($case) {
+            try {
+                app(SnapshotEvidence::class)->historicalContext($case->sap_snapshot_id, ['JournalEntries', 'ChartOfAccounts'], $case->cutoff);
+
+                return true;
+            } catch (\Illuminate\Database\Eloquent\ModelNotFoundException) {
+                return false;
+            } catch (DomainException $error) {
+                if (! in_array($error->getMessage(), ['RECON_SOURCE_OR_CUTOFF', 'RECON_OBJECT_COVERAGE_MISSING'], true)) {
+                    throw $error;
+                }
+
+                return false;
+            }
+        });
     }
 
     private function pairs(array $bank, array $gl, iterable $final, array $bankOpen, array $glOpen, array $provisional, array $recorded): array

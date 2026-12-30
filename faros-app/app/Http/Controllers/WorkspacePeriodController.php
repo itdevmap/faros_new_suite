@@ -40,6 +40,10 @@ class WorkspacePeriodController extends Controller
         $parameters = ['module' => $module, 'tab' => $tab] + array_filter(Arr::only($context, $module === 'bank'
             ? ['account_id'] : ['company_id', 'source_id', 'snapshot_id', 'cutoff', 'currency', 'balance_basis']));
 
+        if ($module === 'ar-ap-bank' && $tab === 'IP/OP Otomatis' && isset($context['account_id'])) {
+            $parameters['account_id'] = $context['account_id'];
+        }
+
         if ($context['action'] === 'release') {
             $request->session()->put(WorkspacePeriod::SESSION_KEY, ['pinned' => false]);
             if ($module === 'ar-ap-bank') $request->session()->forget('faros.invoice_bank_period');

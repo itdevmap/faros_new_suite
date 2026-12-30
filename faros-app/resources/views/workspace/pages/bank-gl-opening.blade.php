@@ -1,10 +1,13 @@
 @if($snapshot && $account)
 @php($openingState=app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->state($snapshot->id))
 @php($openingBusy=in_array($openingState['status'],['queued','running'],true))
+@php($openingInvalid=($gc['opening_reason_code'] ?? null)==='SAP_BANK_GL_PROOF_INVALID')
 @if(!($gc['history_complete'] ?? false) || $openingBusy || $openingState['status'] === 'failed')
-<div id="bank-gl-opening" class="bank-gl-opening-status" data-gl-opening data-status="{{ $openingState['status'] }}" data-status-url="{{ route('bank.gl-opening.status',$snapshot->id) }}">
+<div id="bank-gl-opening" class="bank-gl-opening-status" data-gl-opening data-status="{{ $openingInvalid && ! $openingBusy ? 'unverified' : $openingState['status'] }}" data-status-url="{{ route('bank.gl-opening.status',$snapshot->id) }}">
     <p role="status" data-gl-opening-label>
-        @if($openingState['status']==='completed')
+        @if($openingInvalid && ! $openingBusy)
+            Bukti saldo awal GL belum dapat diverifikasi. Pasangan mutasi dan jurnal tetap tersedia.
+        @elseif($openingState['status']==='completed')
             Bukti saldo GL berhasil diperiksa sampai {{ $openingState['verified_through'] ?? $snapshot->period_end }}.
         @elseif($openingBusy)
             {{ $openingState['status']==='queued'?'Menunggu worker SAP':'Membaca riwayat jurnal SAP' }} · {{ $openingState['progress']??0 }}%

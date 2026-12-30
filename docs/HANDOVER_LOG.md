@@ -2,6 +2,78 @@
 
 Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsip](archive/legacy/handover-log.md).
 
+## 30 Desember 2026 · Cash Flow middleware dan pengiriman IP
+
+Usulan AR approved pada CompanyDB dummy yang diizinkan menyediakan **Siapkan pengiriman IP**. FAROS mengambil pilihan dengan POST JSON `[ { "DB": "Z_PMI3" } ]` melalui `FAROS_Z_PAYMENTS_CASH_FLOW_API_URL`. Operator memilih Cash Flow di daftar sumber. FAROS memeriksa ulang `CFWId` saat submit dan mengirimnya sebagai `CashFlowID` ke URL IP. NIK berasal dari sesi, `NoIP` stabil berdasarkan UUID usulan, dan tipe awal mengikuti nilai `2` pada contoh. Receipt hanya disimpan dari konfirmasi yang cocok. Audit `payment.api_submission_started` menahan pengiriman ulang ketika hasil belum terkonfirmasi, termasuk sesudah timeout. OP masih menunggu kontrak.
+
+MySQL QA lulus 38 tes dan 512 asersi, termasuk ruang lingkup CompanyDB, Cash Flow yang tidak diizinkan, bukti salah Cash Flow, timeout dan replay tanpa POST baru. Chrome memeriksa render desktop dan seluler dengan respons sintetis. Uji tidak memakai endpoint sebenarnya atau membuat dokumen SAP. Perubahan memakai tabel audit dan receipt existing tanpa migrasi. Untuk rollback, matikan otorisasi pengiriman dan pertahankan audit/receipt yang tercatat. [Kontrak pembayaran](business-process/payment-workflow.md#isolasi-uji-dan-status-implementasi) · [Bukti visual](evidence/ip-cash-flow/2026-12-30/results.json)
+
+## 30 Desember 2026 · NIK pengirim IP dan OP
+
+Field `User` di pratinjau IP dan field bersama OP memakai `users.nik` akun pada sesi yang membuka pratinjau. Rute submit memeriksa NIK akun yang melakukan pengiriman setelah URL jenis pembayaran tersedia. Akun tanpa NIK ditahan dan nilai `User` dari klien diabaikan. Nilai menggunakan tipe string agar nol depan terjaga. MySQL QA lulus 29 tes dan 387 asersi, termasuk akun pengirim yang berbeda dari penyetuju usulan dan pemeriksaan nilai palsu dari klien. Pint lulus. Perubahan tidak memerlukan migrasi dan belum mengirim transaksi ke API. [Pemetaan payload](business-process/payment-workflow.md#bentuk-data-internal-sementara)
+
+## 30 Desember 2026 · Rute API IP dan OP
+
+Rute POST IP dan OP memakai workflow approval yang sama dan mencocokkan jenis pembayaran dengan invoice usulan. URL middleware masing-masing disediakan melalui `FAROS_Z_PAYMENTS_IP_API_URL` dan `FAROS_Z_PAYMENTS_OP_API_URL` dengan nilai kosong. Scope CompanyDB dummy `Z` tetap diperiksa. Konektor pengiriman masih menunggu kontrak API. MySQL QA lulus 12 tes dan 221 asersi, termasuk salah jenis, approval wajib, penolakan sumber non-`Z`, pemilihan konfigurasi terpisah, dan nol request keluar. Pint dan registrasi rute lulus. Perubahan tidak memerlukan migrasi. Rollback cukup mengembalikan rute, pemeriksaan jenis dan konfigurasi URL. [Kontrak rute](business-process/payment-workflow.md#isolasi-uji-dan-status-implementasi)
+
+## 30 Desember 2026 · Pratinjau payload IP/OP
+
+Approver dapat membuka pratinjau pada usulan yang sudah disetujui. Tanggal dokumen, jatuh tempo, pajak, dan transfer memakai tanggal berjalan WIB. `Project` kosong, `Remarks` mengikuti `Comments` invoice AR atau AP pada publikasi terikat usulan, dan `WTax`, `Disc`, serta `FeeTransfer` memakai angka `0`. Pratinjau IP menampilkan field yang sudah dipetakan dan daftar field yang masih perlu konfirmasi. Pratinjau OP menampilkan data sumber dan aturan bersama sampai skema OP tersedia. Pengiriman API tetap belum terpasang.
+
+MySQL QA lulus 69 tes dan 413 asersi, termasuk pergantian hari WIB, bukti remark invoice asli, format angka nol, izin approver, dan perlindungan pratinjau usulan yang belum disetujui. Chrome memeriksa tautan pratinjau di desktop dan seluler dengan fixture sintetis. Perubahan source ini tidak membutuhkan migrasi. [Bukti visual](evidence/payment-payload-draft/2026-12-30/results.json)
+
+## 30 Desember 2026 · Penerapan penyimpanan IP/OP di FAROS aktif
+
+Atas persetujuan pengguna, dua migrasi IP/OP diterapkan khusus pada schema aplikasi `faros_new_suite_dummy`. Migrasi membuat `z_payment_proposals`, `z_payment_claims`, dan `payment_api_receipts`. Kedua migrasi tercatat, 11 foreign key terverifikasi, dan pemeriksaan aplikasi untuk penyimpanan workflow serta riwayat API bernilai siap. Halaman masuk di port 8001 merespons HTTP 200. Konfigurasi CompanyDB SAP dan pengiriman API tidak diikutkan dalam penerapan ini.
+
+## 30 Desember 2026 · Pemeriksaan kelayakan invoice Open untuk IP/OP
+
+FAROS menahan mutasi yang terkait dengan IP/OP melalui origin JE, nomor transaksi pembayaran, atau referensi dokumen ke JE. Referensi invoice yang menyebut pembayaran turut diperiksa. Aplikasi terdahulu hanya dapat diterima jika tanggal aplikasi, mitra, mata uang dan nominal terbukti dan tercermin pada PaidToDate. Relasi pembayaran diperiksa melalui snapshot FAROS yang sama. Proyeksi Bank Matching tetap memakai format existing. Panel usulan menampilkan status invoice Open, outstanding, total alokasi dan selisih, serta jumlah invoice Open dengan selisih nominal.
+
+QA lulus 99 tes dan 550 asersi, termasuk usulan dua mutasi, blokir pembayaran yang merujuk JE tanpa aplikasi invoice, tanggal aplikasi tumpang tindih, invoice Closed, serta selisih desimal. Pembacaan ulang SMA BCA `••••005454` untuk 1–30 Desember tetap menghasilkan 109 mutasi terverifikasi yang terkait IP/OP dan nol usulan. Chrome memeriksa tampilan desktop dan seluler memakai fixture QA. Pekerjaan ini tidak menerapkan migrasi atau melakukan pengiriman SAP. [Bukti visual](evidence/ipop-eligibility/2026-12-30/results.json)
+
+## 30 Desember 2026 · Penjelasan temuan IP/OP kosong pada SMA
+
+Pemeriksaan baca saja pada SMA BCA `••••005454` untuk 1–30 Desember menunjukkan 109 mutasi terverifikasi, seluruhnya terhubung ke JE asal pembayaran SAP, dan nol usulan baru. Lima rekening SMA lain tidak memiliki mutasi pada periode tersebut. MySQL FAROS aktif belum memiliki tabel usulan, klaim, atau konfirmasi API. Pemeriksaan memakai transaksi `READ ONLY`, tanpa koneksi ke SAP atau perubahan database.
+
+Tampilan sekarang membedakan rekening tanpa pasangan, mutasi yang sudah terkait JE pembayaran, dan alokasi yang belum memenuhi syarat. Tautan ke Invoice & Bank mempertahankan sumber dan periode. Riwayat API menampilkan status penyimpanan jika tabel belum terpasang. QA lulus 66 tes dan 359 asersi. Chrome memeriksa pesan dan tautan pada desktop dan seluler dengan fixture sintetis. [Bukti visual](evidence/ipop-existing-payment-diagnostic/2026-12-30/results.json)
+
+## 30 Desember 2026 · Riwayat IP/OP berdasarkan konfirmasi API
+
+Panel Riwayat IP/OP Terkonfirmasi SAP memakai receipt yang diikat ke usulan, sumber dan bukti persetujuan. Pengguna dapat melihat DocEntry, DocNum, waktu konfirmasi, ID request, invoice AR/AP, tautan mutasi, nominal, JE asal, serta JE SAP dari respons jika tersedia. Tidak ada pembacaan snapshot untuk riwayat. Adapter server mendatang harus memverifikasi hasil API final sebelum menyimpan receipt. Pengiriman masih tertutup sambil menunggu kontrak API.
+
+Migrasi `payment_api_receipts` ditambahkan dan diterapkan hanya di MySQL QA. Penyimpanan memerlukan CompanyDB dummy `Z` yang diizinkan. Receipt yang sama disimpan sekali, receipt dan persetujuan diverifikasi saat dibaca, dan data riwayat tetap terbaca setelah pengiriman dinonaktifkan. Penonaktifan tampilan cukup mengembalikan source panel. Rollback migrasi hanya tersedia untuk tabel kosong. [Relasi dan data dictionary](business-process/payment-workflow.md#riwayat-ipop-terkonfirmasi-sap)
+
+MySQL QA lulus 65 tes dan 350 asersi, termasuk approval tanpa receipt, replay, filter tanggal, deteksi receipt yang diubah, serta riwayat yang tetap tampil tanpa cakupan snapshot. Chrome memeriksa hasil desktop dan seluler dengan konfirmasi sintetis khusus tes. Tidak ada request ke SAP atau API pembayaran. [Bukti visual](evidence/payment-api-history/2026-12-30/results.json)
+
+## 30 Desember 2026 · Temuan IP/OP dari sumber FAROS dan batas pengiriman API
+
+Tab IP/OP dan pintasan Temuan membaca snapshot FAROS pada sumber berizin. Draft, review, dan approval lokal terbuka pada sumber tersebut jika tabel usulan tersedia. Pemeriksaan CompanyDB dummy `Z` dipindahkan ke rute internal pengiriman, memakai sumber SAP yang terpetakan ke rekening usulan. Rute menolak sumber yang tidak diizinkan dan menahan pengiriman sampai konektor tersedia. Migrasi diuji pada MySQL QA. Database FAROS operasional, CompanyDB SAP, dan konfigurasi API tidak diubah. [Alur pembayaran](business-process/payment-workflow.md#usulan-ipop-dari-temuan)
+
+MySQL QA lulus 96 tes dan 496 asersi, termasuk temuan ketika tabel usulan belum tersedia, approval lokal pada sumber non-`Z`, penolakan submit non-`Z`, serta pemeriksaan status pada sumber `Z`. Chrome memeriksa daftar temuan dan status approval menggunakan respons QA sintetis di desktop dan seluler. [Bukti visual](evidence/invoice-bank-ipop-findings/2026-12-30/results.json)
+
+## 30 Desember 2026 · Tab IP/OP Otomatis pada Rekonsiliasi AR/AP - Bank
+
+Tab baru berada di samping **Invoice & Bank**. Saat CompanyDB SAP dummy belum diaktifkan, tab menampilkan status aktivasi. Saat sumber tersedia, pemilih rekening mengikuti izin dan sumber global, serta mempertahankan rekening ketika periode header diganti. Pembuatan usulan, review, dan approval memakai workflow yang sama seperti pintasan Temuan. Perubahan mencakup navigasi workspace, tampilan usulan dan pengalihan setelah aksi. Rollback cukup mengembalikan perubahan source tab. Tidak ada migrasi atau perubahan konfigurasi operasional.
+
+MySQL QA lulus 63 tes dan 297 asersi. Chrome memeriksa tampilan aktif dan nonaktif pada 1366 dan 390 piksel dengan respons QA dan aset lokal. [Bukti visual](evidence/invoice-bank-ipop-tab/2026-12-30/results.json)
+
+## 30 Desember 2026 · Usulan IP/OP dari Temuan
+
+Menu Temuan menyediakan usulan IP dan OP dari relasi mutasi, JE, dan invoice A/R atau A/P yang terverifikasi. Satu usulan memakai satu rekening. Jumlah alokasi dari satu atau beberapa mutasi harus tepat menutup outstanding satu invoice. Pembuat, reviewer, dan approver adalah pengguna berbeda. Bukti dan saldo diperiksa kembali sebelum review dan approval. Perubahan status tercatat pada audit `payment.z_proposal_changed`. Status akhir adalah **Disetujui di FAROS**. [Panduan dan relasi tabel](business-process/payment-workflow.md#usulan-ipop-dari-temuan)
+
+Controller, layanan rekonsiliasi, Blade dan rute baru mengikuti pemetaan company dan sumber SAP yang sudah ada. Fitur dinonaktifkan secara bawaan dan hanya tersedia untuk daftar CompanyDB `Z` yang ditetapkan secara eksplisit. Migrasi aditif membuat tabel usulan dan klaim pada MySQL FAROS. Migrasi diterapkan di QA saja. Penonaktifan flag mempertahankan histori. Eskalasi ke pengiriman API membutuhkan kontrak dan persetujuan tahap berikutnya.
+
+Pemeriksaan akhir lulus 52 tes dengan 332 asersi melalui MySQL QA, serta Pint dan pemeriksaan rute. Ini mencakup pembentukan IP/OP, isolasi dua company dummy, pencegahan penggunaan alokasi ganda, dan saldo yang berubah saat approval. Chrome memeriksa render respons QA desktop dan seluler memakai data sintetis, aset lokal, dan skrip halaman dinonaktifkan. CompanyDB SAP `Z` milik pengguna dan integrasi pengiriman belum diuji. [Bukti visual](evidence/z-payment-proposals/2026-12-30/results.json)
+
+## 30 Desember 2026 · Pemeriksaan ulang pasangan rekening SMA
+
+Pemeriksaan baca saja pada rekening SMA yang dilaporkan menemukan 109 mutasi dan 109 reservasi aktif. Snapshot sampai 30 Desember membuktikan 105 pasangan otomatis. Bank-to-GL juga membawa empat alokasi langsung yang selesai setelah bukti mutasi dan baris jurnal pada kasus terautentikasi cocok dengan publikasi terpilih. Hasil pembacaan menunjukkan 109 Matched, 0 Perlu Review, dan 109 dari 109 mutasi berpasangan di Bank-to-GL. Uji perubahan bukti memastikan pasangan lama tidak dipakai bila baris jurnal dikoreksi.
+
+Arsip pembukaan GL pada publikasi terpilih belum dapat diverifikasi. Bank-to-GL tetap menampilkan arus kas dan pasangan yang buktinya sah. Saldo awal GL, saldo akhir GL, dan selisih saldo akhir tetap belum terbukti. Pemeriksaan saldo penuh di luar jalur tampilan tetap menolak arsip yang tidak valid.
+
+Server web Laravel pada alamat LAN port 8001 kembali melayani halaman masuk dengan HTTP 200. MySQL QA lulus 38 tes dan 291 asersi. Pemeriksaan data operasional memakai transaksi basis data READ ONLY dan tidak mengantrekan matching atau sync. Perubahan mencakup BankGlAnalysis, BankReconciliation, indikator bukti GL dan tes terkait. Tidak ada migrasi. Rollback cukup mengembalikan delta source pekerjaan ini.
+
 ## 30 Desember 2026 · Pasangan bank saat snapshot diperbarui
 
 Matching, filter status, tautan dari jurnal dan Bank-to-GL menampilkan kembali pasangan otomatis yang masih memiliki bukti sah ketika snapshot diperluas. FAROS memeriksa mutasi approved, rekening dan sumber, bukti jurnal dan dokumen terkait, serta reservasi asli. Koreksi bukti mengubah tampilan pasangan terkait menjadi **Perlu Review**. Pada pasangan grup, rincian jurnal dan pembayaran diperiksa untuk seluruh grup, termasuk ketika total tetap sama. Pembacaan mempertahankan identitas hasil dan reservasi lama tanpa membuat run atau kandidat.

@@ -45,6 +45,24 @@ class BankDirectAllocationTest extends TestCase
             ]];
     }
 
+    public function test_bank_to_gl_retains_a_direct_allocation_across_an_unchanged_snapshot_extension(): void
+    {
+        $case = app(ReconciliationWorkflow::class)->createBank($this->maker, $this->input(), completeMatching: true);
+        $reservation = BankAllocationReservation::where('reconciliation_case_id', $case->id)->sole();
+        $analysis = app(BankGlAnalysis::class);
+        $expanded = $this->snapshot($this->objects, '2026-10-31', '2026-11-30');
+        $pairs = $analysis->read($this->maker, $this->account, $expanded->id, '2026-11-30');
+        $this->assertSame(1, $pairs['paired_bank_count']);
+        $this->assertContains('allocated', array_column($pairs['trace']['rows'], 'status'));
+
+        $this->objects['JournalEntries'][1]['Reference'] = 'Corrected journal reference';
+        $corrected = $this->snapshot($this->objects, '2026-10-31', '2026-11-30');
+        $pairs = $analysis->read($this->maker, $this->account, $corrected->id, '2026-11-30');
+        $this->assertSame(0, $pairs['paired_bank_count']);
+        $this->assertSame('matched', $case->fresh()->status);
+        $this->assertSame($reservation->content_hash, $reservation->fresh()->content_hash);
+    }
+
     public function test_http_save_completes_matching_without_approval_binding_and_is_idempotent(): void
     {
         $this->assertFalse(app(AccessControl::class)->allows($this->maker, 'bank.match.approve', $this->company->id));
