@@ -25,7 +25,12 @@ class BankMatchingState
     {
         return isset($context['snapshot']) && ($run->sap_snapshot_id === $context['snapshot']->id
             || app(PublicationIdentity::class)->same(\App\Models\SapSnapshot::findOrFail($run->sap_snapshot_id), $context['snapshot']))
-            && $run->source_version === ($context['source']->version ?? null)
+            && $this->compatiblePolicy($run, $context, $reference);
+    }
+
+    public function compatiblePolicy(BankMatchingRun $run, array $context, ?array $reference): bool
+    {
+        return $run->source_version === ($context['source']->version ?? null)
             && in_array($run->policy['engine_version'] ?? null, self::RECORDED_ENGINES, true)
             && app(BankReferenceException::class)->same($run->policy['reference_exception'] ?? null, $reference);
     }

@@ -26,14 +26,14 @@ class BankMatchingWorkbench
     public function data(User $actor, BankAccount $account, string $snapshotId, string $cutoff, $transactions, $selected, bool $all = false, ?string $glKey = null): array
     {
         // State and its latest immutable proof must belong to one read view while the worker advances.
-        return \Illuminate\Support\Facades\DB::transaction(fn () => $this->build($actor, $account, $snapshotId, $cutoff, $transactions, $selected, $all, $glKey), 3);
+        return app(BankDisplayReadScope::class)->run(fn () => $this->build($actor, $account, $snapshotId, $cutoff, $transactions, $selected, $all, $glKey));
     }
 
     private function build(User $actor, BankAccount $account, string $snapshotId, string $cutoff, $transactions, $selected, bool $all, ?string $glKey): array
     {
         app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
         $context = app(SnapshotEvidence::class)->publishedContext($snapshotId, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
-        app(BankReconciliation::class)->account($account->id, $context);
+        $account = app(BankReconciliation::class)->account($account->id, $context);
         $referenceException = app(BankReferenceException::class)->current();
         $matchingState = app(BankMatchingState::class);
         $visible = collect($transactions->items());
@@ -65,11 +65,12 @@ class BankMatchingWorkbench
             app(ReconciliationWorkflow::class)->integrity($case);
         }
         $groupLabels = app(BankMatchingGroupLabels::class)->read($account, $visible->pluck('id')->all());
+        $retained = app(BankMatchedContinuity::class)->retained($account, $context, $cutoff, $referenceException, $states);
         $labels = [];
         foreach ($visible as $tx) {
             $state = $states->get($tx->id); $result = $state ? $results->get($state->bank_match_result_id) : null;
             $run = $result ? $runs->get($result->bank_matching_run_id) : null;
-            $stale = $run && (!$matchingState->usesEvidence($run, $context, $referenceException)
+            $stale = $run && ! isset($retained[$tx->id]) && (!$matchingState->usesEvidence($run, $context, $referenceException)
                 || ($result->reason_code === 'GROUP_EXACT_PROVISIONAL' && $run->status !== 'completed'));
             $manualChoice = $cases->get($state?->reconciliation_case_id);
             if ($state?->match_origin === 'MANUAL' && isset($manualChoice->payload['manual_allocations'])
@@ -109,7 +110,7 @@ class BankMatchingWorkbench
         $manualAllocationCase = isset($selectedCase->payload['manual_allocations']);
         $result = $state ? $results->get($state->bank_match_result_id) : null;
         $resultRun = $result ? $runs->get($result->bank_matching_run_id) : null;
-        $evidenceCutoff = $resultRun?->cutoff ?? $cutoff;
+        $evidenceCutoff = isset($retained[$selected?->id]) ? $cutoff : ($resultRun?->cutoff ?? $cutoff);
         $resultPayload = $result ? $payloads[$result->id] : null;
         $scoreWeights = $result ? $runs->get($result->bank_matching_run_id)->policy['weights'] : [];
         $groupForGl = $glKey && in_array($glKey, array_column($resultPayload['group']['allocations'] ?? [], 'gl_key'), true)
@@ -121,7 +122,7 @@ class BankMatchingWorkbench
         $cardEvidence = [];
         foreach ($candidates as $candidate) {
             if (($resultPayload['candidate_hashes'][$candidate->id] ?? null) !== $candidate->content_hash || ! hash_equals($candidate->content_hash, app(MatchingEvidence::class)->hash($candidate->payload))) { throw new DomainException('BANK_MATCH_CANDIDATE_INTEGRITY'); }
-            if ($selected && ! ($labels[$selected->id]['stale'] ?? true)) {
+            if ($selected && ! isset($retained[$selected->id]) && ! ($labels[$selected->id]['stale'] ?? true)) {
                 $match = app(CreditCardBankEvidence::class)->find($actor, $account, $selected, $candidate->payload, $context['source']->version);
                 if ($match) {
                     $cardEvidence[$candidate->id] = $match;
@@ -205,7 +206,7 @@ class BankMatchingWorkbench
             }
         }
         $manualAllowed = $state && $result && ! $state->reconciliation_case_id && ! in_array($state->workflow_status, ['ON_HOLD', 'RETURNED', 'REJECTED', 'FINALIZED'], true) && ! ($labels[$selected->id]['stale'] ?? true) && app(AccessControl::class)->allows($actor, 'bank.match.create', $account->company_id);
-        $acceptAllowed = $manualAllowed && in_array($result->reason_code, ['UNIQUE_EXACT_PROVISIONAL', 'GROUP_EXACT_PROVISIONAL'], true)
+        $acceptAllowed = $manualAllowed && ! isset($retained[$selected?->id]) && in_array($result->reason_code, ['UNIQUE_EXACT_PROVISIONAL', 'GROUP_EXACT_PROVISIONAL'], true)
             && ($glKey === null || $groupForGl || ($resultPayload['selected_economic_key'] ?? null) === $account->sap_data_source_id.':'.$glKey);
         $access = app(AccessControl::class);
         $dismissAllowed = $result && ! $state->reconciliation_case_id && ! in_array($state->workflow_status, ['ON_HOLD', 'FINALIZED'], true)

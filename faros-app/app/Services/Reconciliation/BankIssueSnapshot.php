@@ -44,10 +44,13 @@ class BankIssueSnapshot
         }
     }
 
-    public function read(BankAccount $account, SapSnapshot $snapshot, string $cutoff, bool $defer = false): array
+    public function read(BankAccount $account, SapSnapshot $snapshot, string $cutoff, bool $defer = false, bool $current = true): array
     {
         $reader = app(SnapshotEvidence::class);
-        $context = $reader->publishedContext($snapshot->id, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+        $objects = ['JournalEntries', 'ChartOfAccounts'];
+        $context = $current
+            ? $reader->publishedContext($snapshot->id, $objects, $cutoff)
+            : $reader->historicalContext($snapshot->id, $objects, $cutoff);
         $mapped = app(BankReconciliation::class)->account($account->id, $context);
         $hash = app(MatchingEvidence::class);
         $publication = $hash->hash([
@@ -100,7 +103,7 @@ class BankIssueSnapshot
             throw new DomainException(BankDocumentIssues::EVIDENCE_PENDING);
         }
 
-        $verified = $reader->readBank($snapshot->id, $mapped->id, $cutoff);
+        $verified = $reader->readBank($snapshot->id, $mapped->id, $cutoff, current: $current);
         $json = json_encode([
             'scope' => $scope,
             'objects' => $verified['objects'],

@@ -11,6 +11,7 @@ use App\Models\SapSnapshot;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
 use App\Services\Reconciliation\BankIssueSettlement;
+use App\Services\Reconciliation\BankMatchedContinuity;
 use App\Services\Reconciliation\BankMatchingState;
 use App\Services\Reconciliation\BankReconciliation;
 use App\Services\Reconciliation\BankReferenceException;
@@ -418,23 +419,43 @@ class BankReconciliationController extends Controller
         }
         $workbenchService = app(\App\Services\Reconciliation\BankMatchingWorkbench::class);
         $matchingState = app(BankMatchingState::class);
-        $evidenceRuns = ($glKey !== null || ! empty($f['matching_status'])) && $account && $snapshot
-            ? $matchingState->evidenceRuns($account, $snapshot->id, (int) SapDataSource::whereKey($account->sap_data_source_id)->value('version'), app(BankReferenceException::class)->current())
-            : \App\Models\BankMatchingRun::whereRaw('1 = 0');
+        $status = $f['matching_status'] ?? null;
         if ($glKey !== null) {
             abort_unless($tab === 'Matching' && $account && $snapshot && config('v2.matching_workbench') && config('v2.matching'), 404);
-            $transactionQuery->whereIn('id', $workbenchService->bankCandidatesForGl($account, $evidenceRuns, $glKey));
+        }
+        $reference = ($glKey !== null || $status !== null) && $account && $snapshot ? app(BankReferenceException::class)->current() : null;
+        $evidenceRuns = ($glKey !== null || $status !== null) && $account && $snapshot
+            ? $matchingState->evidenceRuns($account, $snapshot->id, (int) SapDataSource::whereKey($account->sap_data_source_id)->value('version'), $reference)
+            : \App\Models\BankMatchingRun::whereRaw('1 = 0');
+        $retained = [];
+        if (($glKey !== null || in_array($status, ['MATCHED', 'NEEDS_REVIEW'], true)) && $account && $snapshot) {
+            try {
+                $publication = app(SnapshotEvidence::class)->publishedContext($snapshot->id, ['JournalEntries', 'ChartOfAccounts'], $cutoff);
+                $mapped = app(BankReconciliation::class)->account($account->id, $publication);
+                $continuityScope = clone $transactionQuery;
+                if ($glKey !== null) {
+                    $continuityScope->whereIn('id', \App\Models\BankAllocationReservation::select('bank_transaction_id')
+                        ->where('bank_account_id', $account->id)->where('gl_key', $glKey)->where('state', 'ACTIVE'));
+                }
+                $retained = app(BankMatchedContinuity::class)->inScope($mapped, $publication, $cutoff, $reference, $continuityScope);
+            } catch (DomainException $error) {
+                if (! in_array($error->getMessage(), ['RECON_SNAPSHOT_STALE', 'RECON_SOURCE_OR_CUTOFF', 'RECON_OBJECT_COVERAGE_MISSING'], true)) {
+                    throw $error;
+                }
+            }
+        }
+        if ($glKey !== null) {
+            $transactionQuery->where(fn ($query) => $query->whereIn('id', $workbenchService->bankCandidatesForGl($account, $evidenceRuns, $glKey))->orWhereIn('id', $retained));
         }
         $transactionScope = clone $transactionQuery;
-        if (! empty($f['matching_status'])) {
-            $status = $f['matching_status'];
+        if ($status !== null) {
             $matching = \App\Models\BankMatchCurrent::select('bank_transaction_id');
             $freshResults = $matchingState->evidenceResults($evidenceRuns);
             if ($status === 'NEEDS_REVIEW') {
-                $matching->where('workflow_status', '!=', 'ON_HOLD')->where(fn ($q) => $q->whereIn('matching_status', ['NEEDS_REVIEW', 'AMBIGUOUS', 'DISCREPANCY'])->orWhere(fn ($old) => $old->where('workflow_status', '!=', 'FINALIZED')->whereNotNull('bank_match_result_id')->whereNotIn('bank_match_result_id', $freshResults)));
+                $matching->where('workflow_status', '!=', 'ON_HOLD')->whereNotIn('bank_transaction_id', $retained)->where(fn ($q) => $q->whereIn('matching_status', ['NEEDS_REVIEW', 'AMBIGUOUS', 'DISCREPANCY'])->orWhere(fn ($old) => $old->where('workflow_status', '!=', 'FINALIZED')->whereNotNull('bank_match_result_id')->whereNotIn('bank_match_result_id', $freshResults)));
             }
             elseif ($status === 'ON_HOLD') { $matching->where('workflow_status', 'ON_HOLD'); }
-            else { $matching->where('matching_status', $status)->where('workflow_status', '!=', 'ON_HOLD')->where(fn ($q) => $q->where('workflow_status', 'FINALIZED')->orWhereNull('bank_match_result_id')->orWhereIn('bank_match_result_id', $freshResults)); }
+            else { $matching->where('matching_status', $status)->where('workflow_status', '!=', 'ON_HOLD')->where(fn ($q) => $q->where('workflow_status', 'FINALIZED')->orWhereNull('bank_match_result_id')->orWhereIn('bank_match_result_id', $freshResults)->orWhereIn('bank_transaction_id', $retained)); }
             if ($status === 'UNMATCHED') { $transactionQuery->where(fn ($q) => $q->whereIn('id', $matching)->orWhereNotIn('id', \App\Models\BankMatchCurrent::select('bank_transaction_id'))); }
             else { $transactionQuery->whereIn('id', $matching); }
         }

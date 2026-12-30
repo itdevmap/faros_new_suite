@@ -2,6 +2,14 @@
 
 Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsip](archive/legacy/handover-log.md).
 
+## 30 Desember 2026 · Pasangan bank saat snapshot diperbarui
+
+Matching, filter status, tautan dari jurnal dan Bank-to-GL menampilkan kembali pasangan otomatis yang masih memiliki bukti sah ketika snapshot diperluas. FAROS memeriksa mutasi approved, rekening dan sumber, bukti jurnal dan dokumen terkait, serta reservasi asli. Koreksi bukti mengubah tampilan pasangan terkait menjadi **Perlu Review**. Pada pasangan grup, rincian jurnal dan pembayaran diperiksa untuk seluruh grup, termasuk ketika total tetap sama. Pembacaan mempertahankan identitas hasil dan reservasi lama tanpa membuat run atau kandidat.
+
+Pada salinan terisolasi yang memuat isi commit ini, MySQL QA lulus 49 tes dan 349 asersi. Pada worktree gabungan, pengujian terarah lulus 52 tes dan 384 asersi. Uji HTTP memakai pemilihan otomatis snapshot terbaru, pemuatan bertahap, filter, dan tautan jurnal. Chrome 1366 × 900 menampilkan kedua lock lama saat rentang 1–22 diperluas menjadi 1–30. Render memakai data sintetis dan aset lokal dengan skrip dinonaktifkan. Pengujian kompatibilitas yang lebih luas masih memiliki dua kegagalan pada `BankPartnerAutomaticMatchingTest`, terkait ekspektasi hitungan progres rerun dan respons GET halaman awal. [Bukti visual](evidence/bank-matched-continuity/2026-12-30/results.json).
+
+Perubahan ada di BankMatchedContinuity, BankIssueSnapshot, BankMatchingState, BankMatchingWorkbench, BankWorkspaceSummary, BankGlAnalysis dan BankReconciliationController. Tidak ada migrasi atau pemrosesan ulang data operasional. Pemulihan versi cukup mengembalikan perubahan source ini.
+
 Path ini dipertahankan untuk tautan atau tooling lama.
 
 ## 30 Desember 2026 · Tampilan Koneksi SAP & Sync

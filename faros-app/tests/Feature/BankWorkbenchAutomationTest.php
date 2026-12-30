@@ -105,6 +105,7 @@ class BankWorkbenchAutomationTest extends TestCase
 
     public function test_narrowing_the_header_range_preserves_matched_status_and_bank_gl_pairs(): void
     {
+        config(['v2.bank_async_display' => false]);
         $run = $this->runAutomation();
         $tx = $this->tx[0];
         $saved = BankMatchCurrent::findOrFail($tx->id);
@@ -121,7 +122,7 @@ class BankWorkbenchAutomationTest extends TestCase
                 'snapshot_id' => $run->sap_snapshot_id, 'period_mode' => 'range', 'action' => 'apply',
                 'from' => '2026-11-01', 'to' => '2026-11-01',
             ])->assertRedirect();
-            $page = $this->get($period->headers->get('Location'))->assertOk()
+            $page = $this->getJson($period->headers->get('Location'))->assertOk()
                 ->assertViewHas('snapshot', fn ($snapshot) => $snapshot->id === $run->sap_snapshot_id);
             if ($tab === 'Matching') {
                 $counts = $page->viewData('bankSummary')['counts'];
@@ -142,54 +143,56 @@ class BankWorkbenchAutomationTest extends TestCase
         }
 
         $period = ['period_start' => '2026-11-01', 'period_end' => '2026-11-01'];
-        $this->get($this->url($period + ['matching_status' => 'MATCHED']))->assertOk()
+        $this->getJson($this->url($period + ['matching_status' => 'MATCHED']))->assertOk()
             ->assertViewHas('transactions', fn ($rows) => $rows->pluck('id')->all() === [$tx->id]);
-        $this->get($this->url($period + ['matching_status' => 'NEEDS_REVIEW']))->assertOk()
+        $this->getJson($this->url($period + ['matching_status' => 'NEEDS_REVIEW']))->assertOk()
             ->assertViewHas('transactions', fn ($rows) => $rows->total() === 0);
-        $this->get($this->url($period + ['gl_key' => '2:0']))->assertOk()
+        $this->getJson($this->url($period + ['gl_key' => '2:0']))->assertOk()
             ->assertViewHas('transactions', fn ($rows) => $rows->pluck('id')->all() === [$tx->id]);
-        $this->get($this->url($period + ['snapshot_id' => $coveringSnapshot->id]))->assertOk()
-            ->assertSee('data-auto-need-request="1"', false)->assertSee('Rekomendasi tersimpan perlu diperbarui')
-            ->assertViewHas('bankSummary', fn ($summary) => $summary['counts']['review'] === 1);
+        $this->getJson($this->url($period + ['snapshot_id' => $coveringSnapshot->id]))->assertOk()
+            ->assertSee('data-auto-need-request="0"', false)->assertDontSee('Rekomendasi tersimpan perlu diperbarui')
+            ->assertViewHas('bankSummary', fn ($summary) => $summary['counts']['matched'] === 1 && $summary['counts']['review'] === 0);
         $this->assertSame($saved->content_hash, $saved->fresh()->content_hash);
         $this->assertSame(1, BankMatchingRun::where('bank_account_id', $this->account->id)->count());
 
         app(BankMatchingAutomation::class)->finalize($run->id);
-        $this->get($this->url($period + ['tab' => 'Bank-to-GL']))->assertOk()
+        $this->getJson($this->url($period + ['tab' => 'Bank-to-GL']))->assertOk()
             ->assertViewHas('bankGlAnalysis', fn ($analysis) => array_column($analysis['trace']['rows'], 'status') === ['allocated']);
         if ($directory = getenv('FAROS_BANK_PERIOD_VISUAL_DIR')) {
-            $completed = $this->get($this->url($period))->assertOk();
+            $completed = $this->getJson($this->url($period))->assertOk();
             file_put_contents($directory.'/matching.html', $completed->getContent());
         }
     }
 
     public function test_bank_gl_pairs_only_journals_inside_the_displayed_period(): void
     {
+        config(['v2.bank_async_display' => false]);
         $this->objects['JournalEntries'][1]['ReferenceDate'] = '2026-11-02';
         $this->objects['IncomingPayments'][0]['DocDate'] = '2026-11-02';
         $this->sap = $this->snapshot($this->objects, '2026-10-20', '2026-11-02');
         $this->runAutomation();
         $period = ['period_start' => '2026-11-01', 'period_end' => '2026-11-01'];
-        $this->actingAs($this->maker)->get($this->url($period))->assertOk()
+        $this->actingAs($this->maker)->getJson($this->url($period))->assertOk()
             ->assertViewHas('workbench', fn ($workbench) => $workbench['labels'][$this->tx[0]->id]['code'] === 'MATCHED')
             ->assertSee('data-auto-need-request="0"', false);
-        $this->get($this->url($period + ['tab' => 'Bank-to-GL']))->assertOk()
+        $this->getJson($this->url($period + ['tab' => 'Bank-to-GL']))->assertOk()
             ->assertViewHas('bankGlAnalysis', fn ($analysis) => $analysis['paired_bank_count'] === 0
                 && array_column($analysis['trace']['rows'], 'status') === ['bank_only']);
-        $this->get($this->url(['tab' => 'Bank-to-GL']))->assertOk()
+        $this->getJson($this->url(['tab' => 'Bank-to-GL']))->assertOk()
             ->assertViewHas('bankGlAnalysis', fn ($analysis) => $analysis['paired_bank_count'] === 2);
     }
 
     public function test_bank_gl_rechecks_matching_policy_when_returning_to_the_same_period(): void
     {
+        config(['v2.bank_async_display' => false]);
         $this->runAutomation();
         $url = $this->url(['tab' => 'Bank-to-GL', 'period_start' => '2026-11-01', 'period_end' => '2026-11-02']);
-        $this->actingAs($this->maker)->get($url)->assertOk()
+        $this->actingAs($this->maker)->getJson($url)->assertOk()
             ->assertViewHas('bankGlAnalysis', fn ($analysis) => $analysis['paired_bank_count'] === 2);
 
         app(\App\Services\Reconciliation\BankReferenceException::class)->configure($this->maker, true);
 
-        $this->get($url)->assertOk()->assertViewHas('bankGlAnalysis', fn ($analysis) =>
+        $this->getJson($url)->assertOk()->assertViewHas('bankGlAnalysis', fn ($analysis) =>
             $analysis['paired_bank_count'] === 0 && $analysis['matching_reasons'] === ['STALE_ANALYSIS' => 2]);
     }
 

@@ -7,7 +7,6 @@ use App\Services\AccessControl;
 use App\Support\Decimal as D;
 use Carbon\CarbonImmutable as C;
 use DomainException;
-use Illuminate\Support\Facades\DB;
 
 /** Read-only, exclusive workbench status totals; never supplies financial approval inputs. */
 class BankWorkspaceSummary
@@ -16,9 +15,9 @@ class BankWorkspaceSummary
     {
         if (! $account) { return $this->empty(true); }
         app(AccessControl::class)->authorize($actor, 'bank.match.view', $account->company_id);
-        return DB::transaction(function () use ($actor, $account, $snapshot, $cutoff, $statementId, $deferBuild, $deferOtherAccounts, $periodStart) {
+        return app(BankDisplayReadScope::class)->run(function () use ($actor, $account, $snapshot, $cutoff, $statementId, $deferBuild, $deferOtherAccounts, $periodStart) {
             $context = $snapshot ? app(SnapshotEvidence::class)->publishedContext($snapshot->id, ['JournalEntries', 'ChartOfAccounts'], $cutoff) : null;
-            if ($context) { app(BankReconciliation::class)->account($account->id, $context); }
+            if ($context) { $account = app(BankReconciliation::class)->account($account->id, $context); }
             $reference = app(BankReferenceException::class)->current();
             $matchingState = app(BankMatchingState::class);
             $transactions = BankTransaction::where('company_id', $account->company_id)->where('bank_account_id', $account->id)->where('environment', $account->environment)->where('transaction_date', '<=', $cutoff)->when($snapshot, fn ($q) => $q->where('transaction_date', '>=', $snapshot->period_start));
@@ -31,6 +30,7 @@ class BankWorkspaceSummary
             foreach ($states->orderBy('bank_transaction_id')->cursor()->chunk(250) as $chunk) {
                 $chunk = $chunk->collect();
                 $matchingState->verifyMany($chunk);
+                $retained = app(BankMatchedContinuity::class)->retained($account, $context, $cutoff, $reference, $chunk);
                 $results = BankMatchResult::whereIn('id', $chunk->pluck('bank_match_result_id')->filter())->get(['id', 'bank_matching_run_id', 'reason_code'])->keyBy('id');
                 $runs = BankMatchingRun::whereIn('id', $results->pluck('bank_matching_run_id')->unique())->get()->keyBy('id');
                 foreach ($runs as $run) { app(SmartBankMatching::class)->runIntegrity($run); }
@@ -43,7 +43,7 @@ class BankWorkspaceSummary
                         $run = $result ? $runs->get($result->bank_matching_run_id) : null;
                         if (! $run || $run->company_id !== $account->company_id || $run->sap_data_source_id !== $account->sap_data_source_id || $run->bank_account_id !== $account->id || $run->environment !== $account->environment) { throw new DomainException('BANK_MATCH_STATE_INTEGRITY'); }
                     }
-                    $stale = $run && (! $matchingState->usesEvidence($run, $context, $reference)
+                    $stale = $run && ! isset($retained[$state->bank_transaction_id]) && (! $matchingState->usesEvidence($run, $context, $reference)
                         || ($result->reason_code === 'GROUP_EXACT_PROVISIONAL' && $run->status !== 'completed'));
                     $review = in_array($state->workflow_status, ['ON_HOLD', 'RETURNED', 'REJECTED'], true) || ($stale && $state->workflow_status !== 'FINALIZED');
                     if (! $review && $state->matching_status === 'MATCHED') {

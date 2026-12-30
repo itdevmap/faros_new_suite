@@ -24,7 +24,7 @@ class BankGlAnalysis
         $analysis=$scope->run(function()use($scope,$actor,$account,$snapshotId,$cutoff,$statementId,$pages,$deferBuild,$periodStart,$visible,$exportTrace,&$preparedAt,&$refreshing){
             $engine=app(BankReconciliation::class);
             $context=app(SnapshotEvidence::class)->publishedContext($snapshotId,['JournalEntries','ChartOfAccounts'],$cutoff);
-            $engine->account($account->id,$context);
+            $account=$engine->account($account->id,$context);
             $start=app(SapActivityWindow::class)->start($context);
             $query = ApprovedStatementSnapshot::where('company_id', $account->company_id)->where('bank_account_id', $account->id)
                 ->where('environment', $account->environment)->where('currency_code', $account->currency_code);
@@ -68,7 +68,7 @@ class BankGlAnalysis
             $bankAllocation=$this->allocation($bank,$bankUsed,'id');$glAllocation=$this->allocation($lines,$glUsed,'key');
             $daily=$movement['days'];unset($movement['days']);
             $offsets=$this->offsets($lines,$glUsed);
-            $matching=$this->matchingReasons($account,$context,array_column($bankAllocation['open'],'id'),includeGroupReviews:true);
+            $matching=$this->matchingReasons($account,$context,array_column($bankAllocation['open'],'id'),includeGroupReviews:true,displayCutoff:$cutoff);
             $finalRows = $bankEvidence['rows']->where('sap_data_source_id', $account->sap_data_source_id)->where('currency_code', $account->currency_code);
             $recorded = $this->caseAllocations($account, $snapshotId, $bankAllocation['open'], $glAllocation['open']);
             $pairs = $this->pairs($bank, $lines, $finalRows, $bankAllocation['open'], $glAllocation['open'], $matching['provisional'], $recorded);
@@ -119,8 +119,8 @@ class BankGlAnalysis
         return $out;
     }
 
-    /** Display matching evidence from the same account and SAP snapshot. */
-    public function matchingReasons(BankAccount $account,array $context,array $ids,?string $latestEvidenceCutoff=null,bool $includeConstraints=true,bool $includeGroupReviews=false):array
+    /** Display recorded pairs verified against the selected publication. */
+    public function matchingReasons(BankAccount $account,array $context,array $ids,?string $latestEvidenceCutoff=null,bool $includeConstraints=true,bool $includeGroupReviews=false,?string $displayCutoff=null):array
     {
         if(!$ids)return ['reasons'=>[],'constraints'=>[],'provisional'=>[],'group_reviews'=>[]];
         $states=\App\Models\BankMatchCurrent::whereIn('bank_transaction_id',$ids)->get()->keyBy('bank_transaction_id');
@@ -132,12 +132,13 @@ class BankGlAnalysis
         $runs=\App\Models\BankMatchingRun::whereIn('id',$results->pluck('bank_matching_run_id')->unique())->get()->keyBy('id');
         $engine=app(SmartBankMatching::class);foreach($runs as $run)$engine->runIntegrity($run);
         $reference=app(BankReferenceException::class)->current();$out=$constraints=$provisionalResults=$reviewCandidateHashes=$groupResults=$groupReviews=[];
+        $retained = app(BankMatchedContinuity::class)->retained($account, $context, $displayCutoff ?? $latestEvidenceCutoff ?? $context['snapshot']->period_end, $reference, $states);
         foreach($ids as $id){$state=$states->get($id);$result=$state?$results->get($state->bank_match_result_id):null;$reason='NOT_ANALYZED';
             if($state&&($state->company_id!==$account->company_id||$state->sap_data_source_id!==$account->sap_data_source_id||$state->bank_account_id!==$account->id||$state->environment!==$account->environment))throw new DomainException('BANK_MATCH_STATE_INTEGRITY');
             if($result){$p=$engine->resultIntegrity($result,$resultEvents->get($result->id));$run=$runs->get($result->bank_matching_run_id);
                 if(!$run||$result->bank_transaction_id!==$id||$run->company_id!==$account->company_id||$run->sap_data_source_id!==$account->sap_data_source_id||$run->environment!==$account->environment||$run->bank_account_id!==$account->id)throw new DomainException('BANK_MATCH_RESULT_INTEGRITY');
                 $reason=$p['reason_code'];
-                if (! $matchingState->usesEvidence($run, $context, $reference)
+                if ((! isset($retained[$id]) && ! $matchingState->usesEvidence($run, $context, $reference))
                     || ($latestEvidenceCutoff !== null && $run->cutoff > $latestEvidenceCutoff)
                     || ($reason === 'GROUP_EXACT_PROVISIONAL' && $run->status !== 'completed')) {
                     $reason = 'STALE_ANALYSIS';

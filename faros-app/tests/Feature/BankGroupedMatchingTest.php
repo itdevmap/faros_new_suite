@@ -82,6 +82,23 @@ class BankGroupedMatchingTest extends TestCase
         $this->assertSame(0, BankAllocation::where('sap_data_source_id', $this->source->id)->count());
     }
 
+    public function test_snapshot_extension_preserves_a_group_only_while_all_its_evidence_matches(): void
+    {
+        $this->objects['JournalEntries'][1] = $this->journal(2, '2026-11-01', 'Terima transfer RSUD Dolopo', 'RECEIPT', ['80000', '120000'], true);
+        $this->runMatching();
+        $analysis = app(BankGlAnalysis::class);
+        $expanded = $this->snapshot($this->objects, '2026-10-20', '2026-11-30');
+        $gl = $analysis->read($this->maker, $this->account, $expanded->id, '2026-11-30');
+        $this->assertCount(2, collect($gl['pair_groups']['rows'])->firstWhere('journal', '2')['members']);
+
+        $this->objects['JournalEntries'][1]['JournalEntryLines'][1]['Credit'] = '90000';
+        $this->objects['JournalEntries'][1]['JournalEntryLines'][2]['Credit'] = '110000';
+        $changed = $this->snapshot($this->objects, '2026-10-20', '2026-11-30');
+        $gl = $analysis->read($this->maker, $this->account, $changed->id, '2026-11-30');
+        $this->assertNull(collect($gl['pair_groups']['rows'])->firstWhere('journal', '2'));
+        $this->assertSame(2, $this->reservations()->where('gl_key', '2:0')->count());
+    }
+
     public function test_receipt_components_without_bank_reference_remain_one_advisory_group(): void
     {
         $this->objects['JournalEntries'][1] = array_replace(
