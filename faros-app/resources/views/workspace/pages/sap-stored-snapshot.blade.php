@@ -8,14 +8,17 @@
             $snapshot = $storedResult['snapshot'];
             $rows = $storedResult['rows'];
             $coa = $storedResult['object'] === 'ChartOfAccounts';
+            $captured = \Carbon\CarbonImmutable::parse($snapshot->captured_at, 'UTC')->timezone('Asia/Jakarta');
         @endphp
         <div class="sap-stored-result" data-sap-stored-result>
-            <p class="control-caption">
-                <strong>Snapshot tersimpan</strong> ·
-                {{ $snapshot->period_start }} – {{ $snapshot->period_end }}
-                · Diambil {{ \Carbon\CarbonImmutable::parse($snapshot->captured_at, 'UTC')->timezone('Asia/Jakarta')->format('d M Y H:i') }} WIB
-                · {{ substr($snapshot->id, 0, 8) }}
-            </p>
+            <header class="sap-snapshot-heading">
+                <span class="sap-stage-icon"><x-ui.icon name="database" :size="20"/></span>
+                <div>
+                    <h3>{{ $coa ? 'Daftar akun tersimpan' : 'Snapshot tersimpan' }}</h3>
+                    <p>{{ $snapshot->period_start }} – {{ $snapshot->period_end }} · {{ substr($snapshot->id, 0, 8) }}</p>
+                </div>
+                <time datetime="{{ $captured->toIso8601String() }}">Diambil {{ $captured->format('d M Y H:i') }} WIB</time>
+            </header>
             @if($storedResult['run']->coverage_mode !== 'period')
                 <p class="control-caption">Cakupan publikasi {{ str_replace('_', ' ', $storedResult['run']->coverage_mode) }}.</p>
             @endif
@@ -43,7 +46,7 @@
                 <button type="submit" class="control-button">Tampilkan</button>
             </form>
             @if($coa)<p class="control-caption">Metadata akun dari snapshot tersimpan pada waktu penarikan di atas.</p>@endif
-            <div class="control-scroll">
+            <div class="control-scroll sap-table-shell">
                 <table>
                     <thead><tr>
                         <th scope="col">{{ $coa ? 'Kode akun' : 'ID SAP tersimpan' }}</th>
@@ -68,5 +71,5 @@
             @if($rows->hasPages())<div class="control-pagination">{{ $rows->links() }}</div>@endif
         </div>
     @elseif($storedFilters)
-        <p class="control-caption" role="status">Belum ada snapshot tersimpan yang memenuhi cakupan ini.</p>
+        <div class="sap-empty-state" role="status"><x-ui.icon name="database" :size="25"/><strong>Belum ada snapshot tersimpan yang memenuhi cakupan ini.</strong></div>
     @endif

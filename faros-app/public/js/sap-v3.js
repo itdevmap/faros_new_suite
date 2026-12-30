@@ -5,6 +5,7 @@ export function mount(root){
     mountWorker(root);
     const controller=new AbortController();let timer;
     const state=root.querySelector('[data-sap-poll-state]');
+    const statusLabels=JSON.parse(root.querySelector('[data-sap-status-labels]')?.dataset.sapStatusLabels || '{}');
     async function poll(){
         if(!root.isConnected){controller.abort();clearTimeout(timer);return;}
         const rows=[...root.querySelectorAll('[data-sap-run]')];if(!rows.length)return;
@@ -13,7 +14,9 @@ export function mount(root){
                 const response=await fetch(row.dataset.sapRun,{headers:{Accept:'application/json'},cache:'no-store',signal:controller.signal});
                 if(!response.ok)throw new Error('status');const data=await response.json();
                 row.querySelector('[data-sap-count]').textContent=data.fetched_count;
-                const badge=row.querySelector('[data-sap-status]');badge.textContent=data.status;badge.className='control-pill '+(data.status==='completed'?'yes':data.status==='failed'?'no':'');
+                const badge=row.querySelector('[data-sap-status]');
+                badge.dataset.state = data.status;
+                badge.textContent = statusLabels[data.status] ?? data.status;
                 row.querySelector('[data-sap-progress]').textContent=`${data.completed_objects}/${data.total_objects} objek`;
                 row.querySelector('[data-sap-error]').textContent=data.error_message||data.error_code||'';
                 row.querySelector('[data-sap-storage-bytes]').textContent = data.storage?.payload_label

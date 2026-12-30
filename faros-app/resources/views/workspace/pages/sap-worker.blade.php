@@ -1,11 +1,12 @@
-@if($canControlProcesses ?? false)@include('workspace.pages.runtime-processes')@endif
 <section class="sap-worker-panel" data-sap-worker data-status-url="{{ route('sap.worker.status') }}" aria-labelledby="sap-worker-title">
-    <div class="sap-worker-icon"><x-ui.icon name="sync" :size="24"/></div>
+    <header class="sap-worker-heading">
+        <span class="sap-worker-icon"><x-ui.icon name="sync" :size="19"/></span>
+        <h2 id="sap-worker-title">Worker Sinkronisasi SAP</h2>
+    </header>
     <div class="sap-worker-copy">
-        <div class="sap-worker-heading"><h2 id="sap-worker-title">Worker Sinkronisasi SAP</h2><span class="control-pill {{ $sapWorker['running'] ? 'yes' : '' }}" data-worker-badge>{{ $sapWorker['label'] }}</span></div>
+        <span class="control-pill {{ $sapWorker['running'] ? 'yes' : '' }}" data-worker-badge>{{ $sapWorker['label'] }}</span>
         <p data-worker-message role="status" aria-live="polite">{{ $sapWorker['message'] }}</p>
-        <small>Satu worker melayani seluruh sumber SAP pada instalasi FAROS ini.</small>
-        <small data-worker-checked>Terakhir diperiksa: {{ $sapWorker['checked_at'] }}</small>
+        <small data-worker-checked>Terakhir diperiksa {{ $sapWorker['checked_at'] }}</small>
         @if($manage && isset($sapWorker['monitoring']))
         @php($monitor = $sapWorker['monitoring'])
         <details data-worker-monitoring>
@@ -28,9 +29,7 @@
             <input type="hidden" name="return_source_id" value="{{ $selected?->id }}">
             <button type="submit" class="control-button control-primary" data-worker-start @disabled(!$sapWorker['can_start']) data-pending-label="Mengaktifkan…">Aktifkan Worker</button>
         </form>
-        @elseif(!$manage)
-        <small>Aktivasi oleh administrator konfigurasi SAP.</small>
         @endif
-        <button type="button" class="control-button" data-worker-refresh>Periksa Status</button>
+        <button type="button" class="control-button" data-worker-refresh><x-ui.icon name="sync" :size="15"/>Periksa Status</button>
     </div>
 </section>

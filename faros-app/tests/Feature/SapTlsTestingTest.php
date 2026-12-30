@@ -8,6 +8,7 @@ use App\Models\SapDataSource;
 use App\Models\User;
 use App\Services\AuditTrailService;
 use App\Services\Sap\SapClient;
+use App\Services\Sap\SapPolicy;
 use App\Services\Sap\SapRegistry;
 use App\Services\SecurityAdministration;
 use App\Services\SecurityCatalog;
@@ -91,21 +92,24 @@ class SapTlsTestingTest extends TestCase
             if (str_ends_with($request->url(), '/Logout')) {
                 return Http::response('', 204);
             }
+            if (str_ends_with($request->url(), '/'.SapPolicy::LOCAL_CURRENCY_ACTION)) {
+                return Http::response(['value' => 'IDR']);
+            }
 
             return Http::response('<edmx:Edmx/>');
         });
         app(SapRegistry::class)->test($this->admin, $this->source->id);
         $this->assertNotNull($this->source->fresh()->last_test_at);
         $this->actingAs($this->admin)->get('/workspace/sap?source_id='.$this->source->id)->assertOk()->assertSee('Koneksi sumber terpilih berhasil diuji');
-        $this->assertCount(3, $options);
+        $this->assertCount(4, $options);
         foreach ($options as $settings) {
             $this->assertTrue($settings['verify']);
             $this->assertFalse($settings['allow_redirects']);
             $this->assertSame('', $settings['proxy']);
             $this->assertSame(['erp.example.invalid:50000:192.0.2.10'], $settings['curl'][CURLOPT_RESOLVE]);
         }
-        Http::assertSentCount(3);
-        Http::assertNotSent(fn ($r) => $r->method() !== 'GET' && ! in_array(basename(parse_url($r->url(), PHP_URL_PATH)), ['Login', 'Logout'], true));
+        $this->assertSame([['POST', 'Login'], ['GET', '$metadata'], ['POST', SapPolicy::LOCAL_CURRENCY_ACTION], ['POST', 'Logout']],
+            Http::recorded()->map(fn ($exchange) => [$exchange[0]->method(), basename(parse_url($exchange[0]->url(), PHP_URL_PATH))])->all());
         try {
             app(SapClient::class)->send($this->source->fresh(), 'POST', 'Invoices');
             $this->fail('Business write must stay blocked.');

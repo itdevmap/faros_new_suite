@@ -4,6 +4,14 @@ Gunakan [indeks dokumentasi aktif](README.md). Versi terdahulu tersedia di [arsi
 
 Path ini dipertahankan untuk tautan atau tooling lama.
 
+## 30 Desember 2026 · Tampilan Koneksi SAP & Sync
+
+Empat tab SAP memakai ringkasan sumber dengan pemilih terdaftar yang langsung terlihat. Tab Test Koneksi menampilkan waktu uji dan fakta sumber. Form Sync Periode mengelompokkan tanggal, objek dan tindakan dalam panel utama. Riwayat menampilkan status dalam bahasa Indonesia dengan tampilan bertumpuk pada layar sempit. Detail worker tersedia di samping panel utama, dan kontrol worker/scheduler tetap tersedia sesuai izin.
+
+Perubahan mencakup Blade SAP, CSS SAP V3, label status pada polling dan penyegaran versi modul JavaScript. Alur backend, route, permission, migrasi dan data operasional tidak berubah. Rollback terbatas pada delta source SAP dan dokumentasi pekerjaan ini.
+
+MySQL QA lulus 83 tes dan 953 asersi. Tes TLS kini memeriksa urutan empat panggilan aplikasi yang sudah berlaku, termasuk pembacaan mata uang, sehingga render tab tetap dibuktikan tanpa panggilan tambahan. Pint, lint PHP, pemeriksaan sintaks JavaScript, dan `git diff --check` lulus. Chrome menguji keempat tab pada 1440 × 1000 dan 390 × 844, termasuk CoA dan simulasi pembaruan status. Pengujian memakai fixture dan respons mock lokal. [Bukti visual QA](evidence/sap-workspace/2026-12-30/results.json)
+
 ## 30 Desember 2026 · Satu alur Sync Periode SAP
 
 Sync Periode menggunakan satu form untuk memilih periode dan kelompok objek. Tombol **Lihat data tersimpan** membuka publikasi lokal yang cocok, sedangkan **Perbarui dari SAP** mengantrekan penarikan kumulatif dan kembali ke halaman yang sama. Tanggal pilihan tetap terlihat dan setiap hasil tersimpan menunjukkan waktu ekstraksinya sendiri. **Buka snapshot** menuju Sync Periode dari daftar riwayat dan tersedia setelah polling mengonfirmasi proses selesai. CoA tersimpan dapat dilihat dari halaman yang sama.

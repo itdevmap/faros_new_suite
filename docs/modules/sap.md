@@ -6,9 +6,11 @@ Daftarkan sumber berizin dengan company, endpoint dan CompanyDB, lalu jalankan t
 
 Halaman Koneksi SAP dapat menampilkan dan menguji sumber terdaftar melalui pemilih sumber lokal. Sinkronisasi mengikuti sumber global yang dipilih.
 
+Ringkasan sumber selalu menampilkan perusahaan, CompanyDB, lingkungan, versi, dan status uji. **Data Source** memuat pengaturan dan kredensial sumber, **Test Koneksi** menampilkan hasil uji terakhir, **Sync Periode** memuat form periode dan snapshot, dan **Riwayat** menampilkan status, penyimpanan, serta tautan untuk membuka snapshot.
+
 ## Worker & Scheduler
 
-Administrator dengan izin global `admin.companies` memperoleh panel **Worker & Scheduler** pada halaman Koneksi SAP & Sync, termasuk tab Sync Periode. Setiap baris mempunyai **Aktifkan** dan **Hentikan**:
+Administrator dengan izin global `admin.companies` dapat membuka **Kontrol worker dan scheduler** di bawah isi tab. Status **Worker Sinkronisasi SAP** terlihat di samping isi utama, atau di bawahnya pada layar sempit. Setiap baris kontrol mempunyai **Aktifkan** dan **Hentikan**:
 
 | Baris | Proses yang dikelola |
 |---|---|
