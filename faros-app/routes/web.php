@@ -43,8 +43,12 @@ Route::middleware(['auth', 'active', \App\Http\Middleware\ParallelDisplaySession
     });
     Route::get('/system/processes', [\App\Http\Controllers\RuntimeProcessController::class, 'status'])->middleware('throttle:60,1')->name('runtime.processes.status');
     Route::post('/system/processes/{process}/{action}', [\App\Http\Controllers\RuntimeProcessController::class, 'change'])
-        ->whereIn('process', ['intake', 'sap', 'reconciliation', 'scheduler'])->whereIn('action', ['start', 'stop'])
+        ->whereIn('process', ['intake', 'sap', 'reconciliation', 'closing', 'scheduler'])->whereIn('action', ['start', 'stop'])
         ->middleware('throttle:20,1')->name('runtime.processes.change');
+    Route::get('/closing', [\App\Http\Controllers\ClosingController::class, 'index'])->name('closing.index');
+    Route::get('/closing/status', [\App\Http\Controllers\ClosingController::class, 'status'])->name('closing.status');
+    Route::get('/closing/detail', [\App\Http\Controllers\ClosingController::class, 'detail'])->name('closing.detail');
+    Route::get('/closing/journal', [\App\Http\Controllers\ClosingController::class, 'journal'])->name('closing.journal');
     Route::get('/context', [GlobalSourceController::class, 'index'])->name('context.index');
     Route::post('/context/source', [GlobalSourceController::class, 'update'])->name('context.update');
     Route::post('/context/period', [\App\Http\Controllers\WorkspacePeriodController::class, 'update'])->name('context.period');
@@ -79,6 +83,12 @@ Route::middleware(['auth', 'active', \App\Http\Middleware\ParallelDisplaySession
     Route::get('/workspace/{module}', [WorkspaceController::class, 'show'])->name('workspace.show');
     Route::get('/workspace/{module}/inventory/{run}', [ParsingController::class, 'inventory'])->whereIn('module', ['statements'])->whereUuid('run')->name('parsing.inventory');
     Route::post('/capital/ar-plans', [WorkingCapitalController::class, 'submitArPlan'])->name('capital.ar-plan');
+    Route::get('/capital/installments', [\App\Http\Controllers\LoanScheduleController::class, 'index'])->name('capital.installments.index');
+    Route::get('/capital/installments/ap', [\App\Http\Controllers\LoanScheduleController::class, 'invoices'])->name('capital.installments.ap');
+    Route::post('/capital/installments', [\App\Http\Controllers\LoanScheduleController::class, 'store'])->name('capital.installments.store');
+    Route::get('/capital/installments/{weekly}/history', [\App\Http\Controllers\LoanScheduleController::class, 'history'])->whereUuid('weekly')->name('capital.installments.history');
+    Route::post('/capital/installments/{weekly}/{action}', [\App\Http\Controllers\LoanScheduleController::class, 'transition'])->whereUuid('weekly')->whereIn('action', ['submit', 'review', 'approve', 'return', 'withdraw'])->name('capital.installments.transition');
+    Route::post('/capital/accounts/{account}/liquidity', [\App\Http\Controllers\AccountLiquidityController::class, 'update'])->whereNumber('account')->name('capital.accounts.liquidity');
     Route::post('/capital/weekly/cutoff', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'cutoff'])->name('capital.weekly.cutoff');
     Route::get('/capital/weekly/export', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'exportScope'])->name('capital.weekly.export-scope');
     Route::post('/capital/weekly/save/{kind}', [\App\Http\Controllers\WeeklyWorkspaceController::class, 'save'])->whereIn('kind', ['weekly_plan','cutoff_plan','holding_leg','weekly_actual'])->name('capital.weekly.save');
@@ -185,6 +195,7 @@ Route::middleware(['auth', 'active', \App\Http\Middleware\ParallelDisplaySession
         Route::post('/business-partner', [SapController::class, 'partner'])->middleware('throttle:12,1')->name('partner');
         Route::get('/business-partner', fn () => redirect()->route('workspace.show', ['module' => 'sap', 'tab' => 'Data Source']));
         Route::post('/sources/{source}/sync', [SapController::class, 'sync'])->whereNumber('source')->name('sync');
+        Route::post('/sources/{source}/cash-flow-master', [SapController::class, 'cashFlowMaster'])->whereNumber('source')->middleware('throttle:6,1')->name('cash-flow-master');
         Route::get('/runs/{run}', [SapController::class, 'status'])->whereUuid('run')->name('status');
     });
     Route::post('/control/approval-policies', [ApprovalPolicyController::class, 'draft'])->name('control.approval.draft');

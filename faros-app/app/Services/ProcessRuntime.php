@@ -13,6 +13,7 @@ class ProcessRuntime
         'intake' => ['intake'],
         'sap' => ['sap'],
         'reconciliation' => ['reconciliation', 'matching', 'display', 'dashboard'],
+        'closing' => ['closing'],
         'scheduler' => ['scheduler'],
     ];
 
@@ -29,7 +30,7 @@ class ProcessRuntime
 
             return $dir.'/scheduler-'.substr(app(SapRuntime::class)->identity(), 0, 24);
         }
-        if (! in_array($kind, ['sap', 'reconciliation', 'matching', 'display', 'dashboard'], true)) {
+        if (! in_array($kind, ['sap', 'reconciliation', 'matching', 'display', 'dashboard', 'closing'], true)) {
             throw new DomainException('PROCESS_KIND_INVALID');
         }
 

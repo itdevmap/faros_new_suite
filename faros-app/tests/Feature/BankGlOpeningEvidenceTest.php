@@ -381,6 +381,41 @@ class BankGlOpeningEvidenceTest extends TestCase
         $this->assertSame('failed',$state['status']);$this->assertSame('SAP_BANK_GL_PERIOD_CHANGED',$state['reason']);
     }
 
+    public function test_new_nonbank_journal_does_not_invalidate_bank_closing_evidence(): void
+    {
+        $this->addNewPeriodJournal('EQUITY');
+
+        $state = $this->prepare();
+
+        $this->assertSame('completed', $state['status']);
+        $result = app(BankGlAnalysis::class)->read($this->maker, $this->account, $this->sap->id, '2026-11-02');
+        $this->assertSame('900000.0000', $result['comparison']['gl_closing']);
+        $this->assertSame('0.0000', $result['comparison']['closing_difference']);
+    }
+
+    public function test_new_bank_journal_inside_cutoff_requires_updated_evidence(): void
+    {
+        $this->addNewPeriodJournal('BANK_GL');
+
+        $state = $this->prepare('2026-11-01');
+
+        $this->assertSame('failed', $state['status']);
+        $this->assertSame('SAP_BANK_GL_PERIOD_CHANGED', $state['reason']);
+    }
+
+    private function addNewPeriodJournal(string $debitAccount): void
+    {
+        array_splice($this->objects['JournalEntries'], 2, 0, [[
+            'JdtNum' => 4,
+            'ReferenceDate' => '2026-11-01',
+            'JournalEntryLines' => [
+                ['Line_ID' => 0, 'AccountCode' => $debitAccount, 'Debit' => '50000', 'Credit' => '0'],
+                ['Line_ID' => 1, 'AccountCode' => 'AR_GL', 'Debit' => '0', 'Credit' => '50000'],
+            ],
+        ]]);
+        $this->fakeHistory();
+    }
+
     public function test_cached_request_cannot_widen_the_signed_verification_date(): void
     {
         $svc=app(BankGlOpeningEvidence::class);$state=$svc->request($this->maker,$this->sap->id,'2026-11-01');

@@ -12,7 +12,7 @@ use Throwable;
 
 class RuntimeProcessControl
 {
-    private const LABELS = ['intake' => 'Dokumen', 'sap' => 'SAP', 'reconciliation' => 'Rekonsiliasi', 'scheduler' => 'Scheduler FAROS'];
+    private const LABELS = ['intake' => 'Dokumen', 'sap' => 'SAP', 'reconciliation' => 'Rekonsiliasi', 'closing' => 'Closing', 'scheduler' => 'Scheduler FAROS'];
 
     public function status(): array
     {

@@ -42,7 +42,7 @@ class GlobalSourceContext
             return Company::where('is_active', true)->pluck('id')->map(fn ($id) => (int) $id)->all();
         }
         $codes = $access->permissionCodes($user);
-        $eligible = array_filter($codes, fn ($code) => preg_match('/^(bank\.|credit_card\.|ar\.|ap\.|working_capital\.|reports\.|sap\.)/', $code) && (str_ends_with($code, '.view') || str_starts_with($code, 'sap.sync')));
+        $eligible = array_filter($codes, fn ($code) => preg_match('/^(bank\.|credit_card\.|ar\.|ap\.|working_capital\.|reports\.|closing\.|sap\.)/', $code) && (str_ends_with($code, '.view') || str_starts_with($code, 'sap.sync')));
         if (! $eligible) {
             return [];
         }

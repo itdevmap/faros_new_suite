@@ -116,7 +116,7 @@ class BankWorkbenchAutomationTest extends TestCase
         foreach (['Matching', 'Bank-to-GL'] as $tab) {
             $before = $this->get($this->url(['tab' => $tab]))->assertOk();
             $dom = \Dom\HTMLDocument::createFromString($before->getContent(), LIBXML_NOERROR, 'UTF-8');
-            $this->assertSame($run->sap_snapshot_id, $dom->querySelector('[data-workspace-period] input[name="snapshot_id"]')?->getAttribute('value'));
+            $this->assertNull($dom->querySelector('[data-workspace-period] input[name="snapshot_id"]'));
             $period = $this->post(route('context.period'), [
                 'module' => 'bank', 'tab' => $tab, 'account_id' => $this->account->id,
                 'snapshot_id' => $run->sap_snapshot_id, 'period_mode' => 'range', 'action' => 'apply',

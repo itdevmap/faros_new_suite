@@ -8,6 +8,7 @@ use App\Models\SapSnapshot;
 use App\Models\SapSyncRun;
 use App\Services\AccessControl;
 use App\Services\AuditTrailService;
+use App\Services\Closing\ClosingCashFlowMaster;
 use App\Services\Sap\SapClient;
 use App\Services\Sap\SapLocalCurrency;
 use App\Services\Sap\SapRegistry;
@@ -18,6 +19,7 @@ use App\Support\BusinessDate;
 use App\Support\OperationMessage;
 use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -35,9 +37,12 @@ class SapController extends Controller
         $query = SapDataSource::query()->where('environment', config('faros.data_partition'))->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids));
         $sources = (clone $query)->orderBy('company_id')->limit(100)->get();
         $selected = ! empty($filters['source_id']) ? (clone $query)->whereKey($filters['source_id'])->firstOrFail() : $sources->first();
+        $globalPeriod = \App\Http\WorkspacePeriod::global($request);
         $runs = SapSyncRun::query()->where('environment', config('faros.data_partition'))
             ->when(! $manage, fn ($q) => $q->whereIn('company_id', $ids))
             ->when($selected, fn ($q) => $q->where('sap_data_source_id', $selected->id))
+            ->when($tab === 'Riwayat' && $globalPeriod, fn ($q) => $q
+                ->where('period_start', '<=', $globalPeriod['to'])->where('period_end', '>=', $globalPeriod['from']))
             ->withExists([
                 'snapshot as has_active_snapshot',
                 'snapshot as has_snapshot' => fn ($q) => $q->withoutGlobalScope(SapSnapshot::ACTIVE_PUBLICATION),
@@ -50,6 +55,26 @@ class SapController extends Controller
         $canSync = $selected && $access->allows($request->user(), 'sap.sync.execute', $selected->company_id);
         $canReadPartner = $withinContext && $selected->last_test_at && $selected->is_active && in_array($selected->company_id, $ids, true);
         $canBrowseStored = $withinContext && in_array($selected->company_id, $ids, true);
+        $cashFlowMaster = $cashFlowRows = $cashFlowError = $cashFlowList = null;
+        if ($tab === 'Sync Periode' && $canBrowseStored) {
+            $masterFilters = $request->validate([
+                'cash_flow_list' => ['nullable', Rule::in(['groups', 'accounts'])],
+                'cash_flow_page' => ['nullable', 'integer', 'min:1', 'max:1000'],
+            ]);
+            $cashFlowList = $masterFilters['cash_flow_list'] ?? null;
+            try {
+                $cashFlowMaster = app(ClosingCashFlowMaster::class)->stored($selected);
+            } catch (DomainException $e) {
+                $cashFlowError = OperationMessage::forCode($e->getMessage());
+            }
+            if ($cashFlowMaster && $cashFlowList) {
+                $items = $cashFlowMaster[$cashFlowList];
+                $page = (int) ($masterFilters['cash_flow_page'] ?? 1);
+                $cashFlowRows = (new LengthAwarePaginator(array_slice($items, ($page - 1) * 20, 20), count($items), 20, $page, [
+                    'pageName' => 'cash_flow_page', 'path' => $request->url(),
+                ]))->withQueryString()->fragment('sap-cash-flow-master');
+            }
+        }
         $storedFilters = [];
         $storedResult = $storedError = null;
         if (in_array($tab, ['Sync Periode', 'Riwayat'], true) && $request->filled('stored')) {
@@ -121,7 +146,7 @@ class SapController extends Controller
         $module = 'sap';
         $preview = ['company' => $selected ? $companies->firstWhere('id', $selected->company_id)?->company_code ?? 'Sesuai scope' : 'Belum dipilih', 'as_of' => now('Asia/Jakarta')->toDateString(), 'context_type' => 'real_sap_configuration'];
 
-        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'runStorage', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'canBrowseStored', 'storedFilters', 'storedResult', 'storedError', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue', 'sapWorker', 'canControlProcesses', 'runtimeProcesses'))->header('Cache-Control', 'private, no-store');
+        return response()->view('workspace.pages.sap', compact('definition', 'tab', 'module', 'preview', 'manage', 'sources', 'selected', 'runs', 'runStorage', 'companies', 'canSync', 'withinContext', 'canReadPartner', 'canBrowseStored', 'storedFilters', 'storedResult', 'storedError', 'partner', 'partnerLookup', 'localCurrency', 'currencyVerified', 'currencyIssue', 'sapWorker', 'canControlProcesses', 'runtimeProcesses', 'cashFlowMaster', 'cashFlowRows', 'cashFlowError', 'cashFlowList', 'globalPeriod'))->header('Cache-Control', 'private, no-store');
     }
 
     public function partner(Request $request)
@@ -179,6 +204,23 @@ class SapController extends Controller
     public function test(Request $r, int $source)
     {
         return $this->change($r, 'Test Koneksi', fn () => app(SapRegistry::class)->test($r->user(), $source));
+    }
+
+    public function cashFlowMaster(Request $request, int $source)
+    {
+        $selected = SapDataSource::where('environment', config('faros.data_partition'))->findOrFail($source);
+        $context = $request->attributes->get('faros.context');
+        abort_unless(($context['company_id'] ?? $selected->company_id) === $selected->company_id
+            && ($context['source_id'] ?? $source) === $source, 403);
+        $input = $request->validate(['intent' => ['required', Rule::in(['load', 'refresh'])]]);
+        $url = route('workspace.show', ['module' => 'sap', 'tab' => 'Sync Periode', 'source_id' => $source]).'#sap-cash-flow-master';
+        try {
+            $updated = app(ClosingCashFlowMaster::class)->sync($request->user(), $selected, $input['intent'] === 'refresh');
+        } catch (DomainException $e) {
+            return redirect()->to($url, 303)->with('control_error', OperationMessage::forCode($e->getMessage()));
+        }
+
+        return redirect()->to($url, 303)->with('status', $updated ? 'Master Cash Flow tersimpan.' : 'Master Cash Flow tersimpan dan masih sama.');
     }
 
     public function sync(Request $r, int $source)

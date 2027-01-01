@@ -89,6 +89,22 @@ class AccessControl
         }
     }
 
+    /** Freeze access during derived read publication without blocking login FK reads. */
+    public function lockForReadPublication(User $user, string $permission, int $companyId): void
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new \LogicException('Publication authorization must run inside its database transaction.');
+        }
+        DB::table('users')->where('id', $user->id)->sharedLock()->first();
+        $roleIds = DB::table('user_roles')->where('user_id', $user->id)->orderBy('role_id')->sharedLock()->pluck('role_id');
+        DB::table('roles')->whereIn('id', $roleIds)->orderBy('id')->sharedLock()->get();
+        DB::table('companies')->where('id', $companyId)->sharedLock()->first();
+        DB::table('user_company_access')->where('user_id', $user->id)->where('company_id', $companyId)->sharedLock()->first();
+        if (! $this->allows($user, $permission, $companyId)) {
+            throw new AuthorizationException('Hak akses berubah; publikasi dibatalkan.');
+        }
+    }
+
     public function permissionCodes(User $user): array
     {
         return $this->activePermissions($user)->distinct()->orderBy('permissions.code')->pluck('permissions.code')->all();

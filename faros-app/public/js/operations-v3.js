@@ -1,7 +1,7 @@
 import {mountBankGlAnalysis} from './bank-gl-analysis.js?v=20261228-export';
 import {mountManagementFindings} from './management-findings.js?v=20261228';
 import {mountBankGlOpening} from './bank-gl-opening.js';
-import {mountWeeklyWorkspace} from './weekly-workspace.js';
+import {mountWeeklyWorkspace} from './weekly-workspace.js?v=main-20270101';
 import {mount as mountBankGl} from './bank-gl.js?v=20261222-account-names';
 import {mountAllocationEditor} from './allocation-editor.js';
 import {mountBankDocuments} from './bank-multiple-allocation.js?v=20261224-base-catalog';

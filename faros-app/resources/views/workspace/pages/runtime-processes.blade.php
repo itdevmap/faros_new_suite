@@ -9,7 +9,7 @@
             <tbody>
                 @foreach($runtimeProcesses['processes'] as $kind => $process)
                     <tr data-runtime-row="{{ $kind }}">
-                        <td><strong>{{ $process['name'] }}</strong><small>{{ ['intake'=>'Upload, parsing & email', 'sap'=>'Sinkronisasi & bukti SAP', 'reconciliation'=>'Matching, analisis & tampilan keuangan', 'scheduler'=>'Menjalankan jadwal FAROS'][$kind] }}</small></td>
+                        <td><strong>{{ $process['name'] }}</strong><small>{{ ['intake'=>'Upload, parsing & email', 'sap'=>'Sinkronisasi & bukti SAP', 'reconciliation'=>'Matching, analisis & tampilan keuangan', 'closing'=>'Penyiapan laporan Closing', 'scheduler'=>'Menjalankan jadwal FAROS'][$kind] ?? '' }}</small></td>
                         <td><span class="control-pill {{ $process['running'] ? 'yes' : '' }}" data-runtime-state>{{ $process['label'] }}</span></td>
                         <td><div class="sap-process-actions">
                             @foreach(['start'=>'Aktifkan', 'stop'=>'Hentikan'] as $action => $label)

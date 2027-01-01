@@ -26,6 +26,7 @@ class ReportCenterController extends Controller
         $center = app(ReportCenter::class);
         $tabs = $registry->available($request->user());
         $kind = $request->validate(['kind' => ['nullable', Rule::in(array_keys(ReportRegistry::KINDS))], 'page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'funding_page' => ['nullable', 'integer', 'min:1', 'max:1000'], 'history_page' => ['nullable', 'integer', 'min:1', 'max:1000']])['kind'] ?? array_key_first($tabs) ?? 'bank';
+        \App\Http\WorkspacePeriod::applyReport($request, $kind);
         $analysis = null;
         if ($report) {
             $analysis = $center->open($request->user(), $report);

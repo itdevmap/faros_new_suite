@@ -30,6 +30,7 @@ class BankMatchingPeriod
             $request->user()?->id,
             config('faros.data_partition'),
             $request->attributes->get('faros.context')['revision'] ?? null,
+            WorkspacePeriod::global($request),
             $request->session()->get(WorkspacePeriod::SESSION_KEY),
         ];
     }

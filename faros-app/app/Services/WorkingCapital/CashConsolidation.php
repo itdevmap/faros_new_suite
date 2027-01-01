@@ -29,7 +29,7 @@ class CashConsolidation
         $ids = $selection === 'all' ? $allowed : ($selection === 'custom' ? array_map('intval', $d['company_ids'] ?? []) : [(int) $selection]);
         abort_unless($ids && ! array_diff($ids, $allowed), 404);
         sort($ids);
-        $environment = $d['environment'] ?? (config('faros.data_partition'));
+        $environment = $d['environment'] ?? (app()->environment('production') ? 'Production' : 'Testing');
         $currency = $d['currency'] ?? 'IDR';
         $cutoff = $d['cutoff'] ?? C::now('Asia/Jakarta')->startOfWeek()->subDay()->toDateString();
         $previousDate = C::parse($cutoff)->subWeek()->toDateString();
@@ -37,9 +37,6 @@ class CashConsolidation
         $options = Company::whereIn('id', $allowed)->where('is_active', true)->orderBy('company_code')->get();
         $accountOptions = BankAccount::whereIn('company_id', $ids)->where('environment', $environment)->where('is_active', true)->orderBy('company_id')->orderBy('id')->limit(1001)->get();
         if ($accountOptions->count() > 1000) { throw new DomainException('CASH_ACCOUNT_LIMIT'); }
-        $mappingKey = fn (BankAccount $account) => $account->company_id.':'.$account->sap_data_source_id.':'.strtolower($account->gl_account);
-        $mappingCounts = $accountOptions->filter(fn (BankAccount $account) => $account->sap_data_source_id && $account->gl_account)
-            ->countBy($mappingKey);
         $currencies = $accountOptions->pluck('currency_code')->push($currency)->unique()->sort()->values()->all();
         $accounts = $accountOptions->where('currency_code', $currency)->values();
         if (! empty($d['bank_account_id'])) {
@@ -67,15 +64,12 @@ class CashConsolidation
         $proofs = []; $details = [];
         foreach ($accounts as $a) {
             $source = $sources->get($a->sap_data_source_id);
-            $duplicateGl = $a->gl_account && $mappingCounts->get($mappingKey($a), 0) > 1;
-            $masterValid = $source && $source->is_active && $source->company_id === $a->company_id && $source->environment === $a->environment && $source->company_db && $a->gl_account && ! $duplicateGl;
+            $masterValid = $source && $source->is_active && $source->company_id === $a->company_id && $source->environment === $a->environment && $source->company_db && $a->gl_account;
             $base = ['account_id' => $a->id, 'company_id' => $a->company_id, 'bank' => $a->bank_code,
                 'masked_account' => '••••'.$a->last_six, 'currency' => $a->currency_code,
                 'source_id' => $a->sap_data_source_id, 'company_db' => $source?->company_db, 'master_valid' => (bool) $masterValid];
             $current = $masterValid ? $this->position($a, $byAccount->get($a->id, collect()), $originals, $cutoff, $proofs)
-                : $this->missing('REVIEW_REQUIRED', 'Validasi master gagal', $duplicateGl
-                    ? 'GL yang sama dipakai oleh beberapa rekening aktif pada sumber ini.'
-                    : 'Mapping perusahaan, sumber, environment atau COA belum valid.');
+                : $this->missing('REVIEW_REQUIRED', 'Validasi master gagal', 'Mapping perusahaan, sumber, environment atau COA belum valid.');
             $previous = $masterValid ? $this->position($a, $byAccount->get($a->id, collect()), $originals, $previousDate, $proofs) : $this->missing();
             $reserve = null; $ap = null; $budgetId = null; $budgetReason = 'Reserve dan rencana AP approved belum tersedia.';
             $budget = $weeklyBudgets->firstWhere('bank_account_id',$a->id) ?? $budgets->get($a->id, collect())->first();
@@ -98,7 +92,11 @@ class CashConsolidation
                     $budgetReason = $reserve === null ? 'Minimum cash belum ditetapkan pada budget approved.' : null;
                 } catch (DomainException) { $ap = null; $budgetReason = 'Bukti atau versi budget/rencana perlu review.'; }
             }
-            $details[] = $base + $current + ['previous_balance' => $previous['balance'], 'reserve' => $reserve,
+            // Separate management cash from credit utilization; bankPosition remains original evidence.
+            $split=app(AccountLiquidity::class)->split($current['balance'],app(AccountLiquidity::class)->designation($a));
+            $current['balance']=$split['cash_balance'];
+            $previousCash=app(AccountLiquidity::class)->split($previous['balance'],$split['liquidity_type'])['cash_balance'];
+            $details[] = $base + $current + $split + ['previous_balance' => $previousCash, 'reserve' => $reserve,
                 'free_cash' => $current['balance'] !== null && $reserve !== null ? D::sub($current['balance'], $reserve) : null,
                 'planned_ap' => $ap, 'budget_snapshot_id' => $budgetId, 'budget_reason' => $budgetReason];
         }
@@ -214,7 +212,7 @@ class CashConsolidation
         $review = count(array_filter($rows, fn ($r) => $r['status'] === 'REVIEW_REQUIRED'));
         return ['accounts' => count($rows), 'active_accounts' => count(array_filter($rows, fn ($r) => $r['master_valid'])),
             'valid_accounts' => $valid, 'status' => $review ? 'REVIEW_REQUIRED' : ($valid && $valid === count($rows) ? 'VALID' : ($valid ? 'PARTIAL' : 'MISSING')),
-            'balance' => $this->knownSum($rows, 'balance'), 'reserve' => $this->knownSum($rows, 'reserve'), 'free_cash' => $this->knownSum($rows, 'free_cash'),
+            'balance' => $this->knownSum($rows, 'balance'), 'signed_balance'=>$this->knownSum($rows,'signed_balance'), 'kmk_used'=>app(AccountLiquidity::class)->sum(array_column($rows,'kmk_used')), 'kmk_accounts'=>count(array_filter($rows,fn($r)=>($r['liquidity_type']??'operating')==='kmk')), 'reserve' => $this->knownSum($rows, 'reserve'), 'free_cash' => $this->knownSum($rows, 'free_cash'),
             'reserve_accounts' => count(array_filter($rows, fn ($r) => $r['reserve'] !== null)),
             'free_accounts' => count(array_filter($rows, fn ($r) => $r['free_cash'] !== null))];
     }

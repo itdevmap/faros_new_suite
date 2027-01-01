@@ -15,6 +15,7 @@ class WeeklyActualLink
         app(WeeklyPlanning::class)->read($u,$s->cash_workflow_id);$p=app(CashEvidence::class)->snapshot($s);$key=$data['line_key'];
         foreach($p['input']['data']['selections'] as $line)if($key===$line['module'].'|'.$line['invoice_key']){app(AccessControl::class)->authorize($u,$line['module'].'.view',$s->company_id);return ['snapshot'=>$s,'type'=>$line['module'],'line'=>$line,'amount'=>$line['amount']];}
         foreach($p['input']['data']['expenses'] as $line)if($key==='expense:'.$line['id'])return ['snapshot'=>$s,'type'=>'expense','line'=>$line,'amount'=>$line['amount']];
+        foreach($p['input']['data']['receipts']??[] as $line)if($key==='receipt:'.$line['id'])return ['snapshot'=>$s,'type'=>'other_receipt','line'=>$line,'amount'=>$line['amount']];
         if(str_starts_with($key,'funding:')){
             $f=CashSnapshot::where('kind','holding_leg')->findOrFail(substr($key,8));$fd=app(CashEvidence::class)->snapshot($f)['input']['data'];
             if(!app(WeeklyPlanning::class)->funding($u,$f->environment,$f->currency_code,$f->week_start,$f->cutoff)->contains('id',$f->id))throw new DomainException('WEEKLY_FUNDING_SUPERSEDED');
@@ -37,8 +38,9 @@ class WeeklyActualLink
             $fd=$target['line'];$outgoing=$target['funding']->bank_account_id===$a->id;if($outgoing!==(D::cmp($bank['signed'],'0')<0))throw new DomainException('CASH_CLASSIFICATION_DIRECTION');$peer=$outgoing?$fd['target_account_id']:$target['funding']->bank_account_id;
             if(!$transfer||!collect($transfer['legs'])->contains(fn($leg)=>$leg['account_id']===$peer))throw new DomainException('WEEKLY_FUNDING_TRANSFER_REQUIRED');
         }elseif($transfer)throw new DomainException('CASH_TRANSFER_NOT_AR_AP');
-        elseif(($target['type']==='ar')!==(D::cmp($bank['signed'],'0')>0))throw new DomainException('CASH_CLASSIFICATION_DIRECTION');
+        elseif(in_array($target['type'],['ar','other_receipt'],true)!==(D::cmp($bank['signed'],'0')>0))throw new DomainException('CASH_CLASSIFICATION_DIRECTION');
         $docCap=null;
+        if($target['type']==='other_receipt'&&array_filter(array_keys($this->documentCaps($u,$tx,$bank)),fn($key)=>str_starts_with($key,'ar|')))throw new DomainException('WEEKLY_MANUAL_AR_DUPLICATE');
         if(in_array($target['type'],['ar','ap'],true)){
             $caps=$this->documentCaps($u,$tx,$bank);$docCap=$caps[$d['line_key']]??null;if($docCap===null||D::cmp($d['amount'],$docCap)>0)throw new DomainException('WEEKLY_DOCUMENT_CASH_LINK_UNPROVEN');
         }

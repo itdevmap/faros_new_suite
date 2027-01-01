@@ -1,5 +1,4 @@
 import { createDisplayPoller } from './display-poller.js?v=20261219-bank-live';
-import { mountDateFilters } from './period-filters.js?v=20261222-shared-period';
 import { mount as mountActivity } from './dashboard-activity.js?v=20261229-business-dashboard';
 
 function mountDeferredDashboard(dashboard, root) {
@@ -36,12 +35,6 @@ function mountDeferredDashboard(dashboard, root) {
                 if ([...next.querySelectorAll('[data-page-notice]')].some(item => item.textContent.trim() === notice.textContent.trim())) continue;
                 const copy = notice.cloneNode(true);
                 anchor.after(copy); anchor = copy;
-            }
-            const period = document.querySelector('[data-dashboard-period-control]');
-            const nextPeriod = page.querySelector('[data-dashboard-period-control]');
-            if (period && nextPeriod && !period.open && !period.contains(document.activeElement)) {
-                period.replaceWith(nextPeriod);
-                mountDateFilters(root);
             }
             dashboard.replaceWith(next);
             mount(root);

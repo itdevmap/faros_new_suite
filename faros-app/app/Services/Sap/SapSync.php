@@ -42,9 +42,12 @@ class SapSync
         sort($data['objects']);
         $mode=$input['coverage_mode']??'period';
         $discoveryKind = is_string($mode) ? (self::COA_DISCOVERY[$mode] ?? null) : null;
-        if(!in_array($mode,['period','ar_open_items','ap_open_items'],true) && $discoveryKind === null)throw new DomainException('SAP_AR_COVERAGE_INVALID');
+        if(!in_array($mode,['period','ar_open_items','ap_open_items','closing_period'],true) && $discoveryKind === null)throw new DomainException('SAP_AR_COVERAGE_INVALID');
         if ($discoveryKind !== null && $data['objects'] !== ['ChartOfAccounts']) {
             throw new DomainException('SAP_COA_SCOPE_INVALID');
+        }
+        if ($mode === 'closing_period') {
+            $this->authorizeClosing($actor, $s->company_id);
         }
         $data['coverage_mode']=$mode;$data['requested_start']=null;
         if($mode==='ar_open_items'){
@@ -70,6 +73,9 @@ class SapSync
             if($data['coverage_mode']==='ap_open_items')app(AccessControl::class)->lockForMutation($actor,'ap.reconcile',$companyId);
             $s = SapDataSource::whereKey($sourceId)->lockForUpdate()->firstOrFail();
             if($s->company_id!==$companyId)throw new DomainException('SAP_SOURCE_CHANGED');
+            if ($data['coverage_mode'] === 'closing_period') {
+                $this->authorizeClosing($actor, $companyId);
+            }
             if ($discoveryKind !== null) {
                 app(SapAccountDiscovery::class)->authorizeSource($actor, $s, $discoveryKind, lock: true);
             }
@@ -126,14 +132,20 @@ class SapSync
             return;
         }
         $buffer = null;
+        $pageSize = config('sap.page_size');
+        $closing = $run->coverage_mode === 'closing_period';
         try {
             $actor = User::findOrFail($run->actor_id);
             app(AccessControl::class)->authorize($actor, 'sap.sync.execute', $run->company_id);
             $this->checkCoverageRequest($run,$actor);
             $s = SapDataSource::findOrFail($run->sap_data_source_id);
             $this->sameSource($run, $s);
+            $journalRule = $closing ? app(\App\Services\Closing\ClosingJournalBalancePolicy::class)->forSource($s) : [];
+            if ($closing) {
+                config(['sap.page_size' => 100]);
+            }
             $buffer = new SapSnapshotBuffer;
-            $coverage = app(SapClient::class)->session($s, function (SapClient $client) use ($s, $run, $buffer) {
+            $coverage = app(SapClient::class)->session($s, function (SapClient $client) use ($s, $run, $buffer, $closing, $journalRule) {
                 if($run->coverage_mode==='ar_open_items')return app(SapArCollector::class)->collect($client,$s,$run,$buffer);
                 if($run->coverage_mode==='ap_open_items')return app(SapApCollector::class)->collect($client,$s,$run,$buffer);
                 $completed = 0;
@@ -142,6 +154,9 @@ class SapSync
                     $buffer->beginObject($object);
                     foreach ($client->pages($s, $object, $run->period_start, $run->period_end, fn ($count) => SapSyncRun::whereKey($run->id)->where('status', 'running')->update(['fetched_count' => $base + $count]), $run->reconciliation_ids ?? []) as $page) {
                         foreach ($page as $row) {
+                            if ($closing && $object === 'JournalEntries') {
+                                app(\App\Services\Closing\ClosingJournalValidation::class)->check($row, $journalRule);
+                            }
                             $buffer->append($row);
                         }
                         unset($page, $row);
@@ -154,7 +169,9 @@ class SapSync
                         throw new DomainException('SAP_FIRST_JOURNAL_INCONSISTENT');
                     }
 
-                    return ['first_journal_date' => $first, 'journal_collection_checked' => true];
+                    return ['first_journal_date' => $first, 'journal_collection_checked' => true]
+                        + ($closing && \App\Services\Closing\ClosingDecimal::cmp($journalRule['maximum_difference'] ?? '0', '0') > 0
+                            ? ['journal_balance_rule' => $journalRule] : []);
                 }
 
                 return [];
@@ -163,11 +180,14 @@ class SapSync
                 $coverage['period_extension'] = ['strategy' => 'fresh_cumulative_read', 'requested_start' => $run->requested_start,
                     'effective_start' => $run->period_start, 'period_end' => $run->period_end, 'historical_rows_reused' => false];
             }
-            DB::transaction(function () use ($run, $s, $actor, $buffer, $coverage) {
+            DB::transaction(function () use ($run, $s, $actor, $buffer, $coverage, $closing, $journalRule) {
                 app(AccessControl::class)->lockForMutation($actor, 'sap.sync.execute', $run->company_id);
                 $current = SapDataSource::whereKey($s->id)->lockForUpdate()->firstOrFail();
                 $this->checkCoverageRequest($run->fresh(),$actor);
                 $this->sameSource($run, $current);
+                if ($closing && app(\App\Services\Closing\ClosingJournalBalancePolicy::class)->forSource($current) !== $journalRule) {
+                    throw new DomainException('CLOSING_JOURNAL_POLICY_CHANGED');
+                }
                 $r = SapSyncRun::whereKey($run->id)->lockForUpdate()->firstOrFail();
                 if ($r->status !== 'running') {
                     throw new DomainException('SAP_RUN_CHANGED');
@@ -177,12 +197,15 @@ class SapSync
                     $coverage['coa_discovery_hash'] = $discovery->publicationFingerprint($coaRows);
                 }
                 $documents = app(CurrentSapDocuments::class);
-                if ($documents->enabled()) {
+                if (! $closing && $documents->enabled()) {
                     $coverage['document_storage'] = 'shared-row-sets-v1';
                 }
                 $snapshot = SapSnapshot::create(['id' => (string) Str::uuid(), 'sap_sync_run_id' => $r->id, 'sap_data_source_id' => $s->id, 'company_id' => $s->company_id, 'environment' => $s->environment, 'company_db' => $s->company_db, 'period_start' => $r->period_start, 'period_end' => $r->period_end, 'captured_at' => now('UTC'), 'coverage' => $coverage, 'content_hash' => $buffer->digest()]);
-                $documentStats = $documents->enabled() ? $documents->publish($snapshot, $r, $s, $buffer->rows()) : null;
-                if ($documentStats === null) {
+                $documentStats = ! $closing && $documents->enabled() ? $documents->publish($snapshot, $r, $s, $buffer->rows()) : null;
+                if ($closing && config('performance.shared_payloads')) {
+                    app(\App\Services\Closing\ClosingSnapshotPublication::class)->append($snapshot, $buffer);
+                    $storage = [];
+                } elseif ($documentStats === null) {
                     $written = app(EvidencePayloadStore::class)->insertRows(new SapSnapshotRow, (function () use ($buffer, $snapshot, $s) {
                         foreach ($buffer->rows() as $item) {
                             $object = $item['object'];
@@ -204,8 +227,11 @@ class SapSync
                 // MySQL JSON normalizes object-key order. Authenticate the persisted representation.
                 app(AuditTrailService::class)->append('sap', 'sync.coverage', 'sap_snapshot', $snapshot->id, $actor->id, $s->company_id, after: ['checksum' => hash('sha256', json_encode($snapshot->fresh()->coverage, JSON_THROW_ON_ERROR))]);
                 $discoveryKind = self::COA_DISCOVERY[$r->coverage_mode] ?? null;
-                $discover = $coaRows !== null && $discovery->markForDiscovery($actor, $current, $snapshot, $discoveryKind);
-                DB::afterCommit(function () use ($actor, $snapshot, $discover, $discoveryKind) {
+                $discover = ! $closing && $coaRows !== null && $discovery->markForDiscovery($actor, $current, $snapshot, $discoveryKind);
+                DB::afterCommit(function () use ($actor, $snapshot, $discover, $discoveryKind, $closing) {
+                    if ($closing) {
+                        return;
+                    }
                     if ($discoveryKind === null) {
                         try {
                             $types=\App\Models\SapSyncRun::findOrFail($snapshot->sap_sync_run_id)->object_types;
@@ -233,9 +259,21 @@ class SapSync
                 });
             }, 3);
         } catch (Throwable $e) {
-            $this->failed($id, $e instanceof DomainException && preg_match('/^SAP_[A-Z0-9_]+$/D', $e->getMessage()) ? $e->getMessage() : 'SAP_RUN_FAILED');
+            $closingReason = $run->coverage_mode === 'closing_period' && $e instanceof DomainException && in_array($e->getMessage(), ['CLOSING_JOURNAL_INCOMPLETE', 'CLOSING_JOURNAL_LINE_INVALID', 'CLOSING_JOURNAL_UNBALANCED', 'CLOSING_JOURNAL_AMOUNT_INVALID', 'CLOSING_JOURNAL_POLICY_INVALID', 'CLOSING_JOURNAL_POLICY_UNVERIFIED', 'CLOSING_JOURNAL_POLICY_SOURCE_CHANGED', 'CLOSING_JOURNAL_POLICY_CHANGED'], true);
+            $reason = $e instanceof DomainException && (preg_match('/^SAP_[A-Z0-9_]+$/D', $e->getMessage()) || $closingReason) ? $e->getMessage() : 'SAP_RUN_FAILED';
+            if ($reason === 'SAP_RUN_FAILED') {
+                $cause = $e->getPrevious() instanceof \Illuminate\Database\QueryException ? $e->getPrevious() : $e;
+                $sql = $cause instanceof \Illuminate\Database\QueryException ? $cause->getSql() : '';
+                preg_match('/\b(?:from|into|update)\s+`([a-z_]+)`/i', $sql, $table);
+                \Illuminate\Support\Facades\Log::warning('sap.sync_failed', ['run_id' => $id, 'exception_class' => $e::class,
+                    'file' => basename($e->getFile()), 'line' => $e->getLine(), 'table' => $table[1] ?? null,
+                    'sqlstate' => $cause instanceof \Illuminate\Database\QueryException ? ($cause->errorInfo[0] ?? null) : null,
+                    'db_code' => $cause instanceof \Illuminate\Database\QueryException ? ($cause->errorInfo[1] ?? null) : null]);
+            }
+            $this->failed($id, $reason);
         } finally {
             $buffer?->close();
+            config(['sap.page_size' => $pageSize]);
         }
     }
 
@@ -259,6 +297,13 @@ class SapSync
         }
     }
 
+    private function authorizeClosing(User $actor, int $companyId): void
+    {
+        foreach (array_keys(\App\Services\Closing\ClosingAccess::TABS) as $tab) {
+            app(\App\Services\Closing\ClosingAccess::class)->authorize($actor, $tab, [$companyId]);
+        }
+    }
+
     private function requestHash(SapSyncRun $run):string
     {
         return hash('sha256',json_encode($run->only(['id','sap_data_source_id','company_id','environment','company_db','actor_id','source_version','period_start','period_end','object_types','reconciliation_ids','coverage_mode','requested_start']),JSON_THROW_ON_ERROR));
@@ -275,8 +320,10 @@ class SapSync
             if ($run->object_types !== ['ChartOfAccounts']) {
                 throw new DomainException('SAP_COA_SCOPE_INVALID');
             }
+        } elseif ($run->coverage_mode === 'closing_period') {
+            $this->authorizeClosing($actor, $run->company_id);
         } elseif ($run->coverage_mode !== 'period') {
-            if(!in_array($run->coverage_mode,['ar_open_items','ap_open_items'],true))throw new DomainException('SAP_AR_COVERAGE_INVALID');
+            if(!in_array($run->coverage_mode,['ar_open_items','ap_open_items','closing_period'],true))throw new DomainException('SAP_AR_COVERAGE_INVALID');
             app(AccessControl::class)->authorize($actor,$run->coverage_mode==='ap_open_items'?'ap.reconcile':'ar.reconcile',$run->company_id);
         }
         $event=AuditEvent::where('action','sync.queued')->where('entity_id',$run->id)->first();

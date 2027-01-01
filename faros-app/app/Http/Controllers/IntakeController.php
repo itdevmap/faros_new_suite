@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\BankMatchingPeriod;
 use App\Models\BankAccount;
 use App\Models\BankStatement;
 use App\Models\Company;
@@ -22,6 +23,7 @@ use App\Services\Sap\SapBankGl;
 use App\Services\WorkflowIndependence;
 use App\Support\OperationMessage;
 use App\Support\StatementPage;
+use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -67,8 +69,15 @@ class IntakeController extends Controller
             }
         }
         $search = $r->validate(['q' => ['nullable', 'string', 'max:36', 'regex:/^[A-Za-z0-9-]*$/D'], 'origin' => ['nullable', Rule::in(['gmail', 'manual'])]]);
+        $period = BankMatchingPeriod::filters($r);
+        $from = $period['period_start'] ?? null;
+        $to = $period['period_end'] ?? null;
+        $hasPeriod = isset($from, $to);
         $importList = StatementImport::where('environment', $environment)->whereIn('company_id', $ids)->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->when($filters['account_id'] ?? null, fn ($q, $id) => $q->where('bank_account_id', $id))->when($filters['status'] ?? null, fn ($q, $status) => $q->where('status', $status))->when($search['q'] ?? null, fn ($q, $prefix) => $q->where('id', 'like', $prefix.'%'))->when($search['origin'] ?? null, fn ($q, $origin) => $q->where('source', $origin));
         $workflowView = app(StatementWorkflowView::class);
+        if ($hasPeriod && $tab !== 'Upload Manual') {
+            $workflowView->filterPeriod($importList, $from, $to);
+        }
         $workflowStage = $filters['workflow_stage'] ?? 'mine';
         if ($tab === 'Review & Approval' && in_array($workflowStage, StatementWorkflowView::HISTORY_STAGES, true)) {
             return redirect()->route('workspace.show', ['module' => 'statements', 'tab' => 'Riwayat'] + $filters + $search);
@@ -96,9 +105,14 @@ class IntakeController extends Controller
             ->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))
             ->where(fn ($q) => $q->where(fn ($bank) => $bank->where('document_type', 'bank_statement')->whereIn('company_id', $ids))
                 ->orWhere(fn ($card) => $card->where('document_type', 'credit_card_statement')->whereIn('company_id', $cardViewIds)));
-        $fetchRuns = $tab === 'Email Inbox' ? $gmailScope(MailFetchRun::query())->latest()->limit(10)->get() : collect();
+        $fetchRuns = $tab === 'Email Inbox' ? $gmailScope(MailFetchRun::query())
+            ->when($hasPeriod, fn ($q) => $q->where('period_start', '<=', $to)->where('period_end', '>=', $from))
+            ->latest()->limit(10)->get() : collect();
         $inboxMessages = $tab === 'Email Inbox' ? $gmailScope(GmailInboxMessage::query())
             ->when($filters['account_id'] ?? null, fn ($q, $id) => $q->whereHas('mailbox', fn ($mailbox) => $mailbox->where('bank_account_id', $id)))
+            ->when($hasPeriod, fn ($q) => $q
+                ->where('received_at', '>=', CarbonImmutable::parse($from, 'Asia/Jakarta')->startOfDay()->utc())
+                ->where('received_at', '<', CarbonImmutable::parse($to, 'Asia/Jakarta')->startOfDay()->addDay()->utc()))
             ->with([
                 'mailbox:id,mailbox_address',
                 'attachments.bankImport' => fn ($q) => $q->whereIn('company_id', $ids),
@@ -150,7 +164,11 @@ class IntakeController extends Controller
             $hasDocumentPicker = in_array($tab, ['PDF OCR Review', 'Spreadsheet Mapping'], true);
             $importQuery = StatementImport::whereIn('company_id', $ids)->where('environment', $environment);
             if ($hasDocumentPicker) {
-                $parseDocuments = (clone $importQuery)->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->when($filters['account_id'] ?? null, fn ($q, $id) => $q->where('bank_account_id', $id))->latest()->limit(100)->get();
+                $pickable = (clone $importQuery)->when($filters['company_id'] ?? null, fn ($q, $id) => $q->where('company_id', $id))->when($filters['account_id'] ?? null, fn ($q, $id) => $q->where('bank_account_id', $id));
+                if ($hasPeriod) {
+                    $workflowView->filterPeriod($pickable, $from, $to);
+                }
+                $parseDocuments = $pickable->latest()->limit(100)->get();
             }
             $statementQuery = BankStatement::whereIn('company_id', $ids)->where('environment', $environment);
             $selectedStatement = ! empty($filters['statement_id']) ? (clone $statementQuery)->findOrFail($filters['statement_id']) : null;

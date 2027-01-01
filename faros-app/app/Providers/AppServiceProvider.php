@@ -38,6 +38,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \App\Models\SapSyncRun::observe(\App\Services\Closing\ClosingBackfillContinuation::class);
         // Fence a lost queue owner before a business query can execute, including
         // a handler's catch/failure path. Reservation renewal uses independent PDO.
         \Illuminate\Support\Facades\DB::connection()->beforeExecuting(fn()=>app(\App\Services\ManagedJobLease::class)->pulse());

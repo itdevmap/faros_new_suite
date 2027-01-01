@@ -16,6 +16,78 @@ class WorkspacePeriod
 
     public const DOCUMENT_SESSION_KEY = 'faros.document_period';
 
+    public const GLOBAL_SESSION_KEY = 'faros.global_period';
+
+    public const GLOBAL_ROUTES = ['dashboard', 'dashboard.bank-consolidation', 'management.findings', 'reports.index', 'workspace.show'];
+
+    public static function global(Request $request): ?array
+    {
+        if (! $request->hasSession()) {
+            return null;
+        }
+        $period = $request->session()->get(self::GLOBAL_SESSION_KEY);
+
+        return isset($period['from'], $period['to']) ? $period : null;
+    }
+
+    public static function applyGlobalRoute(Request $request): void
+    {
+        if (! $request->isMethod('GET')) {
+            return;
+        }
+
+        $page = $request->route()?->getName();
+        if (in_array($page, self::GLOBAL_ROUTES, true) && ! in_array($page, ['workspace.show', 'reports.index'], true)
+            && $request->query('tab') !== 'Closing Readiness') {
+            self::applyGlobal($request, $page);
+        }
+    }
+
+    public static function applyReport(Request $request, string $kind): void
+    {
+        if ($request->routeIs('reports.index') && $kind !== 'audit_closing') {
+            self::applyGlobal($request, 'reports.index', $kind);
+        }
+    }
+
+    private static function applyGlobal(Request $request, string $page, string $tab = ''): bool
+    {
+        $period = self::global($request);
+        if ($period === null || $page === 'closing') {
+            return false;
+        }
+
+        $from = $period['from'];
+        $to = $period['to'];
+        $date = CarbonImmutable::parse($to);
+        $sunday = $date->subDays($date->dayOfWeekIso % 7)->toDateString();
+        [$dates, $specific] = match ($page) {
+            'dashboard', 'management.findings' => [['period_start' => $from, 'cutoff' => $to], ['period_end']],
+            'reports.index' => $tab === 'working_capital'
+                ? [['cutoff' => $sunday, 'as_of' => $to], ['period_start', 'period_end']]
+                : [['period_start' => $from, 'period_end' => $to, 'cutoff' => $to], []],
+            'dashboard.bank-consolidation' => [['cutoff' => $to], []],
+            'statements' => [['period_start' => $from, 'period_end' => $to], []],
+            'bank', 'ar-ap-bank' => [self::query($page, $period), ['snapshot_id', 'cutoff', 'bank_transaction_id', 'gl_key', 'case_id', 'document_period']],
+            'ar', 'ap' => [self::query($page, $period), ['analysis_from', 'analysis_to', 'snapshot_id', 'cutoff', 'handoff_id', 'document_key', 'selected', 'case_id', 'task_id', 'holding_case_id']],
+            'working-capital' => [
+                match ($tab) {
+                    'Laporan' => ['cutoff' => $sunday, 'as_of' => $to],
+                    'Budget vs Actual' => ['cutoff' => $to, 'actual_from' => $from, 'actual_to' => $to],
+                    default => ['cutoff' => $to],
+                },
+                ['week_start', 'case_id', 'report_id', 'copy_id', 'version_id'],
+            ],
+            'administration' => [$tab === 'Audit Trail' ? ['from' => $from, 'to' => $to] : [], []],
+            default => [[], []],
+        };
+        if ($dates && ! $request->anyFilled([...array_keys($dates), ...$specific])) {
+            $request->query->add($dates);
+        }
+
+        return true;
+    }
+
     public static function supports(string $module, string $tab): bool
     {
         return in_array($module, ['ar', 'ap', 'ar-ap-bank'], true) || ($module === 'bank' && in_array($tab, ['Matching', 'Bank-to-GL'], true));
@@ -30,6 +102,9 @@ class WorkspacePeriod
 
     public static function rememberAnalysis(Request $request, array $range): void
     {
+        if (self::global($request) !== null) {
+            return;
+        }
         $from = $range['date_from'] ?? $range['analysis_from'] ?? null;
         $to = $range['date_to'] ?? $range['analysis_to'] ?? null;
         if (! isset($from, $to)) {
@@ -94,9 +169,15 @@ class WorkspacePeriod
         return array_replace($filters, $query);
     }
 
-    public static function documentQuery(Request $request): array
+    public static function documentQuery(Request $request, array $analysis = []): array
     {
-        $period = $request->session()->get(self::DOCUMENT_SESSION_KEY)
+        $global = self::global($request);
+        if ($global && isset($analysis['analysis_from'], $analysis['analysis_to'])
+            && ($analysis['analysis_from'] < $global['from'] || $analysis['analysis_to'] > $global['to'])) {
+            return self::query('ar', ['from' => $analysis['analysis_from'], 'to' => $analysis['analysis_to']]);
+        }
+
+        $period = $global ?? $request->session()->get(self::DOCUMENT_SESSION_KEY)
             ?? $request->session()->get(self::SESSION_KEY);
 
         return isset($period['from'], $period['to']) ? self::query('ar', $period) : [];
@@ -104,6 +185,10 @@ class WorkspacePeriod
 
     public static function apply(Request $request, string $module, string $tab): void
     {
+        if (self::applyGlobal($request, $module, $tab)) {
+            return;
+        }
+
         if ($module === 'ar-ap-bank') {
             $period = $request->session()->get(self::SESSION_KEY);
             if (! ($period['pinned'] ?? false)) {

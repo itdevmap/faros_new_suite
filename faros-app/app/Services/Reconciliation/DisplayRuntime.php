@@ -5,7 +5,7 @@ namespace App\Services\Reconciliation;
 class DisplayRuntime extends ReconciliationRuntime
 {
     public function path(): string { return parent::path().'-display'; }
-    public function worker(): array { return array_replace(parent::worker(), ['queues'=>[config('v2.display_queue','reconciliation_display')]]); }
+    public function worker(): array { return array_replace(parent::worker(), ['queues'=>array_values(array_unique([config('closing.queue','closing_display'),config('v2.display_queue','reconciliation_display')]))]); }
     public function ensure(): void
     {
         if(!app()->runningUnitTests()&&config('queue.default')==='database')app(\App\Services\ManagedWorkerLauncher::class)->ensure('display');

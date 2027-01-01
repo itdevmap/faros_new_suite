@@ -68,7 +68,8 @@ class BankReconciliationController extends Controller
 
     public function prepareGlOpening(Request $r)
     {
-        $data=$r->validate(['snapshot_id'=>'required|uuid','account_id'=>'required|integer|min:1','balance_date'=>'nullable|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday()]);
+        $data=$r->validate(['snapshot_id'=>'required|uuid','account_id'=>'required|integer|min:1','balance_date'=>'nullable|date_format:Y-m-d|'.\App\Support\BusinessDate::notAfterToday(), 'statement_snapshot_id'=>'nullable|uuid']);
+        $period=\App\Http\BankMatchingPeriod::filters($r);
         $account=BankAccount::where('is_active',true)->findOrFail($data['account_id']);
         app(AccessControl::class)->authorize($r->user(),'bank.match.view',$account->company_id);
         $snapshot=SapSnapshot::where('company_id',$account->company_id)->where('sap_data_source_id',$account->sap_data_source_id)->where('environment',$account->environment)->findOrFail($data['snapshot_id']);
@@ -76,7 +77,7 @@ class BankReconciliationController extends Controller
             app(\App\Services\Reconciliation\BankGlOpeningEvidence::class)->request($r->user(),$snapshot->id,$data['balance_date']??null);
             $message=['status'=>'Pengambilan saldo awal GL diantrekan. Worker SAP membaca riwayat; tidak ada posting ke SAP.'];
         } catch (DomainException $e) { $message=['control_error'=> $e->getMessage()==='SAP_PRODUCTION_NOT_ENABLED' ? 'Pengambilan saldo GL Production belum diaktifkan pada pengaturan SAP server.' : 'Saldo GL belum dapat diproses. Pastikan worker SAP aktif dan koneksi sumber terpilih tersedia.']; }
-        return redirect()->route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$account->environment,'account_id'=>$account->id,'snapshot_id'=>$snapshot->id,'cutoff'=>$snapshot->period_end])->with($message);
+        return redirect()->route('workspace.show',['module'=>'bank','mode'=>'operational','tab'=>'Bank-to-GL','environment'=>$account->environment,'account_id'=>$account->id,'snapshot_id'=>$snapshot->id,'cutoff'=>$data['balance_date']??$snapshot->period_end,'statement_snapshot_id'=>$data['statement_snapshot_id']??null]+$period)->with($message);
     }
 
     public function glOpeningStatus(Request $r, string $snapshot)

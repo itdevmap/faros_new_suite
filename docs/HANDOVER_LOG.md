@@ -3018,3 +3018,74 @@ AR/AP?Bank memakai publikasi terverifikasi bersama dan cache hasil terenkripsi y
 Dashboard mempertahankan uang masuk/keluar per bank dan mengembalikan Temuan serta Aktivitas melalui feed terpisah. Temuan memakai pembaca dan tujuan lonceng existing, aktivitas memakai histori terautentikasi dan label bisnis. Kegagalan feed mempertahankan angka bank. Tidak ada matching/analisis/sync/worker baru, perubahan schema atau .env.
 
 150 tes / 540 assertion lulus. Native READ ONLY HTTP 200 tanpa DML; pagination 217-232 ms / 51 query; cold build masih 3,8-13,5 detik / 380 query. Dashboard data 183 ms, feed 225-608 ms pada sampel lokal. Chrome replay native pada 1366/1024/375 memeriksa partial pagination, modal, temuan/aktivitas, retry dan respons sumber lama; tanpa POST finansial atau error JavaScript. Bukan SLA/server UAT. Pint, lint dan diff check lulus. [File, batasan dan rollback](reviews/invoice-bank-dashboard-refinement-2026-12-29.md). Bukti tersanitasi pada folder refinement; screenshot finansial privat TEMP. Belum commit/push/deploy.
+
+
+## 1 Januari 2027 - Closing dan Working Capital dari main
+
+Branch `merging` mengambil modul Closing dan Working Capital dari `origin/main` revisi `d3cd8ab`. Navigasi Closing membuka Arus Kas, Laba Rugi dan Tren COA melalui `/closing`. URL ruang kerja Closing lama tetap membaca laporan kesiapan. Working Capital memperoleh Budget Mingguan, klasifikasi rekening KMK, dan jadwal angsuran. Persetujuan memakai aturan independensi yang berlaku di `merging`. Sumber dan periode tetap mengikuti hak akses pengguna.
+
+Publikasi khusus Closing memakai bukti SAP read-only dan dipisahkan dari publikasi Bank, AR/AP dan master rekening. Integrasi mempertahankan penyimpanan dokumen SAP yang sudah digunakan `merging`. Empat migrasi menambah state sinkronisasi Closing, pemisahan publikasi, klasifikasi likuiditas, dan generasi bukti. Migrasi diuji pada database QA lokal saja. Untuk membalik perubahan kode, revert commit integrasi. Tabel generasi dengan bukti yang sudah terisi harus dipertahankan.
+
+Suite QA akhir lulus 239 tes dengan 2.428 assertion, termasuk publikasi Closing, Working Capital, snapshot SAP, dan IP/OP. Sebelas kasus regresi juga lulus pada pengujian ulang terfokus. Kompilasi Blade, pendaftaran rute, dan tes polling Closing lulus. Replay respons HTML QA di Chrome pada 1.366 dan 375 px memuat CSS FAROS, memeriksa overflow, dan mengambil screenshot privat. SAP, database aktif, dan posting finansial tidak dipakai dalam verifikasi.
+
+
+## 1 Januari 2027 - Aktivasi Closing dan Working Capital untuk FAROS LAN 8001
+
+Empat migrasi integrasi diterapkan pada schema FAROS dummy yang dipakai port 8001. Verifikasi menemukan empat tabel Closing, tiga kolom klasifikasi likuiditas, dan sepuluh trigger. Lima izin baca Closing yang sudah ditetapkan dalam konfigurasi Administrator disinkronkan melalui deployment dan dicatat dalam audit. Scope perusahaan, keanggotaan role, dan hak approval tetap mengikuti pengaturan sebelumnya.
+
+Kunjungan pertama ke Closing memakai sumber FAROS dalam cakupan perusahaan yang diizinkan. Pilihan sumber tersimpan tetap berlaku, dan sumber yang menjadi tidak valid tetap meminta pemilihan ulang. Pemeriksaan baca saja dengan akun Admin menghasilkan HTTP 200 untuk Closing dan Working Capital, dengan dan tanpa pilihan sumber tersimpan. Tujuh tes QA dan 98 assertion lulus. Bukti periode dan mata uang Closing belum lengkap untuk seluruh data yang diperiksa. Aktivasi dan verifikasi tidak menjalankan sinkronisasi atau posting SAP.
+
+
+## 1 Januari 2027 - Data Closing Z_PMI2 dan menu Working Capital di port 8001
+
+Working Capital & Budget Mingguan dikembalikan ke sidebar Analisis Keuangan. Hak menu dan Company Access tetap diperiksa. Pemeriksaan tampilan Budget Mingguan pada runtime LAN mengonfirmasi tautan sidebar dan respons HTTP 200.
+
+Closing pada sesi tanpa pilihan sumber memakai Z_PMI2 sebagai SBU awal selama akun sudah berhak. Pengguna dapat mengganti SBU atau sumber, dan pilihan eksplisit selalu dipakai. SAP CompanyDB dummy Z_PMI2 memberikan bukti mata uang IDR dan master kelompok arus kas. Publikasi khusus Closing mencakup 1?31 Desember 2026 dan memuat 1.139 baris jurnal/COA. Pengambilan histori tahunan melewati batas jumlah record dan tidak digunakan sebagai basis saldo. Sebagai gantinya, saldo COA SAP dibaca dua kali, tanggal jurnal terakhir diperiksa, dan hash setiap jurnal Desember dicocokkan dengan publikasi tersimpan. Bukti ini menyimpan saldo lokal 821 akun secara terenkripsi dan terikat pada publikasi yang sama. Field Balance SAP menyatakan CurrTotal dalam mata uang lokal. [SAP Balance property](https://help.sap.com/doc/089315d8d0f8475a9fc84fb919b501a3/10.0/en-US/SDKHelp/SAPbobsCOM~ChartOfAccounts~Balance.html)
+
+Cash Flow Desember menampilkan saldo awal, mutasi, dan saldo akhir yang cocok. Profit & Loss dan Tren COA diverifikasi dengan sumber dummy yang sama. Periode dan akun di luar bukti tetap mengikuti cakupan jurnal terverifikasi. Empat jurnal memiliki akun lawan tanpa pemetaan Cash Flow dan masih termasuk dalam Unallocated serta arus kas bersih. Tidak ada posting SAP atau penarikan dari CompanyDB perusahaan aktif. Suite QA terpilih lulus 140 tes dengan 1.340 assertion.
+
+
+## 1 Januari 2027 - Pemetaan empat jurnal Cash Flow dan verifikasi pilihan SBU
+
+Bukti master COA Z_PMI2 menunjukkan 1.1.2.11.21.02 setara dengan 100.112.101.01 (Piutang Dagang Lokal, grup UDT 101) dan 2.1.6.11.21.03 setara dengan 221.02.04.02 (Hutang Ekspedisi, grup UDT 110). Kedua pasangan mempunyai nama, induk, dan tipe yang sama. Pemetaan FAROS dicatat di audit dengan identitas dan versi sumber serta hash publikasi COA. Mapping native tetap mendapat prioritas. Empat jurnal Desember 2026 berpindah ke Arus Kas Operasional. Arus kas bersih, saldo awal, dan saldo akhir lolos pembandingan tepat dan rekonsiliasi. Verifikasi hanya membaca bukti yang sudah tersimpan di FAROS.
+
+Pengaturan Z_PMI2 sebagai SBU bawaan dihapus dari instance LAN 8001. Pembaca Closing memakai bukti mata uang source yang sudah tercatat dan terautentikasi di FAROS jika metadata khusus Closing belum tersedia. Bukti ini terikat pada versi sumber, serta membatalkan cache jika berubah. Verifikasi permintaan terpisah dan gabungan memeriksa isolasi pilihan SBU. Mapping Cash Flow tetap memerlukan master dan bukti milik sumber yang dipilih.
+
+SMA November memakai jurnal dan mata uang sumber SMA. Cash Flow masih memerlukan mapping sumber SMA, dan P&L menunjukkan COA serta tipe jurnal yang belum terpetakan. Z_PMI2 Desember terverifikasi dengan nol Unallocated. Suite terkait lulus 155 tes dan 1.402 assertion.
+
+
+## 1 Januari 2027 - Cash Flow SMA untuk November 2026
+
+Master `U_GROUP_CASHFLOW` SMA berisi 21 grup dan telah diterbitkan sebagai bukti FAROS untuk source 1 versi 5. COA sumber mencatat 22 akun kas/bank. Empat mapping memakai akun ekuivalen dengan nama, induk, dan tipe yang sama. Sembilan mapping memakai akun satu induk dan tipe dengan grup native yang konsisten. FAROS mencatat mapping pada audit bertanda tangan. Semua akun diverifikasi kembali saat laporan dibaca dan mapping native tetap mendapat prioritas.
+
+Unallocated turun dari 526 menjadi 191 jurnal. Nilainya tetap termasuk dalam arus kas bersih. Mayoritas sisa mencakup Deposit Intransit/Ayat Silang, administrasi bank dan biaya perjalanan yang belum memiliki grup yang terbukti, serta jurnal campuran tanpa alokasi yang dapat dipastikan. Arus kas bersih sebelum dan sesudah pemetaan sama. Cakupan jurnal lokal SMA untuk Desember belum mencapai 31 Desember 2026.
+
+SAP memberi bukti saldo akhir November melalui akses baca saja. Sebanyak 1.961 jurnal asli cocok berdasarkan hash. Dua jurnal November tambahan menyebabkan dua akun yang terdampak dikeluarkan dari bukti saldo. Keduanya tidak menyentuh akun kas. FAROS mengurangi mutasi dari 1.638 jurnal setelah cut-off sampai 1 Januari 2027 dan menyimpan saldo serta metadata pembuktian. Ada 717 saldo COA yang dapat dibuktikan, termasuk seluruh 22 akun kas SMA. Bukti terikat pada identitas sumber, mata uang, cut-off, dan hash publikasi. Operasi ini tidak mem-posting transaksi ke SAP dan tidak menjalankan sinkronisasi historis penuh.
+
+Rute Closing pada instance 8001 menghasilkan HTTP 200 dengan SBU SMA, arus kas siap, 191 jurnal Unallocated, serta saldo awal dan akhir yang direkonsiliasi. Pembukaan laporan tidak memanggil SAP. Suite terfokus lulus 157 tes dengan 1.417 assertion.
+
+
+## 1 Januari 2027 - Master Cash Flow di Sync SAP
+
+Panel Master Cash Flow berada di tab Sync Periode dengan daftar grup dan akun yang dipaginasi. Master mengambil grup dan label dari `U_GROUP_CASHFLOW`. Daftar akun memakai flag `CashAccount` dan grup `U_AA_GROUP_CF` dari Chart of Accounts. Penarikan pertama menggunakan bukti lokal yang autentik bila tersedia. Sinkronisasi periode dan pembukaan daftar tidak menarik ulang master. Pembaruan eksplisit membaca SAP secara read-only dan menyimpan hasil jika isi berubah. Closing memakai katalog tersimpan dan tetap mengikat akun serta jurnal ke bukti periode. Label worker Closing juga ditambahkan agar halaman Sync dapat dirender oleh Admin.
+
+Migrasi `2027_01_01_000001_create_sap_cash_flow_masters` hanya menambah tabel FAROS. `sap_data_source_id` adalah primary key sekaligus foreign key ke `sap_data_sources.id`. `source_version` membatasi penggunaan master pada versi koneksi, `payload` menyimpan grup dan akun terenkripsi, dan `content_hash` mengikat isinya dengan audit `source.cash_flow_master_saved`. Perubahan versi sumber memerlukan penarikan baru. Rollback aplikasi dapat mempertahankan tabel dan audit sebagai bukti.
+
+Migrasi terverifikasi di QA dan instance FAROS LAN 8001. SMA memakai 21 grup dan 22 akun kas/bank dari bukti lokal. Kedua daftar menghasilkan HTTP 200 dan nol permintaan SAP. Closing November tetap direkonsiliasi dengan 191 jurnal Unallocated. Chrome memeriksa kedua daftar pada lebar 1.366 dan 375 piksel dari hasil Blade operasional. Screenshot disimpan privat. Suite terfokus lulus 161 tes dengan 1.519 assertion, termasuk deduplikasi, refresh, izin dan revisi sumber. Uji refresh menggunakan fixture SAP dan tidak memicu posting SAP.
+
+
+## 1 Januari 2027 - Periode global workspace dan filter Closing
+
+Kontrol header menyimpan tanggal bulanan atau rentang di sesi. Dashboard, Dokumen Bank, Matching, Bank-to-GL, Temuan, AR, AP, AR/AP–Bank, konsolidasi, audit, dan laporan bertanggal membaca pilihan ini saat dibuka tanpa filter khusus. Working Capital memakai tanggal akhir sebagai cut-off, dengan aturan akhir minggu untuk laporan mingguan. Dokumen memakai cakupan rekening koran atau tanggal masuk sebelum ada periode dokumen. Email memakai waktu terima dengan batas hari WIB. Tautan ke bukti tertentu mempertahankan filter asal. Kontrol global menggunakan rute POST dan CSRF. Reset menghapus periode sesi. Tidak ada migrasi, perubahan sumber, atau sinkronisasi yang dipicu oleh perubahan filter.
+
+Cash Flow dan Profit & Loss Closing memakai satu bulan. Input Dari hanya dirender di Tren COA. Permintaan lama dengan `start_month` pada tab bulanan tetap memakai `end_month`, sedangkan Tren COA tetap memvalidasi urutan bulan. Closing memakai filter tersendiri, termasuk Closing Readiness dan Audit & Closing.
+
+Publikasi khusus Closing SMA Desember 2026 memuat 2.633 baris jurnal dan COA. Dua upaya publikasi dibatalkan akibat lock database. Publikasi berikutnya selesai dengan isolasi READ COMMITTED hanya pada sesi CLI tersebut. Rencana Closing SMA berada dalam keadaan nonaktif. SAP hanya dibaca. Bukti saldo sampai cut-off 31 Desember disimpan per periode dan mempertahankan bukti November. Kedua bulan ditampilkan dan direkonsiliasi dengan saldo awal serta saldo akhir. Unallocated berjumlah 191 pada November dan 218 pada Desember.
+
+Bank-to-GL SMA untuk BCA berakhiran 5454 memakai rekening koran yang disetujui sampai 10 Desember. Publikasi jurnalnya mencakup tanggal tersebut, tetapi bukti saldo awal GL belum tersedia. Verifikasi mencocokkan jurnal dalam publikasi asli dan hanya mengabaikan dua jurnal tambahan yang tidak menyentuh COA rekening bank mana pun dalam cakupan. Jurnal asli yang berubah atau hilang serta jurnal bank baru tetap menahan verifikasi. Permintaan pembuktian mempertahankan periode dan rekening koran yang sedang dibuka.
+
+Jalur baca SAP membuktikan saldo GL sampai 10 Desember dan menyimpan buktinya di FAROS. Tampilan periode global Desember dan rentang 1 sampai 10 Desember mengembalikan saldo bank dan GL yang sama, selisih saldo nol, dan selisih mutasi neto nol. Pembukaan laporan tidak memanggil SAP. Empat pemeriksaan Chrome dengan hasil Blade pada lebar 1.366 dan 375 piksel menampilkan angka yang sama.
+
+Suite regresi terfokus mencakup 206 tes dan 2.271 assertion tanpa error, failure, atau skip. Dua skenario baru Bank-to-GL menguji jurnal nonbank tambahan dan penolakan jurnal bank baru dalam cut-off. Pemeriksaan asal terhadap empat suite Bank lain menemukan 22 kegagalan dengan nama yang sama pada HEAD dan worktree. Pemeriksaan sintaks PHP, JavaScript, dan `git diff --check` lulus.
+
+Verifikasi operasional pada instance 8001 memeriksa periode yang sama di Dashboard, Dokumen Bank, Matching, Bank-to-GL, AR, AP, dan AR/AP–Bank. Chrome memeriksa hasil render Dashboard, Dokumen Bank dan Matching pada lebar 1.366 dan 375 piksel. Perubahan bulan Cash Flow dari Desember ke November juga diuji di browser. Bukti visual disimpan privat.

@@ -51,6 +51,9 @@ class AdministrationController extends Controller
             app(AuditTrailService::class)->append('security', 'access.denied', 'administration', actorId: $user->id, after: ['reason_code' => 'tab_not_allowed']);
             abort(403, 'Akses administrasi memerlukan permission.');
         }
+        if ($tab === 'Audit Trail') {
+            \App\Http\WorkspacePeriod::apply($request, 'administration', $tab);
+        }
         $filters = $request->validate(['q' => ['nullable', 'string', 'max:80'], 'role_id' => ['nullable', 'integer', 'min:1'], 'user_id' => ['nullable', 'integer', 'min:1'], 'workflow_id' => ['nullable', 'integer', 'min:1'], 'company_id' => ['nullable', 'integer', 'min:1'], 'action' => ['nullable', 'regex:/^[a-zA-Z0-9_.-]{0,96}$/'], 'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d', ...($request->filled('from') ? ['after_or_equal:from'] : [])]]);
         $access = app(AccessControl::class);
         $abilities = collect(['admin.users', 'admin.roles', 'admin.companies', 'admin.access', 'admin.audit'])->mapWithKeys(fn ($code) => [$code => $access->allows($user, $code)])->all();

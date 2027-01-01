@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\BankMatchingPeriod;
 use App\Models\BankAccount;
 use App\Models\CreditCardAccount;
 use App\Models\CreditCardStatement;
@@ -95,6 +96,7 @@ class CreditCardDocumentController extends Controller
             ? Validator::make($request->validate(['card_filters' => ['nullable', 'array']])['card_filters'] ?? [], $rules)->validate()
             : $request->validate($rules);
         $periodStart = isset($filter['period']) ? CarbonImmutable::createFromFormat('!Y-m', $filter['period']) : null;
+        $period = BankMatchingPeriod::filters($request);
         $rowsPage = $embedCards ? 'card_rows_page' : 'rows_page';
         $selected = $documents = $rows = null;
         $cards = $uploadCards = $mailboxes = collect();
@@ -108,6 +110,16 @@ class CreditCardDocumentController extends Controller
         $query = CreditCardStatement::query()->with(['bank', 'card.company'])->where('environment', $environment)
             ->whereIn('company_id', $ids);
         $selected = isset($filter['document']) ? (clone $query)->findOrFail($filter['document']) : null;
+        if ($periodStart === null && isset($period['period_start'], $period['period_end'])) {
+            $from = $period['period_start'];
+            $to = $period['period_end'];
+            $start = CarbonImmutable::parse($from, 'Asia/Jakarta')->startOfDay()->utc();
+            $end = CarbonImmutable::parse($to, 'Asia/Jakarta')->startOfDay()->addDay()->utc();
+            $query->where(fn ($scope) => $scope
+                ->where(fn ($statement) => $statement->where('period_start', '<=', $to)->where('period_end', '>=', $from))
+                ->orWhere(fn ($files) => $files->where(fn ($undated) => $undated->whereNull('period_start')->orWhereNull('period_end'))
+                    ->where('created_at', '>=', $start)->where('created_at', '<', $end)));
+        }
         $documents = $query->when($filter['bank_id'] ?? null, fn ($q, $id) => $q->where('bank_id', $id))
             ->when($filter['card_id'] ?? null, fn ($q, $id) => $q->where('credit_card_account_id', $id))
             ->when($filter['status'] ?? null, fn ($q, $status) => $q->where('status', $status))

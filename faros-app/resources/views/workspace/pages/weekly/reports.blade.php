@@ -1,3 +1,4 @@
+<p class="control-caption">Laporan approved mempertahankan saldo sumber bertanda asli. Ekspor seluruh scope menambahkan breakdown kas / KMK dengan label liquidity_current sesuai klasifikasi saat ekspor; baseline approved tetap utuh.</p>
 @php
 $reportWeek=request()->validate(['week_start'=>'nullable|date_format:Y-m-d'])['week_start']??\Carbon\CarbonImmutable::parse($cutoff)->startOfWeek()->addWeek()->toDateString();
 $weeklyVersions=\App\Models\CashSnapshot::where('kind','weekly_plan')->whereIn('company_id',$input['company_ids'])->where('environment',$environment)->where('currency_code',$currency)->where('cutoff',$cutoff)->where('week_start',$reportWeek)->orderByDesc('approved_at')->paginate(15,['*'],'weekly_report_page')->withQueryString();

@@ -152,14 +152,25 @@ class SapBankOpeningCollector
             // Reconstruct the requested historical prefix from the authenticated complete
             // archive, including when a full-period checkpoint is resumed. Later journals
             // remain in the archive/native reverse calculation, never in an earlier cutoff.
-            if ($verifiedThrough < $end) {
+            $unrelatedJournals = 0;
+            if ($verifiedThrough < $end || array_diff_key($actual, $expected)) {
                 $actual = [];
+                $bankCodes = array_fill_keys(array_column($balances, 'coa'), true);
                 rewind($tmp);
                 while (($line = fgets($tmp)) !== false) {
                     $json = gzdecode(Crypt::decryptString(trim($line)));
                     $row = json_decode($json, true, flags: JSON_THROW_ON_ERROR);
                     $date = substr($row['ReferenceDate'], 0, 10);
-                    if ($date >= $start && $date <= $verifiedThrough) { $actual[(string)$row['JdtNum']] = hash('sha256', $json); }
+                    if ($date < $start || $date > $verifiedThrough) { continue; }
+                    $id = (string) $row['JdtNum'];
+                    // A new journal outside all mapped bank COAs cannot change
+                    // the opening or movement for any account in this proof.
+                    if (! isset($expected[$id]) && $row['JournalEntryLines']
+                        && ! array_any($row['JournalEntryLines'], fn ($line) => ! is_string($line['AccountCode'] ?? null) || $line['AccountCode'] === '' || isset($bankCodes[$line['AccountCode']]))) {
+                        $unrelatedJournals++;
+                        continue;
+                    }
+                    $actual[$id] = hash('sha256', $json);
                 }
             }
             ksort($expected, SORT_NUMERIC); ksort($actual, SORT_NUMERIC);
@@ -176,7 +187,7 @@ class SapBankOpeningCollector
                 'first_journal_date' => $firstJournal, 'collected_at' => gmdate('c'), 'balances' => $balances,
                 'basis'=>$native!==null?'native_local_coa_less_all_later_journals':'first_journal_through_cutoff', 'native_anchor'=>$native, 'latest_posting_date'=>$lastJournal,
                 'chunks' => $chunks, 'records' => $count, 'period_verified' => true,
-                'period_verified_through' => $verifiedThrough, 'verified_journal_count' => count($expected),
+                'period_verified_through' => $verifiedThrough, 'verified_journal_count' => count($expected), 'additional_nonbank_journals' => $unrelatedJournals,
                 'archive_format' => 'encrypted-gzip-jsonl', 'archive' => $archive, 'archive_sha256' => hash_file('sha256', Storage::disk('local')->path($archive))];
         } finally { config(['sap.page_size'=>$pageSize]); fclose($tmp); }
     }

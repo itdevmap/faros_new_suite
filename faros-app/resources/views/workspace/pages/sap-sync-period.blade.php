@@ -10,10 +10,14 @@
         ? array_keys(array_filter($groupOptions, fn ($objects) => !array_diff($objects, $periodRun->object_types)))
         : array_diff(array_keys($groupOptions), ['Down Payments', 'Deposits']);
     $chosenGroups = (array) old('groups', array_filter($storedFilters['stored_groups'] ?? []) ?: $defaultGroups);
-    $from = old('period_start', $storedFilters['stored_from'] ?? $periodRun?->requested_start ?? $periodRun?->period_start);
-    $to = old('period_end', $storedFilters['stored_to'] ?? $periodRun?->period_end);
+    $from = old('period_start', $storedFilters['stored_from'] ?? $periodRun?->requested_start ?? $periodRun?->period_start ?? $globalPeriod['from'] ?? null);
+    $to = old('period_end', $storedFilters['stored_to'] ?? $periodRun?->period_end ?? $globalPeriod['to'] ?? null);
     $today = now('Asia/Jakarta')->toDateString();
 @endphp
+
+@if($canBrowseStored)
+    @include('workspace.pages.sap-cash-flow-master')
+@endif
 
 <x-ui.card title="Sinkronisasi periode" icon="sync" id="sap-stored" class="sap-period-card">
     @if($canBrowseStored)

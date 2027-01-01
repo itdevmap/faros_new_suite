@@ -382,6 +382,7 @@ class CashWorkflowService
         $d = $p['data'];
         $e = app(CashEvidence::class);
         $target = $e->account((int) $d['target_account_id']);
+        if(app(AccountLiquidity::class)->designation($target)==='kmk'||app(AccountLiquidity::class)->designation($e->account($n['bank_account_id']))==='kmk')throw new DomainException('WEEKLY_KMK_FUNDING_POLICY_REQUIRED');
         if ($target->environment !== $n['environment'] || $target->currency_code !== $n['currency_code'] || $target->company_id === $n['company_id'] || $target->version !== $d['target_account_version'] || SapDataSource::findOrFail($target->sap_data_source_id)->version !== $d['target_source_version'] || $d['expected_date'] < now('Asia/Jakarta')->toDateString()) {
             throw new DomainException('CASH_FUNDING_SCOPE');
         }

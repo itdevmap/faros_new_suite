@@ -13,15 +13,16 @@ class ManagedWorkerSupervisor
 {
     public function runtime(string $kind): SapRuntime|ReconciliationRuntime
     {
-        return match($kind){'sap'=>app(SapRuntime::class),'reconciliation'=>app(ReconciliationRuntime::class),'matching'=>app(\App\Services\Reconciliation\MatchingRuntime::class),'display'=>app(\App\Services\Reconciliation\DisplayRuntime::class),'dashboard'=>app(\App\Services\Reconciliation\DashboardRuntime::class),default=>throw new \DomainException('WORKER_KIND_INVALID')};
+        return match($kind){'sap'=>app(SapRuntime::class),'reconciliation'=>app(ReconciliationRuntime::class),'matching'=>app(\App\Services\Reconciliation\MatchingRuntime::class),'display'=>app(\App\Services\Reconciliation\DisplayRuntime::class),'dashboard'=>app(\App\Services\Reconciliation\DashboardRuntime::class),'closing'=>app(\App\Services\Reconciliation\ClosingRuntime::class),default=>throw new \DomainException('WORKER_KIND_INVALID')};
     }
 
     protected function child(string $kind): Process
     {
-        $command=match($kind){'sap'=>'faros:sap:work','reconciliation','matching','display','dashboard','dashboard-summary'=>'faros:reconciliation:work',default=>throw new \DomainException('WORKER_KIND_INVALID')};
+        $command=match($kind){'sap'=>'faros:sap:work','reconciliation','matching','display','dashboard','dashboard-summary','closing'=>'faros:reconciliation:work',default=>throw new \DomainException('WORKER_KIND_INVALID')};
         $options = match ($kind) {
             'matching' => ['--matching-only', '--stop-when-empty'],
             'display' => ['--display-only', '--stop-when-empty'],
+            'closing' => ['--closing-only', '--stop-when-empty'],
             'dashboard' => ['--dashboard-only', '--stop-when-empty'],
             'dashboard-summary' => ['--dashboard-summary-only', '--stop-when-empty'],
             'sap', 'reconciliation' => ['--stop-when-empty'],

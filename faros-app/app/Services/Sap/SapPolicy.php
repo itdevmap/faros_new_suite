@@ -106,8 +106,11 @@ class SapPolicy
 
     public function request(string $method, string $resource): void
     {
-        $ok = $method === 'POST' && in_array($resource, ['Login', 'Logout', self::LOCAL_CURRENCY_ACTION], true)
-            || $method === 'GET' && (in_array($resource, ['$metadata', 'BusinessPartners'], true) || ($resource !== 'InternalReconciliations' && array_key_exists($resource, config('sap.objects'))) || preg_match('/^InternalReconciliations\([1-9][0-9]{0,9}\)$/D', $resource));
+        $ok = $method === 'POST' && in_array($resource, ['Login', 'Logout', self::LOCAL_CURRENCY_ACTION, 'CompanyService_GetAdminInfo', 'CompanyService_GetCompanyInfo'], true)
+            || $method === 'GET' && (in_array($resource, ['', '$metadata', 'BusinessPartners', 'UserFieldsMD', 'CashFlowLineItems', 'CompanyService_GetAdminInfo', 'CompanyService_GetCompanyInfo', 'FinancialReportTemplates', 'SQLQueries', 'JournalEntryDocumentTypes', 'U_GROUP_CASHFLOW'], true)
+                || ($resource !== 'InternalReconciliations' && array_key_exists($resource, config('sap.objects')))
+                || preg_match("/^SQLQueries\('[A-Za-z0-9_.-]{1,64}'\)(?:\/List)?$/D", $resource)
+                || preg_match('/^InternalReconciliations\([1-9][0-9]{0,9}\)$/D', $resource));
         if (! $ok) {
             throw new DomainException('SAP_BUSINESS_WRITE_OR_PATH_FORBIDDEN');
         }

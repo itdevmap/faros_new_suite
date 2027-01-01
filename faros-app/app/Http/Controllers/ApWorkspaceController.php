@@ -92,7 +92,7 @@ class ApWorkspaceController extends Controller {
                 'module' => 'ap', 'mode' => 'operational', 'tab' => 'Matching Workspace',
                 'source_id' => $run->sap_data_source_id, 'snapshot_id' => $run->sap_snapshot_id,
                 'cutoff' => $run->cutoff, 'currency' => $run->currency_code,
-            ] + \App\Http\WorkspacePeriod::documentQuery($r) + $period)->with($run->status === 'failed' ? 'control_error' : 'status', $message);
+            ] + \App\Http\WorkspacePeriod::documentQuery($r, $period) + $period)->with($run->status === 'failed' ? 'control_error' : 'status', $message);
         } catch (DomainException $e) {
             return $this->refused($e);
         }

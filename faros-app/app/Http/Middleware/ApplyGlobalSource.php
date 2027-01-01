@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\WorkspacePeriod;
+use App\Services\AccessControl;
 use App\Services\AuditTrailService;
 use App\Services\GlobalSourceContext;
 use App\Services\Uat\UatRuntime;
@@ -31,6 +33,12 @@ class ApplyGlobalSource
         if (! $request->user() || $request->is('context', 'context/source', 'logout')) {
             return $next($request);
         }
+        if ($request->is('closing', 'closing/*')) {
+            // Reject malformed Closing scope before existing scalar context comparisons.
+            $request->validate(['environment' => 'nullable|string|in:Testing,Production', 'source_id' => 'nullable|integer|min:1',
+                'sap_data_source_id' => 'nullable|integer|min:1', 'company_id' => 'nullable|integer|min:1', 'company' => 'nullable|integer|min:1',
+                'company_ids' => 'nullable|array|max:100', 'company_ids.*' => 'integer|min:1|distinct']);
+        }
         try {
             $context = app(GlobalSourceContext::class)->resolve($request);
         } catch (DomainException) {
@@ -43,14 +51,18 @@ class ApplyGlobalSource
         if ($request->session()->get('faros.context_invalid')) {
             return $request->isMethod('GET') ? redirect()->route('context.index') : response('Pilih ulang sumber global.', 409);
         }
+        if ($context === null && $request->isMethod('GET') && $request->is('closing', 'closing/*')
+            && app(AccessControl::class)->companyIds($request->user(), 'closing.view')) {
+            $context = app(GlobalSourceContext::class)->select($request->user(), 'faros', null);
+        }
         // The effective read scope must match the applied global selection.
         // Cross-company consolidation is explicit via FAROS/all permitted companies.
         $request->attributes->set('faros.context', $context);
         $module = $request->route('module');
-        $financial = $request->is('dashboard', 'dashboard/konsolidasi-saldo-bank', 'reports', 'reports/*', 'management/*', 'master-data/rekening/*',
+        $financial = $request->is('dashboard', 'dashboard/konsolidasi-saldo-bank', 'reports', 'reports/*', 'management/*', 'closing', 'closing/*', 'master-data/rekening/*',
             'master-data/kartu', 'master-data/kartu/*', 'master-data/coa-discovery', 'master-data/coa-discovery/*', 'credit-card-documents/*', 'intake/*', 'parsing/*',
             'statements/*', 'bank/*', 'documents/*', 'reconciliation/*', 'working-capital/*', 'capital/*', 'cash/*',
-            'gmail/*', 'control/approval/*', 'control/approval-policies', 'control/approval-policies/*', 'sap/runs/*', 'sap/sources/*/sync')
+            'gmail/*', 'control/approval/*', 'control/approval-policies', 'control/approval-policies/*', 'sap/runs/*', 'sap/sources/*/sync', 'sap/sources/*/cash-flow-master')
             || in_array($module, ['statements', 'bank', 'ar', 'ap', 'ar-ap-bank', 'closing', 'working-capital', 'master-data'], true);
         $request->attributes->set('faros.scope_financial', $financial);
         // Legacy GET links resolve to the same page. A former simulation write is refused.
@@ -104,6 +116,8 @@ class ApplyGlobalSource
         if ($module === 'sap' && ($context['source_id'] ?? null) && ! $request->filled('source_id')) {
             $request->query->set('source_id', $context['source_id']);
         }
+
+        WorkspacePeriod::applyGlobalRoute($request);
 
         return $next($request);
     }

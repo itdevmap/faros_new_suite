@@ -16,6 +16,30 @@ class SapClient
 
     private ?float $lookupDeadline = null;
 
+    private ?string $serverVersion = null;
+
+    public function serverVersion(): ?string
+    {
+        return $this->serverVersion;
+    }
+
+    private function authenticate(SapDataSource $source): void
+    {
+        $login = $this->send($source, 'POST', 'Login', ['CompanyDB' => $source->company_db, 'UserName' => $source->credentials['username'], 'Password' => $source->credentials['password']]);
+        $id = $login->json('SessionId');
+        if (! is_string($id) || ! preg_match('/^[a-zA-Z0-9-]{8,200}$/D', $id)) {
+            throw new DomainException('SAP_LOGIN_SESSION_INVALID');
+        }
+        $version = $login->json('Version');
+        $this->serverVersion = (is_string($version) || is_int($version)) && preg_match('/^[0-9.]{1,40}$/D', (string) $version) ? (string) $version : null;
+        $this->cookies = ['B1SESSION' => $id];
+        foreach ($login->cookies()->toArray() as $cookie) {
+            if ($cookie['Name'] === 'ROUTEID' && preg_match('/^[a-zA-Z0-9_.-]{1,100}$/D', $cookie['Value'])) {
+                $this->cookies['ROUTEID'] = $cookie['Value'];
+            }
+        }
+    }
+
     public function localCurrency(SapDataSource $source): string
     {
         $response = $this->send($source, 'POST', SapPolicy::LOCAL_CURRENCY_ACTION);
@@ -112,17 +136,7 @@ class SapClient
         app(SapPolicy::class)->assertEnvironment($source->environment);
         $this->cookies = [];
         try {
-            $login = $this->send($source, 'POST', 'Login', ['CompanyDB' => $source->company_db, 'UserName' => $source->credentials['username'], 'Password' => $source->credentials['password']]);
-            $id = $login->json('SessionId');
-            if (! is_string($id) || ! preg_match('/^[a-zA-Z0-9-]{8,200}$/D', $id)) {
-                throw new DomainException('SAP_LOGIN_SESSION_INVALID');
-            }
-            $this->cookies['B1SESSION'] = $id;
-            foreach ($login->cookies()->toArray() as $cookie) {
-                if ($cookie['Name'] === 'ROUTEID' && preg_match('/^[a-zA-Z0-9_.-]{1,100}$/D', $cookie['Value'])) {
-                    $this->cookies['ROUTEID'] = $cookie['Value'];
-                }
-            }
+            $this->authenticate($source);
 
             return $operation($this);
         } finally {
@@ -172,15 +186,28 @@ class SapClient
             $options['curl'] = [CURLOPT_RESOLVE => [$endpoint['host'].':'.$endpoint['port'].':'.implode(',', $addresses)]];
         }
         $tries = $method === 'GET' && $this->lookupDeadline === null ? 3 : 1;
+        $renewed = false;
+        $readOnly = $method === 'GET' || in_array($resource, ['CompanyService_GetAdminInfo', 'CompanyService_GetCompanyInfo'], true);
         for ($attempt = 1; $attempt <= $tries; $attempt++) {
             app(\App\Services\ManagedJobLease::class)->pulse();
             $requestStarted=microtime(true);
             try {
                 $timeout = $this->lookupTimeout($resource);
                 $request = Http::acceptJson()->connectTimeout(min(5, $timeout))->timeout($timeout)->withOptions($options)->withCookies($this->cookies, $endpoint['host'])->withHeaders(['Accept-Encoding' => 'gzip, deflate', 'Prefer' => 'odata.maxpagesize='.max(1, min(100, (int) config('sap.page_size', 20), $pageSize ?? 100))]);
-                $response = $method === 'GET' ? $request->get($source->base_url.'/'.$resource, $data) : $request->post($source->base_url.'/'.$resource, $data);
+                if ($method === 'POST' && $data === [] && in_array($resource, ['CompanyService_GetAdminInfo', 'CompanyService_GetCompanyInfo'], true)) {
+                    $response = $request->withBody('{}', 'application/json')->post($source->base_url.'/'.$resource);
+                } else {
+                    $response = $method === 'GET' ? $request->get($source->base_url.'/'.$resource, $data) : $request->post($source->base_url.'/'.$resource, $data);
+                }
                 if ($response->successful()) {
                     return $response;
+                }
+                if ($response->status() === 401 && $readOnly && ! $renewed && $this->cookies !== []) {
+                    $renewed = true;
+                    $this->authenticate($source);
+                    $attempt--;
+
+                    continue;
                 }
                 if (! in_array($response->status(), [429, 502, 503, 504], true) || $attempt === $tries) {
                     throw new DomainException('SAP_HTTP_'.$response->status());

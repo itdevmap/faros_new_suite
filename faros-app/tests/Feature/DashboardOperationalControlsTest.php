@@ -32,7 +32,7 @@ class DashboardOperationalControlsTest extends TestCase
         foreach (['/dashboard', '/dashboard?mode=operational&monitoring=0'] as $url) {
             $this->get($url)->assertOk()->assertViewIs(DashboardPage::VIEW)
                 ->assertSee('Dashboard Keuangan')
-                ->assertSee('Progres Rekonsiliasi')
+                ->assertSee('Rincian Rekening')
                 ->assertDontSee('Tren Arus Kas')
                 ->assertDontSee('Sumber global diterapkan')
                 ->assertDontSee('Monitoring Rekonsiliasi')
@@ -67,17 +67,13 @@ class DashboardOperationalControlsTest extends TestCase
     public function test_invalid_period_displays_validation_feedback_after_the_native_redirect(): void
     {
         $this->actingAs($this->maker)->post('/context/source', ['source_choice' => 'sap:'.$this->source->id]);
-        $this->from('/dashboard?mode=operational')->get('/dashboard?mode=operational&period_start=2026-11-02&cutoff=2026-11-01')
-            ->assertRedirect('/dashboard?mode=operational')->assertSessionHasErrors('cutoff');
-        // Check the returned bag and its rendering independently. Browser QA
-        // covers session flash across real HTTP redirect requests.
+        $this->from('/dashboard')->post(route('context.period'), ['return_route' => 'dashboard', 'action' => 'apply',
+            'period_mode' => 'range', 'from' => '2026-11-02', 'to' => '2026-11-01'])
+            ->assertRedirect('/dashboard')->assertSessionHasErrors('to');
         $messages = session('errors')->getBag('default')->getMessages();
-        $data = $this->get('/dashboard?monitoring=0')->assertOk()->assertViewIs(DashboardPage::VIEW)->viewData('dashboardPage');
-        $this->withViewErrors($messages)->view(DashboardPage::VIEW, [
-            'dashboardPage' => $data, 'dashboardWorkspace' => true, 'operational' => true,
-            'preview' => ['company' => 'Synthetic QA'], 'error' => null, 'analysis' => null,
-        ])
-            ->assertSee('id="dashboard-filter-errors"', false)->assertSee('role="alert"', false);
+        $view = $this->get('/dashboard')->assertOk()->assertViewIs(DashboardPage::VIEW)->getOriginalContent();
+        $this->withViewErrors($messages)->view(DashboardPage::VIEW, $view->getData())
+            ->assertSee('Tanggal Sampai harus sama dengan atau setelah tanggal Dari.')->assertSee('role="alert"', false);
         Http::assertNothingSent();
     }
 
@@ -109,7 +105,7 @@ class DashboardOperationalControlsTest extends TestCase
             $this->assertSame($selected->id, session(\App\Services\GlobalSourceContext::KEY)['source_id']);
             $this->assertSame($selected->company_db, \App\Models\SapDataSource::whereKey($selected->id)->value('company_db'));
             $this->assertSame(0, \App\Models\BankAccount::where('company_id', '<>', $selected->company_id)->count());
-            $response->assertSee('data-page-contract="faros.dashboard.v3.1"', false)->assertSee('data-geometry="overview"', false)->assertDontSee('SIM-BANK-1');
+            $response->assertSee('data-page-contract="faros.dashboard.bank-movements.v1"', false)->assertSee('Rincian Rekening')->assertDontSee('SIM-BANK-1');
         }
         Http::assertNothingSent();
     }

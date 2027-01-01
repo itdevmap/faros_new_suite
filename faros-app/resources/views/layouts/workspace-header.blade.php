@@ -10,18 +10,21 @@
     $access = app(\App\Services\AccessControl::class);
     $initial = mb_strtoupper(mb_substr($user->name, 0, 1));
     $canOpenDashboard = $access->companyIds($user, 'reports.view');
-    $canOpenBank = $isOperational && $access->companyIds($user, 'bank.match.view');
+    $canOpenBank = $isOperational ? $access->companyIds($user, 'bank.match.view') : [];
     $workspacePeriod = isset($tab) ? request()->attributes->get('faros.workspace_period') : null;
+    $globalPeriod = \App\Http\WorkspacePeriod::global(request());
+    $periodRoute = request()->route()?->getName();
+    $periodTab = $tab ?? request()->query('tab');
     $findingsInput = $dashboardPage['input'] ?? (($isManagement ?? false) ? ($input ?? []) : []);
     $findingsInput += array_filter([
         'company_ids' => !empty($globalState['company_id']) ? [(int) $globalState['company_id']] : null,
         'source_id' => $globalState['source_id'] ?? null,
         'environment' => config('faros.data_partition'),
-        'period_start' => $workspacePeriod['from'] ?? request('period_start', request('date_from')),
-        'cutoff' => $workspacePeriod['to'] ?? request('period_end', request('date_to', request('cutoff'))),
+        'period_start' => $globalPeriod['from'] ?? $workspacePeriod['from'] ?? request('period_start', request('date_from')),
+        'cutoff' => $globalPeriod['to'] ?? $workspacePeriod['to'] ?? request('period_end', request('date_to', request('cutoff'))),
     ], fn ($value) => $value !== null && $value !== '');
 @endphp
-<header @class(['v3-topbar', 'v3-topbar-pinned' => $workspacePeriod['pinned'] ?? false]) data-geometry="topbar">
+<header @class(['v3-topbar', 'v3-topbar-pinned' => $globalPeriod !== null || ($workspacePeriod['pinned'] ?? false)]) data-geometry="topbar">
     <button class="v3-icon-button v3-sidebar-toggle" type="button" data-v3-sidebar-toggle aria-controls="v3-sidebar" aria-expanded="true" aria-label="Ciutkan navigasi" title="Ciutkan navigasi">
         <x-ui.icon name="menu" :size="20"/>
     </button>
@@ -38,38 +41,8 @@
             @endif
         </div>
 
-        @if($workspacePeriod !== null)
+        @if(in_array($periodRoute, \App\Http\WorkspacePeriod::GLOBAL_ROUTES, true) && $layoutModule !== 'closing' && $periodTab !== 'Closing Readiness' && ($kind ?? null) !== 'audit_closing')
             @include('layouts.workspace-period-picker')
-        @elseif($isOperational && request()->route('module') === 'bank' && isset($documentIssues['account']))
-            @include('layouts.bank-findings-period-picker')
-        @endif
-        @if($isFinanceDashboard && isset($dashboardPage))
-            @php
-                $dashboardInput = $dashboardPage['input'];
-                $dashboardFrom = \Carbon\CarbonImmutable::parse($dashboardInput['period_start'])->locale('id');
-                $dashboardUntil = \Carbon\CarbonImmutable::parse($dashboardInput['cutoff'])->locale('id');
-                $dashboardPeriodLabel = $dashboardFrom->translatedFormat('j M Y')
-                    .($dashboardInput['period_start'] !== $dashboardInput['cutoff'] ? ' – '.$dashboardUntil->translatedFormat('j M Y') : '');
-            @endphp
-            <details class="v3-workspace-period" data-dashboard-period-control>
-            <summary class="v3-dashboard-period-trigger v3-period-trigger" data-dashboard-period-open aria-label="Ubah periode Dashboard: {{ $dashboardPeriodLabel }}" title="{{ $dashboardPeriodLabel }}">
-                <x-ui.period-trigger-content :label="$dashboardPeriodLabel" />
-            </summary>
-            <form method="get" action="{{ route('dashboard') }}" class="v3-period-popover" data-dashboard-period-filter>
-                @foreach($dashboardInput['company_ids'] ?? [] as $companyId)
-                    <input type="hidden" name="company_ids[]" value="{{ $companyId }}">
-                @endforeach
-                @foreach(\Illuminate\Support\Arr::only($dashboardInput, ['environment', 'source_id', 'currency', 'sla_hours', 'ar_control', 'ap_control']) as $field => $value)
-                    @if($value !== null)<input type="hidden" name="{{ $field }}" value="{{ $value }}">@endif
-                @endforeach
-                <div class="v3-period-range">
-                    <label>Dari<input type="date" name="period_start" value="{{ old('period_start', $dashboardInput['period_start']) }}" required></label>
-                    <label>Sampai<input type="date" name="cutoff" value="{{ old('cutoff', $dashboardInput['cutoff']) }}" max="{{ now('Asia/Jakarta')->toDateString() }}" required></label>
-                </div>
-                <div class="control-actions"><button type="submit" class="v3-period-submit">Terapkan</button></div>
-                @if($dashboardPage['meta']['details_url'] && array_intersect((array) $canOpenBank, $dashboardInput['company_ids'] ?? []))<a href="{{ $dashboardPage['meta']['details_url'] }}" data-premium-nav>Laporan rinci</a>@endif
-            </form>
-            </details>
         @endif
     </div>
 

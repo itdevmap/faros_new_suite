@@ -141,14 +141,17 @@ class DocumentWorkspaceDisplay
             $columns = $schema === null ? \Illuminate\Support\Facades\Schema::getColumnListing($table)
                 : $schema->get($table, collect())->pluck('field_name')->all();
             $fields=array_values(array_intersect(['id','status','state','content_hash','input_hash','source_version','version','updated_at','completed_at'],$columns));
-            $query=DB::table($table)->whereIn('sap_data_source_id',$ids);
+            $query=\App\Services\Sap\SapPublicationPurpose::nativeMetadata(DB::table($table)->whereIn('sap_data_source_id',$ids), $table);
             $parts[$table]=$this->stamp($query,$fields);
         }
         // These tables cannot change logical fields or lose rows. An append-only
         // DB trigger generation catches every insertion, including malformed
         // child namespaces, without rescanning the entire source on every GET.
-        $parts['immutable_generations']=DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$ids)->whereIn('module',['sap',$module])->max('id');
-        $proofs = DB::table('audit_events')->where(fn($q)=>$q->whereIn('company_id',$companies)->orWhereNull('company_id'))
+        $parts['immutable_generations']=[
+            'sap'=>\App\Services\Sap\SapPublicationPurpose::nativeGeneration($ids),
+            'module'=>DB::table('evidence_read_generations')->whereIn('sap_data_source_id',$ids)->where('module',$module)->max('id'),
+        ];
+        $proofs = \App\Services\Sap\SapPublicationPurpose::nativeSyncProofs(DB::table('audit_events'))->where(fn($q)=>$q->whereIn('company_id',$companies)->orWhereNull('company_id'))
             ->where('action','not like','%viewed')->where('action','not like','%display%')
             ->where(fn($q)=>$q->where('action','like','recon.%')->orWhere('action','like',$module.'.%')->orWhere('action','like','sync.%')->orWhere('action','like','approval.%'));
         // On the guarded append-only audit table every additional relevant

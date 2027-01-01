@@ -11,7 +11,7 @@ class ParallelDisplaySession
     public static function supports(Request $request): bool
     {
         return $request->isMethod('GET') && $request->routeIs(
-            'workspace.show', 'dashboard', 'dashboard.bank-consolidation', 'reports.*', 'management.*',
+            'workspace.show', 'dashboard', 'dashboard.bank-consolidation', 'reports.*', 'management.*', 'closing.*',
             'bank.*', 'ar.*', 'ap.*', 'parsing.*', 'intake.status', 'intake.worker.status',
             'card-document.status', 'runtime.processes.status', 'sap.status', 'sap.worker.status', 'gmail.status',
         );

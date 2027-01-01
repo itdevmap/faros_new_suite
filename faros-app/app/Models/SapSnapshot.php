@@ -2,11 +2,20 @@
 
 namespace App\Models;
 
+use App\Services\Sap\SapPublicationPurpose;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class SapSnapshot extends Model
 {
+    public const CLOSING_PURPOSE_SCOPE = 'closing_publication_isolation';
+
+    /** Purpose opt-in only. Callers still authorize and verify the complete source. */
+    public function scopeWithClosingPublications(Builder $q): Builder
+    {
+        return $q->withoutGlobalScope(self::CLOSING_PURPOSE_SCOPE);
+    }
+
     public $timestamps = false;
 
     public $incrementing = false;
@@ -21,6 +30,9 @@ class SapSnapshot extends Model
 
     protected static function booted(): void
     {
+        static::addGlobalScope(self::CLOSING_PURPOSE_SCOPE, fn (Builder $query) => $query->whereNotIn(
+            $query->getModel()->qualifyColumn('sap_sync_run_id'), SapPublicationPurpose::closingRunIds()
+        ));
         static::addGlobalScope(self::ACTIVE_PUBLICATION, function (Builder $query): void {
             $query->whereNotExists(AuditEvent::selectRaw('1')->whereColumn('entity_id', 'sap_snapshots.id')
                 ->where('action', 'sync.snapshot_archived')->whereNotExists(

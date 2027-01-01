@@ -118,7 +118,7 @@ class BankGlOpeningEvidence
                 $encrypted = Crypt::encryptString(json_encode($proof, JSON_THROW_ON_ERROR));
                 if (! Storage::disk('local')->put($prefix.'/proof.enc', $encrypted)) { throw new DomainException('SAP_BUFFER_UNAVAILABLE'); }
                 app(AuditTrailService::class)->append('bank', 'bank.gl_opening_completed', 'sap_snapshot', $id, $actor->id, $proof['company_id'],
-                    after: ['source_id' => $proof['source_id'], 'checksum' => hash('sha256', $encrypted), 'entity_ids' => ['run_id' => $run], 'label' => $proof['period_verified_through'], 'counts' => ['journals' => $proof['records'], 'coa' => count($proof['balances'])]]);
+                    after: ['source_id' => $proof['source_id'], 'checksum' => hash('sha256', $encrypted), 'entity_ids' => ['run_id' => $run], 'label' => $proof['period_verified_through'], 'counts' => ['journals' => $proof['records'], 'coa' => count($proof['balances']), 'additional_nonbank_journals' => $proof['additional_nonbank_journals'] ?? 0]]);
             });
             $this->put($id, ['status' => 'completed', 'progress' => 100, 'run_id' => $run, 'records' => $proof['records'], 'verified_through' => $proof['period_verified_through']]);
         } catch (\Throwable $e) {

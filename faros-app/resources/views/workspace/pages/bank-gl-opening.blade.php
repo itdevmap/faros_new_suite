@@ -27,6 +27,11 @@
         <input type="hidden" name="snapshot_id" value="{{ $snapshot->id }}">
         <input type="hidden" name="account_id" value="{{ $account->id }}">
         <input type="hidden" name="balance_date" value="{{ $bankGlAnalysis['comparison']['window'][1] ?? $cutoff }}">
+        @if($bankGlRange ?? null)
+            <input type="hidden" name="period_start" value="{{ $bankGlRange[0] }}">
+            <input type="hidden" name="period_end" value="{{ $bankGlRange[1] }}">
+        @endif
+        @if($bankGlAnalysis['statement_id'] ?? null)<input type="hidden" name="statement_snapshot_id" value="{{ $bankGlAnalysis['statement_id'] }}">@endif
         <button class="control-button control-primary" type="submit" data-pending-label="Mengantrekan…" @disabled($openingBusy)>{{ $openingState['status']==='failed'?'Coba Lagi':'Ambil Saldo GL dari SAP' }}</button>
     </form>
     @endif

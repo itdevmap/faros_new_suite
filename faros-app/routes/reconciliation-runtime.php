@@ -36,7 +36,7 @@ Artisan::command('faros:reconciliation:health', function () {
     $state=['worker'=>app(\App\Services\Reconciliation\ReconciliationRuntime::class)->worker(),'matching_worker'=>app(\App\Services\Reconciliation\MatchingRuntime::class)->worker(),'matching_supervisor'=>app(\App\Services\ManagedWorkerSupervisor::class)->state('matching'),'enabled'=>(bool)config('v2.matching'),'batch_enabled'=>(bool)config('v2.batch_actions'),'connection'=>config('queue.default'),'retry_after'=>config('queue.connections.database.retry_after')];
     $this->line(json_encode($state));return $state['connection']==='database'&&$state['retry_after']>600?0:1;
 });
-Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--matching-only} {--display-only} {--dashboard-only} {--dashboard-summary-only}', function () {
+Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--matching-only} {--display-only} {--dashboard-only} {--dashboard-summary-only} {--closing-only}', function () {
     if (config('queue.default') !== 'database' || config('queue.connections.database.retry_after') <= 600) {
         $this->error('Database queue with retry_after > 600 required.');
 
@@ -46,6 +46,7 @@ Artisan::command('faros:reconciliation:work {--once} {--stop-when-empty} {--matc
     $dashboardOnly = $summaryOnly || $this->option('dashboard-only');
     if($this->option('matching-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\MatchingRuntime::class));
     elseif($dashboardOnly)app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DashboardRuntime::class));
+    elseif($this->option('closing-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\ClosingRuntime::class));
     elseif($this->option('display-only'))app()->instance(\App\Services\Reconciliation\ReconciliationRuntime::class,app(\App\Services\Reconciliation\DisplayRuntime::class));
     if(app(\App\Services\Reconciliation\ReconciliationRuntime::class) instanceof \App\Services\Reconciliation\DisplayRuntime)app(\App\Services\Reconciliation\ReconciliationRuntime::class)->prepareCapacity();
     $path = app(\App\Services\Reconciliation\ReconciliationRuntime::class)->path();

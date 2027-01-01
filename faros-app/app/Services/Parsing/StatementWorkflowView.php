@@ -47,6 +47,17 @@ class StatementWorkflowView
         $imports->whereExists($this->currentForImport()->where('bank_statements.status', 'approved')->toBase());
     }
 
+    public function filterPeriod(Builder $imports, string $from, string $to): void
+    {
+        $statement = $this->currentForImport()->whereNotNull('period_start')->whereNotNull('period_end');
+        $start = CarbonImmutable::parse($from, 'Asia/Jakarta')->startOfDay()->utc();
+        $end = CarbonImmutable::parse($to, 'Asia/Jakarta')->startOfDay()->addDay()->utc();
+        $imports->where(fn (Builder $q) => $q
+            ->whereExists((clone $statement)->where('period_start', '<=', $to)->where('period_end', '>=', $from)->toBase())
+            ->orWhere(fn (Builder $files) => $files->whereNotExists($statement->toBase())
+                ->where('statement_imports.created_at', '>=', $start)->where('statement_imports.created_at', '<', $end)));
+    }
+
     public function filterQueue(Builder $imports, User $actor, string $queue): void
     {
         $current = $this->currentForImport();

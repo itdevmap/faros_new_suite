@@ -19,6 +19,7 @@ class WeeklyFunding
     {
         $service=app(WeeklyPlanning::class);$d=$w->payload['data'];$a=$service->account($u,$w->bank_account_id);$b=$service->account($u,$d['target_account_id']);
         $service->holdingScope($a,$b,$d);
+        if(app(AccountLiquidity::class)->designation($a)==='kmk'||app(AccountLiquidity::class)->designation($b)==='kmk')throw new DomainException('WEEKLY_KMK_FUNDING_POLICY_REQUIRED');
         $targetSource=\App\Models\SapDataSource::findOrFail($b->sap_data_source_id);
         if($b->version!==$d['target_account_version']||$targetSource->version!==$d['target_source_version']||$targetSource->id!==$d['target_source_id']||$targetSource->company_db!==$d['target_company_db']||$b->environment!==$d['target_environment'])throw new DomainException('CASH_MASTER_CHANGED');
         $ancestors=[];$ancestorTargets=[];$parent=$w->revision_of_id;
@@ -27,7 +28,7 @@ class WeeklyFunding
         $source=$this->plan($u,$a->id,$w);$target=$this->plan($u,$b->id,$w);$p=$source->payload['input']['data'];
         $balance=$service->balance($u,$a->id,$w->cutoff)['balance'];$targetBalance=$service->balance($u,$b->id,$w->cutoff)['balance'];
         if($balance===null||$targetBalance===null||($p['minimum_cash']??null)===null)throw new DomainException('WEEKLY_FUNDING_OPENING_UNKNOWN');
-        $capacity=D::sub($balance,$p['minimum_cash']);foreach($p['selections'] as $l){if($l['module']==='ap'&&$l['date']<=$d['date'])$capacity=D::sub($capacity,$l['amount']);}foreach($p['expenses'] as $l)if($l['date']<=$d['date'])$capacity=D::sub($capacity,$l['amount']);
+        $capacity=D::sub($balance,$p['minimum_cash']);foreach($p['selections'] as $l){if($l['module']==='ap')$capacity=D::sub($capacity,$l['amount']);}foreach($p['expenses'] as $l)$capacity=D::sub($capacity,$l['amount']);
         $capacity=D::add($capacity,$this->actualAdjustment($u,$a->id,$w,$p));
         $legs=$service->funding($u,$w->environment,$w->currency_code,null,null);$pool=null;$poolUsed='0.0000';
         $realized=app(WeeklyActualLink::class)->approved($u,$a->id);$released=[];foreach($realized as $actual){$v=$actual->payload['input']['data'];if(str_starts_with($v['line_key'],'funding:')&&$actual->payload['result']['date']<=$w->cutoff){$key=substr($v['line_key'],8);$released[$key]=D::add($released[$key]??'0',$v['amount']);}}
@@ -56,9 +57,9 @@ class WeeklyFunding
     {
         $accounts=\App\Models\BankAccount::where('company_id',$company)->where('environment',$leg->environment)->where('currency_code',$leg->currency_code)->where('is_active',true)->get();$capacity=$need='0.0000';
         if($accounts->isEmpty())throw new DomainException('WEEKLY_FUNDING_OPENING_UNKNOWN');
-        foreach($accounts as $a){$snapshot=$this->plan($u,$a->id,$leg);$p=$snapshot->payload['input']['data'];$opening=app(WeeklyPlanning::class)->balance($u,$a->id,$leg->cutoff)['balance'];if($opening===null||$p['minimum_cash']===null)throw new DomainException('WEEKLY_FUNDING_OPENING_UNKNOWN');$cash=D::sub($opening,$p['minimum_cash']);$ending=$opening;
-            foreach($p['selections'] as $l){if($l['module']==='ar')$ending=D::add($ending,$l['amount']);else{$ending=D::sub($ending,$l['amount']);if($l['date']<=$leg->payload['data']['date'])$cash=D::sub($cash,$l['amount']);}}
-            foreach($p['expenses'] as $l){$ending=D::sub($ending,$l['amount']);if($l['date']<=$leg->payload['data']['date'])$cash=D::sub($cash,$l['amount']);}$adjustment=$this->actualAdjustment($u,$a->id,$leg,$p);$capacity=D::add($capacity,D::add($cash,$adjustment));$need=D::add($need,D::sub($p['minimum_cash'],D::add($ending,$adjustment)));
+        foreach($accounts as $a){$snapshot=$this->plan($u,$a->id,$leg);$p=$snapshot->payload['input']['data'];$opening=app(WeeklyPlanning::class)->balance($u,$a->id,$leg->cutoff)['balance'];if($opening===null||$p['minimum_cash']===null)throw new DomainException('WEEKLY_FUNDING_OPENING_UNKNOWN');$openingCash=app(AccountLiquidity::class)->split($opening,app(AccountLiquidity::class)->designation($a))['cash_balance'];$cash=D::sub($openingCash,$p['minimum_cash']);$ending=$opening;
+            foreach($p['selections'] as $l){if($l['module']==='ar')$ending=D::add($ending,$l['amount']);else{$ending=D::sub($ending,$l['amount']);$cash=D::sub($cash,$l['amount']);}}
+            foreach($p['expenses'] as $l){$ending=D::sub($ending,$l['amount']);$cash=D::sub($cash,$l['amount']);}$adjustment=$this->actualAdjustment($u,$a->id,$leg,$p);$capacity=D::add($capacity,D::add($cash,$adjustment));$daily=app(WeeklyCashProjection::class)->account($leg->week_start,D::add($opening,$adjustment),$p);$daily=app(AccountLiquidity::class)->daily($daily,D::add($opening,$adjustment),app(AccountLiquidity::class)->designation($a));$need=D::add($need,$daily['need']);
         }return compact('capacity','need');
     }
     /** Deduct unplanned/overrun bank outflows after opening, without deducting planned costs twice. */
@@ -69,7 +70,7 @@ class WeeklyFunding
         foreach(['bank.statement.view','bank.match.view'] as $right)app(\App\Services\AccessControl::class)->authorize($u,$right,\App\Models\BankAccount::findOrFail($account)->company_id);
         foreach($txs->pluck('approved_statement_snapshot_id')->unique() as $id)app(CashEvidence::class)->statement(\App\Models\ApprovedStatementSnapshot::findOrFail($id));
         $out='0.0000';foreach($txs as $tx){$signed=D::sub($tx->credit_amount,$tx->debit_amount);if(D::cmp($signed,'0')<0)$out=D::add($out,D::abs($signed));}
-        $planned=[];foreach($plan['selections'] as $l)if($l['module']==='ap'&&$l['date']<=$leg->payload['data']['date'])$planned['ap|'.$l['invoice_key']]=$l['amount'];foreach($plan['expenses'] as $l)if($l['date']<=$leg->payload['data']['date'])$planned['expense:'.$l['id']]=$l['amount'];
+        $planned=[];foreach($plan['selections'] as $l)if($l['module']==='ap')$planned['ap|'.$l['invoice_key']]=$l['amount'];foreach($plan['expenses'] as $l)$planned['expense:'.$l['id']]=$l['amount'];
         $used=[];$fundingCovered='0.0000';foreach(app(WeeklyActualLink::class)->approved($u,$account) as $s){$d=$s->payload['input']['data'];if(!$txs->contains('id',$d['transaction_id'])||D::cmp($s->payload['result']['signed'],'0')>=0)continue;app(CashEvidence::class)->matched($txs->firstWhere('id',$d['transaction_id']),now('Asia/Jakarta')->toDateString());if(str_starts_with($d['line_key'],'funding:'))$fundingCovered=D::add($fundingCovered,$d['amount']);elseif($s->week_start===$leg->week_start&&$s->cutoff===$leg->cutoff)$used[$d['line_key']]=D::add($used[$d['line_key']]??'0',$d['amount']);}
         $covered=$fundingCovered;foreach($used as $key=>$value){$limit=$planned[$key]??'0';$covered=D::add($covered,D::cmp($value,$limit)<0?$value:$limit);}if(D::cmp($covered,$out)>0)throw new DomainException('WEEKLY_ACTUAL_ALREADY_ALLOCATED');return D::sub('0',D::sub($out,$covered));
     }
